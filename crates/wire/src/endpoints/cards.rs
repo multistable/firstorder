@@ -153,7 +153,7 @@ pub(super) const CARDS: &[Endpoint] = &[
     asking(
         "proof",
         Permission::CardProof,
-        "Gives a card's proof: what ran on its change, in each repository.",
+        "Gives a card's proof: what whoever gives it says ran on the card's change, one entry for each repository that it names.",
     ),
     Endpoint {
         collection: "cards",

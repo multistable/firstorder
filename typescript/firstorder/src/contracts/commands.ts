@@ -858,7 +858,7 @@ export interface Waive {
 }
 
 /**
- * What `proof` takes: what ran on the card's change, in each repository.
+ * What `proof` takes: what whoever gives it says ran on the card's change, one entry for each repository that it names.
  */
 export interface Proof {
   /**

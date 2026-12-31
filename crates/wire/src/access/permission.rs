@@ -68,7 +68,7 @@ pub enum Permission {
     /// Set a check on a card. The check `signoff` asks `card.signoff` in place of this one.
     #[serde(rename = "card.check")]
     CardCheck,
-    /// Give a card's proof, what ran on its change.
+    /// Give a card's proof, one's word on what ran on its change.
     #[serde(rename = "card.proof")]
     CardProof,
     /// Begin a card's next turn fresh, from its brief.

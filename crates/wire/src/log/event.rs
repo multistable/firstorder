@@ -158,7 +158,7 @@ pub enum Event {
     /// An act that the program owes outside for a card has failed for an hour, and the program goes on trying.
     #[serde(rename = "effect.failed")]
     EffectFailed(EffectFailed),
-    /// A card's proof was given: what ran on its change, in each repository.
+    /// A card's proof was given: what whoever gave it says ran on the card's change, one entry for each repository that it names.
     #[serde(rename = "proof.given")]
     ProofGiven(ProofGiven),
 }

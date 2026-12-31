@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A card's proof: what whoever changed code says that they ran on it, one entry for each repository, and the event and the command that give one.
+//!
+//! It may grow. What only adds to a run, as how long it took, may come as an optional field, which a program that does not know it reads past. What narrows one, as a part of it that did not run, is a case of [`ProofSaid`] or an end of its own, which such a program refuses of a command and keeps of a line, and never tells as a run that passed.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -13,7 +15,7 @@ use crate::{Grows, Open};
 /// The word that names a card's proof, which no check takes as its name, so that a check's state is never read as what ran.
 pub const PROOF: &str = "proof";
 
-/// What `proof` takes: what ran on the card's change, in each repository.
+/// What `proof` takes: what whoever gives it says ran on the card's change, one entry for each repository that it names.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Proof {
     /// One entry for each repository, and one at the least.
@@ -29,7 +31,7 @@ pub struct ProofEntry {
     pub said: ProofSaid,
 }
 
-/// The payload of `proof.given`: what ran on the card's change, in each repository. It takes the place of the proof before it, whole.
+/// The payload of `proof.given`: what whoever gave it says ran on the card's change, one entry for each repository that it names. It takes the place of the proof before it, whole.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ProofGiven {
     /// One entry for each repository that it names, in the order given.

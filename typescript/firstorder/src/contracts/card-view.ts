@@ -842,7 +842,7 @@ export const CHECK_STATE_VALUES = [
 export type KnownCheckState = (typeof CHECK_STATE_VALUES)[number];
 
 /**
- * The payload of `proof.given`: what ran on the card's change, in each repository. It takes the place of the proof before it, whole.
+ * The payload of `proof.given`: what whoever gave it says ran on the card's change, one entry for each repository that it names. It takes the place of the proof before it, whole.
  */
 export interface ProofGiven {
   /**

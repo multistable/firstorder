@@ -73,7 +73,7 @@ pub enum Command {
     Check(Check),
     /// Waives a check.
     Waive(Waive),
-    /// Gives a card's proof: what ran on its change, in each repository.
+    /// Gives a card's proof: what whoever gives it says ran on the card's change, one entry for each repository that it names.
     Proof(Proof),
 }
 

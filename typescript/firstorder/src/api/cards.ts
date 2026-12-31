@@ -470,7 +470,7 @@ export function waive(
   });
 }
 
-/** Gives a card's proof: what ran on its change, in each repository. It asks the permission `card.proof`. */
+/** Gives a card's proof: what whoever gives it says ran on the card's change, one entry for each repository that it names. It asks the permission `card.proof`. */
 export function proof(
   credentials: Credentials,
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,

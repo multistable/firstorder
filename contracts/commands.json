@@ -986,7 +986,7 @@
       "required": [
         "entries"
       ],
-      "description": "What `proof` takes: what ran on the card's change, in each repository."
+      "description": "What `proof` takes: what whoever gives it says ran on the card's change, one entry for each repository that it names."
     },
     "Target.card": {
       "$ref": "#/$defs/CardId"
