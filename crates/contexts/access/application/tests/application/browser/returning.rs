@@ -227,11 +227,11 @@ async fn a_return_with_another_requests_state_asks_no_issuer() {
     let issuer = Says::new(Ok(claims(&second.nonce, "nobody", NOBODY, now)));
 
     let mut refused = Vec::new();
-    for back in [mixed, unknown] {
-        refused.push(comes_back(&empty, &issuer, &back, 5).await);
+    for (back, random) in [(mixed, 5), (unknown, 6)] {
+        refused.push(comes_back(&empty, &issuer, &back, random).await);
     }
     let asked_before = issuer.exchanged();
-    let own = comes_back(&empty, &issuer, &own(&second), 5).await;
+    let own = comes_back(&empty, &issuer, &own(&second), 7).await;
     empty.remove().await.unwrap();
 
     let not_returned = [NotReturned::Browser, NotReturned::State];
