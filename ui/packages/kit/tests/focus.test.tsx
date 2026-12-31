@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { Preview } from "../src/action/index.ts";
+import { Ask } from "../src/ask/index.ts";
 import { Event, Trace } from "../src/event/index.ts";
 import { Paragraph } from "../src/text/index.ts";
 import { wired } from "./helpers/page.ts";
@@ -107,12 +108,12 @@ test("a second step takes the focus as it opens, and gives it back as it goes", 
 /**
  * What a press brings in takes the focus, and the page stays where it is.
  *
- * Scenario: a paragraph, and a trace of one line, are drawn as a press brings them in, and as a page
- * draws them by itself, while nothing has the focus.
+ * Scenario: a paragraph, an ask, and a trace of one line, are drawn as a press brings them in, and as a
+ * page draws them by itself, while nothing has the focus.
  *
  * Expected behavior:
- * - the paragraph that was brought in has the focus, and of the trace its first line, though the tab key
- *   passes over both, and the page is moved to neither;
+ * - the paragraph that was brought in has the focus, and so has the ask, and of the trace its first line,
+ *   though the tab key passes over each, and the page is moved to none;
  * - what a page draws by itself takes no focus.
  */
 test("what a press brings in takes the focus", () => {
@@ -120,8 +121,16 @@ test("what a press brings in takes the focus", () => {
     const page: Page = { activeElement: null, moved: [] };
     const paragraph = new Stand(page);
     const line = new Stand(page);
+    const ask = new Stand(page);
     comes(<Paragraph broughtIn={broughtIn}>The undo is written beside it.</Paragraph>, paragraph);
     const onParagraph = page.activeElement === paragraph;
+    comes(
+      <Ask wants="Your answer" waited="8 min" says="Is it this piece's?" broughtIn={broughtIn}>
+        Link it
+      </Ask>,
+      ask,
+    );
+    const onAsk = page.activeElement === ask;
     comes(
       <Trace broughtIn={broughtIn}>
         <Event kind="note" says="Comparing the totals by month" at="09:30" />
@@ -129,11 +138,12 @@ test("what a press brings in takes the focus", () => {
       new Stand(page, line),
     );
     const onLine = page.activeElement === line;
-    return { onParagraph, onLine, tabs: [paragraph.tabIndex, line.tabIndex], moved: page.moved };
+    const tabs = [paragraph, ask, line].map(({ tabIndex }) => tabIndex);
+    return { onParagraph, onAsk, onLine, tabs, moved: page.moved };
   });
 
   expect(stood).toEqual([
-    { onParagraph: true, onLine: true, tabs: [-1, -1], moved: [] },
-    { onParagraph: false, onLine: false, tabs: [0, 0], moved: [] },
+    { onParagraph: true, onAsk: true, onLine: true, tabs: [-1, -1, -1], moved: [] },
+    { onParagraph: false, onAsk: false, onLine: false, tabs: [0, 0, 0], moved: [] },
   ]);
 });

@@ -2,12 +2,7 @@
 // A control of two: two ways of one view, one of them pressed (DS-KIT-011).
 import type { ReactElement, ReactNode } from "react";
 
-/** The tick of the pressed side: the mark of a press, and of no state. */
-const TICK = (
-  <svg className="k-mark k-tone-settled k-mark--small" viewBox="0 0 16 16" aria-hidden="true">
-    <path className="s" d="M2.5 8.5 L6.2 12 L13.5 4" />
-  </svg>
-);
+import { Mark } from "../state/index.ts";
 
 /** A control of two, named for a screen reader. It holds two `Side`s. */
 export function Two({
@@ -38,7 +33,7 @@ export function Side({
   const pressed = stands === "pressed";
   return (
     <button className="k-two-side" type="button" aria-pressed={pressed} onClick={onPress}>
-      {pressed ? TICK : null}
+      {pressed ? <Mark shape="tick" tone="settled" size="small" /> : null}
       {children}
     </button>
   );

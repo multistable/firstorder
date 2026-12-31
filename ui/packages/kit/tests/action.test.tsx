@@ -5,6 +5,7 @@ import { expect, test, vi } from "vitest";
 
 import {
   Button,
+  ButtonLink,
   Floats,
   LinkPress,
   LinkTo,
@@ -16,6 +17,7 @@ import {
   Two,
 } from "../src/action/index.ts";
 import { LabelledLines } from "../src/field/index.ts";
+import { PieceKey } from "../src/text/index.ts";
 import { boards, parts, changed, press, pressed, wired } from "./helpers/page.ts";
 
 /** The words of the quiet buttons that the boards draw at a desk. */
@@ -31,6 +33,10 @@ const QUIET_AT_A_DESK = [
   "Close it",
   "Reopen",
   "Cancel",
+  "Edit",
+  "Link it",
+  "Not this piece",
+  "Try again",
 ];
 
 /** The words of the quiet buttons that they draw on a phone. */
@@ -42,13 +48,31 @@ const QUIET_ON_A_PHONE = [
   "Close it",
   "Reopen",
   "Cancel",
+  "Take over",
+  "Edit",
+  "Link it",
+  "Not this piece",
+  "Try again",
 ];
+
+/** The words of the answers that are recommended, at a desk and on a phone. */
+const PERSONS = ["By the day they settled", "Accept", "Sign off", "Raise to $250", "Pass on"];
+
+/** The words of the answers that a board draws where the server is out of reach, each with its look where it is not. */
+const OUT = [
+  ["person", "Sign off"],
+  ["quiet", "Ask for changes"],
+  ["person", "Accept"],
+  ["person", "Raise to $250"],
+  ["quiet", "Take over"],
+] as const;
 
 /**
  * Every button of the signed boards is the kit's, in its look and at its size.
  *
- * Scenario: each button that the seventeen boards draw is drawn with the kit: the quiet ones, the
- * person's answer, the act that stops, the filled one, and More with its menu shut and open.
+ * Scenario: each button that the boards draw is drawn with the kit: the quiet ones, the person's answer,
+ * the act that stops, the filled one, the link that is drawn as one, and More with its menu shut and open.
+ * Those that are out of reach are the next test's.
  *
  * Expected behavior:
  * - the kit's buttons and the boards' are the same, and neither has one that the other lacks.
@@ -65,7 +89,7 @@ test("every button is drawn as the signed boards draw it", () => {
         {word}
       </Button>
     )),
-    ...["By the day they settled", "Accept"].flatMap((word) =>
+    ...PERSONS.flatMap((word) =>
       (["small", "regular"] as const).map((size) => (
         <Button key={word + size} look="person" size={size} onPress={press}>
           {word}
@@ -85,9 +109,35 @@ test("every button is drawn as the signed boards draw it", () => {
         More
       </Button>
     )),
+    <ButtonLink key="connect" href="#page-settings">
+      Connect a repository
+    </ButtonLink>,
   ]);
 
-  expect(drawn).toEqual(boards("k-button"));
+  expect(drawn).toEqual(boards("k-button", / disabled/u));
+});
+
+/**
+ * An answer that cannot be sent, since the server is out of reach, is drawn as the signed boards draw it.
+ *
+ * Scenario: the answers of Overview's first three asks are drawn out of reach, small as at a desk and
+ * regular as on a phone, some of them amber where they can be sent. Then the page is told of a press of one.
+ *
+ * Expected behavior:
+ * - the kit's and the boards' are the same, each hatched, quiet and off;
+ * - it tells of no press.
+ */
+test("an answer out of reach is drawn as the signed boards draw it, and takes no press", () => {
+  const drawn = OUT.flatMap(([look, word]) =>
+    (["small", "regular"] as const).map((size) => (
+      <Button key={word + size} look={look} size={size} out onPress={press}>
+        {word}
+      </Button>
+    )),
+  );
+
+  expect(parts(drawn)).toEqual(boards("k-out").filter((markup) => markup.includes("<button")));
+  expect(new Set(wired(drawn, "onClick"))).toEqual(new Set([undefined]));
 });
 
 /**
@@ -116,7 +166,15 @@ test("every link, and every press drawn as one, is drawn as the signed boards dr
     <LinkTo key="plan" href="#page-plan/PLT-7">
       Move to Postgres 17
     </LinkTo>,
-    ...["more", "Checks", "Evidence"].map((word) => (
+    ...["PLT-29", "PLT-46", "INS-12", "STO-20"].map((piece) => (
+      <LinkTo key={piece} href={`#page-piece/${piece}`}>
+        <PieceKey>{piece}</PieceKey>
+      </LinkTo>
+    )),
+    <LinkPress key="fewer" text="open" onPress={press}>
+      Show fewer
+    </LinkPress>,
+    ...["more", "Checks", "Evidence", "and 3 more"].map((word) => (
       <LinkPress key={word} text="shut" onPress={press}>
         {word}
       </LinkPress>

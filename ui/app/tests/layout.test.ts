@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// The layout that the app's pages share, held to what the signed boards styled for themselves.
+// The layout that the app's pages share, the kit's and the app's own, held to what the signed boards
+// styled for themselves.
 import { readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 
 import { expect, test } from "vitest";
 
-/** The app's layout. */
+/** The app's layout, which imports the kit's. */
 const LAYOUT = new URL("../src/shell/layout.css", import.meta.url);
 
 /** What the app's document adds to it, which the check that holds a page to its boards does not draw. */
@@ -14,11 +16,12 @@ const WINDOW = new URL("../src/shell/window.css", import.meta.url);
 const CANVAS = new URL("../../design-system/canvases/screens/", import.meta.url);
 
 /**
- * The rules that the boards do not write: the first is theirs for every run of facts, and here for one
- * that holds nothing to press; the others draw the departures' markup, which no board has.
+ * The rules that the boards do not write: the first is theirs for every run of facts, and here for every
+ * one but that which holds the focus, whose ring it would cut; the others draw the departures' markup,
+ * which no board has.
  */
 const DEPARTURES = [
-  "[data-facts]:not(:has(a, button)) { overflow: hidden }",
+  "[data-facts]:not(:has(:focus-visible)) { overflow: hidden }",
   ":where(button.k-link) { font: inherit }",
   ":where(button.k-link) { letter-spacing: inherit }",
   'header.line .k-tabs a.k-tab[aria-current="page"] { color: var(--tab-on-ink) }',
@@ -55,7 +58,6 @@ const LEFT_OUT = [
   "span.k-out",
   "ul",
   // no signed board draws it
-  ".head > .note",
   ".k-row-end > span.k-out",
   ".postit",
   '[data-mark="inline"] .k-mark',
@@ -63,6 +65,16 @@ const LEFT_OUT = [
   "li.col > p",
   "li.col > span",
 ];
+
+/** An import of a stylesheet by its name. */
+const IMPORT = /@import "([^"]+)";/gu;
+
+/** Returns the text of a stylesheet, with that of each sheet that it imports in the import's place. */
+function whole(file: string | URL): string {
+  return readFileSync(file, "utf8").replaceAll(IMPORT, (_import, name: string) =>
+    whole(createRequire(import.meta.url).resolve(name)),
+  );
+}
 
 /** Returns each declaration of a stylesheet with each selector that it stands under, in one form. */
 function declared(css: string): string[] {
@@ -99,10 +111,10 @@ function styledByBoards(): string[] {
 }
 
 /**
- * The app's layout says what the signed boards styled for themselves, and leaves out nothing unsaid.
+ * The layout says what the signed boards styled for themselves, and leaves out nothing unsaid.
  *
- * Scenario: each declaration of the layout, and each of the boards' own styles, is read with its
- * selector.
+ * Scenario: each declaration of the app's layout and of the kit's, which it imports, and each of the
+ * boards' own styles, is read with its selector.
  *
  * Expected behavior:
  * - what the layout says beside the boards is the cut of a run of facts, narrowed, and what draws the
@@ -112,7 +124,7 @@ function styledByBoards(): string[] {
  *   with its reason.
  */
 test("the layout says what the signed boards styled for themselves", () => {
-  const layout = declared(readFileSync(LAYOUT, "utf8"));
+  const layout = declared(whole(LAYOUT));
   const boards = styledByBoards();
   const lacks = boards.filter((one) => !layout.includes(one));
   const selectors = new Set(layout.map((one) => under(one)));
@@ -122,6 +134,24 @@ test("the layout says what the signed boards styled for themselves", () => {
     lacking: lacks.filter((one) => selectors.has(under(one))),
     leftOut: [...new Set(lacks.map((one) => under(one)))].toSorted(),
   }).toEqual({ beside: DEPARTURES, lacking: [], leftOut: LEFT_OUT.toSorted() });
+});
+
+/**
+ * The app's own layout says what stands round the kit's parts, and nothing of what the kit lays out.
+ *
+ * Scenario: the app's layout is read without the kit's, which it imports. The kit's test holds that each
+ * class of a part has a rule, wherever in a selector, so it says nothing of a rule of `.row` that stands
+ * here in the place of the kit's.
+ *
+ * Expected behavior:
+ * - its rules are those of the document's body, of a page's body and of the grid, and no other.
+ */
+test("the app's own layout holds the page's body and its grid alone", () => {
+  const own = declared(readFileSync(LAYOUT, "utf8").replaceAll(IMPORT, ""));
+
+  expect(new Set(own.map((one) => under(one)))).toEqual(
+    new Set(["body", ".sheet", '[data-size="phone"] .sheet', ".grid", '[data-size="phone"] .grid']),
+  );
 });
 
 /**

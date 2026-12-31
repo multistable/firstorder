@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// A button: an act of a person's, by its look, at the size of a desk or of a phone.
+// A button: an act of a person's, by its look, at the size of a desk or of a phone; and a link that is
+// drawn as one.
 import type { ReactElement, ReactNode } from "react";
 
 import { opensMenu, type Unfolded } from "./opens.ts";
@@ -14,7 +15,7 @@ export type ButtonLook = "primary" | "person" | "quiet" | "stop";
 export type Size = "regular" | "small";
 
 /** Returns a button's classes: the button, its look and its size where each is not the first, then whether it is held down. */
-function classes(look: ButtonLook, size: Size, menu: Unfolded | undefined): string {
+function classes(look: ButtonLook, size: Size, menu?: Unfolded): string {
   return [
     "k-button",
     ...(look === "primary" ? [] : [`k-button--${look}`]),
@@ -23,28 +24,51 @@ function classes(look: ButtonLook, size: Size, menu: Unfolded | undefined): stri
   ].join(" ");
 }
 
-/** A button. One that opens a menu under it says so, and stays down while the menu is open. */
+/**
+ * A button. One that opens a menu under it says so, and stays down while the menu is open. One whose act
+ * cannot be sent, since the server is `out` of reach, is quiet whatever its look, hatched, and takes no
+ * press (DS-COND-001).
+ */
 export function Button({
   look = "primary",
   size = "regular",
   menu,
+  out = false,
   onPress,
   children,
 }: {
   readonly look?: ButtonLook;
   readonly size?: Size;
   readonly menu?: Unfolded;
+  readonly out?: boolean;
   readonly onPress: () => void;
   readonly children: ReactNode;
 }): ReactElement {
-  return (
+  const button = (
     <button
-      className={classes(look, size, menu)}
+      className={classes(out ? "quiet" : look, size, menu)}
       type="button"
+      disabled={out}
       {...opensMenu(menu)}
-      onClick={onPress}
+      onClick={out ? undefined : onPress}
     >
       {children}
     </button>
+  );
+  return out ? <span className="k-out">{button}</span> : button;
+}
+
+/** A link drawn as the filled button: an empty page's one act, which is taken on the page that it leads to. */
+export function ButtonLink({
+  href,
+  children,
+}: {
+  readonly href: string;
+  readonly children: ReactNode;
+}): ReactElement {
+  return (
+    <a className={classes("primary", "regular")} href={href}>
+      {children}
+    </a>
   );
 }

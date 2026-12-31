@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // The area `frame` of the kit, held to the signed boards by its markup.
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { expect, test } from "vitest";
 
-import { Bar, type Place, Where } from "../src/frame/index.ts";
+import { Button } from "../src/action/index.ts";
+import { Bar, BarLine, BarWords, type Place, Where } from "../src/frame/index.ts";
+import { Fact, Facts, type Width } from "../src/text/index.ts";
 import { boards, onPage, parts, press, wired } from "./helpers/page.ts";
 import { drawn as written, signed } from "./helpers/signed.ts";
 
@@ -23,48 +25,84 @@ const ADDRESSES = {
 };
 
 /** Returns the bar of the boards' organisation, on a page that stands in the place given. */
-function bar(at: Place, size: "desk" | "phone", initials = "TR"): ReactElement {
+function bar(at: Place, width: Width, initials = "TR", line?: ReactNode): ReactElement {
   return (
     <Bar
       organisation="Quillmoor"
       initials={initials}
-      size={size}
+      width={width}
       at={at}
       addresses={ADDRESSES}
       onSearch={press}
-    />
+    >
+      {line}
+    </Bar>
   );
+}
+
+/** The line that says that the organisation is paused. */
+const PAUSED = (
+  <BarLine>
+    <BarWords>Paused since 15:06 by Mira Okafor</BarWords>
+  </BarLine>
+);
+
+/** Returns the line that says that the server is out of reach, with the press that asks it again. */
+function offline(width: Width): ReactElement {
+  return (
+    <BarLine>
+      <BarWords>
+        <Facts>
+          <Fact>Offline</Fact>
+          <Fact>showing 14:20</Fact>
+        </Facts>
+      </BarWords>
+      <Button look="quiet" size={width === "desk" ? "small" : "regular"} onPress={press}>
+        Try again
+      </Button>
+    </BarLine>
+  );
+}
+
+/** Returns each bar of the boards at a width: on a page of a piece, on Overview, and there with each of its quiet lines. */
+function bars(width: Width): readonly ReactElement[] {
+  return [
+    bar("projects", width),
+    bar("projects", width, "PL"),
+    bar("projects", width, "JH"),
+    bar("overview", width),
+    bar("overview", width, "MO"),
+    bar("overview", width, "DQ", PAUSED),
+    bar("overview", width, "TR", offline(width)),
+  ];
 }
 
 /**
  * Every bar of the signed boards is the kit's, at a desk and on a phone.
  *
- * Scenario: the bar is drawn at both sizes for each of the three people who read the boards, on a page
- * that stands in Projects.
+ * Scenario: the bar is drawn at both widths for each of the three people who read a piece's boards, on a
+ * page that stands in Projects, and for two of those who read Overview's, on that page. Then it is drawn
+ * there with each of its two quiet lines: the organisation is paused, and the server is out of reach.
  *
  * Expected behavior:
- * - the kit's six bars and the boards', as a page draws them, are the same.
+ * - the kit's fourteen bars and the boards', as a page draws them, are the same.
  */
 test("the bar is drawn as the signed boards draw it", () => {
-  const drawn = parts(
-    ["TR", "PL", "JH"].flatMap((initials) =>
-      (["desk", "phone"] as const).map((size) => bar("projects", size, initials)),
-    ),
-  );
+  const drawn = parts([...bars("desk"), ...bars("phone")]);
 
-  expect(drawn).toHaveLength(6);
+  expect(drawn).toHaveLength(14);
   expect(drawn).toEqual(boards("line"));
 });
 
 /**
  * The bar says which place the page stands in, and Search tells of its press.
  *
- * Scenario: the bar is drawn at a desk in each of its two places, and at both sizes with a function for
+ * Scenario: the bar is drawn at a desk in each of its two places, and at both widths with a function for
  * Search.
  *
  * Expected behavior:
  * - in each place, that place alone is the current page;
- * - at each size, Search is the one press of the bar, and is given the function.
+ * - at each width, Search is the one press of the bar, and is given the function.
  */
 test("the bar says where the page stands, and tells of Search", () => {
   const current = (at: Place): string[] =>
