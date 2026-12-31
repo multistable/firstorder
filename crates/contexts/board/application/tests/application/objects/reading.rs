@@ -11,7 +11,7 @@ use serde::{Serialize, Serializer};
 use serde_json::{Value, json};
 use wire::access::{At, Caller, OrganisationId, Permission, Role};
 use wire::board::ActorId;
-use wire::endpoints::{Asks, Method, TAGS_AT, declared};
+use wire::endpoints::{Asks, Method, declared};
 use wire::object::{Id, InForce, Object, SettingsSpec};
 use wire::policy::{Policy, Tag};
 use wire::{Code, Open, Page, Refusal};
@@ -35,7 +35,7 @@ pub(crate) async fn read_by<C: Collected, S: Store>(
     read_object(store, access, judging, &sender, id).await
 }
 
-/// Returns the page of a collection of the tests' organisation that begins after `after` and holds `limit` objects at the most, as `caller` reads it from `store` under `judging`, where `access` holds the grants. Its door lists the collection where the tags are listed.
+/// Returns the page of a collection of the tests' organisation that begins after `after` and holds `limit` objects at the most, as `caller` reads it from `store` under `judging`, where `access` holds the grants.
 pub(crate) async fn page_by<C: Collected, S: Store>(
     store: &S,
     access: &Granted,
@@ -49,7 +49,6 @@ pub(crate) async fn page_by<C: Collected, S: Store>(
         caller,
     };
     let asked = PageAsked {
-        at: TAGS_AT,
         after: after.map(|id| id.parse().unwrap()),
         limit,
     };

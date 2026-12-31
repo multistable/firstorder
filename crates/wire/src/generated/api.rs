@@ -310,7 +310,7 @@ fn of_a_list_of_cards() -> Map<String, Value> {
             "after-card",
             AFTER,
             "The card after which the page begins, the newest first, by the number of the line that created it: the `after` of the page before. Without it the page begins at the newest.",
-            json!({ "type": "string" }),
+            json!({ "type": "string", "pattern": "^0*[1-9][0-9]*$" }),
         ),
     ]
     .into_iter()

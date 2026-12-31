@@ -6,17 +6,18 @@
 use std::num::NonZeroU16;
 
 use access_application::Grants;
-use board_ports::{Counted, Failure, KeptCard, ListReader, ListedCards, Store};
+use board_ports::{Counted, KeptCard, ListReader, ListedCards, Store};
 use hidden_text::hides;
 use wire::board::{BoardId, CardFilter, CardKey, CardsPage, ColumnCount, ListedCard, Seq};
-use wire::endpoints::{AFTER, LONGEST_ANSWER};
+use wire::endpoints::LONGEST_ANSWER;
 use wire::policy::Board;
 use wire::{Page, Refusal};
 
 use super::asking;
+use super::page::guidance;
 use crate::act::permitted::unpermitted;
 use crate::commit::Sender;
-use crate::failed::{Doing, met};
+use crate::failed::read_failed;
 use crate::in_force::access_failed;
 use crate::judging::Judging;
 
@@ -28,7 +29,7 @@ pub struct CardsAsked {
     /// The line of the log that created the last card of the page before, which the page before gives. None where it begins at the newest card.
     pub after: Option<Seq>,
     /// The most cards that the page holds. None where it holds as many as a page may.
-    pub limit: Option<NonZeroU16>,
+    pub limit: Option<usize>,
 }
 
 /// Returns the page that `asked` names of the open cards that `sender` reads under `judging`, on the grants that a unit of its own reads by `access`, the newest first by the line that created each, and beside it the count of each column, over every card that they read and that `asked` leaves, whatever its role: the two are read at one moment, and narrowed alike. A board that the policy hides is left out unless `asked` names it. A board that they may not read, one that the policy does not state and one that no card stands on answer alike: nothing in the page says that something was left out. A turn, which reads its own card alone, is listed none.
@@ -50,16 +51,18 @@ pub async fn list_cards<S: Store, A: Grants<S::Unit>>(
         after,
         limit,
     } = asked;
-    let most = limit.map_or(MOST, |limit| limit.min(MOST));
+    let most = limit.map_or(Page::<()>::MOST, |limit| limit.min(Page::<()>::MOST));
     let reader = reader(store, access, judging, sender, filter.board.as_ref()).await?;
     // Whoever reads none of what they ask for is answered with no read of the cards, so that no store is asked for a board by a name that the policy does not state, which may be a text that the store cannot hold.
     let kept = if reader.reads_none() {
         ListedCards::default()
     } else {
+        // One more than the page holds, so that it says whether more stand.
+        let read = NonZeroU16::MIN.saturating_add(u16::try_from(most).unwrap_or(u16::MAX));
         store
-            .listed(&reader, filter, *after, most.saturating_add(1))
+            .listed(&reader, filter, *after, read)
             .await
-            .map_err(failed)?
+            .map_err(read_failed)?
     };
     let total = kept
         .counts
@@ -74,22 +77,17 @@ pub async fn list_cards<S: Store, A: Grants<S::Unit>>(
         page: Page::following(
             cards.collect(),
             whole(total),
-            most.get().into(),
+            most,
             LONGEST_ANSWER,
             |last| last.created.get().to_string(),
-            |total, last| guidance(total, last, *after),
+            |total, last| guidance(total, last, after.map(Seq::get), NONE),
         ),
         columns: kept.counts.into_iter().map(column).collect(),
     })
 }
 
-/// The most cards that a page holds.
-const MOST: NonZeroU16 = NonZeroU16::MIN.saturating_add(99);
-
-/// Returns the refusal that a failure of the store answers a read of the list.
-fn failed(failure: Failure) -> Box<Refusal> {
-    met(failure, Doing::Reading)
-}
+/// What a page that lists no card, and that was asked after none, says.
+const NONE: &str = "No open card that the caller may see is among those that were asked for.";
 
 /// Returns `sender` as the reader of a list, with what they read of each board that `judging` states, by what the check says once for each: of the board `named` alone where it is given, and else of every board but those that the policy hides.
 ///
@@ -108,39 +106,20 @@ async fn reader<S: Store, A: Grants<S::Unit>>(
     let boards = boards.filter(|board| named.map_or(!board.hidden, |named| board.id == *named));
     let boards: Vec<&BoardId> = boards.map(|board| &board.id).collect();
     // The unit writes nothing, and is dropped.
-    let unit = store.begin().await.map_err(failed)?;
+    let unit = store.begin().await.map_err(read_failed)?;
     let (unit, reader) = asking
         .reader(access, unit, &boards)
         .await
-        .map_err(|failure| failed(access_failed(failure)))?;
+        .map_err(|failure| read_failed(access_failed(failure)))?;
     // Whoever reads none is answered that there is none, whichever boards were asked of, or though none was; but where their credential reads no card, they are told that.
     if reader.reads_none() {
         let (_, held) = asking
             .within_ceiling(access, unit)
             .await
-            .map_err(|failure| failed(access_failed(failure)))?;
+            .map_err(|failure| read_failed(access_failed(failure)))?;
         held.map_err(|refused| unpermitted(&refused))?;
     }
     Ok(reader)
-}
-
-/// Returns what a page of a list of `total` cards, asked after the line `after`, says where more stand after `last`, the last that it lists; or, where it lists none, that none does.
-fn guidance(total: u32, last: Option<&ListedCard>, after: Option<Seq>) -> String {
-    match (last, after) {
-        (Some(last), _) => {
-            let last = last.created.get();
-            format!(
-                "More of the {total} stand after these: ask again as you asked, with `{AFTER}={last}`, for the next page."
-            )
-        }
-        (None, Some(after)) => {
-            let after = after.get();
-            format!("Of the {total} in all, none stands after `{after}`.")
-        }
-        (None, None) => {
-            "No open card that the caller may see is among those that were asked for.".to_owned()
-        }
-    }
 }
 
 /// Returns `card`, on `board`, as a list tells it.

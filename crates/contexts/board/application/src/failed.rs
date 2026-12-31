@@ -21,6 +21,11 @@ pub(crate) fn met(failure: Failure, doing: Doing) -> Box<Refusal> {
     })
 }
 
+/// Returns the refusal that a failure of the store answers a read alone, as [`met`] returns it: of an object, of the whole policy, or of a page of a list.
+pub(crate) fn read_failed(failure: Failure) -> Box<Refusal> {
+    met(failure, Doing::Reading)
+}
+
 /// Returns the refusal that a failure of the store answers a read: `busy` for a connection not given in time and for one gone; `bug` as [`before_finish`] says.
 fn while_reading(failure: Failure) -> Refusal {
     match failure {

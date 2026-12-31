@@ -3,7 +3,7 @@
 //!
 //! Each query is read by the one reader of a query, [`firstorder_http::query`]: what stands here is which names each holds, and what each is told that holds another.
 
-use std::num::{NonZeroU16, NonZeroU32};
+use std::num::NonZeroU32;
 use std::str::FromStr;
 
 use axum::http::HeaderMap;
@@ -149,18 +149,12 @@ pub(crate) fn cards(query: Option<&str>) -> Result<CardsAsked, Stop> {
         Named::new(
             PAGE_LIMIT,
             "number of cards that a page holds",
-            few,
+            page_limit,
             &mut asked.limit,
         ),
     ];
     firstorder_http::query(query, names, refused)?;
     Ok(asked)
-}
-
-/// Returns the most cards that `value`, one of [`PAGE_LIMIT`], says that a page holds, as [`page_limit`] reads it.
-fn few(value: &str) -> Option<NonZeroU16> {
-    let few = u16::try_from(page_limit(value)?).ok()?;
-    NonZeroU16::new(few)
 }
 
 /// Returns what `value`, one of a query, names as it stands there: a slug, a UUID or a word of a closed set, each of which holds only what a query writes as itself. None where it names no such thing.
