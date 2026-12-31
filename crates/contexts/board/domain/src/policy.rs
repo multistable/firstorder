@@ -8,9 +8,9 @@ mod in_every_policy;
 use std::collections::{BTreeMap, BTreeSet};
 
 use hidden_text::hides;
-use wire::board::{CardId, TagId};
+use wire::board::{CardId, PROOF, TagId};
 use wire::policy::{
-    Acceptance, ActorName, Board, Disagreeing, Email, Policy, PolicyFile, Setter, Tag,
+    Acceptance, ActorName, Board, Disagreeing, Email, Policy, PolicyFile, Requirement, Setter, Tag,
     default_board,
 };
 use wire::{Location, Problem};
@@ -43,15 +43,43 @@ const NAMINGS: [Naming; 2] = [
     },
 ];
 
-/// Returns what the board refuses in `policy`, as its problems: a board whose id or prefix an earlier board has, the prefix as it is in force where an entry leaves it out, at the later entry, one problem for each key that repeats, in the order of the entries and then of the keys, and after them, for the same entry, its name where that holds hidden text; then each email address that a tag gives as an actor of its `set_by`, as its lead or as an actor of its `accept`, and that no person of the policy has, at that address, in the order of the tags' ids and then of the keys in `tags.toml`; then, for the tag [`PAUSED`](wire::policy::PAUSED) and then for [`QUARANTINED`](wire::policy::QUARANTINED), a problem at the tag where the policy declares none, or else, in the order of the keys in `tags.toml`, at each of its group and its effects but its hold that it declares, at its `set_by` where a kind of session sets it, or anyone sets `quarantined`, and at its `hold` where it is a hold of writes or of landing, or none; and last, the organisation's zone, where `settings.toml` gives a name that no zone of the time zone database has. Empty where the policy names each board once, each address that a tag names is a person's, it declares both tags, each with a hold of turns, no such setter, no group and no effect but its hold, and its zone is one or is left out.
+/// Returns what the board refuses in `policy`, as its problems: a board whose id or prefix an earlier board has, the prefix as it is in force where an entry leaves it out, at the later entry, one problem for each key that repeats, in the order of the entries and then of the keys, and after them, for the same entry, its name where that holds hidden text; then each email address that a tag gives as an actor of its `set_by`, as its lead or as an actor of its `accept`, and that no person of the policy has, at that address, in the order of the tags' ids and then of the keys in `tags.toml`; then, for the tag [`PAUSED`](wire::policy::PAUSED) and then for [`QUARANTINED`](wire::policy::QUARANTINED), a problem at the tag where the policy declares none, or else, in the order of the keys in `tags.toml`, at each of its group and its effects but its hold that it declares, at its `set_by` where a kind of session sets it, or anyone sets `quarantined`, and at its `hold` where it is a hold of writes or of landing, or none; then each requirement of a tag whose check is named `proof`, as no check is; and last, the organisation's zone, where `settings.toml` gives a name that no zone of the time zone database has. Empty where the policy names each board once, each address that a tag names is a person's, it declares both tags, each with a hold of turns, no such setter, no group and no effect but its hold, no tag requires the check `proof`, and its zone is one or is left out.
 #[must_use]
 pub fn problems(policy: &Policy) -> Vec<Problem> {
     boards(policy)
         .into_iter()
         .chain(nobodies(policy))
         .chain(in_every_policy::problems(policy))
+        .chain(proofs(policy))
         .chain(no_zone(policy))
         .collect()
+}
+
+/// Returns a problem for each requirement of a tag whose check is named [`PROOF`], at that name, in the order of the tags' ids and then of the requirements: the board refuses to set a check of that name, so that nobody could meet such a requirement.
+fn proofs(policy: &Policy) -> Vec<Problem> {
+    let mut found = Vec::new();
+    for (tag, declared) in &policy.tags.tag {
+        for (index, requirement) in declared.require.iter().enumerate() {
+            let check = match requirement {
+                Requirement::Check { check, before: _ } => check,
+                Requirement::Status {
+                    status: _,
+                    repository: _,
+                    before: _,
+                } => continue,
+            };
+            if check.as_str() == PROOF {
+                found.push(Problem::new(
+                    PolicyFile::Tags.name(),
+                    Location::value(&["tag", tag.as_str(), "require", &index.to_string(), "check"]),
+                    &format!(
+                        "The tag `{tag}` requires the check `{PROOF}`, and no check is named `{PROOF}`, so that nobody could set it: require a check of another name, or take the requirement out. What ran on a card's change is said by the command `proof`, which holds up no stage."
+                    ),
+                ));
+            }
+        }
+    }
+    found
 }
 
 /// Returns the problem of the organisation's zone, where the policy gives one whose name no zone has, in any case of its letters, in the time zone database that is built into the program. The system's own database is never asked, so that a policy is judged alike wherever the program runs.
