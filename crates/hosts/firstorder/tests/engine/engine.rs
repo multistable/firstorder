@@ -140,8 +140,9 @@ impl Both {
         FlowCell::new(self.empty.database().fixed(micros(seconds)))
     }
 
-    /// Holds the lease numbered `mine`, or none, at `seconds`.
+    /// Holds the lease numbered `mine`, none of whose beats failed, or none, at `seconds`.
     async fn hold(&self, seconds: u32, mine: Option<LeaseNumber>) -> Option<Lease> {
+        let mine = mine.map(|number| (number, 0));
         hold_lease(&self.cell(seconds), mine).await.unwrap()
     }
 
@@ -354,8 +355,8 @@ async fn a_renewal_alone_claims_no_lease_once_the_last_ran_out() {
     let forge = Scripted::default();
     let number = both.hold(0, None).await.unwrap().number;
 
-    let renewed = both.engine(30, &forge).renew(number).await;
-    let late = both.engine(80, &forge).renew(number).await;
+    let renewed = both.engine(30, &forge).renew(number, 0).await;
+    let late = both.engine(80, &forge).renew(number, 0).await;
     let claimed = both.hold(80, None).await;
     both.remove().await;
 

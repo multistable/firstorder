@@ -15,7 +15,7 @@ use wire::board::{ActorId, BoardId, CardId};
 /// The table, from this crate's folder.
 const TABLE: &str = "../../contexts/board/domain/tests/domain/table/asked.txt";
 
-/// The callers of the table, each with the actor that they are, or act as: a laptop its person.
+/// The callers of the table, each with the actor that they are, or act as: a laptop its person. They are each sort of caller but an automation, whose answers are one refusal and need no table: `the_tables_refuse_an_automation_every_command`, of the board's own tests, and `an_automation_acts_on_no_card`, in `endpoints/automations.rs`, hold them.
 const CALLERS: [(&str, u128); 11] = [
     ("engineer", 1),
     ("owner", 2),
@@ -276,7 +276,7 @@ fn differ(own: &str, answer: &str) -> &'static str {
     }
 }
 
-/// The check answers every command, from every sort of caller, as the board's table of what each command asks says, so that where it and the board's own tables part is written down.
+/// The check answers every command, from each caller of [`CALLERS`], as the board's table of what each command asks says, so that where it and the board's own tables part is written down.
 ///
 /// Scenario: the table is read by its path. Each of its lines names callers, what they are asked, and the answer of the board's own tables, under a case that says who the card's owner is, to whom its ask is put and whose words are cited; each caller asks the check for each permission of it, with the grants that the table's head states.
 ///
