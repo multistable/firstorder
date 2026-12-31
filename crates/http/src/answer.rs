@@ -46,6 +46,12 @@ impl Asked {
         }
     }
 
+    /// Returns the command, as the answer's envelope names it.
+    #[must_use]
+    pub fn command(&self) -> &str {
+        &self.command
+    }
+
     /// Returns where the endpoint is mounted.
     #[must_use]
     pub const fn at(&self) -> Address {
@@ -88,7 +94,7 @@ pub fn bug(code: &str) -> Stop {
 
 /// Returns the refusal of a request whose work, in a task of its own, did not end, as `error` says; none stands for a task that is gone. It is a `bug`, whose sentence says whether the work panicked or was cancelled, and never the panic's own words, which may hold a value from outside.
 #[must_use]
-pub fn unended(error: Option<&JoinError>) -> Stop {
+pub(crate) fn unended(error: Option<&JoinError>) -> Stop {
     if error.is_some_and(JoinError::is_panic) {
         broken("panicked", "The request's work did not end: it panicked.")
     } else {
@@ -132,13 +138,13 @@ pub fn nowhere(method: &Method, uri: &Uri, fix: &str) -> Response {
     stopped(&asked, Stop::new(Code::BadRequest, &message, fix))
 }
 
-/// Returns the answer of `command`, which gives `result`: 200, and the envelope.
+/// Returns the answer of what was `asked`, which gives `result`: 200, and the envelope.
 ///
 /// # Errors
 ///
 /// `bug` where `result` does not write as JSON.
-pub fn answered<R: Serialize>(command: &str, result: R) -> Result<Response, Stop> {
-    let envelope = Envelope::answered(command, result, Vec::new());
+pub fn answered<R: Serialize>(asked: &Asked, result: R) -> Result<Response, Stop> {
+    let envelope = Envelope::answered(&asked.command, result, Vec::new());
     let text = serde_json::to_vec(&envelope).map_err(|_| unwritten())?;
     Ok(response(StatusCode::OK, JSON, text))
 }
@@ -198,3 +204,6 @@ fn response(status: StatusCode, media: &'static str, text: Vec<u8>) -> Response 
         .insert(header::CONTENT_TYPE, HeaderValue::from_static(media));
     response
 }
+
+#[cfg(test)]
+mod tests;

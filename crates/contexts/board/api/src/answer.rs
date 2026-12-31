@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What an endpoint of the board's says to do about a refusal: what the step that refused the request says, or else what the refusal's code gives at that endpoint. How an answer is written is `firstorder_http`'s, alike at every endpoint.
 
-use axum::response::Response;
 use board_application::Doing;
-use firstorder_http::{Asked, ELSEWHERE, REPORT, bug};
+use firstorder_http::{ELSEWHERE, REPORT, bug};
 use wire::endpoints::Method;
 use wire::{Code, Open, Refusal};
 
@@ -30,13 +29,14 @@ impl From<Box<Refusal>> for Stop {
     }
 }
 
-/// Returns the answer of what was `asked`, which `stop` refused, with the step's fix, or the one that the refusal's code gives at that endpoint.
-pub(crate) fn refused(asked: &Asked, stop: Stop) -> Response {
-    let stop = match stop {
-        Stop::Said(stop) => stop,
-        Stop::Judged(refusal) => judged(*refusal, asked.at().method),
-    };
-    firstorder_http::refused(asked, stop)
+impl Stop {
+    /// Returns the refusal with its fix, as every endpoint answers one: the step's own fix, or the one that the refusal's code gives at an endpoint of `method`.
+    pub(crate) fn fixed(self, method: Method) -> firstorder_http::Stop {
+        match self {
+            Self::Said(stop) => stop,
+            Self::Judged(refusal) => judged(*refusal, method),
+        }
+    }
 }
 
 /// Returns `refusal`, a use case's, with its fix at an endpoint of `method`. A failure of a store's, which is a `bug` that names the failure's code as its reason, is answered as [`bug`] says, as every endpoint answers one; a `bug` that names none is answered in its own sentence, which is the board's.
@@ -161,7 +161,7 @@ pub const fn fix(code: &Open<Code>, method: Method) -> &'static str {
 }
 
 /// Returns what a request to an endpoint of `method` does. No endpoint of the board's writes an object, and one that did would read as one that is sent a thing.
-const fn doing(method: Method) -> Doing {
+pub(crate) const fn doing(method: Method) -> Doing {
     match method {
         Method::Post | Method::Put => Doing::Sending,
         Method::Get => Doing::Reading,

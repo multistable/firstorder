@@ -1329,7 +1329,6 @@ dependencies = [
  "percent-encoding",
  "serde",
  "serde_json",
- "tokio",
 ]
 
 [[package]]
@@ -1432,7 +1431,6 @@ dependencies = [
  "firstorder-wire",
  "serde",
  "serde_json",
- "tokio",
 ]
 
 [[package]]

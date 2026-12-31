@@ -18,8 +18,6 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "toki
 # What every endpoint reads of a request, and answers, alike.
 firstorder-http.workspace = true
 landing-application.workspace = true
-# A delivery's work runs in a task of its own, which ends with its caller.
-tokio = { workspace = true, features = ["rt"] }
 # The two bounds of the endpoint, which are layers of the family that `axum` is of: `limit`,
 # how many deliveries are held at once, and `timeout`, for how long one is.
 tower = { version = "0.5.3", default-features = false, features = ["limit", "timeout"] }

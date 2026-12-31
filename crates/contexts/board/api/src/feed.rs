@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The feed over HTTP: where the read of a page is mounted, and what it does once its path is read, before its answer is written.
+//! The feed over HTTP: where the read of a page is mounted, and what it does once its path is read.
 //!
 //! Who reads which line is the board's use case to decide, and nothing is decided here. The page is read whole before its first line is sent, so that a store that fails is answered as a refusal, with its status.
 
 use axum::Router;
-use axum::extract::Path;
-use axum::extract::rejection::PathRejection;
-use axum::http::{HeaderMap, Method, Uri};
+use axum::extract::Request;
 use axum::response::Response;
-use axum::routing::on;
-use board_application::{Doing, Sender, Store, access, caller, feed, judging};
-use firstorder_http::{Asked, filter, lines};
+use board_application::{Store, access, feed};
+use firstorder_http::{Asked, lines};
 use wire::access::OrganisationId;
 use wire::endpoints::FEED_AT;
 
+use crate::Stores;
 use crate::answer::Stop;
+use crate::mounted::{entered, mounted};
 use crate::read::page;
-use crate::{Stores, entered, unread, whole};
 
 /// Returns the feed's endpoint alone, with no answer of its own to any other path. `stores` makes an organisation's stores, as [`endpoints`](crate::endpoints) says.
 pub(crate) fn endpoints<S, A, M>(stores: M) -> Router
@@ -25,41 +23,25 @@ where
     A: access::Store<Unit = S::Unit> + Send + Sync + 'static,
     M: Fn(&OrganisationId) -> Stores<S, A> + Clone + Send + Sync + 'static,
 {
-    Router::new().route(
-        FEED_AT.path,
-        on(
-            filter(FEED_AT.method),
-            move |path: Result<Path<String>, PathRejection>,
-                  method: Method,
-                  uri: Uri,
-                  headers: HeaderMap| async move {
-                match path {
-                    Ok(Path(org)) => {
-                        let asked = Asked::new("feed", FEED_AT, &uri);
-                        whole(asked, page_of(stores, org, uri, headers)).await
-                    }
-                    Err(_) => unread(&method, &uri),
-                }
-            },
-        ),
+    mounted(
+        FEED_AT,
+        |_| "feed",
+        move |asked, org, request| page_of(stores, asked, org, request),
     )
 }
 
-/// Reads the page of the feed of the organisation that `org` names that `uri`'s query asks for.
+/// Reads the page of the feed of the organisation that `org` names that the query of `request` asks for, and returns the answer to what was `asked`, which is the page's lines and no envelope.
 async fn page_of<S: Store, A: access::Store<Unit = S::Unit>>(
     stores: impl Fn(&OrganisationId) -> Stores<S, A>,
+    asked: Asked,
     org: String,
-    uri: Uri,
-    headers: HeaderMap,
+    request: Request,
 ) -> Result<Response, Stop> {
-    let (signed_in, organisation, stores) = entered(stores, &org, &headers, Doing::Reading).await?;
-    let (after, card) = page(uri.query())?;
-    let judging = judging(&stores.board, &stores.access, Doing::Reading).await?;
-    let sender = Sender {
-        organisation: &organisation,
-        caller: &caller(signed_in, &judging),
-    };
-    let (board, access) = (&stores.board, &stores.access);
-    let page = feed(board, access, &judging, &sender, after, card).await?;
+    let (head, _) = request.into_parts();
+    let entered = entered(stores, &asked, &org, &head.headers).await?;
+    let (after, card) = page(head.uri.query())?;
+    let by = entered.judged().await?;
+    let (board, access) = (&by.board, &by.access);
+    let page = feed(board, access, &by.judging, &by.sender(), after, card).await?;
     Ok(lines(&page)?)
 }

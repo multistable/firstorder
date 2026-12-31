@@ -21,14 +21,13 @@ use axum::http::Uri;
 use axum::response::Response;
 use axum::routing::on;
 use axum::{BoxError, Router};
-use firstorder_http::{Asked, body, filter};
+use firstorder_http::{Asked, body, ended, filter};
 use landing_application::Receiving;
-use tokio::task::JoinSet;
 use tower::limit::GlobalConcurrencyLimitLayer;
 use tower::timeout::TimeoutLayer;
 use wire::endpoints::{DELIVERY_AT, DELIVERY_LIMIT};
 
-use crate::answer::{late, no_such_app, said, too_long, unended, unread};
+use crate::answer::{late, no_such_app, said, too_long, unread};
 
 /// The most deliveries that the program holds at once, each with its body, from before anything is asked of its body until it is answered. So what whoever calls can have it hold is this many bodies of [`DELIVERY_LIMIT`] bytes, beside the read buffer of each one's connection.
 pub const DELIVERIES_AT_ONCE: usize = 32;
@@ -41,6 +40,7 @@ const NAME: &str = "receive";
 
 /// Returns the endpoint alone, with no answer of its own to any other path. It hands each delivery of the app that `receiving` takes in to it, its headers and its body as they arrived; and where there is none, it takes no app's.
 pub fn endpoint<R: Receiving + 'static>(receiving: Option<R>) -> Router {
+    // Mounted by hand, and not by `firstorder_http::endpoint`, which takes no layer: the two bounds wrap the handler, the time outside the place.
     let method = filter(DELIVERY_AT.method);
     let handled = match receiving {
         Some(receiving) => {
@@ -70,7 +70,7 @@ async fn untaken(app: Result<Path<String>, PathRejection>, request: Request) -> 
     }
 }
 
-/// Hands the delivery that `request` is to `receiving`, where its path names, by `app`, the app whose deliveries that takes in, and answers what became of it. Its work, once its body is read, is a task of its own, which ends where this is dropped, as it is once the caller has gone or the delivery was held for as long as one may be.
+/// Hands the delivery that `request` is to `receiving`, where its path names, by `app`, the app whose deliveries that takes in, and answers what became of it. Its work, once its body is read, is given up where this is dropped, as [`ended`] says: once the caller has gone, or the delivery was held for as long as one may be.
 async fn taken<R: Receiving + 'static>(
     receiving: Arc<R>,
     app: Result<Path<String>, PathRejection>,
@@ -88,11 +88,9 @@ async fn taken<R: Receiving + 'static>(
         Ok(body) => body,
         Err(stop) => return too_long(&asked, stop),
     };
-    let mut tasks = JoinSet::new();
-    tasks.spawn(async move { receiving.receive(&head.headers, &body).await });
-    match tasks.join_next().await {
-        Some(Ok(received)) => said(&asked, received),
-        Some(Err(error)) => unended(&asked, Some(&error)),
-        None => unended(&asked, None),
-    }
+    ended(asked.clone(), async move {
+        let received = receiving.receive(&head.headers, &body).await;
+        Ok(said(&asked, received))
+    })
+    .await
 }

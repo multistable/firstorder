@@ -2,17 +2,14 @@
 //! How an answer is written alike at every endpoint, held to each byte of its body, to its status and to its media type.
 
 use std::collections::BTreeMap;
-use std::future::pending;
 
 use axum::body::to_bytes;
 use axum::http::{Method, Uri, header};
 use axum::response::Response;
-use firstorder_http::{
-    Asked, Stop, answered, bug, lines, not_looked_up, nowhere, refused, unended, unread,
-};
+use firstorder_http::{Asked, Stop, answered, bug, lines, not_looked_up, nowhere, refused, unread};
 use serde_json::json;
+use wire::Code;
 use wire::endpoints::COMMAND_AT;
-use wire::{Code, Refusal};
 
 /// Returns the status of `response`, its media type, and its body as text.
 async fn read(response: Response) -> (u16, String, String) {
@@ -28,10 +25,15 @@ fn object(status: u16, body: &str) -> (u16, String, String) {
     (status, "application/json".to_owned(), body.to_owned())
 }
 
-/// Returns what [`read`] gives of the answer to the command `edit`, sent to the card 1 of `acme`, which `stop` refused.
-async fn stopped(stop: Stop) -> (u16, String, String) {
+/// Returns what a request asks that sends the command `edit` to the card 1 of `acme`.
+fn edit() -> Asked {
     let uri = Uri::from_static("/v1/orgs/acme/cards/1/edit");
-    read(refused(&Asked::new("edit", COMMAND_AT, &uri), stop)).await
+    Asked::new("edit", COMMAND_AT, &uri)
+}
+
+/// Returns what [`read`] gives of the answer to the command [`edit`], which `stop` refused.
+async fn stopped(stop: Stop) -> (u16, String, String) {
+    read(refused(&edit(), stop)).await
 }
 
 /// A result is answered 200, in the envelope that every command answers.
@@ -42,7 +44,7 @@ async fn stopped(stop: Stop) -> (u16, String, String) {
 /// - the answer is 200, and its one object of JSON says that `edit` did what was asked, with the result, and nothing to run next.
 #[tokio::test]
 async fn a_result_is_answered_in_the_envelope() {
-    let answer = read(answered("edit", json!({ "revision": 2 })).unwrap()).await;
+    let answer = read(answered(&edit(), json!({ "revision": 2 })).unwrap()).await;
 
     let body = r#"{"ok":true,"command":"edit","result":{"revision":2},"next_actions":[]}"#;
     assert_eq!(answer, object(200, body));
@@ -106,7 +108,7 @@ async fn a_page_is_answered_as_lines() {
 async fn an_answer_that_does_not_write_is_a_bug() {
     let unnamed = BTreeMap::from([((1, 2), 3)]);
 
-    let result = answered("edit", &unnamed).unwrap_err();
+    let result = answered(&edit(), &unnamed).unwrap_err();
     let page = lines(&[BTreeMap::new(), unnamed]).unwrap_err();
     let answer = stopped(result.clone()).await;
 
@@ -166,37 +168,4 @@ async fn a_token_that_was_not_looked_up_is_busy() {
 
     let body = r#"{"ok":false,"command":"edit","error":{"code":"busy","class":"transient","message":"The store did not answer in time, or the connection to it went, before it said whose the request's token is, so nothing that the request asks was done.","retryable":true},"fix":"Make the same request again once the store answers.","next_actions":[]}"#;
     assert_eq!(answer, object(503, body));
-}
-
-/// Work that did not end is refused as a fault of the program's own, by a sentence that says whether it panicked or was cancelled, and that holds none of the panic's words.
-///
-/// Scenario: a task panics with marked words, and another is cancelled; the refusal is asked for each, and for a task that is gone.
-///
-/// Expected behavior:
-/// - the first says that the work panicked, for the reason `panicked`, and nothing of the marked words;
-/// - each other says that it was cancelled, for the reason `cancelled`;
-/// - each says to report the refusal, with the request that met it.
-#[tokio::test]
-async fn work_that_did_not_end_is_refused_by_how_it_stopped() {
-    let panicked = tokio::spawn(async { panic!("marked words") }).await;
-    let cancelled = tokio::spawn(pending::<()>());
-    cancelled.abort();
-    let cancelled = cancelled.await.unwrap_err();
-
-    let refusals = [
-        unended(panicked.as_ref().err()),
-        unended(Some(&cancelled)),
-        unended(None),
-    ];
-
-    let because = |(reason, why): (&str, &str)| {
-        let message = format!("The request's work did not end: it {why}.");
-        Stop::of(
-            Refusal::new(Code::Bug, &message).with_reason(reason),
-            "Report the refusal, with the request that met it.",
-        )
-    };
-    let cancelled = ("cancelled", "was cancelled");
-    let expected = [("panicked", "panicked"), cancelled, cancelled].map(because);
-    assert_eq!(refusals, expected);
 }

@@ -7,13 +7,12 @@ use axum::http::{Method, Uri};
 use axum::response::Response;
 use firstorder_http::{Asked, Stop, answered, bug, refused};
 use landing_application::{Failure, Received, Unverified};
-use tokio::task::JoinError;
 use tracing::field::display;
 use wire::Code;
 use wire::endpoints::DELIVERY_AT;
 use wire::landing::{DeliveryAnswer, DeliveryOutcome};
 
-use crate::{DELIVERIES_AT_ONCE, DELIVERY_SECONDS, NAME};
+use crate::{DELIVERIES_AT_ONCE, DELIVERY_SECONDS};
 
 /// What to do about a delivery whose signature holds and whose headers do not say which it is.
 const HEADING: &str = "Send the delivery as the forge does, with the id that the forge gave it and the name of its event.";
@@ -67,7 +66,7 @@ pub(crate) fn said(asked: &Asked, received: Result<Received, Failure>) -> Respon
 
 /// Answers that the program took the delivery of what was `asked`, and what became of it, `outcome`.
 fn took(asked: &Asked, outcome: DeliveryOutcome) -> Response {
-    answered(NAME, DeliveryAnswer { outcome }).unwrap_or_else(|stop| refused(asked, stop))
+    answered(asked, DeliveryAnswer { outcome }).unwrap_or_else(|stop| refused(asked, stop))
 }
 
 /// Refuses the delivery of what was `asked` by `stop`, and writes its line, with `code`.
@@ -147,11 +146,6 @@ pub(crate) fn no_such_app(asked: &Asked) -> Response {
         "Give the program the secret that the app's deliveries are signed with, or mend the address that the app sends them to.",
     );
     stopped(asked, "no_object", stop)
-}
-
-/// Refuses the delivery of what was `asked`, whose work did not end, as `error` says.
-pub(crate) fn unended(asked: &Asked, error: Option<&JoinError>) -> Response {
-    refused(asked, firstorder_http::unended(error))
 }
 
 /// Answers a request of `method` to `uri`, whose `{app}` is no text once its percent-encoding is read: `bad_request`, before anything else is read.
