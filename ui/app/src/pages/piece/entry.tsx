@@ -7,9 +7,10 @@ import type { ReactElement } from "react";
 import { initials } from "../../shell/frame.tsx";
 import type { Entry } from "./port.ts";
 import { heading, line, reached, type Words } from "./words.ts";
+import type { Now } from "./working/now.ts";
 
-/** An entry, with its instant as the page says it. */
-interface Dated<One extends Entry> {
+/** An entry, or what the agent does now, with its instant as the page says it. */
+interface Dated<One extends Entry | Now> {
   readonly entry: One;
   readonly at: string | undefined;
   readonly zone: string;
@@ -31,9 +32,11 @@ function Wrote({ entry, at, zone }: Dated<Words>): ReactElement {
   );
 }
 
-/** An entry: a line, or what someone wrote. */
-export function Entered({ entry, at, zone }: Dated<Entry>): ReactElement {
+/** An entry: a line, or what someone wrote; or the line of what the agent does now. */
+export function Entered({ entry, at, zone }: Dated<Entry | Now>): ReactElement {
   switch (entry.kind) {
+    case "now":
+      return <Event kind="running" says={entry.says} at={at ?? ""} />;
     case "asked":
     case "answered":
     case "comment":

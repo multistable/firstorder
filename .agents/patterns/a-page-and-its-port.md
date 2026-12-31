@@ -16,7 +16,7 @@ A page stands in a folder of its own, `ui/app/src/pages/<page>/`. The page of a 
 | [`invented.ts`](../../ui/app/src/pages/piece/invented.ts) | a port for each state, whose facts are what the state's signed board draws |
 | [`states.tsx`](../../ui/app/src/pages/piece/states.tsx) | the list that the check reads: each state's name, its board, and the page drawn from its port |
 | [`piece.tsx`](../../ui/app/src/pages/piece/piece.tsx) | the page: the frame, the body, and what the page keeps between two presses |
-| [`body.tsx`](../../ui/app/src/pages/piece/body.tsx) and the parts beside it | what is drawn, at a desk and on a phone, with no hook |
+| [`body.tsx`](../../ui/app/src/pages/piece/body.tsx) and the parts beside it | what is drawn, at a desk and on a phone, with no hook; a state that is laid out in a way of its own has a folder for that, as `working/` |
 | [`words.ts`](../../ui/app/src/pages/piece/words.ts) | words for the facts, a function each: who wrote, what a line says, the money. The page's other words stand in the parts that draw them |
 | [`adapter/`](../../ui/app/src/pages/piece/adapter/adapter.ts) | the port by the client's calls, and `lacking.ts`, what the server does not answer |
 | [`page.ts`](../../ui/app/src/pages/piece/page.ts) | what the table of addresses takes: the page, or `UNBUILT` |
@@ -51,7 +51,7 @@ A folder with a `states.tsx` is held, whether its page is built for a reader or 
 
 ## The adapter
 
-- **It reads, then gives one of three:** the port; the refusal of a call; or that what it read stands as no signed board draws. It never draws the nearest state in place of the one that stands.
+- **It reads, then gives one of three:** the port; the refusal of a call; or that what it read stands as no signed board draws, or as boards draw and no endpoint answers whole yet. It never draws the nearest state in place of the one that stands.
 - **`lacking.ts` names in one type what the page needs and the server does not answer,** each field with what is missing. The adapter takes that type from its caller and the app has no value of it, so the page cannot be drawn for a reader with a hole in it. A test gives an invented one.
 - **Each act is one command of the client's,** under a key made for it. A command that nothing answered keeps its key, and so does one whose refusal is `retryable`, since either may have been written: the reader who takes the act again does not do it twice. Any other answer ends the key. Whatever goes wrong ends as a refusal, never as a rejection.
 - **A page has one sender, for as long as it lives.** Whoever mounts the page makes it, by `sender` of [`calls.ts`](../../ui/app/src/shell/calls.ts), and hands it to each reading, so that a key is kept though the page's data is read again. An adapter makes neither a sender nor a key. It tells the sender the command, the card and every argument that it sends, since a command that differs in one of them is another, with a key of its own. A kept key does harm where an act was written, its answer was lost, and the reader then means the same act anew, be it a take-over, a pause, a resume, a close, a reopening, an acceptance or a decline that something undid meanwhile, or a comment of the same words sent again on purpose: it goes under the kept key, is answered from the first one's receipt, writes nothing, and the page says that it is done. **The change that first reads a page again after an act settles this, before it lands.**
