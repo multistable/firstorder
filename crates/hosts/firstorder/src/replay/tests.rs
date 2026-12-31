@@ -149,6 +149,7 @@ async fn a_database_that_shows_no_organisation_is_refused() {
     hidden.remove().await.unwrap();
 
     for answer in [of_none, of_hidden] {
+        assert_eq!(answer.as_ref().ok(), None);
         let refused = answer.err().unwrap();
         let (code, message, fix, details) = parts(&refused);
         assert_eq!(code, Code::Usage);
@@ -244,6 +245,7 @@ async fn an_organisation_whose_read_fails_ends_the_replay() {
     let answer = replayed(&address(&empty)).await;
     empty.remove().await.unwrap();
 
+    assert_eq!(answer.as_ref().ok(), None);
     let refused = answer.err().unwrap();
     let (code, message, _, details) = parts(&refused);
     assert_eq!(code, Code::Bug);
