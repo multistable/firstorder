@@ -60,15 +60,17 @@ function projectsOf(
 
 /**
  * Returns how the page stands, or nothing where no signed board draws how it does. A day with no open card
- * is the first one while no repository is connected; no board draws such a day once one is.
+ * is the first one only where no repository is connected, no piece was ever at work and no ask waits; no
+ * board draws any other such day.
  */
 function standsOf(
   cards: readonly ListedCard[],
-  { asks, projects, connected, connect }: Lacking,
+  { asks, projects, connected, connect, everAtWork }: Lacking,
 ): Stands | undefined {
   if (cards.length === 0) {
     const [first] = projects;
-    return connected || first === undefined
+    const begun = connected || everAtWork || asks.length > 0;
+    return begun || first === undefined
       ? undefined
       : { kind: "first-day", project: first.name, connect };
   }

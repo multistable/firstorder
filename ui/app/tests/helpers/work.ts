@@ -68,7 +68,7 @@ function act(): () => Done {
   return () => Promise.resolve("done");
 }
 
-/** What the adapter lacks, invented, but for what is given of it: for a page that Jun Hale reads, who has three projects, on a day when a repository is connected and nothing waits for him. */
+/** What the adapter lacks, invented, but for what is given of it: for a page that Jun Hale reads, who has three projects, on a day when a repository is connected, nothing waits for him and, for all that is given, no piece was ever at work. */
 export function lacking(given: Partial<Lacking> = {}): Lacking {
   return {
     reader: "Jun Hale",
@@ -86,6 +86,7 @@ export function lacking(given: Partial<Lacking> = {}): Lacking {
     ],
     connected: true,
     connect: undefined,
+    everAtWork: false,
     paused: undefined,
     ...given,
   };

@@ -27,8 +27,10 @@ export interface Lacking {
   readonly passOn: Acts["passOn"];
   /** Which projects the reader has, with the name of each and the address of its page: a card names its board by an id, and the page is not built. The first day names the first of them. */
   readonly projects: readonly Pick<Project, "project" | "name" | "href">[];
-  /** Whether a repository is connected, by which it is the first day or not. */
+  /** Whether a repository is connected: once one is, a day with nothing open is not the first. */
   readonly connected: boolean;
+  /** Whether any piece that the reader may read was ever at work, after which no day is the first: the list holds the open pieces alone. It is true for none that they may not read, so that the page never tells by it that a board closed to them exists. */
+  readonly everAtWork: boolean;
   /** Where the reader connects one, or nothing where they may not: no endpoint says whether they may, and the page of the settings is not built. */
   readonly connect: string | undefined;
   /** Whether the organisation is paused, since when and by whom. No command pauses one yet. */

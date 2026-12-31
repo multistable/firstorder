@@ -179,6 +179,18 @@ const STANDS: readonly (readonly [string, readonly ListedCard[], Partial<Lacking
   ["nothing open and a repository connected", [], {}, "undrawn"],
   ["nothing open and no project", [], { connected: false, projects: [] }, "undrawn"],
   [
+    "nothing open, no repository connected and a piece once at work",
+    [],
+    { connected: false, everAtWork: true },
+    "undrawn",
+  ],
+  [
+    "nothing open, no repository connected and an ask that waits",
+    [],
+    { connected: false, asks: [ASK] },
+    "undrawn",
+  ],
+  [
     "a piece open and no repository connected",
     CARDS,
     { connected: false },
@@ -197,16 +209,18 @@ const STANDS: readonly (readonly [string, readonly ListedCard[], Partial<Lacking
  * The page stands as a signed board draws it, or is said to be undrawn.
  *
  * Scenario: the work is read with nothing open, before a repository is connected, for a reader who may
- * connect one and for one who may not, once one is connected, and where the reader has no project; with
- * pieces open though no repository is connected; with an ask that waits; and with a piece on a board that
- * the caller gives no name for.
+ * connect one and for one who may not; then so once one is connected, where the reader has no project,
+ * where a piece was at work before the repository was taken away, and where an ask waits on a card that
+ * is hidden from the reader. It is read with pieces open though no repository is connected; with an ask
+ * that waits; and with a piece on a board that the caller gives no name for.
  *
  * Expected behavior:
- * - with nothing open and no repository it is the first day, which names the reader's first project and has
- *   the address to connect one at only where the caller gives it;
+ * - with nothing open, no repository, no piece ever at work and no ask it is the first day, which names the
+ *   reader's first project and has the address to connect one at only where the caller gives it;
  * - with pieces open it is a day, with their counts, and the asks as the caller gave them;
- * - nothing open beside a connected repository, no project to name, and a board with no name are each said
- *   to be undrawn: no id stands in the place of a name, and no piece is left out in silence.
+ * - every other day with nothing open is said to be undrawn, so that no ask is left out in silence;
+ * - so is a day with a piece on a board that has no name: no id stands in its place, and the piece is not
+ *   left out in silence either.
  */
 test.for(STANDS)("a day with %s stands so", async ([, cards, given, stands]) => {
   const { reading } = await read(listing(cards), given);
