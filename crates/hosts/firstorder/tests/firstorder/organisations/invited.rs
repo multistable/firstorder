@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `org invite`: a member's code, written to its new file alone, by which they sign in for the first time; and whom it does not invite. No endpoint takes a code yet, so each sign-in here asks access's own use case, on the database that the command wrote to.
+//! `org invite`: a member's code, written to its new file alone, by which they sign in for the first time; and whom it does not invite. Each sign-in here asks access's own use case, on the database that the command wrote to; one by a browser over HTTP is in `serve`, in `sign_in`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, Permissions};
@@ -27,7 +27,7 @@ use crate::schema;
 use crate::serve::{VARIABLE, fresh};
 
 /// Returns a database of the program's tables on which `org create` made `acme`, whose first admin is Grace, for the test `name`; her actor; and an empty folder where that test's codes go.
-pub(super) async fn created(name: &str) -> (TestDatabase, ActorId, PathBuf) {
+pub(crate) async fn created(name: &str) -> (TestDatabase, ActorId, PathBuf) {
     let test = fresh().await;
     let (migrated, _) = migrate(&test, name, &[]);
     let (exit, made) = answered(&test, &ACME, ORG_CREATE);
@@ -38,14 +38,14 @@ pub(super) async fn created(name: &str) -> (TestDatabase, ActorId, PathBuf) {
 }
 
 /// Runs `org invite` on `test` with `words` after its own, and `--code` and the file at `path` last.
-pub(super) fn invites(test: &TestDatabase, words: &[&str], path: &Path) -> (Option<i32>, Value) {
+pub(crate) fn invites(test: &TestDatabase, words: &[&str], path: &Path) -> (Option<i32>, Value) {
     let code = ["--code", path.to_str().unwrap()];
     let words = [["org", "invite"].as_slice(), words, &code].concat();
     answered(test, &words, ORG_INVITE)
 }
 
 /// Returns the code that the file at `path` holds, alone on its one line.
-pub(super) fn code(path: &Path) -> InvitationCode {
+pub(crate) fn code(path: &Path) -> InvitationCode {
     let text = fs::read_to_string(path).unwrap();
     InvitationCode::read(text.strip_suffix('\n').unwrap()).unwrap()
 }
@@ -92,8 +92,8 @@ async fn signs_in(
     };
     let secret = [u8::from(shown.is_none()); 32];
     let judged = admitted(&access, unit, claims, &expected, &returned, &secret).await;
-    let (unit, kept) = judged.unwrap()?;
-    board.finish(unit).await.unwrap();
+    let (unit, unkept) = judged.unwrap()?;
+    let kept = unkept.keep(&access, unit).await.unwrap();
     Ok(kept.member())
 }
 

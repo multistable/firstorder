@@ -8,7 +8,7 @@ use access_infrastructure::testing::Empty;
 use access_ports::suite::{Stores, at, bound, identity};
 use firstorder_access_application::{
     Asked, Browsers as _, Draws, Failure, NotReturned, RequestState, Return, Secret, SignInSecret,
-    SignIns as _, ask, no_organisation, returned, signed_in_as,
+    SignIns as _, ask, returned, signed_in_as,
 };
 use wire::Time;
 use wire::board::ActorId;
@@ -33,7 +33,7 @@ fn draws(n: u8) -> Draws {
 async fn asks(empty: &Empty, n: u8) -> Asked {
     let unit = empty.begin_in(ours(), at(0, 0)).await;
     let answer = ask(&empty.store_of(&ours()), unit, &ours(), None, &draws(n)).await;
-    let (unit, asked) = answer.unwrap().unwrap();
+    let (unit, asked) = answer.unwrap();
     empty.finish(unit).await;
     asked
 }
@@ -134,33 +134,43 @@ async fn a_request_is_refused_after_ten_minutes_and_under_another_organisation()
     );
 }
 
-/// Whoever asks to sign in to an organisation that there is none of, and to one that was removed, is refused alike, by the one refusal of an address that names no organisation of the caller's; and to ask it of another organisation's store is a caller's mistake.
+/// Whoever asks to sign in is answered alike whether there is such an organisation, there is none, or it was removed, so that nobody learns which there are; but a request to one that is not there is kept nowhere, and its return is of no request. To ask it of another organisation's store is a caller's mistake.
 ///
-/// Scenario: on a database that keeps no organisation, somebody asks to sign in to `test`; on one that keeps `test` and its members, `test` is marked removed, and somebody asks the same; then somebody asks the store of `test` to sign in to `beta`.
+/// Scenario: somebody asks to sign in to `test`, by the same values and at the same time, on a database that keeps `test` and its members, on one that keeps no organisation, and on one where `test` is marked removed; each comes back a minute later; then somebody asks the store of `test` to sign in to `beta`.
 ///
 /// Expected behavior:
-/// - each of the first two is refused by [`no_organisation`];
+/// - the three are answered the same;
+/// - the first's return is answered with its request, and each of the other two is refused as `State`;
 /// - the last fails as `Misused`, in the place of an answer.
 #[tokio::test]
-async fn whoever_asks_to_sign_in_to_no_organisation_is_refused_alike() {
-    let (none, gone) = (Empty::create().await.unwrap(), people().await);
+async fn whoever_asks_to_sign_in_to_no_organisation_is_answered_alike() {
+    let (there, none) = (people().await, Empty::create().await.unwrap());
+    let gone = people().await;
     gone.removed(&ours()).await;
 
-    let mut refused = Vec::new();
-    for empty in [&none, &gone] {
-        let unit = empty.begin_in(ours(), at(0, 0)).await;
-        let answer = ask(&empty.store_of(&ours()), unit, &ours(), None, &draws(1)).await;
-        refused.push(answer.unwrap().err());
+    let mut asked = Vec::new();
+    let mut met = Vec::new();
+    for empty in [&there, &none, &gone] {
+        let one = asks(empty, 1).await;
+        met.push(comes_to(empty, &own(&one), 60).await);
+        asked.push(one);
     }
     let unit = none.begin_in(ours(), at(0, 0)).await;
     let beta = organisation("beta");
     let mistaken = ask(&none.store_of(&ours()), unit, &beta, None, &draws(1))
         .await
         .err();
-    none.remove().await.unwrap();
-    gone.remove().await.unwrap();
+    for empty in [there, none, gone] {
+        empty.remove().await.unwrap();
+    }
 
-    assert_eq!(refused, [Some(no_organisation()), Some(no_organisation())]);
+    assert_eq!(asked[1], asked[0]);
+    assert_eq!(asked[2], asked[0]);
+    let kept = asked[0].request.clone();
+    assert_eq!(
+        met,
+        [Ok(kept), Err(NotReturned::State), Err(NotReturned::State)]
+    );
     assert!(
         matches!(mistaken, Some(Failure::Misused(_))),
         "{mistaken:?}"
@@ -181,7 +191,7 @@ async fn clock(empty: &Empty) -> Time {
 /// Signs in the member numbered `n`, who is bound to the subject `subject` of the suite's issuer, from one browser, by the use cases alone: asks to sign in, and comes back from the issuer; the request's values are those that [`draws`] gives for `random`, and the sign-in's secret is written from 32 bytes that are each `random`. It returns that secret.
 async fn signs_in_from_a_browser(empty: &Empty, n: u8, subject: &str, random: u8) -> SignInSecret {
     let asked = Here(empty).ask(&ours(), None, &draws(random)).await;
-    let asked = asked.unwrap().unwrap();
+    let asked = asked.unwrap();
     let says = claims(&asked.nonce, subject, n, clock(empty).await);
     let kept = comes_back(empty, &Says::new(Ok(says)), &own(&asked), random).await;
     kept.unwrap().secret().clone()

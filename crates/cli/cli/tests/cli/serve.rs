@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve` as the command line reads its words and its database's address, refused before anything connects; the lines that the chart gives it are in `charted`. What it serves is held by the built program's tests, in `crates/hosts/firstorder/`, which may reach a database.
+//! `serve` as the command line reads its words and its database's address, refused before anything connects; the lines that the chart gives it are in `charted`, and the three flags of the issuer that people sign in at in `issuer`. What it serves is held by the built program's tests, in `crates/hosts/firstorder/`, which may reach a database.
 
 mod charted;
+mod issuer;
 
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;

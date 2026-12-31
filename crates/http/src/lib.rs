@@ -14,13 +14,14 @@
 //!
 //! An endpoint is mounted by [`endpoint`], and its work ends in one of two ways, as its context chooses. Under [`whole`] it runs to its end though its caller goes, which is right where the same request sent again must be answered as the first was kept, or where a failure must be logged whoever is still there to be told. Under [`ended`] it ends with its caller, which is right where the caller's going may give the work up, as that of a call that waits.
 //!
-//! [`shown`] is the one place that reads whose a request is from its headers: a cookie of a person's session would be read there, with the check of where the request came from, and nowhere else.
+//! [`shown`] is the one place that reads a token from a request's headers, and [`Cookie`] the one that names, reads and writes a cookie of a person's browser, with the judgement of where such a request comes from, [`from_our_page`], beside it. The query of an address that another program wrote, as an issuer writes that of a return, is read by [`query_among`].
 //!
 //! An answer is the envelope that every command answers, or lines, for a page of the feed. A refusal is a [`Stop`], whole with its fix, and is answered with the HTTP status of its class. A path or a method that no endpoint holds is answered by [`nowhere`].
 //!
 //! A request that the program failed is answered as a [`bug`], by the failure's code and never by its sentence, and [`refused`] writes the one log line of it, at `error`: the organisation, the endpoint and the code. No other line is written here, and no line holds a header's value, a word of a body, or a text of the path but the id of an organisation, at any level.
 
 mod answer;
+mod browser;
 mod mount;
 mod read;
 #[cfg(feature = "testing")]
@@ -30,5 +31,6 @@ pub use answer::{
     Asked, ELSEWHERE, REPORT, Stop, answered, bug, lines, not_looked_up, nowhere, refused, unended,
     unread,
 };
+pub use browser::{Cookie, PublicAddress, from_our_page};
 pub use mount::{ended, endpoint, whole};
-pub use read::{Named, body, filter, makes, query, shown};
+pub use read::{Named, body, decoded, filter, makes, query, query_among, shown};
