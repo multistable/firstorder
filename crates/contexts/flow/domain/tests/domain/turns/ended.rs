@@ -34,14 +34,14 @@ fn told(a: u32, how: impl Into<Open<Ending>>) -> EndedArrival {
     }
 }
 
-/// Returns the line that `told` writes on the card whose log is `log`, where the store has its attempt as `is` says.
+/// Returns the line that `told` writes on the card whose log is `log`, where the store has its attempt as `is` says, which reported nothing and was given every line of the log.
 fn line(log: &[Event], told: &EndedArrival, is: Attempt) -> Option<GoneLine> {
     let kept = KeptAttempt {
         attempt: told.attempt_ref(),
         ..kept(1, 1, is)
     };
-    let last = Seq::new(u64::try_from(log.len()).unwrap());
-    ended_line(&folded(log).turn, told, Some(&kept), last)
+    let given = Seq::new(u64::try_from(log.len()).unwrap());
+    ended_line(&folded(log).turn, told, Some(&kept), given)
 }
 
 /// That an attempt was heard to run is written once, and only where the card's turn runs that attempt and its log has it as offered or claimed.
@@ -158,15 +158,15 @@ fn a_stopping_turn_ends_stopped_unless_its_work_was_done() {
     assert_eq!(others, [(); 7].map(|()| Some(stopped.clone())));
 }
 
-/// The end of a turn that completed names the line that its session read through, as what ran its attempt says, and never one past the card's last; the end of a turn that ended in another way names none.
+/// The end of a turn that completed names the line that its session read through, as what ran its attempt says, and never one past the last that the program gave the attempt; the end of a turn that ended in another way names none.
 ///
-/// Scenario: a turn whose attempt was claimed and heard to run stands at the line 3, the card's last. What ran it says that its work is done and that its session read through the line 1, the line 3, the line 9, and no line that it names; and that it failed, having read through the line 1.
+/// Scenario: a turn's attempt was claimed and heard to run, and the last line that it was given is the line 3. What ran it says that its work is done and that its session read through the line 1, the line 3, the line 9, and no line that it names; and that it failed, having read through the line 1.
 ///
 /// Expected behavior:
 /// - the ends name the lines 1, 3, 3 and none;
 /// - the failed one names none.
 #[test]
-fn a_turn_that_completed_alone_names_what_its_session_read_and_never_past_the_cards_last_line() {
+fn a_turn_that_completed_alone_names_what_its_session_read_and_never_past_what_it_was_given() {
     let log = [started(1, 1, Kind::Build), claimed(1, 1), heard(1, 1)];
     let names = |how: Ending, read_through: Option<u64>| {
         let told = EndedArrival {
@@ -184,6 +184,34 @@ fn a_turn_that_completed_alone_names_what_its_session_read_and_never_past_the_ca
 
     assert_eq!(completed, [Some(seq(1)), Some(seq(3)), Some(seq(3)), None]);
     assert_eq!(failed, None);
+}
+
+/// What ran an attempt never takes back what the attempt reported: where its end says less, what it reported is what it cost, whether the end ends the turn or loses the attempt.
+///
+/// Scenario: a turn starts, its attempt is claimed, and what ran it says that it ended, having spent $0.50: completed, and stopped, though nothing asked it to. Each is asked where the attempt's last report said that it had spent $0.75, and where it said $0.25.
+///
+/// Expected behavior:
+/// - the turn's end and the attempt's loss each name $0.75 where that was reported, and $0.50 where $0.25 was.
+#[test]
+fn an_end_costs_the_greater_of_what_it_says_and_what_its_attempt_reported() {
+    let turn_now = folded(&[started(1, 1, Kind::Build), claimed(1, 1)]).turn;
+    let costs = |how: Ending, reported: u64| {
+        let kept = KeptAttempt {
+            spent: Some(cents(reported).usd_micros),
+            ..kept(1, 1, Attempt::Started)
+        };
+        match ended_line(&turn_now, &told(1, how), Some(&kept), None) {
+            Some(GoneLine::Ended(ended)) => Some(ended.spend),
+            Some(GoneLine::Lost(lost)) => lost.spend,
+            None => None,
+        }
+    };
+
+    for how in [Ending::Completed, Ending::Stopped] {
+        let costs = [75, 25].map(|reported| costs(how, reported));
+
+        assert_eq!(costs, [Some(cents(75)), Some(cents(50))], "{how:?}");
+    }
 }
 
 /// Returns the line of the loss of the attempt `a`, taken as `how` says, which had spent $0.50, as [`told`] says.

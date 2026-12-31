@@ -122,7 +122,7 @@ export type UsdMicros = number;
 export type Seq = number;
 
 /**
- * The body of an arrival of the kind `ended`: what ran the attempt says that it has ended, so that nothing of it runs. Who takes one holds it against its card's turn, and against nothing else. So who keeps one takes the attempt from the attempt's token, and never from the request; asks that a pool has claimed that attempt; refuses a spend that does not read; names no line (of the log) past the last that the program gave that attempt; and takes no ending but those that it knows, and never `lost`, which is the program's word alone.
+ * The body of an arrival of the kind `ended`: what ran the attempt says that it has ended, so that nothing of it runs. Who takes one holds it against its card's turn and against what the program has of the attempt: it takes the spend as no less than what the attempt's last report said, and the line (of the log) as none past the last that the program gave the attempt. So who keeps one keeps both as they were told, and holds the rest: it takes the attempt from the attempt's token, and never from the request; asks that a pool has claimed that attempt; refuses a spend that does not read; and takes no ending but those that it knows, and never `lost`, which is the program's word alone.
  */
 export interface EndedArrival {
   /**
@@ -142,11 +142,11 @@ export interface EndedArrival {
    */
   how: Ending;
   /**
-   * What this attempt alone had spent, and nothing of what the turn's attempts before it had, since the program adds those.
+   * What this attempt alone had spent, as what ran it says, and nothing of what the turn's attempts before it had, since the program adds those.
    */
   spend: Spend;
   /**
-   * The last line (of the log) about the card that its session read, by its `seq`. Absent where it does not say.
+   * The last line (of the log) about the card that its session read, by its `seq`, as what ran it says. Absent where it does not say.
    */
   read_through?: Seq;
 }
