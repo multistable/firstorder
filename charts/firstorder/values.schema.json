@@ -24,7 +24,7 @@
       }
     },
     "host": {
-      "description": "The host that the cell is reached at from outside the cluster, which the Ingress names: a name of the DNS, in lower case, whose last label begins with a letter, so that no address is taken for one.",
+      "description": "The host that the cell is reached at from outside the cluster, which the Ingress names, and of which the front's public address is made, `https://<host>`, where `front.signIn` is given: a name of the DNS, in lower case, whose last label begins with a letter, so that no address is taken for one.",
       "type": "string",
       "maxLength": 253,
       "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?\\.)*[a-z]([-a-z0-9]*[a-z0-9])?$"
@@ -63,6 +63,32 @@
         "deliverySecret": {
           "description": "The secret that the forge's app signs each of its deliveries with, which the front alone is given, to check each delivery by. Where it is not given, the front is passed none.",
           "$ref": "#/definitions/secretKey"
+        },
+        "signIn": {
+          "description": "Who signs people in from a browser: the issuer, the client that it knows the front as, and where the front reaches it. The three are given together, since the front does not start where it is told one of the first two without the other, and signs nobody in by an issuer that it cannot reach. The front is also told its own public address, which the chart makes of `host`. Where this is not given, nobody signs in from a browser, and the front reaches nothing outside but its database.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["issuer", "client", "outside"],
+          "properties": {
+            "issuer": {
+              "description": "The issuer, by the name that it gives itself, character by character, as the document at its `/.well-known/openid-configuration` says it under `issuer`: an address of `https`, with no user, no query and no fragment. It is at port 443 and at no other: the front's network policy lets it out to `outside` at that port alone, since each port more would be one more way out for a front that was taken over.",
+              "type": "string",
+              "pattern": "^https://[A-Za-z0-9._-]+(:443)?(/[^?#\\s]*)?$"
+            },
+            "client": {
+              "description": "The id by which the issuer knows the front, as a client with no secret. It is no secret itself.",
+              "type": "string",
+              "minLength": 1
+            },
+            "outside": {
+              "description": "The ranges that the front reaches over HTTPS, at port 443 alone, to ask the issuer: those of its host, and of each host that it names for its tokens and its keys. It has no default, since it is also what a front that was taken over reaches. None holds the node's metadata address.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/definitions/outside"
+              }
+            }
+          }
         }
       }
     },
@@ -119,7 +145,7 @@
       }
     },
     "network": {
-      "description": "Who reaches each part's pods, and what each reaches: what is not named here is reached by none of them, and reaches none, but for the one address that hands a pod its cloud role, which each reaches and which is no value. Nothing reaches the engine or the job before a roll-out.",
+      "description": "Who reaches each part's pods, and what each reaches: what is not named here reaches none of them, and is reached by none, but for what `front.signIn.outside` lets the front reach, where it is given, and the one address that hands a pod its cloud role, which each reaches and which is no value. Nothing reaches the engine or the job before a roll-out.",
       "type": "object",
       "additionalProperties": false,
       "required": ["wayIn", "metrics", "resolver", "database", "outside"],
@@ -381,7 +407,7 @@
       }
     },
     "outside": {
-      "description": "A range that the engine reaches: one that holds the node's metadata address leaves it out, by an `except` that holds it too.",
+      "description": "A range that the front or the engine reaches outside: one that holds the node's metadata address leaves it out, by an `except` that holds it too.",
       "allOf": [
         { "$ref": "#/definitions/range" }
       ],
