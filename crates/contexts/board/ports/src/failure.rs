@@ -20,6 +20,20 @@ pub enum Failure {
     Corrupt(String),
 }
 
+impl Failure {
+    /// Returns the failure's code, a word that names its case, and nothing of the sentence that the case holds: what a line about the failure, or the refusal of whoever met it, says of it. A line of the log that does not read has the code of what the store holds and cannot read.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Busy(_) => "board_busy",
+            Self::Lost => "board_lost",
+            Self::Raced => "board_raced",
+            Self::Misused(_) => "board_misused",
+            Self::Unread(_) | Self::Corrupt(_) => "board_corrupt",
+        }
+    }
+}
+
 /// Why a store was busy, from a closed set. The caller does the same after each, and says which it was.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Busy {

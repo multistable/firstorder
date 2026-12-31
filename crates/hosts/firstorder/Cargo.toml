@@ -32,6 +32,8 @@ cli.workspace = true
 # The card commands' transport, which the program hands the commands with what it found.
 client.workspace = true
 diffs.workspace = true
+# The one answer to a path or a method that no endpoint holds.
+firstorder-http.workspace = true
 # The making of a pool and the endpoints of its runner, which `serve` mounts; and the flow's use
 # cases, its store on Postgres, and the engine's loop, which `serve` runs.
 flow-api.workspace = true
@@ -110,6 +112,8 @@ client = { workspace = true, features = ["testing"] }
 # The program that stands in for this one in a runner's tests is held to flow's own table of
 # an attempt.
 flow-domain.workspace = true
+# Each refusal's fix that a test of an endpoint reads is held to what is true at both doors.
+firstorder-http = { workspace = true, features = ["testing"] }
 runner = { workspace = true, features = ["testing"] }
 # The unit tests of `up` start its Postgres from the crate's stand-ins, and those of a real one
 # from its maker's build, which they reach as the program reaches its database.

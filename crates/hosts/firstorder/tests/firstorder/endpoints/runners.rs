@@ -11,9 +11,9 @@ use serde_json::{Value, json};
 use wire::Sample as _;
 use wire::flow::{ClaimCall, RegisterCall, RetireCall, ReturnCall};
 
+use crate::calls::table::asked_of_each;
 use crate::calls::{
-    BETA, CARD, ENDPOINTS, beta, by, cards_of, create, feed_of, http, kept_for_a_pool, pairs,
-    parsed, policy_of, read, served, settings_of, tags_of,
+    BETA, CARD, ENDPOINTS, beta, by, create, http, kept_for_a_pool, pairs, parsed, served,
 };
 use crate::policy::folder;
 use crate::running::WAIT;
@@ -63,7 +63,7 @@ pub(crate) fn path(name: &str) -> String {
 }
 
 /// Returns each of the four calls by its name, in the order in which a runner (of a pool) makes them, with a body of [`RUNNER`]'s that it takes: the `claim` could not read its pool, so that it does not wait.
-pub(super) fn calls() -> [(&'static str, String); 4] {
+pub(crate) fn calls() -> [(&'static str, String); 4] {
     let mut claim = json!(ClaimCall::samples()[0]);
     claim.as_object_mut().unwrap().remove("attempts");
     [
@@ -92,12 +92,12 @@ pub(super) fn refused((status, answer): &(u16, Value)) -> (u16, &str) {
 
 /// The endpoints of a pool's runner are opened by a live token of that pool alone, and such a token opens no other endpoint.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and the card 1 is created; the pools `main` and `other` are made there, each with a live token, and `main` with one that has ended; the organisation `beta` is made, with a pool `main` and a live token of it. The four calls of `local`'s pool `main` are made with no token, by the first token of `local`, which is a laptop's, by `main`'s that has ended, by `other`'s, by that of `beta`'s `main`, and by `main`'s own. Then `main`'s own token creates a card, lists the cards, comments on the card 1, reads it, and reads the feed, the settings, the tags, the tag `paused` and the whole policy. Last, `local` is marked removed by hand, and the four calls are made by `main`'s own token again.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and the card 1 is created; the pools `main` and `other` are made there, each with a live token, and `main` with one that has ended; the organisation `beta` is made, with a pool `main` and a live token of it. The four calls of `local`'s pool `main` are made with no token, by the first token of `local`, which is a laptop's, by `main`'s that has ended, by `other`'s, by that of `beta`'s `main`, and by `main`'s own. Then `main`'s own token is shown to each endpoint of `local` that a laptop's token opens, the making of a pool among them, by a request that the endpoint reads, made from its row of the table. Last, `local` is marked removed by hand, and the four calls are made by `main`'s own token again.
 ///
 /// Expected behavior:
 /// - the calls of the first two are 401 `not_signed_in`, of the third 401 `token_ended`, of the fourth 404 `no_pool`, and of the fifth 404 `no_organisation`, each a refusal that the calls' contract admits;
 /// - `main`'s own are answered 200, each as the contract defines its call's answer;
-/// - `main`'s token is 401 `not_signed_in` at each of the other addresses, and at its own once `local` is removed.
+/// - `main`'s token is 401 `not_signed_in` at each endpoint that a laptop's token opens, and at its own once `local` is removed.
 #[tokio::test]
 async fn a_pools_own_token_alone_opens_its_endpoints_and_opens_no_other() {
     let test = fresh().await;
@@ -125,24 +125,13 @@ async fn a_pools_own_token_alone_opens_its_endpoints_and_opens_no_other() {
     ];
     let turned_away = shown.map(|shown| at_each(listen, shown.map(String::as_str)));
     let answers = at_each(listen, Some(&own));
-    let comment = json!({ "comment": "00000000-0000-4000-8000-0000000000c1", "body": "Words." });
-    let elsewhere = [
-        create(listen, &own, "create-2", CARD, "fo", "By a pool"),
-        http(listen, "GET", &cards_of(LOCAL), &pairs(&by(&own, None)), ""),
-        http(
-            listen,
-            "POST",
-            &format!("{}/{CARD}/comment", cards_of(LOCAL)),
-            &pairs(&by(&own, Some("comment-1"))),
-            &comment.to_string(),
-        ),
-        read(listen, &own, CARD),
-        feed_of(LOCAL, listen, &own, ""),
-        settings_of(LOCAL, listen, &own),
-        tags_of(LOCAL, listen, &own, ""),
-        tags_of(LOCAL, listen, &own, "/paused"),
-        policy_of(LOCAL, listen, &own),
-    ];
+    let elsewhere: Vec<(String, (u16, Value))> = asked_of_each(LOCAL)
+        .into_iter()
+        .map(|request| {
+            let answer = parsed(&request.answered(listen, &own));
+            (request.name, answer)
+        })
+        .collect();
     test.kept("UPDATE organisations SET removed = made WHERE id = 'local'")
         .await
         .unwrap();
@@ -174,7 +163,9 @@ async fn a_pools_own_token_alone_opens_its_endpoints_and_opens_no_other() {
         assert!(defined(POOL_RUNNER, name, answer), "{name}: {answer}");
     }
     let signed_out = (401, "not_signed_in");
-    assert_eq!(elsewhere.each_ref().map(refused), [signed_out; 9]);
+    for (name, answer) in &elsewhere {
+        assert_eq!(refused(answer), signed_out, "{name}");
+    }
     assert_eq!(removed.each_ref().map(refused), [signed_out; 4]);
 }
 
