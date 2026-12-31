@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The transport over HTTP: each call made once to the endpoint that it names, of the organisation that the caller's token names, with that token and the command's key in their headers, and in its query the revision that a command expects, where a page of the feed or of the list of asks begins and of which card it is, or what narrows a list of cards and which page of it is read, as `wire::endpoints` publishes them.
+//! The transport over HTTP: each call made once to the endpoint that it names, of the organisation that the caller's token names, with that token and the command's key in their headers, and in its query the revision that a command expects, where a page of the feed or of the list of asks begins and of which card it is, what narrows a list of cards and which page of it is read, or which page of the repositories is, as `wire::endpoints` publishes them.
 
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -12,8 +12,8 @@ use wire::board::{CardFilter, CardId, CommandKey, Seq};
 use wire::endpoints::{
     AFTER, ASKS_AT, Address, CARD_AT, CARDS_AT, CLAIM_AT, COMMAND_AT, CREATE_AT, END_AT, EXPECT,
     FEED_AT, KEY, LONGEST_ANSWER, Method, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG,
-    OF_TYPE, PAGE_LIMIT, POLICY_AT, REGISTER_AT, REPORT_AT, RETIRE_AT, RETURN_AT, TOKEN,
-    written_holder,
+    OF_TYPE, PAGE_LIMIT, POLICY_AT, REGISTER_AT, REPORT_AT, REPOSITORIES_AT, REPOSITORY_AT,
+    RETIRE_AT, RETURN_AT, TOKEN, written_holder,
 };
 use wire::flow::TurnNumber;
 use wire::object::Id;
@@ -26,7 +26,7 @@ use crate::tls::{self, Believing, Roots, Unbelieved};
 /// The statuses under 500 of an answer that is no envelope by which a gateway asks for the same call later: 408, that it had waited too long, and 429, that it was called too often.
 const LATER: [u16; 2] = [408, 429];
 
-/// The longest that one call of the program may take, from opening its connection to the last byte of its answer: the bound that the program gives [`Http`] for the card commands, `feed` and `policy show`. Past it, nothing answered. A pool's runner has a longer one of its own, since a `claim` may wait at the server for as long as this.
+/// The longest that one call of the program may take, from opening its connection to the last byte of its answer: the bound that the program gives [`Http`] for each command that calls the server. Past it, nothing answered. A pool's runner has a longer one of its own, since a `claim` may wait at the server for as long as this.
 pub const CALL: Duration = Duration::from_secs(30);
 
 /// The transport over HTTP, to the server that was found, or carrying why none was.
@@ -42,7 +42,7 @@ pub struct Http {
 }
 
 impl Http {
-    /// Returns the transport to `server`, each of whose calls takes `bound` at most, from opening its connection, with the handshake of TLS where there is one, to the last byte of its answer; or the one that refuses each call as `server` says, where no server was found. The program gives it [`CALL`] for the card commands, `feed` and `policy show`, and a pool's runner a longer one. A server of TLS is believed by the authorities that the machine trusts.
+    /// Returns the transport to `server`, each of whose calls takes `bound` at most, from opening its connection, with the handshake of TLS where there is one, to the last byte of its answer; or the one that refuses each call as `server` says, where no server was found. The program gives it [`CALL`] for each command that calls the server, and a pool's runner a longer one. A server of TLS is believed by the authorities that the machine trusts.
     #[must_use]
     pub fn new(server: Result<Server, Box<Stop>>, bound: Duration) -> Self {
         Self::by(server, bound, Roots::Machine)
@@ -103,47 +103,7 @@ fn agent(bound: Option<Duration>, settings: Option<TlsConfig>) -> Agent {
 impl Transport for Http {
     fn call(&self, call: &Call<'_>) -> Result<Response, Box<Stop>> {
         let server = self.server.as_ref().map_err(Clone::clone)?;
-        let (method, path, key, body) = match *call {
-            Call::Create { create, key } => (
-                CREATE_AT.method,
-                of(server, CREATE_AT),
-                Some(key),
-                json(create)?,
-            ),
-            Call::Send {
-                card,
-                command,
-                key,
-                expect,
-            } => {
-                let (name, args) = named(command)?;
-                let expect = query([(EXPECT, expect.map(|expect| expect.to_string()))]);
-                let path = format!("{}{expect}", of_a_command(server, card, &name));
-                (COMMAND_AT.method, path, Some(key), args)
-            }
-            Call::Read { card } => {
-                let path = of(server, CARD_AT).replace("{card}", &segment(card));
-                (CARD_AT.method, path, None, Vec::new())
-            }
-            Call::List {
-                filter,
-                after,
-                limit,
-            } => of_a_list(server, CARDS_AT, &narrowed(filter, after, limit)),
-            Call::Asks { card, after, limit } => {
-                of_a_list(server, ASKS_AT, &asked(after, card, Some(limit)))
-            }
-            Call::Feed { after, card } => of_a_list(server, FEED_AT, &asked(after, card, None)),
-            Call::Policy => (POLICY_AT.method, of(server, POLICY_AT), None, Vec::new()),
-            Call::Register { pool, call } => of_a_pool(server, REGISTER_AT, pool, json(call)?),
-            Call::Claim { pool, call } => of_a_pool(server, CLAIM_AT, pool, json(call)?),
-            Call::Return { pool, call } => of_a_pool(server, RETURN_AT, pool, json(call)?),
-            Call::Retire { pool, call } => of_a_pool(server, RETIRE_AT, pool, json(call)?),
-            Call::Report { card, turn, call } => {
-                of_a_turn(server, REPORT_AT, (card, turn), json(call)?)
-            }
-            Call::End { card, turn, call } => of_a_turn(server, END_AT, (card, turn), json(call)?),
-        };
+        let (method, path, key, body) = sent(server, call)?;
         let url = format!("{}{path}", server.url());
         let token = format!("Bearer {}", server.token());
         let agent = self.agent(server)?;
@@ -183,6 +143,62 @@ impl Transport for Http {
     }
 }
 
+/// What a call sends: its method; its path, with its query after it; its key, where it is a command's; and its body, empty where it has none.
+type Sent<'a> = (Method, String, Option<&'a CommandKey>, Vec<u8>);
+
+/// Returns what `call` sends to `server`, its path with its `{org}` filled in as [`of`] does.
+fn sent<'a>(server: &Server, call: &Call<'a>) -> Result<Sent<'a>, Box<Stop>> {
+    Ok(match *call {
+        Call::Create { create, key } => (
+            CREATE_AT.method,
+            of(server, CREATE_AT),
+            Some(key),
+            json(create)?,
+        ),
+        Call::Send {
+            card,
+            command,
+            key,
+            expect,
+        } => {
+            let (name, args) = named(command)?;
+            let expect = query([(EXPECT, expect.map(|expect| expect.to_string()))]);
+            let path = format!("{}{expect}", of_a_command(server, card, &name));
+            (COMMAND_AT.method, path, Some(key), args)
+        }
+        Call::Read { card } => {
+            let path = of(server, CARD_AT).replace("{card}", &segment(card));
+            (CARD_AT.method, path, None, Vec::new())
+        }
+        Call::List {
+            filter,
+            after,
+            limit,
+        } => of_a_list(server, CARDS_AT, &narrowed(filter, after, limit)),
+        Call::Asks { card, after, limit } => {
+            of_a_list(server, ASKS_AT, &asked(after, card, Some(limit)))
+        }
+        Call::Feed { after, card } => of_a_list(server, FEED_AT, &asked(after, card, None)),
+        Call::Policy => (POLICY_AT.method, of(server, POLICY_AT), None, Vec::new()),
+        Call::Repositories { after, limit } => {
+            of_a_list(server, REPOSITORIES_AT, &paged(after, limit))
+        }
+        Call::Repository { repository } => {
+            let repository = segment(repository.as_str());
+            let path = of(server, REPOSITORY_AT).replace("{repository}", &repository);
+            (REPOSITORY_AT.method, path, None, Vec::new())
+        }
+        Call::Register { pool, call } => of_a_pool(server, REGISTER_AT, pool, json(call)?),
+        Call::Claim { pool, call } => of_a_pool(server, CLAIM_AT, pool, json(call)?),
+        Call::Return { pool, call } => of_a_pool(server, RETURN_AT, pool, json(call)?),
+        Call::Retire { pool, call } => of_a_pool(server, RETIRE_AT, pool, json(call)?),
+        Call::Report { card, turn, call } => {
+            of_a_turn(server, REPORT_AT, (card, turn), json(call)?)
+        }
+        Call::End { card, turn, call } => of_a_turn(server, END_AT, (card, turn), json(call)?),
+    })
+}
+
 /// Returns the path of `address`, one of `wire::endpoints`, with its `{org}` filled in: the organisation that `server`'s token names, so that no call asks one organisation with another's token.
 fn of(server: &Server, address: Address) -> String {
     address
@@ -198,12 +214,7 @@ fn of_a_command(server: &Server, card: &str, name: &str) -> String {
 }
 
 /// Returns what a call of a pool sends, at `address`, that of one of the four: its method; its path, with its `{org}` filled in as [`of`] does, and its `{pool}` with `pool`; no key, since such a call has none; and `body`, what it says.
-fn of_a_pool(
-    server: &Server,
-    address: Address,
-    pool: &Id,
-    body: Vec<u8>,
-) -> (Method, String, Option<&'static CommandKey>, Vec<u8>) {
+fn of_a_pool(server: &Server, address: Address, pool: &Id, body: Vec<u8>) -> Sent<'static> {
     let path = of(server, address).replace("{pool}", &segment(pool.as_str()));
     (address.method, path, None, body)
 }
@@ -214,7 +225,7 @@ fn of_a_turn(
     address: Address,
     (card, turn): (CardId, TurnNumber),
     body: Vec<u8>,
-) -> (Method, String, Option<&'static CommandKey>, Vec<u8>) {
+) -> Sent<'static> {
     let path = of(server, address)
         .replace("{card}", &segment(&card.to_string()))
         .replace("{turn}", &segment(&turn.to_string()));
@@ -222,11 +233,7 @@ fn of_a_turn(
 }
 
 /// Returns what a read of a page sends, at `address`, that of the feed or of a list: its method; its path, with its `{org}` filled in as [`of`] does, and then `query`; and no key and no body, since a read has neither.
-fn of_a_list(
-    server: &Server,
-    address: Address,
-    query: &str,
-) -> (Method, String, Option<&'static CommandKey>, Vec<u8>) {
+fn of_a_list(server: &Server, address: Address, query: &str) -> Sent<'static> {
     let path = format!("{}{query}", of(server, address));
     (address.method, path, None, Vec::new())
 }
@@ -249,6 +256,14 @@ fn asked(after: Option<Seq>, card: Option<CardId>, limit: Option<usize>) -> Stri
         (AFTER, after.map(|after| after.get().to_string())),
         (OF_CARD, card.map(|card| card.to_string())),
         (PAGE_LIMIT, limit.map(|limit| limit.to_string())),
+    ])
+}
+
+/// Returns the query of a read of a list of objects, whose page begins after the object `after` and holds `limit` of them at the most.
+fn paged(after: Option<&Id>, limit: usize) -> String {
+    query([
+        (AFTER, after.map(|after| after.as_str().to_owned())),
+        (PAGE_LIMIT, Some(limit.to_string())),
     ])
 }
 

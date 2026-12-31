@@ -39,6 +39,12 @@ mod read;
 mod refused;
 #[cfg(test)]
 mod replay;
+/// The commands that read the repositories, whose leaves' files stand in `src/repository/`.
+#[cfg(test)]
+mod repository {
+    mod get;
+    mod list;
+}
 #[cfg(test)]
 mod serve;
 #[cfg(test)]

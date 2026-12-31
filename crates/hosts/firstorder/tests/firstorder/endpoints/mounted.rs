@@ -31,6 +31,8 @@ fn a_routers_print_names_each_endpoint_that_it_mounts() {
                 "get /v1/orgs/{org}/cards/{card}",
                 "get /v1/orgs/{org}/feed",
                 "get /v1/orgs/{org}/policy",
+                "get /v1/orgs/{org}/repositories",
+                "get /v1/orgs/{org}/repositories/{repository}",
                 "get /v1/orgs/{org}/settings",
                 "get /v1/orgs/{org}/tags",
                 "get /v1/orgs/{org}/tags/{tag}",

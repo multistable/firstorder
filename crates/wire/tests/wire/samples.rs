@@ -19,7 +19,9 @@ use firstorder_wire::flow::{
 };
 use firstorder_wire::landing::{DeliveryArrival, ForgeAnswers};
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
-use firstorder_wire::object::{BoardSpec, Object, PoolSpec, SettingsSpec, Write, Written};
+use firstorder_wire::object::{
+    BoardSpec, Object, PoolSpec, RepositorySpec, SettingsSpec, Write, Written,
+};
 use firstorder_wire::policy::{self, Checked, PolicyWhole, Tag};
 use firstorder_wire::{
     CaseAnswer, CaseAnswers, Code, Description, Envelope, Listing, NextAction, Outcome, Page,
@@ -338,6 +340,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/boards.json", listed::<BoardSpec>()),
         plain::<Object<SettingsSpec>>("contracts/settings.json"),
         ("contracts/tags.json", listed::<Tag>()),
+        ("contracts/repositories.json", listed::<RepositorySpec>()),
         ("contracts/pools.json", pools()),
         ("contracts/plan.json", json_of(Plan::samples())),
         ("contracts/work-order.json", json_of(WorkOrder::samples())),

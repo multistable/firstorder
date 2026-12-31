@@ -141,6 +141,8 @@ pub struct ManagedBy {
 pub enum Source {
     /// The program, which gives it.
     Binary,
+    /// The forge that holds the repository, which alone says the value: it is absent until the program has read it there.
+    Forge,
 }
 
 impl Grows for Source {}

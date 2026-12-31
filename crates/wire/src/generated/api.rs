@@ -303,6 +303,11 @@ fn of_a_path() -> Map<String, Value> {
             json!({ "type": "string" }),
         ),
         ("tag", "The tag, by its id.", json!({ "type": "string" })),
+        (
+            "repository",
+            "The repository, by its id, and never by its name at the forge.",
+            json!({ "type": "string" }),
+        ),
     ]
     .into_iter()
     .map(|(name, says, schema)| {

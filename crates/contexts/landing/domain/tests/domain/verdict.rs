@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Laws 16 and 10: the verdict on a change, which may merge one pull of the program's at its latest commit, waits on what keeps it, or ended, and a verdict that the reads' order never changes. Laws 8 and 9 are in `requirements`, law 16's protected touches are in `protected`, and its check `signoff`, which is the sign-off, in `signoff`.
+//! Laws 16 and 10: the verdict on a change, which may merge one pull of the program's at its latest commit, waits on what keeps it, or ended, and a verdict that the reads' order never changes. Laws 8 and 9 are in `requirements`, law 16's protected touches are in `protected`, and its check `signoff`, which is the sign-off, in `signoff`. Law 27's repository of which what it requires is not known is in `unknown`.
 
 use std::collections::BTreeMap;
 
@@ -21,6 +21,7 @@ mod evidence;
 mod protected;
 mod requirements;
 mod signoff;
+mod unknown;
 
 /// The repository that lands first.
 const CORE: &str = "multistable/firstorder";

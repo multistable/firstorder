@@ -17,6 +17,7 @@ use crate::feed::page::FEED;
 use crate::org::{create::ORG_CREATE, invite::ORG_INVITE, list::ORG_LIST, migrate::MIGRATE};
 use crate::permission::PERMISSION_LIST;
 use crate::policy::show::POLICY_SHOW;
+use crate::repository::{get::REPOSITORY_GET, list::REPOSITORY_LIST};
 use crate::serve::ListenFlag;
 use crate::serving::up::UP;
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
@@ -186,6 +187,8 @@ pub const COMMANDS: &[Command] = &[
     PERMISSION_LIST,
     POLICY_CHECK,
     POLICY_SHOW,
+    REPOSITORY_LIST,
+    REPOSITORY_GET,
     SERVE,
     UP,
     FEED,

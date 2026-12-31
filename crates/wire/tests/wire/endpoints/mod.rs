@@ -5,6 +5,7 @@ mod api;
 mod asked;
 mod boards;
 mod listed;
+mod repositories;
 mod turns;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,7 +19,7 @@ use serde_json::{Value, json};
 use crate::contracts::{API, schema};
 
 /// Each endpoint by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, and the permission that it holds, or none.
-const ROWS: [(&str, &str, &str, Option<&str>); 46] = [
+const ROWS: [(&str, &str, &str, Option<&str>); 48] = [
     ("cards.list", "GET", "", Some("card.read")),
     ("cards.create", "POST", "", Some("card.create")),
     ("cards.edit", "POST", "/{card}/edit", Some("card.edit")),
@@ -116,6 +117,13 @@ const ROWS: [(&str, &str, &str, Option<&str>); 46] = [
     ("boards.read", "GET", "/{board}", Some("board.read")),
     ("tags.list", "GET", "", Some("policy.read")),
     ("tags.read", "GET", "/{tag}", Some("policy.read")),
+    ("repositories.list", "GET", "", Some("repository.read")),
+    (
+        "repositories.read",
+        "GET",
+        "/{repository}",
+        Some("repository.read"),
+    ),
     ("policy.read", "GET", "", Some("policy.read")),
     ("pools.make", "PUT", "/{pool}", Some("pool.manage")),
     (

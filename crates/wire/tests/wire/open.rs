@@ -38,6 +38,7 @@ const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/boards.json", &["Holds"]),
     ("contracts/settings.json", &["Envelope", "Weekday", "Holds"]),
     ("contracts/tags.json", &["Holds"]),
+    ("contracts/repositories.json", &["Holds"]),
     ("contracts/pools.json", &["Holds"]),
     ("contracts/plan.json", &["Size"]),
     ("contracts/work-order.json", &["ConversationStart"]),
@@ -91,6 +92,12 @@ fn told(node: &Value) -> Vec<&Value> {
         .collect()
 }
 
+/// Returns what the description `said` of a set says before its known values.
+fn own(said: &str) -> &str {
+    said.split_once("Known values: ")
+        .map_or(said, |(own, _)| own)
+}
+
 /// Each set that may grow is open in every contract, and every closed set is one that is named closed.
 ///
 /// Scenario: each contract that the crate writes, as `generated` lists them, has its closed definitions listed, and each schema in it that tells known values is given a value that no program knows. The files' test holds each to its committed text.
@@ -120,10 +127,7 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             assert!(admits(set, &json!("newer")), "{name}: {set}");
             let said = set["description"].as_str().unwrap_or_default();
             let known = set["x-known-values"].as_object().unwrap();
-            let own = said
-                .split_once("Known values: ")
-                .map_or(said, |(own, _)| own);
-            assert!(own.contains("does not know"), "{name}: {set}");
+            assert!(own(said).contains("does not know"), "{name}: {set}");
             assert_eq!(
                 set["examples"],
                 Value::from(known.keys().cloned().collect::<Vec<_>>()),
@@ -174,6 +178,7 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             ("contracts/boards.json", 3),
             ("contracts/settings.json", 2),
             ("contracts/tags.json", 5),
+            ("contracts/repositories.json", 3),
             ("contracts/pools.json", 2),
             ("contracts/plan.json", 2),
             ("contracts/work-order.json", 2),

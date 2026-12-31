@@ -409,7 +409,7 @@ export interface InForce {
 }
 
 /**
- * Where a value in force comes from, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `binary`: The program, which gives it.
+ * Where a value in force comes from, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `binary`: The program, which gives it. `forge`: The forge that holds the repository, which alone says the value: it is absent until the program has read it there.
  */
 export type Source = string;
 
@@ -418,6 +418,7 @@ export type Source = string;
  */
 export const SOURCE_VALUES = [
   "binary",
+  "forge",
 ] as const;
 
 /**

@@ -26,6 +26,7 @@ mod objects {
     mod boards;
     mod reading;
     mod refused;
+    mod repositories;
     mod settings;
     mod tags;
     mod written;
