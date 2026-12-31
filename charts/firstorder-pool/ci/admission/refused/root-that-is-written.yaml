@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# A container that can write its root.
+# The cluster says: The Job runs a container that can write its root
+spec:
+  template:
+    spec:
+      containers:
+        - name: session
+          securityContext:
+            readOnlyRootFilesystem: false

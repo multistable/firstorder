@@ -36,19 +36,24 @@ fn moved(shown: &str) -> String {
     format!("{}{next}", shown.strip_suffix(last).unwrap())
 }
 
+/// Judges `shown` as a request at the address of `org` shows it, at `at`, by `keys`: its text and its signature first, and then its end.
+fn judged_at(org: &str, shown: &str, at: Time, keys: &Keys) -> Result<AttemptBearer, NoAttempt> {
+    attempt_of(org, Some(shown), keys).and_then(|signed| signed.lasting(at))
+}
+
 /// Judges `shown` as a request at the address of `acme` shows it, at a minute before the end that [`SAYS`] says, by `keys`.
 fn judged(shown: &str, keys: &Keys) -> Result<AttemptBearer, NoAttempt> {
-    attempt_of("acme", Some(shown), time("2027-01-01T00:29:00Z"), keys)
+    judged_at("acme", shown, time("2027-01-01T00:29:00Z"), keys)
 }
 
 /// A token says its attempt until it ends, at its own organisation's address alone, and each text that says none is told by the first reason for it.
 ///
-/// Scenario: a token of `acme` that ends at 00:30:00 is checked at a second before, and at that time; at `beta`'s address, once it ended too; with one character of what it says changed; where another key signed it under its own key's name, once it ended too; and with a key's name that no key has. Then: no token; the empty text; the token with no signature; with a second one; with one `=` after it, and with two, as a text in base64 may be filled up; with its last character moved by one, which another reader takes for the same bytes; and a signed one that says no attempt.
+/// Scenario: a token of `acme` that ends at 00:30:00 is checked at a second before, and at that time; at `beta`'s address, once it ended too; with one character of what it says changed; where another key signed it under its own key's name, once it ended too, and at `beta`'s address; and with a key's name that no key has. Then: no token; the empty text; the token with no signature; with a second one; with one `=` after it, and with two, as a text in base64 may be filled up; with its last character moved by one, which another reader takes for the same bytes; and a signed one that says no attempt.
 ///
 /// Expected behavior:
 /// - at a second before its end, the token says its card, its turn, its number, its session's kind and its end; at its end it has ended;
-/// - at another organisation's address it is of elsewhere, ended or not;
-/// - what was changed, what another key signed and what an unknown key is named for is not signed, ended or not;
+/// - at another organisation's address it is of elsewhere, ended or not, and so is the one that another key signed;
+/// - what was changed, what another key signed and what an unknown key is named for is not signed at its own organisation's, ended or not;
 /// - each of the others is no token of ours, so a signature is written in one way alone.
 #[tokio::test]
 async fn a_token_says_its_attempt_or_the_first_reason_why_not() {
@@ -57,7 +62,7 @@ async fn a_token_says_its_attempt_or_the_first_reason_why_not() {
     let good = token("acme", SAYS, &own, &own).await;
     let (before, end) = (time("2027-01-01T00:29:59Z"), time("2027-01-01T00:30:00Z"));
 
-    let judged = |org, shown: &str, at| attempt_of(org, Some(shown), at, &own);
+    let judged = |org, shown: &str, at| judged_at(org, shown, at, &own);
     let bearer = json!(judged("acme", &good, before).unwrap());
     let changed = URL_SAFE_NO_PAD.encode(SAYS.replace("\"attempt\":2", "\"attempt\":3"));
     let changed = good.replace(&URL_SAFE_NO_PAD.encode(SAYS), &changed);
@@ -71,11 +76,9 @@ async fn a_token_says_its_attempt_or_the_first_reason_why_not() {
 
     assert_eq!(bearer, serde_json::from_str::<Value>(SAYS).unwrap());
     assert_eq!(judged("acme", &good, end), Err(NoAttempt::Ended));
-    let elsewhere = [before, end].map(|at| judged("beta", &good, at));
-    assert_eq!(
-        elsewhere,
-        [Err(NoAttempt::Elsewhere), Err(NoAttempt::Elsewhere)]
-    );
+    for (shown, at) in [(&good, before), (&good, end), (&forged, before)] {
+        assert_eq!(judged("beta", shown, at), Err(NoAttempt::Elsewhere));
+    }
     for (shown, at) in [
         (&changed, before),
         (&forged, before),
@@ -102,10 +105,7 @@ async fn a_token_says_its_attempt_or_the_first_reason_why_not() {
         .filter(|(_, shown)| judged("acme", shown, before) != Err(NoAttempt::NotOurs))
         .map(|(what, _)| what);
     assert_eq!(ours.collect::<Vec<_>>(), [""; 0]);
-    assert_eq!(
-        attempt_of("acme", None, before, &own),
-        Err(NoAttempt::NotOurs)
-    );
+    assert_eq!(attempt_of("acme", None, &own), Err(NoAttempt::NotOurs));
 }
 
 /// The method of a signature is the program's to know, and never a token's to say: a token that says that it needs none is judged by its signature all the same.

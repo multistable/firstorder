@@ -7,14 +7,13 @@ use board_ports::{Arrival, ArrivalKind, Busy, Failure as Unkept, Inbox as _, Sto
 use flow_application::Failure;
 use flow_domain::Listing;
 use pg::{Timeouts, Transaction};
-use serde_json::json;
 use wire::Open;
-use wire::flow::{Acknowledged, ReturnAnswer};
+use wire::flow::{Acknowledged, AttemptArrival, ReturnAnswer};
 
 use super::super::held;
 use super::{
-    Both, Given, answered, begun, begun_with, claimed, claiming, handing, hands, inbox, offered,
-    order, tried,
+    Both, Given, answered, begun, begun_with, claim_told, claimed, claiming, handing, hands, inbox,
+    offered, order, tried,
 };
 
 /// Fails unless one transaction wrote the last row of the inbox and the row of the one attempt.
@@ -22,10 +21,11 @@ const ONE_UNIT: &str = "DO $$ BEGIN
     ASSERT (SELECT inbox.xmin = attempts.xmin FROM inbox, attempts ORDER BY inbox.number DESC LIMIT 1);
 END $$";
 
-/// Keeps an arrival of the attempt of the card 9 in a unit, unless the inbox holds it already, and returns the unit, which holds the inbox until it is finished: a unit that is dropped lets go a moment later, which the next call's short wait may not outlast.
+/// Keeps in a unit that the attempt of the card 9 was claimed, unless the inbox holds it already, and returns the unit, which holds the inbox until it is finished: a unit that is dropped lets go a moment later, which the next call's short wait may not outlast.
 async fn holding(both: &Both) -> Transaction {
-    let (board, other) = (both.board(5), order(both, 9, 1).attempt_ref());
-    let arrival = Arrival::of_attempt(ArrivalKind::Claimed, other, "{}".to_owned(), None);
+    let board = both.board(5);
+    let other = AttemptArrival::Claimed(claim_told(&order(both, 9, 1)));
+    let arrival = Arrival::of_attempt(other, None);
     let unit = board.begin().await.unwrap();
     board.keep_arrivals(unit, &[arrival]).await.unwrap()
 }
@@ -62,12 +62,12 @@ async fn a_claim_or_a_return_whose_arrival_cannot_be_kept_keeps_nothing() {
     both.board(5).finish(other).await.unwrap();
     let taken = tried(&given, "one", first.attempt_ref()).await;
     let after_return = inbox(&both).await;
+    let others = claimed(&order(&both, 9, 1));
     both.remove().await;
 
     let busy = Failure::Board(Unkept::Busy(Busy::NotGiven));
     assert_eq!((unclaimed, none), (Err(busy.clone()), vec![]));
     assert_eq!(answer, Ok(Some(hands(vec![handing(&first, 1)]))));
-    let others = (Open::Known(ArrivalKind::Claimed), json!({}));
     assert_eq!(after_claim, [others, claimed(&first)]);
     assert_eq!(unreturned, Err(busy));
     let listings: Vec<_> = unlisted.iter().map(|one| one.listing).collect();

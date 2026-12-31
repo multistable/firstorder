@@ -23,6 +23,13 @@ pub use apart::{
     one_cards_id_is_due_in_each_of_two_organisations_at_its_own_time,
     the_engine_has_a_place_of_its_own_in_each_organisation,
 };
+pub use attempts::shared::{
+    a_call_of_the_turn_hosts_out_of_order_is_misused,
+    a_unit_shares_an_attempt_of_its_own_organisation_alone,
+    an_attempt_that_a_unit_shares_is_read_as_it_stands,
+    an_attempts_work_order_is_read_as_it_was_offered,
+    units_that_share_an_attempt_wait_for_a_change_of_it_alone,
+};
 pub use attempts::{
     a_second_unit_waits_for_the_lock_of_a_cards_attempts,
     a_stopped_attempt_stands_and_says_since_when, a_turn_has_one_attempt_at_a_time,

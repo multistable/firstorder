@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# The node's own network.
+# The cluster says: The Job's pod shares its node's network, processes or IPC
+spec:
+  template:
+    spec:
+      hostNetwork: true

@@ -136,6 +136,7 @@ async fn a_replay_finds_each_column_that_a_list_reads_and_that_was_moved_off_its
             newer: 0,
             lines: 15,
             drifted,
+            unread: Vec::new(),
         })
     };
     assert_eq!(kept, replayed(Vec::new()));

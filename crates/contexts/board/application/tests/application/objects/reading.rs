@@ -287,7 +287,7 @@ async fn an_automation_reads_what_its_credential_holds_and_a_reporters_laptop_no
 
 /// The table of the endpoints publishes, of each collection of the configuration, the permission that its reads ask, so that the two, each written by hand, say one thing.
 ///
-/// Scenario: each row of the table that reads, but the cards', the asks' and the feed's, which hold no configuration, and the policy's, which is read whole and as no object, is read for its collection and for what it asks, and held to this test's list of the collections that are read as objects, each with the permission that its reads ask. A new collection is added to the list.
+/// Scenario: each row of the table that reads, but the cards', the asks' and the feed's, which hold no configuration, a turn's, which its own attempt reads and which hold none either, and the policy's, which is read whole and as no object, is read for its collection and for what it asks, and held to this test's list of the collections that are read as objects, each with the permission that its reads ask. A new collection is added to the list.
 ///
 /// Expected behavior:
 /// - the rows are of the collections of the list, in the table's order, and of no other;
@@ -301,7 +301,7 @@ fn each_collections_rows_ask_what_its_reads_ask() {
 
     let mut rows: Vec<(&str, Asks)> = declared()
         .filter(|row| row.address.method == Method::Get)
-        .filter(|row| !["cards", "asks", "feed", "policy"].contains(&row.collection))
+        .filter(|row| !["cards", "asks", "feed", "turns", "policy"].contains(&row.collection))
         .map(|row| (row.collection, row.asks))
         .collect();
     // The rows of one collection stand together, and are one where they ask one thing.

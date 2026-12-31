@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# A device. A cluster that has no such claims, as one of version 1.33 by its defaults, drops the field,
+# and lets the Job in without it.
+# The cluster says: The Job asks for a device, or for resources of its pod as a whole
+spec:
+  template:
+    spec:
+      resourceClaims:
+        - name: device
+          resourceClaimName: device-example

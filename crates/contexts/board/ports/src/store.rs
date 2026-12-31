@@ -301,11 +301,11 @@ pub trait Store: Send + Sync {
         limit: NonZeroU16,
     ) -> impl Future<Output = Result<Chained, Failure>> + Send;
 
-    /// Folds every card from its lines, outside any unit, and compares each fold with the card as kept, what a list tells of it, which of its asks wait and its links among it, reading the lines and what is kept of each card in one snapshot. A card that holds a line of a kind or a shape that this program does not know is counted, and left unfolded, as [`Store::read_card`] leaves it.
+    /// Folds every card from its lines, outside any unit, and compares each fold with the card as kept, what a list tells of it, which of its asks wait and its links among it, reading the lines and what is kept of each card in one snapshot. A card that holds a line of a kind or a shape that this program does not know is counted, and left unfolded, as [`Store::read_card`] leaves it. A line that does not read ends nothing: it is named, and its card is left unfolded.
     ///
     /// # Errors
     ///
-    /// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read, and [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn replay(&self) -> impl Future<Output = Result<Replay, Failure>> + Send;
 }
 

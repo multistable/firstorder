@@ -15,7 +15,8 @@ use wire::log::Entry;
 
 use crate::failures::{CARD_ID, of, raced_on, read};
 use crate::lines::{
-    Folded, Row, body, creation, folded, number, of_cards, organisation, read_digest, time, via,
+    Folded, Row, body, creation, folded, number, of_cards, organisation, parsed, read_digest, time,
+    via,
 };
 use crate::links;
 use crate::reads::Columns;
@@ -285,10 +286,12 @@ pub(crate) async fn list(unit: &mut Transaction, org: &str, cards: &[Uuid]) -> R
         lines.entry(row.card).or_default().push(row);
     }
     for rows in lines.into_values() {
-        let columns = match folded(rows) {
-            Ok(Some(Folded::Card(folded))) => Columns::of(&folded)?,
-            Ok(Some(Folded::Newer { kind: _, v: _ }) | None) | Err(Failure::Unread(_)) => continue,
-            Err(failure) => return Err(failure),
+        let columns = match folded(rows.into_iter().map(parsed)) {
+            Some(Folded::Card(folded)) => Columns::of(&folded)?,
+            Some(Folded::Newer { kind: _, v: _ } | Folded::Unread { first: _, newer: _ })
+            | None => {
+                continue;
+            }
         };
         sqlx::query!(
             "UPDATE cards SET created = $3, title = $4, type = $5, role = $6,

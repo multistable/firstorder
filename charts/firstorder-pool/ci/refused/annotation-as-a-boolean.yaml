@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# The value of an annotation that YAML reads as a boolean.
+# Helm says: at '/sessions/annotations/cluster-autoscaler.kubernetes.io~1safe-to-evict': got boolean, want string
+sessions:
+  annotations:
+    cluster-autoscaler.kubernetes.io/safe-to-evict: false

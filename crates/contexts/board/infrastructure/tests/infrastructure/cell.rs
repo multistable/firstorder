@@ -121,7 +121,7 @@ async fn the_platforms_database_role_bound_to_none_writes_no_head() {
 /// Scenario: for each of the two, on an empty database of the board's shape, `acme`'s head is kept by hand at 4 and the row beside it; the cell's side reads the heads.
 ///
 /// Expected behavior:
-/// - each read is `Corrupt`, and says what does not read.
+/// - each read is `Corrupt`, and says what does not read, and of the head below 0 that it is `beta`'s.
 #[tokio::test]
 async fn a_head_that_does_not_read_as_its_type_is_corrupt() {
     let mut read = Vec::new();
@@ -139,7 +139,7 @@ async fn a_head_that_does_not_read_as_its_type_is_corrupt() {
     }
 
     let corrupt = [
-        "The `seq` -1 is no line's number.",
+        "The head of the organisation `beta`, -1, is no line's number.",
         "`No Id` is no organisation's id: an id is a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens.",
     ];
     assert_eq!(

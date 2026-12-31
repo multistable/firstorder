@@ -12,7 +12,7 @@ use landing_application::testing::Scripted;
 use wire::board::{CardId, Seq};
 
 use super::left_investigation;
-use crate::engine::{Both, at, card};
+use crate::engine::{Both, at, card, fo};
 
 impl Both {
     /// Spoils the text of the line `seq` in the store, by hand, so that it is no payload of the line's kind.
@@ -31,9 +31,12 @@ fn seq(number: u64) -> Seq {
 
 /// Returns why a card whose line `line`, a note, does not read was not advanced, which has failed since the second `since`.
 fn unread(line: u64, since: u32) -> NotAdvanced {
-    let sentence = format!("The line {line} of the log does not read as a line of `note.added`.");
+    let unread = board_application::Unread {
+        board: Some(fo()),
+        sentence: format!("The line {line} of the log does not read as a line of `note.added`."),
+    };
     NotAdvanced {
-        failure: Failure::Board(board_application::Failure::Unread(sentence)),
+        failure: Failure::Board(board_application::Failure::Unread(unread)),
         kept: Ok(Failing::Since(at(since))),
     }
 }

@@ -9,11 +9,11 @@ use firstorder_wire::access::{
 };
 use firstorder_wire::board::plan::Plan;
 use firstorder_wire::board::{
-    AskView, AsksPage, CardView, CardsPage, Command, Committed, Drifted, Receipt, Replayed,
+    AskView, AsksPage, CardView, CardsPage, Command, Committed, Receipt, ReplayFound, Replayed,
 };
 use firstorder_wire::flow::{
-    Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndedArrival, GoneArrival, RegisterCall,
-    RetireCall, ReturnAnswer, ReturnArrival, ReturnCall, StartedArrival, WorkOrder,
+    Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndedArrival, GoneArrival, HandedOrder,
+    RegisterCall, RetireCall, ReturnAnswer, ReturnArrival, ReturnCall, StartedArrival, WorkOrder,
 };
 use firstorder_wire::landing::{DeliveryArrival, ForgeAnswers};
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
@@ -227,6 +227,15 @@ fn pool_calls() -> Vec<Value> {
     .concat()
 }
 
+/// Returns the whole answer that holds each sample of a work order, as its claim handed it, beside a refusal.
+fn orders() -> Vec<Value> {
+    let handed = json_of(WorkOrder::samples())
+        .into_iter()
+        .map(|order| serde_json::from_value::<HandedOrder>(order).unwrap())
+        .collect();
+    envelopes(handed, vec![usage()])
+}
+
 /// Returns what each read of the tags answers: a page of the samples, beside a refusal, and each of them.
 fn tags() -> Vec<Value> {
     [
@@ -263,9 +272,9 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         .iter()
         .filter_map(|problems| policy::refusal(&problems.problems))
         .collect();
-    let drifted = Drifted::samples()
+    let found = ReplayFound::samples()
         .iter()
-        .map(|drifted| Refusal::new(Code::Drifted, "A card differs.").with_shape(drifted))
+        .filter_map(ReplayFound::refusal)
         .collect();
     let details = Map::from_iter([("closest".to_owned(), json!(["describe"]))]);
     vec![
@@ -273,10 +282,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             "contracts/describe.json",
             envelopes(Description::samples(), vec![usage()]),
         ),
-        (
-            "contracts/listing.json",
-            envelopes(Listing::samples(), vec![usage()]),
-        ),
+        plain::<Listing>("contracts/listing.json"),
         (
             "contracts/dev-cases.json",
             envelopes(vec![case_answers()], vec![usage()]),
@@ -305,7 +311,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         plain::<FeedPage>("contracts/feed-page.json"),
         (
             "contracts/dev-replay.json",
-            envelopes(Replayed::samples(), drifted),
+            envelopes(Replayed::samples(), found),
         ),
         plain::<Migrated>("contracts/migrate.json"),
         plain::<OrgCreated>("contracts/org-create.json"),
@@ -326,6 +332,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/plan.json", json_of(Plan::samples())),
         ("contracts/work-order.json", json_of(WorkOrder::samples())),
         ("contracts/pool-runner.json", pool_calls()),
+        ("contracts/turn-host.json", orders()),
         ("contracts/attempt-arrivals.json", arrivals()),
         (
             "contracts/delivery-arrival.json",

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# A path of the node.
+# The cluster says: The Job mounts a volume that is neither scratch space nor a Secret
+spec:
+  template:
+    spec:
+      volumes:
+        - name: node
+          hostPath:
+            path: /

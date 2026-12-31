@@ -2,6 +2,7 @@
 //! What each endpoint of the table answers a request whose work panics, by which word it names itself there, and what is logged of it, asked over HTTP of the router of the board's endpoints and of flow's, served in the test's own process over stores whose making panics. The built program is not run, since no request is known to make it panic, and no database is asked.
 
 use std::collections::BTreeMap;
+use std::future::{Future, ready};
 use std::net::SocketAddr;
 
 use access_application::TokenType;
@@ -9,16 +10,17 @@ use access_infrastructure::PostgresStore as AccessStore;
 use axum::Router;
 use board_api::Stores;
 use board_infrastructure::PostgresStore as BoardStore;
-use flow_application::{Means, PoolParts, Waited};
-use flow_infrastructure::PostgresPools;
+use flow_application::{Means, PoolParts, TurnParts, Waited};
+use flow_infrastructure::{PostgresAttempts, PostgresPools};
 use serde_json::Value;
 use tokio::net::TcpListener;
 use wire::access::{KeyId, OrganisationId, Signature, Signatures, Unsigned};
 use wire::endpoints::{Asks, declared};
 
 use super::failed::line;
+use crate::calls::attempts::{FAR, signed};
 use crate::calls::table::{Asked, asked};
-use crate::calls::{made_up, made_up_of, parsed};
+use crate::calls::{CARD, made_up, made_up_of, parsed};
 use crate::logged::{captured, logged};
 use crate::serve::{LOCAL, LOOPBACK};
 
@@ -26,7 +28,7 @@ use crate::serve::{LOCAL, LOOPBACK};
 const WORDS: &str = "Tapirwords";
 
 /// The word by which each endpoint of the table names itself in its answers, beside the endpoint's name. It is written by hand, from no row and no answer, so that an endpoint that is added fails the walk until its word stands here.
-const NAMED: [(&str, &str); 40] = [
+const NAMED: [(&str, &str); 41] = [
     ("cards.list", "cards"),
     ("cards.create", "create"),
     ("cards.edit", "edit"),
@@ -67,6 +69,7 @@ const NAMED: [(&str, &str); 40] = [
     ("pools.runner-claim", "claim"),
     ("pools.runner-return", "return"),
     ("pools.runner-retire", "retire"),
+    ("turns.order", "order"),
 ];
 
 /// What a pool's calls take of a program, and its keys, of which there is none, since no call is ever made.
@@ -96,10 +99,30 @@ impl Signatures for Unmade {
     }
 }
 
+/// Keys that know every signature and make none, so that a request by an attempt's token comes to ask for its stores.
+#[derive(Clone)]
+struct Credulous;
+
+impl Signatures for Credulous {
+    fn signing_key(&self) -> &KeyId {
+        panic!("a turn host's request asks for no signature")
+    }
+
+    fn sign(&self, _: &[u8]) -> impl Future<Output = Result<Signature, Unsigned>> + Send {
+        ready(Err(Unsigned))
+    }
+
+    fn holds(&self, _: &KeyId, _: &[u8], _: &Signature) -> bool {
+        true
+    }
+}
+
 /// Returns the board's endpoints and flow's over stores that each request asks of `made`, which never gives any.
 pub(super) fn endpoints_over(made: impl Fn() -> ! + Clone + Send + Sync + 'static) -> Router {
     let unmade = made.clone();
     let stores = move |_: &OrganisationId| -> Stores<BoardStore, AccessStore> { unmade() };
+    let unmade = made.clone();
+    let hosts = move |_: &OrganisationId| -> TurnParts<BoardStore, PostgresAttempts> { unmade() };
     let parts = move |_: &OrganisationId| -> PoolParts<
         AccessStore,
         BoardStore,
@@ -110,6 +133,7 @@ pub(super) fn endpoints_over(made: impl Fn() -> ! + Clone + Send + Sync + 'stati
     board_api::endpoints(stores)
         .merge(flow_api::making(parts.clone()))
         .merge(flow_api::endpoints(parts))
+        .merge(flow_api::turn_endpoints(Credulous, hosts))
 }
 
 /// Sends `request` at `listen`, by a token of `local` of the type that its endpoint takes, which none keeps, and returns the whole of what it answers, its head too.
@@ -117,6 +141,7 @@ fn answered(listen: SocketAddr, request: &Asked) -> String {
     let token = match request.asks {
         Asks::Permission(_) | Asks::Connector => made_up(LOCAL),
         Asks::Pool => made_up_of(TokenType::Pool, LOCAL),
+        Asks::Attempt => signed(LOCAL, CARD, FAR),
     };
     request.answered(listen, &token)
 }

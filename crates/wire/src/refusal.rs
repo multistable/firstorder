@@ -37,6 +37,8 @@ pub enum Code {
     NoOrganisation,
     /// The address names no pool that its organisation has: it is another's, none has that id, or the text is no id; or the request's token is of another pool of the organisation. Which it was is never said.
     NoPool,
+    /// The address is of another turn than the one whose attempt the request's token is of.
+    NoTurn,
     /// The address names no object of its collection that the caller may see: none has that id, it is hidden, or the text is no id. Which it was is never said.
     NoObject,
     /// The tag cannot stand beside a tag that the card already has.
@@ -49,7 +51,7 @@ pub enum Code {
     Duplicate,
     /// A limit of the policy is reached.
     OverCap,
-    /// The agent that asked no longer works on the card.
+    /// The agent that asked no longer works on the card. Where a turn host asked, for the attempt that it runs, `reason` says why: `gone`, `stopped` or `lapsed`.
     NotLive,
     /// A person took the card over, and no agent acts on it.
     Taken,
@@ -129,7 +131,7 @@ pub enum Code {
     UnknownRule,
     /// The policy does not hold: a file of it is missing, is none of its files or cannot be read as a file of text, or a file holds what its shape or the context that judges it refuses; `details` lists its problems.
     BadPolicy,
-    /// A card as kept differs from the fold of its lines, so what the store keeps of it is not what its log says; `details` names each such card by its id, beside the replay's counts.
+    /// A card as kept differs from the fold of its lines, so what the store keeps of it is not what its log says; `details` names each such card by its organisation and its id, beside the replay's counts.
     Drifted,
     /// The text does not read as a plan: it holds a key that a plan does not hold, a card's headline or acceptance block among them, a value of the wrong form, or a shape of a brief other than the second; or the plan names one id twice. `details` says where.
     PlanShape,
@@ -186,6 +188,7 @@ impl Code {
         Self::NoTag,
         Self::NoOrganisation,
         Self::NoPool,
+        Self::NoTurn,
         Self::NoObject,
         Self::TagConflict,
         Self::Held,
@@ -268,6 +271,7 @@ impl Code {
             | Self::NoTag
             | Self::NoOrganisation
             | Self::NoPool
+            | Self::NoTurn
             | Self::NoObject => Class::NotFound,
             Self::TagConflict
             | Self::Held
@@ -400,6 +404,15 @@ impl Refusal {
             reason: None,
             details: None,
             newer: Map::new(),
+        }
+    }
+
+    /// Returns the refusal with `sentence` after what its message says.
+    #[must_use]
+    pub fn with_sentence(self, sentence: &str) -> Self {
+        Self {
+            message: format!("{} {sentence}", self.message),
+            ..self
         }
     }
 

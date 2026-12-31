@@ -7,7 +7,7 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use board_ports::suite::{Stores, board, card, created, created_on, incompressible};
-use board_ports::{Failure, Line, Replay, Store};
+use board_ports::{Failure, Line, Replay, Store, Unread};
 use firstorder_board_infrastructure::testing::{DatabaseRole, Empty, keep_main};
 use firstorder_board_infrastructure::{HISTORY, NotMigrated, PostgresStore, migrate};
 use pg::{TestDatabase, Timeouts};
@@ -194,7 +194,8 @@ async fn a_row_that_the_store_must_find_and_does_not_is_corrupt() {
             cards: 0,
             newer: 0,
             lines: 0,
-            drifted: vec![card(1)]
+            drifted: vec![card(1)],
+            unread: Vec::new(),
         })
     );
 }
@@ -204,7 +205,7 @@ async fn a_row_that_the_store_must_find_and_does_not_is_corrupt() {
 /// Scenario: a card is created on `main`, and the body of its line is set by hand to an empty object; it is locked. Then `main`'s next number is set by hand to null, and `main` is locked.
 ///
 /// Expected behavior:
-/// - the card's lock is `Unread`, naming the line 1 and its kind `card.created`;
+/// - the card's lock is `Unread`, naming the card's board, `main`, the line 1 and its kind `card.created`;
 /// - the board's lock is `Corrupt`, saying that the driver failed and Postgres gave no code.
 #[tokio::test]
 async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
@@ -228,9 +229,10 @@ async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
 
     assert_eq!(
         body,
-        Some(Failure::Unread(
-            "The line 1 of the log does not read as a line of `card.created`.".to_owned()
-        ))
+        Some(Failure::Unread(Unread {
+            board: Some(board("main")),
+            sentence: "The line 1 of the log does not read as a line of `card.created`.".to_owned(),
+        }))
     );
     assert_eq!(
         column,
@@ -311,7 +313,8 @@ async fn a_replay_reads_the_cards_and_their_lines_in_one_snapshot() {
             cards: 1,
             newer: 0,
             lines: 1,
-            drifted: Vec::new()
+            drifted: Vec::new(),
+            unread: Vec::new(),
         })
     );
 }
@@ -389,7 +392,8 @@ async fn a_link_of_a_form_that_a_newer_program_wrote_is_kept_as_written() {
             cards: 1,
             newer: 0,
             lines: 2,
-            drifted: Vec::new()
+            drifted: Vec::new(),
+            unread: Vec::new(),
         })
     );
     assert_eq!(found, Ok(Vec::new()));

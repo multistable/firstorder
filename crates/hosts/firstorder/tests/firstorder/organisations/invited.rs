@@ -6,10 +6,10 @@ use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use access_application::{SignIns as _, Store as _, admit};
+use access_application::{NotAdmitted, NotSignedIn, SignIns as _, Store as _, admitted};
 use access_domain::sign_in::{
-    Binding, ClaimedAddress, Claims, Client, Draws, Expected, InvitationCode, NotAdmitted, Return,
-    Subject, Use, ask, judge,
+    Binding, ClaimedAddress, Claims, Client, Draws, Expected, InvitationCode, Return, Subject, Use,
+    ask,
 };
 use access_infrastructure::bound;
 use access_ports::suite::{email, identity};
@@ -23,11 +23,11 @@ use wire::board::ActorId;
 use super::first_token::file;
 use super::{ACME, ORG_CREATE, ORG_INVITE, acme, answered, migrate};
 use crate::running::{Running, program};
-use crate::schema::admitted;
+use crate::schema;
 use crate::serve::{VARIABLE, fresh};
 
 /// Returns a database of the program's tables on which `org create` made `acme`, whose first admin is Grace, for the test `name`; her actor; and an empty folder where that test's codes go.
-async fn created(name: &str) -> (TestDatabase, ActorId, PathBuf) {
+pub(super) async fn created(name: &str) -> (TestDatabase, ActorId, PathBuf) {
     let test = fresh().await;
     let (migrated, _) = migrate(&test, name, &[]);
     let (exit, made) = answered(&test, &ACME, ORG_CREATE);
@@ -38,24 +38,24 @@ async fn created(name: &str) -> (TestDatabase, ActorId, PathBuf) {
 }
 
 /// Runs `org invite` on `test` with `words` after its own, and `--code` and the file at `path` last.
-fn invites(test: &TestDatabase, words: &[&str], path: &Path) -> (Option<i32>, Value) {
+pub(super) fn invites(test: &TestDatabase, words: &[&str], path: &Path) -> (Option<i32>, Value) {
     let code = ["--code", path.to_str().unwrap()];
     let words = [["org", "invite"].as_slice(), words, &code].concat();
     answered(test, &words, ORG_INVITE)
 }
 
 /// Returns the code that the file at `path` holds, alone on its one line.
-fn code(path: &Path) -> InvitationCode {
+pub(super) fn code(path: &Path) -> InvitationCode {
     let text = fs::read_to_string(path).unwrap();
     InvitationCode::read(text.strip_suffix('\n').unwrap()).unwrap()
 }
 
-/// Signs in to `acme` on `test` whoever the issuer knows by `subject` and says has Grace's address, who showed the code `shown` as they asked, where they showed one; keeps the binding that it makes; and returns who is signed in, or why nobody is.
+/// Signs in to `acme` on `test` whoever the issuer knows by `subject` and says has Grace's address, who showed the code `shown` as they asked, where they showed one; keeps what that comes to; and returns who is signed in, or why nobody is. No test here signs anybody in twice with a code, nor twice with none, so whether one was shown tells their browsers' two secrets apart.
 async fn signs_in(
     test: &TestDatabase,
     subject: &str,
     shown: Option<&InvitationCode>,
-) -> Result<ActorId, NotAdmitted> {
+) -> Result<ActorId, NotSignedIn> {
     let organisation = bound(test.database().clone(), &acme());
     let access = access_infrastructure::PostgresStore::new(organisation.clone());
     let board = PostgresStore::new(organisation);
@@ -90,14 +90,15 @@ async fn signs_in(
         client,
         required: Vec::new(),
     };
-    let proven = judge(claims, &expected, &returned, now).unwrap();
-    let (unit, admitted) = admit(&access, unit, &proven, &returned).await.unwrap()?;
+    let secret = [u8::from(shown.is_none()); 32];
+    let judged = admitted(&access, unit, claims, &expected, &returned, &secret).await;
+    let (unit, kept) = judged.unwrap()?;
     board.finish(unit).await.unwrap();
-    Ok(admitted.member())
+    Ok(kept.member())
 }
 
 /// Returns where the binding of `member` stands on `test`.
-async fn standing(test: &TestDatabase, member: ActorId) -> Binding {
+pub(super) async fn standing(test: &TestDatabase, member: ActorId) -> Binding {
     let organisation = bound(test.database().clone(), &acme());
     let access = access_infrastructure::PostgresStore::new(organisation.clone());
     let unit = PostgresStore::new(organisation).begin().await.unwrap();
@@ -141,7 +142,7 @@ async fn org_invite_writes_the_first_admins_code_to_a_file_alone() {
     }
     let answer: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(output.status.code(), Some(0), "{answer}");
-    assert!(admitted(ORG_INVITE, &answer), "{answer}");
+    assert!(schema::admitted(ORG_INVITE, &answer), "{answer}");
     let kept = match stands {
         Binding::Invited(kept) => kept,
         Binding::Uninvited | Binding::Bound(_) => {
@@ -190,7 +191,7 @@ async fn a_code_made_again_ends_the_one_before_it() {
             "{answer}"
         );
     }
-    assert_eq!(met, [Err(NotAdmitted::Code), Ok(admin)]);
+    assert_eq!(met, [Err(NotAdmitted::Code.into()), Ok(admin)]);
 }
 
 /// A member who signed in is bound, and is given no other code while they are.

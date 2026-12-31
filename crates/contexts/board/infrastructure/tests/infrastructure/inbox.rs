@@ -10,7 +10,7 @@ use jiff::Timestamp;
 use pg::{Failure as Postgres, TestDatabase};
 use sqlx::AssertSqlSafe;
 use wire::Sample as _;
-use wire::flow::{Arrived, AttemptNumber, AttemptRef, TurnNumber};
+use wire::flow::{Arrived, AttemptArrival, AttemptNumber, ClaimedArrival, TurnNumber};
 use wire::landing::DeliveryArrival;
 
 use crate::rule::refusal;
@@ -218,7 +218,7 @@ async fn an_arrival_of_a_newer_kind_is_read_and_one_whose_trace_does_not_read_is
 /// Scenario: for each of the two, on a fresh database of the board's shape, `acme`'s newest number is kept by hand and the row beside it; the cell's side reads them.
 ///
 /// Expected behavior:
-/// - each read is `Corrupt`, and says what does not read.
+/// - each read is `Corrupt`, and says what does not read, and of the number 0 that it is `beta`'s.
 #[tokio::test]
 async fn a_newest_number_that_does_not_read_as_its_type_is_corrupt() {
     let mut read = Vec::new();
@@ -236,7 +236,7 @@ async fn a_newest_number_that_does_not_read_as_its_type_is_corrupt() {
     }
 
     let corrupt = [
-        "0 is no arrival's number: a number is from 1 to 9007199254740991.",
+        "The newest arrival of the organisation `beta`, 0, is no arrival's number.",
         "`No Id` is no organisation's id: an id is a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens.",
     ];
     assert_eq!(
@@ -269,27 +269,61 @@ fn a_trace_is_read_from_the_line_traceparent_alone() {
     assert_eq!(others, [const { None }; 5]);
 }
 
-/// Every kind of arrival is the kind of something that an arrival tells, whose body, read under that kind's name, is it again.
+/// Every kind of arrival is the kind of something that an arrival tells, whose body, read as that kind's, is it again; and a body that does not hold what a kind needs is not read as that kind's.
 ///
-/// Scenario: each sample of what an arrival tells is asked for its kind, and the body that it writes is read under the kind's name.
+/// Scenario: each sample of what an arrival tells is asked for its kind, and the body that it writes is read as the kind's, as `{}` is; and a delivery's body is read as a gone attempt's.
 ///
 /// Expected behavior:
 /// - each is read back as it was;
-/// - the kinds met are the six that the program knows, in their order.
+/// - the kinds met are the six that the program knows, in their order;
+/// - `{}` is no kind's body, and a delivery's body tells nothing of an attempt.
 #[test]
 fn every_kind_of_arrival_is_the_kind_of_what_one_tells() {
     let mut met = Vec::new();
     for arrived in Arrived::samples() {
         let kind = ArrivalKind::of(&arrived);
 
-        let read = Arrived::read(kind.as_str(), &arrived.body());
+        let read = kind.arrived(&arrived.body());
 
-        assert_eq!(read.unwrap(), Some(arrived));
+        assert_eq!(read.unwrap(), arrived);
+        assert!(kind.arrived("{}").is_err(), "{kind}");
         if !met.contains(&kind) {
             met.push(kind);
         }
     }
+    let delivery = Arrived::Delivery(DeliveryArrival::samples().remove(0)).body();
     assert_eq!(met, ArrivalKind::ALL);
+    assert!(ArrivalKind::Gone.arrived(&delivery).is_err());
+}
+
+/// What is told of an attempt gives its arrival all that it holds: its kind, the key that names that kind and the attempt, and its body.
+///
+/// Scenario: an arrival is made of each sample of what is told of an attempt, two of one that has ended, two of one that is gone, two of a return and one of each other kind; each is of the attempt 2 of the turn 1 of the card 1.
+///
+/// Expected behavior:
+/// - each has the kind of what it tells, a key of that kind's name and the attempt, and the body that what it tells writes, and no trace;
+/// - two that tell one kind of thing with other bodies have one key.
+#[test]
+fn an_attempts_arrival_is_known_by_its_kind_and_its_attempt() {
+    let mut keys = Vec::new();
+    for arrived in Arrived::samples() {
+        let (kind, body) = (ArrivalKind::of(&arrived), arrived.body());
+        let told = match arrived {
+            Arrived::Attempt(told) => told,
+            Arrived::Delivery(_) => continue,
+        };
+
+        let arrival = Arrival::of_attempt(told, None);
+
+        assert_eq!((arrival.kind(), arrival.body()), (kind, body.as_str()));
+        assert_eq!(arrival.trace(), None);
+        keys.push(arrival.key().to_owned());
+    }
+    let named = [
+        "claimed", "started", "ended", "ended", "gone", "gone", "return", "return",
+    ]
+    .map(|kind| format!(r#"{kind} ["00000000-0000-0000-0000-000000000001",1,2]"#));
+    assert_eq!(keys, named);
 }
 
 /// A delivery's arrival is of the kind `delivery`, under the key of the id that the forge gave it, and holds its event and its body; one whose id is empty, or longer than a key holds, is none.
@@ -317,14 +351,16 @@ fn a_deliverys_arrival_is_known_by_the_forges_id_alone() {
     assert_eq!(others, [None, None]);
 }
 
-/// Returns the claim of the first attempt of the card numbered `n`, with the body `{}` and `trace`.
+/// Returns the claim of the first attempt of the card numbered `n` by the pool `main`, with `trace`.
 fn claim(n: u8, trace: Option<TraceContext>) -> Arrival {
-    let attempt = AttemptRef {
+    let told = ClaimedArrival {
         card: card(n),
         turn: TurnNumber::FIRST,
         attempt: AttemptNumber::FIRST,
+        pool: "main".parse().unwrap(),
+        runner: "one".parse().unwrap(),
     };
-    Arrival::of_attempt(ArrivalKind::Claimed, attempt, "{}".to_owned(), trace)
+    Arrival::of_attempt(AttemptArrival::Claimed(told), trace)
 }
 
 /// Returns the arrival's number `n`.

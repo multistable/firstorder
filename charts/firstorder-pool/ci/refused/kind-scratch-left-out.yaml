@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# A kind of session with no size of its scratch space.
+# Helm says: at '/sessions/kinds/build/resources': missing property 'scratch'
+sessions:
+  kinds:
+    build:
+      resources:
+        scratch: null

@@ -2,7 +2,7 @@
 //! A failure of the store, and what a command that met it is answered: `busy` where the same command sent again may pass, and `bug` where the program cannot decide on what the store gave it.
 
 use board_infrastructure::testing::Empty;
-use firstorder_board_application::{Busy, Failure};
+use firstorder_board_application::{Busy, Failure, Unread};
 use wire::Code;
 use wire::board::Seq;
 
@@ -62,7 +62,10 @@ fn a_failure_is_told_by_a_word_of_the_programs_own() {
         Failure::Lost,
         Failure::Raced,
         Failure::Misused("Zebuwords."),
-        Failure::Unread(said()),
+        Failure::Unread(Unread {
+            board: None,
+            sentence: said(),
+        }),
         Failure::Corrupt(said()),
     ];
 

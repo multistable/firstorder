@@ -23,7 +23,7 @@ mod tag;
 mod replay {
     mod replayed;
 
-    pub use replayed::{Drifted, Replayed, drifted};
+    pub use replayed::{DriftedCard, ReplayFound, Replayed, UnreadLine};
 }
 
 /// The plan: a project's brief, its criteria, pieces, milestones and decisions (of a plan), and how it is read. Its files stand in `src/board/plan/`, for the reason that the views' do. Its types are named under its own path, since a plan's piece is a piece in the widened sense, and `wire::board::Piece` is a split's.
@@ -86,7 +86,7 @@ pub use line::{GREATEST_EXACT, PolicyNumber, Seq, Spot, Via};
 pub use link::{Link, LinkAdded, LinkRemoved, Target, Unlink};
 pub use moves::{Accept, CardAccepted, CardDeclined, CardMoved, Decline, Grounds, Move, Why};
 pub use receipt::{Committed, Receipt};
-pub use replay::{Drifted, Replayed, drifted};
+pub use replay::{DriftedCard, ReplayFound, Replayed, UnreadLine};
 pub use role::Role;
 pub use tag::{Tag, TagAdded, TagRemoved, Untag};
 pub use view::{

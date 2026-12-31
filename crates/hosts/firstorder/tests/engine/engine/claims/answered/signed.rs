@@ -27,9 +27,11 @@ async fn a_claims_token_says_its_attempt_for_thirty_minutes() {
     let answer = answered(&both, &given, &claiming("one", Some(&[]), 1)).await;
     let said = json!(answer.unwrap());
     let token = said["claims"][0]["attempt_token"].as_str();
-    let checked = [1_805, 1_806].map(|second| attempt_of("local", token, at(second), &&given));
+    let signed = attempt_of("local", token, &&given).unwrap();
+    let checked = [1_805, 1_806].map(|second| signed.clone().lasting(at(second)));
     both.remove().await;
 
+    assert_eq!(signed.attempt_ref(), first.attempt_ref());
     let bearer = AttemptBearer {
         attempt: first.attempt_ref(),
         kind: Open::Known(Kind::Build),

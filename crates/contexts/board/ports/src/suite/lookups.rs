@@ -183,7 +183,8 @@ pub async fn a_replay_finds_a_link_kept_off_its_cards_lines<S: Stores>(stores: &
             cards: 2,
             newer: 0,
             lines,
-            drifted: Vec::new()
+            drifted: Vec::new(),
+            unread: Vec::new(),
         }
     );
     assert_eq!(retargeted, [card(1)]);
@@ -193,7 +194,8 @@ pub async fn a_replay_finds_a_link_kept_off_its_cards_lines<S: Stores>(stores: &
             cards: 2,
             newer: 0,
             lines,
-            drifted: vec![card(2)]
+            drifted: vec![card(2)],
+            unread: Vec::new(),
         }
     );
     assert_eq!(found, [card(1)]);
@@ -236,6 +238,7 @@ pub async fn a_replay_finds_a_card_whose_kept_links_are_all_gone<S: Stores>(stor
         newer: 0,
         lines,
         drifted,
+        unread: Vec::new(),
     };
     assert_eq!(replayed, replay(Vec::new()));
     assert_eq!(gone, replay(vec![card(1)]));
@@ -287,7 +290,8 @@ pub async fn an_address_is_kept_and_found_whatever_its_length_and_its_characters
             cards: 2,
             newer: 0,
             lines: u64::try_from(entries.len()).unwrap_or(u64::MAX),
-            drifted: Vec::new()
+            drifted: Vec::new(),
+            unread: Vec::new(),
         }
     );
 }

@@ -10,13 +10,13 @@ mod reader;
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU16, NonZeroU32};
 
-use board_ports::{Failure, Fed, Followed, Read, Replay};
+use board_ports::{Failure, Fed, Followed, Read, Replay, UnreadLine};
 use pg::{Bound, Isolation, Transaction};
 use uuid::Uuid;
 use wire::board::{BoardId, CardId, Seq};
 
 use crate::failures::{of, read};
-use crate::lines::{Folded, Readable, Row, fold, folded, head, of_card, parsed, readable, seq};
+use crate::lines::{Folded, Readable, Row, Unread, fold, folded, head, of_card, parsed, seq};
 use crate::links::{self, KeptLink};
 
 pub(crate) use asked::asks;
@@ -155,11 +155,11 @@ fn fed(row: Row) -> Result<Fed, Failure> {
     })
 }
 
-/// Folds every card that the organisation's log holds lines of or that the store keeps of it, and compares each fold with the card as kept, as the port's `replay` says, reading the cards and the lines in one snapshot. A line that names no card is counted among the lines read, and folds into no card.
+/// Folds every card that the organisation's log holds lines of or that the store keeps of it, and compares each fold with the card as kept, as the port's `replay` says, reading the cards and the lines in one snapshot. A line that names no card is counted among the lines read, and folds into no card. A line that does not read is named, whether it names a card or none, and its card is left unfolded.
 ///
 /// # Errors
 ///
-/// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Corrupt`] where what a list tells of a card, or a link's locator, would be written as no JSON; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
     let org = database.key().as_str();
     let mut reading = snapshot(database).await?;
@@ -197,18 +197,27 @@ pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
         newer: 0,
         lines: u64::try_from(rows.len()).unwrap_or(u64::MAX),
         drifted: Vec::new(),
+        unread: Vec::new(),
     };
-    let mut lines: BTreeMap<Uuid, Vec<Row>> = BTreeMap::new();
-    // A line that names no card is read and counted, and folds into no card: one that does
-    // not read ends the replay, as one of a card's does, though the feed goes past both.
+    // By the number that each row holds, whether it is a line's or not.
+    let mut unreadable: BTreeMap<i64, UnreadLine> = BTreeMap::new();
+    let mut lines: BTreeMap<Uuid, Vec<Result<Readable, Unread>>> = BTreeMap::new();
     for row in rows {
-        match row.card {
-            Some(card) => lines.entry(card).or_default().push(row),
-            None => {
-                readable(row)?;
-            }
+        let card = row.card;
+        let line = parsed(row);
+        if let Err(unread) = &line {
+            let named = UnreadLine {
+                seq: seq(unread.seq).ok(),
+                card: card.map(CardId::from_uuid),
+                kind: unread.kind.clone(),
+            };
+            unreadable.insert(unread.seq, named);
+        }
+        if let Some(card) = card {
+            lines.entry(card).or_default().push(line);
         }
     }
+    replayed.unread = unreadable.into_values().collect();
     let mut kept_links: BTreeMap<Uuid, BTreeSet<KeptLink>> = BTreeMap::new();
     for row in linked {
         kept_links
@@ -219,18 +228,18 @@ pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
     let mut kept: BTreeMap<Uuid, Kept> = cards.into_iter().map(|card| (card.id, card)).collect();
     let every: BTreeSet<Uuid> = kept.keys().chain(lines.keys()).copied().collect();
     for id in every {
-        let rows = lines.remove(&id).unwrap_or_default();
+        let own = lines.remove(&id).unwrap_or_default();
         let held = (
             kept_links.remove(&id).unwrap_or_default(),
             kept_columns.remove(&id),
         );
         let kept = kept.remove(&id);
-        compare(&mut replayed, id, kept.as_ref(), &held, folded(rows)?)?;
+        compare(&mut replayed, id, kept.as_ref(), &held, folded(own))?;
     }
     Ok(replayed)
 }
 
-/// Counts `read`, the fold of the lines of the card `id`, in `replayed`: a card folded, which drifted where the store keeps no row of it, `kept` none, or where it differs from `kept` in its id, its board, its number or its revision, or from `held`, the rows of its links and what its row keeps for a list, in either; a card left unfolded, since it holds a line that a newer program wrote, which drifted where the store keeps no row of it; or no card, which drifted.
+/// Counts `read`, the fold of the lines of the card `id`, in `replayed`: a card folded, which drifted where the store keeps no row of it, `kept` none, or where it differs from `kept` in its id, its board, its number or its revision, or from `held`, the rows of its links and what its row keeps for a list, in either; a card left unfolded, since it holds a line that a newer program wrote or one that does not read, which drifted where the store keeps no row of it; or no card, which drifted.
 fn compare(
     replayed: &mut Replay,
     id: Uuid,
@@ -254,10 +263,20 @@ fn compare(
                 None => false,
             }
         }
-        Some(Folded::Newer { kind: _, v: _ }) => {
+        Some(
+            Folded::Newer { kind: _, v: _ }
+            | Folded::Unread {
+                first: _,
+                newer: true,
+            },
+        ) => {
             replayed.newer = replayed.newer.saturating_add(1);
             kept.is_some()
         }
+        Some(Folded::Unread {
+            first: _,
+            newer: false,
+        }) => kept.is_some(),
         None => false,
     };
     if !same {
