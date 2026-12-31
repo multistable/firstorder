@@ -2,6 +2,8 @@
 //! Each refusal's own fix, at each endpoint, for the codes that no request meets over HTTP today and for what every code's fix may not say.
 
 use firstorder_board_api::fix;
+use firstorder_http::testing::of_http_alone;
+use serde_json::json;
 use wire::endpoints::{
     Address, CARD_AT, CARDS_AT, COMMAND_AT, CREATE_AT, FEED_AT, POLICY_AT, SETTINGS_AT, TAG_AT,
     TAGS_AT,
@@ -142,31 +144,20 @@ fn a_reads_fix_asks_for_no_key() {
     }
 }
 
-/// A fix is true at both doors, the command line's and HTTP's, so no fix names what one door alone has: a header, a method or a path.
+/// A fix is true at both doors, the command line's and HTTP's, so the fix of no code names what one door alone has: a header, a method or a path.
 ///
-/// Scenario: the fix of each code that this program knows is read at each endpoint.
+/// Scenario: the fix of each code that this program knows is read at each endpoint, and is held to the rule that every endpoint's fix is, under a code of which the rule excepts nothing, `busy`.
 ///
 /// Expected behavior:
-/// - no fix names `Idempotency-Key`, `Authorization`, `Bearer`, a header, `GET`, `POST` or a path of `/v1/`.
+/// - no fix names any of what the rule lists.
 #[test]
 fn no_fix_names_a_header_a_method_or_a_path() {
-    let doors = [
-        "Idempotency-Key",
-        "Authorization",
-        "Bearer",
-        "header",
-        "GET ",
-        "POST ",
-        "/v1/",
-    ];
-
     for &code in Code::ALL {
         for endpoint in ENDPOINTS {
             let said = fix(&Open::Known(code), endpoint.method);
+            let answer = json!({ "error": { "code": Code::Busy }, "fix": said });
 
-            for door in doors {
-                assert!(!said.contains(door), "{code:?} {endpoint}: {said}");
-            }
+            assert_eq!(of_http_alone(&answer), None, "{code:?} {endpoint}: {said}");
         }
     }
 }

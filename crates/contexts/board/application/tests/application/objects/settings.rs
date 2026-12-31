@@ -162,12 +162,12 @@ async fn the_settings_generation_and_manager_are_those_kept_beside_the_policy() 
     assert_eq!(second, first);
 }
 
-/// Settings of a store that keeps no policy, or one that does not read, are a bug that says so, and never the program's own.
+/// Settings of a store that keeps no policy, or one that does not read, are a bug, and never the program's own.
 ///
 /// Scenario: the settings are read from a store that keeps no policy, and then from one whose policy holds no file.
 ///
 /// Expected behavior:
-/// - each is refused `bug`: the first since the store keeps no policy, and the second since the policy kept last, number 1, does not read.
+/// - each is refused `bug`, for a store that is corrupt, and none says what does not read.
 #[tokio::test]
 async fn settings_with_no_policy_that_reads_are_a_bug() {
     let empty = Empty::create().await.unwrap();
@@ -181,14 +181,6 @@ async fn settings_with_no_policy_that_reads_are_a_bug() {
     empty.remove().await.unwrap();
 
     assert_eq!([json!(none.code()), json!(unread.code())], ["bug", "bug"]);
-    assert_eq!(
-        none.to_string(),
-        "The store keeps no policy, which the making of an organisation keeps."
-    );
-    assert!(
-        unread
-            .to_string()
-            .starts_with("The policy kept last, number 1, does not read: "),
-        "{unread}"
-    );
+    assert_eq!(none.reason(), Some("board_corrupt"));
+    assert_eq!(unread, none);
 }

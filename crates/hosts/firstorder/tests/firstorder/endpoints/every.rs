@@ -1,29 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Every endpoint of the table, asked by the live tokens of another organisation than the one that its address names, one of each type: a census of `wire::endpoints`, so that an endpoint is held from the change that declares it. What the refusal is for a token that has ended or was made up, and for an organisation that never was, is in `organisations`.
+//! Every endpoint of the table, asked by the live tokens of another organisation than the one that its address names, one of each type: a census of `wire::endpoints`, so that an endpoint is held from the change that declares it. What the refusal is for a token that has ended or was made up, and for an organisation that never was, is in `organisations`; and what each endpoint answers a request that it refuses for its form is in `form`.
+
+mod form;
 
 use pg::TestDatabase;
 use serde_json::{Value, json};
-use wire::Sample as _;
 use wire::access::Permission;
-use wire::board::Command;
 use wire::endpoints::{Asks, Endpoint, Shape, Takes, declared};
-use wire::object::PoolMake;
 
 use super::runners;
+use crate::calls::table::{Asked, asked};
 use crate::calls::{
-    BETA, CARD, answer_text, automations_token, beta, by, create, http, pairs, parsed, read,
-    served, settings_of,
+    BETA, CARD, automations_token, beta, by, create, http, pairs, parsed, read, served, settings_of,
 };
 use crate::policy::folder;
 use crate::serve::{LOCAL, fresh};
-
-/// What a request puts for each part of a path that stands in braces: `local`, and the id of a thing that `local` holds as the test asks.
-const HELD: [(&str, &str); 4] = [
-    ("{org}", LOCAL),
-    ("{card}", CARD),
-    ("{pool}", "main"),
-    ("{tag}", "paused"),
-];
 
 /// The body of the one refusal that a token of another organisation gets, with `WORD` for the word by which its endpoint names itself.
 const REFUSED: &str = r#"{"ok":false,"command":"WORD","error":{"code":"no_organisation","class":"not_found","message":"The address names no organisation of the caller's.","retryable":false},"fix":"Name the organisation that the token is of, which the token's own text names after its type.","next_actions":[]}"#;
@@ -86,85 +77,6 @@ impl Tokens {
             Asks::Pool => (vec![pool], vec![laptop, automation]),
         };
         Apart { taken, untaken }
-    }
-}
-
-/// A request that an endpoint reads, at an address of `local`.
-#[derive(Debug, PartialEq, Eq)]
-struct Asked {
-    /// The endpoint's name.
-    name: String,
-    /// What the endpoint asks of its caller, which says the type of the token that the request shows.
-    asks: Asks,
-    /// The method.
-    method: String,
-    /// The path, with nothing left to fill.
-    path: String,
-    /// What the endpoint takes, as its row says.
-    takes: Takes,
-    /// The key, where the endpoint takes one.
-    key: Option<String>,
-    /// The body, empty where the endpoint takes none.
-    body: String,
-}
-
-/// Returns a request that `endpoint` reads, made from its row alone. It gives no query, since a row's names are each what a query may hold.
-///
-/// # Errors
-///
-/// A sentence that names the endpoint and says what to add here, where its row asks for what this test cannot make.
-fn asked(endpoint: &Endpoint) -> Result<Asked, String> {
-    let name = endpoint.name();
-    let path = HELD.iter().fold(endpoint.path(), |path, (part, held)| {
-        path.replace(part, held)
-    });
-    if path.contains(['{', '}']) {
-        return Err(format!(
-            "`{name}`: `HELD` fills no more of its path than `{path}`: make in `local` what the part in braces names, and add its id there."
-        ));
-    }
-    let body = |shape: Shape| {
-        sample(shape).ok_or_else(|| {
-            format!(
-                "`{name}`: no sample is a body of `{}` in `{}`: add to `sample` where one is found.",
-                shape.definition, shape.contract
-            )
-        })
-    };
-    let (key, body) = match endpoint.takes {
-        Takes::Nothing => (None, String::new()),
-        Takes::Command(shape) => (Some(name.clone()), body(shape)?),
-        Takes::Call(shape) | Takes::Write(shape) => (None, body(shape)?),
-    };
-    let address = endpoint.address.to_string();
-    let (method, _) = address.split_once(' ').unwrap();
-    Ok(Asked {
-        name,
-        asks: endpoint.asks,
-        method: method.to_owned(),
-        path,
-        takes: endpoint.takes,
-        key,
-        body,
-    })
-}
-
-/// Returns a body of `shape`, from the samples of the published shapes; none where they hold none.
-fn sample(shape: Shape) -> Option<String> {
-    match shape.contract {
-        "commands.json" => Command::samples()
-            .iter()
-            .map(|command| serde_json::to_value(command).unwrap())
-            .find(|command| command["command"] == shape.definition)
-            .map(|command| command["args"].to_string()),
-        "pool-runner.json" => runners::calls()
-            .into_iter()
-            .find(|(call, _)| format!("{call}call").eq_ignore_ascii_case(shape.definition))
-            .map(|(_, body)| body),
-        "pools.json" if shape.definition == "PoolMake" => PoolMake::samples()
-            .first()
-            .map(|make| serde_json::to_string(make).unwrap()),
-        _ => None,
     }
 }
 
@@ -285,10 +197,7 @@ async fn a_live_token_of_another_organisation_is_refused_alike_at_every_endpoint
         let mut answers = Vec::new();
         for request in &requests {
             for token in shown(tokens.apart(request.asks)) {
-                let headers = by(token, request.key.as_deref());
-                let (method, path) = (&request.method, &request.path);
-                let answer = answer_text(listen, method, path, &pairs(&headers), &request.body);
-                answers.push((request, answer));
+                answers.push((request, request.answered(listen, token)));
             }
         }
         answers

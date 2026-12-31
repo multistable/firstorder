@@ -6,9 +6,9 @@ use std::num::NonZeroU16;
 use board_infrastructure::PostgresStore;
 use board_ports::suite::{ByHand, Stores as _};
 use firstorder_board_application::{Judging, Store};
-use wire::Code;
 use wire::access::{At, Caller, Kind, Role, Surface, Turn};
 use wire::board::{ActorId, Command, Create};
+use wire::{Code, Refusal};
 
 use crate::commit::code;
 use crate::given::{
@@ -131,7 +131,7 @@ async fn read(
 /// Expected behavior:
 /// - while `main` is open, its reporter, the member and each who holds a role there read it, and so does its own turn while its attempt is live; the maintainer of `side`, who holds nothing on `main`, the turn on another card and its own turn once its attempt has ended do not;
 /// - once it is closed, the reporter, the member, the maintainer of `side`, the other turn and the ended one do not, and the others do;
-/// - where the policy does not state `main`, those five are told the same, and each other is told of the program's own `bug`, by the card's id; its key is no card's, since no board has its prefix;
+/// - where the policy does not state `main`, those five are told the same, and each other is told of the program's own `bug`, in the sentence that this test writes out and with no reason beside it, by the card's id; its key is no card's, since no board has its prefix;
 /// - each who does not read it is told so in the words of a card that is not there.
 #[tokio::test]
 async fn a_card_is_read_by_whoever_may_read_it_on_a_closed_board_as_on_an_open_one() {
@@ -149,7 +149,7 @@ async fn a_card_is_read_by_whoever_may_read_it_on_a_closed_board_as_on_an_open_o
     for (_, reader) in readers(&access) {
         let named = card(1).to_string();
         let view = given::viewed(&store, (&access, &unstated), &named, &reader).await;
-        by_id.push(code(&view));
+        by_id.push(view);
     }
     empty.remove().await.unwrap();
 
@@ -178,8 +178,16 @@ async fn a_card_is_read_by_whoever_may_read_it_on_a_closed_board_as_on_an_open_o
             ("its own turn, ended", none),
         ]
     );
-    assert_eq!(by_id[..5], [none; 5]);
-    assert_eq!(by_id[5..], [Some(Code::Bug); 5]);
+    let codes: Vec<_> = by_id.iter().map(code).collect();
+    assert_eq!(codes, [[none; 5], [Some(Code::Bug); 5]].concat());
+    let sentence = format!(
+        "The card `{}` is on the board `main`, which the policy in force does not state.",
+        card(1)
+    );
+    let unstated = Refusal::new(Code::Bug, &sentence);
+    for told in &by_id[5..] {
+        assert_eq!(**told.as_ref().unwrap_err(), unstated);
+    }
 }
 
 /// A card that a newer program wrote on is read as such by whoever reads the cards of its board, and by nobody else, since the program knows its board and nothing more of it.

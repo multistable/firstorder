@@ -20,6 +20,7 @@ The app's web pages, built into a bundle that the program embeds and serves.
 
 - `src/shell/addresses.ts`: the table of addresses. `src/shell/page.ts`: what a page gives it. `src/shell/layout.css`: the layout that the pages share, after the design system's sheet: the kit's, which it imports, then what the signed boards styled for themselves round the kit's parts. `src/shell/window.css`: the one rule that the app's document has and the check's has not, the height of a page's ground. The rest of `src/shell/` is what a page is made with: the frame and its port, how it fits its window, how it takes an act, how it sends a command, how it says an instant and how it tells a list's lines apart.
 - `src/pages/piece/`: the page to copy, by [`a-page-and-its-port.md`](../../.agents/patterns/a-page-and-its-port.md): how a page, its port, its states and its adapter are written, and how the check is pointed at them.
+- `src/pages/overview/`: what waits for the reader over every project, and how many pieces of each stand where. It is drawn from invented data alone, and has no adapter yet: its [`lacking.ts`](src/pages/overview/adapter/lacking.ts) says what no endpoint answers.
 - `src/states/`: the start of `states.html`, which draws one state of one page, for the check alone.
 - `tests/`: what needs no browser. `browser/`: the built bundle in the pinned browser, which `screens` runs and `verify` does not; and the pages as the built program serves them, which CI alone runs.
 
@@ -39,6 +40,7 @@ Owns:
 - **departure (from a board)**: markup that a page draws otherwise than its board, since a rule asks for it, and that is drawn alike.
 - **bundle**: `ui/bundle/files/`, the built app, which git does not hold.
 - **Needs you**: what waits on the reader. This word and those after it are said at a screen, and no page of the specification states them yet, but for _way in_.
+- **in force**: said of what holds for everyone on every page, the organisation's pause or a server out of reach: a quiet line under the bar.
 - **Outside any plan**: the pieces of no plan.
 - **Board, Table**: the two sides of a project's control of two.
 - **Delivered**: the view of what closed, a line for each close and each revert: landed, answered, dropped, reverted. "What closed" is the part's name in the design system alone.

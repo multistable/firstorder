@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The flow's endpoints over HTTP: the making of a pool, by [`making`], and the four calls that a pool's runner (of a pool) makes, by [`endpoints`], mounted where `wire::endpoints` gives their addresses.
 //!
-//! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on calls made for that organisation and for that request alone. The making of a pool, which is a person's to ask, is read as the file `make` says. A call is read in one order: its token, a pool's and no other, held to the organisation that the path names; the path's pool, whose id reads as one; the pool that the token is of, which is the path's; its body, up to its limit; and then the call is made. So nothing of the body is read of a caller that is not the pool's own, and a pool that is another's is answered as one that is not there. Each answers the envelope that every command answers, a refusal with the HTTP status of its class and a fix of its own.
+//! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on calls made for that organisation and for that request alone. A request is read in the one order that `firstorder_http` states for every endpoint, and answered as it says. What a making reads in that order is in the file `make`. A call takes a pool's token and no other; its path's pool must read as an id, and be the one that the token is of; and then its body is read, and the call is made. So nothing of the body is read of a caller that is not the pool's own, and a pool that is another's is answered as one that is not there. Each refusal has a fix for whoever runs the pool's runner (of a pool).
 //!
 //! A request's work ends with its caller: a pool whose maker has gone before it is kept is not made. So a `claim` that waits is judged no more once its runner (of a pool) gave it up; and a call that is cut as it is kept is kept whole or not at all, as one whose answer was lost.
 //!
-//! Nothing here writes a line to either stream: no body is printed, at any level.
+//! Nothing here writes a line to either stream: the one line of a call that the program failed is `firstorder_http`'s, and no body is printed, at any level.
 
 mod http;
 mod make;
@@ -15,19 +15,18 @@ use std::future::Future;
 use axum::Router;
 use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, Request};
-use axum::http::{HeaderMap, Uri};
+use axum::http::HeaderMap;
 use axum::response::Response;
 use axum::routing::on;
+use firstorder_http::{Asked, Stop, body, filter, refused, shown, unended};
 use flow_application::{PoolCalls, pool_token_at};
 use tokio::task::JoinSet;
 use wire::access::OrganisationId;
-use wire::endpoints::{Address, CLAIM_AT, REGISTER_AT, RETIRE_AT, RETURN_AT};
+use wire::endpoints::{Address, CLAIM_AT, LIMIT, REGISTER_AT, RETIRE_AT, RETURN_AT};
 use wire::flow::{ClaimCall, RegisterCall, RetireCall, ReturnCall};
 use wire::object::Id;
 
-use crate::http::{
-    Stop, body, bounded, bug, failed, filter, no_pool, read, refused, said, shown, unproven,
-};
+use crate::http::{bounded, no_pool, read, said, unlooked, unproven, unread};
 
 pub use make::making;
 
@@ -69,6 +68,9 @@ impl Call {
     }
 }
 
+/// The texts by which a path names an organisation, and a pool of its.
+type Named = (String, String);
+
 /// Returns the four endpoints alone, with no answer of their own to any other path. `calls` gives the calls of one organisation's pools: each request asks it once at most, for the organisation that its path names, and drops what it gave as it ends, so giving them must ask the database nothing.
 pub fn endpoints<C, M>(calls: M) -> Router
 where
@@ -77,24 +79,42 @@ where
 {
     Call::ALL.into_iter().fold(Router::new(), |router, call| {
         let calls = calls.clone();
-        let handler = move |path: Result<Path<(String, String)>, PathRejection>,
-                            request: Request| {
-            ended(call.name(), taken(call, path, request, calls))
-        };
-        let address = call.address();
-        router.route(address.path, on(filter(address.method), handler))
+        router.merge(endpoint(
+            call.address(),
+            call.name(),
+            move |named, request| taken(call, named, request, calls),
+        ))
     })
 }
 
-/// Takes `request`, which makes `call` of the pool that `path` names, on what `calls` gives for its organisation, and returns its answer.
+/// Returns the endpoint at `at` alone, which answers as the command `name`: `work` is given what the path names, and the request, and ends with its caller.
+fn endpoint<F, W>(at: Address, name: &'static str, work: W) -> Router
+where
+    F: Future<Output = Result<Response, Stop>> + Send + 'static,
+    W: FnOnce(Named, Request) -> F + Clone + Send + Sync + 'static,
+{
+    let handler = move |path: Result<Path<Named>, PathRejection>, request: Request| async move {
+        match path {
+            Ok(Path(named)) => {
+                let asked = Asked::new(name, at, request.uri());
+                ended(&asked, work(named, request)).await
+            }
+            Err(_) => unread(request.method(), request.uri()),
+        }
+    };
+    Router::new().route(at.path, on(filter(at.method), handler))
+}
+
+/// Takes `request`, which makes `call` of the pool that its path names, by `named`, on what `calls` gives for its organisation, and returns its answer.
 async fn taken<C: PoolCalls>(
     call: Call,
-    path: Result<Path<(String, String)>, PathRejection>,
+    named: Named,
     request: Request,
     calls: impl Fn(&OrganisationId) -> C,
 ) -> Result<Response, Stop> {
-    let (calls, pool) = entered(path, request.uri(), request.headers(), calls).await?;
-    let body = body(request.into_body()).await?;
+    let (head, sent) = request.into_parts();
+    let (calls, pool) = entered(&named, &head.headers, calls).await?;
+    let body = body(&head.headers, sent, LIMIT).await?;
     let name = call.name();
     match call {
         Call::Register => {
@@ -120,52 +140,32 @@ async fn taken<C: PoolCalls>(
     }
 }
 
-/// Returns the calls that `calls` gives for the organisation that `path` names, and the pool of its that the path names, once the token that `headers` show is that pool's own.
+/// Returns the calls that `calls` gives for the organisation that a path names, by the first of `named`, and the pool of its that the path names, by the second, once the token that `headers` show is that pool's own.
 ///
 /// # Errors
 ///
-/// What [`unproven`] refuses, where they show no live token of a pool of that organisation; `no_pool` where the path's pool is no id, or is not the token's; and what [`failed`] refuses, where the token could not be looked up.
+/// What [`unproven`] refuses, where they show no live token of a pool of that organisation; `no_pool` where the path's pool is no id, or is not the token's; and what [`unlooked`] refuses, where the token could not be looked up.
 async fn entered<C: PoolCalls>(
-    path: Result<Path<(String, String)>, PathRejection>,
-    uri: &Uri,
+    (organisation, pool): &Named,
     headers: &HeaderMap,
     calls: impl Fn(&OrganisationId) -> C,
 ) -> Result<(C, Id), Stop> {
-    let (organisation, pool) = named(path, uri);
-    let token = pool_token_at(&organisation, shown(headers)).map_err(unproven)?;
-    let pool = pool
-        .and_then(|pool| pool.parse::<Id>().ok())
-        .ok_or_else(no_pool)?;
+    let token = pool_token_at(organisation, shown(headers)).map_err(unproven)?;
+    let pool: Id = pool.parse().map_err(|_| no_pool())?;
     let calls = calls(token.organisation());
     let own = calls
         .pool_of(&token)
         .await
-        .map_err(|failure| failed(&failure))?;
+        .map_err(|failure| unlooked(&failure))?;
     if own.map_err(unproven)? != pool {
         return Err(no_pool());
     }
     Ok((calls, pool))
 }
 
-/// Returns the texts by which `path`, that of `uri`, names an organisation and a pool. A path that is no text once it is read names no pool, and its organisation by what was sent, which no token's text is where it needed reading.
-fn named(
-    path: Result<Path<(String, String)>, PathRejection>,
-    uri: &Uri,
-) -> (String, Option<String>) {
-    path.map_or_else(
-        |_| {
-            (
-                uri.path().split('/').nth(3).unwrap_or_default().to_owned(),
-                None,
-            )
-        },
-        |Path((organisation, pool))| (organisation, Some(pool)),
-    )
-}
-
-/// Runs `work`, which the request `name` asks, in a task of its own that ends where this is dropped, as it is once the caller has gone, and returns its answer. Work that did not end is a `bug`, whose sentence never holds a panic's own words, which may hold a value from outside.
+/// Runs `work`, which does what was `asked`, in a task of its own that ends where this is dropped, as it is once the caller has gone, and returns its answer. Work that did not end is a `bug`, as [`unended`] says.
 async fn ended(
-    name: &str,
+    asked: &Asked,
     work: impl Future<Output = Result<Response, Stop>> + Send + 'static,
 ) -> Response {
     let mut tasks = JoinSet::new();
@@ -173,8 +173,8 @@ async fn ended(
     let stop = match tasks.join_next().await {
         Some(Ok(Ok(response))) => return response,
         Some(Ok(Err(stop))) => stop,
-        Some(Err(error)) if error.is_panic() => bug("The call's work did not end: it panicked."),
-        Some(Err(_)) | None => bug("The call's work did not end: it was cancelled."),
+        Some(Err(error)) => unended(Some(&error)),
+        None => unended(None),
     };
-    refused(name, &stop)
+    refused(asked, stop)
 }

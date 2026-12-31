@@ -36,7 +36,7 @@ async fn declare(empty: &Empty, tags: &str) {
     keep_policy_files(&empty.store(), &files).await.unwrap();
 }
 
-/// The spec of a collection that these tests alone have, of 27 objects whatever the policy holds, each a text of 400000 characters, so that a page of them is long though the store keeps nothing long.
+/// The spec of a collection that these tests alone have, of 27 objects whatever the policy holds, each a text that JSON writes in 400000 characters, so that a page of them is long though the store keeps nothing long. All but the last four stand for a control character, U+0001, which JSON writes in six, so that there is a sixth of the characters to go through each time that an object is written: for its etag, for the page's count of its bytes, and by the test.
 struct Long(String);
 
 impl Serialize for Long {
@@ -50,7 +50,8 @@ impl Collected for Long {
     const READ: Permission = Permission::PolicyRead;
 
     fn taken(_: Policy) -> BTreeMap<Id, Self> {
-        let objects = (0..27).map(|n| (format!("t{n:02}"), Self("m".repeat(400_000))));
+        let long = "\u{1}".repeat(66_666) + "mmmm";
+        let objects = (0..27).map(|n| (format!("t{n:02}"), Self(long.clone())));
         objects
             .map(|(id, long)| (id.parse().unwrap(), long))
             .collect()
@@ -260,7 +261,7 @@ async fn an_address_that_names_no_tag_is_refused_in_one_text() {
 
 /// A page lists as many objects as fit in the bytes that a client reads of an answer, ends before one more would pass them, and says where the next begins.
 ///
-/// Scenario: a page of any number of objects is read, from the first, of a collection of 27 that hold 400000 characters each, by the use case that lists the tags. JSON writes each object in 400165 bytes: its spec in 400002, with its quotes, and its other fields, their names and its braces in 163; and one more is the comma after it. So 26 of them, with the 4096 bytes that a page keeps for the answer about its things, are 10408412, and 27 would be 10808578, past the 10485760 of 10 MiB.
+/// Scenario: a page of any number of objects is read, from the first, of a collection of 27 whose text is one that JSON writes in 400000 characters each, by the use case that lists the tags. JSON writes each object in 400165 bytes: its spec in 400002, with its quotes, and its other fields, their names and its braces in 163; and one more is the comma after it. So 26 of them, with the 4096 bytes that a page keeps for the answer about its things, are 10408412, and 27 would be 10808578, past the 10485760 of 10 MiB.
 ///
 /// Expected behavior:
 /// - the page lists 26, `t00` to `t25`, says that it was cut, that there are 27 in all and that the next begins after `t25`, and gives the address of the page after its last, with no `limit`, since it was asked for none;
