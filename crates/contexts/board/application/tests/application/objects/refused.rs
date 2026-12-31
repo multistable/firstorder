@@ -151,6 +151,7 @@ async fn a_caller_without_the_permission_is_refused_before_the_write_is_judged()
         body: &body,
         expect: &expect,
         writer: None,
+        hands_to: None,
         then: Then::Keep,
     };
     let broken = SentWrite {
@@ -213,6 +214,7 @@ async fn a_caller_read_under_other_people_is_told_to_send_the_write_again() {
         body: &body,
         expect: &Expect::At(before.settings.etag.clone()),
         writer: None,
+        hands_to: None,
         then: Then::Keep,
     };
 

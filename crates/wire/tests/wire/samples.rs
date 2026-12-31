@@ -19,7 +19,7 @@ use firstorder_wire::flow::{
 };
 use firstorder_wire::landing::{DeliveryArrival, ForgeAnswers};
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
-use firstorder_wire::object::{BoardSpec, Object, PoolMade, PoolMake, SettingsSpec};
+use firstorder_wire::object::{BoardSpec, Object, PoolSpec, SettingsSpec, Write, Written};
 use firstorder_wire::policy::{self, Checked, PolicyWhole, Tag};
 use firstorder_wire::{
     CaseAnswer, CaseAnswers, Code, Description, Envelope, Listing, NextAction, Outcome, Page,
@@ -251,11 +251,11 @@ fn tags() -> Vec<Value> {
     .concat()
 }
 
-/// Returns each sample of what the making of a pool takes, and of its whole answer.
+/// Returns each sample of what a write of a pool takes, and of its whole answer.
 fn pools() -> Vec<Value> {
     [
-        json_of(PoolMake::samples()),
-        envelopes(PoolMade::samples(), vec![usage()]),
+        json_of(Write::<PoolSpec>::samples()),
+        envelopes(Written::<PoolSpec>::samples(), vec![usage()]),
     ]
     .concat()
 }
