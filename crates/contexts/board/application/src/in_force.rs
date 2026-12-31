@@ -9,7 +9,7 @@ use board_domain::{Acceptance, Declared, Engineer, Presence, Required, Route, Se
 use board_ports::{Busy, Failure, Store};
 use wire::access::Role as PersonRole;
 use wire::board::{ActorId, PolicyNumber, TagId};
-use wire::policy::{self, People, Policy, Requirement, Tag};
+use wire::policy::{self, People, Policy, Requirement, Tag, default_board};
 
 use crate::failed::{Doing, met};
 use crate::judging::Judging;
@@ -66,7 +66,7 @@ fn judging_of(
         policy: number,
         people: policy.people.clone(),
         names: names(&policy.people, actors),
-        boards: policy.boards.board.clone(),
+        boards: policy.boards.in_force(default_board()),
         tags: declared(policy, actors),
         engineers: engineers(&policy.people, actors),
         listed: roles(&policy.people, actors),

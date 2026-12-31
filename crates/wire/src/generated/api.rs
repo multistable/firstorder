@@ -297,6 +297,11 @@ fn of_a_path() -> Map<String, Value> {
             "The pool, by its id: the one whose token its runner shows, or the one to make.",
             json!({ "type": "string" }),
         ),
+        (
+            "board",
+            "The board, by its id.",
+            json!({ "type": "string" }),
+        ),
         ("tag", "The tag, by its id.", json!({ "type": "string" })),
     ]
     .into_iter()

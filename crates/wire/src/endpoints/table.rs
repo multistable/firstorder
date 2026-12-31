@@ -6,7 +6,7 @@
 use std::fmt::{self, Display, Formatter};
 
 use super::cards::CARDS;
-use super::{asked, feed, listed, policy, pools, runners, settings, tags, turns};
+use super::{asked, boards, feed, listed, policy, pools, runners, settings, tags, turns};
 use crate::access::Permission;
 
 /// The rows of the table, by the collection that they are of. The list of the cards stands before the rest of theirs, beside the create, the first of them, since the two share one path.
@@ -16,6 +16,7 @@ const TABLE: &[&[Endpoint]] = &[
     asked::ROWS,
     feed::ROWS,
     settings::ROWS,
+    boards::ROWS,
     tags::ROWS,
     policy::ROWS,
     pools::ROWS,
@@ -31,7 +32,7 @@ pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
 /// One endpoint, as the table declares it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Endpoint {
-    /// The collection that it is of, as its path says it: `cards`, `asks`, `feed`, `settings`, `tags`, `policy`, `pools` or `turns`.
+    /// The collection that it is of, as its path says it: `cards`, `asks`, `feed`, `settings`, `boards`, `tags`, `policy`, `pools` or `turns`.
     pub collection: &'static str,
     /// What it does there: a command's name, `read`, `list`, `make`, `runner-` and the name of a call that a pool's runner (of a pool) makes, or, of a turn host's, `card`, `report` or `end`. No two rows of a collection have one act.
     pub act: &'static str,

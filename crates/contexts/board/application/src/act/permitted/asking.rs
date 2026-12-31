@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What access's check says of a caller beside the permissions that their command asks: whether they read a card, the card that a create grows out of among them, which of a board's cards they read, whether they hold one permission, or each of several, on a board or at the organisation, and which boards they see. A read of a door's is judged here, and so is what a command names beside its card, each on the board that [`as_checked`] makes of the policy's, so that a board closed to a command is closed to a read.
+//! What access's check says of a caller beside the permissions that their command asks: whether they read a card, the card that a create grows out of among them, which of a board's cards they read, whether they hold one permission, or each of several, on a board or at the organisation, whether they read a board as it is configured, and which boards they see. A read of a door's is judged here, and so is what a command names beside its card, each on the board that [`as_checked`] makes of the policy's, so that a board closed to a command is closed to a read.
 
 use access_application::{
     Asker, Board as Judged, Card as Checked, Failure, Grants, Missing, Refused, Relation, Resource,
@@ -236,6 +236,30 @@ impl<'a> Asking<'a> {
         };
         let (unit, judged) = self.reads(access, unit, read, Some(named)).await?;
         Ok((unit, judged.ok().map(|()| named)))
+    }
+
+    /// Asks whether the caller reads `board` as it is configured, whether or not the policy states it: `read`, the permission that such a read asks, on the board; or, where their credential does not hold it, as an automation's does not hold `board.read`, so that it reads no card, `board.manage`, since whoever may change what a board is may read it. Where they hold neither, the refusal is of `read`.
+    ///
+    /// # Errors
+    ///
+    /// Access's failure, as its calls say.
+    pub(crate) async fn reads_board<Unit, G: Grants<Unit>>(
+        &self,
+        access: &G,
+        unit: Unit,
+        read: Permission,
+        board: &BoardId,
+    ) -> Result<(Unit, Result<(), Refused>), Failure> {
+        let target = Target::Board(as_checked(board, self.judging));
+        let (unit, judged) = self.holds(access, unit, read, target.clone()).await?;
+        let refused = match judged {
+            Err(refused) if refused.step == Step::Ceiling => refused,
+            judged => return Ok((unit, judged)),
+        };
+        let (unit, manages) = self
+            .holds(access, unit, Permission::BoardManage, target)
+            .await?;
+        Ok((unit, manages.map_err(|_| refused)))
     }
 
     /// Returns the boards of the policy that the caller sees, in its order: each that the check, asked for `board.read` on it, does not say is hidden from them, whether or not it gives them that permission, which a guest, who sees each open board, does not hold.

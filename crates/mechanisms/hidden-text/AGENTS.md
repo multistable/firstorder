@@ -1,6 +1,6 @@
 Text that a reader does not see: the characters that change what a text says without showing themselves, which a person reading it on a screen would not see.
 
-The crate `hidden-text/`, the package `firstorder-hidden-text`, of the row `mechanisms`, whose [hub](../AGENTS.md) its rules join. Landing asks it of a change's files, board of the texts of a card, and flow to leave it out of what a turn is told.
+The crate `hidden-text/`, the package `firstorder-hidden-text`, of the row `mechanisms`, whose [hub](../AGENTS.md) its rules join. Landing asks it of a change's files, board of the texts of a card and of a board's name, and flow to leave it out of what a turn is told.
 
 ## Rules
 

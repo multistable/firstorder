@@ -49,7 +49,7 @@ pub use in_force::{access_failed, judging, read_judging, still_in_force};
 pub use judging::{Judging, gate};
 pub use lookups::{card, linked};
 pub use objects::{
-    Collected, PageAsked, SentWrite, Then, list_objects, read_object, write_settings,
+    Collected, On, PageAsked, SentWrite, Then, list_objects, read_object, write_settings,
 };
 pub use platform::platform;
 pub use policy::{keep_policy_files, whole_policy};
