@@ -32,7 +32,7 @@ pub enum DeliveryOutcome {
     Kept,
     /// Nothing of it is kept, since nothing would act on it: it says nothing of a pull, or it is for no installation of the program's app.
     NoPull,
-    /// Nothing of it is kept, since its body does not read: it is no JSON object, or lacks a field that what it says needs.
+    /// Nothing of it is kept, since its body does not read: it is no JSON object, or lacks a field that what it says needs, or holds one in another form.
     Unreadable,
 }
 

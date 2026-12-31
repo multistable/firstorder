@@ -117,7 +117,7 @@ pub enum Code {
     TooLong,
     /// A reference is malformed, or names something of the wrong sort.
     BadRef,
-    /// The request is one that the program cannot take as it is written, where a command line would have been refused before any request left: a `check` that says `waived`, a `split` with no piece, or, in the order that an endpoint reads a request, a path or a method that no endpoint holds, a command that the program does not know, a body past its endpoint's limit, or a body that is not the command's. The message says which, and what to send instead.
+    /// The request is one that the program cannot take as it is written, where a command line would have been refused before any request left: a `check` that says `waived`, a `split` with no piece, or, in the order that an endpoint reads a request, a path or a method that no endpoint holds, a command that the program does not know, a body past its endpoint's limit, or a body that is not the command's. Or a delivery of a forge's carries no id or no name of its event, or an id that is longer than the program keeps. The message says which, and what to send instead.
     BadRequest,
     /// A text of the request's body holds a NUL character, which the program's store keeps in no text.
     HoldsNul,
@@ -163,7 +163,7 @@ pub enum Code {
     BudgetOverCeiling,
     /// The piece is already cut, and its card's brief speaks for it now: a plan changes it, or a cut would make its card again.
     PieceAlreadyCut,
-    /// The command could not be decided this time: the store did not answer, as a lock or a connection was not given in time, or the connection went; or a policy was kept after the command was judged and before it was decided. The same command, run again, may succeed; one sent under a key is kept once at most.
+    /// The command could not be decided this time: the store did not answer, as a lock or a connection was not given in time, or the connection went; or a policy was kept after the command was judged and before it was decided. Or a delivery of a forge's was not taken in within the time that one is held for, whether its store was asked or not. The same command, run again, may succeed, and so may the same delivery, sent again; one sent under a key, and a delivery, is kept once at most.
     Busy,
     /// A delivery is the forge's, and the installation of the program's app that it is for is no organisation's that is active, so nothing of it is kept. The same delivery, sent again once an organisation has that installation, may be kept.
     NoRoute,

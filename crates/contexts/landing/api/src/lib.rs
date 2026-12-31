@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Landing's one endpoint over HTTP: the one that the forge sends its deliveries to, by [`endpoint`], mounted where `wire::endpoints` gives its address.
 //!
-//! Nobody signs in to it. Whose a delivery is, its signature says, which is of its body, so the body is read here before its caller is known, as it is at no other endpoint, and the order in which `firstorder_http` reads a request is another here: the app that the path names; the body, by its length; and then what [`Receiving`] judges, the signature first. So whoever calls has the program read a body and hold it, and that is bounded twice: [`DELIVERIES_AT_ONCE`] are held at once, and one that comes past them waits for its place; and each is held for [`DELIVERY_SECONDS`] at most, its wait and the reading of its body among them.
+//! Nobody signs in to it. Whose a delivery is, its signature says, which is of its body, so the body is read here before its caller is known, as it is at no other endpoint, and the order in which `firstorder_http` reads a request is another here: the app that the path names; the body, by its length; and then what [`Receiving`] judges, the signature first. So whoever calls has the program read a body and hold it, and that is bounded three times: a body is [`DELIVERY_LIMIT`] bytes at most, and [`body`] holds no more of it than those; [`DELIVERIES_AT_ONCE`] are held at once, and one that comes past them waits for its place, with nothing asked of its body; and each is held for [`DELIVERY_SECONDS`] at most, its wait and the reading of its body among them.
 //!
 //! A program that was given no secret takes no app's deliveries: its endpoint is mounted all the same, and answers each as it answers that of an app that it does not know, with its body unread.
 //!
-//! A delivery's work ends with its caller. One that is cut as it is kept is kept whole or not at all, and its caller is not told which: the forge sends it again under the same id, and nothing is kept of it twice.
+//! A delivery's work ends with its caller. One that is cut as it is kept is kept whole or not at all, and its caller is not told which: where somebody has the forge send it again, it comes under the same id, and nothing is kept of it twice.
 //!
-//! Each delivery is one log line, as the file `answer` says, and no line holds a word of its body, its id, its signature or its sender, at any level.
+//! Each delivery that is answered is one log line, as the file `answer` says, but for one whose `{app}` is no text, which has none; nor has one whose caller left before its answer. No line holds a word of a delivery's body, its id, its signature or its sender, at any level.
 
 mod answer;
 
@@ -30,7 +30,7 @@ use wire::endpoints::{DELIVERY_AT, DELIVERY_LIMIT};
 
 use crate::answer::{late, no_such_app, said, too_long, unended, unread};
 
-/// The most deliveries that the program holds at once, each with its body, from where its body is asked for until it is answered. So what whoever calls can have it hold is this many bodies of [`DELIVERY_LIMIT`] bytes.
+/// The most deliveries that the program holds at once, each with its body, from before anything is asked of its body until it is answered. So what whoever calls can have it hold is this many bodies of [`DELIVERY_LIMIT`] bytes, beside the read buffer of each one's connection.
 pub const DELIVERIES_AT_ONCE: usize = 32;
 
 /// The longest that a delivery is held, in seconds, from its arrival until it is answered: the wait for one of the [`DELIVERIES_AT_ONCE`] places, the reading of its body and the keeping of it together. The forge itself waits no longer for an answer.

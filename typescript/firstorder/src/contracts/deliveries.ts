@@ -24,7 +24,7 @@ export interface DeliveryAnswer {
 }
 
 /**
- * What became of a delivery (of the forge) that the program took. Sent again as it is, none would come out better, so the forge is told of each that it was taken. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `kept`: It names a pull, and its organisation's inbox holds it: it was put there now, or when it was sent before. `no_pull`: Nothing of it is kept, since nothing would act on it: it says nothing of a pull, or it is for no installation of the program's app. `unreadable`: Nothing of it is kept, since its body does not read: it is no JSON object, or lacks a field that what it says needs.
+ * What became of a delivery (of the forge) that the program took. Sent again as it is, none would come out better, so the forge is told of each that it was taken. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `kept`: It names a pull, and its organisation's inbox holds it: it was put there now, or when it was sent before. `no_pull`: Nothing of it is kept, since nothing would act on it: it says nothing of a pull, or it is for no installation of the program's app. `unreadable`: Nothing of it is kept, since its body does not read: it is no JSON object, or lacks a field that what it says needs, or holds one in another form.
  */
 export type DeliveryOutcome = string;
 
