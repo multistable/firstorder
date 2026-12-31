@@ -2,7 +2,7 @@
 //! Each set that may grow, as every contract publishes it: open, saying what is done with a value that it does not know, and each set that is published closed named as closed; and a line that `serve`, `up` or `smoke` says, whose contract keeps a case that it does not know.
 
 use firstorder_wire::board::Role;
-use firstorder_wire::{Code, Sample, Saying, Walked, generated};
+use firstorder_wire::{Code, OpenAt, Sample, Saying, Time, Walked, generated};
 use serde_json::{Value, json};
 
 use crate::contracts::{EVENTS, SERVE_SAYINGS, admits, definition, schema};
@@ -320,6 +320,44 @@ fn a_line_that_serve_says_is_sorted_by_what_it_says() {
     assert!(admits(&root, &beating));
     assert!(admits(&root, &json!({"said": "standing_by"})));
     assert!(!admits(&root, &json!({"address": "127.0.0.1:54321"})));
+}
+
+/// The line by which `up` says where its person signs in holds the whole address and when it ends, and nothing prints the address but the line itself.
+///
+/// Scenario: a line whose address holds the code `a-code` after its `#` is written as `up` says it, and by `Debug`, plainly and in its alternate form; the definition that the contract names for the case is then given the line's fields, and those fields with each one left out in turn.
+///
+/// Expected behavior:
+/// - it is written with the address and the time beside `"said":"opens"`, and the contract admits it;
+/// - the definition admits the two fields, and refuses them with either left out;
+/// - neither text of `Debug` holds the code.
+#[test]
+fn the_line_that_says_where_up_opens_shows_its_address_in_the_line_alone() {
+    let root = schema(SERVE_SAYINGS);
+    let case = definition(&root, "Saying.opens");
+    let address = "http://127.0.0.1:54321/sign-in?org=local#a-code";
+    let ends = Time::sample();
+    let fields = json!({"address": address, "ends": ends});
+
+    let saying = Saying::Opens(OpenAt {
+        address: address.to_owned(),
+        ends,
+    });
+    let line = serde_json::to_value(&saying).unwrap();
+
+    assert_eq!(
+        line,
+        json!({"said": "opens", "address": address, "ends": ends})
+    );
+    assert!(admits(&root, &line));
+    assert!(admits(&case, &fields));
+    for name in ["address", "ends"] {
+        let mut without = fields.clone();
+        without.as_object_mut().unwrap().remove(name);
+        assert!(!admits(&case, &without), "{name}");
+    }
+    for printed in [format!("{saying:?}"), format!("{saying:#?}")] {
+        assert!(!printed.contains("a-code"), "{printed}");
+    }
 }
 
 /// A line that `smoke` says names its step beside the line of the log that shows it, and its contract asks for each of the three.

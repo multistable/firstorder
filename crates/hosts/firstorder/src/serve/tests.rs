@@ -136,8 +136,8 @@ fn heard(saying: &Saying) -> SocketAddr {
             assert_eq!(whom, &None, "{saying:?}");
             address.parse().unwrap()
         }
-        Saying::Beating | Saying::StandingBy | Saying::Step(_) => {
-            panic!("the server said what its engine does, not where it listens: {saying:?}")
+        Saying::Beating | Saying::StandingBy | Saying::Step(_) | Saying::Opens(_) => {
+            panic!("the server said another thing than where it listens: {saying:?}")
         }
     }
 }

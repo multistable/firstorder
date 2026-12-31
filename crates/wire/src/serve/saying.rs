@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a command that goes on, `serve`, `up` or `smoke`, says before its answer.
 
+use std::fmt::{self, Debug, Formatter};
+
 use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::access::OrganisationId;
 use crate::policy::Email;
-use crate::{Sample, Walked};
+use crate::{Sample, Time, Walked};
 
 /// Whom `up` serves: an organisation, and the admin of it who ran `up`. A line holds the two as fields of its own, present together or absent together.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -15,6 +17,25 @@ pub struct Whom {
     pub organisation: OrganisationId,
     /// That organisation's admin whom `up` serves: the user who ran it, by their address. Absent where the organisation is.
     pub person: Email,
+}
+
+/// Where the person who runs `up` signs in from a browser, once. Whoever reads the address can sign in as them until it ends, so its `Debug` never writes it.
+#[derive(Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct OpenAt {
+    /// The address, for that person to open in a browser of this machine: the program's own page of signing in, with the code that signs them in after its `#`, which no browser sends to a server or writes in its log. It works once.
+    pub address: String,
+    /// When it works no more, by the database's clock: a minute after `up` made it.
+    pub ends: Time,
+}
+
+impl Debug for OpenAt {
+    /// Writes when the address ends, and never the address.
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("OpenAt")
+            .field("ends", &self.ends)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A line that a command that goes on, `serve`, `up` or `smoke`, says before its answer, one whole JSON object on a line of its own, sorted by what it says, which is written under the key `said`, from a set that may grow.
@@ -36,10 +57,12 @@ pub enum Saying {
     StandingBy,
     /// `smoke` saw a step of its card's walk. Said once of each step, as its line comes, but for `closed` where the walk failed, whose answer says whether the card was closed.
     Step(Walked),
+    /// `up` says where the person who runs it signs in from a browser. Said once, right after `listening`, and only where a terminal reads what it says: a program that reads its lines is told nothing in its place.
+    Opens(OpenAt),
 }
 
 impl Sample for Saying {
-    /// Returns the line of each command that listens on a port of the loopback, `serve`'s and then `up`'s, which says whom it serves, the line that an engine which runs alone beats, the line that an engine stands by, and the line of the first step of a walk.
+    /// Returns the line of each command that listens on a port of the loopback, `serve`'s and then `up`'s, which says whom it serves, the line that an engine which runs alone beats, the line that an engine stands by, the line of the first step of a walk, and the line that says where the person who runs `up` signs in.
     fn samples() -> Vec<Self> {
         vec![
             Self::Listening {
@@ -56,6 +79,10 @@ impl Sample for Saying {
             Self::Beating,
             Self::StandingBy,
             Self::Step(Walked::sample()),
+            Self::Opens(OpenAt {
+                address: "http://127.0.0.1:54321/sign-in?org=local#AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdE".to_owned(),
+                ends: Time::sample(),
+            }),
         ]
     }
 }
