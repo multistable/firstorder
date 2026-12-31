@@ -89,7 +89,7 @@ pub enum Permission {
     /// Stop a card's running turn.
     #[serde(rename = "card.stop")]
     CardStop,
-    /// Pause a card or a project, and resume it.
+    /// Pause a card or a project, and resume it. Whoever holds it from a laptop resumes what that laptop's own person paused, and nothing else.
     #[serde(rename = "card.pause")]
     CardPause,
     /// Blank a text everywhere it was copied.
