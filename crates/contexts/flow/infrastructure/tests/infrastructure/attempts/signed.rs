@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The signature that an engine keeps beside a work order, on Postgres, held to each clause of the port's suite; and the migration that keeps it: what is read after it of the offers (of an attempt) that a release before left, what it grants, and the half of a signature that the table refuses.
 
-use firstorder_flow_infrastructure::{HISTORY, migrate};
+use firstorder_flow_infrastructure::{HISTORY, fits, migrate};
 use flow_ports::Attempts as _;
 use flow_ports::suite::{self, Stores as _};
-use pg::{Failure as Postgres, TestDatabase, Unmigrated};
+use pg::{Failure as Postgres, Fit, TestDatabase, Unmigrated};
 
 use crate::empty::{DatabaseRole, Empty, ours, texts};
 
@@ -47,17 +47,19 @@ async fn the_cards_of_the_offers_that_no_engine_signed_are_read_once_by_their_id
     empty.remove().await.unwrap();
 }
 
-/// The offers (of an attempt) that a release before this one left, which signs none, are read as unsigned once this one's migrations ran, for the engine that claims the lease to sign, and the run itself changes when no card is due: the engines of that release still work beside it, and leave such offers after it too.
+/// The offers (of an attempt) that a release before this one left, which signs none, are read as unsigned once this one's migrations ran, for the engine that claims the lease to sign, and the run itself changes when no card is due: the engines of that release still work beside it, and leave such offers after it too. That release ran the migrations after the fourteenth, which it did not have, and the fourteenth runs after them.
 ///
-/// Scenario: an empty database runs the flow's migrations before the fourteenth, and is given by hand the attempts of four cards: offers of the card 1, which has no due time, of the card 2, due in the year 2200 and failing since the year 2000, and of the card 3, due in the year 2000; and one of the card 4 that a pool claimed, due in the year 2200. It then runs every migration; the cards of the unsigned offers are read, as the platform's database role, and then the due times.
+/// Scenario: an empty database runs each of the flow's migrations but the fourteenth, and is given by hand the attempts of four cards: offers of the card 1, which has no due time, of the card 2, due in the year 2200 and failing since the year 2000, and of the card 3, due in the year 2000; and one of the card 4 that a pool claimed, due in the year 2200. It then runs every migration, and whether the history fits them is read before that run and after it; the cards of the unsigned offers are read, as the platform's database role, and then the due times.
 ///
 /// Expected behavior:
+/// - the fourteenth alone has not run before, and after the run each has;
 /// - the cards 1, 2 and 3 have an unsigned offer, and the card 4 has none;
 /// - each card is due when it was, and failing since when it was: the card 1 at no time.
 #[tokio::test]
 async fn the_offers_that_a_release_before_left_are_read_as_unsigned() {
     let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
-    empty.migrated_below(14).await.unwrap();
+    empty.migrated_without(14).await.unwrap();
+    let before = fits(empty.database()).await.unwrap();
     empty
         .kept(
             "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, runner, heard_at)
@@ -78,6 +80,7 @@ async fn the_offers_that_a_release_before_left_are_read_as_unsigned() {
     migrate(empty.database(), TestDatabase::ROLES)
         .await
         .unwrap();
+    let after = fits(empty.database()).await.unwrap();
     let unit = ours(empty.served()).begin().await.unwrap();
     let (unit, unsigned) = empty.attempts().unsigned(unit).await.unwrap();
     empty.finish(unit).await;
@@ -90,6 +93,8 @@ async fn the_offers_that_a_release_before_left_are_read_as_unsigned() {
     .await;
     empty.remove().await.unwrap();
 
+    let owed = Fit::Behind { versions: vec![14] };
+    assert_eq!((before, after), (owed, Fit::Fits));
     let unsigned: Vec<_> = unsigned.iter().map(ToString::to_string).collect();
     let cards = [1, 2, 3].map(|n| format!("00000000-0000-0000-0000-{n:012}"));
     assert_eq!(unsigned, cards);

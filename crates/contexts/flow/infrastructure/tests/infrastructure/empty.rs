@@ -84,11 +84,21 @@ impl Empty {
 
     /// Runs the flow's migrations below `first` on the database, under their history, told its two database roles, as a release before `first` did.
     pub(crate) async fn migrated_below(&self, first: i64) -> Result<(), Unmigrated> {
+        self.migrated_by(|version| version < first).await
+    }
+
+    /// Runs the flow's migrations but the one numbered `left_out` on the database, under their history, told its two database roles, as a release that had those after it and not that one did.
+    pub(crate) async fn migrated_without(&self, left_out: i64) -> Result<(), Unmigrated> {
+        self.migrated_by(|version| version != left_out).await
+    }
+
+    /// Runs, on the database, each of the flow's migrations of whose version `holds` answers so, under their history, told its two database roles.
+    async fn migrated_by(&self, holds: impl Fn(i64) -> bool) -> Result<(), Unmigrated> {
         let every = sqlx::migrate!();
-        let before = every.iter().filter(|one| one.version < first).cloned();
-        let before = Migrator::with_migrations(before.collect());
+        let some = every.iter().filter(|one| holds(one.version)).cloned();
+        let some = Migrator::with_migrations(some.collect());
         let told = TestDatabase::ROLES.told();
-        pg::migrate(self.database(), HISTORY, before, &told).await
+        pg::migrate(self.database(), HISTORY, some, &told).await
     }
 
     /// Returns the database as the migrations' database role takes it, which owns the tables, for what only Postgres shows.
