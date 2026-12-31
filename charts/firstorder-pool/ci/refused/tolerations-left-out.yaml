@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Sessions that say nothing of the taints that they tolerate.
+# Helm says: at '/sessions': missing property 'tolerations'
+sessions:
+  tolerations: null

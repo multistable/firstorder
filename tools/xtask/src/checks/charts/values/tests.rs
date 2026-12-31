@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The objects of a schema that take keys they do not name; each chart's schema, held to the program's published contracts where it restates one of their patterns; and, in `shared`, what both charts have, held to be one text.
+//! The objects of a schema that take keys they do not name; each chart's schema, held to the program's published contracts where it restates one of their patterns; the pool's rule of admission, held to the program's limit of a turn; and, in `shared`, what both charts have, held to be one text.
 
 use serde_json::{Value, json};
 
@@ -374,4 +374,38 @@ fn the_pool_s_chart_takes_a_pool_s_id_by_its_published_pattern() {
 
     assert!(published.is_some(), "the contract states no pattern");
     assert_eq!(taken, published);
+}
+
+/// Returns each number that stands in `text` straight after `opening`, as it is written there.
+fn numbers<'a>(text: &'a str, opening: &str) -> Vec<&'a str> {
+    text.split(opening)
+        .skip(1)
+        .filter_map(|after| after.split(|c: char| !c.is_ascii_digit()).next())
+        .collect()
+}
+
+/// The pool's rule of admission lets a session's Job run for as long as the program lets a turn, and no longer: the seconds that the rule asks for are the minutes of `TURN_MINUTES`.
+///
+/// Scenario: the constant `TURN_MINUTES` of the flow context's `turn.rs`, and the template of the chart `firstorder-pool` that holds the rule for a Job; each read as the repository keeps it.
+///
+/// Expected behavior:
+/// - `turn.rs` declares the constant, and the test says that it does not where it is not found;
+/// - the rule compares two deadlines, the Job's and its pod's, each with the seconds of those minutes;
+/// - its message names the same seconds, once.
+#[test]
+fn the_pool_s_rule_lets_a_job_run_for_as_long_as_a_turn_may() {
+    let turn = include_str!("../../../../../../crates/contexts/flow/domain/src/turn.rs");
+    let rule =
+        include_str!("../../../../../../charts/firstorder-pool/templates/admission-jobs.yaml");
+
+    let minutes = numbers(turn, "pub const TURN_MINUTES: u32 = ");
+    let compared = numbers(rule, "activeDeadlineSeconds <= ");
+    let named = numbers(rule, "`activeDeadlineSeconds` to ");
+
+    let minutes: Option<u32> = minutes.first().and_then(|minutes| minutes.parse().ok());
+    let minutes =
+        minutes.expect("`turn.rs` declares no `pub const TURN_MINUTES: u32 = <minutes>;`");
+    let seconds = (minutes * 60).to_string();
+    assert_eq!(compared, [&seconds, &seconds], "the Job's and its pod's");
+    assert_eq!(named, [&seconds], "the message's");
 }

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# A token of the cluster's API, by a volume of its own.
+# The cluster says: The Job mounts a volume that is neither scratch space nor a Secret
+spec:
+  template:
+    spec:
+      volumes:
+        - name: token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token

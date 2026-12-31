@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A name that no runtime class can have.
+# Helm says: at '/sessions/runtimeClassName': 'Sandbox_Example' does not match pattern
+sessions:
+  runtimeClassName: Sandbox_Example

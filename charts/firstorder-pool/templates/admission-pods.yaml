@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Who makes a pod of the sessions' namespace: the cluster's own controller of Jobs, and nothing else,
+# so that each pod there comes of a Job that `admission-jobs.yaml` let in. It is told by who asks: a
+# pod's owner is a field that whoever makes the pod sets. Nothing here judges what the pod is, since
+# the cluster's own webhooks may have added to it, as one does to hand it a cloud role.
+{{- $pods := dict "root" . "part" "pods" }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ include "firstorder-pool.admission" $pods | quote }}
+  labels:
+    {{- include "firstorder-pool.labels" $pods | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups:
+          - ""
+        apiVersions:
+          - v1
+        resources:
+          - pods
+        operations:
+          - CREATE
+  validations:
+    - expression: request.userInfo.username == 'system:serviceaccount:kube-system:job-controller'
+      message: >-
+        The pod is not made by the cluster's controller of Jobs, which alone makes one here: have the
+        pool's runner make a Job
+---
+{{ include "firstorder-pool.admission.binding" $pods }}

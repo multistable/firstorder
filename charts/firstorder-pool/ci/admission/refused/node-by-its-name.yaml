@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# A node by its name, which passes the cluster's own choice of one.
+# The cluster says: The Job chooses its node by `nodeName` or by an affinity
+spec:
+  template:
+    spec:
+      nodeName: node-example
