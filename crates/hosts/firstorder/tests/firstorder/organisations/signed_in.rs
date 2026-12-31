@@ -17,7 +17,7 @@ use board_ports::suite::{Twist, Twisted};
 use jiff::Timestamp;
 use pg::TestDatabase;
 use serde_json::json;
-use wire::access::IdentityLinked;
+use wire::access::IdentityBound;
 use wire::board::{ActorId, Via};
 use wire::log::Event;
 
@@ -120,7 +120,7 @@ async fn nothing_is_kept(test: &TestDatabase, admin: ActorId) {
 ///
 /// Expected behavior:
 /// - both are signed in as the first admin, who is bound to the identity that the issuer gave her;
-/// - the log holds one line more than it did as the organisation was made, `identity.linked`, of her actor and of the issuer's name, by herself through the page, under the policy that was kept last, 2, with no card and no cause;
+/// - the log holds one line more than it did as the organisation was made, `identity.bound`, of her actor and of the issuer's name, by herself through the page, under the policy that was kept last, 2, with no card and no cause;
 /// - each browser is known as her by its secret, until the first is signed out, and then the second alone.
 #[tokio::test]
 async fn a_members_first_sign_in_is_kept_with_its_line() {
@@ -156,11 +156,11 @@ async fn a_members_first_sign_in_is_kept_with_its_line() {
     let [_, _, line] = lines.as_slice() else {
         panic!("three lines: {lines:?}");
     };
-    let owed = IdentityLinked {
+    let owed = IdentityBound {
         member: admin,
         issuer: issuer.stand_in.address(),
     };
-    assert_eq!(line.event, Event::IdentityLinked(owed));
+    assert_eq!(line.event, Event::IdentityBound(owed));
     assert_eq!((line.actor, &line.via), (admin, &Via::Page.into()));
     assert_eq!((line.policy.get().get(), last), (2, Ok(line.policy)));
     assert_eq!((line.spot, line.cause), (None, None));

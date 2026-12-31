@@ -418,8 +418,8 @@ const fn sort(event: &Event) -> Sort {
         Event::GrantGiven(_)
         | Event::GrantRevoked(_)
         | Event::PolicyChanged(_)
-        | Event::IdentityLinked(_)
-        | Event::IdentityUnlinked(_) => Sort::Administrators,
+        | Event::IdentityBound(_)
+        | Event::IdentityUnbound(_) => Sort::Administrators,
         Event::OrgCreated(_) => Sort::Members,
         Event::CardCreated(_)
         | Event::CardEdited(_)

@@ -14,7 +14,7 @@ use board_ports::suite::{ByHand, Stores as _, created_on};
 use firstorder_board_application::{Fed, Judging, Sender, Store, feed, follow};
 use serde_json::{Value, json};
 use wire::access::{
-    At, Caller, Connector, GrantGiven, GrantRevoked, IdentityLinked, IdentityUnlinked, Kind,
+    At, Caller, Connector, GrantGiven, GrantRevoked, IdentityBound, IdentityUnbound, Kind,
     OrgCreated, Role, Surface, Turn,
 };
 use wire::board::{
@@ -330,8 +330,8 @@ async fn the_organisations_own_lines_are_its_administrators_but_its_making() {
         Event::GrantGiven(given),
         Event::GrantRevoked(revoked),
         Event::PolicyChanged(PolicyChanged::samples().remove(0)),
-        Event::IdentityLinked(IdentityLinked::samples().remove(0)),
-        Event::IdentityUnlinked(IdentityUnlinked::samples().remove(0)),
+        Event::IdentityBound(IdentityBound::samples().remove(0)),
+        Event::IdentityUnbound(IdentityUnbound::samples().remove(0)),
     ]
     .map(|event| Line {
         card: None,

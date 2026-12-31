@@ -6,7 +6,7 @@ use access_domain::sign_in::{
     Return, Returned, SignIn, SignInSecret, judge,
 };
 use access_ports::{Failure, Issuer, IssuerCode, NotExchanged, SignIns};
-use wire::access::{IdentityLinked, OrganisationId};
+use wire::access::{IdentityBound, OrganisationId};
 use wire::board::ActorId;
 
 /// The browsers of a cell's organisations, as signing in keeps them: each call is one whole unit of a store that keeps the board's log beside access's rows, begun, written and kept before the call answers, so that no unit is held while an issuer is asked. Access keeps no log, so whoever has both implements it, by access's use case of the same name, and appends the line that [`UnkeptSignIn::owed`] names in the unit that keeps the sign-in.
@@ -116,13 +116,13 @@ pub struct UnkeptSignIn {
     /// The sign-in, as it is once it is kept.
     sign_in: KeptSignIn,
     /// The line that is owed, where it is their first time.
-    owed: Option<IdentityLinked>,
+    owed: Option<IdentityBound>,
 }
 
 impl UnkeptSignIn {
-    /// Returns the payload of the line of the log that is owed for a member who signed in for the first time, `identity.linked`, which its caller appends in the unit that the sign-in is written in, before that is finished; none for one who was bound already.
+    /// Returns the payload of the line of the log that is owed for a member who signed in for the first time, `identity.bound`, which its caller appends in the unit that the sign-in is written in, before that is finished; none for one who was bound already.
     #[must_use]
-    pub const fn owed(&self) -> Option<&IdentityLinked> {
+    pub const fn owed(&self) -> Option<&IdentityBound> {
         self.owed.as_ref()
     }
 

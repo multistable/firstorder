@@ -6,7 +6,7 @@ use access_application::{
     Return, Returned, SignInSecret, SignIns, admitted, ask, returned, sign_out,
 };
 use board_ports::{Failure, Line, Store, Unread};
-use wire::access::{IdentityLinked, OrganisationId};
+use wire::access::{IdentityBound, OrganisationId};
 use wire::board::Via;
 use wire::log::Event;
 
@@ -85,14 +85,14 @@ where
 async fn append<S: Store>(
     board: &S,
     unit: S::Unit,
-    owed: &IdentityLinked,
+    owed: &IdentityBound,
 ) -> Result<S::Unit, Failure> {
     let (unit, last) = board.policy(unit).await?;
     let policy = last.ok_or_else(none_kept)?.number;
     let (unit, _) = board.now(unit).await?;
     let line = Line {
         card: None,
-        event: Event::IdentityLinked(owed.clone()),
+        event: Event::IdentityBound(owed.clone()),
         actor: owed.member,
         via: Via::Page,
         policy,
