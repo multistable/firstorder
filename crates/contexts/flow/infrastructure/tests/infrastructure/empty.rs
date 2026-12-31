@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An empty database of the flow's shape, made by the store's test database of `firstorder-pg`, and what the suite asks of a store's tests: the store, its units, the attempts' side, the effects' side and the cell's side run as the platform's database role, as which the engine runs, the pools' side and the turn hosts' as the callers', or each as the migrations' database role, which owns the tables and which no row rule binds.
+//! An empty database of the flow's shape, made by the store's test database of `firstorder-pg`, and what the suite asks of a store's tests: the store, its units, the attempts' side, the effects' side and the cell's side run as the platform's database role, as which the engine runs, the pools' side, the turn hosts' and the readers' as the callers', or each as the migrations' database role, which owns the tables and which no row rule binds.
 
 use std::future::Future;
 use std::num::{NonZeroU32, NonZeroU64};
@@ -27,7 +27,7 @@ use wire::flow::{TurnNumber, WorkOrder};
 pub(crate) struct Empty {
     /// The database, and the database role that the store runs as.
     database: StoreDatabase,
-    /// The database role that a unit which answers a turn host runs as: the callers', but the migrations' where the store runs as that one.
+    /// The database role that a unit which answers a turn host, or a reader, runs as: the callers', but the migrations' where the store runs as that one.
     answers: DatabaseRole,
 }
 
@@ -185,6 +185,7 @@ impl Stores for Empty {
     type Pools = PostgresPools;
     type Attempts = PostgresAttempts;
     type TurnHosts = PostgresAttempts;
+    type Readers = PostgresAttempts;
     type Effects = PostgresEffects;
 
     fn store_of(&self, id: &OrganisationId) -> PostgresStore {
@@ -201,6 +202,10 @@ impl Stores for Empty {
 
     fn hosts_of(&self, id: &OrganisationId) -> PostgresAttempts {
         PostgresAttempts::new(bound(&self.database.as_role(self.answers), id))
+    }
+
+    fn readers_of(&self, id: &OrganisationId) -> PostgresAttempts {
+        self.hosts_of(id)
     }
 
     async fn begin_for_a_host(&self, id: &OrganisationId) -> Transaction {

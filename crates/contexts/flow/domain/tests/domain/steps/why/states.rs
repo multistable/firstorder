@@ -1,0 +1,424 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Each state (of a card) with the one sentence that is said of it, on a card of which it is so.
+
+use std::collections::BTreeSet;
+
+use firstorder_flow_domain::{Attempt, Gate, KeptAttempt, PoolHeard, Situation, Slots, Untold};
+use serde_json::json;
+use wire::Open;
+use wire::access::Kind;
+use wire::board::{Addressee, AskId, CardType, Grounds, Holder, Role, Seq, Via, Why as Code};
+use wire::flow::{Ending, Loss, Since, StateCode, WaitsOn};
+use wire::log::Event;
+
+use super::told::{CODES, TOLD, number};
+use super::{Card, NOW, building, going, heard, line, new, offered, over, took};
+use crate::fixtures::{Log, at, declined, kept, lost, moved, newer_end, platform, sample};
+
+/// Returns the line (of the log) that adds the tag `id`: the first sample, of that tag.
+fn tagged(id: &str) -> Event {
+    let mut line = serde_json::to_value(sample("tag.added")).unwrap();
+    line["payload"]["tag"] = json!(id);
+    serde_json::from_value(line).unwrap()
+}
+
+/// Returns the line (of the log) that puts the ask numbered `n`: the first sample, of that ask.
+fn asked(n: u128) -> Event {
+    let mut line = serde_json::to_value(sample("ask.put")).unwrap();
+    line["payload"]["ask"] = json!(AskId::numbered(n));
+    serde_json::from_value(line).unwrap()
+}
+
+/// Returns `log` with a move of the card from `from` into `to` that its agent makes, 70 seconds after noon.
+fn into(log: Log, from: Role, to: Role) -> Log {
+    log.by(Via::Turn, 70, moved(from, to, Grounds::Own))
+}
+
+/// Returns a card in intake whose investigation is over, and on which the tag `id` was put 70 seconds after noon, as one whose hold stops turns.
+fn held_by(id: &str) -> Card {
+    let log = over(Kind::Investigate, Ending::Completed).person(70, tagged(id));
+    let mut card = Card::new(log, Role::Intake);
+    card.situation.turns_held_by = vec![id.parse().unwrap()];
+    card
+}
+
+/// Returns a card that waits to start, whose build is offered.
+fn waiting() -> Card {
+    Card::new(going(Kind::Build), Role::WaitingToStart).keeping(offered())
+}
+
+/// Returns the states of an agent's work, up to its offer (of an attempt), each with its code.
+fn agents_called() -> Vec<(Card, StateCode)> {
+    let done = || over(Kind::Investigate, Ending::Completed);
+    let mut nowhere = Card::new(new(), Role::Intake).undecided();
+    nowhere.unlogged.pool = None;
+    let news = |s| Card::new(done().person(s, sample("comment.added")), Role::Intake);
+    let mut offline = waiting();
+    let silent = PoolHeard {
+        heard: Some(at(NOW - 120)),
+        ..offline.unlogged.pool.unwrap()
+    };
+    offline.unlogged.pool = Some(silent);
+    let mut no_room = waiting();
+    no_room.unlogged.pool = Some(PoolHeard {
+        slots: Slots {
+            build: 0,
+            investigate: 1,
+        },
+        ..no_room.unlogged.pool.unwrap()
+    });
+    vec![
+        (
+            Card::new(new(), Role::Intake).undecided(),
+            StateCode::Calling,
+        ),
+        (news(NOW - 5), StateCode::Gathering),
+        (nowhere, StateCode::NowhereToRun),
+        (
+            news(60).keeping(KeptAttempt {
+                stopped: Some(at(25)),
+                ..kept(1, 1, Attempt::Leaving)
+            }),
+            StateCode::LastNotGone,
+        ),
+        (waiting(), StateCode::InLine),
+        (offline, StateCode::Offline),
+        (no_room, StateCode::NoRoom),
+    ]
+}
+
+/// Returns the states of an agent's work once a pool claimed it, each with its code.
+fn agents_at_work() -> Vec<(Card, StateCode)> {
+    let lapsed = building().by(Via::Engine, 50, lost(1, 1, Loss::Preempted));
+    let paused = building().person(70, tagged("paused"));
+    vec![
+        (
+            Card::new(building(), Role::Working).keeping(heard(NOW - 10)),
+            StateCode::AtWork,
+        ),
+        (Card::new(lapsed, Role::Working), StateCode::AnotherCalled),
+        (
+            Card::new(building(), Role::Working).keeping(heard(NOW - 900)),
+            StateCode::GoneQuiet,
+        ),
+        (
+            Card::new(paused, Role::Working)
+                .paused()
+                .keeping(heard(NOW - 10)),
+            StateCode::Stopping,
+        ),
+    ]
+}
+
+/// Returns the states of a card that something holds, or that waits at the gate, each with its code.
+fn held_or_at_the_gate() -> Vec<(Card, StateCode)> {
+    let done = || over(Kind::Investigate, Ending::Completed);
+    let no = done().person(70, sample("card.declined"));
+    let mut told_no = Card::new(
+        no.by(
+            Via::Engine,
+            71,
+            platform(Role::Intake, Role::Dropped, Code::Declined),
+        ),
+        Role::Dropped,
+    );
+    told_no.situation = declined(Role::Dropped);
+    let mut waits = Card::new(
+        into(done(), Role::Intake, Role::WaitingForYes),
+        Role::WaitingForYes,
+    )
+    .undecided();
+    waits.detail.card_type = Some(CardType::try_from("bug".to_owned()).unwrap());
+    let mut barred =
+        Card::new(done().person(71, tagged("frozen")), Role::WaitingForYes).undecided();
+    barred.detail.barred_by = Some("frozen".parse().unwrap());
+    let unasked = into(done(), Role::Intake, Role::WaitingToStart);
+    vec![
+        (
+            Card::new(took(done()), Role::Intake).taken(),
+            StateCode::Taken,
+        ),
+        (held_by("paused"), StateCode::Paused),
+        (held_by("quarantined"), StateCode::Quarantined),
+        (held_by("night"), StateCode::HeldByTag),
+        (told_no, StateCode::DeclineUntold),
+        (waits, StateCode::AwaitsYes),
+        (barred, StateCode::NobodyAccepts),
+        (
+            Card::new(unasked, Role::WaitingToStart).undecided(),
+            StateCode::NoYes,
+        ),
+    ]
+}
+
+/// Returns the states of a card that waits for a person past the gate, each with its code.
+fn a_persons() -> Vec<(Card, StateCode)> {
+    let done = || over(Kind::Build, Ending::Completed);
+    let mut asks = Card::new(done().by(Via::Turn, 70, asked(21)), Role::Working);
+    asks.detail.asks = vec![(AskId::numbered(21), Addressee::Engineer.into())];
+    let failed = over(Kind::Build, Ending::Failed).by(Via::Engine, 70, sample("card.handed_on"));
+    vec![
+        (
+            Card::new(
+                into(new(), Role::Intake, Role::NeedsPerson),
+                Role::NeedsPerson,
+            ),
+            StateCode::PutToAPerson,
+        ),
+        (asks, StateCode::Asked),
+        (Card::new(failed, Role::Working), StateCode::HandedOn),
+        (Card::new(done(), Role::Working), StateCode::NothingNew),
+        (
+            Card::new(
+                into(done(), Role::Working, Role::AwaitingSignoff),
+                Role::AwaitingSignoff,
+            ),
+            StateCode::AwaitsSignoff,
+        ),
+        (
+            Card::new(into(done(), Role::Working, Role::Landing), Role::Landing),
+            StateCode::Landing,
+        ),
+    ]
+}
+
+/// Returns the states that are the program's own, and that of a closed card, each with its code.
+fn the_programs() -> Vec<(Card, StateCode)> {
+    let mut late = held_by("paused");
+    late.unlogged.failing_since = Some(at(3_000));
+    let mut still = held_by("paused");
+    still.unlogged.leased_until = Some(at(3_500));
+    let closed = over(Kind::Build, Ending::Completed).person(70, sample("card.closed"));
+    vec![
+        (late, StateCode::Late),
+        (still, StateCode::StoodStill),
+        (
+            Card::new(over(Kind::Build, Ending::Lost), Role::Working),
+            StateCode::NextStepOwed,
+        ),
+        (Card::new(closed, Role::Done), StateCode::Closed),
+    ]
+}
+
+/// Each state (of a card) is told of a card of which it is so, by its own code and its own sentence, with whom the card waits on, its station, the policy's word on it and since when; and every code is one that a card reaches.
+///
+/// Scenario: each card is asked about an hour after noon. A card was created ten seconds after noon; what its first turn does comes after, and what a person or its agent does, 70 seconds after noon. An agent's work: the card owes its first turn; heard a comment five seconds ago; owes a turn, in an organisation with no pool; heard a comment an hour ago, while the store keeps an attempt of its last turn; its build is offered, to a pool that calls, to one silent for two minutes, and to one with no slot for a build; its build is claimed, and heard of ten seconds ago, or fifteen minutes ago; its attempt was lost; it was paused while claimed. Held, or at the gate: a person took it; the tags `paused`, `quarantined` and `night` hold it; it was declined, and dropped; it was moved to wait for a yes, as a `bug`; the tag `frozen` says that nobody accepts it; it was moved past the gate with no yes. A person's: it was put to a person with no turn; it asks its engineer; its turn failed, and it was handed on; its turn completed; it was moved to await a sign-off, and to land. The program's: the card is paused, and the program fails at it, or no engine has had the lease (of the engine) for 100 seconds; its turn was lost, and it was not handed on yet; and it was closed.
+///
+/// Expected behavior:
+/// - each card is told its code, its sentence, whom it waits on, its station, the tag or the type that decides it, and since when, as the table `TOLD` writes of its code;
+/// - no two states have one sentence;
+/// - the cases reach every code that there is.
+#[test]
+fn each_state_is_told_by_its_own_sentence_of_a_card_that_is_in_it() {
+    let mut reached = BTreeSet::new();
+    let mut sentences = BTreeSet::new();
+
+    for (card, code) in agents_called()
+        .into_iter()
+        .chain(agents_at_work())
+        .chain(held_or_at_the_gate())
+        .chain(a_persons())
+        .chain(the_programs())
+    {
+        let why = card.why().unwrap();
+        let says = why.state.says();
+        let read = (
+            why.state.code(),
+            says.as_str(),
+            why.state.waits_on(),
+            why.station,
+            why.rule.as_deref(),
+            why.since,
+        );
+        let (_, said, waits_on, station, rule, (s, seq)) =
+            TOLD.into_iter().find(|told| told.0 == code).unwrap();
+        let since = Since {
+            at: at(s),
+            line: seq.and_then(Seq::new),
+        };
+        assert_eq!(read, (code, said, waits_on, station, rule, since));
+        reached.insert(number(code));
+        sentences.insert(says);
+    }
+
+    assert_eq!(reached, (0..CODES).collect());
+    assert_eq!(sentences.len(), CODES);
+}
+
+/// The sentence of an ask names whom it waits for by their role, and that of a hand-on says what ended the turn, in words of its own for each end.
+///
+/// Scenario: a card with one open ask, for its engineer, for its reporter, for everyone, and for the reporters of its duplicates; one with two, the later for its reporter and the first for its engineer; and a card handed on after its turn ended in each of the six ways that owe a hand-on, the last of them one that a newer program wrote.
+///
+/// Expected behavior:
+/// - the ask's sentence names `its engineer`, `whoever asked for it`, and `anyone on it` for both of the others, and the card waits on the same role;
+/// - of two asks, the one put first is told;
+/// - each hand-on opens with its own sentence, written in full below, and closes with what calls an agent again.
+#[test]
+fn an_ask_names_its_role_and_a_hand_on_names_what_ended_the_turn() {
+    let done = || over(Kind::Build, Ending::Completed);
+    let asking = |to: Addressee| {
+        let mut card = Card::new(done().by(Via::Turn, 70, asked(21)), Role::Working);
+        card.detail.asks = vec![(AskId::numbered(21), to.into())];
+        card.why().unwrap().state
+    };
+    for (to, whom, waits_on) in [
+        (Addressee::Engineer, "its engineer", WaitsOn::Engineer),
+        (
+            Addressee::Reporter,
+            "whoever asked for it",
+            WaitsOn::Reporter,
+        ),
+        (Addressee::Everyone, "anyone on it", WaitsOn::Anyone),
+        (
+            Addressee::DuplicateReporters,
+            "anyone on it",
+            WaitsOn::Anyone,
+        ),
+    ] {
+        let state = asking(to);
+        assert_eq!(
+            state.says(),
+            format!(
+                "The card waits for an answer from {whom}. An agent goes on once the answer is there."
+            )
+        );
+        assert_eq!(state.waits_on(), Some(waits_on));
+    }
+
+    let log = done()
+        .by(Via::Turn, 70, asked(22))
+        .by(Via::Turn, 71, asked(21));
+    let mut two = Card::new(log, Role::Working);
+    two.detail.asks = vec![
+        (AskId::numbered(21), Addressee::Reporter.into()),
+        (AskId::numbered(22), Addressee::Engineer.into()),
+    ];
+    let first = two.why().unwrap();
+    assert_eq!(
+        (first.state.waits_on(), first.since),
+        (Some(WaitsOn::Engineer), line(70, 4))
+    );
+
+    let handed = |log: Log| {
+        let log = log.by(Via::Engine, 70, sample("card.handed_on"));
+        Card::new(log, Role::Working).why().unwrap().state.says()
+    };
+    let newer = going(Kind::Build).by(Via::Engine, 30, newer_end(1, 1, 2));
+    for (log, opens) in [
+        (
+            over(Kind::Build, Ending::Lost),
+            "The card's agents were lost too many times.",
+        ),
+        (
+            over(Kind::Build, Ending::OverDeadline),
+            "The agent ran out of time.",
+        ),
+        (
+            over(Kind::Build, Ending::Failed),
+            "The agent could not go on with the work.",
+        ),
+        (
+            over(Kind::Build, Ending::OutOfSteps),
+            "The agent did all that it may do in one go.",
+        ),
+        (
+            over(Kind::Build, Ending::OutOfMoney),
+            "The agent spent all that it may spend in one go.",
+        ),
+        (
+            newer,
+            "The agent ended in a way that this program does not know.",
+        ),
+    ] {
+        assert_eq!(
+            handed(log),
+            format!("{opens} A comment calls an agent again.")
+        );
+    }
+}
+
+/// The type of a card that waits for a yes is named where the policy says that its cards ask one, and nowhere else: a type that the policy does not know decides nothing.
+///
+/// Scenario: a card that waits for a yes is a `bug`, which the policy says is gated; and the same card, under a policy that does not know the type.
+///
+/// Expected behavior:
+/// - the first names `bug` as what decides it, and the second nothing; both wait for the yes.
+#[test]
+fn a_type_that_the_policy_does_not_know_is_not_named_as_what_asks_the_yes() {
+    let log = into(
+        over(Kind::Investigate, Ending::Completed),
+        Role::Intake,
+        Role::WaitingForYes,
+    );
+    let told = |gate| {
+        let mut card = Card::new(log.clone(), Role::WaitingForYes).undecided();
+        card.detail.card_type = Some(CardType::try_from("bug".to_owned()).unwrap());
+        card.situation.gate = gate;
+        let why = card.why().unwrap();
+        (why.state.code(), why.rule)
+    };
+
+    let known = (StateCode::AwaitsYes, Some("bug".to_owned()));
+    assert_eq!(told(Gate::Gated), known);
+    assert_eq!(told(Gate::Untyped), (StateCode::AwaitsYes, None));
+}
+
+/// What no sentence says is told as such, by name, and never as another state.
+///
+/// Scenario: a card is held by no one, and by a holder that a newer program wrote; it is in a role that a newer program wrote, with nothing new; it is open in done; its open ask is for someone whom a newer program wrote; its organisation is paused, while it owes a turn, while its turn is offered, and while its next attempt is; its log says that its turn is claimed, and the store keeps no attempt; and it is claimed in a paused organisation.
+///
+/// Expected behavior:
+/// - each but the last answers no state, and says which of these is so;
+/// - the claimed one is at work, since a pause stops no turn that runs.
+#[test]
+fn what_no_sentence_says_is_named_and_not_guessed() {
+    let done = || Card::new(over(Kind::Build, Ending::Completed), Role::Working);
+    let with = |change: &dyn Fn(&mut Situation)| {
+        let mut card = done();
+        change(&mut card.situation);
+        card
+    };
+    let newer = || json!("newer");
+    let mut asks = done();
+    asks.detail.asks = vec![(AskId::numbered(21), Open::Unknown(newer()))];
+    let paused = |mut card: Card| {
+        card.unlogged.paused_since = Some(at(50));
+        card
+    };
+    let lost_one = building().by(Via::Engine, 50, lost(1, 1, Loss::Crashed));
+    let at_work = Card::new(building(), Role::Working);
+
+    for (card, untold) in [
+        (
+            with(&|card| card.holder = Open::Known(Holder::NoOne)),
+            Untold::NoOneHolds,
+        ),
+        (
+            with(&|card| card.holder = Open::Unknown(newer())),
+            Untold::Newer,
+        ),
+        (
+            with(&|card| card.role = Open::Unknown(newer())),
+            Untold::Newer,
+        ),
+        (
+            with(&|card| card.role = Open::Known(Role::Done)),
+            Untold::OpenThoughDone,
+        ),
+        (asks, Untold::Newer),
+        (
+            paused(Card::new(new(), Role::Intake)),
+            Untold::OrganisationPaused,
+        ),
+        (paused(waiting()), Untold::OrganisationPaused),
+        (
+            paused(Card::new(lost_one, Role::Working)),
+            Untold::OrganisationPaused,
+        ),
+        (at_work.clone(), Untold::AtOdds),
+    ] {
+        assert_eq!(card.why().unwrap_err(), untold);
+    }
+    let claimed = paused(at_work.keeping(heard(NOW - 10))).why().unwrap();
+    assert_eq!(claimed.state.code(), StateCode::AtWork);
+}

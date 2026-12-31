@@ -3,8 +3,8 @@
 
 use pg::TestDatabase;
 
-/// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, and the front's read of the fleet's row, and nothing else.
-pub(crate) const GRANTED: [(&str, &str, &str); 57] = [
+/// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, the front's read of the fleet's row, and its read of what no line says of a card, and nothing else.
+pub(crate) const GRANTED: [(&str, &str, &str); 60] = [
     // `lock_claims` and `lock_offers`, which read what a pool claimed and what waits for it;
     // `keep_claim`, which reads the work order; `keep_listed`, which finds each attempt; and
     // `share_attempt`, `lock_attempt`, `keep_report` and `work_order`, which read one.
@@ -89,6 +89,11 @@ pub(crate) const GRANTED: [(&str, &str, &str); 57] = [
     (TestDatabase::ROLES.callers, "runners.build", "UPDATE"),
     (TestDatabase::ROLES.callers, "runners.heard_at", "UPDATE"),
     (TestDatabase::ROLES.callers, "runners.version", "UPDATE"),
+    // `unlogged`, which reads since when the program fails at a card. What else it reads,
+    // of an attempt, a pool, a runner, a pause and the fleet, the grants before this one hold.
+    (TestDatabase::ROLES.callers, "runs.card", "SELECT"),
+    (TestDatabase::ROLES.callers, "runs.failing_since", "SELECT"),
+    (TestDatabase::ROLES.callers, "runs.org", "SELECT"),
     // `remove_offer` and `remove_gone`, which remove an offer and an attempt that is gone.
     (TestDatabase::ROLES.platform, "attempts", "DELETE"),
     // `keep_offer`, which makes an attempt's row.

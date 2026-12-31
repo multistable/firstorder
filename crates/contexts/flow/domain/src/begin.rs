@@ -6,8 +6,9 @@ use wire::board::Role;
 use wire::flow::{Ending, Occasion, SessionNumber, TurnNumber};
 use wire::{Open, Time};
 
-use crate::news::gathered;
+use crate::news::{Wake, gathered};
 use crate::run::{Owed, Run};
+use crate::session::Session;
 use crate::situation::{Decided, Gate, Reason, Situation};
 use crate::turn::{Ended, Turn};
 
@@ -49,11 +50,7 @@ pub(crate) fn due(run: &Run, situation: &Situation, now: Time) -> Due {
         Ok(kind) => kind,
         Err(reason) => return Due::Nothing(reason),
     };
-    let found = run
-        .sessions
-        .iter()
-        .rev()
-        .find(|(_, session)| session.kind == Open::Known(kind));
+    let found = latest(run, kind);
     let turn = next_turn(&run.turn);
     let begin = |session, occasion| {
         Due::Begin(Begin {
@@ -81,6 +78,22 @@ pub(crate) fn due(run: &Run, situation: &Situation, now: Time) -> Due {
             }
         }
     }
+}
+
+/// Returns the session of `kind` with the greatest number, which the card's next turn of that kind runs in, where it has one.
+fn latest(run: &Run, kind: Kind) -> Option<(&SessionNumber, &Session)> {
+    run.sessions
+        .iter()
+        .rev()
+        .find(|(_, session)| session.kind == Open::Known(kind))
+}
+
+/// Returns the card's first line (of the log) of news that wakes the session that its next turn runs in, as its role gives the kind, where one does: the line that its gathering news, and the turn that it then owes, are owed since.
+pub(crate) fn unread<'a>(run: &'a Run, situation: &Situation) -> Option<&'a Wake> {
+    let kind = kind_of(run, situation).ok()?;
+    let (_, session) = latest(run, kind)?;
+    let through = session.woken_through();
+    run.wakes.iter().find(|wake| wake.seq > through)
 }
 
 /// Returns the session and the occasion of the card's last turn where a stop ended it and it ran as `kind`, an occasion that the program knows and no decline's telling: that turn is owed again, once nothing that stops a turn stands. A telling that a stop ended is owed by `declining` alone, on a closed card.

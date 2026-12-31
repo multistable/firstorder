@@ -213,7 +213,7 @@ pub fn fold(run: Run, entry: &Entry) -> Run {
             pulls.remove(link);
             Run { pulls, ..run }
         }
-        Said::Nothing => run,
+        Said::Taken | Said::Tagged(_) | Said::Asked(_) | Said::Nothing => run,
     }
 }
 

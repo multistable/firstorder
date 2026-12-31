@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the attempts of a card's turns: a turn has one at a time, an offer (of an attempt) is removed whole, a claimed attempt that is stopped stands and says since when, one whose claim lapsed stands with no stop, and a second unit waits for the lock of a card's attempts, and holds those that it then reads; and where an offer goes. Those of one attempt that a turn host's request shares stand in `shared`, and those of what a turn host reports in `reported`.
+//! The clauses of the attempts of a card's turns: a turn has one at a time, an offer (of an attempt) is removed whole, a claimed attempt that is stopped stands and says since when, one whose claim lapsed stands with no stop, and a second unit waits for the lock of a card's attempts, and holds those that it then reads; and where an offer goes. Those of one attempt that a turn host's request shares stand in `shared`, those of what a turn host reports in `reported`, and those of what is read of a card for whoever asks why it waits in `unlogged`.
 
 pub(super) mod reported;
 pub(super) mod shared;
+pub(super) mod unlogged;
 
 use flow_domain::{Attempt, KeptAttempt};
 use wire::Time;

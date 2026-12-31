@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Law 88: what is told of a card is what the engine would do next with it, over any log, situation and store.
+
+use firstorder_flow_domain::{
+    Attempt, Decided, Gate, JudgedStep, KeptAttempt, Phase, PoolHeard, Running, Slots, Step, Turn,
+    Untold, judge, judge_step,
+};
+use proptest::prelude::*;
+use wire::Open;
+use wire::access::Kind;
+use wire::board::{Addressee, AskId, Grounds, Holder, Role, Via, Why as Code};
+use wire::flow::{Ending, Loss, Occasion, StateCode};
+use wire::log::Event;
+
+use super::{Card, NOW, new};
+use crate::fixtures::{
+    Log, at, begun, claimed, ended, into, kept, lost, moved, person, sample, stopping,
+};
+
+/// Returns any one thing that is written about a card, by a person or not: a turn's line names the turn that runs next, or its last.
+fn written() -> impl Strategy<Value = (Via, fn(u32) -> Event)> {
+    let engine = |event: fn(u32) -> Event| Just((Via::Engine, event));
+    let person = |event: fn(u32) -> Event| Just((Via::Page, event));
+    prop_oneof![
+        3 => engine(|n| begun(n, 1, Kind::Investigate, Occasion::First)),
+        3 => engine(|n| begun(n, 2, Kind::Build, Occasion::News)),
+        3 => engine(|n| claimed(n, 1)),
+        1 => engine(|n| lost(n, 1, Loss::Preempted)),
+        1 => engine(|n| stopping(n, 1)),
+        2 => engine(|n| ended(n, 1, Ending::Completed)),
+        1 => engine(|n| ended(n, 1, Ending::Stopped)),
+        1 => engine(|n| ended(n, 1, Ending::Failed)),
+        1 => engine(|_| sample("card.handed_on")),
+        1 => person(|_| sample("card.accepted")),
+        1 => person(|_| sample("card.declined")),
+        1 => person(|_| sample("card.reopened")),
+        2 => person(|_| sample("comment.added")),
+        1 => person(|_| moved(Role::Working, Role::WaitingForYes, Grounds::Own)),
+    ]
+}
+
+/// Returns any log of a card: its creation, and up to twelve lines after it, a minute apart, whose turns are numbered in their order.
+fn logs() -> impl Strategy<Value = Log> {
+    prop::collection::vec(written(), 0..12).prop_map(|lines| {
+        let mut turn = 1;
+        let mut log = new();
+        for (minute, (via, event)) in (1..).zip(lines) {
+            log = log.by(via, minute * 60, event(turn));
+            turn = match log.run().turn {
+                Turn::Running(running) => running.turn.to_string().parse().unwrap(),
+                Turn::Settled(Some(ended)) => ended.turn.next().to_string().parse().unwrap(),
+                Turn::Settled(None) => 1,
+            };
+        }
+        log
+    })
+}
+
+/// Returns any situation of a card of the log `log`, in any role that the program knows, with what else the board tells of it.
+fn cards() -> impl Strategy<Value = Card> {
+    let role = prop::sample::select(Role::ALL);
+    let holder = prop_oneof![4 => Just(Holder::Program), 1 => Just(person())];
+    let decided = prop::sample::select(vec![Decided::Awaited, Decided::Yes, Decided::No]);
+    let gate = prop::sample::select(vec![Gate::Gated, Gate::Ungated, Gate::Untyped]);
+    let offer = prop::sample::select(vec![
+        None,
+        Some(into(Role::Working, Code::Begun)),
+        Some(into(Role::WaitingToStart, Code::Accepted)),
+        Some(into(Role::Dropped, Code::Declined)),
+    ]);
+    let marks = (
+        prop::bool::weighted(0.2),
+        prop::bool::weighted(0.2),
+        prop::bool::weighted(0.2),
+    );
+    (logs(), role, holder, decided, gate, offer, marks).prop_map(
+        |(log, role, holder, decided, gate, offer, (paused, asks, barred))| {
+            let mut card = Card::new(log, role);
+            card.situation.holder = Open::Known(holder);
+            card.situation.decided = decided;
+            card.situation.gate = gate;
+            card.situation.offered.extend(offer);
+            if paused {
+                card = card.paused();
+            }
+            if asks {
+                card.detail.asks = vec![(AskId::numbered(21), Addressee::Reporter.into())];
+            }
+            card.detail.barred_by = barred.then(|| "frozen".parse().unwrap());
+            card
+        },
+    )
+}
+
+/// Returns any card with any store: an attempt of its last turn kept or not, heard of or not, and a pool or none.
+fn known() -> impl Strategy<Value = Card> {
+    let is = prop::sample::select(vec![
+        None,
+        Some(Attempt::Offered),
+        Some(Attempt::Claimed),
+        Some(Attempt::Started),
+        Some(Attempt::Leaving),
+    ]);
+    let pool = prop::option::weighted(0.8, (0..2_u16, 0..2_u16, 0..240_u32));
+    (cards(), is, 1..3_u32, 0..1_200_u32, pool).prop_map(|(mut card, is, a, quiet, pool)| {
+        let turn = match card.log.run().turn {
+            Turn::Running(running) => running.turn.to_string().parse().unwrap(),
+            Turn::Settled(_) => 1,
+        };
+        card.unlogged.kept = is
+            .map(|is| KeptAttempt {
+                heard: (is != Attempt::Offered).then(|| at(NOW - quiet)),
+                ..kept(turn, a, is)
+            })
+            .into_iter()
+            .collect();
+        card.unlogged.pool = pool.map(|(build, investigate, quiet)| PoolHeard {
+            slots: Slots { build, investigate },
+            heard: Some(at(NOW - quiet)),
+        });
+        card
+    })
+}
+
+/// The codes of which one is told of a card whose next step is to wait.
+const WAITS: [StateCode; 18] = [
+    StateCode::Gathering,
+    StateCode::InLine,
+    StateCode::Offline,
+    StateCode::NoRoom,
+    StateCode::AtWork,
+    StateCode::GoneQuiet,
+    StateCode::Stopping,
+    StateCode::Taken,
+    StateCode::Paused,
+    StateCode::AwaitsYes,
+    StateCode::NobodyAccepts,
+    StateCode::NoYes,
+    StateCode::PutToAPerson,
+    StateCode::Asked,
+    StateCode::HandedOn,
+    StateCode::NothingNew,
+    StateCode::AwaitsSignoff,
+    StateCode::Landing,
+];
+
+/// Returns the codes of which one is told of a card whose turn is `turn`, where `judged` is what the engine would do next: this table, and nothing of the program's, says which. The lapse of an attempt whose turn is over is told of nobody, since no other is called for it.
+const fn told_of(judged: &JudgedStep, turn: &Turn) -> &'static [StateCode] {
+    match judged {
+        JudgedStep::AttemptStands => &[StateCode::LastNotGone],
+        JudgedStep::NextUnoffered { until: _ } => {
+            &[StateCode::AnotherCalled, StateCode::NowhereToRun]
+        }
+        JudgedStep::Lapsed {
+            attempt: _,
+            until: _,
+        } => match turn {
+            Turn::Running(Running {
+                phase: Phase::Going,
+                ..
+            }) => &[StateCode::GoneQuiet],
+            Turn::Running(_) | Turn::Settled(_) => &WAITS,
+        },
+        JudgedStep::Taken(step) => match step {
+            Step::Begin(begin) => match begin.occasion {
+                Occasion::Declined => &[StateCode::DeclineUntold, StateCode::NowhereToRun],
+                Occasion::First | Occasion::Reopened | Occasion::News => {
+                    &[StateCode::Calling, StateCode::NowhereToRun]
+                }
+            },
+            Step::Stop {
+                turn: _,
+                attempt: _,
+            } => &[StateCode::Stopping],
+            Step::End {
+                turn: _,
+                attempt: _,
+            }
+            | Step::HandOn { turn: _ }
+            | Step::Move { to: _, why: _ } => &[StateCode::NextStepOwed],
+            Step::Retire => &[StateCode::Closed],
+            Step::Wait { until: _ } => &WAITS,
+        },
+    }
+}
+
+proptest! {
+    /// Whatever the engine would do next with a card, what is told of the card says so, and nothing is told that its next step denies.
+    ///
+    /// Scenario: any log of up to twelve lines, of turns that begin, are claimed, lost, stopped and end, and of what people do; any role, holder, decision, gate, hold and offered move of the board's; and any store: an attempt kept or not, wherever it is and however long unheard of, and a pool with slots or without, or none. The step is what the engine asks for: `judge`, and then `judge_step` on the attempts that are kept.
+    ///
+    /// Expected behavior:
+    /// - the code that is told is one of those that the table above gives the step, and `nowhere_to_run` is told where there is no pool and only there;
+    /// - since when is never after the moment of the question;
+    /// - nothing is untold but where the log and the store are at odds.
+    #[test]
+    fn whatever_the_engine_would_do_next_the_answer_says_so(card in known()) {
+        let run = card.log.run();
+        let step = judge(&run, &card.situation, at(NOW)).step;
+        let judged = judge_step(step, &run, &card.unlogged.kept, at(NOW));
+
+        match card.why() {
+            Ok(why) => {
+                let code = why.state.code();
+                let codes = told_of(&judged, &run.turn);
+                prop_assert!(codes.contains(&code), "{judged:?}: {code:?}");
+                if codes.contains(&StateCode::NowhereToRun) {
+                    prop_assert_eq!(code == StateCode::NowhereToRun, card.unlogged.pool.is_none());
+                }
+                prop_assert!(why.since.at <= at(NOW));
+            }
+            Err(untold) => prop_assert_eq!(untold, Untold::AtOdds),
+        }
+    }
+}

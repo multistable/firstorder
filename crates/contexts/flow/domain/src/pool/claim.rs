@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A pool's claim of an attempt: whether it is known to have reached its pool, when it lapses once nothing is heard of it, and what a `claim` of the pool makes of its attempts and of the offers (of an attempt) that wait for its slots.
+//! A pool's claim of an attempt: whether it is known to have reached its pool, when it lapses once nothing is heard of it, when the runner (of a pool) that claims counts as silent, and what a `claim` of the pool makes of its attempts and of the offers (of an attempt) that wait for its slots.
 
 use std::collections::BTreeSet;
 
@@ -13,6 +13,14 @@ use crate::turn::Phase;
 
 /// How many minutes after a claim was last heard of it lapses: longer than a turn gives the program before it stops by itself, so that the attempt has stopped by then.
 pub const LAPSES_AFTER_MINUTES: u32 = 15;
+
+/// How many minutes after a pool's active runner (of a pool) was last heard of it counts as silent. It calls every half minute at most, so four of its calls are then missed. A claim lapses later than that, since it asks an attempt to go, and this only tells a person that nothing starts.
+pub const SILENT_AFTER_MINUTES: u32 = 2;
+
+/// Returns whether a runner (of a pool) last heard of at `heard` is silent at `now`.
+pub(crate) fn silent(heard: Time, now: Time) -> bool {
+    heard.plus_seconds(SILENT_AFTER_MINUTES * 60) <= now
+}
 
 /// Whether a claimed attempt is listed: known to have reached its pool.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

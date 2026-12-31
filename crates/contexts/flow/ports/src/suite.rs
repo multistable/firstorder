@@ -37,6 +37,10 @@ pub use attempts::shared::{
     an_attempts_work_order_is_read_as_it_was_offered,
     units_that_share_an_attempt_wait_for_a_change_of_it_alone,
 };
+pub use attempts::unlogged::{
+    what_no_line_says_of_a_card_is_read_as_the_store_keeps_it,
+    what_no_line_says_of_a_card_is_read_in_its_own_organisation_alone,
+};
 pub use attempts::{
     a_second_unit_waits_for_the_lock_of_a_cards_attempts,
     a_stopped_attempt_stands_and_says_since_when, a_turn_has_one_attempt_at_a_time,
