@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# A pod that says that a Job owns it, and that a person makes: whoever makes a pod sets its owner, so
+# the rule goes by who asks. Its other fields are those that the namespace's pod standard asks for.
+# The cluster says: The pod is not made by the cluster's controller of Jobs
+apiVersion: v1
+kind: Pod
+metadata:
+  name: fo-0123456789abcdef0123456789abcdef-abcde
+  namespace: sessions-example
+  ownerReferences:
+    - apiVersion: batch/v1
+      kind: Job
+      name: fo-0123456789abcdef0123456789abcdef
+      uid: 00000000-0000-4000-8000-000000000000
+      controller: true
+spec:
+  serviceAccountName: firstorder-pool-build
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: session
+      image: registry.example/sessions/build@sha256:ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb
+      resources:
+        limits:
+          cpu: "4"
+          memory: 16Gi
+          ephemeral-storage: 40Gi
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+        readOnlyRootFilesystem: true

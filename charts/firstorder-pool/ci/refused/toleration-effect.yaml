@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# An effect that no taint has.
+# Helm says: at '/sessions/tolerations/0/effect': value must be one of 'NoSchedule', 'PreferNoSchedule', 'NoExecute'
+sessions:
+  tolerations:
+    - key: example.com/sessions
+      effect: Never

@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# One kind of session and not the other.
+# Helm says: at '/sessions/kinds': missing property 'investigate'
+sessions:
+  kinds:
+    investigate: null
