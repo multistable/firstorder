@@ -10,6 +10,7 @@ use wire::landing::PullRef;
 use wire::{Effect, Level, NextAction, Param, Saying};
 
 use crate::answers::{Answer, PROGRAM, Program, misread, search};
+use crate::automation::create::AUTOMATION_CREATE;
 use crate::database::DATABASE_LOGIN;
 use crate::feed::page::FEED;
 use crate::org::{create::ORG_CREATE, invite::ORG_INVITE, list::ORG_LIST, migrate::MIGRATE};
@@ -179,6 +180,7 @@ pub const COMMANDS: &[Command] = &[
     ORG_CREATE,
     ORG_INVITE,
     ORG_LIST,
+    AUTOMATION_CREATE,
     PERMISSION_LIST,
     POLICY_CHECK,
     POLICY_SHOW,

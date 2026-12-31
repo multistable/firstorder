@@ -52,15 +52,25 @@ impl Counted {
 
 /// Each command that opens a database, and `serve` for each of its parts, logs in as its line says: one that asks for a token, and cannot be given one, is refused before its database is asked, so that none opens it by a way of its own.
 ///
-/// Scenario: a line of each of the seven is run with `--database-login token` on a server that ends each connection, in an environment that names no region; and `dev replay` is then run there with no login.
+/// Scenario: a line of each of the eight is run with `--database-login token` on a server that ends each connection, in an environment that names no region; and `dev replay` is then run there with no login.
 ///
 /// Expected behavior:
-/// - each of the seven exits 2, refused `usage` for the region that is not named, with a fix that says to run that command again; and the server took no connection;
+/// - each of the eight exits 2, refused `usage` for the region that is not named, with a fix that says to run that command again; and the server took no connection;
 /// - the last is not refused so, and the server took a connection.
 #[test]
 fn each_command_that_opens_a_database_logs_in_as_its_line_says() {
     let server = Counted::start();
     let no_file = "/firstorder-no-such-folder/code";
+    let automating = [
+        "automation",
+        "create",
+        "acme",
+        "deploys",
+        "--first-token",
+        no_file,
+        "--server",
+        "http://127.0.0.1:7171",
+    ];
     let lines = [
         ("serve", front(&["--listen", LOOPBACK])),
         ("serve", serve(&["--part", "engine"])),
@@ -77,6 +87,7 @@ fn each_command_that_opens_a_database_logs_in_as_its_line_says() {
             program(&["org", "invite", "acme", "--code", no_file]),
         ),
         ("org list", program(&["org", "list"])),
+        ("automation create", program(&automating)),
         ("dev replay", program(&["dev", "replay"])),
     ];
 
