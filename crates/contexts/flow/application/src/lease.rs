@@ -25,7 +25,7 @@ pub async fn hold_lease<F: Cell>(
     flow.claim().await.map_err(Failure::Flow)
 }
 
-/// Renews the engine's lease numbered `number`, by the cell's side of the flow's store, in a unit of its own bound to no organisation, keeps beside it `failed_beats`, how many of the engine's beats have failed, one after another, and claims none where it no longer stands: a beat that runs long renews by it, since what it took up it took up for the lease that it has.
+/// Renews the engine's lease numbered `number`, by the cell's side of the flow's store, in a unit of its own bound to no organisation, and one more after it as [`hold_lease`] says, keeps beside it `failed_beats`, how many of the engine's beats have failed, one after another, and claims none where it no longer stands: a beat that runs long renews by it, since what it took up it took up for the lease that it has.
 ///
 /// Answers the lease as renewed, or none where it ran out by the renewal's time, or where another engine claimed a later one; the count is then kept nowhere.
 ///

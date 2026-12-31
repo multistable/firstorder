@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The cell's side of the store on Postgres: the port's calls of the cell, each in a transaction of its own on a database bound to no organisation; and beside it what the front reads of the fleet's row, which is no call of the port.
+//! The cell's side of the store on Postgres: the port's calls of the cell, each in a transaction of its own, but a renewal, which is two, on a database bound to no organisation; and beside it what the front reads of the fleet's row, which is no call of the port.
 
 use std::collections::BTreeSet;
 
@@ -70,8 +70,8 @@ impl Cell for PostgresCell {
         let (unit, until) = fleet::renew(self.begin().await?, number, failed_beats).await?;
         unit.finish().await.map_err(read)?;
         if until.is_some() {
-            // Only once the renewal is kept: a read that is slow, or that fails, then takes
-            // no lease with it.
+            // Only once the renewal is kept: a read that is slow, but no slower than the lease
+            // lasts, or that fails, then takes no lease with it.
             let unit = fleet::keep_oldest_due(self.begin().await?, number).await?;
             unit.finish().await.map_err(read)?;
         }
