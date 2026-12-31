@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `ask show`: the ask that it picks out of its card's view, the line that it offers to answer it, and an ask that it does not find.
+//! `ask show`: the ask that it picks out of its card's view, what it prints of one that is settled, the line that it offers to answer it, and an ask that it does not find.
 
 use client::testing::{Answering, response};
 use firstorder_cli::takes;
@@ -69,6 +69,44 @@ fn one_ask_is_printed_as_the_server_wrote_it() {
     assert_eq!(said["args"], json!({"card": "ABC-1", "ask": ASK}));
     assert_eq!(said["result"], newer);
     assert_eq!(next_lines(&said), ["firstorder card show ABC-1"]);
+}
+
+/// An ask that is settled is printed with who settled it, when and every word that was said, none cut and none changed, as a comment's words are.
+///
+/// Scenario: `ask show ABC-1` runs with an ask that was answered by an option and by words of 262144 bytes, as many as the whole body of a request holds, which end in a tag character; and with one that was withdrawn for a reason.
+///
+/// Expected behavior:
+/// - each exits 0 and prints the ask as it was written, who settled it, when, and the words or the reason, whole;
+/// - each offers `card show` of the card alone, since nothing answers an ask that is settled.
+#[test]
+fn a_settled_ask_is_printed_with_every_word_that_was_said() {
+    let settled = |how: Value| {
+        let mut held = ask("question", &["keep"]);
+        held["settled_by"] = json!("00000000-0000-0000-0000-000000000003");
+        held["settled_at"] = json!("2026-12-19T10:00:00Z");
+        held.as_object_mut()
+            .unwrap()
+            .extend(how.as_object().unwrap().clone());
+        held
+    };
+    let tag = '\u{e0041}';
+    let words = format!("{}{tag}", "w".repeat(262_144 - tag.len_utf8()));
+    for held in [
+        settled(json!({
+            "settled": "answered",
+            "option": "keep",
+            "words": words,
+            "settled_hides": true,
+        })),
+        settled(json!({"settled": "withdrawn", "reason": "The schema answers it."})),
+    ] {
+        let line = format!("ask show ABC-1 --ask {ASK}");
+        let (exit, said) = answered(&line, &holding(held.clone()));
+
+        assert_eq!(exit, 0, "{}", said["error"]);
+        assert_eq!(said["result"], held);
+        assert_eq!(next_lines(&said), ["firstorder card show ABC-1"]);
+    }
 }
 
 /// A question that is open and whose words are shown is offered to be answered, by one of its options or, where it has none, in words; any other ask offers its card alone, since a laptop's token answers no other, and no one answers what is settled or not shown.

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What an earlier program wrote: before a card named its channel and its owner, a line of the log, a command that a key keeps, and a card view; and before a card view said which of its texts hide something, a card view; each read and written back as it came.
+//! What an earlier program wrote: before a card named its channel and its owner, a line of the log, a command that a key keeps, and a card view; before a card view said which of its texts hide something, a card view; and before an ask's view said who settled it, when and in what words, an ask's view; each read and written back as it came.
 
 use firstorder_wire::Sample;
-use firstorder_wire::board::{CardView, Command, Create};
+use firstorder_wire::board::{AskView, CardView, Command, Create};
 use firstorder_wire::log::Entry;
 use serde_json::{Value, json};
 
-use crate::contracts::{CARD_VIEW, EVENTS, admits, definition, schema};
+use crate::contracts::{ASK_VIEW, CARD_VIEW, EVENTS, admits, definition, schema};
 
 /// Returns the line of a card's creating, as a program wrote it before a card named its channel and its owner.
 fn created() -> Value {
@@ -97,19 +97,21 @@ fn a_card_view_with_no_channel_and_no_owner_is_read_as_it_came() {
 }
 
 /// The fields of a card view that say that a text hides something, each with the place of the object that holds it in the sample view that gives them all.
-const HIDES: [(&str, &str); 4] = [
+const HIDES: [(&str, &str); 6] = [
     ("", "title_hides"),
     ("", "body_hides"),
     ("/comments/0", "body_hides"),
     ("/asks/0", "put_hides"),
+    ("/asks/0", "settled_hides"),
+    ("/asks/2", "settled_hides"),
 ];
 
 /// A card view that an earlier program answered, which says of no text whether it hides something, is read, and nothing is made up of it.
 ///
-/// Scenario: the sample view whose title, body, first comment and first ask are each said to hide something is written, the four fields are taken out of it, and it is held to the committed schema, read, and written again.
+/// Scenario: the sample view whose title, body, first comment, first ask, that ask's answer and the third ask's withdrawal are each said to hide something is written, the six fields are taken out of it, and it is held to the committed schema, read, and written again.
 ///
 /// Expected behavior:
-/// - the sample gives each of the four fields;
+/// - the sample gives each of the six fields;
 /// - the schema admits the view without them;
 /// - it is written as it was read.
 #[test]
@@ -128,9 +130,33 @@ fn a_card_view_that_says_nothing_of_hidden_text_is_read_as_it_came() {
     assert_eq!(serde_json::to_value(&read).unwrap(), view);
 }
 
+/// An ask that an earlier program answered as settled, saying neither by whom nor when nor in what words, is read, and nothing is made up of it.
+///
+/// Scenario: the sample ask that was answered by an option and words, and the one that was withdrawn, are each written; who settled it, when, the words or the reason, and that these hide something, are taken out; and it is held to the committed schema, read, and written again.
+///
+/// Expected behavior:
+/// - each sample gives four such fields: all of them but the reason, and all of them but the words;
+/// - the schema admits each without them;
+/// - each is written as it was read.
+#[test]
+fn an_ask_view_that_does_not_say_who_settled_it_is_read_as_it_came() {
+    let schema = definition(&schema(ASK_VIEW), "AskView");
+    for (at, said) in [(0, "words"), (2, "reason")] {
+        let mut view = serde_json::to_value(AskView::samples().remove(at)).unwrap();
+        for field in ["settled_by", "settled_at", said, "settled_hides"] {
+            let taken = view.as_object_mut().unwrap().remove(field);
+            assert!(taken.is_some(), "{field}");
+        }
+        let read: AskView = serde_json::from_value(view.clone()).unwrap();
+
+        assert!(admits(&schema, &view), "{view}");
+        assert_eq!(serde_json::to_value(&read).unwrap(), view);
+    }
+}
+
 /// That a text hides something is written only where it is true: beside a text that hides nothing no field stands, and never false.
 ///
-/// Scenario: the sample view that says it of four texts is changed to say it of none, and written; and the sample view that says it of none is written.
+/// Scenario: the sample view that says it of six texts is changed to say it of none, and written; and the sample view that says it of none is written.
 ///
 /// Expected behavior:
 /// - neither writes any of the fields, on the card, on a comment or on an ask.
@@ -140,7 +166,9 @@ fn that_a_text_hides_something_is_written_only_where_it_is_true() {
     said.title_hides = false;
     said.body_hides = false;
     said.comments[0].body_hides = false;
-    said.asks[0].put_hides = false;
+    for ask in &mut said.asks {
+        (ask.put_hides, ask.settled_hides) = (false, false);
+    }
     let written = serde_json::to_value(&said).unwrap();
     let open = serde_json::to_value(CardView::samples().remove(1)).unwrap();
 

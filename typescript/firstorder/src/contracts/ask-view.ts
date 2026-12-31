@@ -40,7 +40,7 @@ export interface Answered {
 }
 
 /**
- * An ask on a card: whom it is for, as it was put, and where it stands; as it was put, unless it is private and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board.
+ * An ask on a card: whom it is for, as it was put, and where it stands: open, or settled, with how, by whom, when and in what words. Where it is private, and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board, it stands without what it asks and without what was said to it: the ask as it was put, the option and the words that answered it, and the reason that it was withdrawn for.
  */
 export interface AskView {
   /**
@@ -76,9 +76,29 @@ export interface AskView {
    */
   settled?: Settling;
   /**
+   * Who settled it: who answered it, or who withdrew it. Absent while it is open, and from the answer of an earlier program, which did not say.
+   */
+  settled_by?: ActorId;
+  /**
+   * When it was settled. Absent while it is open, and from the answer of an earlier program, which did not say.
+   */
+  settled_at?: Time;
+  /**
    * The option that answered it. Absent where words alone answered it, it is not answered, or the ask as it was put is absent.
    */
   option?: OptionKey;
+  /**
+   * The words that answered it. Absent where an option alone answered it, it is not answered, or the ask as it was put is absent, and from the answer of an earlier program, which did not say.
+   */
+  words?: string;
+  /**
+   * Why it was withdrawn, in words. Absent where it is not withdrawn, or the ask as it was put is absent, and from the answer of an earlier program, which did not say.
+   */
+  reason?: string;
+  /**
+   * Whether what was said as it was settled, the words that answered it or the reason that it was withdrawn for, holds hidden text. Absent where it holds none, where neither is there, and from the answer of an earlier program, which did not say.
+   */
+  settled_hides?: boolean;
 }
 
 /**
@@ -200,7 +220,7 @@ export type ActorId = string;
 export type Time = string;
 
 /**
- * How an ask was settled, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `answered`: Answered, by an option, words or both. `withdrawn`: Withdrawn by who asked.
+ * How an ask was settled, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `answered`: Answered, by an option, words or both. `withdrawn`: Withdrawn, by who asked or by an engineer.
  */
 export type Settling = string;
 
