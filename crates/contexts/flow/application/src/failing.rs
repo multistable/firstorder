@@ -57,7 +57,7 @@ where
 
 /// Keeps on the row `id`, in one unit of its own, that performing its effect on `parts` failed before a try of it began: the effect is due again as [`KeptEffect::untried`](flow_domain::KeptEffect::untried) says, after as long as it has been failing. It keeps nothing where the row is gone, or where a try of the effect runs: the failure then came after that try began, which its own row ends; nor where another call put the effect off meanwhile.
 ///
-/// It takes the effect's lock and no lock of the card's, so that a failure to take that lock, or to read the card, is kept too; and it asks for no lease, since the effect's row holds what is kept of it.
+/// It takes the effect's lock and no lock of the card's, so that a failure to take that lock, or to read the card, is kept too; and it asks for no lease, since the effect's row holds what is kept of it. So it writes no line on the card, however long the effect has been failing: the next failure of a try that began does, as [`perform`](crate::perform) says.
 ///
 /// # Errors
 ///
