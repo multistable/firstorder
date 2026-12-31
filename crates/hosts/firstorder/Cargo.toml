@@ -83,6 +83,8 @@ toml = { version = "1.2.3", default-features = false, features = ["display", "pa
 # The program's log lines, and its one logger, which writes each as JSON to standard error.
 tracing.workspace = true
 tracing-subscriber.workspace = true
+# The scripted turn, which `main` plays where the program's first word asks for that role.
+turn.workspace = true
 # Each id drawn at random: the platform's actor's, the engine's among them, and those of an
 # organisation that a command makes, its first admin's and its first grant's.
 uuid = { version = "1.29.3", default-features = false }

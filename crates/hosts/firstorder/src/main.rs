@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, the machine that `up` runs on, what `serve`, `dev replay` and the commands of organisations open a database with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer. Started under one other name, it is no command: it is the supervisor of an attempt on this machine.
+//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, the machine that `up` runs on, what `serve`, `dev replay` and the commands of organisations open a database with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer. In two roles it is no command, and reads none: started under one other name, it is the supervisor of an attempt on this machine; and given one word, it is a scripted turn, the program that such an attempt runs.
 
 mod card;
 mod cases;
@@ -59,6 +59,19 @@ fn main() -> std::io::Result<ExitCode> {
     }
     logging::set_up(std::env::var_os(cli::LOG_VARIABLE), std::io::stderr);
     let words: Vec<_> = words.collect();
+    // Before the commands read a word: this one is a role that a pool's launcher starts, and none of theirs.
+    if let Some((role, words)) = words.split_first()
+        && role == turn::SCRIPTED
+    {
+        let folder = std::env::current_dir()?;
+        let machine = turn::Machine {
+            server: std::env::var(client::URL_VARIABLE).unwrap_or_default(),
+            given: folder.clone(),
+            own: folder,
+            now: || jiff::Timestamp::now().into(),
+        };
+        return Ok(turn::run(words, &machine, &mut std::io::stdout()));
+    }
     let database = database::Reader {
         variable: std::env::var_os(cli::DATABASE_VARIABLE),
         beside: std::env::var_os(cli::PASSWORD_VARIABLE),
