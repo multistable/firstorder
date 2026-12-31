@@ -59,8 +59,8 @@ Each principle is a sentence that firstorder states in public, with what it rule
 The factory runs by itself, and its developer stays as close to the work as before, in a different way: they decide what it aims at, see any part of it, and re-aim it while it runs. More autonomy is not less involvement; it is involvement of another kind.
 
 - **It rules out** a run that cannot be inspected or stopped; a decision taken with no record; a state that the developer cannot read.
-- **Held today by** a log of every event on a card, each with who acted; the board's commands `comment`, by which anyone comments on a card, and `take`, by which an engineer takes one.
-- **Held by design, not built yet:** every act a logged command with its actor; a stop and a pause on any card, every one of these on a project, and a pause for the whole organisation; nothing on a screen that a command cannot do.
+- **Held today by** a log of every event on a card, each with who acted; the board's commands `comment`, by which anyone comments on a card, `take`, by which an engineer takes one, and `pause` and `resume`, by which an engineer, or an agent on their laptop, stops a card's work and lets it go on.
+- **Held by design, not built yet:** every act a logged command with its actor; a pause of a project, and of the whole organisation; nothing on a screen that a command cannot do.
 
 ### 2. The plan is alive
 
@@ -96,7 +96,7 @@ Every station writes telemetry. Transcripts and tables live in the organisation'
 
 ### 6. Agents are the first users
 
-Every surface is a command with one envelope, that describes itself, bounds its output and is safe to repeat.
+Every surface is a command with one envelope, that describes itself, bounds its output and is safe to repeat. A person's own agent can do all that they can but one thing: say yes in their place. It brings them each yes, and they give it with one press.
 
 - **It rules out** a feature that only a screen has; free-form output; a read with no limit.
 - **Held today by** one list of commands, and a census that holds each command to what every command owes; one envelope for every answer; a command that describes the program; a key with each command to the board, so that the command sent again is answered as it was the first time and writes nothing; contracts published from the program's own types.
