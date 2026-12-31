@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT org FROM cards WHERE created IS NULL OR asks IS NULL ORDER BY org",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "org",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "org"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "bf661d16451ee535aa751d155b0e9a49ca2016b592f1a615b7a0bbfeb4d2ff56"
+}

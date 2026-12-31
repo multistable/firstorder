@@ -67,7 +67,7 @@ impl RequestState {
     fn made(organisation: &OrganisationId, random: &[u8; 32]) -> Self {
         Self {
             organisation: organisation.clone(),
-            text: format!("{organisation}_{}", Drawn::made(random).written()),
+            text: Drawn::made(random).written_beside(organisation),
         }
     }
 
@@ -77,10 +77,9 @@ impl RequestState {
     ///
     /// [`NotDrawn`] where `text` is not an organisation's id, `_` and 43 characters of the URL-safe alphabet.
     pub fn read(text: &str) -> Result<Self, NotDrawn> {
-        let (organisation, characters) = text.split_once('_').ok_or(NotDrawn)?;
-        Drawn::read(characters)?;
+        let (organisation, _) = Drawn::read_beside_its_organisation(text)?;
         Ok(Self {
-            organisation: organisation.parse().map_err(|_| NotDrawn)?,
+            organisation,
             text: text.to_owned(),
         })
     }

@@ -1,26 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The reads that need no unit, each on a connection of its own and in the organisation that the store's database is bound to: a card, by its id or by its board and number, the feed, a replay of the organisation's whole log, which compares each card's fold with its row, what a list tells of the card among it (`listed`), and with its links, in `chain`, a run of lines for the check of the log's chain, in `page`, a page of lines, each with its board, and, in `listed`, a page of a list of cards, which folds none. Each that folds a card's lines folds them as a unit's lock does, by one function.
+//! The reads that need no unit, each on a connection of its own and in the organisation that the store's database is bound to: a card, by its id or by its board and number, the feed, a replay of the organisation's whole log, which compares each card's fold with its row, what a list tells of the card and which of its asks wait among it (`listed`), and with its links, in `chain`, a run of lines for the check of the log's chain, in `page`, a page of lines, each with its board, in `listed`, a page of a list of cards, and, in `asked`, one of a list of asks, neither of which folds any; and in `reader`, which cards whoever either is for reads. Each that folds a card's lines folds them as a unit's lock does, by one function.
 
+mod asked;
 mod chain;
 mod listed;
 mod page;
+mod reader;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU16, NonZeroU32};
 
-use board_ports::{Failure, Fed, Followed, Read, Replay};
+use board_ports::{Failure, Fed, Followed, Read, Replay, UnreadLine};
 use pg::{Bound, Isolation, Transaction};
 use uuid::Uuid;
 use wire::board::{BoardId, CardId, Seq};
 
 use crate::failures::{of, read};
-use crate::lines::{Readable, Row, fold, head, of_card, parsed, readable, seq};
+use crate::lines::{Folded, Readable, Row, Unread, fold, folded, head, of_card, parsed, seq};
 use crate::links::{self, KeptLink};
 
-use listed::Columns;
-
+pub(crate) use asked::asks;
 pub(crate) use chain::chained;
-pub(crate) use listed::{Folded, folded, listed};
+pub(crate) use listed::{Columns, listed};
 pub(crate) use page::page;
 
 /// A card as the store keeps it beside its lines.
@@ -103,11 +104,7 @@ pub(crate) async fn follow(
 ) -> Result<Followed, Failure> {
     let org = database.key().as_str();
     let mut reading = snapshot(database).await?;
-    let kept = sqlx::query_scalar!("SELECT seq FROM head WHERE org = $1", org)
-        .fetch_optional(reading.connection())
-        .await
-        .map_err(|error| of(&error))?
-        .unwrap_or(0);
+    let head = last(&mut reading, org).await?;
     let rows = sqlx::query_as!(
         Row,
         "SELECT seq, card, revision,
@@ -124,10 +121,20 @@ pub(crate) async fn follow(
     .map_err(|error| of(&error))?;
     reading.finish().await.map_err(read)?;
     let lines = rows.into_iter().map(fed).collect::<Result<_, _>>()?;
-    Ok(Followed {
-        lines,
-        head: head(kept)?,
-    })
+    Ok(Followed { lines, head })
+}
+
+/// Returns the head of the log of the organisation `org` as `reading` reads it: none where the organisation has no row of it, or one at 0.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it is no line's number; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+async fn last(reading: &mut Transaction, org: &str) -> Result<Option<Seq>, Failure> {
+    let kept = sqlx::query_scalar!("SELECT seq FROM head WHERE org = $1", org)
+        .fetch_optional(reading.connection())
+        .await
+        .map_err(|error| of(&error))?;
+    head(kept.unwrap_or(0))
 }
 
 /// Returns `row` as the feed passes it: a line that this program reads; or, by its place and its kind, one that a newer program wrote or one that does not read.
@@ -148,11 +155,11 @@ fn fed(row: Row) -> Result<Fed, Failure> {
     })
 }
 
-/// Folds every card that the organisation's log holds lines of or that the store keeps of it, and compares each fold with the card as kept, as the port's `replay` says, reading the cards and the lines in one snapshot. A line that names no card is counted among the lines read, and folds into no card.
+/// Folds every card that the organisation's log holds lines of or that the store keeps of it, and compares each fold with the card as kept, as the port's `replay` says, reading the cards and the lines in one snapshot. A line that names no card is counted among the lines read, and folds into no card. A line that does not read is named, whether it names a card or none, and its card is left unfolded.
 ///
 /// # Errors
 ///
-/// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Corrupt`] where what a list tells of a card, or a link's locator, would be written as no JSON; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
     let org = database.key().as_str();
     let mut reading = snapshot(database).await?;
@@ -190,18 +197,27 @@ pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
         newer: 0,
         lines: u64::try_from(rows.len()).unwrap_or(u64::MAX),
         drifted: Vec::new(),
+        unread: Vec::new(),
     };
-    let mut lines: BTreeMap<Uuid, Vec<Row>> = BTreeMap::new();
-    // A line that names no card is read and counted, and folds into no card: one that does
-    // not read ends the replay, as one of a card's does, though the feed goes past both.
+    // By the number that each row holds, whether it is a line's or not.
+    let mut unreadable: BTreeMap<i64, UnreadLine> = BTreeMap::new();
+    let mut lines: BTreeMap<Uuid, Vec<Result<Readable, Unread>>> = BTreeMap::new();
     for row in rows {
-        match row.card {
-            Some(card) => lines.entry(card).or_default().push(row),
-            None => {
-                readable(row)?;
-            }
+        let card = row.card;
+        let line = parsed(row);
+        if let Err(unread) = &line {
+            let named = UnreadLine {
+                seq: seq(unread.seq).ok(),
+                card: card.map(CardId::from_uuid),
+                kind: unread.kind.clone(),
+            };
+            unreadable.insert(unread.seq, named);
+        }
+        if let Some(card) = card {
+            lines.entry(card).or_default().push(line);
         }
     }
+    replayed.unread = unreadable.into_values().collect();
     let mut kept_links: BTreeMap<Uuid, BTreeSet<KeptLink>> = BTreeMap::new();
     for row in linked {
         kept_links
@@ -212,18 +228,18 @@ pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
     let mut kept: BTreeMap<Uuid, Kept> = cards.into_iter().map(|card| (card.id, card)).collect();
     let every: BTreeSet<Uuid> = kept.keys().chain(lines.keys()).copied().collect();
     for id in every {
-        let rows = lines.remove(&id).unwrap_or_default();
+        let own = lines.remove(&id).unwrap_or_default();
         let held = (
             kept_links.remove(&id).unwrap_or_default(),
             kept_columns.remove(&id),
         );
         let kept = kept.remove(&id);
-        compare(&mut replayed, id, kept.as_ref(), &held, folded(rows)?)?;
+        compare(&mut replayed, id, kept.as_ref(), &held, folded(own))?;
     }
     Ok(replayed)
 }
 
-/// Counts `read`, the fold of the lines of the card `id`, in `replayed`: a card folded, which drifted where the store keeps no row of it, `kept` none, or where it differs from `kept` in its id, its board, its number or its revision, or from `held`, the rows of its links and what its row keeps for a list, in either; a card left unfolded, since it holds a line that a newer program wrote, which drifted where the store keeps no row of it; or no card, which drifted.
+/// Counts `read`, the fold of the lines of the card `id`, in `replayed`: a card folded, which drifted where the store keeps no row of it, `kept` none, or where it differs from `kept` in its id, its board, its number or its revision, or from `held`, the rows of its links and what its row keeps for a list, in either; a card left unfolded, since it holds a line that a newer program wrote or one that does not read, which drifted where the store keeps no row of it; or no card, which drifted.
 fn compare(
     replayed: &mut Replay,
     id: Uuid,
@@ -232,8 +248,9 @@ fn compare(
     read: Option<Folded>,
 ) -> Result<(), Failure> {
     let same = match read {
-        Some(Folded::Card(card, folded)) => {
+        Some(Folded::Card(folded)) => {
             replayed.cards = replayed.cards.saturating_add(1);
+            let (card, told) = (&folded.card, Columns::of(&folded)?);
             match kept {
                 Some(kept) => {
                     card.id.as_uuid() == kept.id
@@ -241,15 +258,25 @@ fn compare(
                         && i64::from(card.number.get()) == kept.number
                         && i64::from(card.revision.get()) == kept.revision
                         && links::rows(card.links.values())? == *links
-                        && columns.as_ref() == Some(&*folded)
+                        && columns.as_ref() == Some(&told)
                 }
                 None => false,
             }
         }
-        Some(Folded::Newer) => {
+        Some(
+            Folded::Newer { kind: _, v: _ }
+            | Folded::Unread {
+                first: _,
+                newer: true,
+            },
+        ) => {
             replayed.newer = replayed.newer.saturating_add(1);
             kept.is_some()
         }
+        Some(Folded::Unread {
+            first: _,
+            newer: false,
+        }) => kept.is_some(),
         None => false,
     };
     if !same {

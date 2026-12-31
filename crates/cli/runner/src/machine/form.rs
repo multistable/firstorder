@@ -5,7 +5,7 @@
 //!
 //! The folder of an attempt holds:
 //!
-//! - [`WORK`], the folder that the program works in. The launcher puts the work order there, [`ORDER`], and the attempt token, [`TOKEN`]. Nothing else of the attempt's folder is the program's.
+//! - [`WORK`], the folder that the program works in. The launcher puts the work order there, [`ORDER`], the attempt token, [`TOKEN`], and, where the claim says it, when the claim was handed out, [`CLAIMED`]; the scripted turn reads the three by these names, which its crate writes again. Nothing else of the attempt's folder is the program's.
 //! - [`OUT`], what the program prints. The launcher locks it before the attempt's folder can be seen, and the supervisor and the program hold it open: so it is locked for as long as anything of the attempt that holds it runs.
 //! - [`WORDS`], a named pipe, which the supervisor reads by the line. A line that is a [`Word`] asks for what the word says, and any other line asks for nothing.
 //! - [`BEGAN`], an empty file, which the supervisor makes just before it starts the program.
@@ -24,6 +24,8 @@ pub(super) const WORK: &str = "work";
 pub(super) const ORDER: &str = "order";
 /// The attempt token, in [`WORK`].
 pub(super) const TOKEN: &str = "token";
+/// When the claim was handed out, in [`WORK`], as the claim writes it. It is not there where the claim does not say it.
+pub(super) const CLAIMED: &str = "claimed";
 /// What the program prints, whose lock says that something of the attempt runs.
 pub(super) const OUT: &str = "out";
 /// The named pipe of the words.

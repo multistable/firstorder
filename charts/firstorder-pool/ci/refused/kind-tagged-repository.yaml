@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# A tag in the repository of a kind's image.
+# Helm says: at '/sessions/kinds/build/image/repository': 'registry.example/sessions/build:latest' does not match pattern
+sessions:
+  kinds:
+    build:
+      image:
+        repository: registry.example/sessions/build:latest

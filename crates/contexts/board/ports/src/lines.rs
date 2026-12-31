@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The log's lines, as a unit hands them to the store and as the store reads them back: a card, the feed, a list of cards and a replay.
+//! The log's lines, as a unit hands them to the store and as the store reads them back: a card, the feed, a list of cards, a list of asks and a replay.
 
+use std::collections::BTreeSet;
 use std::num::{NonZeroU16, NonZeroU32};
 
 use board_domain::{Card, Listed};
-use wire::board::{ActorId, BoardId, CardId, PolicyNumber, Role, Seq, Via};
+use wire::board::{ActorId, BoardId, CardId, CardType, PolicyNumber, Role, Seq, Via};
 use wire::log::{Entry, Event};
 use wire::{Open, Time};
 
@@ -86,7 +87,7 @@ pub struct Paged {
     pub line: Fed,
 }
 
-/// Whoever a list of cards is for, with what of each board's cards they read. Of a board that none of the three names, a list tells nothing.
+/// Whoever a list of cards, or of asks, is for, with what of each board's cards they read. Of a board that none of the three names, a list tells nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListReader {
     /// Who they are.
@@ -142,15 +143,60 @@ pub struct Counted {
     pub oldest: Time,
 }
 
-/// What a replay of the whole log found: how much it folded, and each card as kept that differs from the fold of its lines.
+/// What the store reads for one page of a list of asks, all at one moment.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ListedAsks {
+    /// The page's asks, the one put first before the others.
+    pub asks: Vec<KeptAsk>,
+    /// How many asks the list holds, whatever page is read.
+    pub total: u64,
+    /// The boards of the cards that hold them, whatever page is read.
+    pub boards: BTreeSet<BoardId>,
+    /// The `seq` of the log's last kept line when the list was read. Absent while the log is empty.
+    pub head: Option<Seq>,
+}
+
+/// An ask that is not settled, as the store gives it for a list: what its card's row says of the card, folded from no line as it is read, and the line that put it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptAsk {
+    /// Its card's id.
+    pub card: CardId,
+    /// Its card's board.
+    pub board: BoardId,
+    /// Its card's number on the board.
+    pub number: NonZeroU32,
+    /// How many lines of the log are about its card.
+    pub revision: NonZeroU32,
+    /// Its card's title.
+    pub title: String,
+    /// Its card's type. Absent until someone gives it one.
+    pub card_type: Option<CardType>,
+    /// The line that put it, read from the log as a follower reads it, which alone holds its words.
+    pub line: Fed,
+}
+
+/// What a replay of the whole log found: how much it folded, each card as kept that differs from the fold of its lines, and each line that does not read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Replay {
     /// How many cards it folded.
     pub cards: u64,
     /// How many cards it left unfolded, since each holds a line of a kind or a shape that this program does not know.
     pub newer: u64,
-    /// How many lines it read.
+    /// How many lines it read, those that do not read among them.
     pub lines: u64,
     /// The cards as kept that differ from the fold of their lines, by id.
     pub drifted: Vec<CardId>,
+    /// The lines that are unread, by their numbers, as their rows hold them. The card of each was left unfolded, and is counted among neither the cards folded nor, but where a newer program wrote another line of it, the newer ones.
+    pub unread: Vec<UnreadLine>,
+}
+
+/// An unread line, as a replay names it: which it is, and nothing else that its row holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnreadLine {
+    /// Its number in the whole log. Absent where its row holds none that a line has.
+    pub seq: Option<Seq>,
+    /// The card that it is about, where it is about one.
+    pub card: Option<CardId>,
+    /// Its kind.
+    pub kind: String,
 }

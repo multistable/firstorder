@@ -25,7 +25,7 @@ pub use self::form::{Ending, SUPERVISOR};
 pub use self::supervisor::supervise;
 use crate::{Held, Launcher, LauncherFailure, Standing};
 
-/// What a launcher for a machine starts for each attempt. It is started in a folder of the attempt's own, where the file `order` holds the work order as it came, and the file `token` the attempt token: so neither stands among a process's arguments or in its environment, which a list of the machine's processes shows.
+/// What a launcher for a machine starts for each attempt. It is started in a folder of the attempt's own, where the file `order` holds the work order as it came, and the file `token` the attempt token: so neither stands among a process's arguments or in its environment, which a list of the machine's processes shows. Where the claim says when it was handed out, the file `claimed` holds that.
 #[derive(Clone, Debug)]
 pub struct Program {
     /// The program: its whole path, or a name that is looked for on the `PATH` of `environment`.

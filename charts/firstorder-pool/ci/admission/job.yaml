@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: Apache-2.0
+# A session's Job that the pool's rule of admission lets in, whole, for a trial on a cluster that has
+# the chart by `ci/values/example.yaml`, as the chart's page says. Each file of `refused/` is a patch
+# of it, and no check of the repository reads any of them.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: fo-0123456789abcdef0123456789abcdef
+  namespace: sessions-example
+  annotations:
+    cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 14400
+  template:
+    metadata:
+      annotations:
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+    spec:
+      serviceAccountName: firstorder-pool-build
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      activeDeadlineSeconds: 14400
+      terminationGracePeriodSeconds: 180
+      runtimeClassName: sandbox-example
+      nodeSelector:
+        example.com/nodes: sessions
+      tolerations:
+        - key: example.com/sessions
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: session
+          image: registry.example/sessions/build@sha256:ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb
+          env:
+            - name: MODEL_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: model-example
+                  key: key
+          resources:
+            limits:
+              cpu: "4"
+              memory: 16Gi
+              ephemeral-storage: 40Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: order
+              mountPath: /run/order
+              readOnly: true
+            - name: scratch
+              mountPath: /work
+      volumes:
+        - name: order
+          secret:
+            secretName: fo-0123456789abcdef0123456789abcdef
+        - name: scratch
+          emptyDir:
+            sizeLimit: 40Gi

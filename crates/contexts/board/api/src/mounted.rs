@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: Apache-2.0
+//! How each of the board's endpoints is mounted, and who calls it: what every handler of the board's takes, whichever thing it reads or sends.
+//!
+//! A handler asks [`entered`] whose the token is as its first step, reads what is its own of the request, and then, by [`Entered::judged`], has the policy in force read and the caller judged under it. The two are apart since a request that is refused by its form is refused before the policy is read.
+
+use std::future::Future;
+
+use axum::Router;
+use axum::extract::Request;
+use axum::http::{HeaderMap, Method, Uri};
+use axum::response::Response;
+use board_application::{
+    Doing, Judging, Sender, SignedIn, Store, access, bearer, caller, judging, token_at,
+};
+use firstorder_http::{Asked, endpoint, shown, whole};
+use serde::de::DeserializeOwned;
+use wire::access::{Caller, OrganisationId};
+use wire::endpoints::{
+    ASKS_AT, Address, CARD_AT, CARDS_AT, COMMAND_AT, CREATE_AT, FEED_AT, POLICY_AT, SETTINGS_AT,
+    TAG_AT, TAGS_AT,
+};
+
+use crate::Stores;
+use crate::answer::{Stop, doing};
+
+/// Returns the endpoint at `at` alone, as [`endpoint`] mounts one: `name` says which command it asks for, by what its path names, and `work` is given what was asked, what the path names and the request. The work runs to its end, as [`whole`] says, and what it refuses is answered with the fix that the refusal has at this endpoint.
+pub(crate) fn mounted<P, N, F, W>(at: Address, name: N, work: W) -> Router
+where
+    P: DeserializeOwned + Send + 'static,
+    N: Fn(&P) -> &str + Clone + Send + Sync + 'static,
+    F: Future<Output = Result<Response, Stop>> + Send + 'static,
+    W: FnOnce(Asked, P, Request) -> F + Clone + Send + Sync + 'static,
+{
+    endpoint(at, name, unread, move |asked, named, request| {
+        let work = work(asked.clone(), named, request);
+        whole(asked, async move {
+            work.await.map_err(|stop| stop.fixed(at.method))
+        })
+    })
+}
+
+/// Answers a path that an endpoint holds, whose `{org}`, `{card}`, `{tag}` or command is no text once its percent-encoding is read: `bad_request`, before anything else is read.
+fn unread(method: &Method, uri: &Uri) -> Response {
+    firstorder_http::unread(
+        method,
+        uri,
+        "an `{org}`, a `{card}`, a `{tag}` or a command",
+        &format!(
+            "Name the organisation by its id, the card by its id or its key, the tag by its id, and the command by its name, as `{CARDS_AT}`, `{CREATE_AT}`, `{COMMAND_AT}`, `{CARD_AT}`, `{ASKS_AT}`, `{FEED_AT}`, `{SETTINGS_AT}`, `{TAGS_AT}`, `{TAG_AT}` and `{POLICY_AT}` take them."
+        ),
+    )
+}
+
+/// Whose a request is, by its token, before any policy judges them.
+pub(crate) struct Entered<S, A> {
+    /// Who signed in.
+    signed_in: SignedIn,
+    /// The organisation that the path and the token both name.
+    organisation: OrganisationId,
+    /// That organisation's stores.
+    stores: Stores<S, A>,
+    /// What the request does, by its endpoint's method.
+    doing: Doing,
+}
+
+/// Returns whose token `headers` show, the token's organisation, and that organisation's stores, which `stores` makes. What the request does is read of the endpoint that was `asked`. The token is held to `org`, the text of the path's `{org}`, before any store is made, and is the one thing that the stores are asked here.
+///
+/// # Errors
+///
+/// `not_signed_in` where `headers` show no token of ours, one of a type that is not taken here, as a pool's, one that is not kept, or one of an organisation that was removed, live or ended; `no_organisation` where it is a token of ours and `org` is not its organisation's id; `token_ended` where any other has ended; `busy` or `bug` where access's store failed.
+pub(crate) async fn entered<S: Store, A: access::Store>(
+    stores: impl Fn(&OrganisationId) -> Stores<S, A>,
+    asked: &Asked,
+    org: &str,
+    headers: &HeaderMap,
+) -> Result<Entered<S, A>, Stop> {
+    let doing = doing(asked.at().method);
+    let token = token_at(org, shown(headers))?;
+    let organisation = token.organisation().clone();
+    let stores = stores(&organisation);
+    let signed_in = bearer(&stores.access, &token, doing).await?;
+    Ok(Entered {
+        signed_in,
+        organisation,
+        stores,
+        doing,
+    })
+}
+
+impl<S: Store, A: access::Store<Unit = S::Unit>> Entered<S, A> {
+    /// Reads the policy in force, from the store for this request alone, and returns the caller judged under it. It is asked once the request is read whole.
+    ///
+    /// # Errors
+    ///
+    /// `busy` or `bug` where a store failed.
+    pub(crate) async fn judged(self) -> Result<Judged<S, A>, Stop> {
+        let Stores { board, access } = self.stores;
+        let judging = judging(&board, &access, self.doing).await?;
+        let caller = caller(self.signed_in, &judging);
+        Ok(Judged {
+            board,
+            access,
+            judging,
+            organisation: self.organisation,
+            caller,
+        })
+    }
+}
+
+/// Who calls, under the policy in force, with what each of the board's use cases takes first.
+pub(crate) struct Judged<S, A> {
+    /// The board's store.
+    pub(crate) board: S,
+    /// Access's store.
+    pub(crate) access: A,
+    /// What the policy in force says, by which the request is judged.
+    pub(crate) judging: Judging,
+    /// The caller's organisation.
+    organisation: OrganisationId,
+    /// The caller, in the role that the policy gives them.
+    caller: Caller,
+}
+
+impl<S, A> Judged<S, A> {
+    /// Returns the caller, as a use case takes them.
+    pub(crate) const fn sender(&self) -> Sender<'_> {
+        Sender {
+            organisation: &self.organisation,
+            caller: &self.caller,
+        }
+    }
+}

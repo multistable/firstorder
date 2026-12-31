@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-flow-api"
-description = "The flow's endpoints over HTTP: the making of a pool, which shows a person's own token, the four calls that a pool's runner makes, each of which shows its pool's, and the read of its work order by a turn host, which shows its attempt's."
+description = "The flow's endpoints over HTTP: the making of a pool, which shows a person's own token, the four calls that a pool's runner makes, each of which shows its pool's, and the three of a turn host, each of which shows its attempt's."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -21,6 +21,4 @@ flow-application.workspace = true
 # The calls, read from JSON, and their answers, written as it.
 serde = { version = "1.0.228", default-features = false, features = ["std"] }
 serde_json.workspace = true
-# A call's work runs in a task of its own, which ends with its caller.
-tokio = { workspace = true, features = ["rt"] }
 wire.workspace = true

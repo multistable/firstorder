@@ -18,13 +18,13 @@ use crate::suite::given::{
 use crate::{Counted, KeptCard, Line, ListReader, ListedCards, Store};
 
 /// The reader of the clauses, who reported some of the cards and owns others.
-const READER: ActorId = ActorId::numbered(0xe1);
+pub(super) const READER: ActorId = ActorId::numbered(0xe1);
 
 /// Somebody else.
-const ANOTHER: ActorId = ActorId::numbered(0xe2);
+pub(super) const ANOTHER: ActorId = ActorId::numbered(0xe2);
 
 /// Returns the line that creates the card `n` on `on`, numbered as its id, in intake, held by the program, of no type and with no engineer, reported by `reporter` and owned by `owner`, with what `more` changes of it.
-fn made(
+pub(super) fn made(
     n: u8,
     on: &str,
     (reporter, owner): (ActorId, ActorId),
@@ -54,7 +54,7 @@ fn moved(n: u8, to: Role) -> Line {
 }
 
 /// Returns the line that closes the card `n`.
-fn closed(n: u8) -> Line {
+pub(super) fn closed(n: u8) -> Line {
     line(
         card(n),
         Event::CardClosed(CardClosed {
@@ -65,7 +65,7 @@ fn closed(n: u8) -> Line {
 }
 
 /// Writes `lines` in one unit of `stores`, at the second `at`, which locks the board `on` and each card that they name.
-async fn at<S: Stores>(stores: &S, second: i64, on: &str, lines: &[Line]) {
+pub(super) async fn at<S: Stores>(stores: &S, second: i64, on: &str, lines: &[Line]) {
     let mut cards: Vec<CardId> = lines.iter().filter_map(|line| line.card).collect();
     cards.sort_unstable();
     cards.dedup();
@@ -74,7 +74,7 @@ async fn at<S: Stores>(stores: &S, second: i64, on: &str, lines: &[Line]) {
 }
 
 /// Returns the reader of the clauses, who reads every card of the boards `whole`, those that they reported on `reported` and those that they own on `owned`.
-fn reader([whole, reported, owned]: [&[&str]; 3]) -> ListReader {
+pub(super) fn reader([whole, reported, owned]: [&[&str]; 3]) -> ListReader {
     let boards = |names: &[&str]| names.iter().map(|name| board(name)).collect();
     ListReader {
         actor: READER,

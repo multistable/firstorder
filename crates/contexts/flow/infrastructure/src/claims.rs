@@ -32,8 +32,9 @@ pub(crate) async fn lock_claims(
     step(unit, id)?;
     let rows = sqlx::query!(
         r#"SELECT card, turn, attempt, kind, listed, lapsed_at IS NOT NULL AS "lapsed!",
+            started_at IS NOT NULL AS "started!",
             (extract(epoch FROM heard_at) * 1000000)::bigint AS heard,
-            (extract(epoch FROM stopped_at) * 1000000)::bigint AS stopped
+            (extract(epoch FROM stopped_at) * 1000000)::bigint AS stopped, spend
         FROM attempts WHERE org = $1 AND pool = $2 AND runner IS NOT NULL
         ORDER BY card, turn FOR UPDATE"#,
         org,
@@ -50,8 +51,10 @@ pub(crate) async fn lock_claims(
         let says = Row {
             claimed: true,
             lapsed: row.lapsed,
+            started: row.started,
             heard: row.heard,
             stopped: row.stopped,
+            spend: row.spend,
         };
         claimed.push(ClaimedAttempt {
             kept: as_kept(attempt, says)?,

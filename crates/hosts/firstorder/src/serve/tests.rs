@@ -26,7 +26,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use board_application::{Busy, Failure};
-use cli::{Part, Refused, Serving};
+use cli::{ListenFlag, Part, Refused, Serving};
 use landing_application::Landing;
 use landing_infrastructure::GitHub;
 use pg::{Address, DatabaseRoles, TestDatabase, Timeouts};
@@ -35,7 +35,7 @@ use tokio::sync::oneshot;
 use wire::{Code, Saying};
 
 use super::signing::tests::Folder;
-use super::{Ready, SETTINGS, Settings, bound, listening, run, served, unbound};
+use super::{Ready, SETTINGS, Settings, bound, listening, run, served};
 use crate::database::tests::{by_password, opener};
 use crate::handed::address_as;
 use crate::refusals::{unopened, unstored};
@@ -75,7 +75,7 @@ async fn fresh_with(timeouts: Timeouts) -> TestDatabase {
 /// The address that a test's server is asked to listen on: a port of the loopback that the system chooses, which the server says.
 const LOOPBACK: &str = "127.0.0.1:0";
 
-/// Returns what `serve` is asked to serve: its front on the test database, as the callers' database role, listening on [`LOOPBACK`], told no address for its metrics, with a key drawn for the test, which `folder` holds.
+/// Returns what `serve` is asked to serve: its front on the test database, as the callers' database role, listening on [`LOOPBACK`], told no address for its metrics and no issuer, with a key drawn for the test, which `folder` holds.
 fn front(test: &TestDatabase, folder: &Folder) -> Serving {
     let [signing_key, _] = folder.key("front");
     Serving {
@@ -85,6 +85,7 @@ fn front(test: &TestDatabase, folder: &Folder) -> Serving {
             metrics: None,
             signing_key,
             checking_key: None,
+            issuer: None,
         },
     }
 }
@@ -108,7 +109,7 @@ async fn both<F>(
 where
     F: Future<Output = ()> + Send + 'static,
 {
-    let (socket, listened) = bound(LOOPBACK.parse().unwrap(), unbound).await?;
+    let (socket, listened) = bound(LOOPBACK.parse().unwrap(), ListenFlag::REQUESTS).await?;
     let DatabaseRoles { callers, platform } = TestDatabase::ROLES;
     let ready = Ready {
         socket,

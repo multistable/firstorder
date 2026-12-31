@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Every endpoint of the table, asked by requests that each break one thing of what every endpoint reads alike: its token, the text of its path, its query and its body. What each answers, in every byte, is the golden file's to say, `form.txt`, so that an endpoint is held from the change that declares it, and a change of one byte of an answer is a change of that file. A token of another organisation is `every`'s own, and what an endpoint answers a request that breaks more than one of these is in `order`.
+//! Every endpoint of the table, asked by requests that each break one thing of what every endpoint reads alike: its token, the text of its path, that it makes an object, its query and its body. What each answers, in every byte, is the golden file's to say, `form.txt`, so that an endpoint is held from the change that declares it, and a change of one byte of an answer is a change of that file. A token of another organisation is `every`'s own, and what an endpoint answers a request that breaks more than one of these is in `order`.
 
 mod order;
 
@@ -15,7 +15,7 @@ use wire::endpoints::{
 
 use super::{lines, runners};
 use crate::calls::attempts::{FAR, PAST, signed};
-use crate::calls::table::{Asked, HELD, asked};
+use crate::calls::table::{Asked, HELD, asked, making};
 use crate::calls::{
     ASKED_FOR, CARD, Length, OTHER, answer_once_asked, by, create, ended_token, pairs, parsed,
     read, served,
@@ -68,6 +68,8 @@ struct Sent {
     path: String,
     /// The token, where it shows one.
     token: Option<String>,
+    /// The header by which it says that it makes an object, where it does.
+    makes: Option<(&'static str, String)>,
     /// How it says the length of its body.
     length: Length,
     /// The body.
@@ -84,6 +86,7 @@ fn broken(
     let sound = Sent {
         path: request.path.clone(),
         token: Some(live.to(request.asks).to_owned()),
+        makes: making(request.takes),
         length: Length::Stated,
         body: request.body.clone(),
     };
@@ -113,7 +116,14 @@ fn broken(
             at(filled(endpoint, &[(part, "%FF")])),
         ));
     }
-    for (what, query) in queries(endpoint.query) {
+    if sound.makes.is_some() {
+        let sent = Sent {
+            makes: None,
+            ..sound.clone()
+        };
+        each.push(("a making that does not say that it makes".to_owned(), sent));
+    }
+    for (what, query) in queries(endpoint) {
         each.push((what, at(format!("{}?{query}", request.path))));
     }
     for (what, length, body) in bodies(request) {
@@ -136,17 +146,18 @@ fn filled(endpoint: &Endpoint, parts: &[(&str, &str)]) -> String {
     })
 }
 
-/// Returns the queries that an endpoint refuses that may hold `names`, each with what is wrong with it: one of another name, where it may hold any, since an endpoint that takes no query reads none; and, of each name, one that gives it twice, and one that gives it no value.
-fn queries(names: &[Query]) -> Vec<(String, String)> {
+/// Returns the queries that `endpoint` refuses, each with what is wrong with it: one of another name than its row gives, where the row gives any or takes a making, since any other endpoint that takes no query reads none; and, of each name, one that gives it twice, and one that gives it no value.
+fn queries(endpoint: &Endpoint) -> Vec<(String, String)> {
+    let names = endpoint.query;
     let mut each = Vec::new();
-    if !names.is_empty() {
+    if !names.is_empty() || making(endpoint.takes).is_some() {
         each.push(("a query of another name".to_owned(), "newer=1".to_owned()));
     }
     for name in names {
         let (name, value) = match name {
             Query::Expect => (EXPECT, "1"),
-            Query::After | Query::AfterCard => (AFTER, "1"),
-            Query::OfCard => (OF_CARD, CARD),
+            Query::After | Query::AfterCard | Query::AfterAsk => (AFTER, "1"),
+            Query::OfCard | Query::AsksOfCard => (OF_CARD, CARD),
             Query::Limit => (PAGE_LIMIT, "1"),
             Query::AfterId => (AFTER, "paused"),
             Query::OfBoard => (OF_BOARD, "fo"),
@@ -168,7 +179,7 @@ fn queries(names: &[Query]) -> Vec<(String, String)> {
     each
 }
 
-/// Returns the bodies that the endpoint of `request` refuses, where it takes one, each with what is wrong with it. One that holds a NUL character is refused by a pool's endpoints alone, since the board keeps such a text, so none is a command's.
+/// Returns the bodies that the endpoint of `request` refuses, where it takes one, each with what is wrong with it. One that holds a NUL character is refused by a pool's endpoints and a turn host's alone, since the board keeps such a text, so none is a command's.
 fn bodies(request: &Asked) -> Vec<(&'static str, Length, String)> {
     let past = " ".repeat(LIMIT + 1);
     let mut each = vec![
@@ -192,7 +203,7 @@ fn bodies(request: &Asked) -> Vec<(&'static str, Length, String)> {
     match request.takes {
         Takes::Nothing => each.clear(),
         Takes::Command(_) => {}
-        Takes::Call(_) | Takes::Write(_) => {
+        Takes::Call(_) | Takes::Make(_) => {
             let mut spoilt: Value = serde_json::from_str(&request.body).unwrap();
             spoilt["newer"] = json!("a\0b");
             each.push((
@@ -245,9 +256,9 @@ fn golden() -> BTreeSet<String> {
     each
 }
 
-/// Each endpoint answers a request that breaks one thing of what every endpoint reads alike as the golden file says: the token, the text of the path, the query and the body.
+/// Each endpoint answers a request that breaks one thing of what every endpoint reads alike as the golden file says: the token, the text of the path, that it makes an object, the query and the body.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and a pool `main` is made there with a live token and one that has ended, beside a laptop's that has ended and an attempt's two, written by hand; for each row of the table of the endpoints, one request that the endpoint reads is made from the row, and is then sent once for each thing that it may break, with that one thing broken: it shows no token, a text that is none, or one of the endpoint's type that has ended; a part of its path is a byte that is no text; its query, where the row names one, holds another name, or gives a name twice or no value; and its body, where the row takes one, is missing, states a length one byte past the limit, runs as far past it in chunks, is no JSON, or, where it is not a command's, holds a NUL character. A body is sent once the program asks for it.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and a pool `main` is made there with a live token and one that has ended, beside a laptop's that has ended and an attempt's two, written by hand; for each row of the table of the endpoints, one request that the endpoint reads is made from the row, and is then sent once for each thing that it may break, with that one thing broken: it shows no token, a text that is none, or one of the endpoint's type that has ended; a part of its path is a byte that is no text; it does not say that it makes an object, where the row takes a making; its query, where the row names one or takes a making, holds another name, or gives a name twice or no value; and its body, where the row takes one, is missing, states a length one byte past the limit, runs as far past it in chunks, is no JSON, or, where it is not a command's, holds a NUL character. A body is sent once the program asks for it.
 ///
 /// Expected behavior:
 /// - each answer is the golden file's for what is broken and for the endpoint's address: whether the program asked for the body before it answered, the status, the head, and every byte of the body but the word by which the endpoint names itself;
@@ -266,6 +277,7 @@ async fn each_endpoint_refuses_a_request_for_its_form_as_the_golden_file_says() 
         for (breaks, sent) in broken(endpoint, &request, &live, &ended) {
             let mut headers = sent.token.map_or_else(Vec::new, |token| by(&token, None));
             headers.extend(request.key.clone().map(|key| ("Idempotency-Key", key)));
+            headers.extend(sent.makes);
             let answer = answer_once_asked(
                 listen,
                 (&request.method, &sent.path),

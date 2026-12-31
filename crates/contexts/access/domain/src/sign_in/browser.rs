@@ -3,10 +3,11 @@
 //!
 //! How long one lasts is here, and nothing here compares a time: whether one has ended is the store's to say, by the database's clock, as it is of a token.
 
+use wire::access::OrganisationId;
 use wire::board::ActorId;
 
 use super::binding::Admitted;
-use crate::drawn::{Digest, Drawn, value};
+use crate::drawn::{Digest, Drawn, NotDrawn, value};
 
 value!(
     /// The secret (of a sign-in): the text that only a browser that is signed in holds, by which its sign-in is found. It is answered once, for that browser, and the program keeps its digest alone.
@@ -18,6 +19,22 @@ impl SignInSecret {
     #[must_use]
     pub fn digest(&self) -> Digest {
         Digest::of(self.written())
+    }
+
+    /// Returns what the browser holds of its sign-in at `organisation`: the organisation's id, `_` and the secret, so that the organisation whose store keeps the sign-in is known before anything is read.
+    #[must_use]
+    pub fn beside(&self, organisation: &OrganisationId) -> String {
+        self.0.written_beside(organisation)
+    }
+
+    /// Reads, from `text`, what a browser holds of its sign-in, as [`beside`](Self::beside) writes it: the organisation that it names, and the secret.
+    ///
+    /// # Errors
+    ///
+    /// [`NotDrawn`] where `text` is not an organisation's id, `_` and 43 characters of the URL-safe alphabet.
+    pub fn read_beside(text: &str) -> Result<(OrganisationId, Self), NotDrawn> {
+        let (organisation, drawn) = Drawn::read_beside_its_organisation(text)?;
+        Ok((organisation, Self(drawn)))
     }
 }
 
@@ -49,7 +66,7 @@ pub struct SignIn {
 }
 
 impl SignIn {
-    /// How many seconds a sign-in lasts from its last use: 12 hours.
+    /// How many seconds a sign-in lasts from the last use that is kept of it: 12 hours. A use is kept once [`SignIn::RENEWED_AFTER`] seconds have passed since the one before, so one may end that much before 12 hours have passed since it was used, and never after.
     pub const LASTS_UNUSED: u32 = 12 * 60 * 60;
 
     /// How many seconds a sign-in lasts from when it was made, however it is used: 30 days.

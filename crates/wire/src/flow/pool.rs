@@ -6,6 +6,7 @@
 //! An answer hands each work order as it came, [`HandedOrder`], and it is read apart: an order that its reader does not know costs that one claim, and the attempts to stop and the other claims of the same answer are read all the same.
 
 use std::fmt::{self, Debug, Formatter};
+use std::iter::{once, repeat};
 use std::num::NonZeroU32;
 
 use schemars::{JsonSchema, Schema};
@@ -15,7 +16,7 @@ use serde_json::{Map, Value};
 use crate::board::{CardId, Seconds, name};
 use crate::flow::{AttemptNumber, RunnerId, SignedOrder, TurnNumber, WorkOrder};
 use crate::sample::Sample;
-use crate::{Code, Grows, Open, Refusal};
+use crate::{Code, Grows, Open, Refusal, Time};
 
 name!(
     /// The release of the program that a runner (of a pool) runs, by its version, as `1.2.3`.
@@ -186,6 +187,9 @@ pub struct HandedClaim {
     /// The same work order as its engine signed it. A runner (of a pool) that holds the public half of the engine's key starts the attempt from this one alone, and never reads the other. Absent where the engine that offered the attempt signed none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub signed_order: Option<SignedOrder>,
+    /// When the claim was handed out, by the program's clock. A turn's first attempt reaches its limit once the minutes of its order's limits are over, counted from then. The limit of a later attempt may come sooner than that count says, since its minutes were what was left of the turn's when it was offered, and so may that of a claim that was handed out before; the answer to a report says so. Absent from a release that does not say it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub claimed: Option<Time>,
 }
 
 impl HandedClaim {
@@ -228,7 +232,7 @@ impl HandedOrder {
     }
 }
 
-/// The token that a claim hands for one attempt, as it is written: any text but the empty one.
+/// The token that a claim hands for one attempt, or that the answer to a report gives anew, as it is written: any text but the empty one.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String")]
 #[schemars(transform = AttemptToken::not_empty)]
@@ -411,12 +415,14 @@ impl Sample for ReturnAnswer {
 }
 
 impl Sample for ClaimAnswer {
-    /// Returns an answer that hands each work order of the samples, the first as its engine signed it too, stops card 2's first attempt and finds card 3's lapsed; an answer that hands nothing; and the answer to a runner (of a pool) that is not its pool's active one.
+    /// Returns an answer that hands each work order of the samples, of which the first alone is there as its engine signed it too, and alone says when it was handed out, stops card 2's first attempt and finds card 3's lapsed; an answer that hands nothing; and the answer to a runner (of a pool) that is not its pool's active one.
     fn samples() -> Vec<Self> {
+        let claimed = once(Some(Time::sample())).chain(repeat(None));
         let claims = WorkOrder::samples()
             .into_iter()
+            .zip(claimed)
             .zip([true, false])
-            .filter_map(|(order, signed)| {
+            .filter_map(|((order, claimed), signed)| {
                 let written = serde_json::to_value(&order).ok()?;
                 Some(HandedClaim {
                     card: order.card,
@@ -429,6 +435,7 @@ impl Sample for ClaimAnswer {
                         signature: "s".repeat(85) + "A",
                     }),
                     work_order: HandedOrder(written.as_object()?.clone()),
+                    claimed,
                 })
             })
             .collect();

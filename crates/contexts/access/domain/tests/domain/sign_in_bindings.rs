@@ -8,7 +8,7 @@ use firstorder_access_domain::sign_in::{
     Binding, ClaimedAddress, Claims, Digest, Identity, Invitation, InvitationCode, Issuer, Member,
     NotAdmitted, NotBound, NotDrawn, Subject, Use, admit, unbind,
 };
-use wire::access::{IdentityLinked, IdentityUnlinked};
+use wire::access::{IdentityBound, IdentityUnbound};
 use wire::board::ActorId;
 
 use crate::checks::actor;
@@ -20,7 +20,7 @@ use crate::tokens::{counted, hexadecimal};
 const HERS: &str = "someone@example.com";
 
 /// What an answer that signs a member in says: who they are, and, where they sign in for the first time, their binding from now on and the line that is owed.
-type SignedIn = (ActorId, Option<(Binding, IdentityLinked)>);
+type SignedIn = (ActorId, Option<(Binding, IdentityBound)>);
 
 /// Returns what signs in the member numbered `n` by an identity that they were bound to before.
 fn known(n: u8) -> SignedIn {
@@ -30,7 +30,7 @@ fn known(n: u8) -> SignedIn {
 /// Returns what signs in the member numbered `n` for the first time, by the subject `subject` of the tests' issuer.
 fn first_time(n: u8, subject: &str) -> SignedIn {
     let binding = Binding::Bound(identity("https://issuer.example", subject));
-    let owed = IdentityLinked {
+    let owed = IdentityBound {
         member: actor(n),
         issuer: "https://issuer.example".to_owned(),
     };
@@ -275,8 +275,9 @@ fn whoever_differs_in_one_thing_is_refused_for_it() {
     ];
 
     assert!(admitted_as(verified(), Some(COUNTED), &[hers(invited())], 60).is_ok());
-    for (claims, shown, member, seconds, refused) in cases {
-        let case = format!("{claims:?}, {shown:?}, {member:?}, {seconds}");
+    // The number tells apart the cases of which no `Debug` writes what differs.
+    for (row, (claims, shown, member, seconds, refused)) in (1..).zip(cases) {
+        let case = format!("case {row}: {claims:?}, {shown:?}, {member:?}, {seconds}");
         assert_eq!(
             admitted_as(claims, shown, &[member], seconds),
             Err(refused),
@@ -423,7 +424,7 @@ fn an_unbinding_takes_a_member_to_a_new_invitation() {
     assert_eq!(unbound.binding(), &Binding::Invited(new));
     assert_eq!(
         unbound.owed(),
-        &IdentityUnlinked {
+        &IdentityUnbound {
             member: actor(2),
             issuer: "https://issuer.example".to_owned(),
         }

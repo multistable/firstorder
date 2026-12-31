@@ -4,21 +4,42 @@
 use pg::TestDatabase;
 
 /// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, and the front's read of the fleet's row, and nothing else.
-pub(crate) const GRANTED: [(&str, &str, &str); 51] = [
+pub(crate) const GRANTED: [(&str, &str, &str); 57] = [
     // `lock_claims` and `lock_offers`, which read what a pool claimed and what waits for it;
     // `keep_claim`, which reads the work order, and what signed it; `keep_listed`, which finds
-    // each attempt; and `share_attempt` and `work_order`, which read one.
+    // each attempt; and `share_attempt`, `lock_attempt`, `keep_report` and `work_order`, which
+    // read one.
     (TestDatabase::ROLES.callers, "attempts", "SELECT"),
-    // `keep_claim` and `keep_listed`, which keep when a claim was last heard of.
+    // `keep_report`, which keeps what a turn does now, and when it said so.
+    (TestDatabase::ROLES.callers, "attempts.doing", "UPDATE"),
+    (TestDatabase::ROLES.callers, "attempts.doing_at", "UPDATE"),
+    // `keep_claim`, `keep_listed` and `keep_report`, which keep when a claim was last heard
+    // of.
     (TestDatabase::ROLES.callers, "attempts.heard_at", "UPDATE"),
     // `keep_listed`, which keeps that a call listed an attempt.
     (TestDatabase::ROLES.callers, "attempts.listed", "UPDATE"),
     // `keep_claim`, which names the runner that claimed an attempt; and the locks of
-    // `lock_claims`, `lock_offers` and `share_attempt`, which ask one of the three.
+    // `lock_claims`, `lock_offers`, `share_attempt` and `lock_attempt`, which ask one of the
+    // seven.
     (TestDatabase::ROLES.callers, "attempts.runner", "UPDATE"),
+    // `keep_report`, which keeps what an attempt has spent, and when it reported first.
+    (TestDatabase::ROLES.callers, "attempts.spend", "UPDATE"),
+    (TestDatabase::ROLES.callers, "attempts.started_at", "UPDATE"),
     // The front's read of how many of the engine's beats failed, `read` of `PostgresFleet`,
     // which is no call of a port.
     (TestDatabase::ROLES.callers, "fleet.failed_beats", "SELECT"),
+    // The same read, of since when the card that has been due longest is due, over every
+    // organisation, and since when the effect that has been is.
+    (
+        TestDatabase::ROLES.callers,
+        "fleet.oldest_due_card",
+        "SELECT",
+    ),
+    (
+        TestDatabase::ROLES.callers,
+        "fleet.oldest_due_effect",
+        "SELECT",
+    ),
     // The same read, of when the engine's lease runs out.
     (TestDatabase::ROLES.callers, "fleet.until", "SELECT"),
     // The program's start, which reads whether the tables fit its migrations.
@@ -90,8 +111,8 @@ pub(crate) const GRANTED: [(&str, &str, &str); 51] = [
     // `owe`, which makes an effect's row.
     (TestDatabase::ROLES.platform, "effects", "INSERT"),
     // `effect`, `lock_effect` and `due_effects`, which read it; `keep_effect` and
-    // `remove_effect`, which find it; and the cell's `organisations_due`, which reads every
-    // organisation's.
+    // `remove_effect`, which find it; and the cell's `organisations_due` and `renew`, which
+    // read every organisation's.
     (TestDatabase::ROLES.platform, "effects", "SELECT"),
     // `keep_effect`, which writes what a try left; and `lock_effect`'s lock, which asks one
     // of the four.
@@ -110,8 +131,8 @@ pub(crate) const GRANTED: [(&str, &str, &str); 51] = [
     // The cell's `claim`, `renew` and `give_back`, and `fence`, which read the fleet's row
     // under its lock.
     (TestDatabase::ROLES.platform, "fleet", "SELECT"),
-    // The cell's `claim`, `renew` and `give_back`, which write the lease into it; and its
-    // lock, which asks it.
+    // The cell's `claim`, `renew` and `give_back`, which write the lease into it, `renew`
+    // with since when the oldest work is due; and its lock, which asks it.
     (TestDatabase::ROLES.platform, "fleet", "UPDATE"),
     // The program's start, which reads whether the tables fit its migrations.
     (TestDatabase::ROLES.platform, "flow_migrations", "SELECT"),
@@ -147,7 +168,7 @@ pub(crate) const GRANTED: [(&str, &str, &str); 51] = [
     (TestDatabase::ROLES.platform, "runs", "INSERT"),
     // `due_at` and `due`, which read it; `failing_since`, which reads since when the card
     // has failed; `make_due` and `mark_due`, which read the due time as they move it; and
-    // the cell's `organisations_due`, which reads every organisation's.
+    // the cell's `organisations_due` and `renew`, which read every organisation's.
     (TestDatabase::ROLES.platform, "runs", "SELECT"),
     // `make_due`, `mark_due`, `keep_due` and `keep_failing`, which move it, the last two
     // with since when the card has failed.

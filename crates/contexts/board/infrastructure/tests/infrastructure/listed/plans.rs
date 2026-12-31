@@ -69,14 +69,14 @@ const EVERY: Asked = Asked {
     ..NOTHING
 };
 
-/// Returns the two statements of a list, its counts' and its page's, each as its description holds it.
-fn statements() -> [String; 2] {
+/// Returns the two statements of a list that begin with `opening`, its counts' and its page's, each as its description holds it.
+pub(super) fn statements(opening: &str) -> [String; 2] {
     let mut found = Vec::new();
     for file in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/.sqlx")).unwrap() {
         let text = std::fs::read_to_string(file.unwrap().path()).unwrap();
         let description: serde_json::Value = serde_json::from_str(&text).unwrap();
         let statement = description["query"].as_str().unwrap().to_owned();
-        if statement.starts_with("WITH narrowed AS") {
+        if statement.starts_with(opening) {
             found.push(statement);
         }
     }
@@ -117,6 +117,7 @@ fn read_by(plan: &[String]) -> Vec<&'static str> {
         ("cards_listed_by_owner", "cards_listed_by_owner"),
         ("cards_listed_by_holder", "cards_listed_by_holder"),
         ("cards_listed", "cards_listed"),
+        ("cards_asking", "cards_asking"),
         ("Seq Scan", "the table"),
         ("Sort Key: cards.created", "a sort"),
     ];
@@ -209,8 +210,8 @@ const CASES: [(&str, Asked, &[&str], &[&str]); 10] = [
             theirs: EVERY.whole,
             ..NOTHING
         },
-        &["a sort", NUMBERS, NUMBERS, "cards_listed_by_owner"],
-        &[NUMBERS, NUMBERS, "cards_listed_by_owner"],
+        &["a sort", NUMBERS],
+        &[NUMBERS],
     ),
 ];
 
@@ -222,13 +223,13 @@ const CASES: [(&str, Asked, &[&str], &[&str]); 10] = [
 /// - none reads the whole table;
 /// - the page of the whole list, of the list after a card, of a board, of a role and of a type is read along the index of the organisation's cards, with no sort;
 /// - the page of a board's column, of an owner and of a holder is read by the index of each, and the few cards that it gives are sorted;
-/// - the page of a tag and of a guest is read by the boards, the guest's by the owner too, and sorted;
+/// - the page of a tag and of a guest is read by the boards, each once, and sorted;
 /// - the counts of an owner and of a holder are read by the index of each, and every other by the boards.
 #[tokio::test]
 async fn a_page_of_a_long_list_is_read_along_an_index_whichever_filter_narrows_it() {
     let empty = Empty::create().await.unwrap();
     empty.kept(CARDS).await.unwrap();
-    let statements = statements();
+    let statements = statements("WITH narrowed AS");
     let mut met = Vec::new();
     for (_, asked, ..) in CASES {
         met.push(plans(&empty, &statements, asked).await);

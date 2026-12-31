@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# A toleration by an empty key, which is one of every taint too.
+# Helm says: at '/sessions/tolerations/0/key': minLength: got 0, want 1
+sessions:
+  tolerations:
+    - key: ""
+      operator: Exists

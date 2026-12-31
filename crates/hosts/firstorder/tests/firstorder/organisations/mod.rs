@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The commands of organisations, as the built program runs them on the database that `FIRSTORDER_DATABASE` names: the tables that it brings there, what it writes of an organisation, which is all kept or none, the code by which a member of it first signs in, and its automations, each with its token.
+//! The commands of organisations, as the built program runs them on the database that `FIRSTORDER_DATABASE` names: the tables that it brings there, what it writes of an organisation, which is all kept or none, the code by which a member of it first signs in, what is kept of them once they do, and its automations, each with its token.
 
 mod automation;
 mod first_admin;
@@ -7,6 +7,7 @@ mod first_token;
 mod invited;
 mod local;
 mod policies;
+mod signed_in;
 mod tables;
 
 use std::fs;
@@ -35,6 +36,7 @@ use crate::shaped::shaped;
 mod addresses;
 
 pub(crate) use self::automation::automation_made;
+pub(crate) use self::invited::{code, created, invites};
 pub(crate) use self::local::{files, made, made_with_token, migrated, policy_kept};
 pub(crate) use self::tables::last_and_first;
 
@@ -130,7 +132,7 @@ pub(crate) async fn log(test: &TestDatabase, id: &OrganisationId) -> Vec<Entry> 
 }
 
 /// Returns the id of `acme`.
-fn acme() -> OrganisationId {
+pub(crate) fn acme() -> OrganisationId {
     "acme".parse().unwrap()
 }
 

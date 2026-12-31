@@ -136,20 +136,36 @@ pub struct Ask {
     pub asker: ActorId,
     /// When it reached its addressee. Absent until then.
     pub shown: Option<Time>,
-    /// How it was settled. Absent while it is open.
+    /// How it was settled, by whom and when. Absent while it is open.
     pub settled: Option<Settled>,
 }
 
-/// How an ask was settled.
+/// How an ask was settled, by whom and when.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Settled {
-    /// Answered, by an option, words or both.
+pub struct Settled {
+    /// Who settled it: the actor of the line that did, the ask's answer, its withdrawal or the act that it asked for.
+    pub by: ActorId,
+    /// When: the time of that line.
+    pub at: Time,
+    /// How, with what was said.
+    pub how: Settling,
+}
+
+/// How an ask was settled, with what was said.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Settling {
+    /// Answered, by an option, words or both, or, of an ask of an acceptance or of a sign-off, by the act that it asked for, which gives neither.
     Answered {
-        /// The option chosen.
+        /// The option chosen. Absent where words alone, or the act that it asked for, answered it.
         option: Option<OptionKey>,
+        /// The words of the answer. Absent where an option alone, or the act that it asked for, answered it.
+        words: Option<String>,
     },
-    /// Withdrawn by who asked.
-    Withdrawn,
+    /// Withdrawn, by who asked or by an engineer.
+    Withdrawn {
+        /// Why, in words.
+        reason: String,
+    },
 }
 
 /// A check on a card: its latest state, and its setter.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the front reads of the fleet's row, as the callers' database role: the time at which the engine's lease runs out, and how many of the engine's beats failed, one after another, and nothing else of it; and the two migrations that grant those reads.
+//! What the front reads of the fleet's row, as the callers' database role: the time at which the engine's lease runs out, and how many of the engine's beats failed, one after another, with the two migrations that grant those reads. The two times that it reads beside them are held in `oldest`.
 
 use firstorder_flow_infrastructure::{Fleet, HISTORY, PostgresFleet, migrate};
 use flow_ports::suite::{Stores, at};
@@ -78,6 +78,8 @@ async fn the_callers_read_the_failed_beats_that_a_renewal_wrote_and_a_claim_take
     let expected = expected.map(|(runs_out, failed_beats)| Fleet {
         runs_out,
         failed_beats,
+        oldest_due_card: None,
+        oldest_due_effect: None,
     });
     assert_eq!(reads, expected);
 }
@@ -196,6 +198,8 @@ async fn a_run_that_grants_the_callers_the_failed_beats_untold_is_refused_and_ke
     let claimed = Fleet {
         runs_out: Some(1_797_760_845),
         failed_beats: 0,
+        oldest_due_card: None,
+        oldest_due_effect: None,
     };
     assert_eq!(read, Ok(claimed));
 }

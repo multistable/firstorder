@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# More memory than its kind is given.
+# The cluster says: The Job runs a container whose limits are not those of its kind
+spec:
+  template:
+    spec:
+      containers:
+        - name: session
+          resources:
+            limits:
+              memory: 64Gi

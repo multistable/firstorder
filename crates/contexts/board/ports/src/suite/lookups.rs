@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the lookups outside any unit: a card by its board and its number, and the cards that hold a link to an address, with what a replay finds of the links; and, in `listed`, those of a list of cards.
+//! The clauses of the lookups outside any unit: a card by its board and its number, and the cards that hold a link to an address, with what a replay finds of the links; and, in `listed`, those of a list of cards, and, in `asked`, those of a list of asks.
 
+mod asked;
 mod listed;
 
 use std::num::NonZeroU32;
@@ -14,6 +15,11 @@ use crate::suite::given::{
 use crate::suite::{ByHand, Stores};
 use crate::{Line, Read, Replay, Store};
 
+pub use asked::{
+    a_cards_asks_are_listed_whomever_they_wait_for,
+    a_person_is_listed_the_asks_that_wait_for_them_and_no_other,
+    asks_are_listed_by_when_each_was_put_a_page_at_a_time,
+};
 pub use listed::{
     a_list_read_while_cards_are_written_tells_none_twice,
     a_list_tells_what_a_cards_lines_fold_into_whatever_text_they_hold,
@@ -177,7 +183,8 @@ pub async fn a_replay_finds_a_link_kept_off_its_cards_lines<S: Stores>(stores: &
             cards: 2,
             newer: 0,
             lines,
-            drifted: Vec::new()
+            drifted: Vec::new(),
+            unread: Vec::new(),
         }
     );
     assert_eq!(retargeted, [card(1)]);
@@ -187,7 +194,8 @@ pub async fn a_replay_finds_a_link_kept_off_its_cards_lines<S: Stores>(stores: &
             cards: 2,
             newer: 0,
             lines,
-            drifted: vec![card(2)]
+            drifted: vec![card(2)],
+            unread: Vec::new(),
         }
     );
     assert_eq!(found, [card(1)]);
@@ -230,6 +238,7 @@ pub async fn a_replay_finds_a_card_whose_kept_links_are_all_gone<S: Stores>(stor
         newer: 0,
         lines,
         drifted,
+        unread: Vec::new(),
     };
     assert_eq!(replayed, replay(Vec::new()));
     assert_eq!(gone, replay(vec![card(1)]));
@@ -281,7 +290,8 @@ pub async fn an_address_is_kept_and_found_whatever_its_length_and_its_characters
             cards: 2,
             newer: 0,
             lines: u64::try_from(entries.len()).unwrap_or(u64::MAX),
-            drifted: Vec::new()
+            drifted: Vec::new(),
+            unread: Vec::new(),
         }
     );
 }

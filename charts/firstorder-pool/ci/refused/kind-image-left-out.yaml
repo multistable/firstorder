@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# A kind of session with no image.
+# Helm says: at '/sessions/kinds/build': missing property 'image'
+sessions:
+  kinds:
+    build:
+      image: null

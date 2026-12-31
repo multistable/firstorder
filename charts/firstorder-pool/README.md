@@ -2,7 +2,7 @@
 
 This Helm chart is for the cluster in which an organisation's sessions run. A [pool](../../docs/spec/flow.md#language) is where turns run, here one namespace of a cluster, and its runner is to take each attempt from the control plane and start it there: [the decision record of the two planes](../../docs/decisions/2026-12-23-two-planes-and-work-pulled-by-a-pool.md) says why work is pulled so. What this chart sets is set in the cluster, and nothing that the control plane says changes it.
 
-firstorder is not ready for use, and no release of this chart is published: what is published is [the chart of each merge](#the-published-chart). The chart is written ahead of the program, and holds the pool's runner and the namespace of its sessions: [what it cannot do yet](#what-it-cannot-do-yet) comes first.
+firstorder is not ready for use, and no release of this chart is published: what is published is [the chart of each merge](#the-published-chart). The chart is written ahead of the program, and holds the pool's runner, the namespace of its sessions and [the rule of what may run there](#what-a-sessions-job-may-be): [what it cannot do yet](#what-it-cannot-do-yet) comes first.
 
 With your own values in `pool.yaml`, this prints, from a checkout of the repository, what the chart renders:
 
@@ -15,8 +15,7 @@ For [the published chart](#the-published-chart), the file that `helm pull` wrote
 ## What it cannot do yet
 
 - **It runs no session.** The program has no command `pool run`: [the runner of a pool](../../crates/cli/runner/AGENTS.md) is code that nothing runs yet, and none of it starts an attempt in a cluster. So the Deployment that the chart renders does not start one.
-- **It says nothing of what a session's pod is.** Which image a kind of session runs, what it asks for and which Secrets it is given are no values of the chart, since nothing would read them.
-- **It refuses no Job for what it holds.** The rule by which the cluster refuses a session's Job that is not what the pool's runner makes, [admission](../../docs/security/architecture.md#the-sandbox-and-what-a-pool-says-of-itself), is still to come. Until it is rendered, whoever acts as the pool's runner can start, in the sessions' namespace, a Job of any image, that mounts any Secret there and runs as any service account there: [the runner's rights](#what-the-pools-runner-may-do) say what bounds it.
+- **It has refused no Job yet.** The rule by which the cluster refuses a session's Job that is not [what this chart says](#what-a-sessions-job-may-be) is rendered, and no check of the repository starts a cluster to judge by it: [a trial on one](#a-trial-on-a-cluster) is what shows that it works.
 - **It gives a pool no egress,** its one way out, which [the security architecture](../../docs/security/architecture.md#the-egress-one-way-out) designs and no build has. Until a pool has one, a session's pod holds a forge token and the model's key, which whatever runs in the pod can use, and can reach any outside address at port 443: a network policy of Kubernetes' own names addresses and never hosts, so it holds no session to a list of hosts.
 - **It adds no authority of one's own.** The program checks the control plane's certificate against the image's own authorities, and no value of the chart names another, so a control plane whose certificate an authority of one's own signed is not believed.
 
@@ -43,7 +42,7 @@ Two things: the pool's runner, in the release's own namespace, and an empty name
 
 One Deployment, **the pool's runner**, `pool run`, with a service account of its own. A pool has one active runner, so one runs, and no value changes that; a roll-out starts the new one before it stops the old one. It listens on nothing, and has no Service, no port and no probe, so a roll-out counts a new one as available only once it has run for 60 seconds, and one that ends as it starts replaces none. A node that is drained or lost takes the pool's runner with it, until the cluster places it again.
 
-Its pod asks for the share of the processor and the memory that `runner.resources` gives, and memory asked for is memory's limit, so that no request is above its limit, and a pod is stopped past it; no limit is put on the processor. It runs under the `restricted` profile of the cluster's pod standards: as the image's own user, 65532, with no capability and the runtime's default system calls; and, which the profile does not ask for, with a root that it cannot write.
+Its pod asks for the share of the processor and the memory that `runner.resources` gives, and memory asked for is memory's limit, so that no request is above its limit, and a pod is stopped past it; no limit is put on the processor. It runs under the `restricted` profile of the cluster's pod standards: as the image's own user, 65532, with no capability and the runtime's default system calls; and, which the profile does not ask for, with a root that it cannot write. It runs on any node that lets it, or, where a cluster keeps nodes apart, on those that `runner.tolerations` and `runner.nodeSelector` name.
 
 **It mounts the token of the cluster's API,** since a pool's runner is what makes a Job for each attempt. With it the pool's runner does what [its Role](#what-the-pools-runner-may-do) says, in the sessions' namespace, and elsewhere what the cluster lets every service account do, and no more.
 
@@ -55,8 +54,8 @@ The chart makes the namespace that `sessions.namespace` names, in which each att
 
 **Removing the release removes the namespace, with every session that runs there,** and so does an upgrade that gives `sessions.namespace` another name: the chart makes the new one, and helm removes the old. Left to itself, helm would then remove the namespace's network policy too, and wait for no pod, so that a session's pod would run on under no policy until it stopped. So that policy, and no other object of the chart, carries the annotation `helm.sh/resource-policy: keep`: helm leaves it, and the namespace's own removal takes it. The order in which a cluster empties a namespace, and so whether a pod there is gone before its policy, is the cluster's own. No cluster was started to show any of this.
 
-- **What a pod there may be.** The namespace carries the label by which the cluster refuses a pod that is not under the `restricted` profile of its pod standards, as version 1.33 has it: none that is privileged, runs as root, mounts a path of its node or shares its node's network. The cluster refuses the pod and not the Job, which then waits for a pod that never comes.
-- **Its service accounts.** One for each kind of session, `<release>-build` and `<release>-investigate`, so that a cloud role can be given to one kind and not to the other. The chart gives neither a right in the cluster, and neither mounts a token of the cluster's API into a pod that does not ask for one. The cluster itself makes a third in every namespace, `default`, which is not the chart's, and to which nothing here gives a right.
+- **What a pod there may be.** The namespace carries the label by which the cluster refuses a pod that is not under the `restricted` profile of its pod standards, as version 1.33 has it: none that is privileged, runs as root, mounts a path of its node or shares its node's network. Here the cluster refuses the pod and not the Job, which then waits for a pod that never comes; [the rule of admission](#what-a-sessions-job-may-be) refuses the Job itself, and for more than the profile does.
+- **Its service accounts.** One for each kind of session, `<release>-build` and `<release>-investigate`, so that a cloud role can be given to one kind and not to the other. The chart gives neither a right in the cluster, and neither mounts a token of the cluster's API into a pod that does not ask for one; a Job whose pod asks is refused. The cluster itself makes a third in every namespace, `default`, which is not the chart's, to which nothing here gives a right, and as which no Job runs.
 
 ### What it holds at once
 
@@ -69,7 +68,85 @@ A quota, `sessions.quota`, is the most that the namespace holds at once. The num
 | `cpu` | what those pods ask for of the processor together, and what their limits come to, each held to this | `4` | the cluster refuses the next pod |
 | `memory` | what those pods ask for of memory together, and what their limits come to, each held to this | `8Gi` | the cluster refuses the next pod |
 
-**A pod that is refused is not lost.** Its Job is there and has no pod, and the cluster tries again, less and less often, until there is room or the Job's own time is up. Nothing that runs is stopped by the quota, and a quota that is lowered stops nothing. **A pod with a container that gives no limit of the processor, or none of memory, is refused,** since the quota could not count it; one that gives a limit and does not say what it asks for asks for its limit. The quota does not count the room that a pod takes on its node's disk, nor the Secrets that are there.
+**A pod that is refused is not lost.** Its Job is there and has no pod, and the cluster tries again, less and less often, until there is room or the Job's own time is up. Nothing that runs is stopped by the quota, and a quota that is lowered stops nothing. **A pod with a container that gives no limit of the processor, or none of memory, is refused,** since the quota could not count it; one that gives a limit and does not say what it asks for asks for its limit. The quota does not count the room that a pod takes on its node's disk, nor the Secrets that are there. **Each container of a session's Job is given its kind's whole share,** so that a Job of two containers counts for two: a quota has room for as many sessions as shares of `sessions.kinds` fit in it, which is two in `values.yaml`.
+
+## What a session's Job may be
+
+The cluster itself refuses, in the sessions' namespace, a Job that is not what this chart says, so that a pool's runner that was taken over, or that has a fault, starts nothing else there. [The security architecture](../../docs/security/architecture.md#the-sandbox-and-what-a-pool-says-of-itself) calls it admission. It is three objects of Kubernetes' own kind `ValidatingAdmissionPolicy`, which a cluster has from version 1.30 on, each with the binding that puts it in force: no webhook, and nothing of the program's, answers for it. A refusal is the cluster's answer to the call that would have made the object, and says what was refused and how to mend it.
+
+- **A Job** is made by the service account of the pool's runner and by nobody else, and holds [what the table says](#what-its-job-carries).
+- **A pod** is made by the cluster's own controller of Jobs, `system:serviceaccount:kube-system:job-controller`, and by nobody else. It is told by who asks, and never by the pod's owner, a field that whoever makes a pod sets.
+- **A Secret** is of any type but `kubernetes.io/service-account-token`, whoever makes it: the cluster fills one of that type with a token of a service account, which does not end. Nor does it have a finalizer, by which it would stay once it is removed.
+
+The three are named `<release>-jobs.<the sessions' namespace>`, `<release>-pods.<…>` and `<release>-secrets.<…>`, since they belong to the whole cluster and not to a namespace; and each binds in that one namespace alone, so that two pools of a cluster never meet.
+
+**A first install, an upgrade from a chart with no rule, and one that gives `sessions.namespace` another name each give the pool's runner its rights before the rule stands,** since helm makes these objects after all others: whoever installs a pool for sessions that are not their own looks that the three policies and their bindings are there before the pool is given a turn. An install that fails at one of them, as where whoever installs may not make one, leaves the runner with no rule too. Helm removes them after all others too.
+
+### What its Job carries
+
+What the pool's runner is to write in the Job of an attempt. The table is where this is stated, and the program that makes the Job is held to it. [`ci/admission/job.yaml`](ci/admission/job.yaml) of the repository is such a Job, whole.
+
+| Field | What it holds |
+|---|---|
+| the Job's name | `fo-` and 32 hexadecimal digits in lower case, 35 characters in all: one name for each attempt, which the Secret that is made for the attempt has too. A Secret that exists for a kind of session has no name of that form, and the chart takes none |
+| `serviceAccountName` of its pod | `<release>-build` or `<release>-investigate`, which says of which kind the session is, for each line below |
+| `automountServiceAccountToken` of its pod | `false`, written out: the rule reads one that is left out as true, whatever the service account says |
+| `image` of each container | the kind's, as `<repository>@<digest>` |
+| `volumes` | scratch space, `emptyDir`, and Secrets, and nothing else: no path of the node, no projected token, no disk |
+| `sizeLimit` of each `emptyDir` | more than 0, and the kind's `scratch` at the most |
+| each Secret that a volume, `env` or `envFrom` names | the attempt's own, by the Job's name, or one of the kind's `secrets` |
+| `resources.limits` of each container | `cpu`, `memory` and `ephemeral-storage`, which are the kind's `cpu`, `memory` and `scratch`, and no other |
+| `resources.requests` of each container | nothing, or for each the same as its limit |
+| `readOnlyRootFilesystem` of each container | `true` |
+| `tolerations`, `nodeSelector` and `runtimeClassName` of its pod | those of `sessions`, the same and in the same order; left out where the chart gives none |
+| `restartPolicy` | `Never` for the pod, and none for a container, but for a side container, which is one of the `initContainers` and has `Always`; and no `restartPolicyRules` |
+| `backoffLimit`, `parallelism`, `completions` | 0, and 1 and 1, which are what the last two are when they are left out: an attempt is one pod. A `podFailurePolicy` ignores no failure |
+| `activeDeadlineSeconds` of the Job, and of its pod | 14400 at the most, each: the longest turn, [240 minutes](../../docs/spec/flow.md#language). The pod has one of its own since a Job that is removed no longer ends its pod |
+| `suspend` and `managedBy` of the Job; `finalizers` of the Job, and of its pod | left out: no deadline ends a Job that is suspended or that another controller keeps, and what has a finalizer stays once it is removed, until something takes that off |
+| `terminationGracePeriodSeconds` of its pod | 180 at the most: the grace of a stop, in which a turn that is told to stop ends in order |
+| annotations of the Job and of its pod | those of `sessions.annotations` that it needs, each with the value there, and no other |
+| what it never has | a container that is privileged or is given a capability; the node's network, processes or IPC; a probe or a lifecycle hook, which can name a host that the node then asks, past the sessions' network policy; `imagePullSecrets`; `nodeName` or an affinity; a priority class; a device, by `resourceClaims`; `resources` of the pod as a whole |
+
+Its pod is under [the namespace's pod standards](#the-sessions-namespace) too, which ask each container to run as a user that is not root, to gain no privilege, to drop every capability and to keep the runtime's default system calls. A Job that lacks one of these is let in, and its pod is not.
+
+**An annotation is listed because it is how a tool of a cluster is told to do something to a pod.** One that a pool may well want is `cluster-autoscaler.kubernetes.io/safe-to-evict: "false"`, which asks a cluster's autoscaler not to move a session while it works.
+
+### What the rule leaves open
+
+- **It judges an object as it is made, and no change to one after,** since the cluster's own controllers write to a Job and to a pod as they run: a Job whose image the chart has since replaced could then not be removed. The pool's runner has no right to change either.
+- **It judges who makes a pod, and not what the pod is,** since a cluster's own webhooks add to pods, as the one that hands a pod its cloud role does. So what such a webhook puts in a session's pod, a token or a container, is not refused here.
+- **It does not judge a field that it does not name.** The commands, the variables and the labels of a Job are free. So is a field that a version of Kubernetes later than this rule adds, until the rule names it.
+- **It takes the values as they are given.** Two kinds of session that are given one Secret may both name it, as both may need one key of the model, and nothing asks whether that was meant.
+
+### What it asks of a cluster
+
+- Whoever installs the chart may make a `ValidatingAdmissionPolicy` and its binding, which is a right over the whole cluster.
+- The cluster runs each of its controllers under a service account of its own, as the flag `--use-service-account-credentials` of its controller manager has it. Where they share one identity, the rule refuses each pod, and no session runs. A hosted cluster does not show the flag, and what each provider sets was not found out: the last step of [the trial](#a-trial-on-a-cluster), a Job that is kept and whether it has a pod, is what shows it.
+- The sessions' images are pulled by the node's own right to do so. For a private registry that asks for a Secret, the cluster's administrator puts that Secret in the sessions' namespace and names it in the service account of the kind; the chart does neither, and has no value for it.
+- A tool that writes into every Job of the cluster, an annotation, a toleration, a priority class or a container, leaves the sessions' namespace out, or no Job is let in there.
+- Each session is held to its share of the processor, even where the node has room, since its request is its limit.
+
+### A trial on a cluster
+
+**No check here evaluates an expression:** the checks hold the three policies to the schema of their kind, which takes any text for one. An expression that a cluster cannot compile is refused with the policy that holds it, as that is made: the install fails, and what it made stays, which the first time is the pool's runner, its rights and the sessions' namespace, without that policy's rule. That is the open side, and so is an install by somebody who may not make a policy: remove such a release. `helm install --rollback-on-failure` removes one itself, and also waits until what it made is ready, which [the pool's runner never is yet](#what-it-cannot-do-yet). An expression that the cluster finds too costly, or that fails as it is judged, refuses every Job, since each policy refuses what it cannot judge: the safe side, and a pool that runs nothing. Only a cluster shows that neither is so, and that each refusal is the one that was meant. [`ci/admission/`](ci/admission/) of the repository holds what a trial needs, for a cluster that is kept for trials: the Job that is let in, one patch of it for each thing that is refused, and a pod and two Secrets that are. Each file of a refusal gives the sentence that is to come back.
+
+```sh
+helm install firstorder-pool charts/firstorder-pool --namespace firstorder-pool --create-namespace \
+  --values charts/firstorder-pool/ci/values/example.yaml
+cd charts/firstorder-pool/ci/admission
+runner=system:serviceaccount:firstorder-pool:firstorder-pool-runner
+kubectl create --dry-run=server --as "$runner" --filename job.yaml   # is let in
+for trial in refused/*.yaml; do
+  grep '^# The cluster says:' "$trial"
+  kubectl patch --local --filename job.yaml --patch-file "$trial" --output yaml | kubectl create --dry-run=server --as "$runner" --filename -
+done
+kubectl create --dry-run=server --filename job.yaml --filename pod.yaml --filename secret.yaml \
+  --filename secret-with-a-finalizer.yaml   # four refusals, the first since you are not the pool's runner
+```
+
+With `--dry-run=server` the cluster judges each object and keeps none; whoever runs it needs the right to act as that service account. `kubectl get validatingadmissionpolicies --output yaml` prints, under `status.typeChecking`, the warnings of a second look, in which the cluster holds each expression to the fields of a Job: it changes nothing of what is refused, and an empty one says that nothing was found.
+
+No dry run shows that the cluster's controller of Jobs may make a pod, since a Job that is not kept has none. For that, make a runtime class of the name `sandbox-example`, and then the Job, without `--dry-run`: its pod is there, and waits for a node. Where the rule refuses the pod, an event of the Job says so, with the rule's own words.
 
 ## What the pool's runner may do
 
@@ -86,7 +163,9 @@ A Role, `<release>-runner`, in the sessions' namespace and no other, is bound to
 
 **What it is not given,** since it needs none of it: to change a Job, a pod or a Secret that is there; to make or remove a pod itself; to read a pod's log, or run a command in one; to read, list or remove a Secret; to watch, since it asks again; any right over the namespace, its quota, its network policy, its service accounts or its Role; and any right in its own namespace, or over the cluster.
 
-**What one that was taken over could do** is what those verbs allow, and a Role knows no owner, so it allows them over every Job there, whoever made it. It could read what every Job there says, and remove each; fill the quota; and start a Job of its own. Reading no Secret by the cluster's API, it could still have a Job mount one, if it knows or guesses its name, and send out what it holds; and it could run a Job as either kind's service account, and so take the cloud role of either. The namespace's pod standards, its quota and its network policy hold such a Job as they hold any. Some of what it did would outlive it: a Job that it started with no deadline, which runs on; a pod whose Job it removed and left running, which no Job's deadline then ends; and a Secret that the cluster fills with a service account's token that does not expire, which holds no right that the chart gives. Nothing closes any of these today. Admission, as [this page](#what-it-cannot-do-yet) and [the security architecture](../../docs/security/architecture.md#the-sandbox-and-what-a-pool-says-of-itself) describe it, would judge a Job or a pod as it is made, and so narrow what such a runner can start. It would judge neither the removal of a Job nor the making of a Secret, and neither page says that it would ask a Job for a deadline.
+**What one that was taken over could do** is what those verbs allow and [the rule of admission](#what-a-sessions-job-may-be) lets in. A Role knows no owner, so it allows them over every Job there, whoever made it: such a runner could read what every Job says, remove each, and fill the quota. And it could start Jobs of its own: any command, in a kind's image, as that kind's service account. Such a Job reads each Secret that the kind may name, and that of an attempt whose Job's name it takes, holds the kind's cloud role, sends what it reads to any address that a session reaches at port 443, and does so for as long as the longest turn. So a kind is given no Secret and no cloud role that it can do without.
+
+What it could not do is start a Job that runs another image, names any other Secret, holds a token of the cluster's API or runs as another service account; nor make a pod itself. Of what it did, this would outlive it: a Job, until its deadline; a pod whose Job it removed and left there, until the pod's own deadline, or, where the pod never started, until somebody removes it, since that deadline is counted from the start; and a Secret that it made and that names no Job as its owner, which nothing removes. The rule judges neither the removal of a Job nor what a Secret holds.
 
 ## How it proves whose pool it is of
 
@@ -126,7 +205,7 @@ The policy selects every pod of the sessions' namespace, by no label, so that a 
 
 ## The values
 
-`values.schema.json` refuses any other key, and [`ci/refused/`](ci/refused/) of the repository keeps values that it refuses. Whoever deploys the pool sets each value but the image's digest.
+`values.schema.json` refuses any other key, and [`ci/refused/`](ci/refused/) of the repository keeps values that it refuses. Whoever deploys the pool sets each value but `image.digest`.
 
 | Value | What it is | In `values.yaml` |
 |---|---|---|
@@ -138,14 +217,19 @@ The policy selects every pod of the sessions' namespace, by no label, so that a 
 | `identity` | `workload: {}`, or `token`, with its Secret's `secret` and `key`: one of the two. | `workload: {}` |
 | `orderKey` | The ConfigMap, `configMap`, and its key, `key`, that hold the key that work orders are checked against. | `firstorder-order-key`, `order-key` |
 | `runner.resources` | What the pod of the pool's runner asks for: `cpu` and `memory`, as Kubernetes writes them. | `100m`, `256Mi` |
+| `runner.tolerations`, `runner.nodeSelector` | The nodes that the pod of the pool's runner runs on: the taints that it tolerates, each a `key` with its `operator`, `value` and `effect`; and the labels that its node carries. | none, and so any node with no taint |
 | `sessions.namespace` | The name of the namespace that the chart makes for the pool's sessions: not the release's own. An upgrade under another name removes the old one, with every session there. | `firstorder-sessions` |
 | `sessions.quota` | What that namespace holds at once: `jobs`, `pods`, `cpu` and `memory`, [as above](#what-it-holds-at-once). | 20, 2, `4`, `8Gi` |
 | `sessions.outside` | The ranges that a session reaches at port 443, each a `cidr` and what it leaves out, `except`, one at least. One that holds `169.254.169.254` leaves it out. | every address but the private, the shared and the link's |
+| `sessions.tolerations`, `sessions.nodeSelector` | The nodes that a session runs on, in the same form. [Its Job](#what-its-job-carries) has these and no other. | none, and so any node with no taint |
+| `sessions.runtimeClassName` | The runtime class of a session's pod, which exists in the cluster. | none, and so the cluster's own |
+| `sessions.annotations` | The annotations that a session's Job and its pod may carry, each with its value. | none |
+| `sessions.kinds` | What each kind of session is given, `build` and `investigate`: its `image`, as `repository` and `digest`; its `resources`, `cpu`, `memory` and `scratch`; and the `secrets` that its Job may name beside its attempt's own, by their names in the sessions' namespace. | an image of a host in `.invalid`, by 64 zeros; `2`, `4Gi` and `10Gi`; and no Secret, for each |
 | `network.resolver` | The labels of a namespace, `namespace`, and of its pods, `pods`, which the pool's runner and each session ask. | the cluster's own resolver |
 | `network.controlPlane` | The ranges of the control plane's addresses, each a `cidr` and what it leaves out, `except`, one at least, reached at the port of `controlPlane`. The policy names addresses and never hosts, so the pool's runner reaches whatever answers in these ranges at that port; where they are every public address at 443, the forge and the model's API are among them. | a range kept for documentation |
 | `network.clusterApi` | The ranges of the addresses of the cluster's API, `ranges`, one at least, and its port, `port`. | a range kept for documentation, and 443 |
 
-**A placeholder is not deployed.** The digest of 64 zeros passes the schema, so that the chart renders with its own values, and names no image, so that the registry refuses the pull and no pod of it starts. In [the published chart](#the-published-chart) the packaging has written over it the digest of the image that the same merge built, and the merge's version over `version` in `Chart.yaml`; neither is written in the tree. Likewise the control plane's host ends in `.invalid`, which never resolves; no ConfigMap of the name that `values.yaml` gives exists until a deployment makes it; and the two ranges are kept for documentation, so that a policy rendered with them reaches neither the control plane nor the cluster's API.
+**A placeholder is not deployed.** The digest of 64 zeros passes the schema, so that the chart renders with its own values, and names no image, so that the registry refuses the pull and no pod of it starts. In [the published chart](#the-published-chart) the packaging has written over it the digest of the image that the same merge built, and the merge's version over `version` in `Chart.yaml`; neither is written in the tree. Likewise the control plane's host, and that of the sessions' images, whose digests nothing writes over, end in `.invalid`, which never resolves; no ConfigMap of the name that `values.yaml` gives exists until a deployment makes it; and the two ranges are kept for documentation, so that a policy rendered with them reaches neither the control plane nor the cluster's API.
 
 ## What it assumes
 
@@ -163,8 +247,8 @@ What the chart passes to the program, and whether the program of the same commit
 
 Of the control plane's side a part is built: it makes an organisation's first pool, with a pool token, and answers a pool's calls, by a pool token alone, as laws 58 and 46 of [`flow.md`](../../docs/spec/flow.md#laws) say. No command asks for a pool yet, and the control plane reads no token that a cluster issues. Its engine signs each work order, as law 67 there says, and the pool's runner can check one, as law 69 says; `pool run`, which is to give it the key, is not built.
 
-What the chart's checks prove is what it renders: each manifest held to the strict schema of its kind, at each version of Kubernetes whose schemas are kept, and each network policy to the pods that it selects. That a pod starts, and that a policy, a quota or a Role binds, are proved only by a cluster: a cluster that enforces no network policy ignores it, and a pod may start before its policy is in force.
+What the chart's checks prove is what it renders: each manifest held to the strict schema of its kind, at each version of Kubernetes whose schemas are kept, and each network policy to the pods that it selects. That a pod starts, and that a network policy, a quota, a Role or [the rule of admission](#a-trial-on-a-cluster) binds, are proved only by a cluster: a cluster that enforces no network policy ignores it, and a pod may start before its policy is in force.
 
 ## What it does not render
 
-The chart makes no Secret, and names its image by its digest. Beside what [it cannot do yet](#what-it-cannot-do-yet), it says nothing of which nodes the pool's runner or a session is placed on, so the two may share one.
+The chart makes no Secret, and names its image by its digest. Beside what [it cannot do yet](#what-it-cannot-do-yet), it keeps the pool's runner and a session on no nodes of their own unless `runner.nodeSelector` and `sessions.nodeSelector` do, so the two may share one.

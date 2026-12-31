@@ -2,6 +2,7 @@
 // Written from `contracts/api.json`, and never by hand, by:
 //     pnpm --dir typescript/firstorder run generate
 
+import type * as asksPage from "../contracts/asks-page.ts";
 import type * as cardsPage from "../contracts/cards-page.ts";
 import type * as commands from "../contracts/commands.ts";
 import type * as feed from "../contracts/feed.ts";
@@ -35,6 +36,11 @@ export interface Tag {
 /** The command's key, which the caller makes at random for each command: 1 to 255 visible ASCII characters. The same command sent again under it is answered as it was the first time, and writes nothing. */
 export interface Key {
   key: string;
+}
+
+/** That there is no object of the id that the path names, as `*`: the request makes one, and is refused `already_exists` where there is one. */
+export interface IfNoneMatch {
+  ifNoneMatch: string;
 }
 
 /** The revision of the card that the caller read. The command is refused `stale` where the card is at another. */
@@ -95,4 +101,14 @@ export interface OfType {
 /** The card after which the page begins, the newest first, by the number of the line that created it: the `after` of the page before. Without it the page begins at the newest. */
 export interface AfterCard {
   afterCard?: string;
+}
+
+/** The one open card whose asks the list holds, by its id: every one that is not settled, whomever it waits for. Without it the list is of the asks that wait for the caller, on every open card that they may read. */
+export interface AsksOfCard {
+  asksOfCard?: asksPage.CardId;
+}
+
+/** The ask after which the page begins, the one put first first, by the number of the line that put it: the `after` of the page before, which holds its place though that ask was settled since. Without it the page begins at the one put first. */
+export interface AfterAsk {
+  afterAsk?: string;
 }

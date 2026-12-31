@@ -244,7 +244,7 @@ where
         })))
     }
 
-    /// Returns `handed` as its pool is told it, with an attempt token that is signed anew each time that a claim is handed out.
+    /// Returns `handed` as its pool is told it, with when it was handed out and with an attempt token that is signed anew, each time that a claim is handed out.
     async fn handing(&self, handed: Handed) -> Result<HandedClaim, Failure> {
         let AttemptRef {
             card,
@@ -258,6 +258,7 @@ where
             attempt_token: attempt_token(&self.organisation, &handed, &self.signatures).await?,
             work_order: handed.order.order,
             signed_order: handed.order.signed,
+            claimed: Some(handed.at),
         })
     }
 

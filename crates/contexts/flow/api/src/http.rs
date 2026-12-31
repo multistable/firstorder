@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What is flow's own of a call of a pool, or of the making of one, as a request over HTTP brings it: the fix for a request that signs no pool in, what a body holds, and what a use case's answer, or its failure, says to whoever called. What every endpoint reads and answers alike is `firstorder_http`'s.
+//! What is flow's own of a call of a pool, of the making of one, or of what a turn host tells, as a request over HTTP brings it: the fix for a request that signs no pool in, what a body holds, and what a use case's answer, or its failure, says to whoever called. What every endpoint reads and answers alike is `firstorder_http`'s.
 
 use axum::http::{Method, Uri};
 use axum::response::Response;
-use firstorder_http::{ELSEWHERE, Stop, answered, bug, not_looked_up};
+use firstorder_http::{Asked, ELSEWHERE, Stop, answered, bug, not_looked_up};
 use flow_application::{Failure, NoBearer};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -58,26 +58,41 @@ pub(crate) fn bounded(runner: &RunnerId) -> Result<(), Stop> {
     ))
 }
 
-/// Reads `body` as what the call `name` takes.
+/// Reads `body` as what the call of a pool that was `asked` takes, as [`read_by`] does, with a fix that names the contract of a pool's calls.
 ///
 /// # Errors
 ///
-/// `bad_request` where the body is no JSON, or is not what the call takes; `holds_nul` where a text of it holds a NUL character, in a field that the call does not read among them.
-pub(crate) fn read<T: DeserializeOwned>(name: &str, body: &[u8]) -> Result<T, Stop> {
+/// What [`read_by`] refuses.
+pub(crate) fn read<T: DeserializeOwned>(asked: &Asked, body: &[u8]) -> Result<T, Stop> {
     let fields = "Send the call's fields as JSON, as the contract of a pool's calls states them.";
-    serde_json::from_value(json(name, body, fields)?).map_err(|why| {
-        let message = format!("The body is not what a `{name}` takes: {why}.");
+    read_by(asked, body, fields)
+}
+
+/// Reads `body` as what the call or the request that was `asked` takes.
+///
+/// # Errors
+///
+/// `bad_request` where the body is no JSON, or is not what that takes, with `fields`, the fix that says what to send; `holds_nul` where a text of it holds a NUL character, in a field that is not read among them.
+pub(crate) fn read_by<T: DeserializeOwned>(
+    asked: &Asked,
+    body: &[u8],
+    fields: &str,
+) -> Result<T, Stop> {
+    serde_json::from_value(json(asked, body, fields)?).map_err(|why| {
+        let name = asked.command();
+        let message = format!("The body is not what `{name}` takes: {why}.");
         Stop::new(Code::BadRequest, &message, fields)
     })
 }
 
-/// Reads `body`, that of the request `name`, as JSON, whatever it says.
+/// Reads `body`, that of the request for what was `asked`, as JSON, whatever it says.
 ///
 /// # Errors
 ///
 /// `bad_request` where the body is no JSON, with `fields`, the fix that says what to send; `holds_nul` where a text of it holds a NUL character.
-pub(crate) fn json(name: &str, body: &[u8], fields: &str) -> Result<Value, Stop> {
+pub(crate) fn json(asked: &Asked, body: &[u8], fields: &str) -> Result<Value, Stop> {
     let value: Value = serde_json::from_slice(body).map_err(|why| {
+        let name = asked.command();
         let message = format!("The body of the `{name}` is no JSON: {why}.");
         Stop::new(Code::BadRequest, &message, fields)
     })?;
@@ -103,24 +118,24 @@ fn holds_nul(value: &Value) -> bool {
     }
 }
 
-/// Returns the answer to the call `name` that `said` gives: 200 and the envelope, for an answer.
+/// Returns the answer to what was `asked` that `said` gives: 200 and the envelope, for an answer.
 ///
 /// # Errors
 ///
 /// `no_pool` where it says that there is no such pool, what [`failed`] refuses for a failure, and `bug` for an answer that does not write as JSON.
 pub(crate) fn said<A: Serialize>(
-    name: &str,
+    asked: &Asked,
     said: Result<Option<A>, Failure>,
 ) -> Result<Response, Stop> {
     match said {
-        Ok(Some(answer)) => answered(name, answer),
+        Ok(Some(answer)) => answered(asked, answer),
         Ok(None) => Err(no_pool()),
         Err(failure) => Err(failed(&failure)),
     }
 }
 
-/// The refusal of a call that failed as `failure`: `busy` for one that may pass, and `bug` for any other, by its code alone.
-fn failed(failure: &Failure) -> Stop {
+/// The refusal of a call, or of what a turn host tells, that failed as `failure`: `busy` for one that may pass, and `bug` for any other, by its code alone.
+pub(crate) fn failed(failure: &Failure) -> Stop {
     if failure.may_pass() {
         return Stop::new(
             Code::Busy,

@@ -110,6 +110,19 @@ export interface ManagedBy {
 export type Manager = string;
 
 /**
+ * Each value of `Manager` that its contract knows.
+ */
+export const MANAGER_VALUES = [
+  "files",
+  "terraform",
+] as const;
+
+/**
+ * A value of `Manager` that its contract knows.
+ */
+export type KnownManager = (typeof MANAGER_VALUES)[number];
+
+/**
  * A manager's own id: which folder's applier, or which Terraform workspace.
  */
 export type ManagerId = string;
@@ -166,6 +179,26 @@ export interface Column {
 export type Role = string;
 
 /**
+ * Each value of `Role` that its contract knows.
+ */
+export const ROLE_VALUES = [
+  "intake",
+  "waiting_for_yes",
+  "waiting_to_start",
+  "working",
+  "needs_person",
+  "awaiting_signoff",
+  "landing",
+  "done",
+  "dropped",
+] as const;
+
+/**
+ * A value of `Role` that its contract knows.
+ */
+export type KnownRole = (typeof ROLE_VALUES)[number];
+
+/**
  * What a board says of a type of card.
  */
 export interface Type {
@@ -193,6 +226,18 @@ export interface InForce {
  * Where a value in force comes from, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `binary`: The program, which gives it.
  */
 export type Source = string;
+
+/**
+ * Each value of `Source` that its contract knows.
+ */
+export const SOURCE_VALUES = [
+  "binary",
+] as const;
+
+/**
+ * A value of `Source` that its contract knows.
+ */
+export type KnownSource = (typeof SOURCE_VALUES)[number];
 
 /**
  * An object's status: the server's alone, which no write sets.

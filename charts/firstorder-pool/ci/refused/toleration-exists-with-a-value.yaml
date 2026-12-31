@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# A value beside `Exists`, which is of any value: the cluster refuses each pod that gives both.
+# Helm says: at '/sessions/tolerations/0': additional properties 'value' not allowed
+sessions:
+  tolerations:
+    - key: example.com/sessions
+      operator: Exists
+      value: "true"

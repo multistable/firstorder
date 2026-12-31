@@ -118,7 +118,7 @@ struct Answers {
 /// Returns whether a request that takes `takes` was refused unread, as `code` says, the code of its refusal, or null where it was not refused: by one of [`UNREAD`]; or, where it writes an object, by `bad_ref`, which says that the address's id is none, where a command is answered so for what its arguments name.
 fn unread(takes: Takes, code: &Value) -> bool {
     let of_its_id = match takes {
-        Takes::Write(_) => code == "bad_ref",
+        Takes::Make(_) => code == "bad_ref",
         Takes::Nothing | Takes::Command(_) | Takes::Call(_) => false,
     };
     of_its_id || UNREAD.iter().any(|refused| code == refused)

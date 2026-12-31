@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The step: the one thing decided next for a card, as the first row of the flow's page's table of steps that holds of its run, its situation and the time.
+//! The judgement (of a card): the one thing decided next for it, its step, as the first row of the flow's page's table of steps that holds of its run, its situation and the time, with what made that row hold; and what the attempts of the card that the store keeps make of the step.
 
 use wire::board::{PlatformCommand, Role, Why};
-use wire::flow::{AttemptNumber, Ending, Occasion, TurnNumber};
+use wire::flow::{AttemptNumber, AttemptRef, Ending, Occasion, TurnNumber};
 use wire::{Open, Time};
 
+use crate::attempt::{Attempt, KeptAttempt, LoggedAttempt};
 use crate::begin::{Begin, Due, declining, due};
+use crate::pool::lapses_at;
 use crate::run::Run;
-use crate::situation::Situation;
+use crate::situation::{Reason, Situation};
 use crate::turn::{Ended, Phase, Turn};
 
 /// The one thing decided next for a card.
@@ -50,9 +52,18 @@ pub enum Step {
     Begin(Begin),
 }
 
-/// Returns the step for the card of `run` and `situation` at `now`: the first row of the table of steps that holds.
+/// A card's step, and why it is that one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Judgement {
+    /// The step.
+    pub step: Step,
+    /// Its reason (of a step).
+    pub reason: Reason,
+}
+
+/// Returns the judgement of the card of `run` and `situation` at `now`: the step of the first row of the table of steps that holds, with what made it hold.
 #[must_use]
-pub fn next_step(run: &Run, situation: &Situation, now: Time) -> Step {
+pub fn judge(run: &Run, situation: &Situation, now: Time) -> Judgement {
     over_limit(run, now)
         .or_else(|| stop(run, situation))
         .or_else(|| begun(run, situation))
@@ -62,22 +73,34 @@ pub fn next_step(run: &Run, situation: &Situation, now: Time) -> Step {
         .or_else(|| held(run, situation))
         .or_else(|| retire(run, situation))
         .unwrap_or_else(|| match due(run, situation, now) {
-            Due::Begin(begin) => Step::Begin(begin),
-            Due::Gathering(at) => Step::Wait { until: Some(at) },
-            Due::Nothing => Step::Wait { until: None },
+            Due::Begin(begin) => Judgement {
+                step: Step::Begin(begin),
+                reason: Reason::TurnOwed,
+            },
+            Due::Gathering(at) => Judgement {
+                step: Step::Wait { until: Some(at) },
+                reason: Reason::NewsGathers,
+            },
+            Due::Nothing(reason) => Judgement {
+                step: Step::Wait { until: None },
+                reason,
+            },
         })
 }
 
 /// The first row: a turn that runs ends once its limit has come, going or stopping, whatever became of its attempts. A turn that no pool has claimed has no limit.
-fn over_limit(run: &Run, now: Time) -> Option<Step> {
+fn over_limit(run: &Run, now: Time) -> Option<Judgement> {
     match &run.turn {
         Turn::Running(running) => {
             running
                 .limit()
                 .filter(|limit| *limit <= now)
-                .map(|_| Step::End {
-                    turn: running.turn,
-                    attempt: running.attempt,
+                .map(|_| Judgement {
+                    step: Step::End {
+                        turn: running.turn,
+                        attempt: running.attempt,
+                    },
+                    reason: Reason::LimitReached,
                 })
         }
         Turn::Settled(_) => None,
@@ -85,18 +108,22 @@ fn over_limit(run: &Run, now: Time) -> Option<Step> {
 }
 
 /// The second row: a going turn stops where the card is closed and the turn does not tell a decline, where the program does not hold it, or where a hold of turns stands, on an open card or a closed one alike.
-fn stop(run: &Run, situation: &Situation) -> Option<Step> {
+fn stop(run: &Run, situation: &Situation) -> Option<Judgement> {
     match &run.turn {
         Turn::Running(running) => match running.phase {
             Phase::Going => {
                 let telling = running.occasion == Open::Known(Occasion::Declined);
-                let stops = (situation.closed && !telling)
-                    || !situation.program_holds()
-                    || situation.turns_held;
-                stops.then_some(Step::Stop {
-                    turn: running.turn,
-                    attempt: running.attempt,
-                })
+                (situation.closed && !telling)
+                    .then_some(Reason::Closed)
+                    .or_else(|| situation.held_by_another())
+                    .or_else(|| situation.turns_held())
+                    .map(|reason| Judgement {
+                        step: Step::Stop {
+                            turn: running.turn,
+                            attempt: running.attempt,
+                        },
+                        reason,
+                    })
             }
             Phase::Stopping => None,
         },
@@ -105,12 +132,16 @@ fn stop(run: &Run, situation: &Situation) -> Option<Step> {
 }
 
 /// The third row: a card moves for `begun`, as the board offers that move on it, once a pool has claimed its going turn, so that it waits to start until its turn's first claim.
-fn begun(run: &Run, situation: &Situation) -> Option<Step> {
+fn begun(run: &Run, situation: &Situation) -> Option<Judgement> {
     match &run.turn {
         Turn::Running(running) => match running.phase {
             Phase::Going => running
                 .first_claim
-                .and_then(|_| offered(situation, Why::Begun)),
+                .and_then(|_| offered(situation, Why::Begun))
+                .map(|step| Judgement {
+                    step,
+                    reason: Reason::TurnClaimed,
+                }),
             Phase::Stopping => None,
         },
         Turn::Settled(_) => None,
@@ -118,17 +149,23 @@ fn begun(run: &Run, situation: &Situation) -> Option<Step> {
 }
 
 /// The fourth row: a turn runs, and the card waits for a line (of the log), or for the turn's limit where it has one.
-fn running(run: &Run) -> Option<Step> {
+fn running(run: &Run) -> Option<Judgement> {
     match &run.turn {
-        Turn::Running(running) => Some(Step::Wait {
-            until: running.limit(),
+        Turn::Running(running) => Some(Judgement {
+            step: Step::Wait {
+                until: running.limit(),
+            },
+            reason: match running.phase {
+                Phase::Going => Reason::TurnGoing,
+                Phase::Stopping => Reason::TurnStopping,
+            },
         }),
         Turn::Settled(_) => None,
     }
 }
 
 /// The fifth row: the last turn ended lost, over its deadline, failed, out of steps, out of money or in a way that the program does not know, and the card was not handed on since. Of the last nothing is guessed: nothing of the turn runs, and nothing else that the program does would make the card due for it, so a person looks at it.
-fn hand_on(run: &Run) -> Option<Step> {
+fn hand_on(run: &Run) -> Option<Judgement> {
     match &run.turn {
         Turn::Settled(Some(Ended {
             turn,
@@ -143,7 +180,10 @@ fn hand_on(run: &Run) -> Option<Step> {
                     | Ending::OutOfMoney,
                 )
                 | Open::Unknown(_),
-        })) => (!run.handed_on).then_some(Step::HandOn { turn: *turn }),
+        })) => (!run.handed_on).then_some(Judgement {
+            step: Step::HandOn { turn: *turn },
+            reason: Reason::HandOnOwed,
+        }),
         Turn::Settled(
             Some(Ended {
                 turn: _,
@@ -158,23 +198,38 @@ fn hand_on(run: &Run) -> Option<Step> {
 }
 
 /// The sixth row: the platform's move that the card's last yes, no or duplicate link calls for, or its last opened pull or last merge, as the board offers it on the card now. The board's offer says whether the move stands, from the card's role, its holder, and the decision or link that the move follows, and where it goes; flow says only which line owes which code. The move owed by a decision's lines is weighed first, though the board offers no move of both at once.
-fn owed_move(run: &Run, situation: &Situation) -> Option<Step> {
+fn owed_move(run: &Run, situation: &Situation) -> Option<Judgement> {
     [run.follows.decided(), run.follows.pulled()]
         .into_iter()
         .flatten()
         .find_map(|follow| offered(situation, follow.why()))
+        .map(|step| Judgement {
+            step,
+            reason: Reason::MoveOwed,
+        })
 }
 
 /// The seventh row: an open card waits while the program does not hold it, or while a hold of turns stands; a closed card that owes a decline's telling waits too while a hold of turns stands.
-fn held(run: &Run, situation: &Situation) -> Option<Step> {
-    let open = !situation.closed && (!situation.program_holds() || situation.turns_held);
-    let telling = situation.closed && situation.turns_held && declining(run, situation).is_some();
-    (open || telling).then_some(Step::Wait { until: None })
+fn held(run: &Run, situation: &Situation) -> Option<Judgement> {
+    let reason = if situation.closed {
+        declining(run, situation).and_then(|_| situation.turns_held())
+    } else {
+        situation
+            .held_by_another()
+            .or_else(|| situation.turns_held())
+    };
+    reason.map(|reason| Judgement {
+        step: Step::Wait { until: None },
+        reason,
+    })
 }
 
 /// The eighth row: the run of a closed card that owes no decline's telling is retired.
-fn retire(run: &Run, situation: &Situation) -> Option<Step> {
-    (situation.closed && declining(run, situation).is_none()).then_some(Step::Retire)
+fn retire(run: &Run, situation: &Situation) -> Option<Judgement> {
+    (situation.closed && declining(run, situation).is_none()).then_some(Judgement {
+        step: Step::Retire,
+        reason: Reason::Closed,
+    })
 }
 
 /// Returns the move that the board offers on the card for `why`, as it offers it, if it offers one.
@@ -184,5 +239,72 @@ fn offered(situation: &Situation, why: Why) -> Option<Step> {
             to: *to,
             why: *code,
         }),
+    })
+}
+
+/// What the attempts of a card that the store keeps make of its step. The card's log says neither whether its last attempt is known to be gone nor when a claim was last heard of, so its run gives neither, and the step is judged by them apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JudgedStep {
+    /// The step is taken, as this says: as it was decided, but that a wait ends no later than the claim of an attempt that nothing asked to go would lapse, so that the look there finds whether it was heard of since.
+    Taken(Step),
+    /// The step begins a turn, and an attempt of the card stands, as one of an earlier turn that ended at its limit does until it is known to be gone: no turn begins, so that two attempts never work on one card.
+    AttemptStands,
+    /// The step waits for the turn that is going, whose attempt is offered to no pool yet, since the one before it is gone: that attempt is to be offered, and the card waits until `until`.
+    NextUnoffered {
+        /// When to look again, as the step says.
+        until: Option<Time>,
+    },
+    /// The step waits, and the claim of `attempt` has lapsed: it is to be asked to go, and the card waits until `until`.
+    Lapsed {
+        /// The attempt.
+        attempt: AttemptRef,
+        /// When to look again, as the step says.
+        until: Option<Time>,
+    },
+}
+
+/// Returns what `kept`, the attempts that the store keeps of the card of `run`, make of its step `step` at `now`.
+#[must_use]
+pub fn judge_step(step: Step, run: &Run, kept: &[KeptAttempt], now: Time) -> JudgedStep {
+    match step {
+        Step::Begin(_) if !kept.is_empty() => JudgedStep::AttemptStands,
+        Step::Wait { until } if next_unoffered(run, kept) => JudgedStep::NextUnoffered { until },
+        Step::Wait { until } => match lapse(kept) {
+            Some((attempt, end)) if end <= now => JudgedStep::Lapsed { attempt, until },
+            Some((_, end)) => JudgedStep::Taken(Step::Wait {
+                until: Some(until.map_or(end, |until| until.min(end))),
+            }),
+            None => JudgedStep::Taken(step),
+        },
+        Step::Begin(_)
+        | Step::End {
+            turn: _,
+            attempt: _,
+        }
+        | Step::Stop {
+            turn: _,
+            attempt: _,
+        }
+        | Step::HandOn { turn: _ }
+        | Step::Move { to: _, why: _ }
+        | Step::Retire => JudgedStep::Taken(step),
+    }
+}
+
+/// Returns whether the turn of `run` is going, its attempt is offered as the log has it, and `kept`, the card's attempts that the store keeps, holds none.
+fn next_unoffered(run: &Run, kept: &[KeptAttempt]) -> bool {
+    match &run.turn {
+        Turn::Running(running) => {
+            running.phase == Phase::Going && running.is == LoggedAttempt::Offered && kept.is_empty()
+        }
+        Turn::Settled(_) => false,
+    }
+}
+
+/// Returns the attempt of `kept` that a pool holds and nothing asked to go, and when its claim lapses, counted from when it was last heard of.
+fn lapse(kept: &[KeptAttempt]) -> Option<(AttemptRef, Time)> {
+    kept.iter().find_map(|kept| match kept.is {
+        Attempt::Claimed | Attempt::Started => Some((kept.attempt, lapses_at(kept.heard?))),
+        Attempt::Offered | Attempt::Leaving => None,
     })
 }

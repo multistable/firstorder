@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# One more taint of a node.
+# The cluster says: The Job's tolerations or its node selector are not those that the chart was given
+spec:
+  template:
+    spec:
+      tolerations:
+        - key: example.com/sessions
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+        - key: example.com/pools
+          operator: Exists

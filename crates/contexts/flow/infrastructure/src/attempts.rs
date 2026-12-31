@@ -11,7 +11,7 @@ use pg::{Bound, Failure as Postgres, Transaction};
 use uuid::Uuid;
 use wire::Time;
 use wire::board::CardId;
-use wire::flow::{AttemptNumber, AttemptRef, SignedOrder, TurnNumber, WorkOrder};
+use wire::flow::{AttemptNumber, AttemptRef, SignedOrder, TurnNumber, UsdMicros, WorkOrder};
 use wire::object::Id;
 
 use crate::columns::{time, written};
@@ -365,8 +365,9 @@ async fn of_card(
 ) -> Result<Vec<KeptAttempt>, Failure> {
     let rows = sqlx::query!(
         r#"SELECT turn, attempt, runner IS NOT NULL AS "claimed!", lapsed_at IS NOT NULL AS "lapsed!",
+            started_at IS NOT NULL AS "started!",
             (extract(epoch FROM heard_at) * 1000000)::bigint AS heard,
-            (extract(epoch FROM stopped_at) * 1000000)::bigint AS stopped
+            (extract(epoch FROM stopped_at) * 1000000)::bigint AS stopped, spend
         FROM attempts WHERE org = $1 AND card = $2 ORDER BY turn"#,
         org,
         card.as_uuid()
@@ -380,8 +381,10 @@ async fn of_card(
         let says = Row {
             claimed: row.claimed,
             lapsed: row.lapsed,
+            started: row.started,
             heard: row.heard,
             stopped: row.stopped,
+            spend: row.spend,
         };
         kept.push(as_kept(attempt, says)?);
     }
@@ -395,30 +398,46 @@ pub(crate) struct Row {
     pub(crate) claimed: bool,
     /// Whether its claim lapsed.
     pub(crate) lapsed: bool,
+    /// Whether it reported.
+    pub(crate) started: bool,
     /// When its claim was last heard of, in microseconds since 1970, where a pool claimed it.
     pub(crate) heard: Option<i64>,
     /// Since when it is stopped, in microseconds since 1970, where it is.
     pub(crate) stopped: Option<i64>,
+    /// What it had spent at its last report, in millionths of a US dollar, where it reported.
+    pub(crate) spend: Option<i64>,
 }
 
-/// Returns `attempt` where `row`, its own, says that it is: offered until a pool claims it, and from then on claimed, or leaving once its claim lapsed or its turn was stopped. The engine's read, a pool's call and a turn host's request each read a row here, so that none can take for claimed what another takes for leaving.
+/// Returns `attempt` where `row`, its own, says that it is: offered until a pool claims it, from then on claimed, and started once it reported, or leaving once its claim lapsed or its turn was stopped, whether it reported or not. The engine's read, a pool's call and a turn host's request each read a row here, so that none can take for claimed what another takes for started or for leaving.
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] where one of the row's times does not read.
+/// [`Failure::Corrupt`] where one of the row's times does not read, or its spend is no amount: below 0, or past what an amount holds.
 pub(crate) fn as_kept(attempt: AttemptRef, row: Row) -> Result<KeptAttempt, Failure> {
     let is = if !row.claimed {
         Attempt::Offered
     } else if row.lapsed || row.stopped.is_some() {
         Attempt::Leaving
+    } else if row.started {
+        Attempt::Started
     } else {
         Attempt::Claimed
+    };
+    let amount = |spend: i64| {
+        let amount = u64::try_from(spend).ok().and_then(UsdMicros::new);
+        amount.ok_or_else(|| {
+            Failure::Corrupt(format!(
+                "An attempt of the card `{}` keeps a spend of {spend}, which is no amount.",
+                attempt.card
+            ))
+        })
     };
     Ok(KeptAttempt {
         attempt,
         is,
         heard: row.heard.map(time).transpose()?,
         stopped: row.stopped.map(time).transpose()?,
+        spent: row.spend.map(amount).transpose()?,
     })
 }
 

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The statements of the requests to sign in, which the store runs in a unit that it has seen is its organisation's: a request kept, for an organisation that stands; and a request taken by its return, once.
+//! The statements of the requests to sign in, which the store runs in a unit that it has seen is its organisation's: a request kept, for an organisation that stands; those that have ended, taken away; and a request taken by its return, once.
 
 use access_domain::sign_in::{Digest, Nonce, Request, Use, Verifier};
 use access_ports::{Failure, Taken};
 use jiff::Timestamp;
 use pg::Transaction;
 
-use crate::failures::of;
+use crate::failures::{of, read};
 
 /// Keeps `request` in the organisation `key`, and returns whether it did: none is kept for an organisation that the store does not keep, or that was removed.
 ///
@@ -39,6 +39,36 @@ pub(crate) async fn keep(
     .await
     .map_err(|error| of(&error))?;
     Ok(kept.rows_affected() == 1)
+}
+
+/// Takes away the requests of the organisation `key` that have ended by the unit's time, a hundred at the most, whether or not a return used them.
+///
+/// # Errors
+///
+/// The failure of the statement.
+pub(crate) async fn take_ended(unit: &mut Transaction, key: &str) -> Result<(), Failure> {
+    let now = unit.time().await.map_err(read)?;
+    // A row that another unit holds is passed over, and goes the next time: so nobody who asks
+    // waits for a return, and two who ask at once never wait for one another. A hundred at a
+    // time takes away more than each asking brings, and nobody waits for all that a crowd left.
+    // They are chosen once, as an array: what `IN` is given may be run again for another row,
+    // and would then choose a hundred more.
+    sqlx::query!(
+        "DELETE FROM sign_in_requests WHERE org = $1::text AND state = ANY (ARRAY (
+            SELECT state FROM sign_in_requests
+            WHERE org = $1::text AND asked <= timestamptz 'epoch'
+                + $2::bigint * interval '1 microsecond' - $3::bigint * interval '1 second'
+            LIMIT 100
+            FOR UPDATE SKIP LOCKED
+        ))",
+        key,
+        now,
+        i64::from(Request::LASTS)
+    )
+    .execute(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    Ok(())
 }
 
 /// Takes the request of the state `state` in the organisation `key` by a return that brings `secret`, and returns it with whether a return used it before; none where the organisation keeps no request of that state.

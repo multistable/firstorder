@@ -1182,6 +1182,7 @@ version = "0.1.0-alpha.1"
 dependencies = [
  "axum",
  "base64 0.23.1",
+ "firstorder-access-api",
  "firstorder-access-application",
  "firstorder-access-domain",
  "firstorder-access-infrastructure",
@@ -1210,6 +1211,7 @@ dependencies = [
  "firstorder-pg",
  "firstorder-postgres-server",
  "firstorder-runner",
+ "firstorder-turn",
  "firstorder-wire",
  "getrandom 0.4.3",
  "hex",
@@ -1229,6 +1231,20 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
+]
+
+[[package]]
+name = "firstorder-access-api"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "axum",
+ "firstorder-access-application",
+ "firstorder-access-domain",
+ "firstorder-http",
+ "firstorder-wire",
+ "serde",
+ "serde_json",
+ "tracing",
 ]
 
 [[package]]
@@ -1325,10 +1341,8 @@ dependencies = [
  "firstorder-board-application",
  "firstorder-http",
  "firstorder-wire",
- "percent-encoding",
  "serde",
  "serde_json",
- "tokio",
 ]
 
 [[package]]
@@ -1431,7 +1445,6 @@ dependencies = [
  "firstorder-wire",
  "serde",
  "serde_json",
- "tokio",
 ]
 
 [[package]]
@@ -1644,6 +1657,18 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
+]
+
+[[package]]
+name = "firstorder-turn"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "firstorder-client",
+ "firstorder-wire",
+ "nix 0.32.0",
+ "serde",
+ "serde_json",
+ "tracing",
 ]
 
 [[package]]

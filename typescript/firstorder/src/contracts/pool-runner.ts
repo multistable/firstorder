@@ -156,10 +156,14 @@ export interface HandedClaim {
    * The same work order as its engine signed it. A runner (of a pool) that holds the public half of the engine's key starts the attempt from this one alone, and never reads the other. Absent where the engine that offered the attempt signed none.
    */
   signed_order?: SignedOrder;
+  /**
+   * When the claim was handed out, by the program's clock. A turn's first attempt reaches its limit once the minutes of its order's limits are over, counted from then. The limit of a later attempt may come sooner than that count says, since its minutes were what was left of the turn's when it was offered, and so may that of a claim that was handed out before; the answer to a report says so. Absent from a release that does not say it.
+   */
+  claimed?: Time;
 }
 
 /**
- * The token that a claim hands for one attempt, as it is written: any text but the empty one.
+ * The token that a claim hands for one attempt, or that the answer to a report gives anew, as it is written: any text but the empty one.
  */
 export type AttemptToken = string;
 
@@ -191,6 +195,11 @@ export interface SignedOrder {
 }
 
 /**
+ * An instant, written in RFC 3339 and in UTC.
+ */
+export type Time = string;
+
+/**
  * What a call answers a runner (of a pool) that is not its pool's active one.
  */
 export interface NotActive {
@@ -214,6 +223,24 @@ export type ReturnedLoss = "never_started" | "crashed" | "preempted" | "unreacha
  * Why a runner (of a pool) did not start an attempt that it was handed, from a set that may grow. It says why to a person who reads the program's log lines, and decides nothing. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `unsigned`: It checks each work order by the engine's key, and the claim came with none that is signed. `wrong_signature`: The signature that came is not one of that work order by the engine's key. `unreadable`: The work order is of no shape that it reads. `another_attempt`: The work order names another attempt than its claim. `another_pool`: The work order names another organisation or another pool than its own. `too_late`: The last time at which the attempt may be started had passed. `launcher_failed`: What runs the pool's attempts could not start it.
  */
 export type WhyNeverStarted = string;
+
+/**
+ * Each value of `WhyNeverStarted` that its contract knows.
+ */
+export const WHY_NEVER_STARTED_VALUES = [
+  "unsigned",
+  "wrong_signature",
+  "unreadable",
+  "another_attempt",
+  "another_pool",
+  "too_late",
+  "launcher_failed",
+] as const;
+
+/**
+ * A value of `WhyNeverStarted` that its contract knows.
+ */
+export type KnownWhyNeverStarted = (typeof WHY_NEVER_STARTED_VALUES)[number];
 
 /**
  * What `return` takes: an attempt that a runner (of a pool) hands back, and what took it.

@@ -1,0 +1,191 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH narrowed AS (\n                SELECT id, board, number, revision, created, title, type, role, since, holder,\n                    owner, reporter, engineer, tags\n                FROM cards\n                WHERE org = $1\n                    AND ((cardinality($2::text[]) > 0 AND board = ANY($2))\n                        OR (cardinality($3::text[]) > 0 AND board = ANY($3) AND reporter = $5)\n                        OR (cardinality($4::text[]) > 0 AND board = ANY($4) AND owner = $5))\n                    AND open\n                    AND isfinite(since) AND since < timestamptz '294247-01-01 00:00:00+00'\n                    AND ($6::text IS NULL OR board = $6)\n                    AND ($7::uuid IS NULL OR owner = $7)\n                    AND ($8::text IS NULL OR holder = $8)\n                    AND ($9::text IS NULL OR $9 = ANY(tags))\n                    AND ($10::text IS NULL OR type = $10)\n            ) SELECT id, board, number, revision, created AS \"created!\", title AS \"title!\", type,\n                role AS \"role!\", (extract(epoch FROM since) * 1000000)::bigint AS \"since!\",\n                holder AS \"holder!\", owner AS \"owner!\", reporter AS \"reporter!\", engineer,\n                tags AS \"tags!\"\n            FROM narrowed\n            WHERE ($11::text IS NULL OR role = $11) AND ($12::bigint IS NULL OR created < $12)\n            ORDER BY created DESC LIMIT $13",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "board",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "board"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "number",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "revision",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "created!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "created"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "role!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "since!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "holder!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "holder"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "owner!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "owner"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "reporter!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "reporter"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "engineer",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "engineer"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "tags!",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "tags"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      null,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "59a7194414d6dd699c9579c894ca8d956d65050238f5dcf1e2bde2d74fdad9a6"
+}

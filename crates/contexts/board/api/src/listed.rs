@@ -1,45 +1,67 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The list of an organisation's open cards over HTTP: where it is mounted, and what a read of it does once its path is read.
+//! The lists that a caller reads of an organisation over HTTP, its open cards and the asks that wait on them: where each is mounted, and what a read of it does once its path is read.
 //!
-//! It holds the token to the organisation that its path names, as every endpoint does, reads its query, and then asks the board's use case, which asks access's check which cards the caller reads: nothing of who is listed what is decided here.
+//! Each holds the token to the organisation that its path names, as every endpoint does, reads its query, and then asks the board's use case, which asks access's check which cards the caller reads: nothing of who is listed what is decided here.
 
 use axum::Router;
-use axum::http::{HeaderMap, Uri};
-use board_application::{Doing, Sender, Store, access, caller, judging, list_cards};
+use axum::extract::Request;
+use axum::response::Response;
+use board_application::{Store, access, list_asks, list_cards};
+use firstorder_http::{Asked, answered};
 use wire::access::OrganisationId;
-use wire::board::CardsPage;
-use wire::endpoints::CARDS_AT;
+use wire::endpoints::{ASKS_AT, CARDS_AT};
 
+use crate::Stores;
 use crate::answer::Stop;
-use crate::objects::mounted;
-use crate::read::cards;
-use crate::{Stores, entered};
+use crate::mounted::{entered, mounted};
+use crate::read::{asks, cards};
 
-/// Returns the endpoint of the list alone, with no answer of its own to any other path or method, a create at its own path among them. `stores` makes an organisation's stores, as [`endpoints`](crate::endpoints) says.
+/// Returns the endpoints of the two lists alone, with no answer of their own to any other path or method, a card's create at the path of the cards among them. `stores` makes an organisation's stores, as [`endpoints`](crate::endpoints) says.
 pub(crate) fn endpoints<S, A, M>(stores: M) -> Router
 where
     S: Store + Send + Sync + 'static,
     A: access::Store<Unit = S::Unit> + Send + Sync + 'static,
     M: Fn(&OrganisationId) -> Stores<S, A> + Clone + Send + Sync + 'static,
 {
-    mounted(CARDS_AT, "cards", move |org, uri, headers| {
-        page(stores, org, uri, headers)
-    })
+    let waiting = stores.clone();
+    mounted(
+        CARDS_AT,
+        |_| "cards",
+        move |asked, org, request| page(stores, asked, org, request),
+    )
+    .merge(mounted(
+        ASKS_AT,
+        |_| "asks",
+        move |asked, org, request| page_of_asks(waiting, asked, org, request),
+    ))
 }
 
-/// Reads the page of the open cards that the query of `uri` names, of the organisation that `org` names, with the counts beside it.
+/// Reads the page of the open cards that the query of `request` names, of the organisation that `org` names, with the counts beside it, and returns the answer to what was `asked`.
 async fn page<S: Store, A: access::Store<Unit = S::Unit>>(
     stores: impl Fn(&OrganisationId) -> Stores<S, A>,
+    asked: Asked,
     org: String,
-    uri: Uri,
-    headers: HeaderMap,
-) -> Result<CardsPage, Stop> {
-    let (signed_in, organisation, stores) = entered(stores, &org, &headers, Doing::Reading).await?;
-    let asked = cards(uri.query())?;
-    let judging = judging(&stores.board, &stores.access, Doing::Reading).await?;
-    let sender = Sender {
-        organisation: &organisation,
-        caller: &caller(signed_in, &judging),
-    };
-    Ok(list_cards(&stores.board, &stores.access, &judging, &sender, &asked).await?)
+    request: Request,
+) -> Result<Response, Stop> {
+    let (head, _) = request.into_parts();
+    let entered = entered(stores, &asked, &org, &head.headers).await?;
+    let of = cards(head.uri.query())?;
+    let by = entered.judged().await?;
+    let page = list_cards(&by.board, &by.access, &by.judging, &by.sender(), &of).await?;
+    Ok(answered(&asked, page)?)
+}
+
+/// Reads the page of the asks that wait for the caller, or on the card that the query of `request` names, of the organisation that `org` names, with what is so of the whole list beside it, and returns the answer to what was `asked`.
+async fn page_of_asks<S: Store, A: access::Store<Unit = S::Unit>>(
+    stores: impl Fn(&OrganisationId) -> Stores<S, A>,
+    asked: Asked,
+    org: String,
+    request: Request,
+) -> Result<Response, Stop> {
+    let (head, _) = request.into_parts();
+    let entered = entered(stores, &asked, &org, &head.headers).await?;
+    let of = asks(head.uri.query())?;
+    let by = entered.judged().await?;
+    let page = list_asks(&by.board, &by.access, &by.judging, &by.sender(), &of).await?;
+    Ok(answered(&asked, page)?)
 }

@@ -190,13 +190,13 @@ async fn an_offers_row_is_its_work_order_and_its_time_and_goes_whole() {
     assert_eq!(left, Vec::<String>::new());
 }
 
-/// The table refuses a second attempt of a turn that has one, a claim that lacks its runner (of a pool) or its time, and what only a claimed attempt has of one that no pool claimed, whoever writes them.
+/// The table refuses a second attempt of a turn that has one, a claim that lacks its runner (of a pool) or its time, what only a claimed attempt has of one that no pool claimed, and a part of a report, whoever writes them.
 ///
-/// Scenario: as the migrations' database role, the attempt 1 of the card 1's turn 1 is made by hand; then the attempt 2 of that turn; then, of the turn 2, one with a runner (of a pool) alone, one with the time that it was heard alone, and one with neither that is listed, one that is stopped and one that lapsed.
+/// Scenario: as the migrations' database role, the attempt 1 of the card 1's turn 1 is made by hand; then the attempt 2 of that turn; then, of the turn 2, one with a runner (of a pool) alone, one with the time that it was heard alone, and one with neither that is listed, one that is stopped, one that lapsed and one that reported; and, of the turn 2, claimed ones that have a spend with no time of a first report, that time with no spend, what the turn does with no time of it, that time alone, and both of those with no report.
 ///
 /// Expected behavior:
 /// - the second of the turn is refused as a row of a unique key already kept, the table's own, `attempts_pkey`;
-/// - each of the five others with the code of a check that a row breaks, `23514`.
+/// - each of the eleven others with the code of a check that a row breaks, `23514`.
 #[tokio::test]
 async fn a_second_attempt_of_a_turn_and_a_part_of_a_claim_are_refused() {
     let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
@@ -221,6 +221,18 @@ async fn a_second_attempt_of_a_turn_and_a_part_of_a_claim_are_refused() {
         VALUES ('acme', '00000000-0000-0000-0000-000000000001', 2, 1, 'build', 'main', '{}', now(), now())",
         "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, lapsed_at)
         VALUES ('acme', '00000000-0000-0000-0000-000000000001', 2, 1, 'build', 'main', '{}', now(), now())",
+        "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, spend, started_at)
+        VALUES ('acme', '00000000-0000-0000-0000-000000000001', 2, 1, 'build', 'main', '{}', now(), 0, now())",
+        "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, runner, heard_at, spend)
+        VALUES ('acme', '00000000-0000-0000-0000-000000000001', 2, 1, 'build', 'main', '{}', now(), 'one', now(), 0)",
+        "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, runner, heard_at, started_at)
+        VALUES ('acme', '00000000-0000-0000-0000-000000000001', 2, 1, 'build', 'main', '{}', now(), 'one', now(), now())",
+        "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, runner, heard_at, spend, started_at, doing)
+        VALUES ('acme', '00000000-0000-0000-0000-000000000001', 2, 1, 'build', 'main', '{}', now(), 'one', now(), 0, now(), 'It reads.')",
+        "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, runner, heard_at, spend, started_at, doing_at)
+        VALUES ('acme', '00000000-0000-0000-0000-000000000001', 2, 1, 'build', 'main', '{}', now(), 'one', now(), 0, now(), now())",
+        "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, runner, heard_at, doing, doing_at)
+        VALUES ('acme', '00000000-0000-0000-0000-000000000001', 2, 1, 'build', 'main', '{}', now(), 'one', now(), 'It reads.', now())",
     ] {
         let mut writing = empty.begin(at(0, 0)).await;
         let written = sqlx::query(statement).execute(writing.connection()).await;
@@ -230,9 +242,14 @@ async fn a_second_attempt_of_a_turn_and_a_part_of_a_claim_are_refused() {
     empty.remove().await.unwrap();
 
     let twice = r#"Unique { constraint: Some("attempts_pkey") }"#;
+    let mut codes = vec![twice];
+    codes.resize(12, "23514");
     assert_eq!(
         refused,
-        [twice, "23514", "23514", "23514", "23514", "23514"].map(|code| Some(code.to_owned()))
+        codes
+            .iter()
+            .map(|code| Some((*code).to_owned()))
+            .collect::<Vec<_>>()
     );
 }
 

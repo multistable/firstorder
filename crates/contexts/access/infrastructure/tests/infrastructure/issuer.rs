@@ -2,33 +2,37 @@
 //! An issuer that speaks `OpenID` Connect, held to its port's suite and to laws 41 to 47 of `docs/spec/access.md`, against a stand-in for an issuer on this machine, which signs with keys of its own.
 
 #[cfg(test)]
+mod addresses;
+#[cfg(test)]
+mod gate;
+#[cfg(test)]
 mod read;
 #[cfg(test)]
 mod reading;
-#[cfg(test)]
-mod stand_in;
 #[cfg(test)]
 mod told;
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use access_domain::sign_in::{
-    self, Asked, Claims, Client, Expected, NotProven, Proven, Return, Use, Verifier, judge,
-};
+use access_domain::sign_in::{Asked, Claims, NotProven, Proven, Return, Use, Verifier, judge};
 use access_ports::suite::{self, Issuers, Scripts, asked, at, email};
 use access_ports::{Away, Issuer, IssuerCode, NotExchanged, Refused, SignInAddress, Untrusted};
-use firstorder_access_infrastructure::{OpenIdIssuer, Program, Unbuilt};
+use firstorder_access_infrastructure::testing::issuer::{
+    self as stand_in, BACK, CLIENT, DESCRIPTION, EXCHANGE, KEYS, Signer, StandIn, answer, part,
+    seconds,
+};
+use firstorder_access_infrastructure::{OpenIdIssuer, Unbuilt};
 use ring::hmac;
 use serde_json::json;
 use tokio::sync::Notify;
 use tokio::time::Instant;
 use wiremock::{Request, Respond, ResponseTemplate};
 
-use stand_in::{
-    BACK, CLIENT, DESCRIPTION, EXCHANGE, Gate, KEYS, Signer, StandIn, answer, exchange, later,
-    part, seconds,
-};
+use gate::{Gate, exchange, later};
+
+/// How many bytes of an answer the adapter reads.
+const MOST: usize = 256 * 1024;
 
 /// The issuer under test, with the stand-in that it asks, which lives as long as it.
 struct Served {
@@ -213,12 +217,7 @@ async fn proven(stand_in: &StandIn, issuer: &OpenIdIssuer) -> Result<Proven, Ref
         .request
         .returned(Use::Unused, &back, at(0, 0))
         .unwrap();
-    let expected = Expected {
-        issuer: sign_in::Issuer::read(&stand_in.address()).unwrap(),
-        client: Client::read(CLIENT).unwrap(),
-        required: Vec::new(),
-    };
-    judge(claims, &expected, &returned, at(0, 0)).map_err(Refusal::NotProven)
+    judge(claims, &stand_in.expected(), &returned, at(0, 0)).map_err(Refusal::NotProven)
 }
 
 /// Returns each token that a sign-in refuses, with what it is and its refusal: `signer` is the key that `stand_in` publishes.
@@ -376,7 +375,7 @@ async fn an_issuer_silent_for_ten_seconds_is_away() {
 async fn an_exchange_has_ten_seconds_for_all_that_it_asks() {
     let stand_in = StandIn::publishing(&[]).await;
     let gate = Gate::before(&stand_in).await;
-    stand_in.describes(&gate, &["issuer", "token_endpoint"]);
+    stand_in.describes(&gate.address(), &["issuer", "token_endpoint"]);
     let issuer = stand_in::issuer(&gate.address());
     let began = Instant::now();
 
@@ -407,7 +406,7 @@ async fn a_code_whose_answer_is_broken_off_is_sent_once() {
         let stand_in = StandIn::publishing(&[signer.published()]).await;
         stand_in.gives(&signer.token(&stand_in.claims()));
         let gate = Gate::before(&stand_in).await;
-        stand_in.describes(&gate, &["token_endpoint"]);
+        stand_in.describes(&gate.address(), &["token_endpoint"]);
         let issuer = stand_in.issuer();
 
         let told = tokio::select! {
@@ -420,38 +419,43 @@ async fn a_code_whose_answer_is_broken_off_is_sent_once() {
     }
 }
 
-/// An issuer whose name is no address that only it can read is not asked at all.
+/// An issuer whose name is no address that only it can read, or none that it could describe itself at, is not asked at all.
 ///
-/// Scenario: an issuer is built for a name of `http` on another machine, for one of `http` at `localhost`, which a resolver may answer with another machine's address, and for one that is no address; then for one of `https`, and for one of `http` at a loopback address of each kind.
+/// Scenario: an issuer is built for a name of `http` on another machine, for one of `http` at `localhost`, which a resolver may answer with another machine's address, for one that is no address, and for one of `https` with a query and one with a fragment; then for one of `https`, and for one of `http` at a loopback address of each kind.
 ///
 /// Expected behavior:
-/// - the first three are refused for the address;
+/// - the first five are refused for the address;
 /// - the last three are built.
 #[test]
 fn an_issuer_that_anyone_could_answer_for_is_not_built() {
-    let built = |name: &str| {
-        let program = Program {
-            client: CLIENT.to_owned(),
-            back: BACK.to_owned(),
-        };
-        OpenIdIssuer::new(sign_in::Issuer::read(name).unwrap(), program).err()
-    };
+    let built = |name: &str| OpenIdIssuer::new(&stand_in::expected(name), BACK.to_owned()).err();
 
-    assert_eq!(built("http://issuer.example.com"), Some(Unbuilt::Address));
-    assert_eq!(built("http://localhost:8080"), Some(Unbuilt::Address));
-    assert_eq!(built("issuer"), Some(Unbuilt::Address));
+    for refused in [
+        "http://issuer.example.com",
+        "http://localhost:8080",
+        "issuer",
+        "https://issuer.example.com/one?pool=two",
+        "https://issuer.example.com/one#two",
+    ] {
+        assert_eq!(built(refused), Some(Unbuilt::Address), "{refused}");
+    }
     assert_eq!(built("https://issuer.example.com/one"), None);
     assert_eq!(built("http://127.0.0.1:8080"), None);
     assert_eq!(built("http://[::1]:8080"), None);
 }
 
+/// Returns an answer of `status` whose body is a page a byte longer than what the adapter reads.
+fn long(status: u16) -> ResponseTemplate {
+    ResponseTemplate::new(status).set_body_string("x".repeat(MOST + 1))
+}
+
 /// What the issuer refuses is told by the code that the standard gives it, and an answer that is no refusal of the standard's is an issuer away.
 ///
-/// Scenario: a stand-in answers an exchange by each code of RFC 6749, section 5.2, by one that is none of them, by no code, by a redirect, by a success with no identity token, and by 500; then the exchange is asked at a port where nothing listens.
+/// Scenario: a stand-in answers an exchange by each code of RFC 6749, section 5.2, by one that is none of them, by no code, by a redirect, by a success with no identity token, by 500, and by 503 with a page longer than what is read; then the exchange is asked at a port where nothing listens.
 ///
 /// Expected behavior:
 /// - `invalid_grant` is the code's, and the others of the standard are the program's;
-/// - each other answer is unreadable, but for 500 and the silent port, which are unreachable.
+/// - each other answer is unreadable, but for 500, 503 and the silent port, which are unreachable.
 #[tokio::test]
 async fn an_exchange_refused_is_told_by_the_standards_codes() {
     let stand_in = StandIn::publishing(&[]).await;
@@ -478,6 +482,7 @@ async fn an_exchange_refused_is_told_by_the_standards_codes() {
         (moved, unreadable),
         (answer(200, &json!({"access_token": "one"})), unreadable),
         (ResponseTemplate::new(500), unreachable),
+        (long(503), unreachable),
     ];
     let asked = stand_in.issuer();
 

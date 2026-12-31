@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The list of an organisation's open cards, as `serve` answers it and as the built program's `card list` asks for it: its pages, the count of each column beside them, the forms in which a query writes a text, and a query that it does not read. Which cards a caller is listed is held over the use case, in the board's `views/listed.rs`.
+//! The list of an organisation's open cards, as `serve` answers it and as the built program's `card list` asks for it: its pages, the count of each column beside them, the forms in which a query writes a text, and a query that it does not read; and, in `asked`, the list of the asks that wait on them. Which cards a caller is listed is held over the use case, in the board's `views/listed.rs`.
+
+mod asked;
 
 use std::fs;
 use std::net::SocketAddr;

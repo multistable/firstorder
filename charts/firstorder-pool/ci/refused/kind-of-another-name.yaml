@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A kind of session that is none.
+# Helm says: at '/sessions/kinds': additional properties 'review' not allowed
+sessions:
+  kinds:
+    review: {}

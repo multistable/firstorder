@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How each line of the log folds into the card. A fold reads nothing but the card and the line, so that replaying a card's lines in order gives the card again; and, in `listed`, what a list of cards tells of it.
+//! How each line of the log folds into the card. A fold reads nothing but the card and the line, so that replaying a card's lines in order gives the card again; in `listed`, what a list of cards tells of it; and, in `waits`, whom each of its asks waits for.
 
 mod listed;
+mod waits;
 
 use std::num::NonZeroU32;
 
 use wire::Open;
 use wire::board::{
-    ActorId, CardClosed, CardCreated, CardEdited, CardMoved, ChannelId, CheckSet, CheckState,
-    Closing, CommentAdded, Grounds, Holder, Role,
+    ActorId, AskId, AskKind, CardClosed, CardCreated, CardEdited, CardMoved, ChannelId, CheckSet,
+    CheckState, Closing, CommentAdded, Grounds, Holder, Role, SIGNOFF, Subject,
 };
 use wire::log::{Entry, Event};
 
-use crate::card::{Ask, Card, Check, Closed, Comment, Decision, Settled, Standing};
+use crate::card::{Ask, Card, Check, Closed, Comment, Decision, Settled, Settling, Standing};
 use crate::moves::awaits_yes;
 
 pub use listed::{Listed, listed};
+pub use waits::{WaitingAsk, waiting, waits_for};
 
 /// Folds `entry` into `card`: the card that the log's lines before it made, absent before its `card.created`. A line about no card that exists folds into nothing.
 #[must_use]
@@ -87,16 +89,15 @@ fn fold(card: &mut Card, entry: &Entry) {
         | Event::GrantRevoked(_)
         | Event::OrgCreated(_)
         | Event::PolicyChanged(_)
-        | Event::IdentityLinked(_)
-        | Event::IdentityUnlinked(_) => {}
+        | Event::IdentityBound(_)
+        | Event::IdentityUnbound(_) => {}
         Event::CardEdited(edited) => fold_edit(card, edited),
         Event::CardMoved(moved) => fold_move(card, moved, entry),
         Event::CardAccepted(accepted) => {
-            card.decision = Decision::Accepted {
-                brief_revision: accepted.brief_revision,
-            };
+            let brief_revision = accepted.brief_revision;
+            fold_decision(card, Decision::Accepted { brief_revision }, entry);
         }
-        Event::CardDeclined(_) => card.decision = Decision::Declined,
+        Event::CardDeclined(_) => fold_decision(card, Decision::Declined, entry),
         Event::CardClosed(closed) => fold_close(card, closed, entry),
         Event::CardReopened(_) => {
             let back = match card.known_role() {
@@ -128,7 +129,7 @@ fn fold(card: &mut Card, entry: &Entry) {
         Event::FileAttached(file) => {
             card.files.insert(file.file, file.clone());
         }
-        Event::CheckSet(set) => fold_check(card, set.clone(), entry.actor),
+        Event::CheckSet(set) => fold_check(card, set, entry),
         Event::CheckWaived(waived) => {
             let check = card.checks.iter_mut().find(|check| {
                 check.set.check == waived.check && check.set.subject == waived.subject
@@ -163,7 +164,13 @@ fn fold_edit(card: &mut Card, edited: &CardEdited) {
     }
 }
 
-/// Folds a move: the card enters its role, closes where the role is done or dropped, and, by a person's or a turn's move, is accepted or declined where it leaves a role that waits for a yes for waiting to start or dropped, whatever was decided before: the last yes or no stands, and a yes on a card that is accepted already keeps its acceptance. The move into dropped of the card's reporter, or of who owns it at that line, withdraws the card, and decides nothing: their own, or a turn's that cites their words. The platform's moves follow a decision, and make none.
+/// Folds a yes or a no to the card, `decision`, which settles each open ask of an acceptance on it.
+fn fold_decision(card: &mut Card, decision: Decision, entry: &Entry) {
+    card.decision = decision;
+    settle_by_act(card, AskKind::Acceptance, entry);
+}
+
+/// Folds a move: the card enters its role, closes where the role is done or dropped, and, by a person's or a turn's move, is accepted or declined where it leaves a role that waits for a yes for waiting to start or dropped, whatever was decided before: the last yes or no stands, and a yes on a card that is accepted already keeps its acceptance. Either settles the open asks of an acceptance, as [`fold_decision`] does. The move into dropped of the card's reporter, or of who owns it at that line, withdraws the card, and decides nothing: their own, or a turn's that cites their words. The platform's moves follow a decision, and make none.
 fn fold_move(card: &mut Card, moved: &CardMoved, entry: &Entry) {
     let from = card.known_role();
     card.role = moved.to.clone();
@@ -199,14 +206,17 @@ fn fold_move(card: &mut Card, moved: &CardMoved, entry: &Entry) {
     };
     match moved.to {
         Open::Known(Role::WaitingToStart) if decides => {
-            card.decision = match card.decision {
+            let accepted = match card.decision {
                 Decision::Accepted { brief_revision } => Decision::Accepted { brief_revision },
                 Decision::Awaited | Decision::Declined => Decision::Accepted {
                     brief_revision: None,
                 },
             };
+            fold_decision(card, accepted, entry);
         }
-        Open::Known(Role::Dropped) if decides && !withdrawn => card.decision = Decision::Declined,
+        Open::Known(Role::Dropped) if decides && !withdrawn => {
+            fold_decision(card, Decision::Declined, entry);
+        }
         Open::Known(_) | Open::Unknown(_) => {}
     }
 }
@@ -231,15 +241,26 @@ pub const fn closing_role(how: Closing) -> Role {
     }
 }
 
-/// Folds a check's state, in place of the one of its subject and name; the actor that first set it, `by`, stays its setter.
-fn fold_check(card: &mut Card, set: CheckSet, by: ActorId) {
+/// Folds a check's state, in place of the one of its subject and name; the actor that first set it stays its setter. The card's check [`SIGNOFF`], once it is passed, rejected or failed, settles each open ask of a sign-off on it.
+fn fold_check(card: &mut Card, set: &CheckSet, entry: &Entry) {
     let same = card
         .checks
         .iter_mut()
         .find(|check| check.set.check == set.check && check.set.subject == set.subject);
     match same {
-        Some(check) => check.set = set,
-        None => card.checks.push(Check { setter: by, set }),
+        Some(check) => check.set = set.clone(),
+        None => card.checks.push(Check {
+            setter: entry.actor,
+            set: set.clone(),
+        }),
+    }
+    let said = match set.state {
+        Open::Known(CheckState::Passed | CheckState::Rejected | CheckState::Failed) => true,
+        Open::Known(CheckState::Pending | CheckState::Waived | CheckState::NotNeeded)
+        | Open::Unknown(_) => false,
+    };
+    if said && set.check.as_str() == SIGNOFF && set.subject == Open::Known(Subject::Card) {
+        settle_by_act(card, AskKind::Signoff, entry);
     }
 }
 
@@ -255,6 +276,34 @@ fn comment(added: &CommentAdded, entry: &Entry) -> Comment {
         body: added.body.clone(),
         revision: NonZeroU32::MIN,
         standing: Standing::Stands,
+    }
+}
+
+/// Settles the ask `id` of `card` as `how` says, by the actor of `entry`, at its time; a card that holds no such ask stays as it is.
+fn settle(card: &mut Card, id: AskId, entry: &Entry, how: Settling) {
+    if let Some(ask) = card.asks.get_mut(&id) {
+        ask.settled = Some(Settled {
+            by: entry.actor,
+            at: entry.at,
+            how,
+        });
+    }
+}
+
+/// Settles each open ask of `kind` on `card` by the act that `entry` is, which it asked for, whomever it is for: answered, by the line's actor, at its time, with no option and no words. One that is settled already stays as it is. An answer or a withdrawal that a log holds after the act stands in the act's place, since [`settle`] takes a settled ask too.
+fn settle_by_act(card: &mut Card, kind: AskKind, entry: &Entry) {
+    let kind = Open::Known(kind);
+    for ask in card.asks.values_mut() {
+        if ask.settled.is_none() && ask.put.kind == kind {
+            ask.settled = Some(Settled {
+                by: entry.actor,
+                at: entry.at,
+                how: Settling::Answered {
+                    option: None,
+                    words: None,
+                },
+            });
+        }
     }
 }
 
@@ -290,16 +339,17 @@ fn fold_words(card: &mut Card, entry: &Entry) {
             }
         }
         Event::AskAnswered(answered) => {
-            if let Some(ask) = card.asks.get_mut(&answered.ask) {
-                ask.settled = Some(Settled::Answered {
-                    option: answered.option.clone(),
-                });
-            }
+            let how = Settling::Answered {
+                option: answered.option.clone(),
+                words: answered.words.clone(),
+            };
+            settle(card, answered.ask, entry, how);
         }
         Event::AskWithdrawn(withdrawn) => {
-            if let Some(ask) = card.asks.get_mut(&withdrawn.ask) {
-                ask.settled = Some(Settled::Withdrawn);
-            }
+            let how = Settling::Withdrawn {
+                reason: withdrawn.reason.clone(),
+            };
+            settle(card, withdrawn.ask, entry, how);
         }
         Event::CardCreated(_)
         | Event::CardEdited(_)
@@ -336,7 +386,7 @@ fn fold_words(card: &mut Card, entry: &Entry) {
         | Event::GrantRevoked(_)
         | Event::OrgCreated(_)
         | Event::PolicyChanged(_)
-        | Event::IdentityLinked(_)
-        | Event::IdentityUnlinked(_) => {}
+        | Event::IdentityBound(_)
+        | Event::IdentityUnbound(_) => {}
     }
 }

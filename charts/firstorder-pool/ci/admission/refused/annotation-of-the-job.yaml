@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# An annotation of the Job itself, with another value than the chart lists it with.
+# The cluster says: The Job or its pod carries an annotation that the chart does not list
+metadata:
+  annotations:
+    cluster-autoscaler.kubernetes.io/safe-to-evict: "true"

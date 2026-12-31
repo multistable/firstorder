@@ -5,9 +5,9 @@ use serde_json::{Map, Value, json};
 
 use crate::Page;
 use crate::endpoints::{
-    AFTER, Answers, Asks, EXPECT, Endpoint, KEY, LIMIT, LINES, LONGEST_RUNNER, Method, OF_BOARD,
-    OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG, OF_TYPE, PAGE_LIMIT, Query, REFUSED, Shape,
-    Takes, declared,
+    ABSENT, AFTER, Answers, Asks, EXPECT, Endpoint, IF_NONE_MATCH, KEY, LIMIT, LINES,
+    LONGEST_RUNNER, Method, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG, OF_TYPE,
+    PAGE_LIMIT, Query, REFUSED, Shape, Takes, declared,
 };
 
 /// The version of the API, which its paths begin with. It is no release's: a document that named the release would change with each, though no endpoint did.
@@ -112,7 +112,8 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
         .collect();
     match endpoint.takes {
         Takes::Command(_) => names.push("key"),
-        Takes::Nothing | Takes::Call(_) | Takes::Write(_) => {}
+        Takes::Make(_) => names.push("if-none-match"),
+        Takes::Nothing | Takes::Call(_) => {}
     }
     names.extend(endpoint.query.iter().map(|name| match name {
         Query::Expect => "expect",
@@ -127,6 +128,8 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
         Query::OfHolder => "of-holder",
         Query::OfTag => "of-tag",
         Query::OfType => "of-type",
+        Query::AsksOfCard => "asks-of-card",
+        Query::AfterAsk => "after-ask",
     }));
     let mut operation = Map::from_iter([
         ("operationId".to_owned(), endpoint.name().into()),
@@ -140,24 +143,29 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
                 .collect(),
         ),
     ]);
-    if let Some(body) = body(endpoint.takes) {
+    if let Some(body) = body(endpoint) {
         operation.insert("requestBody".to_owned(), body);
     }
     operation.insert("responses".to_owned(), responses(endpoint.answers));
     operation
 }
 
-/// Returns what the document says of the body of a request that takes `takes`, none where it takes none.
-fn body(takes: Takes) -> Option<Value> {
-    let (shape, what, more) = match takes {
+/// Returns what the document says of the body of a request to `endpoint`, none where it takes none.
+fn body(endpoint: &Endpoint) -> Option<Value> {
+    let (shape, what, more) = match endpoint.takes {
         Takes::Nothing => return None,
         Takes::Command(shape) => (shape, "The command's arguments", String::new()),
         Takes::Call(shape) => {
-            let longest =
-                format!(" The id that its `runner` gives is {LONGEST_RUNNER} characters at most.");
+            // Of those that call so, a pool's runner alone gives itself an id.
+            let longest = match endpoint.asks {
+                Asks::Pool => format!(
+                    " The id that its `runner` gives is {LONGEST_RUNNER} characters at most."
+                ),
+                Asks::Attempt | Asks::Connector | Asks::Permission(_) => String::new(),
+            };
             (shape, "What the call says", longest)
         }
-        Takes::Write(shape) => (shape, "What the caller writes of the object", String::new()),
+        Takes::Make(shape) => (shape, "What the caller writes of the object", String::new()),
     };
     Some(json!({
         "description": format!("{what}, in {LIMIT} bytes at most: a longer body is refused before it is read whole.{more}"),
@@ -215,6 +223,13 @@ fn parameters() -> Value {
             "description": "The command's key, which the caller makes at random for each command: 1 to 255 visible ASCII characters. The same command sent again under it is answered as it was the first time, and writes nothing.",
             "schema": { "type": "string", "minLength": 1, "maxLength": 255, "pattern": "^[!-~]*$" },
         },
+        "if-none-match": {
+            "name": IF_NONE_MATCH,
+            "in": "header",
+            "required": true,
+            "description": "That there is no object of the id that the path names, as `*`: the request makes one, and is refused `already_exists` where there is one.",
+            "schema": { "type": "string", "const": ABSENT },
+        },
         "expect": {
             "name": EXPECT,
             "in": "query",
@@ -255,6 +270,7 @@ fn parameters() -> Value {
         all.extend(sent);
     }
     all.extend(of_a_list_of_cards());
+    all.extend(of_a_list_of_asks());
     Value::Object(all)
 }
 
@@ -340,19 +356,46 @@ fn of_a_list_of_cards() -> Map<String, Value> {
             "after-card",
             AFTER,
             "The card after which the page begins, the newest first, by the number of the line that created it: the `after` of the page before. Without it the page begins at the newest.",
-            json!({ "type": "string", "pattern": "^0*[1-9][0-9]*$" }),
+            json!({ "type": "string", "pattern": LINE }),
         ),
     ]
+    .map(|(key, name, says, schema)| queried(key, name, says, &schema))
     .into_iter()
-    .map(|(key, name, says, schema)| {
-        let parameter = json!({
-            "name": name,
-            "in": "query",
-            "required": false,
-            "description": says,
-            "schema": schema,
-        });
-        (key.to_owned(), parameter)
-    })
     .collect()
+}
+
+/// Returns each parameter that the query of a list of asks alone may hold: the card whose asks it holds, and the ask after which its page begins.
+fn of_a_list_of_asks() -> Map<String, Value> {
+    [
+        (
+            "asks-of-card",
+            OF_CARD,
+            "The one open card whose asks the list holds, by its id: every one that is not settled, whomever it waits for. Without it the list is of the asks that wait for the caller, on every open card that they may read.",
+            json!({ "$ref": "asks-page.json#/$defs/CardId" }),
+        ),
+        (
+            "after-ask",
+            AFTER,
+            "The ask after which the page begins, the one put first first, by the number of the line that put it: the `after` of the page before, which holds its place though that ask was settled since. Without it the page begins at the one put first.",
+            json!({ "type": "string", "pattern": LINE }),
+        ),
+    ]
+    .map(|(key, name, says, schema)| queried(key, name, says, &schema))
+    .into_iter()
+    .collect()
+}
+
+/// The form of a line's number where a query gives it as the text that a page's `after` holds.
+const LINE: &str = "^0*[1-9][0-9]*$";
+
+/// Returns, under `key`, the parameter that a query may hold and may leave out: its name there, what it says, and the schema of its value.
+fn queried(key: &str, name: &str, says: &str, schema: &Value) -> (String, Value) {
+    let parameter = json!({
+        "name": name,
+        "in": "query",
+        "required": false,
+        "description": says,
+        "schema": schema,
+    });
+    (key.to_owned(), parameter)
 }

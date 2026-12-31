@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# A command for a kind of session, which the pool's runner says and no value does.
+# Helm says: at '/sessions/kinds/build': additional properties 'command' not allowed
+sessions:
+  kinds:
+    build:
+      command:
+        - sh

@@ -26,6 +26,7 @@ fn held(order: &WorkOrder, listing: Listing, heard: Time) -> ClaimedAttempt {
             is: Attempt::Claimed,
             heard: Some(heard),
             stopped: None,
+            spent: None,
         },
         kind: order.kind.clone(),
         listing,
@@ -33,7 +34,7 @@ fn held(order: &WorkOrder, listing: Listing, heard: Time) -> ClaimedAttempt {
 }
 
 /// Begins a unit of the organisation `id` whose time is `at`, which locks the pool `default` and what it claimed, and returns it with those.
-async fn locking_claims<S: Stores>(
+pub(super) async fn locking_claims<S: Stores>(
     stores: &S,
     id: &OrganisationId,
     at: Time,

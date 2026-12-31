@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A label of a node that YAML reads as a boolean.
+# Helm says: at '/sessions/nodeSelector/example.com~1sessions': got boolean, want string
+sessions:
+  nodeSelector:
+    example.com/sessions: true
