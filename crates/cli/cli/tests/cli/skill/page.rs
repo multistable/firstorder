@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The page that teaches an agent the board, as `skill show` gives it, held to the program: it names no line that the program does not take, and none that is not the agent's to run; each refusal that the program publishes has its move; and it is short enough to be read whole.
+//! The page that teaches an agent the board, as `skill show` gives it, held to the program: it names no line that the program does not take, and none that is not the agent's to run; it says what is a person's to do; each refusal that the program publishes has its move; and it is short enough to be read whole.
 
 use std::collections::BTreeSet;
 
@@ -10,17 +10,25 @@ use firstorder_cli::testing::{answered_json, program, words};
 
 use crate::census::{command_of, taken};
 
-/// The commands that the page never names, though an agent at work meets their level: those that give a yes, or that end a card, which are a person's, and the one that sets a check, which is its setter's.
-const NOT_ITS_OWN: [&str; 5] = [
-    "card answer",
-    "card check",
-    "card close",
-    "card move",
-    "card waive",
+/// The commands of a level that an agent at work meets by which a yes is given, a card is moved past one, or a card is ended, each with the words by which the page says, under `Never yours`, that it is a person's. The page never gives a line of them. The board refuses an agent at a laptop some of what they do, and the rest it takes, so that the page alone holds the agent back.
+const A_PERSONS: [(&str, &str); 4] = [
+    ("card answer", "answering an ask put to a person"),
+    ("card close", "closing one"),
+    ("card move", "moving a card"),
+    ("card waive", "waiving its check"),
 ];
 
-/// The codes whose move is not their class's, so that the page names each by itself.
-const BY_NAME: [Code; 2] = [Code::Taken, Code::NotLive];
+/// The command that sets a check, which is its setter's, so that the page never names it.
+const ITS_SETTERS: &str = "card check";
+
+/// What the page says, under which of its headings, so that an agent waits for its person's word, where the board refuses nothing: that a request to work on a card is no word to take one that nobody accepted, that an agent may be on or that was put aside, and that no card is moved or ended without one.
+const WAITS: [(&str, &str); 2] = [
+    ("Take it", "Being asked to work on it is not that word."),
+    (
+        "Say what you did",
+        "moving one to another column, or closing it, waits for your person's word.",
+    ),
+];
 
 /// The most words that the page holds, its opening lines among them: an agent reads it whole before it works.
 const MOST_WORDS: usize = 900;
@@ -36,6 +44,25 @@ fn page() -> String {
 fn planted(page: &str, from: &str, to: &str) -> String {
     assert!(page.contains(from), "the page holds {from:?}");
     page.replacen(from, to, 1)
+}
+
+/// Returns what `page` says under `heading`, up to its next heading; nothing where it has no such heading.
+fn section<'a>(page: &'a str, heading: &str) -> &'a str {
+    let (_, section) = page
+        .split_once(&format!("\n## {heading}\n"))
+        .unwrap_or_default();
+    section
+        .split_once("\n## ")
+        .map_or(section, |(section, _)| section)
+}
+
+/// Returns the words by which the page owes an agent to say what is a person's, or where it waits for one's word, and which `page` lacks under their heading.
+fn unsaid(page: &str) -> Vec<&'static str> {
+    let persons = A_PERSONS.map(|(_, words)| ("Never yours", words));
+    let owed = WAITS.into_iter().chain(persons);
+    owed.filter(|(heading, words)| !section(page, heading).contains(words))
+        .map(|(_, words)| words)
+        .collect()
 }
 
 /// Where a page says a line.
@@ -59,7 +86,8 @@ fn wrong(line: &str, said: Said) -> Option<String> {
     if !(named || taken(line)) {
         return Some(format!("`{line}` is no line that the program takes"));
     }
-    if NOT_ITS_OWN.contains(&command.words) {
+    let persons = A_PERSONS.iter().any(|(words, _)| *words == command.words);
+    if persons || command.words == ITS_SETTERS {
         return Some(format!("`{line}` is not the agent's to run"));
     }
     match command.level {
@@ -84,31 +112,20 @@ fn wrong_lines(page: &str) -> Vec<String> {
     found
 }
 
-/// Returns `value`, a code or a class, as the published language writes it.
+/// Returns `value`, a class of refusals, as the published language writes it.
 fn written(value: &impl serde::Serialize) -> String {
     json!(value).as_str().unwrap().to_owned()
 }
 
-/// Returns the class of each published code, or the code itself where its move is its own, for which `page` gives no move, or more than one: a move is an item of the section on a refused command, and says before its colon whose it is.
+/// Returns the class of each published code for which `page` gives no move, or more than one: a move is an item of the section on a refused command, and says before its colon whose it is.
 fn moveless(page: &str) -> BTreeSet<String> {
-    let (_, section) = page
-        .split_once("\n## When a command is refused\n")
-        .unwrap_or_default();
-    let section = section
-        .split_once("\n## ")
-        .map_or(section, |(section, _)| section);
+    let section = section(page, "When a command is refused");
     let items = section.lines().filter_map(|line| line.strip_prefix("- "));
     let whose: Vec<&str> = items
         .filter_map(|item| item.split_once(": "))
         .map(|(whose, _)| whose)
         .collect();
-    let owed = Code::ALL.iter().map(|code| {
-        if BY_NAME.contains(code) {
-            written(code)
-        } else {
-            written(&code.class())
-        }
-    });
+    let owed = Code::ALL.iter().map(|code| written(&code.class()));
     owed.filter(|owed| {
         let named = format!("`{owed}`");
         whose.iter().filter(|whose| whose.contains(&named)).count() != 1
@@ -187,9 +204,43 @@ fn a_planted_line_that_an_agent_cannot_or_may_not_run_is_found() {
     }
 }
 
-/// The page gives one move to every refusal that the program publishes: its class's, or its own where the page names it by its code.
+/// The page says what is a person's to do, and where an agent waits for one's word, since the board refuses an agent at a laptop little of it.
 ///
-/// Scenario: each published code is looked for in the page's section on a refused command: `taken` and `not_live` by themselves, and every other by its class.
+/// Scenario: the page is read, under its headings, for the words on each command by which a yes is given, a card is moved past one, or a card is ended; for the sentence that a request to work on a card is no word to take it where the page has the agent wait; and for the one on moving a card and closing one.
+///
+/// Expected behavior:
+/// - none of the words is missing, and each command that they are said of is one that the program has.
+#[test]
+fn the_page_says_what_is_a_persons() {
+    assert_eq!(unsaid(&page()), [""; 0]);
+    for (words, _) in A_PERSONS {
+        assert_eq!(command_of(words).map(|command| command.words), Some(words));
+    }
+}
+
+/// Words that keep an agent from what is a person's are found missing, wherever else the page may say them.
+///
+/// Scenario: the page with each of those words taken out, one at a time; and the page with its last heading renamed, under which it says what is never an agent's.
+///
+/// Expected behavior:
+/// - each time, the words that are gone are found, and no other;
+/// - under the renamed heading, the words on every command are.
+#[test]
+fn planted_silence_on_what_is_a_persons_is_found() {
+    let page = page();
+    let persons = A_PERSONS.map(|(_, words)| words);
+
+    for words in WAITS.map(|(_, words)| words).into_iter().chain(persons) {
+        assert_eq!(unsaid(&planted(&page, words, "")), [words]);
+    }
+
+    let renamed = planted(&page, "\n## Never yours\n", "\n## Yours\n");
+    assert_eq!(unsaid(&renamed), persons);
+}
+
+/// The page gives one move to every refusal that the program publishes, by its class.
+///
+/// Scenario: the class of each published code is looked for in the page's section on a refused command.
 ///
 /// Expected behavior:
 /// - none lacks a move, and none has two.
@@ -203,12 +254,12 @@ fn every_published_refusal_has_its_move() {
 /// Scenario: the page with each item of its section on a refused command taken out, one at a time; then the page whose item of `transient` names `conflict` too, which has an item of its own.
 ///
 /// Expected behavior:
-/// - each time, the classes and the codes of the item that is gone are found, and no other;
+/// - each time, the classes of the item that is gone are found, and no other;
 /// - `conflict`, which has two moves, is found.
 #[test]
 fn a_planted_gap_in_the_moves_is_found() {
     let page = page();
-    let items: [(&str, &[&str]); 6] = [
+    let items: [(&str, &[&str]); 5] = [
         (
             "- `usage`, `invalid`, `not_found`: ",
             &["invalid", "not_found", "usage"],
@@ -217,10 +268,9 @@ fn a_planted_gap_in_the_moves_is_found() {
         ("- `conflict`: ", &["conflict"]),
         ("- `forbidden`: ", &["forbidden"]),
         (
-            "- `unauthenticated`, and the codes `taken` and `not_live`: ",
-            &["not_live", "taken", "unauthenticated"],
+            "- `unauthenticated`, `bug`, or the same refusal twice: ",
+            &["bug", "unauthenticated"],
         ),
-        ("- `bug`, or the same refusal twice: ", &["bug"]),
     ];
 
     for (item, owed) in items {
