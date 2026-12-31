@@ -98,9 +98,9 @@ pub(super) async fn look<B: Store>(
 }
 
 /// What a try of the reading brought back, to be recorded in the unit that settles the try, at the unit's time.
-pub(super) struct Recording<'a, B, F, T, E, A> {
+pub(super) struct Recording<'a, B, F, T, E, A, S> {
     /// The engine's parts in the card's organisation.
-    pub(super) parts: &'a EngineParts<B, F, T, E, A>,
+    pub(super) parts: &'a EngineParts<B, F, T, E, A, S>,
     /// The policy in force.
     pub(super) judging: &'a Judging,
     /// The try.
@@ -113,7 +113,7 @@ pub(super) struct Recording<'a, B, F, T, E, A> {
     pub(super) at: Time,
 }
 
-impl<B: Store, F, T, E, A> Recording<'_, B, F, T, E, A> {
+impl<B: Store, F, T, E, A, S> Recording<'_, B, F, T, E, A, S> {
     /// Writes in `unit`, as the platform's, the line of the state that the reading owes the card's log of each link that is due a read now and that it reached, given `read`, what the unit read of the card as it locked it; and returns the card as those lines left it with the effect as the try leaves it, or none where the card owes it no more: where [`look`] finds so, or where no link of it is due a read once those lines are written.
     ///
     /// # Errors
