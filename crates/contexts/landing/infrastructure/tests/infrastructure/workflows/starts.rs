@@ -55,7 +55,7 @@ fn starts_are_read_in_each_form() {
 
 /// Each start is read as what it is to an agent's branch and to people from outside.
 ///
-/// Scenario: a workflow for each start that the program knows.
+/// Scenario: a workflow for each start that the forge's documentation names, but a push.
 ///
 /// Expected behavior:
 /// - a pull request and its reviews are a pull, a made branch is one, each start that people from outside have is that one, and the rest are other starts;
@@ -80,10 +80,28 @@ fn each_start_is_read_as_what_it_is() {
             "discussion_comment",
             Start::Outsiders(OutsiderStart::DiscussionComment),
         ),
+        ("fork", Start::Outsiders(OutsiderStart::Fork)),
+        ("watch", Start::Outsiders(OutsiderStart::Star)),
+        ("gollum", Start::Outsiders(OutsiderStart::WikiPage)),
+        ("branch_protection_rule", Start::Other),
+        ("check_run", Start::Other),
+        ("check_suite", Start::Other),
+        ("delete", Start::Other),
+        ("deployment", Start::Other),
+        ("deployment_status", Start::Other),
+        ("image_version", Start::Other),
+        ("label", Start::Other),
+        ("merge_group", Start::Other),
+        ("milestone", Start::Other),
+        ("page_build", Start::Other),
+        ("public", Start::Other),
+        ("registry_package", Start::Other),
+        ("release", Start::Other),
+        ("repository_dispatch", Start::Other),
         ("schedule", Start::Other),
+        ("status", Start::Other),
         ("workflow_call", Start::Other),
         ("workflow_dispatch", Start::Other),
-        ("release", Start::Other),
     ] {
         assert_eq!(starts(&format!("on: {word}")), Ok(vec![start]), "{word}");
     }
@@ -174,7 +192,7 @@ fn a_start_limited_to_some_files_is_read_as_narrowed() {
 
 /// A start that the program does not know leaves the workflow unread.
 ///
-/// Scenario: a start of a name that the forge has not documented, alone, beside a push and in a map; no start, an empty list, a number; and a push whose filters are a word.
+/// Scenario: a start of a name that the forge has not documented, alone, beside a push and in a map; no start, an empty list, a number, and a list of one; a push whose filters are a word; and a pull request whose filters are a list, and one with a filter that no pull request has.
 ///
 /// Expected behavior:
 /// - the first three are refused as a start that is not known, and the others by their place.
@@ -191,6 +209,10 @@ fn a_start_that_is_not_known_leaves_the_workflow_unread() {
         ("on: {push: main}", Unreadable::Misshapen("on.push")),
         (
             "on: {pull_request: [main]}",
+            Unreadable::Misshapen("on.pull_request"),
+        ),
+        (
+            "on: {pull_request: {branch: [main]}}",
             Unreadable::Misshapen("on.pull_request"),
         ),
     ] {

@@ -25,7 +25,7 @@ fn of_script(script: &str) -> BTreeSet<Secret> {
 
 /// A secret is found in each place where a job's text may hold one.
 ///
-/// Scenario: a job that reads `KEY` in its own variables, in a step's variables, input and script, in a script of several lines, in a container's password, in what it gives a workflow that it calls, in an output, and under a key that the program does not know.
+/// Scenario: a job that reads `KEY` in each place where the forge's documentation lets a job name a secret: its own variables; a step's variables, input, script, name, folder, longest time and whether it may fail; the password and a variable of its container, and of a container beside it; what it gives a workflow that it calls; and an output. Then in a script of several lines, in a step that runs at once with others, in the name of a variable, and in a place where the forge lets it name none.
 ///
 /// Expected behavior:
 /// - each job is given `KEY`, and no other.
@@ -40,7 +40,16 @@ fn a_secret_is_found_in_each_place_that_may_hold_one() {
         "    container: {image: any, credentials: {password: '${{ secrets.KEY }}'}}\n",
         "    uses: ./.github/workflows/release.yml\n    secrets: {key: '${{ secrets.KEY }}'}\n",
         "    outputs: {a: '${{ secrets.KEY }}'}\n",
-        "    moonrise: [{tide: '${{ secrets.KEY }}'}]\n",
+        "    steps: [{name: 'with ${{ secrets.KEY }}', run: make}]\n",
+        "    steps: [{run: make, working-directory: '${{ secrets.KEY }}'}]\n",
+        "    steps: [{run: make, timeout-minutes: '${{ secrets.KEY }}'}]\n",
+        "    steps: [{run: make, continue-on-error: '${{ secrets.KEY }}'}]\n",
+        "    steps: [{parallel: [{run: 'deploy ${{ secrets.KEY }}'}]}]\n",
+        "    container: {image: any, env: {A: '${{ secrets.KEY }}'}}\n",
+        "    services: {store: {image: any, credentials: {password: '${{ secrets.KEY }}'}}}\n",
+        "    services: {store: {image: any, env: {A: '${{ secrets.KEY }}'}}}\n",
+        "    env: {'${{ secrets.KEY }}': a}\n",
+        "    runs-on: '${{ secrets.KEY }}'\n",
     ] {
         assert_eq!(job(lines).unwrap().secrets, named(&["KEY"]), "{lines}");
     }
@@ -96,7 +105,7 @@ fn secrets_that_are_not_named_are_said_as_what_they_are() {
 
 /// What is no secret of the repository is not told as one.
 ///
-/// Scenario: a script that reads the run's own token in each of its names, and the output of a job and of a step that are named `secrets`; one that holds the word in quotes; and one that names a secret outside an expression.
+/// Scenario: a script that reads the run's own token in each of its names, and the output of a job and of a step that are named `secrets`; one that holds the word in quotes; and one that names a secret outside an expression. Then a job whose condition, and whose step's, names one, which the forge lets neither read.
 ///
 /// Expected behavior:
 /// - the job is given no secret.
@@ -114,6 +123,8 @@ fn what_is_no_secret_is_not_told_as_one() {
     ] {
         assert_eq!(of_script(script), BTreeSet::new(), "{script}");
     }
+    let conditions = "    if: secrets.KEY\n    steps: [{if: secrets.KEY, run: make}]\n";
+    assert_eq!(job(conditions).unwrap().secrets, BTreeSet::new());
 }
 
 /// The secrets of a workflow's own variables are given to each job that runs, and to none that calls another workflow.

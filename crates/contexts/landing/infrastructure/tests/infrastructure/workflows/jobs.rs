@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a job, and the workflow for its jobs, says of its token, its cache, its environment and the code that it takes.
+//! What a job, and the workflow for its jobs, says of its token, its cache and its environment, and whether it calls another workflow.
 
 use firstorder_landing_infrastructure::workflows::Unreadable;
 use landing_domain::EnvironmentName;
@@ -97,7 +97,7 @@ fn a_jobs_environment_is_read_in_each_form() {
 
 /// A word that is not known, where it could change a warning, leaves the workflow unread.
 ///
-/// Scenario: a job whose rights, access to a right, cache, environment and secrets are each in a form that the program does not know; and a workflow whose rights and cache are.
+/// Scenario: a job whose rights, access to a right, cache, environment, secrets and called workflow are each in a form that the program does not know; and a workflow whose rights and cache are.
 ///
 /// Expected behavior:
 /// - each is refused by its place.
@@ -112,7 +112,10 @@ fn a_word_that_is_not_known_leaves_the_workflow_unread() {
         ("environment:", "jobs.<job>.environment"),
         ("environment: ''", "jobs.<job>.environment"),
         ("environment: {url: here}", "jobs.<job>.environment"),
+        ("environment: [production]", "jobs.<job>.environment"),
         ("secrets: all", "jobs.<job>.secrets"),
+        ("secrets:", "jobs.<job>.secrets"),
+        ("uses: 7", "jobs.<job>"),
     ] {
         assert_eq!(
             job(&format!("    {said}\n")),
@@ -132,15 +135,56 @@ fn a_word_that_is_not_known_leaves_the_workflow_unread() {
     }
 }
 
-/// A key of a job that the program does not know is passed over.
+/// Each key that a job may have is known, and one that no job has leaves the workflow unread.
 ///
-/// Scenario: a job with a key that no job has.
+/// Scenario: a job with each of the keys that the forge's documentation and the form that it publishes of a workflow's file name, one by one; and a job, and an environment, each with a key of an invented name, and a job with a known key in capitals.
 ///
 /// Expected behavior:
-/// - the job is read, and says nothing more.
+/// - each of the first is read;
+/// - each of the others is refused by its place.
 #[test]
-fn a_jobs_key_that_is_not_known_is_passed_over() {
-    assert_eq!(job("    moonrise: {tide: 1}\n"), job("    runs-on: any\n"));
+fn each_key_of_a_job_is_known_and_any_other_leaves_the_workflow_unread() {
+    for said in [
+        "name: Test",
+        "needs: [build]",
+        "if: always()",
+        "permissions: {}",
+        "cache-mode: read",
+        "environment: production",
+        "concurrency: test",
+        "strategy: {matrix: {stage: [one]}}",
+        "runs-on: any",
+        "snapshot: image",
+        "container: image",
+        "services: {store: {image: any}}",
+        "env: {A: b}",
+        "defaults: {run: {shell: bash}}",
+        "outputs: {a: b}",
+        "timeout-minutes: 5",
+        "cancel-timeout-minutes: 5",
+        "continue-on-error: true",
+        "steps: [{run: make}]",
+        "uses: ./.github/workflows/release.yml",
+        "with: {a: b}",
+        "secrets: inherit",
+        "environment: {name: production, url: here, deployment: false}",
+    ] {
+        assert!(job(&format!("    {said}\n")).is_ok(), "{said}");
+    }
+    for (said, place) in [
+        ("moonrise: {tide: 1}", "jobs.<job>"),
+        ("Permissions: write-all", "jobs.<job>"),
+        (
+            "environment: {name: production, moonrise: 1}",
+            "jobs.<job>.environment",
+        ),
+    ] {
+        assert_eq!(
+            job(&format!("    {said}\n")),
+            Err(Unreadable::Misshapen(place)),
+            "{said}"
+        );
+    }
 }
 
 /// A job that calls another workflow is read as one.
@@ -155,58 +199,4 @@ fn a_job_that_calls_another_workflow_is_read_as_one() {
     let step = job("    steps: [{uses: some/action@v1}]\n").unwrap();
 
     assert_eq!((calling.calls, step.calls), (true, false));
-}
-
-/// A checkout of a pull request's code is seen, however the file names that code.
-///
-/// Scenario: a job that checks out by an input: the pull request's commit, its merge, its branch and its repository, each as the forge's documentation names them, one by an index and one in other capitals; the same of the run before; and a checkout among steps that run at once.
-///
-/// Expected behavior:
-/// - each job takes the pull request's code.
-#[test]
-fn a_checkout_of_a_pull_requests_code_is_seen() {
-    for input in [
-        "ref: '${{ github.event.pull_request.head.sha }}'",
-        "ref: '${{ github.event.pull_request.merge_commit_sha }}'",
-        "ref: '${{ github.head_ref }}'",
-        "ref: '${{ github.head_ref || github.ref }}'",
-        "ref: 'refs/pull/${{ github.event.number }}/merge'",
-        "repository: '${{ github.event.pull_request.head.repo.full_name }}'",
-        "ref: '${{ github.event[''pull_request''].head.sha }}'",
-        "Ref: '${{ GitHub.Event.Pull_Request.Head.Sha }}'",
-        "ref: '${{ github.event.workflow_run.head_sha }}'",
-        "ref: '${{ github.event.workflow_run.head_branch }}'",
-        "ref: '${{ github.event.workflow_run.head_commit.id }}'",
-        "repository: '${{ github.event.workflow_run.head_repository.full_name }}'",
-        "ref: '${{ github.event.workflow_run.pull_requests[0].head.sha }}'",
-    ] {
-        for step in [
-            format!("{{uses: actions/checkout@v6, with: {{{input}}}}}"),
-            format!("{{parallel: [{{uses: Actions/Checkout@v6, with: {{{input}}}}}]}}"),
-        ] {
-            let job = job(&format!("    steps: [{step}]\n")).unwrap();
-            assert!(job.takes_pull, "{step}");
-        }
-    }
-}
-
-/// A checkout of any other code is not taken for a pull request's.
-///
-/// Scenario: a job that checks out with no input, by the branch that the pull request goes to, by a tag, with the pull request's commit as an input that names no code; and one whose step gives that commit to another action.
-///
-/// Expected behavior:
-/// - no job takes a pull request's code.
-#[test]
-fn a_checkout_of_other_code_is_not_a_pull_requests() {
-    for step in [
-        "{uses: actions/checkout@v6}",
-        "{uses: actions/checkout@v6, with: {fetch-depth: 0}}",
-        "{uses: actions/checkout@v6, with: {ref: '${{ github.event.pull_request.base.sha }}'}}",
-        "{uses: actions/checkout@v6, with: {ref: v1}}",
-        "{uses: actions/checkout@v6, with: {path: '${{ github.head_ref }}'}}",
-        "{uses: some/action@v1, with: {ref: '${{ github.head_ref }}'}}",
-    ] {
-        let job = job(&format!("    steps: [{step}]\n")).unwrap();
-        assert!(!job.takes_pull, "{step}");
-    }
 }

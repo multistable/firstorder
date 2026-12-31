@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A workflow's file, read into the value that landing's domain judges, or not read, with why. Every file here is written by hand, with invented names.
 
-use std::fmt::Write as _;
-
-use firstorder_landing_infrastructure::workflows::{LONGEST, Unreadable, read};
+use firstorder_landing_infrastructure::workflows::{Unreadable, read};
 use landing_domain::workflows::{
-    BranchFilter, BranchPattern, CacheAccess, FileFilter, Job, JobEnvironment, JobName, Start,
-    TokenRights, Workflow,
+    BranchFilter, BranchPattern, CacheAccess, Checkout, FileFilter, Job, JobEnvironment, JobName,
+    Start, TokenRights, Workflow,
 };
 use proptest::prelude::*;
 
+mod bounds;
 mod jobs;
 mod secrets;
 mod starts;
+mod steps;
+mod yaml;
 
 /// Reads the file whose text is `text`, at a path of its own.
 fn read_text(text: &str) -> Result<Workflow, Unreadable> {
@@ -75,90 +76,15 @@ jobs:
             cache: CacheAccess::NotSaid,
             environment: JobEnvironment::NotSaid,
             secrets: [].into(),
-            takes_pull: false,
+            checkout: Checkout::NotPull,
             calls: false,
         }]
     );
 }
 
-/// A file that is not one map of YAML is not read.
-///
-/// Scenario: a text that is no YAML, a list, a word, two documents, a key given twice at the top and one given twice in a job, a map merged into another, a tag of its own, and bytes that are no text.
-///
-/// Expected behavior:
-/// - each is refused as no map.
-#[test]
-fn a_file_that_is_not_one_map_is_not_read() {
-    let whole = "on: push\njobs: {test: {}}\n";
-    for text in [
-        "on: [push".to_owned(),
-        "- on: push".to_owned(),
-        "push".to_owned(),
-        format!("{whole}---\n{whole}"),
-        format!("{whole}on: pull_request\n"),
-        "on: push\njobs: {test: {env: {}, env: {}}}\n".to_owned(),
-        "on: push\njobs: {test: &a {}, more: {<<: *a}}\n".to_owned(),
-        "on: !mine push\njobs: {test: {}}\n".to_owned(),
-    ] {
-        assert_eq!(read_text(&text), Err(Unreadable::NoMap), "{text}");
-    }
-    let path = ".github/workflows/build.yml".parse().unwrap();
-    assert_eq!(read(path, b"on: \xff\xfe"), Err(Unreadable::NoMap));
-}
-
-/// A file that would keep the program busy is not read.
-///
-/// Scenario: a file one byte longer than the longest; one that repeats a text of 100,000 letters by 90 aliases, fewer than the YAML reader refuses by their count; one that repeats a letter by 1,000 aliases of one anchor; one of nine lists, each but the first of nine aliases of the one before; one whose map holds itself; and one that lists 101,000 names.
-///
-/// Expected behavior:
-/// - the first is refused for its length;
-/// - each of the others is refused as no map within the program's limits, and the first of them is read where it has 9 aliases.
-#[test]
-fn a_file_that_would_keep_the_program_busy_is_not_read() {
-    let long = format!("on: push\n#{}", "x".repeat(LONGEST - 9));
-    assert_eq!(read_text(&long), Err(Unreadable::TooLong));
-
-    let repeated = |letters: usize, aliases: usize| {
-        format!(
-            "on: push\nenv: {{a: &a {}, b: [{}]}}\njobs: {{test: {{}}}}\n",
-            "x".repeat(letters),
-            "*a,".repeat(aliases)
-        )
-    };
-    assert!(read_text(&repeated(100_000, 9)).is_ok());
-    let text = repeated(100_000, 90);
-    let aliases = repeated(1, 1_000);
-    let mut lists = String::from("on: push\njobs: {test: {}}\nenv:\n  l0: &l0 [x]\n");
-    for level in 1..9 {
-        let before = format!("*l{},", level - 1).repeat(9);
-        writeln!(lists, "  l{level}: &l{level} [{before}]").unwrap();
-    }
-    let itself = "on: push\njobs: {test: {}}\nenv: &a {b: *a}\n".to_owned();
-    let names = "one,".repeat(101_000);
-    let names = format!("on: push\njobs: {{test: {{}}}}\nenv: [{names}]\n");
-    for text in [text, aliases, lists, itself, names] {
-        assert!(text.len() <= LONGEST);
-        assert_eq!(read_text(&text), Err(Unreadable::NoMap));
-    }
-}
-
-/// A file that holds one secret's name as often as it can is read in its time, and the name is kept once.
-///
-/// Scenario: a file of nearly the longest length, whose one script reads the secret `KEY` again and again.
-///
-/// Expected behavior:
-/// - the job is given one secret.
-#[test]
-fn a_name_given_again_and_again_is_kept_once() {
-    let reads = "${{secrets.KEY}}".repeat(32_000);
-    let job = job(&format!("    steps: [{{run: '{reads}'}}]\n")).unwrap();
-
-    assert_eq!(job.secrets, secrets::named(&["KEY"]));
-}
-
 /// What the program does not know at the top of a workflow is never passed over.
 ///
-/// Scenario: a workflow with a key that no workflow has, one with no start, one with no job, and one whose jobs are an empty map, a list, and a job of a name that no job has.
+/// Scenario: a workflow with a key that no workflow has, and one with a known key in capitals; a file that holds nothing, and one that holds a remark alone; a workflow with no start, one with no job, and one whose jobs are an empty map, a list, a job of a name that no job has, and a job that says nothing.
 ///
 /// Expected behavior:
 /// - each is refused, by its place where it has one.
@@ -169,6 +95,12 @@ fn what_is_not_known_at_the_top_is_not_passed_over() {
             "on: push\npermission: {}\njobs: {test: {}}",
             Unreadable::UnknownKey,
         ),
+        (
+            "on: push\nPermissions: write-all\njobs: {test: {}}",
+            Unreadable::UnknownKey,
+        ),
+        ("", Unreadable::Missing("on")),
+        ("# on: push\n", Unreadable::Missing("on")),
         ("jobs: {test: {}}", Unreadable::Missing("on")),
         ("on: push", Unreadable::Missing("jobs")),
         ("on: push\njobs: {}", Unreadable::Misshapen("jobs")),

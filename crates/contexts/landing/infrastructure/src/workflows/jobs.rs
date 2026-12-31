@@ -5,34 +5,83 @@ use std::collections::BTreeSet;
 
 use landing_domain::EnvironmentName;
 use landing_domain::workflows::{
-    CacheAccess, Job, JobEnvironment, JobName, RightName, Secret, TokenRights,
+    CacheAccess, Checkout, Job, JobEnvironment, JobName, RightName, Secret, TokenRights,
 };
 use serde_json::{Map, Value};
 
-use super::{Unreadable, expressions};
+use super::{MOST_TEXT, MOST_VALUES, Unreadable, each_of, expressions, steps};
 
-/// The action that checks a repository's code out.
-const CHECKOUT: &str = "actions/checkout";
+/// The keys that a job may have, whether it has steps or calls another workflow.
+const KEYS: [&str; 22] = [
+    "name",
+    "needs",
+    "if",
+    "permissions",
+    "cache-mode",
+    "environment",
+    "concurrency",
+    "strategy",
+    "runs-on",
+    "snapshot",
+    "container",
+    "services",
+    "env",
+    "defaults",
+    "outputs",
+    "timeout-minutes",
+    "cancel-timeout-minutes",
+    "continue-on-error",
+    "steps",
+    "uses",
+    "with",
+    "secrets",
+];
+
+/// The keys that a job's environment may have, where it is a map.
+const ENVIRONMENT_KEYS: [&str; 3] = ["name", "url", "deployment"];
 
 /// Returns the jobs that `jobs` maps by their names. Each is given the secrets `shared`, those of the workflow's own `env`, but for one that calls another workflow, to which GitHub hands no such variable.
 ///
 /// # Errors
 ///
-/// [`Unreadable::Misshapen`] where there is none, or where one is of a form that the program does not read.
+/// [`Unreadable::Misshapen`] where there is none, or where one is of a form that the program does not read; [`Unreadable::NoMap`] where so many are given so much of `shared` that it passes what a file may hold.
 pub(super) fn read(jobs: &Value, shared: &BTreeSet<Secret>) -> Result<Vec<Job>, Unreadable> {
-    jobs.as_object()
+    let jobs = jobs
+        .as_object()
         .filter(|jobs| !jobs.is_empty())
-        .ok_or(Unreadable::Misshapen("jobs"))?
-        .iter()
+        .ok_or(Unreadable::Misshapen("jobs"))?;
+    if !bearable(shared, jobs.len()) {
+        return Err(Unreadable::NoMap);
+    }
+    jobs.iter()
         .map(|(name, said)| job(name, said, shared))
         .collect()
+}
+
+/// Returns whether `secrets`, given to each of so many `jobs`, are no more values and no more text than a file may hold.
+fn bearable(secrets: &BTreeSet<Secret>, jobs: usize) -> bool {
+    let text: usize = secrets
+        .iter()
+        .map(|secret| match secret {
+            Secret::Named(name) => name.as_str().len(),
+            Secret::WorkedOut | Secret::Every | Secret::HandedOn => 0,
+        })
+        .sum();
+    secrets.len().saturating_mul(jobs) <= MOST_VALUES && text.saturating_mul(jobs) <= MOST_TEXT
 }
 
 /// Returns the job `name`, of which the workflow says `said`.
 fn job(name: &str, said: &Value, shared: &BTreeSet<Secret>) -> Result<Job, Unreadable> {
     let misshapen = Unreadable::Misshapen("jobs.<job>");
-    let fields = said.as_object().ok_or(misshapen)?;
-    let calls = fields.contains_key("uses");
+    let fields = said
+        .as_object()
+        .filter(|fields| each_of(fields, &KEYS))
+        .ok_or(misshapen)?;
+    let calls = match fields.get("uses") {
+        None => false,
+        Some(Value::String(_)) => true,
+        Some(_) => return Err(misshapen),
+    };
     let mut secrets = expressions::secrets(said);
     if !calls {
         secrets.extend(shared.iter().cloned());
@@ -44,7 +93,9 @@ fn job(name: &str, said: &Value, shared: &BTreeSet<Secret>) -> Result<Job, Unrea
         cache: cache(fields.get("cache-mode"), "jobs.<job>.cache-mode")?,
         environment: environment(fields.get("environment"))?,
         secrets,
-        takes_pull: takes_pull(said),
+        checkout: fields
+            .get("steps")
+            .map_or(Ok(Checkout::NotPull), steps::checkout)?,
         calls,
     })
 }
@@ -100,20 +151,19 @@ pub(super) fn cache(said: Option<&Value>, place: &'static str) -> Result<CacheAc
 
 /// Returns the environment that a job names by `said`: a name, or a map that holds one.
 fn environment(said: Option<&Value>) -> Result<JobEnvironment, Unreadable> {
-    let Some(said) = said else {
-        return Ok(JobEnvironment::NotSaid);
+    let misshapen = Unreadable::Misshapen("jobs.<job>.environment");
+    let name = match said {
+        None => return Ok(JobEnvironment::NotSaid),
+        Some(Value::Object(fields)) if each_of(fields, &ENVIRONMENT_KEYS) => fields.get("name"),
+        Some(said) => Some(said),
     };
-    let name = said
-        .get("name")
-        .unwrap_or(said)
-        .as_str()
-        .ok_or(Unreadable::Misshapen("jobs.<job>.environment"))?;
+    let name = name.and_then(Value::as_str).ok_or(misshapen)?;
     if expressions::holds_one(name) {
         return Ok(JobEnvironment::WorkedOut);
     }
     EnvironmentName::read(name)
         .map(JobEnvironment::Named)
-        .ok_or(Unreadable::Misshapen("jobs.<job>.environment"))
+        .ok_or(misshapen)
 }
 
 /// Returns that a job hands every secret on to the workflow that it calls, where its `secrets` say so. Those that it hands on by name are found as every other is.
@@ -123,30 +173,4 @@ fn handed_on(said: Option<&Value>) -> Result<Option<Secret>, Unreadable> {
         Some(Value::String(word)) if word == "inherit" => Ok(Some(Secret::HandedOn)),
         Some(_) => Err(Unreadable::Misshapen("jobs.<job>.secrets")),
     }
-}
-
-/// Returns whether a step anywhere in `said` checks out the code of a pull request.
-fn takes_pull(said: &Value) -> bool {
-    match said {
-        Value::Object(fields) => {
-            checks_out_pull(fields) == Some(true) || fields.values().any(takes_pull)
-        }
-        Value::Array(several) => several.iter().any(takes_pull),
-        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => false,
-    }
-}
-
-/// Returns whether `step` checks out the code of a pull request: its commit or its repository, as an input of the checkout names it. None where the step checks nothing out, or names neither.
-fn checks_out_pull(step: &Map<String, Value>) -> Option<bool> {
-    let (action, _) = step.get("uses")?.as_str()?.split_once('@')?;
-    let inputs = step.get("with")?.as_object()?;
-    let names = |name: &str| ["ref", "repository"].contains(&name.to_ascii_lowercase().as_str());
-    Some(
-        action.eq_ignore_ascii_case(CHECKOUT)
-            && inputs
-                .iter()
-                .filter(|(name, _)| names(name))
-                .filter_map(|(_, value)| value.as_str())
-                .any(expressions::names_pull),
-    )
 }
