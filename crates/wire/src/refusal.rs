@@ -37,6 +37,8 @@ pub enum Code {
     NoOrganisation,
     /// The address names no pool that its organisation has: it is another's, none has that id, or the text is no id; or the request's token is of another pool of the organisation. Which it was is never said.
     NoPool,
+    /// The address is of another turn than the one whose attempt the request's token is of.
+    NoTurn,
     /// The address names no object of its collection that the caller may see: none has that id, it is hidden, or the text is no id. Which it was is never said.
     NoObject,
     /// The tag cannot stand beside a tag that the card already has.
@@ -49,7 +51,7 @@ pub enum Code {
     Duplicate,
     /// A limit of the policy is reached.
     OverCap,
-    /// The agent that asked no longer works on the card.
+    /// The agent that asked no longer works on the card. Where a turn host asked, for the attempt that it runs, `reason` says why: `gone`, `stopped` or `lapsed`.
     NotLive,
     /// A person took the card over, and no agent acts on it.
     Taken,
@@ -186,6 +188,7 @@ impl Code {
         Self::NoTag,
         Self::NoOrganisation,
         Self::NoPool,
+        Self::NoTurn,
         Self::NoObject,
         Self::TagConflict,
         Self::Held,
@@ -268,6 +271,7 @@ impl Code {
             | Self::NoTag
             | Self::NoOrganisation
             | Self::NoPool
+            | Self::NoTurn
             | Self::NoObject => Class::NotFound,
             Self::TagConflict
             | Self::Held

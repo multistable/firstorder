@@ -14,11 +14,12 @@ use crate::endpoints::runners;
 use crate::serve::LOCAL;
 
 /// What a request puts for each part of a path that stands in braces: `local`, and the id of a thing that `local` holds as the test asks.
-pub(crate) const HELD: [(&str, &str); 4] = [
+pub(crate) const HELD: [(&str, &str); 5] = [
     ("{org}", LOCAL),
     ("{card}", CARD),
     ("{pool}", "main"),
     ("{tag}", "paused"),
+    ("{turn}", "1"),
 ];
 
 /// A request that an endpoint reads.
@@ -100,9 +101,12 @@ fn asked_of(org: &str, endpoint: &Endpoint) -> Result<Asked, String> {
     })
 }
 
-/// Returns a request for each endpoint of the table that a laptop's token opens, which is every one but those of a pool's runner (of a pool), at an address of the organisation that `org` gives, whatever text it is. A create is of the card 2 on `fo`, a board of the tests' policy, so that a read finds the card where one was made that should not have been.
+/// Returns a request for each endpoint of the table that a laptop's token opens, which is every one but those of a pool's runner (of a pool) and those of a turn host, at an address of the organisation that `org` gives, whatever text it is. A create is of the card 2 on `fo`, a board of the tests' policy, so that a read finds the card where one was made that should not have been.
 pub(crate) fn asked_of_each(org: &str) -> Vec<Asked> {
-    let rows = declared().filter(|row| row.asks != Asks::Pool);
+    let rows = declared().filter(|row| match row.asks {
+        Asks::Permission(_) | Asks::Connector => true,
+        Asks::Pool | Asks::Attempt => false,
+    });
     let each: Vec<Asked> = rows
         .map(|row| {
             let request = asked_of(org, row).unwrap();

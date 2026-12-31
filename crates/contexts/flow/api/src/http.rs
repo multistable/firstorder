@@ -12,7 +12,7 @@ use wire::Code;
 use wire::endpoints::{CLAIM_AT, LONGEST_RUNNER, POOL_AT, REGISTER_AT, RETIRE_AT, RETURN_AT};
 use wire::flow::RunnerId;
 
-/// Answers a request of `method` to `uri`, whose path one of flow's endpoints holds, and whose `{org}` or `{pool}` is no text once its percent-encoding is read: `bad_request`, before anything else is read.
+/// Answers a request of `method` to `uri`, whose path one of the endpoints of a pool holds, and whose `{org}` or `{pool}` is no text once its percent-encoding is read: `bad_request`, before anything else is read.
 pub(crate) fn unread(method: &Method, uri: &Uri) -> Response {
     firstorder_http::unread(
         method,
