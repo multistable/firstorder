@@ -18,7 +18,7 @@ use crate::contracts::{DEV_REPLAY, admits, schema};
 /// - the `details` are the four counts under the answer's names, and the cards and the lines, each in the order given and with its organisation; a line says its number, its card and its kind, and leaves out the first two where it has none; and where there is no card, or no line, neither is named.
 #[test]
 fn a_replay_that_drifted_is_refused_with_each_card_by_its_id() {
-    let [cards, lines, both] = ReplayFound::samples().try_into().unwrap();
+    let [cards, lines, both, _, _] = ReplayFound::samples().try_into().unwrap();
     let nothing = ReplayFound {
         drifted: Vec::new(),
         ..cards.clone()
@@ -69,28 +69,82 @@ fn a_replay_that_drifted_is_refused_with_each_card_by_its_id() {
             json!({"drifted": drifted, "unread": unread}),
         ),
     ];
-    for (refused, (code, class, said, mut details)) in refused.into_iter().zip(each) {
-        for (name, count) in [
-            ("organisations", 2),
-            ("cards", 3),
-            ("lines", 12),
-            ("newer", 1),
-        ] {
-            details[name] = json!(count);
-        }
-        assert_eq!(
-            refused,
-            json!({
-                "code": code,
-                "class": class,
-                "message": format!(
-                    "{said}; `details` says which, each with its organisation, beside the replay's counts."
-                ),
-                "retryable": false,
-                "details": details,
-            })
-        );
+    for (refused, (code, class, said, details)) in refused.into_iter().zip(each) {
+        assert_eq!(refused, written(code, class, &said, details));
     }
+}
+
+/// Returns the refusal of `code`, of the class `class`, as it is written of what a sample's replay found: its message says `said`, and its `details` are the sample's counts beside `details`.
+fn written(code: &str, class: &str, said: &str, mut details: Value) -> Value {
+    for (name, count) in [
+        ("organisations", 2),
+        ("cards", 3),
+        ("lines", 12),
+        ("newer", 1),
+    ] {
+        details[name] = json!(count);
+    }
+    json!({
+        "code": code,
+        "class": class,
+        "message": format!(
+            "{said}; `details` says which, each with its organisation, beside the replay's counts."
+        ),
+        "retryable": false,
+        "details": details,
+    })
+}
+
+/// A replay that found a log whose chain is broken is refused as one that found a card that drifted is, naming the log by its organisation, the first line where its chain is broken, and how; and one that met a line that does not read names such a log beside it.
+///
+/// Scenario: the refusal is asked of what a replay found of 2 organisations and of 3 cards of 12 lines, 1 of them left unfolded: a log whose chain is broken; it and another; and both beside two cards that drifted and two lines that do not read.
+///
+/// Expected behavior:
+/// - the logs alone give `drifted`, of the class `invalid`, and beside the lines `bug`, of the class `bug`, none to be tried again;
+/// - each message says how many logs' chains are broken, the last after how many lines do not read and how many cards differ, and that `details` says which;
+/// - the `details` are the four counts and the logs, each with its organisation, the number of a line and how, in the order given, and the cards and the lines where there are any.
+#[test]
+fn a_replay_that_found_a_broken_chain_is_refused_with_each_log_by_its_first_line() {
+    let [_, _, both, logs, every] = ReplayFound::samples().try_into().unwrap();
+    let mut log = logs.clone();
+    log.broken.truncate(1);
+    let beside = serde_json::to_value(&both).unwrap();
+
+    let refused =
+        [log, logs, every].map(|found| serde_json::to_value(found.refusal().unwrap()).unwrap());
+
+    let broken = json!([
+        {"organisation": "acme", "seq": 7, "how": "digest"},
+        {"organisation": "beta", "seq": 12, "how": "head"},
+    ]);
+    let all = "2 lines do not read, 2 cards as kept differ from the fold of their lines, and 2 logs' chains are broken";
+    assert_eq!(
+        refused,
+        [
+            written(
+                "drifted",
+                "invalid",
+                "1 log's chain is broken",
+                json!({"broken": [broken[0]]}),
+            ),
+            written(
+                "drifted",
+                "invalid",
+                "2 logs' chains are broken",
+                json!({"broken": broken}),
+            ),
+            written(
+                "bug",
+                "bug",
+                all,
+                json!({
+                    "drifted": beside["drifted"],
+                    "broken": broken,
+                    "unread": beside["unread"],
+                }),
+            ),
+        ]
+    );
 }
 
 /// A count is at most 2^53 − 1, as a line's number is, so that every reader of JSON holds it exactly.
@@ -122,10 +176,10 @@ fn a_count_past_the_greatest_exact_number_is_no_replay() {
 
 /// What `dev replay` answers, and what it refuses of what it found, are written as its contract says, which states the refusal's `details` and takes a newer field beside them; and a `bug` of another sort, which names no line, keeps details of its own.
 ///
-/// Scenario: the sample answer is written in an envelope, and so are the refusals of a replay that found two cards that drifted, and of one that met two lines that do not read too, and a `bug` that names its database alone. Then the answer is planted with a count missing and with one past 2^53 − 1; the first refusal with no `details`, with no list of cards, with its list of cards empty, with a count missing, with a card that is no id and with one of no organisation; and the second with its list of lines empty, with a line of no kind and with one whose number is 0. Then the answer and the refusals are each given a field that no program knows.
+/// Scenario: the sample answer is written in an envelope, and so are the refusals of a replay that found two cards that drifted, of one that met two lines that do not read too, and of one that found two logs whose chains are broken, and a `bug` that names its database alone. Then the answer is planted with a count missing and with one past 2^53 − 1; the first refusal with no `details`, with no list of cards, with its list of cards empty, with a count missing, with a card that is no id and with one of no organisation; the second with its list of lines empty, with a line of no kind and with one whose number is 0; and the third with no list of logs, with that list empty, and with a log of no line. Then the answer and the refusals are each given a field that no program knows, and a log a way of being broken that none knows.
 ///
 /// Expected behavior:
-/// - the answer and the three refusals are admitted;
+/// - the answer and the four refusals are admitted;
 /// - each planted value is refused;
 /// - each newer value is admitted.
 #[test]
@@ -140,9 +194,10 @@ fn the_answer_and_the_refusal_of_a_replay_are_written_as_its_contract_says() {
         let envelope = Envelope::<Replayed>::refused(command, refusal, fix, vec![describe]);
         serde_json::to_value(envelope).unwrap()
     };
-    let [cards, _, both] = ReplayFound::samples().try_into().unwrap();
+    let [cards, _, both, logs, _] = ReplayFound::samples().try_into().unwrap();
     let drifted = refused(cards.refusal().unwrap());
     let unread = refused(both.refusal().unwrap());
+    let broken = refused(logs.refusal().unwrap());
     let other = Refusal::new(Code::Bug, "The replay did not run.")
         .with_shape(&json!({"database": "db.example/firstorder"}));
     let changed = |value: &Value, pointer: &str, by: Value| {
@@ -172,7 +227,7 @@ fn the_answer_and_the_refusal_of_a_replay_are_written_as_its_contract_says() {
         beside
     };
 
-    for written in [&answer, &drifted, &unread, &refused(other)] {
+    for written in [&answer, &drifted, &unread, &broken, &refused(other)] {
         assert!(admits(&contract, written), "{written}");
     }
     for planting in [
@@ -188,6 +243,9 @@ fn the_answer_and_the_refusal_of_a_replay_are_written_as_its_contract_says() {
         changed(&unread, "/error/details/unread", json!([])),
         without(&unread, "/error/details/unread/0/kind"),
         changed(&unread, "/error/details/unread/1/seq", json!(0)),
+        without(&broken, "/error/details/broken"),
+        changed(&broken, "/error/details/broken", json!([])),
+        without(&broken, "/error/details/broken/0/seq"),
     ] {
         assert!(!admits(&contract, &planting), "{planting}");
     }
@@ -195,6 +253,7 @@ fn the_answer_and_the_refusal_of_a_replay_are_written_as_its_contract_says() {
         beside(&answer, "/result", "folded_twice", json!(0)),
         beside(&drifted, "/error/details", "differs", json!({})),
         beside(&unread, "/error/details/unread/0", "why", json!("spoilt")),
+        changed(&broken, "/error/details/broken/0/how", json!("newer")),
     ] {
         assert!(admits(&contract, &newer), "{newer}");
     }
