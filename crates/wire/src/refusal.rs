@@ -119,7 +119,7 @@ pub enum Code {
     TooLong,
     /// A reference is malformed, or names something of the wrong sort.
     BadRef,
-    /// The request is one that the program cannot take as it is written, where a command line would have been refused before any request left: a `check` that says `waived`, a `split` with no piece, or, in the order that an endpoint reads a request, a path or a method that no endpoint holds, a command that the program does not know, a body past its endpoint's limit, or a body that is not the command's. Or it shows two credentials, a token and a browser's sign-in or two tokens; or it is a request by the sign-in of a person's browser that does not say that it comes from a page of the program's own, or a sign-in from a browser at a program that is told of no issuer. The message says which, and what to send instead.
+    /// The request is one that the program cannot take as it is written, where a command line would have been refused before any request left: a `check` that says `waived`, a `split` with no piece, or, in the order that an endpoint reads a request, a path or a method that no endpoint holds, a command that the program does not know, a body past its endpoint's limit, or a body that is not the command's. Or it shows two credentials, a token and a browser's sign-in or two tokens; or it is a request by the sign-in of a person's browser, or one by which a page signs its person in or out, that does not say that it comes from a page of the program's own, or a sign-in from a browser at a program that is told of no issuer. The message says which, and what to send instead.
     BadRequest,
     /// A text of the request's body holds a NUL character, which the program's store keeps in no text.
     HoldsNul,
