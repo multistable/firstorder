@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // What happened to a piece, from the lines of the feed about its card.
+import type { KnownEnding } from "firstorder/contracts/events";
 import type { FeedItem } from "firstorder/contracts/feed";
 
 import type { Lacking } from "./lacking.ts";
@@ -140,9 +141,14 @@ function entry(from: From, line: FeedItem): Entry | undefined {
  */
 const WORK = new Set(["attempt.started", "note.added"]);
 
-/** Returns whether a line says that an agent worked on the piece: by its kind, or by the turn that it came through. */
+/** Returns whether a line says that a turn did its work, and ended by itself: an agent worked, though no report may have come of a turn so short. An end alone says no such thing, since a turn may be stopped, or lost, before any agent ran. */
+function completed(line: FeedItem): boolean {
+  return line.kind === "turn.ended" && textOf(line, "how") === ("completed" satisfies KnownEnding);
+}
+
+/** Returns whether a line says that an agent worked on the piece: by its kind, by the turn that it came through, or by how a turn ended. */
 function worked(lines: readonly FeedItem[]): boolean {
-  return lines.some(({ kind, via }) => WORK.has(kind) || via === "turn");
+  return lines.some((line) => WORK.has(line.kind) || line.via === "turn" || completed(line));
 }
 
 /** Returns what stands after the last line where a piece stands so: nothing, that no agent has started it, or where the agent's work is saved. */

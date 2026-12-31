@@ -90,14 +90,16 @@ const NOBODY = [[{ kind: "unstarted" }], []];
 const AN_AGENT = [[], [{ kind: "saved", branch: "saved/PLT-28" }]];
 
 /** Returns a line about a turn, which the engine writes as the platform. */
-function engines(kind: string): FeedItem {
-  return { ...line(2, "a-platform", kind), via: "engine" };
+function engines(kind: string, payload: FeedItem["payload"] = {}): FeedItem {
+  return { ...line(2, "a-platform", kind, payload), via: "engine" };
 }
 
-/** Lines that say that an agent worked on a piece, each alone, and two that say no such thing: a person's, and that a turn started, which is written as the turn is offered. */
+/** Lines that say that an agent worked on a piece, each alone, and three that say no such thing: a person's; that a turn started, which is written as the turn is offered; and that one ended because it was asked to stop, which it may have been before any agent ran. */
 const LINES: readonly (readonly [string, FeedItem, typeof NOBODY | typeof AN_AGENT])[] = [
   ["a person's comment", line(2, PEOPLE.jun, "comment.added", { comment: "m-1" }), NOBODY],
   ["the start of a turn", engines("turn.started"), NOBODY],
+  ["the end of a turn that was stopped", engines("turn.ended", { how: "stopped" }), NOBODY],
+  ["the end of a turn that did its work", engines("turn.ended", { how: "completed" }), AN_AGENT],
   ["the start of an attempt", engines("attempt.started"), AN_AGENT],
   [
     "a note from a person's laptop",
@@ -112,13 +114,15 @@ const LINES: readonly (readonly [string, FeedItem, typeof NOBODY | typeof AN_AGE
  * work is saved only where one worked.
  *
  * Scenario: a card that waits to start, and one that its reader took over, are read with one line beside
- * the one that made them: a person's comment, the start of a turn, that of an attempt, a note, or a brief
- * that a turn wrote.
+ * the one that made them: a person's comment, the start of a turn, the end of one that was stopped and
+ * of one that did its work, the start of an attempt, a note, or a brief that a turn wrote.
  *
  * Expected behavior:
- * - after the person's comment, and after the start of a turn, which no agent may have taken yet, the
- *   first says that no agent has started it, and the second says nothing of saved work;
- * - after any other, the first does not say so, and the second says where the agent's work is saved.
+ * - after the person's comment, the start of a turn, which no agent may have taken yet, and the end of one
+ *   that was stopped, which none may ever have taken, the first says that no agent has started it, and the
+ *   second says nothing of saved work;
+ * - after any other, the end of a turn that did its work among them, of which no report may have come, the
+ *   first does not say so, and the second says where the agent's work is saved.
  */
 test.for(LINES)("what is said of an agent after %s", async ([, one, said]) => {
   const given = [await told({}, [CREATED, one]), await told(TAKEN, [CREATED, one])];
