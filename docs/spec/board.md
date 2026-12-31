@@ -76,7 +76,7 @@ Owns:
 - **subject (of a check)**: what a check is said of, from a set that may grow; a check is named by its subject and its name, and has no other id.
 - **state (of a check)**: where a check stands: pending, passed, failed (the agent looks), rejected (a person looks), waived, or not needed.
 - **waive**: to let a check go, with a reason. A waiver is the command `waive`'s alone: `check` never sets the state waived. Board knows three checks by their names, `ci`, `signoff` and `approval`, because they are landing's and a person's to settle, never an agent's: no agent sets them, in any state, and no one waives them or says that they are not needed; and `signoff` on the card is the one fact of a change's sign-off, which landing reads, and the agent's move into landing too.
-- **stage**: what a check holds up: the first build, handing in the brief, the move into landing, every merge, or closing the card. Stage is said of a check alone.
+- **stage**: what a check holds up: the first build, handing in the brief, the move into landing, every merge, or closing the card. Stage is said of a check alone. No stage waits for its checks yet: a check that is set keeps its stages, which a card's view shows, and the one move that waits for a check is an agent's from working into landing, for `signoff` alone, whatever its stages, as law 2 says.
 - **holder**: who may act on a card: the program, a person, or no one.
 - **part (of a person on a card)**: what whoever a card names is to it: its reporter, its engineer, its owner, its creator, or its holder. One may have several, and who only wrote, asked, settled or set something there has none. `Part`.
 - **log**: the record of what happened, in the order it happened: the truth of it.
