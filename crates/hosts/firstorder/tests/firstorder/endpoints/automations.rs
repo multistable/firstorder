@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What an automation's live token opens over HTTP, as `serve` answers it: the endpoints that a laptop's opens but the one that makes a pool, by which it reads the organisation's settings and its tags, acts on no card and reads neither a card nor the feed. No command makes an automation or keeps its token yet, so the test keeps its own on the program's database.
+//! What an automation's live token opens over HTTP, as `serve` answers it: the endpoints that a laptop's opens but the one that makes a pool, by which it reads the organisation's settings and its tags, acts on no card and reads neither a card nor the feed. The token is one that `automation create` made, read from the file that it wrote.
 
 use serde_json::{Value, json};
 
 use crate::calls::{
-    CARD, OTHER, automations_token, by, cards_of, create, feed_of, http, pairs, read, served,
-    settings_of, tags_of,
+    CARD, OTHER, by, cards_of, create, feed_of, http, pairs, place, read, served, settings_of,
+    tags_of,
 };
+use crate::organisations::automation_made;
 use crate::policy::folder;
 use crate::serve::{LOCAL, fresh};
 
 /// An automation acts on no card, and reads none, nor the feed: its token is taken where a laptop's is, and what it holds is refused by the check (of a permission) and never as no token; it reads the organisation's settings and its tags.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and the card 1 is created on the board `fo`; an automation is kept there by hand, with a live token. By that token the card 2 is created on `fo`, and on a board that the policy does not state; the card 1 is commented on, edited, and told that its ask was shown; a card that no one created is commented on; the card 1 and the feed are read; and then the settings, and the tag `paused`. Last, the first token reads the cards 1 and 2.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and the card 1 is created on the board `fo`; `automation create` makes an automation there. By the token that it wrote the card 2 is created on `fo`, and on a board that the policy does not state; the card 1 is commented on, edited, and told that its ask was shown; a card that no one created is commented on; the card 1 and the feed are read; and then the settings, and the tag `paused`. Last, the first token reads the cards 1 and 2.
 ///
 /// Expected behavior:
 /// - the create on `fo`, the comment and the edit are 403 `not_permitted`, each naming its own permission, the step `ceiling` and no role to ask for;
@@ -27,7 +28,7 @@ async fn an_automation_acts_on_no_card() {
     let server = served(&test, &policy, "automations", &[]);
     let (listen, laptop) = (server.listen, server.token.clone());
     create(listen, &laptop, "create-1", CARD, "fo", "Export the log");
-    let token = automations_token(&test, LOCAL, 11).await;
+    let token = automation_made(&test, LOCAL, &place("automations-token").join("token"));
     let send = |card: &str, command: &str, args: Value| {
         http(
             listen,

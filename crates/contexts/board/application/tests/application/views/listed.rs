@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The list of the open cards, as each caller is answered it: that it holds the cards that they read by their ids and no other, whatever they are granted and whether or not their boards are open, with the counts of those cards alone beside it; that a board which they may not read is answered as one that is not there; who is refused it; and how a page tells a card, says where the next begins, and ends by its bytes.
 
-use std::num::NonZeroU16;
-
 use board_infrastructure::PostgresStore;
 use board_infrastructure::testing::Empty;
 use board_ports::Line;
@@ -378,7 +376,7 @@ async fn a_page_tells_of_each_card_what_finds_it_and_where_the_next_begins() {
     written(&store, "main", &lines).await;
     let two = |after| CardsAsked {
         after,
-        limit: NonZeroU16::new(2),
+        limit: Some(2),
         ..CardsAsked::default()
     };
 
@@ -427,7 +425,7 @@ async fn a_page_tells_of_each_card_what_finds_it_and_where_the_next_begins() {
             "total": 3,
             "truncated": true,
             "after": "2",
-            "guidance": "More of the 3 stand after these: ask again as you asked, with `after=2`, for the next page.",
+            "guidance": "More of the 3 stand after these.",
             "columns": columns,
         })
     );
@@ -441,6 +439,28 @@ async fn a_page_tells_of_each_card_what_finds_it_and_where_the_next_begins() {
             "columns": columns,
         })
     );
+}
+
+/// A page whose caller names no number of cards holds a hundred, the most that a page holds, and says that more stand.
+///
+/// Scenario: a hundred and one cards stand on `main`, and an engineer reads the list and names no number.
+///
+/// Expected behavior:
+/// - the page holds the hundred newest, the cards 101 to 2, of 101, and says that it was cut.
+#[tokio::test]
+async fn a_page_that_is_asked_for_no_number_holds_a_hundred() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let lines: Vec<Line> = (1..=101).map(|n| made(n, "main", |_| {})).collect();
+    written(&store, "main", &lines).await;
+
+    let by = (&Granted::default(), &judging(&["main"]));
+    let page = listed(&store, by, &given::caller(), &CardsAsked::default()).await;
+    let page = page.unwrap();
+    empty.remove().await.unwrap();
+
+    assert_eq!(ids(&page), (2..=101).rev().map(card).collect::<Vec<_>>());
+    assert_eq!((page.page.total(), page.page.truncated()), (101, true));
 }
 
 /// A page ends before its answer is longer than a client reads, and the next goes on from its last card.
