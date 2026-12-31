@@ -30,6 +30,14 @@ The first five were given before the design system entered this repository, on 2
 - **29 December 2026.** One sentence of DS-BOARD-004: a canvas of screens that is signed off, with its record beside it, carries no post-it for an addition. And that the sheet be mended, since it drew the signed screens otherwise than they were signed. The mend itself was approved later that day, once it was made.
 - **29 December 2026.** Later that day, the sheet as mended, by a page of before and after: the control of two clips its corners again, except while it has the focus; and on a phone a press inside a sentence keeps its place. The mended sheet draws seven boards a few pixels otherwise than before: 00, 02, 03, 12a, 12b, 14 and 16. No board's file changed.
 - **30 December 2026.** Three small things that had gone in with the changes of 28 December and had not been asked then: the new heights of boards 07, 10, 12a, 13, 15, 18 and 19, which follow from what those boards draw; that the control of two may be narrower than its words; and a line of the sheet, on a call that failed or that runs, which draws nothing new. No file changed with this sign-off.
+- **31 December 2026.** Five small additions, as drawn on boards of pages, each a signed screen with the addition on it. Those boards are not here yet: each enters with the change that draws its page.
+  - Signing in from a terminal: the plain answer that the command line gives the browser. It is drawn at 1440 alone.
+  - The pause of the whole organisation: its entry in the person's menu on every page; the sentence that says what stops and what brings it back; and the line that says that it is stopping, then paused, with Resume. DS-KIT-001 is worded again, and the hinged cover over Stop leaves the kit, with its design tokens. Whoever is no admin sees the line, and neither the entry nor Resume: DS-KIT-002 gains a sentence that says so, which was written after the sign-off.
+  - An answer on its way, by the part that DS-KIT-007 has, and one that came too late. DS-KIT-003 gains a sentence: how a refusal is drawn in a list.
+  - A piece's page: a line beside Accept where a text hides characters, and those characters named in their place, in quiet ink.
+  - A piece's page: the quiet line says why the piece waits.
+  - What follows, and was not shown apart: board 09 no longer draws the cover, and is 3060 px high, where it was 3600; the row of DS-KIT-001 on board 10; and the sheet without the cover, which moves no other board.
+  - Left open: the new states in dark, which were not drawn; and two boards at 390, an answer on its way and the hidden characters named, which were drawn and not shown.
 
 ## The boards and their sheet
 
@@ -47,8 +55,8 @@ The digest is of the whole file.
 | `canvases/additions/06-stations.dc.html`                 | The nine stations                                 | 26 December 2026 | `b4609a6e12fe02789207cfbf9b6279f6bca1a1a2256bff7baa479504ca7c3c95` |
 | `canvases/additions/07-pull-requests.dc.html`            | A piece's side                                    | 28 December 2026 | `7b1e19625f4cec64929b7deaf4a6cd656cd1beecb20162c7ddd1950a907bf05a` |
 | `canvases/additions/08-sending.dc.html`                  | Sending, then confirmed                           | 26 December 2026 | `0c191322eed2708e74bd8ee8f93a4b54351bd5c2620efeed4c1f491baf2165de` |
-| `canvases/additions/09-phone-sizes.dc.html`              | Phone sizes                                       | 28 December 2026 | `7b827f322998755f1cb86530c680e49e03c5cb7bd17246b9d615b757747277a5` |
-| `canvases/additions/10-rules.dc.html`                    | Design rules, before and after                    | 28 December 2026 | `52b82663175ef4c5e0ddc7f13d49b2f7fe54f6969e5e2a69ef4b29d440df86c2` |
+| `canvases/additions/09-phone-sizes.dc.html`              | Phone sizes                                       | 31 December 2026 | `3767f9eb826d09f7788a5b97db5a9b732db6c53a9f72646fbe0b2e0526e6e86f` |
+| `canvases/additions/10-rules.dc.html`                    | Design rules, before and after                    | 31 December 2026 | `01321af481fab95ab4baa943d0d1388d20b6b13314b28201539e7e9a4b300f31` |
 | `canvases/additions/11-links.dc.html`                    | A link                                            | 26 December 2026 | `77891e4928afd9f19bc69dd1a1880b454380f696b50d5a87aa67008a876fd4c4` |
 | `canvases/additions/12a-trace.dc.html`                   | A piece's stream: Activity and the trace          | 28 December 2026 | `388a47082d21eac35d1395a1d16e320d718fead5c5f0615bf0681d7e39a80be5` |
 | `canvases/additions/12b-trace-follow.dc.html`            | A piece's stream: its checklist, and following it | 28 December 2026 | `e526b9eea111c1cd5e42e29f8a386a5edca07f3fdc306a73dfc1a9dcd3e934cc` |
@@ -61,7 +69,7 @@ The digest is of the whole file.
 | `canvases/additions/19-not-in-the-first-release.dc.html` | Not in the first release                          | 28 December 2026 | `f757478aeba2b76e29dc2ef7831afd93df768345091e23fe0e22df37580ff993` |
 | `canvases/additions/20-forms.dc.html`                    | A short form, and a value shown once              | 28 December 2026 | `39ecb6278f0d1eff9e01137f7d1f38c93297c26542b581eca303b1454634797d` |
 | `canvases/additions/21-in-force.dc.html`                 | What is in force, out of reach, still reading     | 26 December 2026 | `1356aeb83020e3af0cc0a181e63e2114a4aa220f6656899cfefbf2923e934935` |
-| `canvases/additions/ds/firstorder/firstorder.css`        | The sheet that the boards link                    | 29 December 2026 | `27506f1af4d55b430f49e62556f78af3d8afafc47861e8a392a22c7aad59cf34` |
+| `canvases/additions/ds/firstorder/firstorder.css`        | The sheet that the boards link                    | 31 December 2026 | `c8b4eb8b6b3761a40e37e0873dbb10bd608ec498054fb2883fc8139e3f5e8e89` |
 
 ## What the design rules say
 
@@ -70,7 +78,7 @@ The digest is of the leaf from its first design rule to its end, less each line 
 | Leaf                     | Its design rules      | Signed off       | SHA-256                                                            |
 | ------------------------ | --------------------- | ---------------- | ------------------------------------------------------------------ |
 | `canvases/drawing.md`    | DS-BOARD-001 to 007   | 29 December 2026 | `248cc0658ccdbb437a089769807675b8801e8ebf4bfb02013045c3031aef0922` |
-| `components/kit.md`      | DS-KIT-001 to 011     | 28 December 2026 | `502895baf82dc6929b97ec1b703b23c09e8f188b7e536c266cfe21fe3bfed611` |
+| `components/kit.md`      | DS-KIT-001 to 011     | 31 December 2026 | `7238b8a851c14e6642888bc8b2625e24d0d5783eb1a8a6e184d34edd42a9ca83` |
 | `foundations/colour.md`  | DS-COLOUR-001 to 006  | 26 December 2026 | `dec5b9c9b63d62a93742f6ca52c29fe19b7ae7a5a7d6616c4e336ff28dab52b6` |
 | `foundations/motion.md`  | DS-MOTION-001 to 003  | 26 December 2026 | `d2267710a8282b877f0723be43a1f762ce2db28649da429dc0b1f458501939b7` |
 | `foundations/range.md`   | DS-RANGE-001 to 003   | 26 December 2026 | `b08baaab72de8bc8df592c3d8993690be30435f57b6c6d209d50eaf1a3d35b35` |
