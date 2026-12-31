@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The client, and the calls of the cards, the read of the policy and the calls of a pool's runner, each answered with the type that it asks for or with the refusal whole.
+//! The client, and the calls of the cards, the read of the policy, the calls of a pool's runner and those of what runs a turn, each answered with the type that it asks for or with the refusal whole.
 
 use std::fmt::{self, Debug, Formatter};
 use std::num::NonZeroU32;
@@ -12,7 +12,8 @@ use wire::board::{
     AsksPage, CardFilter, CardId, CardView, CardsPage, Command, CommandKey, Committed, Create, Seq,
 };
 use wire::flow::{
-    Acknowledged, ClaimAnswer, ClaimCall, RegisterCall, RetireCall, ReturnAnswer, ReturnCall,
+    Acknowledged, ClaimAnswer, ClaimCall, EndCall, RegisterCall, ReportAnswer, ReportCall,
+    RetireCall, ReturnAnswer, ReturnCall, TurnNumber,
 };
 use wire::object::Id;
 use wire::policy::PolicyWhole;
@@ -24,7 +25,7 @@ use crate::call::{Call, Response, Stop, Transport};
 pub struct Read<R> {
     /// The result, read as its type.
     pub value: R,
-    /// The result, as the server wrote it, with whatever secret it holds: a `claim` is answered with an attempt's token.
+    /// The result, as the server wrote it, with whatever secret it holds: a `claim` is answered with an attempt's token, and a `report` may be.
     pub written: Value,
 }
 
@@ -176,6 +177,34 @@ impl<'a> Client<'a> {
     /// As [`create`](Self::create).
     pub fn retire(&self, pool: &Id, call: &RetireCall) -> Result<Read<Acknowledged>, Box<Stop>> {
         self.called(&Call::Retire { pool, call })
+    }
+
+    /// Makes the `report` of an attempt of `card`'s turn `turn`, as `call` says, and returns whether the attempt goes on, with the token to show from then on where it is given one anew.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create).
+    pub fn report(
+        &self,
+        card: CardId,
+        turn: TurnNumber,
+        call: &ReportCall,
+    ) -> Result<Read<ReportAnswer>, Box<Stop>> {
+        self.called(&Call::Report { card, turn, call })
+    }
+
+    /// Makes the `end` of an attempt of `card`'s turn `turn`, as `call` says, and returns that it was taken.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create).
+    pub fn end(
+        &self,
+        card: CardId,
+        turn: TurnNumber,
+        call: &EndCall,
+    ) -> Result<Read<Acknowledged>, Box<Stop>> {
+        self.called(&Call::End { card, turn, call })
     }
 
     /// Returns what the server answered `call` with: its result, read as `R` and as written, or its refusal whole. An envelope whose result does not read as `R` is no answer to the call, as a body that is no envelope is not.
