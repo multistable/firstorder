@@ -10,6 +10,7 @@ use flow_application::Taking;
 use flow_ports::TurnHosts as _;
 use pg::{Timeouts, Transaction};
 use serde_json::json;
+use wire::board::Seq;
 use wire::flow::Ending;
 
 use super::super::arrivals::ended::over;
@@ -126,6 +127,32 @@ async fn what_waits_too_long_for_its_attempt_is_told_to_ask_again_and_keeps_noth
     assert_eq!(free, [200; 2]);
     assert_eq!(kinds(&wrote), ["attempt.started", "turn.ended"]);
     assert_eq!(wrote[1], over(1, Ending::Failed, 10, None));
+}
+
+/// An end that names a line waits for no lock of its card, whoever holds it and for however long: what the line is held against is read as the engine takes the end.
+///
+/// Scenario: a card's turn is begun and claimed, and the claim taken. A unit locks the card, as a person's act does, and while it does the attempt says that its work is done, at $0.50, its session having read through the line 9,000. The unit is let go, and the engine takes what was told.
+///
+/// Expected behavior:
+/// - the end is taken while the card is locked;
+/// - the turn's end names the line of the turn's start.
+#[tokio::test]
+async fn an_end_that_names_a_line_waits_for_no_lock_of_its_card() {
+    let (mut program, _, card, claim) = claimed().await;
+    let start = program.both.last_line(1).await;
+    program.takes(card).await;
+
+    let unit = program.both.locked(program.seconds, &[card]).await;
+    program.seconds += 1;
+    let endpoints = program.hosts(program.seconds, Known::new(), identity);
+    let said = end("completed", 50, Seq::new(9_000));
+    let ended = posted(endpoints, &claim, &token_of(&claim), "end", &said).await;
+    program.lets_go(unit).await;
+    let wrote = program.takes(card).await;
+    program.both.remove().await;
+
+    assert_eq!(ended, answered("end", &json!({})));
+    assert_eq!(wrote, [over(1, Ending::Completed, 50, start)]);
 }
 
 /// What a turn host tells is kept though the front dies before it answers; told again of another front it is answered as it would have been the first time, and nothing is kept of it twice: the first end that is kept is the one that counts, whatever the second says.

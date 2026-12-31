@@ -198,6 +198,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A> Stepping<'_, B, F, T, E, A>
             is: Attempt::Offered,
             heard: None,
             stopped: None,
+            spent: None,
         };
         let line = stop_line(running, kept.unwrap_or(&unoffered)).ok_or_else(apart)?;
         let unit = self.asked_to_go(unit, kept).await?;
@@ -215,11 +216,13 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A> Stepping<'_, B, F, T, E, A>
         Ok((unit, Advanced::Turned(turned)))
     }
 
-    /// Ends the turn that runs at its limit, whatever became of its attempts: one that is kept is withdrawn, or asked to go. What the last had spent is not known.
+    /// Ends the turn that runs at its limit, whatever became of its attempts: one that is kept is withdrawn, or asked to go. What the last had spent by its last report is counted, and what it spends from then on is not.
     async fn end(&self, unit: B::Unit) -> Result<(B::Unit, Advanced), Failure> {
         let running = self.running()?;
-        let unit = self.asked_to_go(unit, self.kept_of(running)).await?;
-        let line = TurnLine::Ended(limit_line(running, None));
+        let kept = self.kept_of(running);
+        let unit = self.asked_to_go(unit, kept).await?;
+        let spend = kept.and_then(KeptAttempt::spend);
+        let line = TurnLine::Ended(limit_line(running, spend));
         let (unit, _) = self.told(unit, line).await?;
         let ended = Turned::Ended(
             self.named(running.turn, running.attempt),

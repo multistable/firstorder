@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the attempts that a pool claims: the offers (of an attempt) that wait for it are found by their kind and the time of their offer, a claim is kept with whether it was listed, whether a pool could claim one is read outside any unit, two organisations' are apart, every kind of session has its slots, a call out of the unit's order is misused, and units that share the organisation's row, where it stands, wait for none but a unit that takes it alone.
+//! The clauses of the attempts that a pool claims: the offers (of an attempt) that wait for it are found by their kind and the time of their offer, a claim is kept with whether it was listed, and read with what its attempt reported, whether a pool could claim one is read outside any unit, two organisations' are apart, every kind of session has its slots, a call out of the unit's order is misused, and units that share the organisation's row, where it stands, wait for none but a unit that takes it alone.
 
 use std::iter::successors;
 
 use flow_domain::{Attempt, ClaimedAttempt, KeptAttempt, Listing, Slots};
 use wire::access::{Kind, OrganisationId};
-use wire::flow::WorkOrder;
+use wire::flow::{ReportCall, Spend, UsdMicros, WorkOrder};
 use wire::{Open, Time};
 
 use crate::suite::Stores;
@@ -13,7 +13,7 @@ use crate::suite::given::{
     ORGANISATION, OTHER, a_pause, active, at, by_token, case, keep, order, organisation, paused,
     pool_id, runner, sure,
 };
-use crate::{Attempts, Pools, Store};
+use crate::{Attempts, Pools, Store, TurnHosts};
 
 /// The pool that the suite's work orders name.
 const POOL: &str = "default";
@@ -26,6 +26,7 @@ fn held(order: &WorkOrder, listing: Listing, heard: Time) -> ClaimedAttempt {
             is: Attempt::Claimed,
             heard: Some(heard),
             stopped: None,
+            spent: None,
         },
         kind: order.kind.clone(),
         listing,
@@ -142,6 +143,44 @@ pub async fn a_pool_claims_the_offers_first_made_of_each_kind<S: Stores>(stores:
     assert_eq!(before, holds(Listing::Unlisted, at(10, 0)));
     assert_eq!(after, holds(Listing::Listed, at(11, 0)));
     assert_eq!(rest, [third.attempt_ref(), last.attempt_ref()]);
+}
+
+/// What a turn host reported of an attempt is read with its claim: that the attempt started, when its claim was last heard of and what it had spent; and an attempt that reported nothing is claimed yet, so that a pool tells one that was heard to run from one that never did.
+///
+/// Scenario: the pool `default` is kept, and the attempts of the cards 1 and 2 are offered to it at 1 s and claimed. The card 1's turn host reports at 2 s that it spent 5. A unit locks the pool and what it claimed.
+///
+/// Expected behavior:
+/// - the card 1's is started, was heard of at 2 s and has spent 5;
+/// - the card 2's is claimed, was heard of at 1 s and has said no spend.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn what_an_attempt_reported_is_read_with_its_claim<S: Stores>(stores: &S) {
+    let ours = organisation(ORGANISATION);
+    keep(stores, &ours, &by_token(POOL, 9)).await;
+    let [first, second] = [1, 2].map(|n| order(ORGANISATION, n, 1, 1));
+    for order in [&first, &second] {
+        stores.make_offer(order, at(1, 0)).await;
+        stores.take_attempt(&ours, order.card, order.turn).await;
+    }
+    let (hosts, attempt) = (stores.hosts_of(&ours), first.attempt_ref());
+    let usd_micros = sure(UsdMicros::new(5).ok_or("too much"), "an amount");
+    let report = ReportCall {
+        doing: None,
+        spend: Spend { usd_micros },
+    };
+
+    let unit = stores.begin_for_a_host(&ours).await;
+    let (unit, _) = sure(hosts.lock_attempt(unit, attempt).await, "lock_attempt");
+    let kept = hosts.keep_report(unit, attempt, &report, at(2, 0)).await;
+    stores.finish(sure(kept, "keep_report")).await;
+    let (_, claimed) = locking_claims(stores, &ours, at(3, 0)).await;
+
+    let mut reported = held(&first, Listing::Unlisted, at(2, 0));
+    (reported.kept.is, reported.kept.spent) = (Attempt::Started, Some(usd_micros));
+    let silent = held(&second, Listing::Unlisted, at(1, 0));
+    assert_eq!(claimed, [reported, silent]);
 }
 
 /// A pool could claim while an offer (of an attempt) waits for it, of a kind of which it has a free slot, and its organisation is not paused; and each organisation's offers, slots and pause count for its own pool alone.

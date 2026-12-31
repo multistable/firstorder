@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The turn hosts' side of the store on Postgres: one attempt's row, shared, or locked alone with what a report keeps on it, and the work order that it holds.
 
-use flow_ports::{Failure, ReportedAttempt, TurnHosts};
+use flow_domain::KeptAttempt;
+use flow_ports::{Failure, TurnHosts};
 use pg::Transaction;
 use wire::Time;
-use wire::flow::{AttemptRef, Doing, HandedOrder, ReportCall, Spend, UsdMicros};
+use wire::flow::{AttemptRef, Doing, HandedOrder, ReportCall};
 
 use super::{PostgresAttempts, Row, as_kept, found};
 use crate::columns::written;
@@ -18,7 +19,7 @@ impl TurnHosts for PostgresAttempts {
         &self,
         mut unit: Transaction,
         attempt: AttemptRef,
-    ) -> Result<(Transaction, Option<ReportedAttempt>), Failure> {
+    ) -> Result<(Transaction, Option<KeptAttempt>), Failure> {
         let org = self.ours(&unit)?;
         unit.take(ATTEMPTS, &key(attempt)).map_err(|_| {
             Failure::Misused(
@@ -29,9 +30,9 @@ impl TurnHosts for PostgresAttempts {
         // reads the row again as that unit left it, and no row where that unit removed it.
         let row = sqlx::query!(
             r#"SELECT runner IS NOT NULL AS "claimed!", lapsed_at IS NOT NULL AS "lapsed!",
+                started_at IS NOT NULL AS "started!",
                 (extract(epoch FROM heard_at) * 1000000)::bigint AS heard,
-                (extract(epoch FROM stopped_at) * 1000000)::bigint AS stopped,
-                spend
+                (extract(epoch FROM stopped_at) * 1000000)::bigint AS stopped, spend
             FROM attempts WHERE org = $1 AND card = $2 AND turn = $3 AND attempt = $4 FOR SHARE"#,
             org,
             attempt.card.as_uuid(),
@@ -47,17 +48,19 @@ impl TurnHosts for PostgresAttempts {
         let says = Row {
             claimed: row.claimed,
             lapsed: row.lapsed,
+            started: row.started,
             heard: row.heard,
             stopped: row.stopped,
+            spend: row.spend,
         };
-        Ok((unit, Some(reported(attempt, says, row.spend)?)))
+        Ok((unit, Some(as_kept(attempt, says)?)))
     }
 
     async fn lock_attempt(
         &self,
         mut unit: Transaction,
         attempt: AttemptRef,
-    ) -> Result<(Transaction, Option<ReportedAttempt>), Failure> {
+    ) -> Result<(Transaction, Option<KeptAttempt>), Failure> {
         let org = self.ours(&unit)?;
         if unit.taken(ATTEMPTS, &key(attempt)) {
             return Err(Failure::Misused(
@@ -72,9 +75,9 @@ impl TurnHosts for PostgresAttempts {
         // One statement locks the row and reads it, as that of the shared lock does.
         let row = sqlx::query!(
             r#"SELECT runner IS NOT NULL AS "claimed!", lapsed_at IS NOT NULL AS "lapsed!",
+                started_at IS NOT NULL AS "started!",
                 (extract(epoch FROM heard_at) * 1000000)::bigint AS heard,
-                (extract(epoch FROM stopped_at) * 1000000)::bigint AS stopped,
-                spend
+                (extract(epoch FROM stopped_at) * 1000000)::bigint AS stopped, spend
             FROM attempts WHERE org = $1 AND card = $2 AND turn = $3 AND attempt = $4 FOR UPDATE"#,
             org,
             attempt.card.as_uuid(),
@@ -90,10 +93,12 @@ impl TurnHosts for PostgresAttempts {
         let says = Row {
             claimed: row.claimed,
             lapsed: row.lapsed,
+            started: row.started,
             heard: row.heard,
             stopped: row.stopped,
+            spend: row.spend,
         };
-        Ok((unit, Some(reported(attempt, says, row.spend)?)))
+        Ok((unit, Some(as_kept(attempt, says)?)))
     }
 
     async fn keep_report(
@@ -195,26 +200,4 @@ fn alone(attempt: AttemptRef) -> Vec<u8> {
     let mut key = key(attempt);
     key.push(1);
     key
-}
-
-/// Returns `attempt` where `row`, its own, says that it is, with what it had spent at its last report, which the row holds as `spend`.
-///
-/// # Errors
-///
-/// [`Failure::Corrupt`] where one of the row's times does not read, or the spend is no amount: below 0, or past what an amount holds.
-fn reported(attempt: AttemptRef, row: Row, spend: Option<i64>) -> Result<ReportedAttempt, Failure> {
-    let amount = |spend: i64| {
-        let amount = u64::try_from(spend).ok().and_then(UsdMicros::new);
-        let usd_micros = amount.ok_or_else(|| {
-            Failure::Corrupt(format!(
-                "An attempt of the card `{}` keeps a spend of {spend}, which is no amount.",
-                attempt.card
-            ))
-        })?;
-        Ok(Spend { usd_micros })
-    };
-    Ok(ReportedAttempt {
-        kept: as_kept(attempt, row)?,
-        spent: spend.map(amount).transpose()?,
-    })
 }

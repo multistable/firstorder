@@ -135,7 +135,7 @@ export interface ReportCall {
 export type AttemptToken = string;
 
 /**
- * What `report` answers: whether the attempt goes on, and a token anew once the one that was shown has little of its life left.
+ * What `report` answers: whether the attempt goes on, and while it does, a token anew once the one that was shown has little of its life left.
  */
 export interface ReportAnswer {
   /**
@@ -143,7 +143,7 @@ export interface ReportAnswer {
    */
   stop: boolean;
   /**
-   * The token to show from now on, which lasts as long as a claim's does. There only where less than half of the life of the one that was shown is left, and where the program keeps the attempt still; the one that was shown is taken until its own end all the same.
+   * The token to show from now on, which lasts as long as a claim's does. There only while the attempt goes on, so never where `stop` is true, and only where less than half of the life of the one that was shown is left. The one that was shown is taken until its own end all the same, and an attempt that is to stop says its end by it.
    */
   attempt_token?: AttemptToken;
 }

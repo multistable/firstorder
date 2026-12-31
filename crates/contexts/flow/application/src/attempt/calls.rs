@@ -41,7 +41,7 @@ pub trait TurnCalls: Send + Sync {
 
     /// Takes `call`, how the turn goes of the attempt that `bearer` is of, and answers whether the attempt goes on: it is to stop once it is not live, whatever the reason.
     ///
-    /// While the store keeps the attempt as one that a pool claimed, it keeps the report on it, of an attempt that is to stop too: what the turn does now, where the call says it, what the attempt has spent, which is never less than what an earlier report said, and that its claim was heard of; and, of its first report, that the attempt was heard to run, in the organisation's inbox and in the same unit. The answer then holds a token anew where less than half of what a token lasts is left of `bearer`'s. Of an attempt that the store keeps no more it keeps nothing, and gives no token.
+    /// While the store keeps the attempt as one that a pool claimed, it keeps the report on it, of an attempt that is to stop too: what the turn does now, where the call says it, what the attempt has spent, which is never less than what an earlier report said, and that its claim was heard of; and, of its first report, that the attempt was heard to run, in the organisation's inbox and in the same unit. The answer holds a token anew where the attempt goes on and less than half of what a token lasts is left of `bearer`'s: an attempt that is to stop is given none, and says its end by the last that it holds. Of an attempt that the store keeps no more it keeps nothing.
     ///
     /// # Errors
     ///
@@ -54,7 +54,7 @@ pub trait TurnCalls: Send + Sync {
 
     /// Takes `call`, how the attempt that `bearer` is of ended, whether the attempt is live or not, and answers that it was taken.
     ///
-    /// While the store keeps the attempt as one that a pool claimed, it keeps the end in the organisation's inbox, for the engine to take: once for each attempt, so that the first that is kept is the one that counts. It says no less spent than what the attempt reported, and names no line past the last that the program gave the attempt. Of an attempt that the store keeps no more, as of one whose end the engine took already, it keeps nothing.
+    /// While the store keeps the attempt as one that a pool claimed, it keeps the end in the organisation's inbox, for the engine to take: once for each attempt, so that the first that is kept is the one that counts. It is kept as it is told, with what the attempt had spent and the line that its session read through: the engine holds each, as it takes it, against what the attempt reported and the last line that the program gave it. Of an attempt that the store keeps no more, as of one whose end the engine took already, it keeps nothing.
     ///
     /// # Errors
     ///

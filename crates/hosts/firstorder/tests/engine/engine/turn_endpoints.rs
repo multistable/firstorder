@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoints of a turn host over the program's own stores, asked over HTTP by the token that a claim handed, at times that the test chooses, beside an engine and a pool that a test drives by hand: here until when an attempt's work order is read, and by which reason it is refused from then on; in `told` a turn played by what its turn host tells; and in `met` what becomes of that where it meets another unit or its answer is lost. What the endpoints read and refuse before they ask for an attempt is in the test target's own `endpoints/turns.rs`.
+//! The endpoints of a turn host over the program's own stores, asked over HTTP by the token that a claim handed, at times that the test chooses, beside an engine and a pool that a test drives by hand: here until when an attempt's work order is read, and by which reason it is refused from then on; in `told` a turn played by what its turn host tells; in `spent` what an attempt that went without an end is counted to have spent; and in `met` what becomes of that where it meets another unit or its answer is lost. What the endpoints read and refuse before they ask for an attempt is in the test target's own `endpoints/turns.rs`.
 
 mod met;
+mod spent;
 mod told;
 
 use std::convert::identity;

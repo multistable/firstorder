@@ -113,7 +113,7 @@ fn the_contract_holds_what_a_turn_host_tells_under_the_same_scheme() {
         ("report", "does so too once the attempt is not live"),
         (
             "report",
-            "It gives a token anew once less than half of the life of the one that is shown is left.",
+            "While the attempt goes on, it gives a token anew once less than half of the life of the one that is shown is left.",
         ),
         ("end", "It is taken once the attempt is not live too."),
         (

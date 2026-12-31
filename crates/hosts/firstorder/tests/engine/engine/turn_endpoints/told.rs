@@ -3,17 +3,17 @@
 
 use std::convert::identity;
 
-use flow_application::{Advanced, Taking, Turned};
+use flow_application::{Advanced, AttemptBearer, Taking, Turned, attempt_of};
 use serde_json::json;
 use wire::Open;
-use wire::board::{CardTaken, Holder, Seq};
+use wire::access::Kind;
+use wire::board::{CardTaken, Holder};
 use wire::flow::{AttemptLost, Ending, Loss, ReturnedLoss, TurnNumber};
 use wire::log::Event;
 
 use super::super::arrivals::ended::{cents, over};
 use super::super::arrivals::reference;
 use super::super::at;
-use super::super::claims::begun;
 use super::super::offers::LAPSES_AFTER;
 use super::super::turns::kinds;
 use super::{answered, claimed, end, handed, not_live, posted, refusal, report, token_of};
@@ -119,13 +119,13 @@ async fn a_stop_is_told_by_the_answer_to_a_report_and_the_end_that_follows_is_ta
     assert_eq!(wrote, [over(1, Ending::Stopped, 30, None)]);
 }
 
-/// A report says that its attempt's claim was heard of, so that the claim lapses only fifteen minutes after the last; and one that comes once it lapsed is kept, told to stop and given a token anew all the same, so that the attempt may say how it ended, which loses it lapsed where it stopped.
+/// A report says that its attempt's claim was heard of, so that the claim lapses only fifteen minutes after the last; and one that comes once it lapsed is kept and told to stop, and given no token; the attempt says how it ended by the claim's own, which loses it lapsed where it stopped.
 ///
-/// Scenario: a card's turn is begun and claimed, and the claim taken. Fourteen minutes after, the attempt is reported on at $0.10, and a minute and a half later the engine advances the card; fifteen minutes after the report it advances it again. Then the attempt is reported on at $0.40, its order is asked for, and it says by the token that the report was given that it stopped, at $0.40; and the engine takes what was told.
+/// Scenario: a card's turn is begun and claimed, and the claim taken. Fourteen minutes after, the attempt is reported on at $0.10, and a minute and a half later the engine advances the card; fifteen minutes after the report it advances it again. Then, less than a minute before the end of the claim's token, the attempt is reported on at $0.40, its order is asked for, and it says that it stopped, at $0.40; and the engine takes what was told.
 ///
 /// Expected behavior:
 /// - the first advance waits until fifteen minutes after the report, and the second lapses the claim;
-/// - the late report is told to stop, and given a token; the order is 409 `not_live`, `lapsed`;
+/// - the late report is told to stop, and given no token; the order is 409 `not_live`, `lapsed`; and the end is taken;
 /// - the engine writes `attempt.started`, and then that the attempt was lost, lapsed, at $0.40.
 #[tokio::test]
 async fn a_report_that_comes_once_its_claim_lapsed_is_kept_and_told_to_stop() {
@@ -147,9 +147,8 @@ async fn a_report_that_comes_once_its_claim_lapsed_is_kept_and_told_to_stop() {
         .tells(&claim, &own, "report", &report(None, 40))
         .await;
     let order = program.reads(&claim).await;
-    let anew = late.1["result"]["attempt_token"].as_str().unwrap();
     let said = end("stopped", 40, None);
-    let ended = program.tells(&claim, anew, "end", &said).await;
+    let ended = program.tells(&claim, &own, "end", &said).await;
     let wrote = program.takes(card).await;
     program.both.remove().await;
 
@@ -157,8 +156,7 @@ async fn a_report_that_comes_once_its_claim_lapsed_is_kept_and_told_to_stop() {
     let until = Some(at(heard + LAPSES_AFTER));
     assert_eq!(waits, Advanced::Waits { until });
     assert_eq!(lapse, Advanced::Turned(Turned::Lapsed(reference(1, 1))));
-    let given = json!({ "stop": true, "attempt_token": anew });
-    assert_eq!(late, answered("report", &given));
+    assert_eq!(late, answered("report", &json!({ "stop": true })));
     assert_eq!(refusal(&order), not_live("lapsed"));
     assert_eq!(ended, answered("end", &json!({})));
     let lost = Event::AttemptLost(AttemptLost {
@@ -171,15 +169,51 @@ async fn a_report_that_comes_once_its_claim_lapsed_is_kept_and_told_to_stop() {
     assert_eq!(kinds(&wrote), ["attempt.started", "attempt.lost"]);
 }
 
-/// A report is given a token anew once less than half of the life of the one that it shows is left, and not before; the attempt is reported on by the new one from then on, and by the old one until its own end.
+/// An attempt that was asked to stop is given no token anew, however little of its own is left: it says how it ended by the one that it holds, and none of its tokens outlasts the stop by more than one lasts.
 ///
-/// Scenario: a card's turn is begun and claimed, and the claim taken. By the claim's token, whose life is thirty minutes, the attempt is reported on with fifteen minutes left of it, and a second later; by the token that this report is given, a second after; by the claim's a second before its end, and at it; and by the other a second after that.
+/// Scenario: a card's turn is begun and claimed, and the claim taken; a person takes the card from the program, and the engine advances it. Ten seconds before the end of the claim's token the attempt is reported on by it at $0.30, and it says by it that it stopped, at that. The engine takes what was told.
 ///
 /// Expected behavior:
-/// - the first report is given no token, and the second one that is not the claim's;
+/// - the advance asks the attempt to go;
+/// - the report is told to stop, and given no token; and the end is taken;
+/// - the engine writes `turn.ended`, stopped, at $0.30.
+#[tokio::test]
+async fn an_attempt_that_is_to_stop_is_given_no_token_and_says_its_end_by_the_one_it_holds() {
+    let (mut program, _, card, claim) = claimed().await;
+    let ends = program.seconds + 1_800;
+    program.takes(card).await;
+    let taken = CardTaken {
+        from: Open::Known(Holder::Program),
+    };
+    program.writes(Event::CardTaken(taken), card).await;
+    let marked = program.advances(card).await;
+    let own = token_of(&claim);
+
+    program.seconds = ends - 10;
+    let reported = program
+        .tells(&claim, &own, "report", &report(None, 30))
+        .await;
+    let said = end("stopped", 30, None);
+    let ended = program.tells(&claim, &own, "end", &said).await;
+    let wrote = program.takes(card).await;
+    program.both.remove().await;
+
+    let stopping = Turned::Stopping(reference(1, 1));
+    assert_eq!(marked, Advanced::Turned(stopping));
+    assert_eq!(reported, answered("report", &json!({ "stop": true })));
+    assert_eq!(ended, answered("end", &json!({})));
+    assert_eq!(wrote, [over(1, Ending::Stopped, 30, None)]);
+}
+
+/// A report is given a token anew once less than half of the life of the one that it shows is left, and not before; the attempt is reported on by the new one, which says the same attempt and lasts thirty minutes from the report that gave it, and by the old one until its own end.
+///
+/// Scenario: a card's turn is begun and claimed, and the claim taken. By the claim's token, whose life is thirty minutes, the attempt is reported on with fifteen minutes left of it, and a second later; by the token that this report is given, a second after; by the claim's a second before its end, and at it; by the other a second after that, and a second before thirty minutes from the report that gave it, and at them.
+///
+/// Expected behavior:
+/// - the first report is given no token, and the second one that is not the claim's, and that says the attempt, by its card, its turn and its number, the kind of its session, and that it ends thirty minutes after that report;
 /// - by the new one the report is told to go on, and given none;
 /// - by the claim's it is told so and given one more, a second before its end, and is 401 `token_ended` at it;
-/// - by the new one it is told to go on after the claim's has ended.
+/// - by the new one it is told to go on after the claim's has ended, and so a second before its own end, and is 401 `token_ended` at it.
 #[tokio::test]
 async fn a_token_given_anew_is_taken_beside_the_old_one_which_stands_to_its_own_end() {
     let (mut program, _, card, claim) = claimed().await;
@@ -190,17 +224,28 @@ async fn a_token_given_anew_is_taken_beside_the_old_one_which_stands_to_its_own_
     program.seconds = ends - 901;
     let half = program.tells(&claim, &own, "report", &said).await;
     let given = program.tells(&claim, &own, "report", &said).await;
+    let anew_ends = program.seconds + 1_800;
     let anew = given.1["result"]["attempt_token"].as_str().unwrap();
     let by_anew = program.tells(&claim, anew, "report", &said).await;
     program.seconds = ends - 2;
     let last = program.tells(&claim, &own, "report", &said).await;
     let ended = program.tells(&claim, &own, "report", &said).await;
     let after = program.tells(&claim, anew, "report", &said).await;
+    program.seconds = anew_ends - 2;
+    let last_by_anew = program.tells(&claim, anew, "report", &said).await;
+    let anew_ended = program.tells(&claim, anew, "report", &said).await;
     program.both.remove().await;
 
     let goes_on = answered("report", &json!({ "stop": false }));
     assert_eq!(half, goes_on);
     assert_ne!(anew, own);
+    let signed = attempt_of("local", Some(anew), &Known::new()).unwrap();
+    let bearer = AttemptBearer {
+        attempt: reference(1, 1),
+        kind: Open::Known(Kind::Build),
+        ends: at(anew_ends),
+    };
+    assert_eq!(signed.lasting(at(anew_ends - 1)), Ok(bearer));
     let with_one = json!({ "stop": false, "attempt_token": anew });
     assert_eq!(given, answered("report", &with_one));
     assert_eq!([by_anew, after], [goes_on.clone(), goes_on]);
@@ -208,7 +253,9 @@ async fn a_token_given_anew_is_taken_beside_the_old_one_which_stands_to_its_own_
     assert!(one_more.is_string(), "{}", last.1);
     let with_one = json!({ "stop": false, "attempt_token": one_more });
     assert_eq!(last, answered("report", &with_one));
-    assert_eq!(refusal(&ended), (401, "token_ended", ""));
+    assert_eq!(last_by_anew.0, 200, "{}", last_by_anew.1);
+    let refused = [&ended, &anew_ended].map(refusal);
+    assert_eq!(refused, [(401, "token_ended", ""); 2]);
 }
 
 /// A report whose token anew cannot be signed is refused as the program's own failure, and what it said is kept all the same, so that it may be made again.
@@ -268,43 +315,6 @@ async fn what_an_attempt_spent_is_never_less_than_what_a_report_of_it_said() {
 
     assert_eq!(statuses, [200; 3]);
     assert_eq!(wrote.last(), Some(&over(1, Ending::Failed, 60, None)));
-}
-
-/// An end that names a line past the last that the program gave its attempt is taken as naming that one, which is its turn's own start: so what the card's log gained after it is news to the next turn still. One before it is taken as it is told, and none as none.
-///
-/// Scenario: of each of three cards, one after another, the turn is begun, its attempt claimed, and the claim taken, which writes lines on the card after the turn's start. Then the attempt says that its work is done: the first card's having read through the line 9,000, which no card has; the second's through its card's first line; and the third's naming none.
-///
-/// Expected behavior:
-/// - each end is taken;
-/// - the first turn's end names the line of the turn's start, the second's its card's first line, and the third's none.
-#[tokio::test]
-async fn an_end_names_no_line_past_what_its_attempt_was_given() {
-    let (both, lease) = begun(1).await;
-    let mut program = both.driven(lease, 1);
-
-    let (mut answers, mut wrote, mut named) = (Vec::new(), Vec::new(), Vec::new());
-    for n in 0..3 {
-        let card = program.waiting().await;
-        program.advances(card).await;
-        let lines = program.both.entries(card).await;
-        let [first, start] = [lines.first(), lines.last()].map(|line| line.map(|line| line.seq));
-        assert!(first < start, "{first:?} before {start:?}");
-        let claim = program.claims(&[]).await.claims.remove(0);
-        program.takes(card).await;
-        let (told, through) = [(Seq::new(9_000), start), (first, first), (None, None)][n];
-        let said = end("completed", 10, told);
-        let own = token_of(&claim);
-        answers.push(program.tells(&claim, &own, "end", &said).await);
-        wrote.extend(program.takes(card).await);
-        named.push(through);
-    }
-    program.both.remove().await;
-
-    assert_eq!(answers, vec![answered("end", &json!({})); 3]);
-    let ends = named
-        .iter()
-        .map(|line| over(1, Ending::Completed, 10, *line));
-    assert_eq!(wrote, ends.collect::<Vec<_>>());
 }
 
 /// What is told of an attempt that is gone is kept nowhere: its report is told to stop, and given no token, its end is answered as taken, and the turn's next attempt, which runs, is as it was.

@@ -92,6 +92,7 @@ fn line_of(run: &Run, happens: &Happens) -> Option<TurnLine> {
                 is: *is,
                 heard: None,
                 stopped: None,
+                spent: None,
             },
         )
         .map(|line| match line {

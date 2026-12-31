@@ -4,7 +4,7 @@
 //! An attempt is gone only where something says that nothing of it still runs: a return by its runner (of a pool), a call of its pool that no longer lists it, or the word of what ran it that it has ended. A stop and a lapse only ask it to go. So the next attempt of its turn, which is offered only once the one before is gone, never works beside it, and no clock decides that.
 
 use wire::Time;
-use wire::flow::{AttemptRef, Loss, ReturnedLoss};
+use wire::flow::{AttemptRef, Loss, ReturnedLoss, Spend, UsdMicros};
 
 use crate::pool::Listing;
 use crate::turn::Phase;
@@ -27,12 +27,14 @@ pub enum Attempt {
 pub struct KeptAttempt {
     /// The attempt, by its card, its turn and its number.
     pub attempt: AttemptRef,
-    /// Where it is, as far as the store tells: a claimed attempt that was heard to run reads as [`Attempt::Claimed`], since the log says that it was, and what the store keeps of its reports says nothing here.
+    /// Where it is, as the store tells: a claimed attempt is started from its first report on, whether or not its card's log says so yet.
     pub is: Attempt,
     /// When its claim was last heard of, from which [`lapses_at`](crate::lapses_at) counts. None where no pool claimed it.
     pub heard: Option<Time>,
     /// Since when it is stopped. None where no stop asked it to go: a leaving attempt with none is leaving since its claim lapsed.
     pub stopped: Option<Time>,
+    /// What it had spent at its last report. None where it reported nothing yet, so that its next report is its first.
+    pub spent: Option<UsdMicros>,
 }
 
 impl KeptAttempt {
@@ -41,6 +43,20 @@ impl KeptAttempt {
         match self.stopped {
             Some(_) => Phase::Stopping,
             None => Phase::Going,
+        }
+    }
+
+    /// Returns what the attempt had spent when it was last heard of, which is what its last report said. None where it reported nothing, since nothing else that is told of an attempt says it, but its end.
+    #[must_use]
+    pub fn spend(&self) -> Option<Spend> {
+        self.spent.map(|usd_micros| Spend { usd_micros })
+    }
+
+    /// Returns what the attempt has spent, where a call now says `told`: the greater of that and what its last report said, since what was spent is never less later, so that of two calls that cross on their way, neither takes back what the other said.
+    #[must_use]
+    pub fn grown(&self, told: &Spend) -> Spend {
+        Spend {
+            usd_micros: told.usd_micros.max(self.spent.unwrap_or_default()),
         }
     }
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of what a turn host reports: a report is kept on its attempt beside those before it; a unit that locks an attempt alone waits for each that holds it, and each waits for it; each organisation's are its own; and a call out of the unit's order is misused.
+//! The clauses of what a turn host reports: a report is kept on its attempt beside those before it, and read with the attempt by the engine too; a unit that locks an attempt alone waits for each that holds it, and each waits for it; each organisation's are its own; and a call out of the unit's order is misused.
 
-use flow_domain::Attempt;
+use flow_domain::{Attempt, KeptAttempt};
 use wire::Time;
 use wire::access::OrganisationId;
 use wire::flow::{AttemptRef, Doing, ReportCall, Spend, UsdMicros};
@@ -9,9 +9,9 @@ use wire::flow::{AttemptRef, Doing, ReportCall, Spend, UsdMicros};
 use super::shared::handed_out;
 use crate::suite::Stores;
 use crate::suite::given::{
-    ORGANISATION, OTHER, at, case, engine, offer, order, organisation, sure,
+    ORGANISATION, OTHER, at, attempts_in, card, case, engine, offer, order, organisation, sure,
 };
-use crate::{Failure, NOT_THE_ATTEMPTS_ORGANISATIONS, Pools, ReportedAttempt, Store, TurnHosts};
+use crate::{Failure, NOT_THE_ATTEMPTS_ORGANISATIONS, Pools, Store, TurnHosts};
 
 /// A unit of the store under test.
 type Unit<S> = <<S as Stores>::Store as Store>::Unit;
@@ -19,12 +19,9 @@ type Unit<S> = <<S as Stores>::Store as Store>::Unit;
 /// What the store says of an attempt that a report changes: where it is, when its claim was last heard of, and what it had spent at its last report, in millionths of a US dollar.
 type Says = Option<(Attempt, Option<Time>, Option<i64>)>;
 
-/// Returns what `reported` says of an attempt that a report changes.
-fn says(reported: Option<&ReportedAttempt>) -> Says {
-    reported.map(|ReportedAttempt { kept, spent }| {
-        let spent = spent.as_ref().map(|spend| spend.usd_micros.into());
-        (kept.is, kept.heard, spent)
-    })
+/// Returns what `kept` says of an attempt that a report changes.
+fn says(kept: Option<&KeptAttempt>) -> Says {
+    kept.map(|kept| (kept.is, kept.heard, kept.spent.map(Into::into)))
 }
 
 /// Returns a report of an attempt that has spent `spent` millionths of a US dollar, and does `doing` now, where it says it.
@@ -68,13 +65,14 @@ async fn read<S: Stores>(stores: &S, id: &OrganisationId, attempt: AttemptRef) -
     says(kept.as_ref())
 }
 
-/// A report is kept on its attempt: what the attempt has spent, in the place of what the last report said, and that its claim was heard of as the report was made; it changes no other attempt, and moves its own nowhere; and a unit that is dropped keeps none.
+/// A report is kept on its attempt: what the attempt has spent, in the place of what the last report said, and that its claim was heard of as the report was made; its attempt is started from the first on, for the engine as for its turn host; it changes no other attempt; and a unit that is dropped keeps none.
 ///
-/// Scenario: the attempts of the card 1's turns 1 and 2 are claimed at 1 s. The first reports at 2 s and 7 µs what it does and that it spent 5, and at 3 s that it spent 9, with nothing of what it does; then a report of 4 s that it spent 11 is made in a unit that is dropped. Both attempts are read before the first of these and after each.
+/// Scenario: the attempts of the card 1's turns 1 and 2 are claimed at 1 s. The first reports at 2 s and 7 µs what it does and that it spent 5, and at 3 s that it spent 9, with nothing of what it does; then a report of 4 s that it spent 11 is made in a unit that is dropped. Both attempts are read before the first of these and after each; and last, by a unit that locks the card's attempts, as the engine's does.
 ///
 /// Expected behavior:
-/// - the first is claimed each time: it has reported nothing and was heard of at 1 s, then has spent 5 and was heard of at 2 s and 7 µs, then 9 at 3 s, and that still after the unit that was dropped;
-/// - the second is each time as it was claimed.
+/// - the first is claimed, has reported nothing and was heard of at 1 s; then it is started, has spent 5 and was heard of at 2 s and 7 µs, then 9 at 3 s, and that still after the unit that was dropped;
+/// - the second is each time as it was claimed;
+/// - the engine's unit reads the two as they were read last.
 ///
 /// # Panics
 ///
@@ -109,18 +107,22 @@ pub async fn a_report_is_kept_on_its_attempt_beside_those_before_it<S: Stores>(s
             read(stores, &ours, second).await,
         ));
     }
+    let by_the_engine = attempts_in(stores, &ours, card(1)).await;
 
-    let claimed = |heard, spent| Some((Attempt::Claimed, Some(heard), spent));
-    let other = claimed(at(1, 0), None);
+    let reported = |heard, spent| Some((Attempt::Started, Some(heard), Some(spent)));
+    let other = Some((Attempt::Claimed, Some(at(1, 0)), None));
+    let last = reported(at(3, 0), 9);
     assert_eq!(
         met,
         [
-            (claimed(at(1, 0), None), other),
-            (claimed(at(2, 7), Some(5)), other),
-            (claimed(at(3, 0), Some(9)), other),
-            (claimed(at(3, 0), Some(9)), other),
+            (other, other),
+            (reported(at(2, 7), 5), other),
+            (last, other),
+            (last, other),
         ]
     );
+    let read: Vec<_> = by_the_engine.iter().map(|kept| says(Some(kept))).collect();
+    assert_eq!(read, [last, other]);
 }
 
 /// A unit that locks an attempt alone waits for one that shares it and for another that locks it alone, and one that shares it waits for it; and each then reads what the one that it waited for kept, so that no report is made on what another is changing.
@@ -161,13 +163,12 @@ pub async fn a_unit_that_locks_an_attempt_alone_waits_for_each_that_holds_it<S: 
     let sharing = read(stores, &ours, attempt);
     let (fourth, ()) = stores.both(sharing, let_go(unit)).await;
 
-    let claimed = |heard, spent| Some((Attempt::Claimed, Some(heard), spent));
     assert_eq!(
         [second, third, fourth],
         [
-            claimed(at(1, 0), None),
-            claimed(at(2, 0), Some(5)),
-            claimed(at(3, 0), Some(9)),
+            Some((Attempt::Claimed, Some(at(1, 0)), None)),
+            Some((Attempt::Started, Some(at(2, 0)), Some(5))),
+            Some((Attempt::Started, Some(at(3, 0)), Some(9))),
         ]
     );
 }
@@ -222,7 +223,7 @@ pub async fn a_report_is_kept_in_its_own_organisation_alone<S: Stores>(stores: &
     assert_eq!(
         met,
         [
-            Some((Attempt::Claimed, Some(at(2, 0)), Some(5))),
+            Some((Attempt::Started, Some(at(2, 0)), Some(5))),
             Some((Attempt::Claimed, Some(at(1, 0)), None)),
             None,
         ]

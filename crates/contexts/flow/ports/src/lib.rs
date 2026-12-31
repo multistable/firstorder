@@ -21,4 +21,4 @@ pub use failure::Failure;
 pub use place::{Place, Taken};
 pub use pools::{NOT_THE_POOLS_ORGANISATIONS, Pools};
 pub use store::{NOT_ITS_ORGANISATIONS, Store};
-pub use turn_hosts::{ReportedAttempt, TurnHosts};
+pub use turn_hosts::TurnHosts;

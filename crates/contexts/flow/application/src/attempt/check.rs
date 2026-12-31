@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The check that every request of a turn host passes once its token was judged: whether the attempt that the token is of is live still. A token lasts to its end whatever becomes of its attempt, so that only the store tells, and only in the unit that acts.
 
-use flow_domain::{NotLive, live};
-use flow_ports::{ReportedAttempt, TurnHosts};
+use flow_domain::{KeptAttempt, NotLive, live};
+use flow_ports::TurnHosts;
 
 use crate::Failure;
 use crate::pool::AttemptBearer;
@@ -26,12 +26,12 @@ pub(super) async fn check<T: TurnHosts>(
     unit: T::Unit,
     bearer: &AttemptBearer,
     hold: Hold,
-) -> Result<(T::Unit, Option<ReportedAttempt>, Result<(), NotLive>), Failure> {
+) -> Result<(T::Unit, Option<KeptAttempt>, Result<(), NotLive>), Failure> {
     let read = match hold {
         Hold::Shared => hosts.share_attempt(unit, bearer.attempt).await,
         Hold::Alone => hosts.lock_attempt(unit, bearer.attempt).await,
     };
     let (unit, kept) = read.map_err(Failure::Flow)?;
-    let live = live(kept.as_ref().map(|reported| &reported.kept));
+    let live = live(kept.as_ref());
     Ok((unit, kept, live))
 }

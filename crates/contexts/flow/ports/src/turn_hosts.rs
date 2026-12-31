@@ -5,18 +5,9 @@ use std::future::Future;
 
 use flow_domain::KeptAttempt;
 use wire::Time;
-use wire::flow::{AttemptRef, HandedOrder, ReportCall, Spend};
+use wire::flow::{AttemptRef, HandedOrder, ReportCall};
 
 use crate::Failure;
-
-/// An attempt as the store keeps it, beside what its turn host reported.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ReportedAttempt {
-    /// The attempt.
-    pub kept: KeptAttempt,
-    /// What it had spent at its last report. None where it reported nothing yet, so that its next report is its first.
-    pub spent: Option<Spend>,
-}
 
 /// The flow's store of the attempts of one organisation's turns, as a turn host asks it: each call names one attempt, by its card, its turn and its number, and reads and locks no other. It keeps and reads no other organisation's.
 ///
@@ -29,7 +20,7 @@ pub trait TurnHosts: Send + Sync {
     /// A unit of the store, which is the board's store's own: dropped before it is finished, it writes nothing.
     type Unit: Send;
 
-    /// Holds `attempt` as it is until the unit ends, and returns it with what its turn host reported: the engine and the attempt's pool wait to change it, and another unit that shares it waits for neither. A unit that waited for one of those reads what it kept. None where the store keeps no attempt of that number, as of one that is gone and of one that another took the place of; and then nothing is held.
+    /// Holds `attempt` as it is until the unit ends, and returns it, with what it had spent at its last report: the engine and the attempt's pool wait to change it, and another unit that shares it waits for neither. A unit that waited for one of those reads what it kept. None where the store keeps no attempt of that number, as of one that is gone and of one that another took the place of; and then nothing is held.
     ///
     /// # Errors
     ///
@@ -38,7 +29,7 @@ pub trait TurnHosts: Send + Sync {
         &self,
         unit: Self::Unit,
         attempt: AttemptRef,
-    ) -> impl Future<Output = Result<(Self::Unit, Option<ReportedAttempt>), Failure>> + Send;
+    ) -> impl Future<Output = Result<(Self::Unit, Option<KeptAttempt>), Failure>> + Send;
 
     /// Locks `attempt` alone until the unit ends, and returns it as [`TurnHosts::share_attempt`] does: whatever else would change it, share it or lock it waits, and the unit for each that holds it, and then reads what that one kept. It is what a unit that writes on the attempt asks from its start: of two units that shared it first and then changed it, each would wait for the other. None, with nothing locked, where the store keeps no attempt of that number.
     ///
@@ -49,7 +40,7 @@ pub trait TurnHosts: Send + Sync {
         &self,
         unit: Self::Unit,
         attempt: AttemptRef,
-    ) -> impl Future<Output = Result<(Self::Unit, Option<ReportedAttempt>), Failure>> + Send;
+    ) -> impl Future<Output = Result<(Self::Unit, Option<KeptAttempt>), Failure>> + Send;
 
     /// Keeps `report` of `attempt`, which the unit locked alone, as made at `at`: what the turn does now, where the report says it, with that time; what the attempt has spent, in the place of what an earlier report said; that its claim was heard of then; and, of its first report, when that was. What the caller holds the report to is the caller's own.
     ///

@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A report of a turn host, taken: what it says of its attempt kept on the attempt's row, that the attempt was heard to run told to the inbox once, and the answer that says whether the attempt goes on, with a token anew before the one that it shows runs out.
+//! A report of a turn host, taken: what it says of its attempt kept on the attempt's row, that the attempt was heard to run told to the inbox once, and the answer that says whether the attempt goes on, and while it does, with a token anew before the one that it shows runs out.
 
 use board_application::{Arrival, Inbox, begin, finish, keep_arrivals, now};
 use flow_domain::NotLive;
 use flow_ports::TurnHosts;
 use wire::access::Signatures;
-use wire::flow::{
-    AttemptArrival, AttemptRef, ReportAnswer, ReportCall, Spend, StartedArrival, UsdMicros,
-};
+use wire::flow::{AttemptArrival, AttemptRef, ReportAnswer, ReportCall, StartedArrival};
 
 use super::calls::TurnParts;
 use super::check::{Hold, check};
@@ -42,7 +40,7 @@ where
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
     let report = ReportCall {
         doing: call.doing,
-        spend: grown(kept.spent.as_ref(), &call.spend),
+        spend: kept.grown(&call.spend),
     };
     let kept_on = hosts.keep_report(unit, attempt, &report, at).await;
     let unit = kept_on.map_err(Failure::Flow)?;
@@ -50,20 +48,17 @@ where
     let unit = keep_arrivals(board, unit, first.as_slice()).await;
     let unit = unit.map_err(Failure::Board)?;
     finish(board, unit).await.map_err(Failure::Board)?;
+    let stop = live.is_err();
     // Signed once the unit is kept, so that nothing outside the store is asked while a unit is open.
-    let attempt_token = renewed(&parts.organisation, bearer, at, &parts.signatures).await?;
+    let attempt_token = if stop {
+        None
+    } else {
+        renewed(&parts.organisation, bearer, at, &parts.signatures).await?
+    };
     Ok(ReportAnswer {
-        stop: live.is_err(),
+        stop,
         attempt_token,
     })
-}
-
-/// Returns what an attempt has spent, where its last report said `before` and a call now says `told`: the greater of the two, since what was spent is never less later, so that of two calls that cross on their way, neither takes back what the other said.
-pub(super) fn grown(before: Option<&Spend>, told: &Spend) -> Spend {
-    let before = before.map_or(UsdMicros::default(), |spend| spend.usd_micros);
-    Spend {
-        usd_micros: told.usd_micros.max(before),
-    }
 }
 
 /// Returns the arrival that says that `attempt` was heard to run.

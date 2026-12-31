@@ -19,12 +19,12 @@ pub struct ReportCall {
     pub spend: Spend,
 }
 
-/// What `report` answers: whether the attempt goes on, and a token anew once the one that was shown has little of its life left.
+/// What `report` answers: whether the attempt goes on, and while it does, a token anew once the one that was shown has little of its life left.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ReportAnswer {
     /// Whether the attempt is to stop: true once the program asked it to go, or holds that its claim lapsed, or that it is gone, and from then on in every answer. The turn host then ends what runs the attempt, and says by `end` how it ended.
     pub stop: bool,
-    /// The token to show from now on, which lasts as long as a claim's does. There only where less than half of the life of the one that was shown is left, and where the program keeps the attempt still; the one that was shown is taken until its own end all the same.
+    /// The token to show from now on, which lasts as long as a claim's does. There only while the attempt goes on, so never where `stop` is true, and only where less than half of the life of the one that was shown is left. The one that was shown is taken until its own end all the same, and an attempt that is to stop says its end by it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attempt_token: Option<AttemptToken>,
 }

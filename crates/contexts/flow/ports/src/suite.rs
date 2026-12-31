@@ -54,6 +54,7 @@ pub use claims::{
     every_kind_of_session_has_its_slots_and_its_offers,
     one_turns_attempt_is_claimed_in_each_of_two_organisations_apart,
     units_that_share_the_organisations_row_wait_for_a_pause_alone,
+    what_an_attempt_reported_is_read_with_its_claim,
 };
 pub use due::{
     a_call_of_the_effects_out_of_order_is_misused,

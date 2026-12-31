@@ -26,6 +26,7 @@ fn kept(names: (u8, u32, u32), is: Attempt, stopped: Option<Time>) -> KeptAttemp
             Attempt::Claimed | Attempt::Started | Attempt::Leaving => Some(at(1, 0)),
         },
         stopped,
+        spent: None,
     }
 }
 
