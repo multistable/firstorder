@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store's port: the fence for the engine's lease, the engine's place in the feed, and each card's due time with since when its step has failed, in a unit of the board's store, and the cards due by a time, read outside one.
+//! The store's port: the fence for the engine's lease, the engine's place in the feed, and each card's due time with since when its step has failed and whether it waits for a pool, in a unit of the board's store, and the cards due by a time, read outside one.
 
 use std::future::Future;
 use std::num::{NonZeroU16, NonZeroU64};
@@ -143,7 +143,7 @@ pub trait Store: Send + Sync {
         card: CardId,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Time>), Failure>> + Send;
 
-    /// Keeps `due` as when `card` is next due, to the microsecond, whatever it was before: none where it is due at no time. It clears since when the card has failed, since a unit keeps a due time only where the card's step succeeded; one that failed is kept by [`Store::keep_failing`].
+    /// Keeps `due` as when `card` is next due, to the microsecond, whatever it was before: none where it is due at no time. It clears since when the card has failed, since a unit keeps a due time only where the card's step succeeded; one that failed is kept by [`Store::keep_failing`]. The card waits for no pool then: one that does is kept by [`Store::await_pool`].
     ///
     /// # Errors
     ///
@@ -152,6 +152,19 @@ pub trait Store: Send + Sync {
         &self,
         unit: Self::Unit,
         card: CardId,
+        due: Option<Time>,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Keeps that the offer of `card` found no pool at `at`, and `due` as when the card is next due, each to the microsecond, and clears since when the card has failed, as [`Store::keep_due`] does: the card waits for its organisation's first pool. It is due from when the store keeps that the organisation has a pool, whichever of the two was kept first, whatever `due` says, until a call here, of [`Store::keep_due`] or of [`Store::keep_failing`] keeps the card again. [`Store::make_due`] and [`Store::mark_due`] leave it waiting, and [`Store::due_at`] answers `due` alone.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] before `fence`, or where `at` or `due` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn await_pool(
+        &self,
+        unit: Self::Unit,
+        card: CardId,
+        at: Time,
         due: Option<Time>,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
@@ -179,7 +192,7 @@ pub trait Store: Send + Sync {
         due: Time,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
-    /// Returns the organisation's cards due by `at`, outside any unit, the earliest due first and, among those due at one time, by ascending id, at most `limit` of them. It reads only what a unit kept.
+    /// Returns the organisation's cards due by `at`, outside any unit, the earliest due first and, among those due at one time, by ascending id, at most `limit` of them. Where the organisation has a pool, the cards that waited for one are among them, each in the place of its own due time, those of none last. It reads only what a unit kept.
     ///
     /// # Errors
     ///

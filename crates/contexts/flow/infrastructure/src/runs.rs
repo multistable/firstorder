@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The cards' due times, each in its organisation: made due by a time, as the engine follows the organisation's feed or alone, kept as a step decides, or, where the step failed, with since when it has, and read by a time; and which organisations hold cards due, read bound to none.
+//! The cards' due times, each in its organisation: made due by a time, as the engine follows the organisation's feed or alone, kept as a step decides, with when its offer found no pool where it waits for one, or, where the step failed, with since when it has, and read by a time; and which organisations hold cards due, read bound to none.
 
 use std::num::NonZeroU16;
 
@@ -150,7 +150,8 @@ pub(crate) async fn keep_failing(
         VALUES ($1, $2,
             timestamptz 'epoch' + $3::bigint * interval '1 second' + $4::bigint * interval '1 microsecond',
             timestamptz 'epoch' + $5::bigint * interval '1 second' + $6::bigint * interval '1 microsecond')
-        ON CONFLICT (org, card) DO UPDATE SET due_at = EXCLUDED.due_at, failing_since = EXCLUDED.failing_since",
+        ON CONFLICT (org, card) DO UPDATE
+        SET due_at = EXCLUDED.due_at, failing_since = EXCLUDED.failing_since, no_pool_at = NULL",
         org,
         card.as_uuid(),
         due.seconds,
@@ -164,27 +165,64 @@ pub(crate) async fn keep_failing(
     Ok(unit)
 }
 
-/// Keeps `due` as when `card` of the organisation `org` is next due, and clears since when it has failed, as the port's `keep_due` says.
+/// Keeps `due` as when `card` of the organisation `org` is next due, and clears since when it has failed and that it waits for a pool, as the port's `keep_due` says.
 ///
 /// # Errors
 ///
 /// [`Failure::Misused`] before the fence, or where `due` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn keep(
-    mut unit: Transaction,
+    unit: Transaction,
     org: &str,
     card: CardId,
     due: Option<Time>,
 ) -> Result<Transaction, Failure> {
     fenced(&unit, "`keep_due` came in a unit that was not fenced.")?;
+    keep_stepped(unit, org, card, due, None).await
+}
+
+/// Keeps that the offer of `card` of the organisation `org` found no pool at `at`, and `due` as when the card is next due, and clears since when it has failed, as the port's `await_pool` says.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] before the fence, or where `at` or `due` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn await_pool(
+    unit: Transaction,
+    org: &str,
+    card: CardId,
+    at: Time,
+    due: Option<Time>,
+) -> Result<Transaction, Failure> {
+    fenced(&unit, "`await_pool` came in a unit that was not fenced.")?;
+    keep_stepped(unit, org, card, due, Some(at)).await
+}
+
+/// Keeps, in a fenced unit, what a step that succeeded leaves of `card` of the organisation `org`: `due`, when it is next due, and `no_pool`, when its offer found no pool, none where it waits for none.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] where either is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+async fn keep_stepped(
+    mut unit: Transaction,
+    org: &str,
+    card: CardId,
+    due: Option<Time>,
+    no_pool: Option<Time>,
+) -> Result<Transaction, Failure> {
     let due = due.map(written).transpose()?;
+    let no_pool = no_pool.map(written).transpose()?;
     sqlx::query!(
-        "INSERT INTO runs (org, card, due_at)
-        VALUES ($1, $2, timestamptz 'epoch' + $3::bigint * interval '1 second' + $4::bigint * interval '1 microsecond')
-        ON CONFLICT (org, card) DO UPDATE SET due_at = EXCLUDED.due_at, failing_since = NULL",
+        "INSERT INTO runs (org, card, due_at, no_pool_at)
+        VALUES ($1, $2,
+            timestamptz 'epoch' + $3::bigint * interval '1 second' + $4::bigint * interval '1 microsecond',
+            timestamptz 'epoch' + $5::bigint * interval '1 second' + $6::bigint * interval '1 microsecond')
+        ON CONFLICT (org, card) DO UPDATE
+        SET due_at = EXCLUDED.due_at, failing_since = NULL, no_pool_at = EXCLUDED.no_pool_at",
         org,
         card.as_uuid(),
         due.map(|due| due.seconds),
-        due.map(|due| due.micros)
+        due.map(|due| due.micros),
+        no_pool.map(|at| at.seconds),
+        no_pool.map(|at| at.micros)
     )
     .execute(unit.connection())
     .await
@@ -192,7 +230,7 @@ pub(crate) async fn keep(
     Ok(unit)
 }
 
-/// Returns each organisation that holds a card due by the time of `reading`, once, by ascending id, which the cell's `organisations_due` answers beside those that owe an effect: `reading` is bound to no organisation, so that it gives every organisation's due times to the platform's database role, by the row rule's read across organisations, and to the tables' owner, which no row rule binds.
+/// Returns each organisation that holds a card due by the time of `reading`, or one that waits for a pool where the organisation has one, once, by ascending id, which the cell's `organisations_due` answers beside those that owe an effect: `reading` is bound to no organisation, so that it gives every organisation's due times to the platform's database role, by the row rule's read across organisations, and to the tables' owner, which no row rule binds.
 ///
 /// # Errors
 ///
@@ -204,6 +242,7 @@ pub(crate) async fn organisations_due(
     let orgs = sqlx::query_scalar!(
         "SELECT DISTINCT org FROM runs
         WHERE due_at <= timestamptz 'epoch' + $1::bigint * interval '1 second' + $2::bigint * interval '1 microsecond'
+        OR (no_pool_at IS NOT NULL AND org IN (SELECT org FROM pooled))
         ORDER BY org",
         at.seconds,
         at.micros
@@ -214,7 +253,7 @@ pub(crate) async fn organisations_due(
     orgs.iter().map(|org| organisation(org)).collect()
 }
 
-/// Returns the cards of the organisation that `database` is bound to that are due by `at`, at most `limit` of them, as the port's `due` says, in a transaction of its own, bound to that organisation.
+/// Returns the cards of the organisation that `database` is bound to that are due by `at`, or that wait for a pool where it has one, at most `limit` of them, as the port's `due` says, in a transaction of its own, bound to that organisation.
 ///
 /// # Errors
 ///
@@ -229,7 +268,8 @@ pub(crate) async fn due(
     let ids = sqlx::query_scalar!(
         "SELECT card FROM runs
         WHERE org = $1
-        AND due_at <= timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond'
+        AND (due_at <= timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond'
+            OR (no_pool_at IS NOT NULL AND org IN (SELECT org FROM pooled)))
         ORDER BY due_at, card LIMIT $4",
         database.key().as_str(),
         at.seconds,

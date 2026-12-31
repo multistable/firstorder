@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the cards' due times and the engine's place: a card made due keeps its earliest due time, the place moves in the same unit, a unit dropped keeps neither, the cards due by a time are read in their order, and a due time is kept to the microsecond. Those of the effects (acts owed outside), which are due as a card is, stand in `effects`.
+//! The clauses of the cards' due times and the engine's place: a card made due keeps its earliest due time, the place moves in the same unit, a unit dropped keeps neither, the cards due by a time are read in their order, and a due time is kept to the microsecond. Those of the effects (acts owed outside), which are due as a card is, stand in `effects`, and that of the cards that wait for a pool in `pool`.
 
 mod effects;
+mod pool;
 
 use std::num::NonZeroU16;
 
@@ -21,6 +22,7 @@ pub use effects::{
     the_cells_side_finds_an_organisation_that_owes_an_effect_alone,
     the_effects_due_by_a_time_are_read_as_their_next_try_may_begin,
 };
+pub use pool::a_card_that_found_no_pool_is_due_once_its_organisation_has_one;
 
 /// A card made due keeps its earliest due time, so that one due later is made due earlier, a due time kept replaces it whatever it was, and the engine's place moves on in the same unit, or stays where cards are made due through no line; a unit dropped keeps neither.
 ///
@@ -104,7 +106,7 @@ pub async fn a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_wit
     );
 }
 
-/// The cards due by a time are those whose due time is that time or earlier, the earliest first and, among those due at one time, by ascending id, as many as the limit allows; a card due at no time is never among them.
+/// The cards due by a time are those whose due time is that time or earlier, the earliest first and, among those due at one time, by ascending id, as many as the limit allows; a card due at no time is among them only where it waited for the pool that its organisation has now.
 ///
 /// Scenario: a lease is claimed at 0 s. One unit makes the card 1 due at 1 s through the line 1, the cards 6 and 5 due at 20 s through the line 2, and keeps the card 3 due at 10 s, the card 4 due at 10.000001 s, the card 2 due at 15 s and the card 7 due at no time. The cards due are read by 9.999999 s, by 10 s, by 20 s with a limit of 2, and by 20 s with a limit of 10.
 ///

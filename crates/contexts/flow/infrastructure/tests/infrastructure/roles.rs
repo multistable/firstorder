@@ -74,9 +74,9 @@ async fn the_database_roles_pass_no_row_rule_by() {
     assert_eq!(flaws, Ok(vec![]));
 }
 
-/// The flow's migrations keep each organisation's rows apart: every table but the fleet's and the history carries the organisation's key `org`, under the row rule, first in each of its unique indexes, and no view or function runs with its owner's rights; and the one read across organisations is the platform's database role's, bound to none, of the engine's places, the cards' due times and the effects, which hold ids, numbers and times alone.
+/// The flow's migrations keep each organisation's rows apart: every table but the fleet's and the history carries the organisation's key `org`, under the row rule, first in each of its unique indexes, and no view or function runs with its owner's rights; and the one read across organisations is the platform's database role's, bound to none, of the engine's places, the cards' due times, the effects and which organisations have a pool, which hold ids, numbers and times alone.
 ///
-/// Scenario: on an empty database of the flow's shape, the catalogue is read for the key `org`, with `fleet` and the history named as carrying none, and with the platform's database role's read across organisations of `effects`, `places` and `runs`.
+/// Scenario: on an empty database of the flow's shape, the catalogue is read for the key `org`, with `fleet` and the history named as carrying none, and with the platform's database role's read across organisations of `effects`, `places`, `pooled` and `runs`.
 ///
 /// Expected behavior:
 /// - the catalogue finds no gap.
@@ -85,7 +85,7 @@ async fn the_tables_keep_each_organisations_rows_apart() {
     let empty = Empty::create().await.unwrap();
 
     let across = Across {
-        tables: &["effects", "places", "runs"],
+        tables: &["effects", "places", "pooled", "runs"],
         role: TestDatabase::ROLES.platform,
     };
     let gaps = keyed_across(empty.database(), "org", &["fleet", HISTORY], across).await;
