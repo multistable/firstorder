@@ -97,7 +97,9 @@ impl<'a> Said<'a> {
             | Event::GrantGiven(_)
             | Event::GrantRevoked(_)
             | Event::OrgCreated(_)
-            | Event::PolicyChanged(_) => Self::Nothing,
+            | Event::PolicyChanged(_)
+            | Event::IdentityLinked(_)
+            | Event::IdentityUnlinked(_) => Self::Nothing,
         }
     }
 }
