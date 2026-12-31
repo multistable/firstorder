@@ -179,6 +179,10 @@
         "work_order": {
           "$ref": "#/$defs/HandedOrder",
           "description": "The attempt's work order, as it came."
+        },
+        "claimed": {
+          "$ref": "#/$defs/Time",
+          "description": "When the claim was handed out, by the program's clock: what runs the attempt counts the minutes of its order's limits from then. Absent from a release that does not say it."
         }
       },
       "required": [
@@ -199,6 +203,11 @@
       "type": "object",
       "additionalProperties": true,
       "description": "A work order as it came: an object kept whole, every field and their order, with whatever its reader does not know, which an order written again from what was read would lose. Its fields are kept, and not its bytes: a number may be written in another form, as `1.50` is as `1.5`, and one of more digits than the program holds is rounded. Which bytes of an order a signature covers is not settled, so nothing may be signed over an order's bytes yet. `contracts/work-order.json` states the shape 1, the one known today; an order of another shape is never guessed at."
+    },
+    "Time": {
+      "type": "string",
+      "description": "An instant, written in RFC 3339 and in UTC.",
+      "format": "date-time"
     },
     "NotActive": {
       "type": "object",

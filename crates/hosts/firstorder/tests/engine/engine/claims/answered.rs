@@ -239,7 +239,7 @@ async fn inbox(both: &Both) -> Vec<(Open<ArrivalKind>, Value)> {
     told(&both.bound()).await
 }
 
-/// Returns `order`'s attempt as a claim of `local`'s pool in a unit at 6 s hands it, its attempt token whole, by the `n`th signature.
+/// Returns `order`'s attempt as a claim of `local`'s pool in a unit at 6 s hands it, handed out then, its attempt token whole, by the `n`th signature.
 fn handing(order: &WorkOrder, n: u8) -> HandedClaim {
     let says = json!({
         "card": order.card,
@@ -257,6 +257,7 @@ fn handing(order: &WorkOrder, n: u8) -> HandedClaim {
         attempt: order.attempt,
         attempt_token: token.try_into().unwrap(),
         work_order: serde_json::from_value(json!(order)).unwrap(),
+        claimed: Some(serde_json::from_value(json!("2027-01-01T00:00:06Z")).unwrap()),
     }
 }
 
@@ -290,7 +291,7 @@ fn claimed(order: &WorkOrder) -> (Open<ArrivalKind>, Value) {
 /// Scenario: three attempts are offered to a pool of 3 slots, and a `claim` takes them all. Its answer is lost: the runner says again that the pool holds nothing. It then names the three; then the last two alone, twice; and returns the second, twice, and the third, once it is stopped.
 ///
 /// Expected behavior:
-/// - the first two calls hand the three, with six tokens between them, and each call after nothing;
+/// - the first two calls hand the three, each as handed out at the time of the call, with six tokens between them, and each call after nothing;
 /// - each return is taken;
 /// - the inbox holds one arrival that each was claimed, by the pool `main` and the runner `one`, then one that the first is gone, vanished, and one that each of the two others was returned, crashed, the one that was stopping too.
 #[tokio::test]

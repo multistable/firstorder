@@ -152,6 +152,10 @@ export interface HandedClaim {
    * The attempt's work order, as it came.
    */
   work_order: HandedOrder;
+  /**
+   * When the claim was handed out, by the program's clock: what runs the attempt counts the minutes of its order's limits from then. Absent from a release that does not say it.
+   */
+  claimed?: Time;
 }
 
 /**
@@ -165,6 +169,11 @@ export type AttemptToken = string;
 export interface HandedOrder {
   [k: string]: unknown;
 }
+
+/**
+ * An instant, written in RFC 3339 and in UTC.
+ */
+export type Time = string;
 
 /**
  * What a call answers a runner (of a pool) that is not its pool's active one.

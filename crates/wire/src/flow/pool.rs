@@ -6,6 +6,7 @@
 //! An answer hands each work order as it came, [`HandedOrder`], and it is read apart: an order that its reader does not know costs that one claim, and the attempts to stop and the other claims of the same answer are read all the same.
 
 use std::fmt::{self, Debug, Formatter};
+use std::iter::{once, repeat};
 use std::num::NonZeroU32;
 
 use schemars::{JsonSchema, Schema};
@@ -15,7 +16,7 @@ use serde_json::{Map, Value};
 use crate::board::{CardId, Seconds, name};
 use crate::flow::{AttemptNumber, RunnerId, TurnNumber, WorkOrder};
 use crate::sample::Sample;
-use crate::{Code, Refusal};
+use crate::{Code, Refusal, Time};
 
 name!(
     /// The release of the program that a runner (of a pool) runs, by its version, as `1.2.3`.
@@ -157,6 +158,9 @@ pub struct HandedClaim {
     pub attempt_token: AttemptToken,
     /// The attempt's work order, as it came.
     pub work_order: HandedOrder,
+    /// When the claim was handed out, by the program's clock: what runs the attempt counts the minutes of its order's limits from then. Absent from a release that does not say it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub claimed: Option<Time>,
 }
 
 impl HandedClaim {
@@ -381,11 +385,13 @@ impl Sample for ReturnAnswer {
 }
 
 impl Sample for ClaimAnswer {
-    /// Returns an answer that hands each work order of the samples, stops card 2's first attempt and finds card 3's lapsed; an answer that hands nothing; and the answer to a runner (of a pool) that is not its pool's active one.
+    /// Returns an answer that hands each work order of the samples, of which the first alone says when it was handed out, stops card 2's first attempt and finds card 3's lapsed; an answer that hands nothing; and the answer to a runner (of a pool) that is not its pool's active one.
     fn samples() -> Vec<Self> {
+        let claimed = once(Some(Time::sample())).chain(repeat(None));
         let claims = WorkOrder::samples()
             .into_iter()
-            .filter_map(|order| {
+            .zip(claimed)
+            .filter_map(|(order, claimed)| {
                 let written = serde_json::to_value(&order).ok()?;
                 Some(HandedClaim {
                     card: order.card,
@@ -393,6 +399,7 @@ impl Sample for ClaimAnswer {
                     attempt: order.attempt,
                     attempt_token: AttemptToken("an-attempt-token".to_owned()),
                     work_order: HandedOrder(written.as_object()?.clone()),
+                    claimed,
                 })
             })
             .collect();
