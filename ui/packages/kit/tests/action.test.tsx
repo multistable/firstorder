@@ -17,6 +17,7 @@ import {
   Two,
 } from "../src/action/index.ts";
 import { LabelledLines } from "../src/field/index.ts";
+import { Mark } from "../src/state/index.ts";
 import { PieceKey } from "../src/text/index.ts";
 import { boards, parts, changed, press, pressed, wired } from "./helpers/page.ts";
 
@@ -144,9 +145,8 @@ test("an answer out of reach is drawn as the signed boards draw it, and takes no
  * Every link of the signed boards is the kit's: a link where it goes somewhere, and a button drawn as
  * one where it acts where it stands.
  *
- * Scenario: each link of the boards is drawn with the kit, but the press that shows an agent's steps,
- * which stands only where an agent is at work: the sign-off holds those boards to their menu and their
- * second step alone.
+ * Scenario: each link of the boards is drawn with the kit, and each press, that of an agent's steps among
+ * them, which holds a chevron and no words.
  *
  * Expected behavior:
  * - the kit's links and the boards', as a page draws them, are the same, and neither has one that the
@@ -187,9 +187,12 @@ test("every link, and every press drawn as one, is drawn as the signed boards dr
     <LinkPress key="earlier" textStyle="s" onPress={press}>
       earlier
     </LinkPress>,
+    <LinkPress key="steps" text="shut" label="Show its 7 steps" onPress={press}>
+      <Mark shape="chevron" tone="settled" size="small" />
+    </LinkPress>,
   ]);
 
-  expect(drawn).toEqual(boards("k-link", /Show its 7 steps/u));
+  expect(drawn).toEqual(boards("k-link"));
 });
 
 /**
