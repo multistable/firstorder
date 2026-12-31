@@ -8,6 +8,16 @@ slow-timeout = { period = "4s", terminate-after = 1 }
 # `cargo xtask verify` runs where it is asked to. Its checks pass this filter by.
 default-filter = "not (binary_id(=firstorder::postgres) and not test(/^unasked::/))"
 
+# One test of the tool's takes minutes: it plants every fault of every rule, one after
+# another. Begun among the last, it runs on alone when all others have ended, and the
+# whole run waits for it past its own limit. So it begins before any other, and has more
+# time than the rest of the tool's, since it then shares the machine with them all.
+# Nextest takes the first override that matches, so this one stands before theirs.
+[[profile.default.overrides]]
+filter = "package(xtask) and test(=planted::each_planted_fault_is_refused_by_its_own_rule_alone)"
+priority = 100
+slow-timeout = { period = "60s", terminate-after = 8 }
+
 # The tool's own tests run the real tools, which build a copy of this repository.
 [[profile.default.overrides]]
 filter = "package(xtask)"
