@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the adapter of every page calls the server with, by the TypeScript client: the lines about a card,
-// what a refusal and a fault become, and the sender of the page's commands.
+// what a reading gives, what a refusal and a fault become, and the sender of the page's commands.
 import * as feed from "firstorder/api/feed";
 import type { Answered, Refused } from "firstorder/contracts/committed";
 import type { FeedItem } from "firstorder/contracts/feed";
@@ -9,6 +9,12 @@ import { type Credentials, Unanswered } from "firstorder/send";
 import type { RefusalDrawn } from "firstorder-kit/refusal";
 
 import type { Done } from "./port.ts";
+
+/** What a reading gives: the page's port, the refusal of a call, or that what was read stands in a way that no signed board draws. */
+export type Reading<Port> =
+  | { readonly kind: "drawn"; readonly port: Port }
+  | { readonly kind: "refused"; readonly refused: RefusalDrawn }
+  | { readonly kind: "undrawn" };
 
 /** Returns a refusal of the server's as a page shows it, with not a word changed. */
 export function written({

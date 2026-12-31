@@ -155,13 +155,13 @@ async fn a_list_left_out_and_an_empty_one_have_one_etag() {
     assert_ne!(other["etag"], absent["etag"]);
 }
 
-/// The tags are listed a page at a time in the order of their ids, each as the read of it answers it, and a page that was cut gives the address of the next, whole.
+/// The tags are listed a page at a time in the order of their ids, each as the read of it answers it, and a page that was cut says after which tag the next begins.
 ///
 /// Scenario: a store keeps a policy that declares the tags `a` to `e`, in no order, and keeps `b` at generation 3, managed by a Terraform workspace; pages of them are read: of 2 from the first, of 2 after `b`, of 2 after `d`, of any number after `bb`, which no tag has, and of any number from the first; then `a` and `b` are each read.
 ///
 /// Expected behavior:
 /// - the pages list `a` and `b`, `c` and `d`, `e`, `c` to `e`, and all five, and each says that there are 5 in all;
-/// - the first two were cut, and give their last's id as `after`, and the address that lists what follows it, with the 2 that they were asked for; the others were not, and give neither;
+/// - the first two were cut, and give their last's id as `after`, and the sentence that this test writes out; the others were not, and give neither;
 /// - the objects of the first page are the two as they are read, `b` at generation 3.
 #[tokio::test]
 async fn tags_are_listed_a_page_at_a_time_in_the_order_of_their_ids() {
@@ -190,16 +190,12 @@ async fn tags_are_listed_a_page_at_a_time_in_the_order_of_their_ids() {
             page["guidance"]
         ])
     });
-    let next = |last: &str| {
-        format!(
-            "More of the 5 stand after `{last}`: ask `GET /v1/orgs/acme/tags?after={last}&limit=2` for the next page."
-        )
-    };
+    let more = "More of the 5 stand after these.";
     assert_eq!(
         said,
         [
-            json!([["a", "b"], 5, true, "b", next("b")]),
-            json!([["c", "d"], 5, true, "d", next("d")]),
+            json!([["a", "b"], 5, true, "b", more]),
+            json!([["c", "d"], 5, true, "d", more]),
             json!([["e"], 5, false, null, null]),
             json!([["c", "d", "e"], 5, false, null, null]),
             json!([["a", "b", "c", "d", "e"], 5, false, null, null]),
@@ -264,7 +260,7 @@ async fn an_address_that_names_no_tag_is_refused_in_one_text() {
 /// Scenario: a page of any number of objects is read, from the first, of a collection of 27 whose text is one that JSON writes in 400000 characters each, by the use case that lists the tags. JSON writes each object in 400165 bytes: its spec in 400002, with its quotes, and its other fields, their names and its braces in 163; and one more is the comma after it. So 26 of them, with the 4096 bytes that a page keeps for the answer about its things, are 10408412, and 27 would be 10808578, past the 10485760 of 10 MiB.
 ///
 /// Expected behavior:
-/// - the page lists 26, `t00` to `t25`, says that it was cut, that there are 27 in all and that the next begins after `t25`, and gives the address of the page after its last, with no `limit`, since it was asked for none;
+/// - the page lists 26, `t00` to `t25`, says that it was cut, that there are 27 in all and that the next begins after `t25`;
 /// - the first object is of the bytes that the scenario counts;
 /// - the answer that holds the page is 10485760 bytes at the most.
 #[tokio::test]
@@ -290,10 +286,7 @@ async fn a_page_ends_before_its_bytes_do() {
         ],
         [&json!(26), &json!(27), &json!(true), &json!("t25")]
     );
-    assert_eq!(
-        page["guidance"],
-        "More of the 27 stand after `t25`: ask `GET /v1/orgs/acme/tags?after=t25` for the next page."
-    );
+    assert_eq!(page["guidance"], "More of the 27 stand after these.");
     assert_eq!(items[0].to_string().len(), 400_165);
     assert_eq!(LONGEST_ANSWER, 10_485_760, "say the new bound above");
     let bytes = serde_json::to_vec(&answer).unwrap().len();

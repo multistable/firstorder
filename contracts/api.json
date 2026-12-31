@@ -1813,7 +1813,7 @@
     "/v1/orgs/{org}/tags": {
       "get": {
         "operationId": "tags.list",
-        "description": "Lists a page of the tags that an organisation's policy declares, in the order of their ids, each as the read of it answers it. Where more follow, the page's `after` says after which tag the next begins, and its `guidance` gives the next one's address.",
+        "description": "Lists a page of the tags that an organisation's policy declares, in the order of their ids, each as the read of it answers it. Where more follow, the page's `after` says after which tag the next begins.",
         "security": [
           {
             "token": [
@@ -2361,7 +2361,8 @@
         "required": false,
         "description": "The card after which the page begins, the newest first, by the number of the line that created it: the `after` of the page before. Without it the page begins at the newest.",
         "schema": {
-          "type": "string"
+          "type": "string",
+          "pattern": "^0*[1-9][0-9]*$"
         }
       }
     },

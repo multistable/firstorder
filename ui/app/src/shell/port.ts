@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the ports of the pages share: the facts of the frame round each, an answer that a question offers,
-// and how an act ends.
+// with the press that a page draws an answer as, and how an act ends.
+import type { ButtonLook } from "firstorder-kit/action";
 import type { RefusalDrawn } from "firstorder-kit/refusal";
 
 /** What every page's port gives its frame. */
@@ -40,6 +41,13 @@ export interface Option {
   readonly says: string;
   /** Whether whoever asked recommends it. */
   readonly recommended: boolean;
+}
+
+/** An answer as a page draws it: the word on its press, its look and what the press does. The recommended one is drawn as the person's own. */
+export interface Answer {
+  readonly word: string;
+  readonly look: ButtonLook;
+  readonly press: () => void;
 }
 
 /** How an act of a port ends: done, or refused, as the server wrote it. It never throws. */

@@ -58,9 +58,9 @@ where
     A: access::Store<Unit = S::Unit> + Send + Sync + 'static,
     M: Fn(&OrganisationId) -> Stores<S, A> + Clone + Send + Sync + 'static,
 {
-    let (reading, at) = (stores.clone(), list.0);
-    mounted(at, list.1, move |org, uri, headers| {
-        page::<C, _, _>(stores, at, org, uri, headers)
+    let reading = stores.clone();
+    mounted(list.0, list.1, move |org, uri, headers| {
+        page::<C, _, _>(stores, org, uri, headers)
     })
     .merge(mounted(read.0, read.1, move |path, _, headers| {
         one::<C, _, _>(reading, path, headers)
@@ -106,10 +106,9 @@ async fn one<C: Collected, S: Store, A: access::Store<Unit = S::Unit>>(
     Ok(read_object(&stores.board, &stores.access, &judging, &sender, &id).await?)
 }
 
-/// Reads the page of the collection `C` that the query of `uri` names, of the organisation that `org` names. The collection is listed at `at`.
+/// Reads the page of the collection `C` that the query of `uri` names, of the organisation that `org` names.
 async fn page<C: Collected, S: Store, A: access::Store<Unit = S::Unit>>(
     stores: impl Fn(&OrganisationId) -> Stores<S, A>,
-    at: Address,
     org: String,
     uri: Uri,
     headers: HeaderMap,
@@ -121,6 +120,6 @@ async fn page<C: Collected, S: Store, A: access::Store<Unit = S::Unit>>(
         organisation: &organisation,
         caller: &caller(signed_in, &judging),
     };
-    let asked = PageAsked { at, after, limit };
+    let asked = PageAsked { after, limit };
     Ok(list_objects(&stores.board, &stores.access, &judging, &sender, &asked).await?)
 }

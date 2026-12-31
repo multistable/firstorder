@@ -7,7 +7,7 @@ import { Paragraph, SectionHead } from "firstorder-kit/text";
 import { Fragment, type ReactElement } from "react";
 
 import { RefusedAt, takes, turns } from "../../shell/holding.tsx";
-import type { Done } from "../../shell/port.ts";
+import type { Answer, Done } from "../../shell/port.ts";
 import { between } from "../../shell/when.ts";
 import { BUTTONS, type Drawn } from "./drawn.ts";
 import type { Asked } from "./port.ts";
@@ -19,13 +19,6 @@ const FIRST = 3;
 /** Opens nothing: no signed board of Overview draws where the reader writes what is to change, or how a held text is to read. */
 function openWords(): void {
   // the port has no act for it until a signed board draws it
-}
-
-/** An answer: the word on its press, its look and what the press does. The recommended one is drawn as the person's own. */
-interface Answer {
-  readonly word: string;
-  readonly look: ButtonLook;
-  readonly press: () => void;
 }
 
 /** Returns the answers that an ask takes. */

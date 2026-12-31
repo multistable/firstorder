@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-access-ports"
-description = "Access's ports: its store, which each database meets: the actors, the tokens of ours, kept by their hash alone, the grants, where the binding of each member stands, each request to sign in and each browser's sign-in, written in a unit of the board's store; the cell's routes (of an installation); and its issuer, whom a cell trusts to say who a person is."
+description = "Access's ports: its store, which each database meets: the actors, the automations, each by its id, the tokens of ours, kept by their hash alone, the grants, where the binding of each member stands, each request to sign in and each browser's sign-in, written in a unit of the board's store; the cell's routes (of an installation); and its issuer, whom a cell trusts to say who a person is."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
