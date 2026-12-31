@@ -4,23 +4,23 @@
 use std::ffi::OsString;
 use std::io::{BufRead, ErrorKind, Write};
 
-use client::Transport;
+use client::{Stop, Transport};
 use serde::Serialize;
 use serde_json::{Map, Value};
-use wire::{Code, Envelope, Refusal, Saying};
+use wire::{Code, Envelope, NextAction, Refusal, Saying};
 
 use crate::card::Keys;
 use crate::cases::Rules;
 use crate::commands::{COMMANDS, Command};
 use crate::database::Addresses;
-use crate::describe::{self, describe};
+use crate::describe::{self, describe, offered};
 use crate::org::operate::Operate;
 use crate::policy::Judgements;
 use crate::read::DevRead;
 use crate::replay::DevReplay;
 use crate::serve::Serve;
 use crate::serving::up::Start;
-use crate::words::{Form, Unread, asks_help, reading};
+use crate::words::{Form, Given, Unread, asks_help, reading};
 
 mod listing;
 pub(crate) mod search;
@@ -247,6 +247,28 @@ fn unnamed(list: &[Command], words: &[OsString]) -> Envelope<()> {
         ),
         vec![listing::program(), describe()],
     )
+}
+
+/// Returns the envelope of `command`, which read by a call of the server what the line that gave `given` asks for, as the server answered it: `result`, with what `next` makes of it to run next; or the refusal whole, as the server wrote it, with what [`offered`] offers, the same line among it. It prints the arguments of the line as [`Command::args`] gives them. It is the one ending of a leaf that reads and names no one card; a leaf that reads or writes one card ends by `called`, in `card.rs`, whose refusals may send the caller to the card.
+pub(crate) fn ended<R>(
+    command: &Command,
+    given: &Given<'_>,
+    result: Result<R, Box<Stop>>,
+    next: impl FnOnce(&R) -> Option<NextAction>,
+) -> Envelope<R> {
+    let line = command.line();
+    let answered = match result {
+        Ok(result) => {
+            let next = next(&result).into_iter().collect();
+            Envelope::answered(&line, result, next)
+        }
+        Err(stop) => {
+            let Stop { refusal, fix } = *stop;
+            let next = offered(&refusal, Some(command.again(given)));
+            Envelope::passed(&line, refusal, fix, next)
+        }
+    };
+    answered.with_args(command.args(given))
 }
 
 /// Returns the refusal of the words after `command`'s own that its form does not take, as `unread` says why, whose details give its facts, and whose fix names the command and says what to give it in their place. Nothing is offered to run but `describe`, after the listing that names the commands where the words should name one. It is the one usage refusal of a command's words: the program gives it before the command runs, and a leaf gives it too where what its form read does not hold what the form says, which the reader refused already: a count of words by place, a required flag, one flag of an either, both of two that go together, no flag that another's value bars, a value of a choice or a word not written as it must be.
