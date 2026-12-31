@@ -5,7 +5,7 @@ Status: accepted
 ## Context
 
 - Each adapter that called an outside system had a client of its own, with bounds of its own. Landing's gave each part of an answer 30 seconds, and the whole none, so an answer that came a byte at a time never ended it; and nothing bounded how many bytes it read into memory.
-- `octocrab`, GitHub's own client, bounds each connection, read and write, and neither the whole of a call nor its bytes (outside this repository: 0.55.6, `src/lib.rs`, `set_read_timeout`). Landing asked one question by it, a bare `GET`.
+- `octocrab`, the library by which landing asked GitHub, bounds each connection, read and write, and neither the whole of a call nor its bytes (outside this repository: 0.55.6, `src/lib.rs`, `set_read_timeout`). Landing asked one question by it, a bare `GET`.
 - The program holds a client of HTTP and of TLS already, `hyper-util`'s over `hyper-rustls`, which `octocrab`, the client of AWS and access's adapter build on. It follows no redirect, keeps no cookie and reads no proxy's address, and it sends a question again by itself only on a connection that it kept, which one setting turns off (outside this repository: `hyper-util` 0.1.22, `src/client/legacy/client.rs`).
 
 ## Decision
