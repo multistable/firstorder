@@ -32,12 +32,12 @@ async fn a_token_that_no_header_can_carry_is_refused_and_not_written() {
     assert!(GitHub::new("http://127.0.0.1:1", Some(made_up.to_owned())).is_ok());
 }
 
-/// The forge is made at no address where the token could be read on the way, nor at what is no address.
+/// The forge is made at no address where the token could be read on the way, nor at one that names a user, nor at what is no address.
 ///
-/// Scenario: the forge is made with a made-up token at a name asked in the clear, at an address of a network asked in the clear, at a name with no scheme, and at a text that is no address; then at GitHub's own address.
+/// Scenario: the forge is made with a made-up token at a name asked in the clear, at an address of a network asked in the clear, at an address of `https` that names a user, at a name with no scheme, and at a text that is no address; then at GitHub's own address.
 ///
 /// Expected behavior:
-/// - each of the first four is refused, and the refusal says which addresses may be asked and writes neither the token nor the address;
+/// - each of the first five is refused, and the refusal says which addresses may be asked and writes neither the token nor the address;
 /// - GitHub's own address makes the forge.
 #[tokio::test]
 async fn an_address_where_the_token_could_be_read_on_the_way_is_refused() {
@@ -46,6 +46,7 @@ async fn an_address_where_the_token_could_be_read_on_the_way_is_refused() {
     for address in [
         "http://forge.example",
         "http://192.0.2.1",
+        "https://someone@forge.example",
         "forge.example",
         "no address",
     ] {
@@ -53,7 +54,7 @@ async fn an_address_where_the_token_could_be_read_on_the_way_is_refused() {
 
         assert_eq!(
             refused.to_string(),
-            "GitHub's client could not be made: its address is none of https, nor of http at a loopback address, written as an address",
+            "GitHub's client could not be made: its address is none of https, nor of http at a loopback address, written as an address, or it names a user",
             "{address}"
         );
     }

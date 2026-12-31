@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Why a question has no answer, told by its type, and how often it was asked until then.
 
-use firstorder_outward::{Does, TestServer, Unanswered, may_be_asked};
+use firstorder_outward::{Does, TestServer, Unanswered, called, may_be_asked};
 
 use crate::given::{PLAIN, SECRET, answering, authority, proof, question, written};
 
@@ -63,7 +63,7 @@ async fn a_server_that_is_not_believed_hears_no_question() {
 
 /// A question goes over TLS, or in the clear to a loopback address that is written as an address, and nowhere else.
 ///
-/// Scenario: a server that would answer each is asked in the clear by a name, by `localhost`, by an address of a private network, and by one of every machine's; by another scheme; and by a path with no server.
+/// Scenario: a server that would answer each is asked in the clear by a name, by `localhost`, by an address of a private network, by one of every machine's, and by a loopback address with an empty pair of brackets after it, which is looked up as a name, with a port and with none; by an address with a user before its host, over TLS and at a loopback address; by another scheme; and by a path with no server.
 ///
 /// Expected behavior:
 /// - each is `Address`, and the server heard none;
@@ -77,6 +77,10 @@ async fn a_question_in_the_clear_goes_to_a_loopback_address_alone() {
         "http://localhost/things/7",
         "http://10.0.0.7/things/7",
         "http://0.0.0.0/things/7",
+        "http://127.0.0.1[]/things/7",
+        "http://127.0.0.1[]:8080/things/7",
+        "https://someone@forge.example/things/7",
+        "http://someone@127.0.0.1/things/7",
         "ftp://127.0.0.1/things/7",
         "/things/7",
     ] {
@@ -94,6 +98,24 @@ async fn a_question_in_the_clear_goes_to_a_loopback_address_alone() {
     ] {
         assert!(may_be_asked(&address.parse().unwrap()), "{address}");
     }
+}
+
+/// A question by `CONNECT`, which asks for a way through a server and for no answer, is refused before anything is sent, since the library would write its path and its query into a log line.
+///
+/// Scenario: a server that would answer it is asked a question by `CONNECT` at a loopback address.
+///
+/// Expected behavior:
+/// - it is `Address`, and the server heard nothing.
+#[tokio::test(start_paused = true)]
+async fn a_question_by_connect_is_refused() {
+    let (mut server, outward) = answering("200 OK\ncontent-length: 2", "ok");
+    let mut asked = question(PLAIN);
+    asked.called = called!(CONNECT, "/things/{thing}");
+
+    let answer = outward.ask(asked).await;
+
+    assert_eq!(answer, Err(Unanswered::Address));
+    assert_eq!(server.heard(), Vec::<String>::new());
 }
 
 /// What a caller could write into a log line of an answer, or of why there is none, holds no header, no part of a body and no word of a library's.

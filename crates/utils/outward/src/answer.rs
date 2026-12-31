@@ -34,13 +34,13 @@ impl Debug for Answer {
 /// Its `Debug` writes the case and the status, and nothing of the headers.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Unanswered {
-    /// The address is none that a question may go to, as [`may_be_asked`](crate::may_be_asked) says: nothing was sent, and the same question would meet the same.
+    /// The address is none that a question may go to, as [`may_be_asked`](crate::may_be_asked) says, or the question is by `CONNECT`, which asks no address for an answer: nothing was sent, and the same question would meet the same.
     Address,
     /// The whole answer did not come within the question's `longest`. What was asked may have been heard.
     Late,
-    /// Nobody was reached, or the connection broke before the whole answer came. What was asked may have been heard.
+    /// Nobody was reached; or what was reached spoke no TLS or no HTTP that this crate reads, sent a head past the library's own bounds, or broke the connection before the whole answer came. What was asked may have been heard.
     Unreachable,
-    /// What answered over TLS showed a certificate that this machine does not believe for the name that was asked: nothing was sent, and the same question meets the same until a person mends it.
+    /// What answered over TLS showed a certificate that this machine does not believe for the name that was asked: nothing was sent to it, though a first address that led the question on to it has heard the question, and the same question meets the same until a person mends it.
     Unbelieved,
     /// The answer's body is longer than the question's `greatest`, as its head said or as its bytes were counted, and was not read further.
     TooLong {

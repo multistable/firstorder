@@ -72,7 +72,7 @@ impl GitHub {
     ///
     /// # Errors
     ///
-    /// [`Unbuilt::Token`] where `token` holds a character that no header may hold; [`Unbuilt::Client`] where `address` is none of `https`, nor of `http` at a loopback address written as an address, so that a token could be read on the way, or where this machine has no roots of trust.
+    /// [`Unbuilt::Token`] where `token` holds a character that no header may hold; [`Unbuilt::Client`] where `address` is none of `https`, nor of `http` at a loopback address written as an address, so that a token could be read on the way, where it names a user, or where this machine has no roots of trust.
     pub fn new(address: &str, token: Option<String>) -> Result<Self, Unbuilt> {
         let mut headers = HeaderMap::from_iter([(VERSIONED, VERSION), (USER_AGENT, ASKER)]);
         if let Some(token) = token {
@@ -83,7 +83,7 @@ impl GitHub {
         }
         if !address.parse().is_ok_and(|address| may_be_asked(&address)) {
             return Err(Unbuilt::Client(
-                "its address is none of https, nor of http at a loopback address, written as an address".to_owned(),
+                "its address is none of https, nor of http at a loopback address, written as an address, or it names a user".to_owned(),
             ));
         }
         Ok(Self {

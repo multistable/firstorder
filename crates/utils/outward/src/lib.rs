@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A call to an outside system over HTTP: one question and its answer, within a longest wait and a greatest answer that every caller gives.
 //!
-//! A caller fills in a [`Question`], which has no default, so that one with no bound does not compile, and [`Outward::ask`] gives its [`Answer`] or says why there is none, as [`Unanswered`]. It asks once: whether to ask again is the caller's.
+//! A caller fills in a [`Question`], which has no default, so that one that leaves out a bound does not compile, and [`Outward::ask`] gives its [`Answer`] or says why there is none, as [`Unanswered`]. It asks once: whether to ask again is the caller's.
 
 mod address;
 mod answer;

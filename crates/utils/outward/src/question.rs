@@ -11,7 +11,7 @@ use http_body_util::Full;
 use crate::address::led;
 use crate::called::Called;
 
-/// One question to an outside system. It has no default, so that a caller that leaves out a bound does not compile; and no `Debug`, since its headers and its body may hold a secret.
+/// One question to an outside system. It has no default, so that a caller that leaves out a bound does not compile; and no `Debug`, since its headers and its body may hold a secret. How great a bound is is its caller's word: this crate sets no limit above it.
 ///
 /// # Examples
 ///
@@ -51,8 +51,40 @@ use crate::called::Called;
 /// };
 /// # Ok::<(), http::uri::InvalidUri>(())
 /// ```
+///
+/// Nor does it with no `longest`:
+///
+/// ```compile_fail,E0063
+/// use firstorder_outward::{Question, Redirects, called};
+///
+/// let question = Question {
+///     called: called!(GET, "/things/{thing}"),
+///     address: "https://forge.example/things/7".parse()?,
+///     headers: http::HeaderMap::new(),
+///     body: bytes::Bytes::new(),
+///     greatest: 1024 * 1024,
+///     redirects: Redirects::None,
+/// };
+/// # Ok::<(), http::uri::InvalidUri>(())
+/// ```
+///
+/// Nor with both left to a default, since there is none:
+///
+/// ```compile_fail,E0277
+/// use firstorder_outward::{Question, Redirects, called};
+///
+/// let question = Question {
+///     called: called!(GET, "/things/{thing}"),
+///     address: "https://forge.example/things/7".parse()?,
+///     headers: http::HeaderMap::new(),
+///     body: bytes::Bytes::new(),
+///     redirects: Redirects::None,
+///     ..Default::default()
+/// };
+/// # Ok::<(), http::uri::InvalidUri>(())
+/// ```
 pub struct Question {
-    /// Its method, and what its span says that it asks, as [`called!`](crate::called) writes them.
+    /// Its method, which is any but `CONNECT`, and what its span says that it asks, as [`called!`](crate::called) writes them.
     pub called: Called,
     /// Where it goes: an address that [`may_be_asked`](crate::may_be_asked). No log line and no failure holds it.
     pub address: Uri,

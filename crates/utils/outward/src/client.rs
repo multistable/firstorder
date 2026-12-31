@@ -6,7 +6,7 @@ use std::fmt::{self, Display, Formatter};
 use std::io;
 
 use bytes::Bytes;
-use http::Response;
+use http::{Method, Response};
 use http_body_util::{BodyExt, Full};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::connect::{Connect, HttpConnector};
@@ -21,6 +21,9 @@ use crate::answer::{Answer, Unanswered};
 use crate::question::Question;
 #[cfg(feature = "test-server")]
 use crate::test_server::Pipes;
+
+/// How much memory is reserved for a body at the most before any of it has come: 64 KiB. A head may state any length, and is not believed for more.
+const RESERVED: usize = 64 * 1024;
 
 /// What makes the program's calls outward. A clone is another handle on the same one.
 ///
@@ -86,7 +89,9 @@ impl Outward {
         let span = question.called.span.clone();
         span.record("server.address", question.address.host());
         span.record("server.port", port(&question.address));
-        let answer = if may_be_asked(&question.address) {
+        // A question by `CONNECT` asks for a way through a server, and the library writes the path and the query of its address into a log line.
+        let asks_a_way = question.called.method == Method::CONNECT;
+        let answer = if may_be_asked(&question.address) && !asks_a_way {
             timeout(question.longest, self.answer(&question))
                 .instrument(span.clone())
                 .await
@@ -150,7 +155,7 @@ async fn read(
     if stated > greatest {
         return Err(Unanswered::TooLong { status, headers });
     }
-    let mut whole = Vec::with_capacity(stated);
+    let mut whole = Vec::with_capacity(stated.min(RESERVED));
     while let Some(part) = body.frame().await {
         let part = part.map_err(|_| Unanswered::Unreachable)?;
         // What is no data is a header that came after the body, which nobody asked for.

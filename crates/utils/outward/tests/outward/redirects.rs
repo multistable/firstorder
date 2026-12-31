@@ -75,9 +75,9 @@ async fn a_redirect_to_the_same_server_is_followed() {
     }
 }
 
-/// A redirect to another server is never followed, so that what a question carries reaches nobody but the server that it was meant for.
+/// A redirect to another server, or to an address that may not be asked, is never followed, so that what a question carries reaches nobody but the server that it was meant for.
 ///
-/// Scenario: a question with a token, which follows one redirect on the same server, is answered 301 with a location of another name, of another port, of another scheme, of another name with no scheme before it, and in two forms that name no whole address and no path from the root.
+/// Scenario: a question with a token, which follows one redirect on the same server, is answered 301 with a location of another name, of another port, of another scheme, of another name with no scheme before it, in two forms that name no whole address and no path from the root, and on the same server with a user before its name.
 ///
 /// Expected behavior:
 /// - each time the redirect is the answer, with its status and its location;
@@ -91,6 +91,7 @@ async fn a_redirect_to_another_server_is_the_answer() {
         "//127.0.0.2/things/8",
         "8",
         "?of=8",
+        "http://someone@127.0.0.1/things/8",
     ] {
         let (mut server, outward) = leading("301 Moved Permanently", location);
 

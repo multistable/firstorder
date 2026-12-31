@@ -1,10 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a server hears of a question: what its caller wrote, and what is added to it.
+//! What a server hears of a question: what its caller wrote, and what is added to it, on a connection of its own.
 
-use firstorder_outward::called;
+use std::time::Duration;
+
+use firstorder_outward::{Does, TestServer, called};
 use http::{HeaderValue, StatusCode};
+use tokio::time::sleep;
 
-use crate::given::{answering, question};
+use crate::given::{PLAIN, answering, question, written};
+
+/// Each question goes by a connection of its own, though the server leaves the one before it open, since a client that keeps a connection may send a question again by itself where that one breaks.
+///
+/// Scenario: a server answers whatever comes by its first connection with `one`, and whatever comes by its second with `two`, and leaves each open; it is asked a question, and a second one a second later, when nothing is left to be done for the first.
+///
+/// Expected behavior:
+/// - the answer of the first question is `one`, and that of the second is `two`;
+/// - the server heard two questions.
+#[tokio::test(start_paused = true)]
+async fn each_question_goes_by_a_connection_of_its_own() {
+    let stays = |body: &str| Does::AnswersAndStays(written("200 OK\ncontent-length: 3", body));
+    let does = vec![stays("one"), stays("two")];
+    let (mut server, outward) = TestServer::start(does, None).unwrap();
+
+    let first = outward.ask(question(PLAIN)).await.unwrap();
+    sleep(Duration::from_secs(1)).await;
+    let second = outward.ask(question(PLAIN)).await.unwrap();
+
+    assert_eq!(first.body, "one");
+    assert_eq!(second.body, "two");
+    assert_eq!(server.heard().len(), 2);
+}
 
 /// A question is sent as its caller wrote it, with the server's name and the body's length added, and its answer is given as it came, whatever its status.
 ///

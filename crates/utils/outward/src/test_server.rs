@@ -34,6 +34,8 @@ const PIPE: usize = 64 * 1024;
 pub enum Does {
     /// It answers with these bytes, as they are, and ends the connection.
     Answers(Vec<u8>),
+    /// It answers with these bytes, as they are, and leaves the connection open until its caller goes; it answers each question more that comes by it in the same way.
+    AnswersAndStays(Vec<u8>),
     /// It answers with the first bytes at once and with one of the second each second, and ends the connection.
     Trickles(Vec<u8>, Vec<u8>),
     /// It answers nothing, and holds the connection until its caller goes.
@@ -126,31 +128,41 @@ async fn serve(
     }
 }
 
-/// Hears the question that comes by `connection`, tells it, and does what `does` says.
+/// Hears the question that comes by `connection`, tells it, and does what `does` says, until the connection ends.
 async fn attend(
     mut connection: impl AsyncRead + AsyncWrite + Unpin,
     does: Does,
     tell: &UnboundedSender<String>,
 ) -> io::Result<()> {
-    let question = heard(&mut connection).await?;
-    // A test that asks for no more has dropped its end, and is told nothing.
-    let _ = tell.send(question);
-    let (at_once, slowly) = match does {
-        Does::Answers(bytes) => (bytes, Vec::new()),
-        Does::Trickles(at_once, slowly) => (at_once, slowly),
-        Does::KeepsSilent => {
-            tokio::io::copy(&mut connection, &mut tokio::io::sink()).await?;
-            return Ok(());
+    loop {
+        let question = heard(&mut connection).await?;
+        // A test that asks for no more has dropped its end, and is told nothing.
+        let _ = tell.send(question);
+        match &does {
+            Does::Answers(bytes) => {
+                connection.write_all(bytes).await?;
+                return connection.shutdown().await;
+            }
+            Does::AnswersAndStays(bytes) => {
+                connection.write_all(bytes).await?;
+                connection.flush().await?;
+            }
+            Does::Trickles(at_once, slowly) => {
+                connection.write_all(at_once).await?;
+                let mut second = interval(Duration::from_secs(1));
+                for byte in slowly {
+                    connection.flush().await?;
+                    second.tick().await;
+                    connection.write_u8(*byte).await?;
+                }
+                return connection.shutdown().await;
+            }
+            Does::KeepsSilent => {
+                tokio::io::copy(&mut connection, &mut tokio::io::sink()).await?;
+                return Ok(());
+            }
         }
-    };
-    connection.write_all(&at_once).await?;
-    let mut second = interval(Duration::from_secs(1));
-    for byte in slowly {
-        connection.flush().await?;
-        second.tick().await;
-        connection.write_u8(byte).await?;
     }
-    connection.shutdown().await
 }
 
 /// Reads the question that comes by `connection`: its head, and the body whose length the head says.
