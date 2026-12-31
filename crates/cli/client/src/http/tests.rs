@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The query of a read of the feed and of one of the list of cards, as the transport writes each. Held here since a test of this row opens no socket, so no caller can show the path that a call is made to.
+//! The query of a read of the feed, of one of the list of asks and of one of the list of cards, as the transport writes each. Held here since a test of this row opens no socket, so no caller can show the path that a call is made to.
 
 use wire::board::{ActorId, CardFilter, CardId, Holder, Role, Seq};
 
@@ -17,10 +17,10 @@ fn a_read_of_the_feed_asks_for_its_line_and_its_card() {
     let (after, card) = (Seq::new(120), CardId::numbered(1));
 
     let written = [
-        asked(after, Some(card)),
-        asked(after, None),
-        asked(None, Some(card)),
-        asked(None, None),
+        asked(after, Some(card), None),
+        asked(after, None, None),
+        asked(None, Some(card), None),
+        asked(None, None, None),
     ];
 
     assert_eq!(
@@ -30,6 +30,31 @@ fn a_read_of_the_feed_asks_for_its_line_and_its_card() {
             "?after=120".to_owned(),
             format!("?card={card}"),
             String::new(),
+        ]
+    );
+}
+
+/// A read of the list of asks asks for the card whose asks it holds, for where its page begins and for how many it holds, under the names that the endpoint reads, and for nothing that is not given.
+///
+/// Scenario: the query is written for a page of 20 of the asks of the card numbered 1, after the line 120; and for one of 100 of those that wait for the caller, from the first.
+///
+/// Expected behavior:
+/// - the first holds each name once, with its value, after one `?`;
+/// - the second holds `limit` alone.
+#[test]
+fn a_read_of_the_list_of_asks_asks_for_its_card_and_its_page() {
+    let card = CardId::numbered(1);
+
+    let written = [
+        asked(Seq::new(120), Some(card), Some(20)),
+        asked(None, None, Some(100)),
+    ];
+
+    assert_eq!(
+        written,
+        [
+            format!("?after=120&card={card}&limit=20"),
+            "?limit=100".to_owned(),
         ]
     );
 }

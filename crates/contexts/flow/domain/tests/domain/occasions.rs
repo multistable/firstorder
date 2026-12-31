@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The occasions of a turn and the session that it begins in: the telling of a decline, an opening again, a first session and news that wakes, each in the session of its kind with the greatest number, or a new one.
 
-use firstorder_flow_domain::{Begin, Decided, Owed, Situation, Step, next_step};
+use firstorder_flow_domain::{Begin, Decided, Owed, Situation, Step};
 use wire::Open;
 use wire::access::Kind;
 use wire::board::{Grounds, Role, Via, Why};
@@ -9,8 +9,8 @@ use wire::flow::{Ending, Occasion};
 use wire::log::Event;
 
 use crate::fixtures::{
-    Log, actor, at, begun, created, created_for, declined, dropped, ended, given_to, moved, person,
-    platform, sample, session, situation, started, stopping, turn,
+    Log, actor, at, begun, created, created_for, declined, dropped, ended, given_to, held, moved,
+    next_step, person, platform, sample, session, situation, started, stopping, turn,
 };
 
 /// Returns the step that begins turn `n` in session `s`, of `kind`, for `occasion`.
@@ -229,14 +229,11 @@ fn a_turn_begins_in_the_greatest_session_of_its_kind_or_one_past_every_session()
 /// - the card moved into intake begins turn 3 in session 1 for the news of its move and its hand-back, and tells no decline.
 #[test]
 fn a_turn_that_a_stop_ended_is_owed_again_once_nothing_stops_it() {
+    let holding = held(situation(Role::Working));
     let held = Log::default()
         .program(started(1, 1, Kind::Build))
         .program(stopping(1, 1))
         .program(ended(1, 1, Ending::Stopped));
-    let holding = Situation {
-        turns_held: true,
-        ..situation(Role::Working)
-    };
     let lifted = held.clone().person(0, sample("tag.removed"));
     let news = Log::default()
         .program(started(1, 1, Kind::Build))

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! News: which lines (of the log) wake a session or ride to its next turn, how long news gathers, and that what a turn was begun on wakes its session no more.
 
-use firstorder_flow_domain::{Begin, News, Step, news, next_step};
+use firstorder_flow_domain::{Begin, News, Step, news};
 use serde_json::json;
 use wire::access::Kind;
 use wire::board::{Role, Via};
@@ -10,7 +10,7 @@ use wire::log::Event;
 use wire::{Open, Sample};
 
 use crate::fixtures::{
-    Log, at, ended, newer_end, sample, session, situation, started, turn, written,
+    Log, at, ended, newer_end, next_step, sample, session, situation, started, turn, written,
 };
 
 /// Returns what the news' table says of a line (of the log) that a person wrote, by its row: its kind, or an edit that writes a new body.

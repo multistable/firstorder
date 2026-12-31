@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The answer that the advance gives for what the card's lock read. The whole advance of a card that holds a newer program's line, its due time and its unit, is the host's engine tests'.
+//! The answer that the advance gives for what the card's lock read, and the tags that it says hold the card's turns. The whole advance of a card that holds a newer program's line, its due time and its unit, and of one that a tag holds, is the host's engine tests'.
 
+use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 
-use board_application::Read;
-use wire::board::CardId;
+use board_application::{Declared, Read};
+use wire::board::{CardId, TagAdded, TagId};
+use wire::policy::{Hold, Stops};
 
+use super::filling::turns_held_by;
 use super::{Advanced, Locked, locked};
 use crate::Failure;
 
@@ -41,4 +44,74 @@ fn a_card_of_a_newer_line_is_left_alone_and_one_that_the_board_does_not_hold_is_
         }))
     );
     assert_eq!(missing, Err(Failure::NoSuchCard(card(2))));
+}
+
+/// Returns the tag `id` as it was added to a card once the policy declared it.
+fn added(id: &str) -> (TagId, TagAdded) {
+    let tag: TagId = id.parse().unwrap();
+    let added = TagAdded {
+        tag: tag.clone(),
+        plain: false,
+    };
+    (tag, added)
+}
+
+/// Returns the tag `id` as it was added to a card while the policy declared none of that id.
+fn added_plain(id: &str) -> (TagId, TagAdded) {
+    let (tag, added) = added(id);
+    let plain = TagAdded {
+        plain: true,
+        ..added
+    };
+    (tag, plain)
+}
+
+/// Returns the tag `id` as the policy declares it, with a hold that stops `stops`, or none.
+fn declared(id: &str, stops: Option<Stops>) -> (TagId, Declared) {
+    let tag = Declared {
+        group: None,
+        setters: vec![],
+        route: None,
+        card_type: None,
+        acceptance: None,
+        hold: stops.map(|what| Hold { what }),
+        runner: None,
+        requires: vec![],
+    };
+    (id.parse().unwrap(), tag)
+}
+
+/// Of the tags on a card, those alone hold its turns that are in effect and whose hold stops turns, and each is told by its own id.
+///
+/// Scenario: a card carries six tags: `area-log`, which holds nothing; `frozen`, whose hold stops landing; `looked-at`, whose hold stops writes; `paused` and `quarantined`, whose holds stop turns; and `spent`, whose hold stops turns too, but which was plain when it was added. The policy declares each, and `waiting`, whose hold stops turns, and which the card does not carry. The same card is read without `paused` and `quarantined`.
+///
+/// Expected behavior:
+/// - the card's turns are held by `paused` and `quarantined`, in that order;
+/// - without the two, nothing holds them.
+#[test]
+fn a_cards_turns_are_held_by_the_tags_in_effect_whose_hold_stops_turns() {
+    let policy = BTreeMap::from([
+        declared("area-log", None),
+        declared("frozen", Some(Stops::Landing)),
+        declared("looked-at", Some(Stops::Writes)),
+        declared("paused", Some(Stops::Turns)),
+        declared("quarantined", Some(Stops::Turns)),
+        declared("spent", Some(Stops::Turns)),
+        declared("waiting", Some(Stops::Turns)),
+    ]);
+    let others = BTreeMap::from([
+        added("area-log"),
+        added("frozen"),
+        added("looked-at"),
+        added_plain("spent"),
+    ]);
+    let mut card = others.clone();
+    card.extend([added("quarantined"), added("paused")]);
+
+    let ids = |ids: [&str; 2]| ids.map(|id| id.parse::<TagId>().unwrap()).to_vec();
+    assert_eq!(
+        turns_held_by(&card, &policy),
+        ids(["paused", "quarantined"])
+    );
+    assert_eq!(turns_held_by(&others, &policy), vec![]);
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a request of the board's shows besides what every endpoint reads alike: the command's key, and what its query holds, the revision that a command expects or the page of the feed, of a collection or of the list of cards that is asked for, each read before the board is touched, and none printed.
+//! What a request of the board's shows besides what every endpoint reads alike: the command's key, and what its query holds, the revision that a command expects or the page of the feed, of a collection, of the list of cards or of the list of asks that is asked for, each read before the board is touched, and none printed.
 //!
 //! Each query is read by the one reader of a query, [`firstorder_http::query`]: what stands here is which names each holds, and what each is told that holds another.
 
@@ -7,7 +7,7 @@ use std::num::NonZeroU32;
 use std::str::FromStr;
 
 use axum::http::HeaderMap;
-use board_application::CardsAsked;
+use board_application::{AsksAsked, CardsAsked};
 use firstorder_http::{Named, Stop};
 use wire::board::{CardId, CommandKey, Seq};
 use wire::endpoints::{
@@ -148,6 +148,39 @@ pub(crate) fn cards(query: Option<&str>) -> Result<CardsAsked, Stop> {
         Named::new(
             PAGE_LIMIT,
             "number of cards that a page holds",
+            page_limit,
+            &mut asked.limit,
+        ),
+    ];
+    firstorder_http::query(query, names, refused)?;
+    Ok(asked)
+}
+
+/// Returns what `query`, that of the list of asks, asks for: the one card whose asks it holds, as `card=<id>`; the ask after which the page begins, as `after=<seq>`, the number of the line that put it; and the most asks that the page holds, as `limit=<number>`; none of each that it leaves out.
+///
+/// # Errors
+///
+/// `bad_request` where the query holds any other name, a person's among them, since the list is the caller's own; holds one of them more than once; or gives one a value that is not of its name's.
+pub(crate) fn asks(query: Option<&str>) -> Result<AsksAsked, Stop> {
+    let most = Page::<()>::MOST;
+    let refused = |what: &str| {
+        Stop::new(
+            Code::BadRequest,
+            &format!(
+                "The query of the list of asks {what}: it holds `{OF_CARD}`, with a card's id, `{AFTER}`, with a line's number, and `{PAGE_LIMIT}`, with a whole number from 1 to {most}, each at most once, and nothing else."
+            ),
+            &format!(
+                "Ask for the first page of the asks that wait for you with no query, or for every one that waits on a card with `?{OF_CARD}=<id>`, the card's id and not its key; for the next page, with the same and `{AFTER}=<seq>`, the `after` of the last; and for a page of fewer than {most}, with `{PAGE_LIMIT}=<number>`."
+            ),
+        )
+    };
+    let mut asked = AsksAsked::default();
+    let names = [
+        Named::new(OF_CARD, "card's id", as_it_stands, &mut asked.card),
+        Named::new(AFTER, "line's number", after, &mut asked.after),
+        Named::new(
+            PAGE_LIMIT,
+            "number of asks that a page holds",
             page_limit,
             &mut asked.limit,
         ),

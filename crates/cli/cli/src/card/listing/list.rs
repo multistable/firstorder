@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `card list`: a page of the open cards that the caller reads, narrowed as the line says, with how many of them stand in the columns of each role.
 
-use client::{Client, Read, Stop};
+use client::{Client, Read};
 use wire::board::{BoardId, CardFilter, CardType, CardsPage, Role, Seq, TagId};
 use wire::endpoints::holder;
 use wire::{Effect, Envelope, Level};
 
-use crate::answers::{Answer, Program, misread};
+use crate::answers::{Answer, Program, ended, misread};
 use crate::card::{OWNER, Unsent, id_of, marks, refusing, roles};
 use crate::commands::Command;
-use crate::describe::offered;
-use crate::words::{Choice, Flag, Form, Given, LIMIT, Places, Written, limit_of};
+use crate::words::{AFTER, Choice, Flag, Form, Given, LIMIT, Places, Written, after_of, limit_of};
 
 /// The open cards that the caller reads, a page at a time.
 pub(crate) const CARD_LIST: Command = Command {
@@ -35,7 +34,7 @@ pub(crate) const CARD_LIST: Command = Command {
             Flag::written("--holder", HOLDER),
             Flag::written("--tag", TAG),
             Flag::valued("--type"),
-            Flag::written("--after", AFTER),
+            AFTER,
             LIMIT,
         ],
         either: None,
@@ -59,13 +58,6 @@ const TAG: Written = Written {
     ..marks::TAG
 };
 
-/// The card after which a page begins, by the number of the line that created it, as a word of a line, read as the endpoint reads it: [`wire::endpoints::after`].
-const AFTER: Written = Written {
-    how: "a line's number, from 1",
-    reads: |word| wire::endpoints::after(word).is_some(),
-    found: Some("as an earlier page gives it under `after`"),
-};
-
 /// What a line asks for: what narrows the list, the card after which the page begins, and how many it lists at the most.
 struct Asked {
     /// What narrows it.
@@ -78,7 +70,6 @@ struct Asked {
 
 /// Answers `card list` with what its form read of the words after its own: a page of the open cards, whole as the server wrote it, with the counts beside it, and the line that lists the next where more follow; or the refusal whole. A line whose board or whose type is empty is refused before the call.
 fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<CardsPage>> {
-    let args = CARD_LIST.args(given);
     let Asked {
         filter,
         after,
@@ -86,21 +77,15 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<CardsPage>>
     } = match asked(given) {
         Ok(asked) => asked,
         Err(Unsent::Unread(unread)) => return misread(&CARD_LIST, &unread),
-        Err(Unsent::Refused(refused)) => return refused.envelope(&CARD_LIST, args, None),
-    };
-    let answered = match Client::new(program.transport).cards(&filter, after, limit) {
-        Ok(page) => {
-            let more = |after| CARD_LIST.again(&given.clone().with("--after", after));
-            let next = page.value.page.after().map(more);
-            Envelope::answered(&CARD_LIST.line(), page, next.into_iter().collect())
-        }
-        Err(stop) => {
-            let Stop { refusal, fix } = *stop;
-            let next = offered(&refusal, Some(CARD_LIST.again(given)));
-            Envelope::passed(&CARD_LIST.line(), refusal, fix, next)
+        Err(Unsent::Refused(refused)) => {
+            return refused.envelope(&CARD_LIST, CARD_LIST.args(given), None);
         }
     };
-    answered.with_args(args)
+    let page = Client::new(program.transport).cards(&filter, after, limit);
+    ended(&CARD_LIST, given, page, |page| {
+        let more = |after| CARD_LIST.again(&given.clone().with(AFTER.name, after));
+        page.value.page.after().map(more)
+    })
 }
 
 /// Returns what `given` asks for.
@@ -115,7 +100,6 @@ fn asked(given: &Given<'_>) -> Result<Asked, Unsent> {
     let owner = given.value("--owner");
     let held = given.value("--holder");
     let tag = given.value("--tag").map(str::parse::<TagId>);
-    let after = given.value("--after");
     Ok(Asked {
         filter: CardFilter {
             board: board
@@ -133,9 +117,7 @@ fn asked(given: &Given<'_>) -> Result<Asked, Unsent> {
                 .transpose()
                 .map_err(refusing("Give `--type` a type's name, or leave it out."))?,
         },
-        after: after
-            .map(|word| wire::endpoints::after(word).ok_or_else(|| AFTER.unread("--after")))
-            .transpose()?,
+        after: after_of(given)?,
         limit: limit_of(given)?,
     })
 }

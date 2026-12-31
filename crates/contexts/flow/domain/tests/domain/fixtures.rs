@@ -3,7 +3,9 @@
 
 use std::num::NonZeroU32;
 
-use firstorder_flow_domain::{Attempt, Decided, Gate, KeptAttempt, Run, Situation, fold};
+use firstorder_flow_domain::{
+    Attempt, Decided, Gate, KeptAttempt, Run, Situation, Step, fold, judge,
+};
 use serde_json::json;
 use wire::Sample;
 use wire::access::Kind;
@@ -303,7 +305,7 @@ pub(crate) fn situation(role: Role) -> Situation {
         role: Open::Known(role),
         holder: Open::Known(Holder::Program),
         closed,
-        turns_held: false,
+        turns_held_by: Vec::new(),
         decided: Decided::Yes,
         gate: Gate::Gated,
         offered: Vec::new(),
@@ -316,6 +318,19 @@ pub(crate) fn declined(role: Role) -> Situation {
         decided: Decided::No,
         ..situation(role)
     }
+}
+
+/// Returns `card`, its situation, with a hold of turns on it, by the tag `paused`.
+pub(crate) fn held(card: Situation) -> Situation {
+    Situation {
+        turns_held_by: vec!["paused".parse().unwrap()],
+        ..card
+    }
+}
+
+/// Returns the step that the card of `run` and `situation` is judged to take at `now`, without its reason.
+pub(crate) fn next_step(run: &Run, situation: &Situation, now: Time) -> Step {
+    judge(run, situation, now).step
 }
 
 /// Returns a person, who holds a card that they took.

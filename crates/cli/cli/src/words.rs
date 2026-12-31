@@ -7,7 +7,7 @@ use std::ffi::OsString;
 mod limit;
 mod unread;
 
-pub(crate) use limit::{LIMIT, limit_of};
+pub(crate) use limit::{AFTER, LIMIT, after_of, limit_of};
 pub(crate) use unread::Unread;
 
 /// How alike a guess must be to what was given, as a share from 0 to 1 of the longer of the two that its fewest edits of one character leave unchanged, to be among the closest: a guess of a flag takes the bound itself, and the search takes only what is past it.

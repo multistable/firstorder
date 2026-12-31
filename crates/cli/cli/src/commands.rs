@@ -10,6 +10,7 @@ use wire::landing::PullRef;
 use wire::{Effect, Level, NextAction, Param, Saying};
 
 use crate::answers::{Answer, PROGRAM, Program, misread, search};
+use crate::asked::{list::ASK_LIST, show::ASK_SHOW};
 use crate::automation::create::AUTOMATION_CREATE;
 use crate::database::DATABASE_LOGIN;
 use crate::feed::page::FEED;
@@ -209,6 +210,8 @@ pub const COMMANDS: &[Command] = &[
     card::asks::ask::CARD_ASK,
     card::asks::withdraw_ask::CARD_WITHDRAW_ASK,
     card::asks::answer::CARD_ANSWER,
+    ASK_LIST,
+    ASK_SHOW,
 ];
 
 /// The program, described; or one command, whole.

@@ -145,8 +145,8 @@ fn queries(names: &[Query]) -> Vec<(String, String)> {
     for name in names {
         let (name, value) = match name {
             Query::Expect => (EXPECT, "1"),
-            Query::After | Query::AfterCard => (AFTER, "1"),
-            Query::OfCard => (OF_CARD, CARD),
+            Query::After | Query::AfterCard | Query::AfterAsk => (AFTER, "1"),
+            Query::OfCard | Query::AsksOfCard => (OF_CARD, CARD),
             Query::Limit => (PAGE_LIMIT, "1"),
             Query::AfterId => (AFTER, "paused"),
             Query::OfBoard => (OF_BOARD, "fo"),

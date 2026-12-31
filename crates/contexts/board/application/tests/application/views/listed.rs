@@ -18,16 +18,16 @@ use crate::commit::code;
 use crate::given::{self, Granted, ORGANISATION, board, card, judging, kept};
 
 /// The person whose list the tests read, whom the policy does not list, so that it gives them a guest's role and nothing else.
-const READER: ActorId = ActorId::numbered(0xe021);
+pub(super) const READER: ActorId = ActorId::numbered(0xe021);
 
 /// Somebody else.
-const ANOTHER: ActorId = ActorId::numbered(0xe022);
+pub(super) const ANOTHER: ActorId = ActorId::numbered(0xe022);
 
 /// The callers of access's golden file of who reads a card: a role, or `-` for none, and where it is given, a line for each.
 const READS: &str = include_str!("../../../../../access/domain/tests/domain/checks/reads.txt");
 
 /// Returns [`READER`], themselves, on the page.
-const fn reader() -> Caller {
+pub(super) const fn reader() -> Caller {
     Caller::Person {
         actor: READER,
         role: Role::Guest,
@@ -36,7 +36,7 @@ const fn reader() -> Caller {
 }
 
 /// Returns the line that creates the card `n` on `on`, numbered as its id, which [`ANOTHER`] reported and owns, which the program holds and which has no engineer, with what `more` changes of it.
-fn made(n: u8, on: &str, more: impl FnOnce(&mut CardCreated)) -> Line {
+pub(super) fn made(n: u8, on: &str, more: impl FnOnce(&mut CardCreated)) -> Line {
     let mut line = created(card(n), &board(on), n.into());
     if let Event::CardCreated(creation) = &mut line.event {
         creation.reporter = ANOTHER;
@@ -60,7 +60,7 @@ fn asked_of_its_engineer(n: u8) -> Line {
 }
 
 /// Writes `lines`, each about a card of `on`, in one unit of `store`.
-async fn written(store: &PostgresStore, on: &str, lines: &[Line]) {
+pub(super) async fn written(store: &PostgresStore, on: &str, lines: &[Line]) {
     let unit = store.begin().await.unwrap();
     let (mut unit, _) = store.lock_board(unit, &board(on)).await.unwrap();
     let mut cards: Vec<CardId> = lines.iter().filter_map(|line| line.card).collect();
@@ -102,7 +102,7 @@ fn counted(page: &CardsPage) -> u32 {
 
 /// Whether the boards of the tests' policy are open to the organisation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Boards {
+pub(super) enum Boards {
     /// Each is.
     Open,
     /// None is.
@@ -110,7 +110,7 @@ enum Boards {
 }
 
 /// Returns the tests' policy of `main` and `side`, which stand as `boards` says.
-fn standing(boards: Boards) -> Judging {
+pub(super) fn standing(boards: Boards) -> Judging {
     let mut judging = judging(&["main", "side"]);
     for board in &mut judging.boards {
         board.open = boards == Boards::Open;
