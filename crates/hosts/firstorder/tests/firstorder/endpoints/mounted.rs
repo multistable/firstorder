@@ -25,6 +25,8 @@ fn a_routers_print_names_each_endpoint_that_it_mounts() {
         BTreeSet::from(
             [
                 "get /v1/orgs/{org}/asks",
+                "get /v1/orgs/{org}/boards",
+                "get /v1/orgs/{org}/boards/{board}",
                 "get /v1/orgs/{org}/cards",
                 "get /v1/orgs/{org}/cards/{card}",
                 "get /v1/orgs/{org}/feed",

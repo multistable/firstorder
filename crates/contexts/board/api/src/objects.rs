@@ -10,8 +10,8 @@ use board_application::{Collected, PageAsked, Store, access, list_objects, read_
 use firstorder_http::{Asked, answered};
 use wire::Page;
 use wire::access::OrganisationId;
-use wire::endpoints::{Address, SETTINGS_AT, TAG_AT, TAGS_AT};
-use wire::object::{Object, SettingsSpec};
+use wire::endpoints::{Address, BOARD_AT, BOARDS_AT, SETTINGS_AT, TAG_AT, TAGS_AT};
+use wire::object::{BoardSpec, Object, SettingsSpec};
 use wire::policy::Tag;
 
 use crate::Stores;
@@ -26,7 +26,7 @@ where
     A: access::Store<Unit = S::Unit> + Send + Sync + 'static,
     M: Fn(&OrganisationId) -> Stores<S, A> + Clone + Send + Sync + 'static,
 {
-    let settings = stores.clone();
+    let (settings, boards) = (stores.clone(), stores.clone());
     Router::new()
         .merge(mounted(
             SETTINGS_AT,
@@ -35,6 +35,11 @@ where
                 let id = SettingsSpec::id().to_string();
                 one::<SettingsSpec, _, _>(settings, asked, (org, id), request)
             },
+        ))
+        .merge(collection::<BoardSpec, _, _, _>(
+            boards,
+            (BOARDS_AT, "boards"),
+            (BOARD_AT, "board"),
         ))
         .merge(collection::<Tag, _, _, _>(
             stores,

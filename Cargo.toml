@@ -9,6 +9,7 @@ members = [
     "crates/cli/cli",
     "crates/cli/client",
     "crates/cli/runner",
+    "crates/cli/turn",
     "crates/contexts/access/api",
     "crates/contexts/access/application",
     "crates/contexts/access/domain",
@@ -96,6 +97,7 @@ landing-ports = { package = "firstorder-landing-ports", path = "crates/contexts/
 pages = { package = "firstorder-pages", path = "crates/utils/pages" }
 pg = { package = "firstorder-pg", path = "crates/utils/pg" }
 runner = { package = "firstorder-runner", path = "crates/cli/runner" }
+turn = { package = "firstorder-turn", path = "crates/cli/turn" }
 wire = { package = "firstorder-wire", path = "crates/wire" }
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 sha1 = { version = "0.11.0", default-features = false }

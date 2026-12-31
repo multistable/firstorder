@@ -15,10 +15,11 @@ use crate::endpoints::runners;
 use crate::serve::LOCAL;
 
 /// What a request puts for each part of a path that stands in braces: `local`, and the id of a thing that `local` holds as the test asks; and the app at GitHub, whose secret each front of the tests is given.
-pub(crate) const HELD: [(&str, &str); 6] = [
+pub(crate) const HELD: [(&str, &str); 7] = [
     ("{org}", LOCAL),
     ("{card}", CARD),
     ("{pool}", "main"),
+    ("{board}", "fo"),
     ("{tag}", "paused"),
     ("{turn}", "1"),
     ("{app}", "github"),

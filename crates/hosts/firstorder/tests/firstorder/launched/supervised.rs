@@ -458,3 +458,32 @@ fn the_supervisors_name_reaches_no_command() {
     // It took the word for an attempt's folder, after which nothing named a program.
     assert_eq!((supervised, why.as_str()), (false, "No program was named."));
 }
+
+/// The word that starts the program as a scripted turn is no command's: it reaches none, and none offers it.
+///
+/// Scenario: in a folder that is no attempt's, the built program is given that word with `describe` after it; `describe` alone; and no word but the flag that lists every group and command.
+///
+/// Expected behavior:
+/// - with the word, it exits with 1, having said that it could not read the file `order`, which a launcher leaves;
+/// - neither what the program says of itself nor its whole list, each of which it answers, holds the word.
+#[test]
+fn the_word_of_a_scripted_turn_reaches_no_command() {
+    let pool = OnThisMachine::staying("worded");
+    let said = |words: &[&str]| {
+        let mut program = Command::new(SUPERVISOR);
+        let ran = program.args(words).current_dir(pool.place()).output();
+        let ran = ran.unwrap();
+        (ran.status.code(), String::from_utf8(ran.stdout).unwrap())
+    };
+
+    let (status, why) = said(&[turn::SCRIPTED, "describe"]);
+    let offers = [&["describe"][..], &["--detail", "full"]].map(said);
+
+    assert_eq!(status, Some(1));
+    let unread = "The file `order` could not be read: ";
+    assert!(why.starts_with(unread), "{why}");
+    for (status, offered) in offers {
+        assert_eq!(status, Some(0));
+        assert!(!offered.contains(turn::SCRIPTED), "{offered}");
+    }
+}

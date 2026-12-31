@@ -28,6 +28,11 @@ export interface Pool {
   pool: string;
 }
 
+/** The board, by its id. */
+export interface Board {
+  board: string;
+}
+
 /** The tag, by its id. */
 export interface Tag {
   tag: string;

@@ -2,7 +2,7 @@
 //! The policy as read whole from its files' texts, and refused problem by problem where a file does not read.
 
 use firstorder_wire::Sample;
-use firstorder_wire::policy::{Policy, PolicyFile, Repositories};
+use firstorder_wire::policy::{Policy, PolicyFile, Repositories, default_board};
 use serde_json::{Value, json};
 
 use crate::policy::{BOARDS, PEOPLE, REPOSITORIES, TAGS};
@@ -402,7 +402,7 @@ fn of_two_entries_the_reading_judges_a_persons_address_alone() {
 
     assert_eq!(
         read.boards
-            .board
+            .in_force(default_board())
             .iter()
             .map(|board| (board.id.as_str(), board.prefix.as_str()))
             .collect::<Vec<_>>(),
