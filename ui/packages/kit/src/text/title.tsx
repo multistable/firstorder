@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// A page's title: the one heading at its head, in the display face, smaller on a phone.
+// A page's title: the one heading at its head, in the display face, smaller on a phone; and that of a
+// page that stands alone, of one size on both.
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 
 import type { Width } from "./width.ts";
@@ -20,4 +21,9 @@ export function Title({
       {children}
     </h1>
   );
+}
+
+/** The title of a page that stands alone, with no bar over it. */
+export function LoneTitle({ children }: { readonly children: ReactNode }): ReactElement {
+  return <h1 className="k-display-m now">{children}</h1>;
 }

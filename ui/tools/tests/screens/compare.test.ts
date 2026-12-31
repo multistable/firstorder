@@ -102,11 +102,13 @@ test("a part of the kit that is missing or added is said by its markup", () => {
  * A part is held to its place to a hundredth of a px, and to each of its colours.
  *
  * Scenario: a page draws the board's paragraph one px to the right and half a px taller; then in a
- * colour one step off, in light and in dark.
+ * colour one step off, in light and in dark, beside the board signed in light. The same page in dark
+ * is set beside a board signed in dark.
  *
  * Expected behavior:
  * - the place is said in px, by each side that moved;
- * - the colour is said with both values in light, and is not held in dark, which no board was signed in.
+ * - the colour is said with both values where the board and the page have one theme, light or dark,
+ *   and is not held where they have two.
  */
 test("a part that moved, or that is a colour one step off, is said", () => {
   const board = seen([part("p")]);
@@ -116,10 +118,10 @@ test("a part that moved, or that is a colour one step off, is said", () => {
   expect(found(board, seen([moved]))).toEqual([
     "screen-place: 1 px to the right, 0.5 px taller: <p>",
   ]);
-  expect(found(board, seen([tinted]))).toEqual([
-    "screen-colour: `color` is rgb(1, 1, 2), and the board's rgb(1, 1, 1): <p>",
-  ]);
+  const step = "screen-colour: `color` is rgb(1, 1, 2), and the board's rgb(1, 1, 1): <p>";
+  expect(found(board, seen([tinted]))).toEqual([step]);
   expect(found(board, seen([tinted], "", "dark"))).toEqual([]);
+  expect(found(seen([part("p")], "", "dark"), seen([tinted], "", "dark"))).toEqual([step]);
 });
 
 /**

@@ -28,6 +28,11 @@ export function LinkTo({
   );
 }
 
+/** A line of its own that holds a link, in the smaller style: where else a page leads, under its act. */
+export function LinkLine({ children }: { readonly children: ReactNode }): ReactElement {
+  return <div className={styled("s")}>{children}</div>;
+}
+
 /** What a press drawn as a link opens, if anything: a menu under it, or the text beside it, never both. */
 type Opening =
   | { readonly menu?: Unfolded; readonly text?: never }

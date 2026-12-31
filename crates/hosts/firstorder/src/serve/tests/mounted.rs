@@ -23,6 +23,7 @@ fn whole() -> Router<Database> {
         Keys::drawn(Signer::Front).ok().unwrap(),
         |_| panic!("a router is made without what its turn hosts ask"),
         sign_in::addresses(None, |_| panic!("a router is made without its browsers")),
+        None,
     )
 }
 

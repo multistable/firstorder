@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // The markup of the kit's parts and of the signed boards, both in one form: neither the order of an
-// element's attributes and classes nor the spacing of its style is a difference. A board is read as the
-// list of departures has a page draw it, and a part of the kit as it is drawn.
+// element's attributes and classes nor the spacing of its style is a difference, nor an empty `value`,
+// which React writes on an empty field and which says no more than none. A board is read as the list of
+// departures has a page draw it, and a part of the kit as it is drawn.
 import { classList, elements, parseFragment, serialize } from "firstorder-ui-tools/boards";
 import { expected } from "firstorder-ui-tools/departures";
 import { isValidElement, type ReactNode } from "react";
@@ -36,6 +37,7 @@ function settled(markup: string, reads: (tag: Tag) => Tag): string {
     });
     element.tagName = tag.element;
     element.attrs = Object.entries(tag.attributes)
+      .filter(([name, value]) => name !== "value" || value !== "")
       .toSorted(([one], [other]) => one.localeCompare(other))
       .map(([name, value]) => ({ name, value: FORMS[name]?.(value) ?? value }));
   }

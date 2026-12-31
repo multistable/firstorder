@@ -69,7 +69,7 @@ const SITE: HeaderName = HeaderName::from_static("sec-fetch-site");
 /// A cookie that the program gives a person's browser. Its name opens with `__Host-`, by which a browser keeps it only where it is `Secure`, is of the whole site and names no domain, and sends it to the host that gave it alone. No page's script can read either, and a page of another site sends neither, but for an address of ours that it has the browser go to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cookie {
-    /// The one by which the browser is known as signed in.
+    /// The one by which the browser is known as signed in. An endpoint reads it by [`shown`](crate::shown) alone.
     SignIn,
     /// The one by which a return is known to come from the browser that asked to sign in.
     Request,
@@ -126,7 +126,7 @@ impl Cookie {
     }
 }
 
-/// Refuses a request, by its `headers`, that does not come from a page of the program's own, at `public`, as its browser says: by `Sec-Fetch-Site`, which each browser that people use today sends, and otherwise by `Origin`. It is asked of what a page calls that a cookie answers for, or that gives one, before any store is, since a browser sends the cookie with what a page of another host of the same site asks for too. An address that a browser goes to itself is not asked it, though it may give a cookie and a cookie may answer for it: a link of anybody's sends a browser to one, and the issuer's page to the other. A call that shows a token owes it nothing: no page can have a browser send one.
+/// Refuses a request, by its `headers`, that does not come from a page of the program's own, at `public`, as its browser says: by `Sec-Fetch-Site`, which each browser that people use today sends, and otherwise by `Origin`. It is asked of what a page calls that a cookie answers for, or that gives one, before any store is, since a browser sends the cookie with what a page of another host of the same site asks for too: of each request to an endpoint by a browser's sign-in, a read as well as a write, by [`Browser::held`](crate::Browser::held), among them. An address of signing in that a browser goes to itself is not asked it, though it may give a cookie and a cookie may answer for it: a link of anybody's sends a browser to one, and the issuer's page to the other. A call that shows a token owes it nothing: no page can have a browser send one.
 ///
 /// # Errors
 ///

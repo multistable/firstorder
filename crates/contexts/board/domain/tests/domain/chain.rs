@@ -9,7 +9,7 @@ use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::LazyLock;
 
 use firstorder_board_domain::chain::{
-    Broken, ChainedLine, How, KeptLine, LineDigest, Salt, Tip, Whole, digest, verify,
+    Broken, ChainedLine, How, KeptLine, LineDigest, Salt, Tip, Whole, digest, verify, verify_head,
 };
 use wire::access::OrganisationId;
 use wire::board::{PolicyNumber, Seq, Spot};
@@ -308,6 +308,27 @@ fn a_last_line_taken_out_is_seen_by_the_tip_alone() {
 
     assert_eq!(judged, Ok(whole(&second, 0)));
     assert_ne!(judged.unwrap().tip, Some(kept_elsewhere));
+}
+
+/// A log's head is held to the tip that its lines reach: where the two differ, the chain is broken at the first number that only one of them reaches, whichever it is.
+///
+/// Scenario: the tip of the line 2, and none, as of a log with no line, are each held to the heads 1, 2, 3 and 9, and to none.
+///
+/// Expected behavior:
+/// - the tip 2 holds with the head 2, and no tip with no head;
+/// - the tip 2 is broken at 3 with the heads 3 and 9, at 2 with the head 1, and at 1 with none;
+/// - no tip is broken at 1 with each head.
+#[test]
+fn a_head_that_is_not_the_tips_number_is_broken_where_the_two_part() {
+    let [_, second, _] = run();
+    let two = tip(&second);
+    let judged = |tip: Option<&Tip>| {
+        [Some(1), Some(2), Some(3), Some(9), None].map(|head| verify_head(tip, head.map(seq)))
+    };
+    let at = |n| Some(broken(n, How::Head));
+
+    assert_eq!(judged(Some(&two)), [at(2), None, at(3), at(3), at(1)]);
+    assert_eq!(judged(None), [at(1), at(1), at(1), at(1), None]);
 }
 
 /// A log is judged a part at a time, each part from the tip that the one before it reached.
