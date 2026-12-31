@@ -13,12 +13,13 @@ use crate::access::{
 };
 use crate::board::plan::Plan;
 use crate::board::{CardView, CardsPage, Command, Committed, Drifted, Receipt, Replayed};
-use crate::landing::{DeliveryArrival, ForgeAnswers};
+use crate::landing::{DeliveryAnswer, DeliveryArrival, ForgeAnswers};
 use crate::log::{Entry, FeedAnswer, FeedPage};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::{Checked, PolicyWhole};
 use crate::{
-    CaseAnswers, Description, Envelope, Listing, Page, Problems, Readiness, Saying, Served, Up,
+    CaseAnswers, Description, Envelope, Listing, Page, Problems, Readiness, Refused, Saying,
+    Served, Up,
 };
 
 mod api;
@@ -129,6 +130,7 @@ pub fn generated() -> Vec<Generated> {
             "contracts/delivery-arrival.json",
             schema::<DeliveryArrival>(),
         ),
+        Generated::of("contracts/deliveries.json", deliveries()),
         Generated {
             path: "contracts/api.json",
             text: format!("{:#}\n", api::api()),
@@ -250,6 +252,19 @@ fn found() -> Map<String, Value> {
     let mut root = schema::<Envelope<ForgeAnswers>>();
     open_inside(&mut root, "ForgeFailure", "why");
     own_bounded(&mut root);
+    said(root, KEPT)
+}
+
+/// Returns the definitions of what the forge is answered where it sends a delivery: what became of one that the program took, in the envelope that its endpoint writes, and a refusal of one. No shape of a delivery is published beside them, since the forge states its own.
+fn deliveries() -> Map<String, Value> {
+    let root = pool::defined(
+        "Deliveries",
+        "What the endpoint that the forge sends its deliveries to answers, each a definition: `ReceiveAnswered`, the whole answer of a delivery that the program took, which says what became of it, beside `Refused`, that of one that it refused.",
+        [
+            pool::answered::<DeliveryAnswer>("ReceiveAnswered"),
+            schema::<Refused>(),
+        ],
+    );
     said(root, KEPT)
 }
 

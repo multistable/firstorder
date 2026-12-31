@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What the endpoint that the forge sends its deliveries to answers, each a definition: `ReceiveAnswered`, the whole answer of a delivery that the program took, which says what became of it, beside `Refused`, that of one that it refused.",
+  "title": "Deliveries",
+  "$defs": {
+    "DeliveryAnswer": {
+      "type": "object",
+      "properties": {
+        "outcome": {
+          "$ref": "#/$defs/DeliveryOutcome",
+          "description": "What became of the delivery."
+        }
+      },
+      "required": [
+        "outcome"
+      ],
+      "description": "What the forge is answered of a delivery that it signed and that the program took: what became of it, and nothing of what it holds."
+    },
+    "DeliveryOutcome": {
+      "description": "What became of a delivery (of the forge) that the program took. Sent again as it is, none would come out better, so the forge is told of each that it was taken. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `kept`: It names a pull, and its organisation's inbox holds it: it was put there now, or when it was sent before. `no_pull`: Nothing of it is kept, since nothing would act on it: it says nothing of a pull, or it is for no installation of the program's app. `unreadable`: Nothing of it is kept, since its body does not read: it is no JSON object, or lacks a field that what it says needs.",
+      "type": "string",
+      "examples": [
+        "kept",
+        "no_pull",
+        "unreadable"
+      ],
+      "x-known-values": {
+        "kept": "It names a pull, and its organisation's inbox holds it: it was put there now, or when it was sent before.",
+        "no_pull": "Nothing of it is kept, since nothing would act on it: it says nothing of a pull, or it is for no installation of the program's app.",
+        "unreadable": "Nothing of it is kept, since its body does not read: it is no JSON object, or lacks a field that what it says needs."
+      }
+    },
+    "NextAction": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "The command line. It runs as written or, with `params`, once each placeholder is filled."
+        },
+        "description": {
+          "type": "string",
+          "description": "What running it does, in one sentence."
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Param"
+          },
+          "description": "What each placeholder of the command takes, by its name."
+        }
+      },
+      "required": [
+        "command",
+        "description"
+      ],
+      "description": "A command that can be run next."
+    },
+    "Param": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/Scalar",
+          "description": "The value to give, known from this answer."
+        },
+        "default": {
+          "$ref": "#/$defs/Scalar",
+          "description": "What leaving it out means."
+        },
+        "enum": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The only values that it takes."
+        },
+        "description": {
+          "type": "string",
+          "description": "What it means in the command."
+        }
+      },
+      "description": "What one placeholder of a command takes."
+    },
+    "Scalar": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "int64",
+          "description": "A whole number."
+        },
+        {
+          "type": "string",
+          "description": "A text."
+        }
+      ],
+      "description": "A value that is written as one word of a command line."
+    },
+    "ReceiveAnswered": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always true: the command did what was asked.",
+          "const": true
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that ran."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it took none."
+        },
+        "result": {
+          "$ref": "#/$defs/DeliveryAnswer",
+          "description": "What it answers."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "result",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did what was asked.",
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "Refusal": {
+      "$ref": "refusal.json"
+    },
+    "Code": {
+      "$ref": "refusal.json#/$defs/Code"
+    },
+    "Class": {
+      "$ref": "refusal.json#/$defs/Class"
+    },
+    "Refused": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always false: the command did not do what was asked.",
+          "const": false
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that was asked for, as far as it was understood."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it never ran."
+        },
+        "error": {
+          "$ref": "#/$defs/Refusal"
+        },
+        "fix": {
+          "type": "string",
+          "description": "What to do about it. It never says the message again."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "error",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did not do what was asked.",
+      "not": {
+        "required": [
+          "result"
+        ]
+      }
+    }
+  }
+}

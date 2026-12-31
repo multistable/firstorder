@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The body of an arrival that keeps a delivery (of the forge) against `contracts/delivery-arrival.json`, and the name of a delivery's event.
+//! The body of an arrival that keeps a delivery (of the forge) against `contracts/delivery-arrival.json`, what the forge is answered of one against `contracts/deliveries.json`, and the name of a delivery's event.
 
-use firstorder_wire::landing::{DeliveryArrival, EventName};
-use firstorder_wire::{Code, Sample};
+use firstorder_wire::landing::{DeliveryAnswer, DeliveryArrival, EventName};
+use firstorder_wire::{Code, Envelope, Refusal, Sample};
 use serde_json::{Value, json};
 
-use crate::contracts::{DELIVERY_ARRIVAL, admits, schema};
+use crate::contracts::{DELIVERIES, DELIVERY_ARRIVAL, admits, definition, schema};
 
 /// Returns whether the contract admits `body`, and whether the type reads it.
 fn taken(body: &Value) -> (bool, bool) {
@@ -73,6 +73,46 @@ fn a_deliverys_arrival_lacks_neither_its_event_nor_its_body() {
     }
     let newer = json!({"event": "push", "body": "{}", "later": {"a": 1}});
     assert_eq!(taken(&newer), (true, true));
+}
+
+/// What the forge is answered of a delivery says what became of it, in one word beside nothing else, and a delivery that was refused is answered by the refusal alone.
+///
+/// Scenario: each sample of the answer is written in the envelope that an endpoint writes, and bare, and held to the definition of the whole answer; then the refusal `no_route` is held to that definition, and to the one of a refusal.
+///
+/// Expected behavior:
+/// - the three are written `kept`, `no_pull` and `unreadable`, each under `outcome`;
+/// - the definition `ReceiveAnswered` admits each in the envelope, and none bare;
+/// - the refusal is admitted by the definition `Refused`, and not by `ReceiveAnswered`.
+#[test]
+fn what_the_forge_is_answered_says_what_became_of_its_delivery() {
+    let deliveries = schema(DELIVERIES);
+    let [answered, refused] =
+        ["ReceiveAnswered", "Refused"].map(|name| definition(&deliveries, name));
+    let samples = DeliveryAnswer::samples();
+    let bare = serde_json::to_value(&samples).unwrap();
+    let whole = samples.into_iter().map(|sample| {
+        serde_json::to_value(Envelope::answered("deliveries receive", sample, Vec::new())).unwrap()
+    });
+    let refusal = Refusal::new(Code::NoRoute, "Its installation is no organisation's.");
+    let refusal = Envelope::<DeliveryAnswer>::refused(
+        "deliveries receive",
+        refusal,
+        "Send it again.",
+        Vec::new(),
+    );
+    let refusal = serde_json::to_value(refusal).unwrap();
+
+    assert_eq!(
+        bare,
+        json!([{"outcome": "kept"}, {"outcome": "no_pull"}, {"outcome": "unreadable"}])
+    );
+    for whole in whole {
+        assert!(admits(&answered, &whole), "{whole}");
+    }
+    for bare in bare.as_array().unwrap() {
+        assert!(!admits(&answered, bare), "{bare}");
+    }
+    assert!(admits(&refused, &refusal) && !admits(&answered, &refusal));
 }
 
 /// The name of a delivery's event is any text but the empty one, kept as it is written.

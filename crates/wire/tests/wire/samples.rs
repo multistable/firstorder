@@ -13,7 +13,7 @@ use firstorder_wire::flow::{
     Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndedArrival, GoneArrival, RegisterCall,
     RetireCall, ReturnAnswer, ReturnArrival, ReturnCall, StartedArrival, WorkOrder,
 };
-use firstorder_wire::landing::{DeliveryArrival, ForgeAnswers};
+use firstorder_wire::landing::{DeliveryAnswer, DeliveryArrival, ForgeAnswers};
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
 use firstorder_wire::object::{BoardSpec, Object, PoolMade, PoolMake, SettingsSpec};
 use firstorder_wire::policy::{self, Checked, PolicyWhole, Tag};
@@ -255,12 +255,16 @@ fn arrivals() -> Vec<Value> {
     .concat()
 }
 
-/// Returns, for each file that the crate generates but the API's document, by its path, what the program writes of the file's root: each sample of the root, or of the result of its envelope, in an answer beside a refusal that holds the details that the contract states.
-fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
-    let bad_policy = Problems::samples()
+/// Returns the refusal of each sample of a policy's problems.
+fn bad_policy() -> Vec<Refusal> {
+    Problems::samples()
         .iter()
         .filter_map(|problems| policy::refusal(&problems.problems))
-        .collect();
+        .collect()
+}
+
+/// Returns, for each file that the crate generates but the API's document, by its path, what the program writes of the file's root: each sample of the root, or of the result of its envelope, in an answer beside a refusal that holds the details that the contract states.
+fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
     let drifted = Drifted::samples()
         .iter()
         .map(|drifted| Refusal::new(Code::Drifted, "A card differs.").with_shape(drifted))
@@ -287,7 +291,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/commands.json", json_of(Command::samples())),
         (
             "contracts/policy-check.json",
-            envelopes(Checked::samples(), bad_policy),
+            envelopes(Checked::samples(), bad_policy()),
         ),
         ("contracts/receipt.json", json_of(Receipt::samples())),
         ("contracts/serve.json", envelopes(served(), vec![usage()])),
@@ -332,6 +336,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             "contracts/delivery-arrival.json",
             json_of(DeliveryArrival::samples()),
         ),
+        plain::<DeliveryAnswer>("contracts/deliveries.json"),
         (
             "contracts/refusal.json",
             json_of([usage(), usage().with_details(details)]),

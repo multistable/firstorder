@@ -27,6 +27,7 @@ const UNMET: &[Code] = &[
     Code::HoldsNul,
     Code::TagConflict,
     Code::OverCap,
+    Code::NoRoute,
     Code::Away,
     Code::Held,
     Code::NotLive,

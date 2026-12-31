@@ -83,7 +83,7 @@ pub enum Code {
     AlreadyExists,
     /// The making of an organisation was sent with a first token, and its answer was lost: the organisation may have been made and its token kept, or nothing was kept, and which it was is not known. The token's file is left, so the same line again is refused for that file: list the organisations first, to see whether it was made.
     AnswerLost,
-    /// The request shows no token of ours that its endpoint takes and the program keeps: none, one that does not read as a token, one of another type than the endpoint takes, or one that the program does not know.
+    /// The request shows no token of ours that its endpoint takes and the program keeps: none, one that does not read as a token, one of another type than the endpoint takes, or one that the program does not know. Or, at an endpoint that takes the forge's signature in a token's place, it carries none, or one that is not the forge's of the body that arrived.
     NotSignedIn,
     /// The token that the request shows has ended.
     TokenEnded,
@@ -165,6 +165,8 @@ pub enum Code {
     PieceAlreadyCut,
     /// The command could not be decided this time: the store did not answer, as a lock or a connection was not given in time, or the connection went; or a policy was kept after the command was judged and before it was decided. The same command, run again, may succeed; one sent under a key is kept once at most.
     Busy,
+    /// A delivery is the forge's, and the installation of the program's app that it is for is no organisation's that is active, so nothing of it is kept. The same delivery, sent again once an organisation has that installation, may be kept.
+    NoRoute,
     /// A write does not hold: a field that it does not know, or a value that does not read; `details` lists its problems, each where it is.
     Invalid,
     /// Something that the program needs in order to answer, the database or the server that it calls, cannot be reached now or did not answer in time; a refusal names it by its host, with its port or its database's name, and never by a user or a password. Or a signal stopped `up` before it served, and the same line again goes on from what it made.
@@ -250,6 +252,7 @@ impl Code {
         Self::BudgetOverCeiling,
         Self::PieceAlreadyCut,
         Self::Busy,
+        Self::NoRoute,
         Self::Invalid,
         Self::Away,
         Self::Bug,
@@ -331,7 +334,7 @@ impl Code {
             | Self::DecisionUnknown
             | Self::BudgetOverCeiling
             | Self::Invalid => Class::Invalid,
-            Self::Busy | Self::Away => Class::Transient,
+            Self::Busy | Self::NoRoute | Self::Away => Class::Transient,
             Self::Bug => Class::Bug,
             Self::Usage => Class::Usage,
         }
