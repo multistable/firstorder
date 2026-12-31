@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A card's situation: what a step reads of its card besides its run. The program fills it from the board's own reading of the card; where the flow restates a rule of the board's instead, the code that restates it says so.
 
+mod reason;
+
 use wire::Open;
-use wire::board::{Holder, PlatformCommand, Role};
+use wire::board::{Holder, PlatformCommand, Role, TagId};
+
+pub use reason::Reason;
 
 /// What a step reads of its card besides its run.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -13,8 +17,8 @@ pub struct Situation {
     pub holder: Open<Holder>,
     /// Whether the card is closed, as the board reads it.
     pub closed: bool,
-    /// Whether a hold of turns stands on the card: a tag in effect on it whose hold stops its turns.
-    pub turns_held: bool,
+    /// The tags in effect on the card whose hold stops its turns, by their ids, in their order. A hold of turns stands on the card where there is one.
+    pub turns_held_by: Vec<TagId>,
     /// What was decided of the card.
     pub decided: Decided,
     /// The card's word on the gate.
@@ -46,12 +50,23 @@ pub enum Gate {
 }
 
 impl Situation {
-    /// Returns whether the program holds the card, so that its agents may work on it. A holder that the program does not know does not.
+    /// Returns whether the program holds the card, so that its agents may work on it.
     pub(crate) const fn program_holds(&self) -> bool {
+        self.held_by_another().is_none()
+    }
+
+    /// Returns what keeps the program's agents from the card, where the program does not hold it. A holder that the program does not know is not the program.
+    pub(crate) const fn held_by_another(&self) -> Option<Reason> {
         match &self.holder {
-            Open::Known(Holder::Program) => true,
-            Open::Known(Holder::Person { actor: _ } | Holder::NoOne) | Open::Unknown(_) => false,
+            Open::Known(Holder::Program) => None,
+            Open::Known(Holder::Person { actor: _ }) => Some(Reason::HeldByAPerson),
+            Open::Known(Holder::NoOne) | Open::Unknown(_) => Some(Reason::HeldByNobody),
         }
+    }
+
+    /// Returns that a hold of turns stands on the card, where one does.
+    pub(crate) fn turns_held(&self) -> Option<Reason> {
+        (!self.turns_held_by.is_empty()).then_some(Reason::TurnsHeld)
     }
 }
 

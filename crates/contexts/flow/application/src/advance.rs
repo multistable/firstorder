@@ -3,6 +3,7 @@
 
 mod aside;
 mod delivery;
+mod filling;
 mod ordering;
 mod stepping;
 mod taking;
@@ -10,17 +11,14 @@ mod taking;
 use std::num::NonZeroU16;
 
 use board_application::{
-    Busy, Card, Decision, Gate as BoardGate, Judging, Locking, Read, Store, access, begin, finish,
-    gate, in_effect, lines, lock_if_free, now, platform_moves_open, read_judging, still_in_force,
+    Busy, Card, Judging, Locking, Read, Store, access, begin, finish, lines, lock_if_free, now,
+    read_judging, still_in_force,
 };
-use flow_domain::{
-    Decided, EffectKind, Gate, KeptEffect, LeaseNumber, Run, Situation, Step, fold, next_step,
-};
+use flow_domain::{EffectKind, KeptEffect, LeaseNumber, Run, Step, fold, judge};
 use flow_ports::{Attempts, Effects, Failure as Flow};
 use wire::Time;
 use wire::board::{CardId, Role, Why};
 use wire::flow::{AttemptRef, Ending, TurnNumber};
-use wire::policy::Stops;
 
 use crate::perform::owe;
 use crate::{EngineParts, Failure};
@@ -29,6 +27,7 @@ pub use aside::keep_untaken;
 pub use delivery::Dropped;
 pub use taking::{Taking, take_once};
 
+use filling::situation;
 use stepping::Stepping;
 
 /// What one advance of a card did.
@@ -104,7 +103,7 @@ pub enum Unable {
 
 /// Advances `card` for the engine whose lease is numbered `lease`, on `parts`, those of the card's organisation, as its platform's actor, under the policy in force: the last that the board's store kept, which it reads first, as a door reads it for each request, with each person by the actor that access keeps for them, so that a policy kept since the engine started judges the advance. Then, in one unit that reads that policy as the last kept, the policy and the unit read once more where another was kept between the two, and fenced for that lease, it locks the card, the effect that reads its pulls and the card's attempts, folds every line of it into its run, fills its situation from the board's reading of the card, the board's offer of the platform's moves among it, and takes the step that the flow decides at the unit's time, where nothing holds it back. A move of the platform's is sent as the platform's command, in the unit; a wait is due at its own time; and a retired run, as any other step, taken or held back, is due at no time. It asks the forge nothing: where a link of the card is due a read, as [`due_a_read`](flow_domain::due_a_read) says, and its run is not retired, the unit leaves the card owing the reading of its pulls, an effect that [`perform`](crate::perform) performs, due at once where the card owed none before or where the log holds no state yet of a link's pull; and else it leaves it owing none. One step a unit: a move's own line makes the card due again, and the next advance takes the next step. Where a policy was kept again between the second read and its unit, it acts by none, keeps nothing, and answers [`Advanced::Overtaken`]: the card stays due for the next beat. Where another unit holds the card's lock, it waits for none, keeps nothing, and answers [`Advanced::PassedOver`].
 ///
-/// A turn begins with the offer of its first attempt, and goes on with that of its next once the one before is known to be gone, each with its work order, to the pool that [`Attempts::offer_to`] says. A claim that was not heard of for fifteen minutes lapses, which no line says: a card whose attempt a pool holds is due when that claim would lapse, and the look there marks it, or waits on where the claim was heard of since. A stop withdraws an offer that no pool claimed, which ends the turn, and asks a claimed attempt to go; the turn's limit ends it whatever became of its attempts; and where the last turn's end owes its card's hand-on, as [`next_step`] alone decides, the card is handed on. What holds the beginning of a turn back leaves it, and is answered so: [`Unable`] says which.
+/// A turn begins with the offer of its first attempt, and goes on with that of its next once the one before is known to be gone, each with its work order, to the pool that [`Attempts::offer_to`] says. A claim that was not heard of for fifteen minutes lapses, which no line says: a card whose attempt a pool holds is due when that claim would lapse, and the look there marks it, or waits on where the claim was heard of since. A stop withdraws an offer that no pool claimed, which ends the turn, and asks a claimed attempt to go; the turn's limit ends it whatever became of its attempts; and where the last turn's end owes its card's hand-on, as [`judge`] alone decides, the card is handed on. What holds the beginning of a turn back leaves it, and is answered so: [`Unable`] says which.
 ///
 /// A card moves into working for `begun` as its turn's first claim is taken, in the unit of that claim, as [`take_once`] says; where it did not then, as where the board did not offer the move, it does here once the board does.
 ///
@@ -158,7 +157,7 @@ where
         kept: &kept,
         at,
     };
-    let step = next_step(&run, &situation, at);
+    let step = judge(&run, &situation, at).step;
     let retires = step == Step::Retire;
     let (unit, due, advanced) = stepping.take(unit, step).await?;
     let kept = flow.keep_due(unit, card, due).await;
@@ -285,31 +284,6 @@ async fn disowned<E: Effects>(
         None => Ok(unit),
     }
     .map_err(Failure::Flow)
-}
-
-/// Returns the situation of `card` as the board reads it under the policy in force, `judging`: its role, its holder, whether it is closed, whether a tag in effect on it holds its turns, by the hold that the policy writes of it, its decision, its word on the gate, and the platform's moves that the board offers on it. None where the policy states no board of the card's.
-fn situation(card: &Card, judging: &Judging) -> Option<Situation> {
-    let gate = match gate(card, judging)? {
-        BoardGate::Gated => Gate::Gated,
-        BoardGate::Ungated => Gate::Ungated,
-        BoardGate::Untyped => Gate::Untyped,
-    };
-    let decided = match card.decision {
-        Decision::Awaited => Decided::Awaited,
-        Decision::Accepted { brief_revision: _ } => Decided::Yes,
-        Decision::Declined => Decided::No,
-    };
-    let turns_held = in_effect(card.tags.values(), &judging.tags)
-        .any(|(_, declared)| declared.hold.is_some_and(|hold| hold.what == Stops::Turns));
-    Some(Situation {
-        role: card.role.clone(),
-        holder: card.holder.clone(),
-        closed: card.closed.is_some(),
-        turns_held,
-        decided,
-        gate,
-        offered: platform_moves_open(card),
-    })
 }
 
 #[cfg(test)]

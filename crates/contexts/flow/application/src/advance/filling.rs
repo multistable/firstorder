@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A card's situation, filled from the board's reading of the card.
+
+use std::collections::BTreeMap;
+
+use board_application::{
+    Card, Decision, Declared, Gate as BoardGate, Judging, gate, in_effect, platform_moves_open,
+};
+use flow_domain::{Decided, Gate, Situation};
+use wire::board::{TagAdded, TagId};
+use wire::policy::Stops;
+
+/// Returns the situation of `card` as the board reads it under the policy in force, `judging`: its role, its holder, whether it is closed, the tags that hold its turns, its decision, its word on the gate, and the platform's moves that the board offers on it. None where the policy states no board of the card's.
+pub(super) fn situation(card: &Card, judging: &Judging) -> Option<Situation> {
+    let gate = match gate(card, judging)? {
+        BoardGate::Gated => Gate::Gated,
+        BoardGate::Ungated => Gate::Ungated,
+        BoardGate::Untyped => Gate::Untyped,
+    };
+    let decided = match card.decision {
+        Decision::Awaited => Decided::Awaited,
+        Decision::Accepted { brief_revision: _ } => Decided::Yes,
+        Decision::Declined => Decided::No,
+    };
+    Some(Situation {
+        role: card.role.clone(),
+        holder: card.holder.clone(),
+        closed: card.closed.is_some(),
+        turns_held_by: turns_held_by(&card.tags, &judging.tags),
+        decided,
+        gate,
+        offered: platform_moves_open(card),
+    })
+}
+
+/// Returns the ids of the tags among `tags`, a card's, that hold its turns: each that is in effect by `declared`, the policy's declared tags, and whose hold, as the policy writes it, stops turns. They come in the order of their ids.
+pub(super) fn turns_held_by(
+    tags: &BTreeMap<TagId, TagAdded>,
+    declared: &BTreeMap<TagId, Declared>,
+) -> Vec<TagId> {
+    in_effect(tags.values(), declared)
+        .filter(|(_, declared)| declared.hold.is_some_and(|hold| hold.what == Stops::Turns))
+        .map(|(tag, _)| tag.clone())
+        .collect()
+}
