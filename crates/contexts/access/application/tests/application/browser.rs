@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A browser signed in: a request asked, and returned once, whatever the return came to; and the sign-in of whoever was admitted for it, known until it is signed out of or its member is unbound. Each person signs in here through the use cases alone, by the database's clock where a sign-in is looked for, so that no test makes an answer that they did not give.
 
+mod returning;
+
 use access_domain::sign_in::Request;
 use access_infrastructure::testing::Empty;
 use access_ports::suite::{Stores, at, bound, identity};
 use firstorder_access_application::{
-    Asked, Draws, Failure, NotReturned, RequestState, Return, Secret, SignInSecret, SignIns as _,
-    admit, ask, no_organisation, returned, sign_out, signed_in, signed_in_as,
+    Asked, Browsers as _, Draws, Failure, NotReturned, RequestState, Return, Secret, SignInSecret,
+    SignIns as _, ask, no_organisation, returned, signed_in_as,
 };
+use wire::Time;
 use wire::board::ActorId;
 
 use crate::given::{actor, organisation, ours};
 use crate::people::{ADMIN, ENGINEER, MAINTAINER, NOBODY, people, person};
-use crate::sign_in::{Unit, proved, unbinds};
+use crate::sign_in::{Unit, claims, unbinds};
+
+use returning::{Here, Says, comes_back};
 
 /// Returns the bytes from which a request's four values are written: 32 that are each `n` for the state, and 32 that are each one more for each of the three after it.
 fn draws(n: u8) -> Draws {
@@ -167,22 +172,19 @@ async fn begun(empty: &Empty) -> Unit {
     empty.begin_by_clock(ours()).await
 }
 
-/// Signs in the member numbered `n`, who is bound to the subject `subject` of the suite's issuer, from one browser, by the use cases alone: asks to sign in, returns, and is admitted and signed in in one unit, each unit by the database's clock and kept; the request's values are those that [`draws`] gives for `random`, and the sign-in's secret is written from 32 bytes that are each `random`. It returns that secret.
+/// Returns the time that the database's clock reads.
+async fn clock(empty: &Empty) -> Time {
+    let read = empty.store_of(&ours()).now(begun(empty).await).await;
+    read.unwrap().1
+}
+
+/// Signs in the member numbered `n`, who is bound to the subject `subject` of the suite's issuer, from one browser, by the use cases alone: asks to sign in, and comes back from the issuer; the request's values are those that [`draws`] gives for `random`, and the sign-in's secret is written from 32 bytes that are each `random`. It returns that secret.
 async fn signs_in_from_a_browser(empty: &Empty, n: u8, subject: &str, random: u8) -> SignInSecret {
-    let store = empty.store_of(&ours());
-    let answer = ask(&store, begun(empty).await, &ours(), None, &draws(random)).await;
-    let (unit, asked) = answer.unwrap().unwrap();
-    empty.finish(unit).await;
-    let back = returned(&store, begun(empty).await, &own(&asked)).await;
-    let back = back.unwrap().unwrap();
-    let (unit, now) = store.now(begun(empty).await).await.unwrap();
-    let proven = proved(&back, subject, n, now);
-    let admitted = admit(&store, unit, &proven, &back).await;
-    let (unit, admitted) = admitted.unwrap().unwrap();
-    let kept = signed_in(&store, unit, &admitted, &[random; 32]).await;
-    let (unit, secret) = kept.unwrap();
-    empty.finish(unit).await;
-    secret
+    let asked = Here(empty).ask(&ours(), None, &draws(random)).await;
+    let asked = asked.unwrap().unwrap();
+    let says = claims(&asked.nonce, subject, n, clock(empty).await);
+    let kept = comes_back(empty, &Says::new(Ok(says)), &own(&asked), random).await;
+    kept.unwrap().secret().clone()
 }
 
 /// Returns whom the browser of each of `secrets` is signed in as.
@@ -213,8 +215,7 @@ async fn whoever_was_admitted_is_known_by_their_browser_until_it_is_signed_out()
 
     let before = known(&empty, &browsers).await;
     for _ in 0..2 {
-        let signed_out = sign_out(&empty.store_of(&ours()), begun(&empty).await, &first).await;
-        empty.finish(signed_out.unwrap()).await;
+        Here(&empty).sign_out(&first).await.unwrap();
     }
     let after = known(&empty, &browsers).await;
     empty.remove().await.unwrap();
