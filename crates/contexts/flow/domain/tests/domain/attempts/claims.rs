@@ -52,6 +52,7 @@ fn claimed(
             is,
             heard: Some(at(0)),
             stopped,
+            spent: None,
         },
         kind,
         listing,

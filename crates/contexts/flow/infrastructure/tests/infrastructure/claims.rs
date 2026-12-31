@@ -24,6 +24,19 @@ async fn a_pool_claims_the_offers_first_made_of_each_kind() {
     empty.remove().await.unwrap();
 }
 
+/// What a turn host reported of an attempt is read with its claim, and an attempt that reported nothing is claimed yet.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the callers' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn what_an_attempt_reported_is_read_with_its_claim() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    suite::what_an_attempt_reported_is_read_with_its_claim(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// A pool could claim while an offer (of an attempt) waits for it that it has a free slot for, and its organisation is not paused.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the callers' database role.

@@ -42,6 +42,7 @@ pub(crate) fn kept(n: u32, a: u32, is: Attempt) -> KeptAttempt {
         is,
         heard: None,
         stopped: None,
+        spent: None,
     }
 }
 

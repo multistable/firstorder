@@ -23,7 +23,7 @@ use wire::flow::{
 
 use super::advance::platform;
 use super::{Both, at};
-pub(super) use whole::Program;
+pub(super) use whole::{Program, kinds};
 
 /// What happens to a card's turn.
 enum Happens {
@@ -92,6 +92,7 @@ fn line_of(run: &Run, happens: &Happens) -> Option<TurnLine> {
                 is: *is,
                 heard: None,
                 stopped: None,
+                spent: None,
             },
         )
         .map(|line| match line {
