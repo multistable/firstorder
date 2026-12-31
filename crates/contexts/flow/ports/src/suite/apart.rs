@@ -185,10 +185,7 @@ async fn asked_of_each<F: Store, B: Future<Output = F::Unit>>(
             .await
             .err(),
         store.await_pool(begun().await, one, then, None).await.err(),
-        store
-            .await_resume(begun().await, one, then, None)
-            .await
-            .err(),
+        store.await_resume(begun().await, one, then).await.err(),
         store.make_attempted_due(begun().await, then).await.err(),
         store.make_resumed_due(begun().await, then).await.err(),
     ]

@@ -12,7 +12,7 @@ use crate::suite::given::{
 
 /// A card that waits for its organisation to be resumed is made due by the call that makes those due, once, and by nothing that makes due a card that waits for a pool; a step of it that is kept before ends its wait; no other card is made due, and none of another organisation's.
 ///
-/// Scenario: a lease is claimed at 0 s, and a unit at 1 s keeps the card 1 of `acme` as failing. Units at 1 s keep that a pause kept back the offers of `acme`'s cards 1 to 6, the card 2 due at 900 s and the others at no time, the card 6 having waited for a pool before; and of `beta`'s card 1. A unit of `acme`'s at 2 s reads the card 1's due time and since when it has failed; keeps the card 3 due at no time, the card 4 as failing and due at 800 s, that the offer of the card 5 found no pool, and the card 7, which waits for nothing, due at no time. `acme` gets the pool `main`. A unit at 3 s makes due what waits for `acme` to be resumed, and is dropped, and one at 4 s does it and is kept. A unit then keeps the cards 1, 2, 5 and 6 due at no time, and one at 5 s makes due once more what waits for `acme` to be resumed. What is due by 5 s is read after the pool, after the unit dropped and after each kept one.
+/// Scenario: a lease is claimed at 0 s, and a unit at 1 s keeps the card 1 of `acme` as failing. Units at 1 s keep that a pause kept back the offers of `acme`'s cards 1 to 6, the card 6 having waited for a pool before, and of `beta`'s card 1; and `acme`'s make its card 2 due at 900 s. A unit of `acme`'s at 2 s reads the card 1's due time and since when it has failed; keeps the card 3 due at no time, the card 4 as failing and due at 800 s, that the offer of the card 5 found no pool, and the card 7, which waits for nothing, due at no time. `acme` gets the pool `main`. A unit at 3 s makes due what waits for `acme` to be resumed, and is dropped, and one at 4 s does it and is kept. A unit then keeps the cards 1, 2, 5 and 6 due at no time, and one at 5 s makes due once more what waits for `acme` to be resumed. What is due by 5 s is read after the pool, after the unit dropped and after each kept one.
 ///
 /// Expected behavior:
 /// - the card 1 has no due time, and has failed since no time, once it is kept so;
@@ -33,14 +33,14 @@ pub async fn a_card_that_a_pause_kept_back_is_made_due_once_and_no_other_is<S: S
     let waits = store.await_pool(unit, card(6), at(1, 0), None).await;
     let mut unit = sure(waits, "await_pool");
     for n in 1..=6 {
-        let own = (n == 2).then(|| at(900, 0));
-        let kept = store.await_resume(unit, card(n), at(1, 0), own).await;
+        let kept = store.await_resume(unit, card(n), at(1, 0)).await;
         unit = sure(kept, "await_resume");
     }
-    stores.finish(unit).await;
+    let later = store.make_due(unit, &[card(2)], at(900, 0)).await;
+    stores.finish(sure(later, "make_due")).await;
     let unit = fenced_in(stores, &beta, at(1, 0), number).await;
     let theirs = stores.store_of(&beta);
-    let kept = theirs.await_resume(unit, card(1), at(1, 0), None).await;
+    let kept = theirs.await_resume(unit, card(1), at(1, 0)).await;
     stores.finish(sure(kept, "await_resume")).await;
     let unit = fenced(stores, at(2, 0), number).await;
     let (unit, own) = sure(store.due_at(unit, card(1)).await, "due_at");

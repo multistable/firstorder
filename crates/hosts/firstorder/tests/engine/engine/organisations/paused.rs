@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the engine does as an organisation is paused and resumed: which cards each wakes, what it stops, that it begins nothing meanwhile, and that a pause that stands no more stops nothing, whoever follows its line; and that of two pauses at once one is kept.
+//! What the engine does as an organisation is paused and resumed: which cards each wakes, what it stops, that it begins nothing meanwhile, that a pause which comes as it judges a card stops the card's turn all the same, and that a pause that stands no more stops nothing, whoever follows its line; and that of two pauses at once one is kept.
 
 use board_ports::Store as _;
 use board_ports::suite::Stores as _;
@@ -7,7 +7,7 @@ use flow_application::{Advanced, Pausing, Turned};
 use landing_application::testing::Scripted;
 use pg::TestDatabase;
 use wire::access::Kind;
-use wire::board::{TagAdded, TagId};
+use wire::board::{CardId, TagAdded, TagId};
 use wire::flow::{AttemptRef, Ending, ReturnedLoss, TurnNumber};
 use wire::log::Event;
 
@@ -17,6 +17,7 @@ use super::super::claims::begun;
 use super::super::offers::{LAPSES_AFTER, person};
 use super::super::pools::{made, pool};
 use super::super::stalled::Stop;
+use super::super::turns::Program;
 use super::super::{Both, MANY, at, card, following};
 use super::{advanced, organisation};
 use crate::policy::policy;
@@ -182,15 +183,8 @@ async fn a_pause_that_was_resumed_stops_nothing_as_its_line_is_followed() {
     assert_eq!((wrote, removes), (0, vec![]));
 }
 
-/// A pause that is kept as the engine is about to offer a turn's next attempt keeps the offer back, and the turn goes on once the organisation is resumed.
-///
-/// Scenario: a card's turn is begun and claimed, and its attempt is returned, preempted. The engine beats, takes that, and freezes before it asks where the next attempt is offered; the organisation is paused meanwhile, and the engine goes on. It follows the pause; the organisation is resumed; and it follows that, and advances the card.
-///
-/// Expected behavior:
-/// - no attempt is offered under the pause, and the card is not due by its line;
-/// - the card is due by the resume, and the attempt 2 is offered.
-#[tokio::test]
-async fn a_pause_kept_as_the_engine_would_offer_keeps_the_offer_back_until_the_resume() {
+/// Returns a program whose organisation was paused as its engine was about to offer a turn's next attempt, and the turn's card: the turn is begun and claimed, and its attempt is returned, preempted; the engine beats, takes that, reads no pause, and freezes before it asks where the next attempt is offered; the organisation is paused meanwhile, and the engine goes on.
+async fn paused_as_it_would_offer() -> (Program, CardId) {
     let (both, lease) = begun(1).await;
     let mut program = both.driven(lease, 1);
     let made = program.waiting().await;
@@ -205,20 +199,72 @@ async fn a_pause_kept_as_the_engine_would_offer_keeps_the_offer_back_until_the_r
     let both = &program.both;
     both.frozen_over(now, Some(lease), stop, &forge, pausing)
         .await;
-    program.follows().await;
-    let under_it = (
-        program.hands(&[]).await,
-        program.both.due(program.seconds).await,
-    );
-    program.resumed().await;
-    program.follows().await;
+    (program, made)
+}
+
+/// Has the engine of `program` look `times` times at what is due, each time once it followed the log, and returns what its advances answered, in order.
+async fn looks(program: &mut Program, times: usize) -> Vec<Advanced> {
+    let mut answers = Vec::new();
+    for _ in 0..times {
+        program.follows().await;
+        for card in program.both.due(program.seconds).await {
+            answers.push(program.advances(card).await);
+        }
+    }
+    answers
+}
+
+/// A pause that comes as the engine is about to offer a turn's next attempt, and is resumed by the time that the engine looks at the card again, stops nothing: the turn goes on with that attempt.
+///
+/// Scenario: a card's turn is begun and claimed, and its attempt is returned, preempted. The engine beats, takes that, and freezes before it asks where the next attempt is offered; the organisation is paused meanwhile, and the engine goes on. The pool calls; the organisation is resumed; and the engine follows the log and advances the card.
+///
+/// Expected behavior:
+/// - under the pause the card is due at once, and the pool is handed nothing;
+/// - once the organisation is resumed, the attempt 2 is offered.
+#[tokio::test]
+async fn a_pause_kept_as_the_engine_would_offer_and_resumed_by_its_next_look_stops_nothing() {
+    let (mut program, made) = paused_as_it_would_offer().await;
+
     let due = program.both.due(program.seconds).await;
-    let next = program.advances(made).await;
+    let handed = program.hands(&[]).await;
+    program.resumed().await;
+    let next = looks(&mut program, 1).await;
     program.both.remove().await;
 
-    assert_eq!(under_it, (vec![], vec![]));
-    assert_eq!(due, [made]);
-    assert_eq!(next, Advanced::Turned(Turned::Offered(reference(1, 2))));
+    assert_eq!((due, handed), (vec![made], vec![]));
+    let offered = Turned::Offered(reference(1, 2));
+    assert_eq!(next, [Advanced::Turned(offered)]);
+}
+
+/// A pause that comes as the engine is about to offer a turn's next attempt stops the turn as it stops any other, however long it lasts: the turn never reaches its limit under it, nobody is handed the card, and the card's next turn begins once the organisation is resumed.
+///
+/// Scenario: a card's turn is begun and claimed, and its attempt is returned, preempted. The engine beats, takes that, and freezes before it asks where the next attempt is offered; the organisation is paused meanwhile, and the engine goes on. It looks three times at what is due, each time once it followed the log; as long passes as a turn may take, and it looks three times more; the organisation is resumed, and it looks once.
+///
+/// Expected behavior:
+/// - before the limit the turn 1 ends, stopped, and the beginning of the turn 2 is left, since the organisation is paused;
+/// - past the limit no card is due;
+/// - by the resume the turn 2 begins.
+#[tokio::test]
+async fn a_pause_kept_as_the_engine_would_offer_stops_the_turn_however_long_it_lasts() {
+    let (mut program, _) = paused_as_it_would_offer().await;
+
+    let before = looks(&mut program, 3).await;
+    program.waits_out_the_limit();
+    let past = looks(&mut program, 3).await;
+    program.resumed().await;
+    let resumed = looks(&mut program, 1).await;
+    program.both.remove().await;
+
+    let stopped = Turned::Ended(reference(1, 2), Ending::Stopped);
+    let held = kept_back(TurnNumber::FIRST.next(), Kind::Build);
+    assert_eq!(
+        [before, past, resumed],
+        [
+            vec![Advanced::Turned(stopped), held],
+            vec![],
+            vec![Advanced::Turned(Turned::Began(second_turn(1)))],
+        ]
+    );
 }
 
 /// Of two pauses at once the second waits for the first, and is answered with it: one pause stands, and one line says so.

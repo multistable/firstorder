@@ -143,10 +143,9 @@ impl Store for PostgresStore {
         unit: Transaction,
         card: CardId,
         at: Time,
-        due: Option<Time>,
     ) -> Result<Transaction, Failure> {
         let org = self.ours(&unit)?;
-        runs::await_resume(unit, org, card, at, due).await
+        runs::await_resume(unit, org, card, at).await
     }
 
     async fn make_attempted_due(

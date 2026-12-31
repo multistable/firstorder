@@ -259,20 +259,19 @@ pub(crate) async fn await_pool(
     keep_stepped(unit, org, card, due, Waits::Pool(at)).await
 }
 
-/// Keeps that the pause of the organisation `org` kept back the offer of `card` at `at`, and `due` as when the card is next due, and clears since when it has failed, as the port's `await_resume` says.
+/// Keeps that the pause of the organisation `org` kept back the offer of `card` at `at`, and that the card is due at no time, and clears since when it has failed, as the port's `await_resume` says.
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] before the fence, or where `at` or `due` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] before the fence, or where `at` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn await_resume(
     unit: Transaction,
     org: &str,
     card: CardId,
     at: Time,
-    due: Option<Time>,
 ) -> Result<Transaction, Failure> {
     fenced(&unit, "`await_resume` came in a unit that was not fenced.")?;
-    keep_stepped(unit, org, card, due, Waits::Resume(at)).await
+    keep_stepped(unit, org, card, None, Waits::Resume(at)).await
 }
 
 /// What a card waits for beside its due time once a step of it succeeded, with when its offer was kept back.

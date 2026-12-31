@@ -40,7 +40,7 @@ pub enum Advanced {
         /// The platform's code for the move.
         why: Why,
     },
-    /// The card waits until `until`, when it is next due, or for a line (of the log) where none; or, where its turn goes on and its next attempt went nowhere, for its organisation's first pool or for its resuming before, whichever held the offer back.
+    /// The card waits until `until`, when it is next due, or for a line (of the log) where none; or, where its turn goes on and its next attempt found no pool, for its organisation's first one before. Where a pause came as that attempt was to be offered, `until` is the unit's own time, and the card is due at once.
     Waits {
         /// When it is next due.
         until: Option<Time>,
@@ -107,7 +107,7 @@ pub enum Unable {
 ///
 /// A card moves into working for `begun` as its turn's first claim is taken, in the unit of that claim, as [`take_once`] says; where it did not then, as where the board did not offer the move, it does here once the board does.
 ///
-/// An offer that finds no pool is told to the store, at the unit's time, and the card is then due once its organisation has one, as [`Store::await_pool`](flow_ports::Store::await_pool) says, whatever time it is due at. One that a pause of the organisation keeps back is told so too, and the card is then due once the engine follows the line that resumes it, as [`Store::await_resume`](flow_ports::Store::await_resume) says. A pause stops the card's turn that goes, as a hold of turns on the card does, and the line that says so names the pause's own line as its cause; whatever else stops a turn is named by none.
+/// An offer that finds no pool is told to the store, at the unit's time, and the card is then due once its organisation has one, as [`Store::await_pool`](flow_ports::Store::await_pool) says, whatever time it is due at. A turn's beginning that a pause of the organisation keeps back is told so too, and the card is then due once the engine follows the line that resumes it, as [`Store::await_resume`](flow_ports::Store::await_resume) says. A pause stops the card's turn that goes, as a hold of turns on the card does, and the line that says so names the pause's own line as its cause; whatever else stops a turn is named by none. Where a pause comes only as that turn's next attempt is to be offered, the attempt is kept back and the card is due at once: the next advance stops the turn, or offers the attempt where the organisation was resumed by then.
 ///
 /// # Errors
 ///

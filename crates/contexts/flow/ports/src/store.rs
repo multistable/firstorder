@@ -168,17 +168,16 @@ pub trait Store: Send + Sync {
         due: Option<Time>,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
-    /// Keeps that the pause of the organisation kept back the offer of `card` at `at`, and `due` as when the card is next due, each to the microsecond, and clears since when the card has failed and that it waits for a pool, as [`Store::keep_due`] does: the card waits for its organisation to be resumed. [`Store::make_resumed_due`] makes it due, until a call here, of [`Store::keep_due`], of [`Store::await_pool`] or of [`Store::keep_failing`] keeps the card again. [`Store::make_due`] and [`Store::mark_due`] leave it waiting, and [`Store::due_at`] answers `due` alone.
+    /// Keeps that the pause of the organisation kept back the offer of `card` at `at`, to the microsecond, and that the card is due at no time, and clears since when the card has failed and that it waits for a pool, as [`Store::keep_due`] does: the card waits for its organisation to be resumed. [`Store::make_resumed_due`] makes it due, until a call here, of [`Store::keep_due`], of [`Store::await_pool`] or of [`Store::keep_failing`] keeps the card again. [`Store::make_due`] and [`Store::mark_due`] make it due as any other card, and leave it waiting.
     ///
     /// # Errors
     ///
-    /// As [`Store::await_pool`] fails.
+    /// [`Failure::Misused`] before `fence`, or where `at` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn await_resume(
         &self,
         unit: Self::Unit,
         card: CardId,
         at: Time,
-        due: Option<Time>,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
     /// Makes each card of which the store keeps an attempt, offered, claimed or leaving, due at `at`, as [`Store::make_due`] does, and no other card: those that have something to stop once the organisation is paused.

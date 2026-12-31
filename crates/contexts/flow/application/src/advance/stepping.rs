@@ -59,17 +59,17 @@ pub(super) enum Due {
     At(Option<Time>),
     /// A pool of the card's organisation, which the offer of its turn's attempt found none of; or this time before, where there is one.
     WithPool(Option<Time>),
-    /// The resuming of the card's organisation, whose pause kept back the offer of its turn's attempt; or this time before, where there is one.
-    WithResume(Option<Time>),
+    /// The resuming of the card's organisation, whose pause kept back the beginning of its turn.
+    WithResume,
 }
 
 impl Due {
-    /// Returns what makes a card due again whose offer went nowhere for `why`, and which is due at `until` whatever becomes of that.
-    const fn unoffered(why: Unable, until: Option<Time>) -> Self {
+    /// Returns what makes a card due again the beginning of whose turn `why` held back.
+    const fn unbegun(why: Unable) -> Self {
         match why {
-            Unable::NoPool => Self::WithPool(until),
-            Unable::Paused => Self::WithResume(until),
-            Unable::AttemptStands => Self::At(until),
+            Unable::NoPool => Self::WithPool(None),
+            Unable::Paused => Self::WithResume,
+            Unable::AttemptStands => Self::At(None),
         }
     }
 
@@ -88,7 +88,7 @@ impl Due {
         match self {
             Self::At(due) => flow.keep_due(unit, card, due).await,
             Self::WithPool(due) => flow.await_pool(unit, card, at, due).await,
-            Self::WithResume(due) => flow.await_resume(unit, card, at, due).await,
+            Self::WithResume => flow.await_resume(unit, card, at).await,
         }
     }
 }
@@ -151,8 +151,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A> Stepping<'_, B, F, T, E, A>
             (unit, None) => unit,
             (unit, Some(why)) => {
                 let step = Step::Begin(begin);
-                let due = Due::unoffered(why, None);
-                return Ok((unit, due, Advanced::Left { step, why }));
+                return Ok((unit, Due::unbegun(why), Advanced::Left { step, why }));
             }
         };
         let line = TurnLine::Started(start_line(&begin));
@@ -161,7 +160,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A> Stepping<'_, B, F, T, E, A>
         Ok((unit, Due::At(None), turned))
     }
 
-    /// Offers the attempt that the turn that runs goes on with, since the one before it is gone. No line says so: the loss before it does. The card waits until `until`, which is returned too, though the offer goes nowhere.
+    /// Offers the attempt that the turn that runs goes on with, since the one before it is gone. No line says so: the loss before it does. The card waits until `until`, which is returned too, though the offer finds no pool. Where a pause keeps the offer back, the card is due at once instead: the pause came after the step was judged, which read none, so the next look stops the turn by it, or offers the attempt where the organisation was resumed by then.
     async fn next(
         &self,
         unit: B::Unit,
@@ -173,13 +172,16 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A> Stepping<'_, B, F, T, E, A>
         let kind = session.ok_or_else(apart)?.kind.clone();
         let offered = Offered::next(attempt, running, kind, self.at);
         let (unit, held) = self.offer(unit, offered).await?;
-        Ok(match held {
-            None => {
-                let offered = Advanced::Turned(Turned::Offered(attempt));
-                (unit, Due::At(until), offered)
+        let (due, advanced) = match held {
+            None => (Due::At(until), Advanced::Turned(Turned::Offered(attempt))),
+            Some(Unable::NoPool) => (Due::WithPool(until), Advanced::Waits { until }),
+            Some(Unable::AttemptStands) => (Due::At(until), Advanced::Waits { until }),
+            Some(Unable::Paused) => {
+                let until = Some(self.at);
+                (Due::At(until), Advanced::Waits { until })
             }
-            Some(why) => (unit, Due::unoffered(why, until), Advanced::Waits { until }),
-        })
+        };
+        Ok((unit, due, advanced))
     }
 
     /// Marks that the claim of `attempt` lapsed, which asks the attempt to go. No line says that: its loss does, once it is known to be gone. The card waits until `until`, which is returned too.

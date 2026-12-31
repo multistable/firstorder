@@ -80,7 +80,7 @@ async fn unfenced<S: Stores>(stores: &S) {
     let met = store.await_pool(unit, card(1), at(1, 0), None).await.err();
     assert_misused(met.as_ref(), "a wait for a pool kept without the fence");
     let unit = stores.begin(at(1, 0)).await;
-    let waits = store.await_resume(unit, card(1), at(1, 0), None).await;
+    let waits = store.await_resume(unit, card(1), at(1, 0)).await;
     assert_misused(
         waits.err().as_ref(),
         "a wait for a resume kept without the fence",
