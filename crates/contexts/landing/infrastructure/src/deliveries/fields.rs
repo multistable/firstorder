@@ -7,27 +7,35 @@ mod tests;
 use std::fmt::{self, Formatter};
 
 use landing_ports::Unreadable;
-use serde::de::{DeserializeOwned, IgnoredAny, MapAccess, Visitor};
+use serde::de::{DeserializeOwned, DeserializeSeed, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 
-/// The name of each of a body's own fields that the program reads, of any event. A field of another name is passed over as it is read, so that nothing of it is held, such as a push's `commits`, which whoever pushes makes as long as they like. A field that an event comes to be read from is named here too, or it reads as missing.
-const READ: [&str; 17] = [
+/// The path of each field that the program reads of a body, of any event. Every other field, a body's own or one within another, is passed over as it is read, so that nothing of it is held: a push's `commits` and a deployment's `payload` are as long as whoever made them likes. A field that an event comes to be read from is named here too, or it reads as missing.
+const READ: [&str; 25] = [
     "action",
     "after",
     "before",
-    "check_run",
+    "check_run.conclusion",
+    "check_run.head_sha",
+    "check_run.name",
+    "check_run.status",
     "context",
-    "deployment",
-    "deployment_status",
-    "installation",
-    "issue",
-    "pull_request",
+    "deployment.environment",
+    "deployment.sha",
+    "deployment_status.state",
+    "installation.id",
+    "issue.number",
+    "issue.pull_request",
+    "pull_request.head.sha",
+    "pull_request.merged",
+    "pull_request.number",
     "ref",
     "repositories_added",
     "repositories_removed",
-    "repository",
-    "sender",
+    "repository.full_name",
+    "sender.login",
+    "sender.type",
     "sha",
     "state",
 ];
@@ -45,7 +53,7 @@ pub(super) fn unless_missing<T>(read: Result<T, Unreadable>) -> Result<Option<T>
     }
 }
 
-/// A delivery's body, parsed once: of its own fields, those that [`READ`] names. It has no `Debug`, so that nothing prints it.
+/// A delivery's body, parsed once: the fields that [`READ`] leads to. It has no `Debug`, so that nothing prints it.
 pub(super) struct Fields(Value);
 
 impl Fields {
@@ -98,29 +106,77 @@ impl Fields {
 
 impl<'de> Deserialize<'de> for Fields {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        deserializer.deserialize_map(Keeping)
+        deserializer
+            .deserialize_map(Keeping(READ.to_vec()))
+            .map(Self)
     }
 }
 
-/// Reads an object field by field, and keeps those that [`READ`] names.
-struct Keeping;
+/// Reads one value, and keeps of an object the fields that these paths lead to from it. What is no object is kept as such, so that a field that is looked for in it is refused by its path: of a list, that it is one, and of anything else, what it is.
+struct Keeping(Vec<&'static str>);
+
+impl<'de> DeserializeSeed<'de> for Keeping {
+    type Value = Value;
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Value, D::Error> {
+        deserializer.deserialize_any(self)
+    }
+}
 
 impl<'de> Visitor<'de> for Keeping {
-    type Value = Fields;
+    type Value = Value;
 
     fn expecting(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         formatter.write_str("an object")
     }
 
-    fn visit_map<A: MapAccess<'de>>(self, mut object: A) -> Result<Fields, A::Error> {
+    fn visit_unit<E>(self) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_bool<E>(self, value: bool) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_i64<E>(self, value: i64) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_u64<E>(self, value: u64) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_f64<E>(self, value: f64) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_str<E>(self, value: &str) -> Result<Value, E> {
+        Ok(value.into())
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut list: A) -> Result<Value, A::Error> {
+        while list.next_element::<IgnoredAny>()?.is_some() {}
+        Ok(Value::Array(Vec::new()))
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut object: A) -> Result<Value, A::Error> {
         let mut kept = Map::new();
         while let Some(name) = object.next_key::<String>()? {
-            if READ.contains(&name.as_str()) {
-                kept.insert(name, object.next_value()?);
-            } else {
-                object.next_value::<IgnoredAny>()?;
-            }
+            let from_here = self.0.iter().filter_map(|path| {
+                let (first, rest) = path.split_once('.').unwrap_or((path, ""));
+                (first == name).then_some(rest)
+            });
+            let from_here = from_here.collect::<Vec<_>>();
+            let value = match from_here.as_slice() {
+                [] => {
+                    object.next_value::<IgnoredAny>()?;
+                    continue;
+                }
+                [""] => object.next_value()?,
+                _ => object.next_value_seed(Keeping(from_here))?,
+            };
+            kept.insert(name, value);
         }
-        Ok(Fields(Value::Object(kept)))
+        Ok(Value::Object(kept))
     }
 }

@@ -239,6 +239,49 @@ fn a_field_of_another_form_is_refused_by_its_path() {
     assert_refused("push", &nowhere, Unreadable::Misshapen("after"));
 }
 
+/// A field that is looked for in what is no object is refused by its own path.
+///
+/// Scenario: a deployment's body has in the place of its deployment, and a pull's in the place of the pull's head, in turn true, 7, -7, a fraction, a text and a list that holds the object that belongs there; and then null.
+///
+/// Expected behavior:
+/// - each but null is refused `Misshapen`, with the path of the first field that is read there;
+/// - null leaves out what is read there: the deployment is refused `Missing`, by the same path, and the pull is said with no latest commit, which it may leave out.
+#[test]
+fn a_field_that_is_looked_for_in_what_is_no_object_is_refused_by_its_path() {
+    for (name, at, path) in [
+        ("deployment_status", "deployment", "deployment.environment"),
+        ("pull_request", "pull_request.head", "pull_request.head.sha"),
+    ] {
+        let object = json!([{"environment": "invented", "sha": COMMIT}]);
+        for value in [
+            json!(true),
+            json!(7),
+            json!(-7),
+            json!(1.5),
+            json!("invented"),
+            object,
+        ] {
+            assert_refused(
+                name,
+                &with(name, &[(at, value)]),
+                Unreadable::Misshapen(path),
+            );
+        }
+    }
+    let nowhere = with("deployment_status", &[("deployment", Value::Null)]);
+    let missing = Unreadable::Missing("deployment.environment");
+    assert_refused("deployment_status", &nowhere, missing);
+    let headless = with("pull_request", &[("pull_request.head", Value::Null)]);
+    assert_eq!(
+        said(&event("pull_request"), headless.to_string().as_bytes()),
+        Ok(Said::Pull {
+            pull: pull(),
+            latest: None,
+            act: PullAct::Merged,
+        })
+    );
+}
+
 /// A refusal quotes nothing of the body, and a body that is no JSON object is refused whatever the event.
 ///
 /// Scenario: a status whose commit is an invented text is read; then each event that the program reads, and an invented one, with a list as its body, and with a form's text that holds a whole body.
