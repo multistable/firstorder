@@ -74,6 +74,26 @@ export type ActorId = string;
 export type Via = string;
 
 /**
+ * Each value of `Via` that its contract knows.
+ */
+export const VIA_VALUES = [
+  "page",
+  "cli",
+  "laptop",
+  "turn",
+  "linear",
+  "slack",
+  "extension",
+  "automation",
+  "engine",
+] as const;
+
+/**
+ * A value of `Via` that its contract knows.
+ */
+export type KnownVia = (typeof VIA_VALUES)[number];
+
+/**
  * A board's id, which its policy gives it.
  */
 export type BoardId = string;
@@ -104,6 +124,26 @@ export interface Holder {
 export type Role = string;
 
 /**
+ * Each value of `Role` that its contract knows.
+ */
+export const ROLE_VALUES = [
+  "intake",
+  "waiting_for_yes",
+  "waiting_to_start",
+  "working",
+  "needs_person",
+  "awaiting_signoff",
+  "landing",
+  "done",
+  "dropped",
+] as const;
+
+/**
+ * A value of `Role` that its contract knows.
+ */
+export type KnownRole = (typeof ROLE_VALUES)[number];
+
+/**
  * The id of a channel, by which a card names the one that it came through: a slug that the channel's maker chooses and that never changes, in the form of every object's id. Each board has the channel `direct`, for its own people and their agents.
  */
 export type ChannelId = string;
@@ -114,6 +154,33 @@ export type ChannelId = string;
 export type Why = string;
 
 /**
+ * Each value of `Why` that its contract knows.
+ */
+export const WHY_VALUES = [
+  "accepted",
+  "declined",
+  "duplicate",
+  "withdrawn",
+  "begun",
+  "signoff_needed",
+  "signed_off",
+  "changes_asked",
+  "signoff_voided",
+  "build_owed",
+  "handed_on",
+  "answered",
+  "all_merged",
+  "reverted",
+  "pull_opened",
+  "last_merged",
+] as const;
+
+/**
+ * A value of `Why` that its contract knows.
+ */
+export type KnownWhy = (typeof WHY_VALUES)[number];
+
+/**
  * A comment's id.
  */
 export type CommentId = string;
@@ -122,6 +189,22 @@ export type CommentId = string;
  * How a card was closed, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `merged`: Its work merged. `data`: Its work was done to data, outside any repository. `answer`: It was answered, in words. `duplicate`: It asks what another card asks, and that one goes on. `not_planned`: It ended with nothing done, since no one plans its work.
  */
 export type Closing = string;
+
+/**
+ * Each value of `Closing` that its contract knows.
+ */
+export const CLOSING_VALUES = [
+  "merged",
+  "data",
+  "answer",
+  "duplicate",
+  "not_planned",
+] as const;
+
+/**
+ * A value of `Closing` that its contract knows.
+ */
+export type KnownClosing = (typeof CLOSING_VALUES)[number];
 
 /**
  * One new card that a split makes.
@@ -143,9 +226,38 @@ export interface Piece {
 export type Assignment = string;
 
 /**
+ * Each value of `Assignment` that its contract knows.
+ */
+export const ASSIGNMENT_VALUES = [
+  "round_robin",
+  "mover",
+  "person",
+] as const;
+
+/**
+ * A value of `Assignment` that its contract knows.
+ */
+export type KnownAssignment = (typeof ASSIGNMENT_VALUES)[number];
+
+/**
  * Whom words or an ask are for: who, never where, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `everyone`: Everyone on the card. `reporter`: The card's reporter. `engineer`: The card's engineer. `duplicate_reporters`: The reporters of the cards closed as duplicates of this one.
  */
 export type Addressee = string;
+
+/**
+ * Each value of `Addressee` that its contract knows.
+ */
+export const ADDRESSEE_VALUES = [
+  "everyone",
+  "reporter",
+  "engineer",
+  "duplicate_reporters",
+] as const;
+
+/**
+ * A value of `Addressee` that its contract knows.
+ */
+export type KnownAddressee = (typeof ADDRESSEE_VALUES)[number];
 
 /**
  * A tag's id, by which the policy declares the tag and a card carries it: a slug, in the form of every object's id, that names one tag in the whole organisation. A tag that the policy does not declare has an id of the same form, since the policy may declare it later, and it is then the same tag.
@@ -161,6 +273,19 @@ export type LinkId = string;
  * What sort of thing a link ties a card to: any name. A kind that the program does not know is taken and kept, and no rule judges it. Known values: `duplicate`: The card asks what the card that the link points at asks, and that card is the one that goes on. `pull`: The link's address names a pull request of the card, written `owner/name#number`, whose state the card's log follows.
  */
 export type LinkKind = string;
+
+/**
+ * Each value of `LinkKind` that its contract knows.
+ */
+export const LINK_KIND_VALUES = [
+  "duplicate",
+  "pull",
+] as const;
+
+/**
+ * A value of `LinkKind` that its contract knows.
+ */
+export type KnownLinkKind = (typeof LINK_KIND_VALUES)[number];
 
 /**
  * What a link points at, in one of a set of forms that may grow.
@@ -195,6 +320,21 @@ export type AskId = string;
  * What sort of question an ask is, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked.
  */
 export type AskKind = string;
+
+/**
+ * Each value of `AskKind` that its contract knows.
+ */
+export const ASK_KIND_VALUES = [
+  "question",
+  "acceptance",
+  "signoff",
+  "trial",
+] as const;
+
+/**
+ * A value of `AskKind` that its contract knows.
+ */
+export type KnownAskKind = (typeof ASK_KIND_VALUES)[number];
 
 /**
  * One answer that an ask offers.
@@ -240,6 +380,23 @@ export type Seconds = number;
 export type Need = string;
 
 /**
+ * Each value of `Need` that its contract knows.
+ */
+export const NEED_VALUES = [
+  "product_decision",
+  "missing_context",
+  "missing_access",
+  "friction",
+  "governance",
+  "findable",
+] as const;
+
+/**
+ * A value of `Need` that its contract knows.
+ */
+export type KnownNeed = (typeof NEED_VALUES)[number];
+
+/**
  * A check's name, which is its id among the checks of one subject.
  */
 export type CheckName = string;
@@ -250,14 +407,59 @@ export type CheckName = string;
 export type Subject = string;
 
 /**
+ * Each value of `Subject` that its contract knows.
+ */
+export const SUBJECT_VALUES = [
+  "card",
+] as const;
+
+/**
+ * A value of `Subject` that its contract knows.
+ */
+export type KnownSubject = (typeof SUBJECT_VALUES)[number];
+
+/**
  * What a check holds up until it passes, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `brief`: Handing in the brief. `build`: The first build. `landing`: The move into landing. `merge`: Every merge. `done`: Closing the card.
  */
 export type Stage = string;
 
 /**
+ * Each value of `Stage` that its contract knows.
+ */
+export const STAGE_VALUES = [
+  "brief",
+  "build",
+  "landing",
+  "merge",
+  "done",
+] as const;
+
+/**
+ * A value of `Stage` that its contract knows.
+ */
+export type KnownStage = (typeof STAGE_VALUES)[number];
+
+/**
  * Where a check stands, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `pending`: It is not judged yet. `passed`: It holds. `failed`: It does not hold, and the agent looks. `rejected`: It does not hold, and a person looks. `waived`: A person let it go. `not_needed`: The card does not need it.
  */
 export type CheckState = string;
+
+/**
+ * Each value of `CheckState` that its contract knows.
+ */
+export const CHECK_STATE_VALUES = [
+  "pending",
+  "passed",
+  "failed",
+  "rejected",
+  "waived",
+  "not_needed",
+] as const;
+
+/**
+ * A value of `CheckState` that its contract knows.
+ */
+export type KnownCheckState = (typeof CHECK_STATE_VALUES)[number];
 
 /**
  * The number of a turn on its card, from 1. A turn with a greater number began later.
@@ -275,9 +477,37 @@ export type SessionNumber = number;
 export type Kind = string;
 
 /**
+ * Each value of `Kind` that its contract knows.
+ */
+export const KIND_VALUES = [
+  "build",
+  "investigate",
+] as const;
+
+/**
+ * A value of `Kind` that its contract knows.
+ */
+export type KnownKind = (typeof KIND_VALUES)[number];
+
+/**
  * Why a turn began, from a set that may grow. A turn begun again after a stop keeps the occasion of the turn that the stop ended. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `first`: It is the card's first turn of its kind. `declined`: It tells the card's reporter that a person declined the card. `reopened`: The card was opened again after its close. `news`: News woke its session.
  */
 export type Occasion = string;
+
+/**
+ * Each value of `Occasion` that its contract knows.
+ */
+export const OCCASION_VALUES = [
+  "first",
+  "declined",
+  "reopened",
+  "news",
+] as const;
+
+/**
+ * A value of `Occasion` that its contract knows.
+ */
+export type KnownOccasion = (typeof OCCASION_VALUES)[number];
 
 /**
  * The number of an attempt at its turn, from 1. Each attempt after the first has the number after the one before it.
@@ -288,6 +518,23 @@ export type AttemptNumber = number;
  * What took an attempt, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `crashed`: Where it ran crashed, or it stopped with nothing asking it to: the attempt counts against its turn. `preempted`: Where it ran was taken back, to make room for other work: the attempt counts nothing against its turn. `never_started`: It was handed out to run, and never began to: the attempt counts against its turn. `vanished`: It went with no word of what took it: the attempt counts against its turn. `unreachable`: It gave up, since it could not reach the program: the attempt counts nothing against its turn. `lapsed`: Nothing was heard of it for as long as a claim lasts, and it was then removed: the attempt counts nothing against its turn.
  */
 export type Loss = string;
+
+/**
+ * Each value of `Loss` that its contract knows.
+ */
+export const LOSS_VALUES = [
+  "crashed",
+  "preempted",
+  "never_started",
+  "vanished",
+  "unreachable",
+  "lapsed",
+] as const;
+
+/**
+ * A value of `Loss` that its contract knows.
+ */
+export type KnownLoss = (typeof LOSS_VALUES)[number];
 
 /**
  * What a turn, or one attempt of it, is known to have cost. In `turn.ended` it is the whole turn's, over all of its attempts. In `attempt.lost`, and in what an attempt's end tells the program, it is that attempt's alone, and holds nothing of what the attempts before it spent, since the program adds those.
@@ -308,6 +555,24 @@ export type UsdMicros = number;
  * How a turn ended, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `stopped`: The program asked it to stop, and its attempt is gone. `lost`: Its attempts were lost past what a turn survives. `completed`: It did its work, and ended by itself. `over_deadline`: It ran past its limit, counted from when a pool first claimed one of its attempts, whatever became of them. `failed`: It could not go on with its work, as where its model refused it. `out_of_steps`: It took every step that it may take. `out_of_money`: It spent all that it may spend.
  */
 export type Ending = string;
+
+/**
+ * Each value of `Ending` that its contract knows.
+ */
+export const ENDING_VALUES = [
+  "stopped",
+  "lost",
+  "completed",
+  "over_deadline",
+  "failed",
+  "out_of_steps",
+  "out_of_money",
+] as const;
+
+/**
+ * A value of `Ending` that its contract knows.
+ */
+export type KnownEnding = (typeof ENDING_VALUES)[number];
 
 /**
  * A commit, by its id: forty lowercase hexadecimal digits.
@@ -386,6 +651,19 @@ export interface ManagedBy {
 export type Manager = string;
 
 /**
+ * Each value of `Manager` that its contract knows.
+ */
+export const MANAGER_VALUES = [
+  "files",
+  "terraform",
+] as const;
+
+/**
+ * A value of `Manager` that its contract knows.
+ */
+export type KnownManager = (typeof MANAGER_VALUES)[number];
+
+/**
  * A manager's own id: which folder's applier, or which Terraform workspace.
  */
 export type ManagerId = string;
@@ -418,6 +696,18 @@ export interface ChangedObject {
  * What an effect, an act that the program owes outside for a card, does there, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `read_pulls`: It reads the card's pulls from the forge.
  */
 export type OwedAct = string;
+
+/**
+ * Each value of `OwedAct` that its contract knows.
+ */
+export const OWED_ACT_VALUES = [
+  "read_pulls",
+] as const;
+
+/**
+ * A value of `OwedAct` that its contract knows.
+ */
+export type KnownOwedAct = (typeof OWED_ACT_VALUES)[number];
 
 /**
  * The payload of `card.created`: the card as it was created. Its tags and links follow in lines of their own.

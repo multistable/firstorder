@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the adapter of every page calls the server with, by the TypeScript client: the lines about a card,
-// what a reading gives, what a refusal and a fault become, and the sender of the page's commands.
+// what a reading gives, what a refusal and a fault become, the sender of the page's commands, and what more
+// than one page reads of an ask or sends about a card.
+import * as cards from "firstorder/api/cards";
 import * as feed from "firstorder/api/feed";
+import type { AskPut, CardView } from "firstorder/contracts/card-view";
 import type { Answered, Refused } from "firstorder/contracts/committed";
 import type { FeedItem } from "firstorder/contracts/feed";
 import type { Refusal } from "firstorder/contracts/refusal";
 import { type Credentials, Unanswered } from "firstorder/send";
 import type { RefusalDrawn } from "firstorder-kit/refusal";
 
-import type { Done } from "./port.ts";
+import type { Done, Option } from "./port.ts";
 
 /** What a reading gives: the page's port, the refusal of a call, or that what was read stands in a way that no signed board draws. */
 export type Reading<Port> =
@@ -141,5 +144,41 @@ export function sender(): Send {
     } catch (error) {
       return { message: error instanceof Error ? error.message : String(error) };
     }
+  };
+}
+
+/** Returns the answers that an ask offers, in its own order. */
+export function optionsOf({
+  options,
+  recommend,
+}: Pick<AskPut, "options" | "recommend">): readonly Option[] {
+  return options.map(({ key, text }) => ({
+    option: key,
+    says: text,
+    recommended: key === recommend,
+  }));
+}
+
+/** Returns the revision of a card's brief by which a person says yes or no to it. A revision counts from 1, and the server judges a card that has no brief on none. */
+export function revisionOf({ brief }: Pick<CardView, "brief">): number {
+  return brief?.revision ?? 1;
+}
+
+/** The acts on a card that more than one page takes, each by the one command that they all send. */
+export interface CardActs {
+  readonly answer: (ask: string, option: string) => Done;
+  /** Accepts the card's brief at a revision, as `revisionOf` says it. */
+  readonly accept: (brief_revision: number) => Done;
+  readonly takeOver: () => Done;
+}
+
+/** Returns those acts on one card, each sent by the page's one sender. */
+export function actsOn(credentials: Credentials, to: To, send: Send): CardActs {
+  return {
+    answer: (ask, option) =>
+      send("answer", to, { ask, option }, (at, sent) => cards.answer(credentials, at, sent)),
+    accept: (brief_revision) =>
+      send("accept", to, { brief_revision }, (at, sent) => cards.accept(credentials, at, sent)),
+    takeOver: () => send("take", to, {}, (at, sent) => cards.take(credentials, at, sent)),
   };
 }
