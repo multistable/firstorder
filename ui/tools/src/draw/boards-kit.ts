@@ -5,18 +5,7 @@
 import { VIEWER } from "./first/boards-tile.ts";
 import { PIECES, PLANS } from "./content.ts";
 import { rowNow, tileNow } from "./first/board.ts";
-import {
-  type Board,
-  esc,
-  everywhere,
-  grid,
-  idsHeld,
-  named,
-  PHONE,
-  postit,
-  section,
-  zone,
-} from "./html.ts";
+import { type Board, esc, everywhere, grid, idsHeld, named, PHONE, section, zone } from "./html.ts";
 import { mark } from "./marks.ts";
 import { force } from "./parts.ts";
 import { link, sent } from "./parts-record.ts";
@@ -55,12 +44,6 @@ export function sendingBoard(): Board {
       drawn,
     ),
   };
-}
-
-/** Returns Stop under its guard, the guard closed or lifted (DS-KIT-001). */
-function stop(lifted: boolean): string {
-  const said = lifted ? "lifted: press Stop, or the guard to lower it" : "closed: lift the guard";
-  return `<div class="k-stop${lifted ? " k-stop--up" : ""}"><div class="k-stop-well"><button class="k-stop-button">STOP</button><button class="k-stop-guard" aria-label="${lifted ? "lower the guard" : "lift the guard"}" aria-expanded="${lifted}"></button></div><span class="k-text-s k-stop-hint">${said}</span></div>`;
 }
 
 /** Returns board 09's specimens at a width: the desk's sizes, or the phone's. */
@@ -102,12 +85,6 @@ function specimens(width: number): string {
       phone ? "a tile, 358 wide" : "a tile, 272 wide",
       `<div style="width: var(--tile-width); max-width: 100%">${tileNow(PIECES.atWork, PLANS.signIn.name, VIEWER)}</div>`,
     ),
-    named(
-      phone
-        ? "Stop under its guard: 122 by 44; the guard, 44 high, lifts to a strip of 44 at its left, and Stop is 74 by 44"
-        : "Stop under its guard: 86 by 66; the guard lifts to a strip at the top, and Stop is 70 by 40",
-      `<div class="row">${stop(false)}${stop(true)}</div>`,
-    ),
   ].join("");
 }
 
@@ -118,17 +95,11 @@ export function phoneBoard(): Board {
     title: "09 · Phone sizes",
     heading: "Phone sizes",
     sub: "One markup: under a phone's scope a target is 44, a field 48 high with 16 px text, a regular row 64 for two lines.",
-    body: [
-      section(
-        "the desk's sizes and the phone's; 1440 and 390, light and dark",
-        "DS-SHAPE-002, DS-SHAPE-004, DS-KIT-001",
-        everywhere(specimens),
-      ),
-      postit(
-        "Stop on a phone",
-        "The guard and Stop take their phone sizes from the stop's tokens: every target 44, and the well one target high, so a phone can draw Stop.",
-      ),
-    ].join(""),
+    body: section(
+      "the desk's sizes and the phone's; 1440 and 390, light and dark",
+      "DS-SHAPE-002, DS-SHAPE-004",
+      everywhere(specimens),
+    ),
   };
 }
 
@@ -168,7 +139,7 @@ const RULES: readonly (readonly [string, string, string, string])[] = [
     "changed by a clash",
     "DS-KIT-001",
     "Stop is guarded.",
-    "Stop and the organisation's pause are guarded: lift the guard, then press.",
+    "An act that stops work says first what it stops, and there it is pressed.",
   ],
   [
     "changed by a clash",

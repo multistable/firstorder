@@ -534,16 +534,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   --field-text: 14px;
   --sheet-width: 640px;
   --clock-width: 112px;
-  --stop-well-width: 86px;
-  --stop-well-height: 66px;
-  --stop-button-left: 8px;
-  --stop-button-top: 18px;
-  --stop-button-width: 70px;
-  --stop-button-height: 40px;
-  --stop-guard-top: 14px;
-  --stop-guard-height: 50px;
-  --stop-guard-up-width: 86px;
-  --stop-guard-up-height: 14px;
   --motion-press: 60ms;
   --motion-state: 80ms;
   --motion-open: 120ms;
@@ -567,16 +557,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   --meter: 96px;
   --chart: 72px;
   --field-text: 16px;
-  --stop-well-width: 122px;
-  --stop-well-height: 44px;
-  --stop-button-left: 48px;
-  --stop-button-top: 0px;
-  --stop-button-width: 74px;
-  --stop-button-height: 44px;
-  --stop-guard-top: 0px;
-  --stop-guard-height: 44px;
-  --stop-guard-up-width: 44px;
-  --stop-guard-up-height: 44px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -660,20 +640,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 .k-button:disabled { background: transparent; color: var(--ink-muted); border: var(--line-regular) dashed var(--frame); box-shadow: none; cursor: not-allowed; }
 .k-off { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); }
 .k-off-why { font: 400 12px/1.45 var(--font-text); color: var(--ink-muted); }
-
-/* stop: under a hinged guard */
-.k-stop { display: flex; align-items: center; gap: var(--space-8); }
-.k-stop-well { position: relative; width: var(--stop-well-width); height: var(--stop-well-height); flex: none; }
-.k-stop-button { position: absolute; left: var(--stop-button-left); top: var(--stop-button-top); width: var(--stop-button-width); height: var(--stop-button-height); cursor: pointer;
-  background: var(--button-stop-fill); color: var(--button-stop-ink); border: var(--line-regular) solid var(--button-edge);
-  border-radius: var(--radius-control); box-shadow: var(--raise); font: 700 12px/1 var(--font-text); letter-spacing: 0.1em; }
-.k-stop-guard { position: absolute; left: 0; top: var(--stop-guard-top); width: var(--stop-well-width); height: var(--stop-guard-height); padding: 0; cursor: pointer;
-  border: var(--line-regular) solid var(--ink); border-radius: var(--radius-panel);
-  background: repeating-linear-gradient(135deg, transparent 0 6px, var(--hatch) 6px 8px);
-  transition: height var(--motion-open) var(--ease-open), top var(--motion-open) var(--ease-open); }
-.k-stop--up .k-stop-guard { top: 0; width: var(--stop-guard-up-width); height: var(--stop-guard-up-height); border-bottom: 0; border-radius: var(--radius-panel) var(--radius-panel) 0 0; background: var(--surface); }
-[data-size='phone'] .k-stop--up .k-stop-guard { border-bottom: var(--line-regular) solid var(--ink); border-right: 0; border-radius: var(--radius-panel) 0 0 var(--radius-panel); }
-.k-stop-hint { width: 96px; }
 
 /* field */
 .k-field { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
