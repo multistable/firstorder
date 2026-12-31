@@ -29,7 +29,7 @@ fn the_contract_holds_the_read_of_a_work_order_under_its_own_scheme() {
         api["paths"]["/v1/orgs/{org}/turns/{card}/{turn}/order"],
         json!({"get": {
             "operationId": "turns.order",
-            "description": "Answers the work order of the attempt whose token the request shows, whole, as the attempt's claim handed it, as often as it is asked while the attempt is live. It is refused `not_live` once the program asked the attempt to go, or holds that its claim lapsed, or that it is gone. The attempt's turn host alone calls it, with the attempt's token, and it asks no permission.",
+            "description": "Answers the work order of the attempt whose token the request shows, whole, as the attempt's claim handed it, as often as it is asked while the attempt is live. Nothing signs what it answers, so no turn host is to start an attempt from it. It is refused `not_live` once the program asked the attempt to go, or holds that its claim lapsed, or that it is gone. The attempt's turn host alone calls it, with the attempt's token, and it asks no permission.",
             "security": [{"attempt": []}],
             "parameters": [
                 {"$ref": "#/components/parameters/org"},

@@ -33,7 +33,7 @@ pub(super) const ROWS: &[Endpoint] = &[
         ORDER_AT,
         Takes::Nothing,
         "OrderAnswered",
-        "Answers the work order of the attempt whose token the request shows, whole, as the attempt's claim handed it, as often as it is asked while the attempt is live. It is refused `not_live` once the program asked the attempt to go, or holds that its claim lapsed, or that it is gone.",
+        "Answers the work order of the attempt whose token the request shows, whole, as the attempt's claim handed it, as often as it is asked while the attempt is live. Nothing signs what it answers, so no turn host is to start an attempt from it. It is refused `not_live` once the program asked the attempt to go, or holds that its claim lapsed, or that it is gone.",
     ),
     asked(
         "report",
