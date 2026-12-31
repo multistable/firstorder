@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoint of a turn host, as `up` serves it. `up` signs by a key that it draws as it starts and keeps nowhere, so a test that asks it by a token has the program sign one first, by a claim.
+//! An endpoint of a turn host, as `up` serves it. `up` signs by a key that it draws as it starts and keeps nowhere, so a test that asks it by a token has the program sign one first, by a claim.
 
 use serde_json::json;
 

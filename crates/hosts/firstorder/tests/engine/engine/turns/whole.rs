@@ -213,7 +213,7 @@ pub(super) fn handed(claims: &Claims) -> Vec<AttemptRef> {
 }
 
 /// Returns the kind of each of `events`.
-pub(super) fn kinds(events: &[Event]) -> Vec<&'static str> {
+pub(in crate::engine) fn kinds(events: &[Event]) -> Vec<&'static str> {
     events.iter().map(Event::kind).collect()
 }
 
