@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Access's use cases, each on the store that it is handed: an organisation's making and its first admin's grant, in a unit that its caller began bound to no organisation; the first token, in the unit of the board's store that its caller began; a grant given and a grant revoked, in such a unit too, each judged by the check (of a permission), which writes one log line where it refuses, and each answered with the line that the board's log is owed; the same check of whoever sends a command to a context above, [`permitted`], on the grants that the command's unit reads; a member invited, by [`invite`], and unbound, by [`unbind`], each in such a unit, and judged by that check; a member invited by [`invite_unjudged`] too, as an organisation's first admin is, which is asked by no caller, and judged by no check: only the command of whoever runs the program calls it; an automation made, with its token, by [`make_automation`], in such a unit and asked in the same way; a request to sign in, asked, by [`ask`], in such a unit, and returned, by [`returned`], in one of its own; the person who comes back from their issuer, signed in, by [`returning`], on the units that [`Browsers`] begins and the port of the issuer, and admitted, by [`admitted`], in the one that keeps their browser's sign-in; that browser signed out, by [`sign_out`], and whom it is signed in as, by [`signed_in_as`], outside any unit; who holds `admin` at the organisation, outside any unit; whose an installation (of an app) is, by [`route_of`], before any organisation is known; and whose a token is, outside any unit, once [`token_at`] has held the token to the types that the request's endpoint takes and to the organisation that its address names: the actor of a laptop's, by [`actor_of`], that of an automation's, by [`automation_of`], and the pool of a pool's, by [`pool_of`], with the refusal of a request that has no bearer, [`no_organisation`] among it, that of an address that names none of the caller's.
+//! Access's use cases, each on the store that it is handed: an organisation's making and its first admin's grant, in a unit that its caller began bound to no organisation; the first token, in the unit of the board's store that its caller began; a grant given and a grant revoked, in such a unit too, each judged by the check (of a permission), which writes one log line where it refuses, and each answered with the line that the board's log is owed; the same check of whoever sends a command to a context above, [`permitted`], on the grants that the command's unit reads; a member invited, by [`invite`], and unbound, by [`unbind`], each in such a unit, and judged by that check; a member invited by [`invite_unjudged`] too, as an organisation's first admin is, which is asked by no caller, and judged by no check: only the command of whoever runs the program calls it; an automation made, with its token, by [`make_automation`], in such a unit and asked in the same way; a request to sign in, asked, by [`ask`], in such a unit, and returned, by [`returned`], in one of its own; the person who comes back from their issuer, signed in, by [`returning`], on the units that [`Browsers`] begins and the port of the issuer, and admitted, by [`admitted`], in the one that keeps their browser's sign-in, which signs them in only once [`UnkeptSignIn::keep`] has finished it; that browser signed out, by [`sign_out`], and whom it is signed in as, by [`signed_in_as`], outside any unit; who holds `admin` at the organisation, outside any unit; whose an installation (of an app) is, by [`route_of`], before any organisation is known; and whose a token is, outside any unit, once [`token_at`] has held the token to the types that the request's endpoint takes and to the organisation that its address names: the actor of a laptop's, by [`actor_of`], that of an automation's, by [`automation_of`], and the pool of a pool's, by [`pool_of`], with the refusal of a request that has no bearer, [`no_organisation`] among it, that of an address that names none of the caller's.
 //!
-//! A caller reaches through here what the use cases take and answer: what an organisation is made from, a token, its type and its bearer, a person's address and each actor's role, a resource as the check reads it, with its board, its card and the relations to it, the parts of the check's refusal, what the judgements of signing in take and answer, the port of the issuer, its code and why one is not exchanged, an installation and its app, the port of the routes (of an installation), the store's port, the parts of it that a check needs, that signing in does and that the making of an automation does, what it finds of a token, and its failure.
+//! A caller reaches through here what the use cases take and answer: what an organisation is made from, a token, its type and its bearer, a person's address and each actor's role, a resource as the check reads it, with its board, its card and the relations to it, the parts of the check's refusal, what the judgements of signing in take and answer, the port of the issuer, the address that it signs people in at, its code and why one is not exchanged, an installation and its app, the port of the routes (of an installation), the store's port, the parts of it that a check needs, that signing in does and that the making of an automation does, what it finds of a token, and its failure.
 
 mod automations;
 mod bearer;
@@ -16,16 +16,20 @@ mod sign_in;
 mod unjudged;
 
 pub use access_domain::check::{Board, Card, Missing, Resource, Step, Target};
+/// An issuer, by its name: the domain's type, which goes by this word here, beside the port [`Issuer`], by which one is asked.
+pub use access_domain::sign_in::Issuer as IssuerName;
 pub use access_domain::sign_in::{
-    Asked, Challenge, Claims, Draws, Expected, InvitationCode, Nonce, NotAdmitted, NotProven,
-    NotReturned, RequestState, Return, Returned, Secret, SignInSecret,
+    Asked, Challenge, Claims, Client, Draws, Expected, InvitationCode, Nonce, NotAdmitted,
+    NotProven, NotReturned, RequestState, Return, Returned, Secret, SignInSecret,
 };
 pub use access_domain::{
     Bearer, DefaultRole, Email, Relation, Token, TokenType, owners, role, roles,
 };
+/// What an issuer refused: the port's type, which goes by this word here, beside the check's [`Refused`].
+pub use access_ports::Refused as IssuerRefused;
 pub use access_ports::{
-    App, Automations, Failure, Found, Grants, Installation, Issuer, IssuerCode, NewOrganisation,
-    NotExchanged, Routes, SignIns, Store,
+    App, Automations, Away, Failure, Found, Grants, Installation, Issuer, IssuerCode,
+    NewOrganisation, NotExchanged, Routes, SignInAddress, SignIns, Store, Untrusted,
 };
 pub use automations::{Unmakeable, make_automation};
 pub use bearer::{NoBearer, actor_of, automation_of, no_organisation, pool_of, token_at};
@@ -34,7 +38,7 @@ pub use check::{Asker, Refused, permitted};
 pub use first::{First, When, first_token};
 pub use grant::{NewGrant, NotGiven, NotRevoked, Place, admins, give, revoke};
 pub use organisation::{Founders, Made, give_first_admin, make_organisation};
-pub use returning::{Browsers, KeptSignIn, NotSignedIn, admitted, returning};
+pub use returning::{Browsers, KeptSignIn, NotSignedIn, UnkeptSignIn, admitted, returning};
 pub use routes::route_of;
 pub use sign_in::{NotInvited, NotUnbound, invite, unbind};
 pub use unjudged::{Invited, Uninvitable, invite_unjudged};

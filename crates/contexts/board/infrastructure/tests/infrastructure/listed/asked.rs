@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The list of asks on Postgres, held to each clause of its port's suite that lists them, as the callers' database role; and what only Postgres shows of it: that an ask's words are in its line and never in its card's row, that an ask whose time microseconds do not count is in no list, that a page and the log's last line beside it are read in one snapshot, that a run of the migrations tells which asks wait on the cards that a release before kept, and by which index a list is read where few of many cards hold an ask.
+//! The list of asks on Postgres, held to each clause of its port's suite that lists them, as the callers' database role; and what only Postgres shows of it: that an ask's words are in its line and never in its card's row, that an ask whose time microseconds do not count is in no list, that a page and the log's last line beside it are read in one snapshot, that a run of the migrations tells which asks wait on the cards that a release before kept, and tells them again of those that hold an act which may have settled one, and by which index a list is read where few of many cards hold an ask.
 
 use std::collections::BTreeSet;
 use std::num::NonZeroU16;
@@ -12,7 +12,10 @@ use pg::TestDatabase;
 use sqlx::AssertSqlSafe;
 use uuid::Uuid;
 use wire::Sample;
-use wire::board::{ActorId, Addressee, AskId, AskPut, Seq};
+use wire::board::{
+    ActorId, Addressee, AskId, AskKind, AskPut, CardAccepted, CardDeclined, CardMoved, CheckSet,
+    CheckState, Grounds, Role, SIGNOFF, Seq, Subject,
+};
 use wire::log::Event;
 
 use super::plans::statements;
@@ -71,15 +74,21 @@ fn put(n: u128) -> AskPut {
 
 /// Puts `asks` on the card 1, which `store` holds, by a line each in one unit.
 async fn putting(store: &PostgresStore, asks: &[AskPut]) {
-    let lines: Vec<Line> = asks
-        .iter()
-        .map(|ask| Line {
-            event: Event::AskPut(ask.clone()),
-            ..created(card(1), &board("main"), 1)
+    let events = asks.iter().map(|ask| Event::AskPut(ask.clone()));
+    writing(store, 1, events.collect()).await;
+}
+
+/// Writes `events` on the card `n`, which `store` holds, by a line each in one unit.
+async fn writing(store: &PostgresStore, n: u8, events: Vec<Event>) {
+    let lines: Vec<Line> = events
+        .into_iter()
+        .map(|event| Line {
+            event,
+            ..created(card(n), &board("main"), n.into())
         })
         .collect();
     let unit = store.begin().await.unwrap();
-    let (unit, _) = store.lock(unit, card(1)).await.unwrap();
+    let (unit, _) = store.lock(unit, card(n)).await.unwrap();
     let (unit, _) = store.now(unit).await.unwrap();
     let (unit, _) = store.append(unit, &lines).await.unwrap();
     store.finish(unit).await.unwrap();
@@ -279,6 +288,94 @@ async fn a_run_of_the_migrations_tells_which_asks_wait_on_the_cards_kept_before(
             replayed(4, &moved),
         ]
     );
+}
+
+/// Returns the line of each ask that waits by `row`, a card's as the text of its JSON.
+fn waiting(row: &str) -> Vec<u64> {
+    let row: serde_json::Value = serde_json::from_str(row).unwrap();
+    let asks: serde_json::Value = serde_json::from_str(row["asks"].as_str().unwrap()).unwrap();
+    let asks = asks.as_array().unwrap().iter();
+    asks.map(|ask| ask["line"].as_u64().unwrap()).collect()
+}
+
+/// A run of the board's migrations tells again which asks wait on each card that holds an act which may have settled one, in every organisation, and leaves none of their rows without its asks; and it leaves the row of a card that holds no such act as it was.
+///
+/// Scenario: in the organisation of the tests and in `beta`, the cards 1 to 5 are created on `main`, and an ask of an acceptance and one of a sign-off are put on each, by the lines 6 to 15. The card 1 is then accepted, the card 2 declined, the card 3 moved into waiting to start by a person, and the card 4's check `signoff` passed, and each card's row is read. By hand, each row is given back the asks that it held before those acts, as a release leaves them for which no act settles an ask; that of the card 5 is given another, by the line 99; and the migration that has them told again is taken out of the history. Each organisation's log is replayed, the board's migrations are run, each row is read again, and each log is replayed again.
+///
+/// Expected behavior:
+/// - of the first rows, those of the cards 1, 2 and 3 say that the ask of a sign-off waits alone, that of the card 4 that the one of an acceptance does, and that of the card 5 that both do;
+/// - each organisation's first replay names its five cards;
+/// - the run ends well, and after it the row of each card is as it was first read, but that of the card 5, which says what was written by hand;
+/// - each organisation's second replay names the card 5 alone.
+#[tokio::test]
+async fn a_run_of_the_migrations_tells_again_which_asks_wait_where_an_act_may_have_settled_one() {
+    let empty = Empty::create().await.unwrap();
+    let stores = [empty.store_of(&organisation("beta")), empty.store()];
+    for store in &stores {
+        created_to(store, 5).await;
+        for n in 1..=5 {
+            let asks = [(1, AskKind::Acceptance), (2, AskKind::Signoff)].map(|(ask, kind)| {
+                Event::AskPut(AskPut {
+                    kind: kind.into(),
+                    ..put(ask)
+                })
+            });
+            writing(store, n, asks.into()).await;
+        }
+    }
+    let kept = "CREATE TABLE before AS SELECT org, id, asks FROM cards";
+    empty.kept(kept).await.unwrap();
+    let acts = [
+        Event::CardAccepted(CardAccepted::sample()),
+        Event::CardDeclined(CardDeclined::sample()),
+        Event::CardMoved(CardMoved {
+            from: Role::Intake.into(),
+            to: Role::WaitingToStart.into(),
+            grounds: Grounds::Own,
+        }),
+        Event::CheckSet(CheckSet {
+            check: SIGNOFF.parse().unwrap(),
+            subject: Subject::Card.into(),
+            state: CheckState::Passed.into(),
+            ..CheckSet::sample()
+        }),
+    ];
+    for store in &stores {
+        for (n, act) in (1..).zip(&acts) {
+            writing(store, n, vec![act.clone()]).await;
+        }
+    }
+    let first = rows(&empty).await;
+    let older = r#"UPDATE cards SET asks = before.asks FROM before
+            WHERE before.org = cards.org AND before.id = cards.id;
+        UPDATE cards SET asks = '[{"line":99,"for":[]}]' WHERE number = 5;
+        DROP TABLE before"#;
+    empty.kept(older).await.unwrap();
+    empty.take_out_the_migration(18).await.unwrap();
+
+    let mut drifted = Vec::new();
+    for store in &stores {
+        drifted.push(store.replay().await.unwrap().drifted);
+    }
+    let ran = migrate(empty.database(), TestDatabase::ROLES).await;
+    let after = rows(&empty).await;
+    for store in &stores {
+        drifted.push(store.replay().await.unwrap().drifted);
+    }
+    empty.remove().await.unwrap();
+
+    let told = |last: &[u64]| {
+        let one = [vec![7], vec![9], vec![11], vec![12], last.to_vec()];
+        [one.clone(), one].concat()
+    };
+    let lines = |rows: &[String]| rows.iter().map(|row| waiting(row)).collect::<Vec<_>>();
+    assert_eq!((ran, lines(&first)), (Ok(()), told(&[14, 15])));
+    for filled in [0..4, 5..9] {
+        assert_eq!(after[filled.clone()], first[filled]);
+    }
+    assert_eq!(lines(&after), told(&[99]));
+    let (every, one): (Vec<_>, _) = ((1..=5).map(card).collect(), vec![card(5)]);
+    assert_eq!(drifted, [every.clone(), every, one.clone(), one]);
 }
 
 /// Ten thousand open cards in each of two organisations, `test`, which the store is bound to, and `beta`: on five boards, a line each, of forty-one owners and forty-three reporters; one card in twenty holds an ask, five hundred in each, put by the card's own line, for one of five people.
