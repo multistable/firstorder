@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the word of what runs an attempt makes of its card's log and of the attempt's row, as the engine takes it: that the attempt was heard to run, and that it has ended, with its turn going or stopping, told once or twice, and by a program that the engine is older than.
 
-use board_ports::{ArrivalKind, ArrivalNumber};
+use board_ports::ArrivalNumber;
 use flow_application::Taking;
 use flow_domain::Attempt;
 use wire::Open;
 use wire::board::Seq;
 use wire::flow::{
-    AttemptRef, AttemptStarted, EndedArrival, Ending, Loss, Spend, StartedArrival, TurnEnded,
-    TurnNumber, UsdMicros,
+    AttemptArrival, AttemptRef, AttemptStarted, EndedArrival, Ending, Loss, Spend, StartedArrival,
+    TurnEnded, TurnNumber, UsdMicros,
 };
 use wire::log::Event;
 
@@ -24,13 +24,12 @@ impl Both {
             turn,
             attempt,
         } = reference(n, a);
-        let body = StartedArrival {
+        self.arrives(AttemptArrival::Started(StartedArrival {
             card,
             turn,
             attempt,
-        };
-        let body = serde_json::to_string(&body).unwrap();
-        self.arrives(ArrivalKind::Started, n, a, body).await;
+        }))
+        .await;
     }
 
     /// Keeps in the organisation's inbox the word of what ran the attempt `a` of the card `n` that it ended as `how` says, having spent $0.50, its session having read through the line (of the log) numbered 9,000, which is past every line that a test writes.
@@ -40,16 +39,15 @@ impl Both {
             turn,
             attempt,
         } = reference(n, a);
-        let body = EndedArrival {
+        self.arrives(AttemptArrival::Ended(EndedArrival {
             card,
             turn,
             attempt,
             how: how.into(),
             spend: cents(50),
             read_through: Seq::new(9_000),
-        };
-        let body = serde_json::to_string(&body).unwrap();
-        self.arrives(ArrivalKind::Ended, n, a, body).await;
+        }))
+        .await;
     }
 
     /// Returns the number of the last line (of the log) of the card `n`.

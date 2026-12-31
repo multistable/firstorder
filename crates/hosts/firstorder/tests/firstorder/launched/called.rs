@@ -6,10 +6,9 @@ use std::num::NonZeroU32;
 use std::time::Duration;
 
 use access_ports::suite::LONG_AGO;
-use board_infrastructure::PostgresStore;
-use board_ports::{ArrivalKind, Inbox as _, Store as _};
+use board_ports::ArrivalKind;
 use client::{Server, Stop};
-use flow_application::{Attempts as _, LeaseNumber, Offering, Store as _, offer};
+use flow_application::LeaseNumber;
 use flow_infrastructure::PostgresAttempts;
 use pg::TestDatabase;
 use runner::suite::{End, PoolUnderTest as _};
@@ -17,7 +16,7 @@ use runner::testing::LauncherInMemory;
 use runner::{
     Finished, Launcher as _, ProgramCalls as _, ProgramOverHttp, Runner, Unanswered, Went, Word,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 use wire::board::Seconds;
 use wire::flow::{
     Acknowledged, AttemptRef, ClaimedArrival, GoneArrival, Loss, RegisterCall, ReturnArrival,
@@ -26,6 +25,7 @@ use wire::flow::{
 use wire::{Code, Envelope, Open, Refusal, Sample as _};
 
 use super::pool::OnThisMachine;
+use crate::by_hand::{self, told};
 use crate::calls::{made_up, served};
 use crate::cards::http::{Canned, answer, nowhere};
 use crate::cards::tls::vouched_for;
@@ -106,31 +106,9 @@ fn run(runner: &Runner, program: &ProgramOverHttp) -> (Finished, Vec<Went>) {
 /// Offers `order`'s attempt on `test`, in a unit fenced for the lease of the engine that runs there, as that engine does.
 pub(crate) async fn offered(test: &TestDatabase, order: &WorkOrder) {
     held(test).await;
-    let board = PostgresStore::new(local(test));
-    let attempts = PostgresAttempts::new(local(test));
-    let flow = flow_infrastructure::PostgresStore::new(local(test));
-    let unit = board.begin().await.unwrap();
-    let (unit, _) = board.lock(unit, order.card).await.unwrap();
-    let (unit, _) = attempts.lock_attempts(unit, order.card).await.unwrap();
-    let unit = flow.fence(unit, LeaseNumber::FIRST).await.unwrap();
-    match offer(&board, &attempts, unit, order).await.unwrap() {
-        Offering::Offered(unit) => board.finish(unit).await.unwrap(),
-        Offering::Stands => panic!("an attempt of the turn stood already"),
-    }
-}
-
-/// Returns each arrival that `local`'s inbox holds on `test` and no engine took, in order, by its kind and its body.
-async fn told(test: &TestDatabase) -> Vec<(Open<ArrivalKind>, Value)> {
-    let board = PostgresStore::new(local(test));
-    let (mut unit, mut past, mut held) = (board.begin().await.unwrap(), None, Vec::new());
-    loop {
-        let (after, arrival) = board.next_arrival(unit, past).await.unwrap();
-        let Some(arrival) = arrival else {
-            return held;
-        };
-        (unit, past) = (after, Some(arrival.number));
-        held.push((arrival.kind, serde_json::from_str(&arrival.body).unwrap()));
-    }
+    let (bound, first) = (local(test), LeaseNumber::FIRST);
+    let attempts = PostgresAttempts::new(bound.clone());
+    assert!(by_hand::offered(&bound, &attempts, first, order).await);
 }
 
 /// A runner registers with a program that serves, claims the attempt that is offered, starts it from its order and its token, hands it back once it crashed, and retires, each by a call over HTTP with its pool's token.
@@ -180,7 +158,7 @@ async fn a_runner_works_a_pool_of_a_program_that_serves() {
             }
         },
     );
-    let arrived = told(&test).await;
+    let arrived = told(&bound).await;
     drop((server, engine));
     test.remove().await.unwrap();
 

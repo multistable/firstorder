@@ -5,12 +5,12 @@ use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
 
 use access_ports::suite::LONG_AGO;
-use flow_application::{Making, Pool, Proof, Slots, make_pool};
 use pg::Bound;
 use serde_json::{Value, json};
 use wire::Sample as _;
 use wire::flow::{ClaimCall, RegisterCall, RetireCall, ReturnCall};
 
+use crate::by_hand;
 use crate::calls::table::asked_of_each;
 use crate::calls::{
     BETA, CARD, ENDPOINTS, beta, by, create, http, kept_for_a_pool, pairs, parsed, served,
@@ -35,20 +35,8 @@ pub(super) fn defined(text: &str, name: &str, answer: &Value) -> bool {
 
 /// Makes the pool `id` of the organisation that `bound` is bound to, with one slot of each kind of session.
 pub(crate) async fn pool(bound: &Bound, id: &str) {
-    let pool = Pool {
-        id: id.parse().unwrap(),
-        slots: Slots {
-            build: 1,
-            investigate: 1,
-        },
-        proof: Proof::PoolToken,
-    };
-    let pools = flow_infrastructure::PostgresPools::new(bound.clone());
-    let unit = bound.begin().await.unwrap();
-    match make_pool(&pools, unit, &pool).await.unwrap() {
-        Making::Made(unit, _) => unit.finish().await.unwrap(),
-        Making::Kept => panic!("the pool `{id}` was there already"),
-    }
+    let made = by_hand::made(bound, &by_hand::pool(id, 1)).await;
+    assert!(made.is_some(), "the pool `{id}` was there already");
 }
 
 /// Keeps a pool's token as [`kept_for_a_pool`] does, and returns its text, as a request shows it.

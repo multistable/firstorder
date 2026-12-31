@@ -3,8 +3,7 @@
 
 use board_ports::Store as _;
 use flow_application::{
-    AfterStop, Attempts, LeaseNumber, Offering, Pausing, Resuming, Store as _, offer, pause,
-    resume, stop,
+    AfterStop, Attempts, LeaseNumber, Pausing, Resuming, Store as _, pause, resume, stop,
 };
 use pg::Transaction;
 use wire::access::Kind;
@@ -12,7 +11,8 @@ use wire::board::ActorId;
 use wire::flow::WorkOrder;
 use wire::{Sample, Time};
 
-use super::{Both, card};
+use super::{Both, card, micros};
+use crate::by_hand;
 
 /// The pool that every order of [`order`] is for.
 pub(super) const POOL: &str = "main";
@@ -75,21 +75,13 @@ pub(super) async fn offered(
     lease: LeaseNumber,
     order: &WorkOrder,
 ) -> bool {
-    let board = both.board(seconds);
-    let unit = both.locked(seconds, &[order.card]).await;
-    let (unit, _) = attempts.lock_attempts(unit, order.card).await.unwrap();
-    let unit = both.flow().fence(unit, lease).await.unwrap();
-    match offer(&board, attempts, unit, order).await.unwrap() {
-        Offering::Offered(unit) => {
-            board.finish(unit).await.unwrap();
-            true
-        }
-        Offering::Stands => {
-            // The refused unit was dropped, and may hold the attempt that the next claim is for.
-            both.until_free().await;
-            false
-        }
+    let bound = both.bound().fixed(micros(seconds));
+    let offered = by_hand::offered(&bound, attempts, lease, order).await;
+    if !offered {
+        // The refused unit was dropped, and may hold the attempt that the next claim is for.
+        both.until_free().await;
     }
+    offered
 }
 
 /// Stops the one attempt of the card `n` in a unit at `seconds`, as the engine does, keeps the unit, and returns since when the attempt is leaving, or none where it was withdrawn (of an offer).

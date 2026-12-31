@@ -45,6 +45,38 @@ impl KeptAttempt {
     }
 }
 
+/// Why an attempt is not live: as the first of these that is so.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotLive {
+    /// The store keeps no claimed attempt of its number: it is gone, or no pool has claimed it.
+    Gone,
+    /// A stop asked it to go, whether or not its claim had lapsed before.
+    Stopped,
+    /// Its claim lapsed, and no stop asked it to go.
+    Lapsed,
+}
+
+/// Returns nothing where `kept`, what the store keeps under an attempt's number, is live: a claimed attempt that nothing has asked to go, heard to run or not. What runs an attempt may act for it only while it is.
+///
+/// It says what the store has, and no more: an attempt that is gone in fact is live until the engine has taken a word that says so, or has marked it to go.
+///
+/// # Errors
+///
+/// Why it is not.
+pub const fn live(kept: Option<&KeptAttempt>) -> Result<(), NotLive> {
+    let Some(kept) = kept else {
+        return Err(NotLive::Gone);
+    };
+    match kept.is {
+        Attempt::Offered => Err(NotLive::Gone),
+        Attempt::Claimed | Attempt::Started => Ok(()),
+        Attempt::Leaving => match kept.phase() {
+            Phase::Stopping => Err(NotLive::Stopped),
+            Phase::Going => Err(NotLive::Lapsed),
+        },
+    }
+}
+
 /// Where a turn's attempt that runs is, as its card's log has it, which the run keeps. A pool may have claimed the attempt before the line of its claim is written, so of an attempt that is started or leaving it says whether that line is in the log; an attempt that is offered has none, and a claimed one is so by that line. It is a type apart from [`Attempt`], so that what the log has of an attempt is never given for where the attempt is kept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoggedAttempt {
