@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The replay that `dev replay` runs, on a test database of its own, in the test's own process: a log that folds as kept, those of several organisations and those of none, a line that does not read, an organisation that cannot be read, a card changed by hand or whose row is gone, a database whose every transaction only reads, a newer program's history and lines, a database that keeps no history of the board's or one behind it or access's, and one that cannot be reached.
+//! The replay that `dev replay` runs, on a test database of its own, in the test's own process: a log that folds as kept, those of several organisations and those of none, in `unlisted` that of an organisation that access does not list, a line that does not read, an organisation that cannot be read, in `lost` one whose read lost its connection, a card changed by hand or whose row is gone, a database whose every transaction only reads, a newer program's history and lines, a database that keeps no history of the board's or one behind it or access's, and one that cannot be reached.
+
+mod lost;
+mod unlisted;
 
 use std::num::NonZeroU16;
 
@@ -219,12 +222,12 @@ async fn a_replay_names_each_line_that_does_not_read() {
     assert_eq!(answer.ok(), Some(expected));
 }
 
-/// An organisation whose read fails for the database's sake ends the replay, whatever was found before it, since nobody can say what the rest holds, and the refusal names it.
+/// An organisation whose read fails for the database's sake ends the replay, whatever was found before it, since nobody can say what the rest holds, and the refusal names it, and says that nothing is said of the others.
 ///
 /// Scenario: `acme` and `beta` hold the card 1 each, of one line, and `acme`'s line is spoilt by hand; the number that the store keeps of `beta`'s card is taken out by hand, from a column that then holds a null which the program does not know there; and the database is replayed.
 ///
 /// Expected behavior:
-/// - it is refused `bug`, in a sentence that names `beta`, says that its replay did not run, and says nothing of `acme`;
+/// - it is refused `bug`, whose message says that the replay of `beta` did not run, and that the replay ended there and says nothing of the others, and does not name `acme`;
 /// - its details name the database alone.
 #[tokio::test]
 async fn an_organisation_whose_read_fails_ends_the_replay() {
@@ -254,7 +257,7 @@ async fn an_organisation_whose_read_fails_ends_the_replay() {
     assert_eq!(
         message,
         format!(
-            "The replay of the organisation `beta` on the database at `{database}` did not run: The driver failed, and Postgres gave no code."
+            "The replay of the organisation `beta` on the database at `{database}` did not run: The driver failed, and Postgres gave no code. The replay ended at the organisation `beta`, and says nothing of the others."
         )
     );
 }

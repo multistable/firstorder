@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What `dev replay` replays with: the board's store of each organisation on the database named, read and never written. It reads first whether the database's histories fit the board's migrations and access's, and replays only one whose do.
 
-use board_application::Replay;
-use board_infrastructure::PostgresStore;
+use std::collections::BTreeSet;
+
+use board_application::{Failure, Replay};
+use board_infrastructure::{PostgresCell, PostgresStore};
 use cli::{DatabaseGiven, DevReplay, Refused};
 use pg::{Address, Database, Fit};
 use serde_json::Value;
+use wire::access::OrganisationId;
 use wire::board::{DriftedCard, ReplayFound, Replayed, UnreadLine};
 
 use crate::database::Opener;
@@ -21,28 +24,22 @@ impl DevReplay for Opener {
     }
 }
 
-/// Opens by `opener` the database that `database` names, reads whether it is of this program's tables, and replays there the log of every organisation that it keeps, those removed among them, one after another, each by a store of its own, writing nothing: answers how much it read of them all, each card as kept that differs from the fold of its lines, and each line that does not read.
+/// Opens by `opener` the database that `database` names, reads whether it is of this program's tables, and replays there the log of each of its [`organisations`], one after another, each by a store of its own, writing nothing: answers how much it read of them all, each card as kept that differs from the fold of its lines, and each line that does not read.
 ///
 /// # Errors
 ///
-/// What [`Opener::open`] refuses; what [`fitting`] refuses; `usage` where the database shows no organisation; and what [`unkept`] and [`unstored`] read of a failure to list the organisations and to replay one, which ends the replay, since nobody can say what the rest holds.
+/// What [`Opener::open`] refuses; what [`fitting`] refuses; what [`organisations`] refuses; and what [`ended`] says of a failure to replay one, which ends the replay, since nobody can say what the rest holds.
 pub(crate) async fn replayed(
     opener: &Opener,
     database: &DatabaseGiven,
 ) -> Result<ReplayFound, Box<Refused>> {
     let (address, database) = opener.open(database, COMMAND).await?;
     fitting(&database, &address).await?;
-    let organisations = access_infrastructure::organisations(&database, None, i64::MAX)
-        .await
-        .map_err(|failure| unkept(failure, &address, "The organisations' reading", COMMAND))?;
-    if organisations.is_empty() {
-        return Err(none_shown(&address));
-    }
+    let organisations = organisations(&database, &address).await?;
     let (mut cards, mut lines, mut newer) = (0_u64, 0_u64, 0_u64);
     let (mut drifted, mut unread) = (Vec::new(), Vec::new());
-    for organisation in organisations.iter().map(|kept| &kept.id) {
+    for organisation in &organisations {
         let bound = access_infrastructure::bound(database.clone(), organisation);
-        let doing = format!("The replay of the organisation `{organisation}`");
         let replay = board_application::replay(&PostgresStore::new(bound)).await;
         let Replay {
             cards: folded,
@@ -50,7 +47,7 @@ pub(crate) async fn replayed(
             lines: read,
             drifted: differing,
             unread: unreadable,
-        } = replay.map_err(|failure| unstored(failure, &address, &doing, COMMAND))?;
+        } = replay.map_err(|failure| ended(failure, &address, organisation))?;
         cards = cards.saturating_add(folded);
         lines = lines.saturating_add(read);
         newer = newer.saturating_add(unfolded);
@@ -74,6 +71,44 @@ pub(crate) async fn replayed(
         drifted,
         unread,
     })
+}
+
+/// Returns the organisations whose logs a replay of `database`, which `address` names, reads, in the order of their ids: each that access lists, those removed among them, and each other whose log has a last line, by the board's own heads. Nothing binds a log to access's list, and the engine finds its work by the heads, so an organisation that the list lost is worked on as any is. One whose log is in neither is not seen.
+///
+/// # Errors
+///
+/// `usage` where there is none; and what [`unkept`] and [`unstored`] read of a failure to read the list and the heads.
+async fn organisations(
+    database: &Database,
+    address: &Address,
+) -> Result<BTreeSet<OrganisationId>, Box<Refused>> {
+    let doing = "The organisations' reading";
+    let listed = access_infrastructure::organisations(database, None, i64::MAX)
+        .await
+        .map_err(|failure| unkept(failure, address, doing, COMMAND))?;
+    let heads = board_application::heads(&PostgresCell::new(database.clone()))
+        .await
+        .map_err(|failure| unstored(failure, address, doing, COMMAND))?;
+    let logged = heads.into_iter().filter_map(|(id, last)| last.map(|_| id));
+    let every: BTreeSet<_> = listed
+        .into_iter()
+        .map(|kept| kept.id)
+        .chain(logged)
+        .collect();
+    if every.is_empty() {
+        return Err(none_shown(address));
+    }
+    Ok(every)
+}
+
+/// Refuses the replay that `failure` ended as it read the log of `organisation`, on the database at `address`: as [`unstored`] reads the failure, and by which organisation it ended, whatever the failure was, with nothing said of the others.
+fn ended(failure: Failure, address: &Address, organisation: &OrganisationId) -> Box<Refused> {
+    let doing = format!("The replay of the organisation `{organisation}`");
+    let Refused { refusal, fix } = *unstored(failure, address, &doing, COMMAND);
+    let there = format!(
+        "The replay ended at the organisation `{organisation}`, and says nothing of the others."
+    );
+    Refused::of(refusal.with_sentence(&there), &fix)
 }
 
 /// Reads whether `database`, which `address` names, is of this program's tables, as far as a replay reads them: the board's, and access's, which list the organisations.
@@ -105,7 +140,7 @@ async fn fitting(database: &Database, address: &Address) -> Result<(), Box<Refus
     }
 }
 
-/// The refusal `usage` of a database at `address` that shows no organisation: a replay of nothing proves nothing of the database. It keeps none, or the role that the command is logged in to it as is one that a row rule binds, which reads none here; the command cannot tell which, so the fix serves both.
+/// The refusal `usage` of a database at `address` that shows no organisation: a replay of nothing proves nothing of the database. It keeps none, and no log that holds a line, or the role that the command is logged in to it as is one that a row rule binds, which reads none here; the command cannot tell which, so the fix serves both.
 fn none_shown(address: &Address) -> Box<Refused> {
     let refused = Refused::usage(
         &format!(

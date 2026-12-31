@@ -403,6 +403,15 @@ impl Refusal {
         }
     }
 
+    /// Returns the refusal with `sentence` after what its message says.
+    #[must_use]
+    pub fn with_sentence(self, sentence: &str) -> Self {
+        Self {
+            message: format!("{} {sentence}", self.message),
+            ..self
+        }
+    }
+
     /// Returns the refusal with `reason`, the finer cause, in place of any that it had: a word that its code's sentence lists, or, of a `bug`, the code of the failure that the program met.
     #[must_use]
     pub fn with_reason(self, reason: &str) -> Self {
