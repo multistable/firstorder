@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The rows, the contexts and the layers of the answer against the map of the workspace.
 
+use std::sync::LazyLock;
+
 use firstorder_wire::{Description, generated};
 use serde_json::Value;
 use toml::Table;
 
 /// The map of the workspace, as the repository holds it.
 const MAP: &str = include_str!("../../../map.toml");
+
+/// The schema of the description, the first file that the crate generates, as its type says it now. It is made once, however often a test reads it, since the crate writes every contract to give this one.
+static SCHEMA: LazyLock<Value> =
+    LazyLock::new(|| serde_json::from_str(&generated()[0].text).unwrap());
 
 /// The values that the schema keeps because they were published, and that the map and the answer no longer list: the name of the type, and the value.
 const KEPT: [(&str, &str); 2] = [("Row", "connectors"), ("Row", "pages")];
@@ -38,9 +44,8 @@ fn mapped(map: &str, list: &str, section: &str) -> Option<Vec<Stated>> {
 /// Returns the parts that the answer lists under `list`, in its order, each with the sentence that the schema gives it, or none where a part is in the one and not in the other, but for a value that `KEPT` names.
 fn answered(list: &str, kind: &str) -> Option<Vec<Stated>> {
     let answer = serde_json::to_value(Description::of("1.2.3")).ok()?;
-    let schema: Value = serde_json::from_str(&generated().first()?.text).ok()?;
     let names = answer.get(list)?.as_array()?;
-    let cases = schema
+    let cases = SCHEMA
         .pointer(&format!("/$defs/{kind}/x-known-values"))?
         .as_object()?;
     let kept = KEPT.iter().filter(|(of, _)| *of == kind);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The least time that Postgres keeps: a due time at it is kept, and one before it is refused where it is given, never kept and then read as `Corrupt`; so are a claim, a renewal and a give-back whose time is before it. When the lease runs out and how many beats failed, as the front reads them, are held in a file of their own (`watched`).
+//! The least time that Postgres keeps: a due time at it is kept, and one before it is refused where it is given, never kept and then read as `Corrupt`; so are a claim, a renewal and a give-back whose time is before it. When the lease runs out and how many beats failed, as the front reads them, are held in a file of their own (`watched`), and since when the oldest work is due in another (`oldest`).
 
+mod oldest;
 mod watched;
 
 use std::num::NonZeroU16;
