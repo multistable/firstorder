@@ -91,7 +91,7 @@ pub struct Tip {
 /// What is said of a run of lines that holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Whole {
-    /// The tip that the run reaches, from which the lines after it are judged. A run cannot show that a line was taken from its end: whoever asks compares this tip with one that is kept elsewhere. Absent where the log has no line yet.
+    /// The tip that the run reaches, from which the lines after it are judged. A run cannot show that a line was taken from its end: whoever asks holds the log's head to this tip, as [`verify_head`] does, or compares the tip with one that is kept elsewhere. Absent where the log has no line yet.
     pub tip: Option<Tip>,
     /// How many of the run's lines were redacted, whose digests were therefore not worked out again.
     pub redacted: usize,
@@ -117,6 +117,8 @@ pub enum How {
     Digest,
     /// Its row does not read as a line: a value of it is past the bounds of its type. [`verify`] takes lines alone and never says it: whoever reads a log's rows for it does.
     Unreadable,
+    /// Every line that the log holds fits the one before it, and the log's head is not the number of the last. [`verify`] is given no head and never says it: [`verify_head`] does.
+    Head,
 }
 
 /// That a line has no canonical text, and so no digest, for one of the reasons that law 50 of the board's page lists.
@@ -234,4 +236,22 @@ pub fn verify(
         });
     }
     Ok(whole)
+}
+
+/// Holds `head`, the number that an organisation's log keeps as its last line's, none where it keeps none, to `tip`, the tip that all of its lines reach, both as they were at one moment. A line taken from the log's end, or a head that was moved, is found so, unless both were changed alike.
+///
+/// Returns none where the head is the tip's number; and where it is not, the first number that only one of the two reaches, broken by [`How::Head`].
+#[must_use]
+pub fn verify_head(tip: Option<&Tip>, head: Option<Seq>) -> Option<Broken> {
+    let number = |last: Option<Seq>| last.map_or(0, |seq| seq.get().get());
+    let (reached, kept) = (number(tip.map(|tip| tip.seq)), number(head));
+    if reached == kept {
+        return None;
+    }
+    // The lesser of the two is below the other, so the number after it is a line's.
+    let seq = Seq::new(reached.min(kept).saturating_add(1))?;
+    Some(Broken {
+        seq,
+        how: How::Head,
+    })
 }

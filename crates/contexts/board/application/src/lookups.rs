@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The cards that a door finds outside any unit: a card by its key, and the cards that hold a link to an address.
+//! What a door finds outside any unit: a card by its key, the cards that hold a link to an address, and in [`chain`] the first line where a log's chain is broken. That file stands in `src/lookups/`, since this folder holds as many files as a folder may.
+
+pub(crate) mod chain;
 
 use board_ports::{Failure, Read, Store};
 use wire::board::{CardId, CardKey};
