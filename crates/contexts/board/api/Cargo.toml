@@ -20,10 +20,8 @@ board-application.workspace = true
 firstorder-http.workspace = true
 # A value of a query that is a text, read from the form that an address writes it in.
 percent-encoding = { version = "2.3.2", default-features = false, features = ["std"] }
-# What a read's path gives, and what its answer writes.
+# What the path of an endpoint names.
 serde = { version = "1.0.228", default-features = false, features = ["std"] }
-# A request's work runs to its end in a task of its own, though its caller goes.
-tokio = { workspace = true, features = ["rt"] }
 wire.workspace = true
 
 [dev-dependencies]
