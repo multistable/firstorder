@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres, held to each clause of a request to sign in of its port's suite, each on an empty database of access's shape, as the callers' database role; and the clause that keeps organisations apart a second time as the migrations' database role, which no row rule binds. Then what only Postgres shows of the rows of a request and of a browser's sign-in: that they hold no state and no secret but their digests, that a database role that the row rule binds reaches them in their organisation's transactions alone, what a row may not say, and one that does not read.
+//! The store on Postgres, held to each clause of a request to sign in of its port's suite, each on an empty database of access's shape, as the callers' database role; and the clauses that keep organisations apart a second time as the migrations' database role, which no row rule binds. Then what only Postgres shows of the rows of a request and of a browser's sign-in: that they hold no state and no secret but their digests, that a database role that the row rule binds reaches them in their organisation's transactions alone, what a row may not say, and one that does not read.
 
 use access_ports::suite::{self, actor, asking, members, requested, signed_in};
 use access_ports::{Failure, SignIns};
@@ -47,6 +47,45 @@ async fn a_return_without_the_browsers_secret_leaves_the_request_unused() {
 async fn no_request_is_kept_for_an_organisation_that_was_removed_or_never_was() {
     let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
     suite::no_request_is_kept_for_an_organisation_that_was_removed_or_never_was(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A request that has ended goes as its organisation keeps the next.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn an_ended_request_goes_as_its_organisation_keeps_the_next() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    suite::an_ended_request_goes_as_its_organisation_keeps_the_next(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A request that has ended goes as its own organisation keeps the next, and no other's does, by the store's own statement, as the migrations' database role runs it, which no row rule binds.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn an_ended_request_of_another_organisation_stays_as_the_migrations_database_role() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::an_ended_request_goes_as_its_organisation_keeps_the_next(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// Whoever asks to sign in waits for no return of a request that has ended.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn whoever_asks_waits_for_no_return_of_an_ended_request() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    suite::whoever_asks_waits_for_no_return_of_an_ended_request(&empty).await;
     empty.remove().await.unwrap();
 }
 
@@ -139,11 +178,11 @@ async fn the_store_keeps_no_state_and_no_secret_but_their_digests() {
 
 /// The rows of a request and of a browser's sign-in are read, written, changed and taken away, by a database role that the row rule binds, in their organisation's transactions alone: a transaction bound to another organisation, or to none, reaches none of them.
 ///
-/// Scenario: the actor 1 is a member of `acme` and of `beta`, and a request and a sign-in of theirs are kept in each; the callers' database role reads every row of the two tables by hand, in a transaction bound to `acme`, in one bound to `beta` and in one bound to none, and there counts a return of each request of `beta`, renews each sign-in of `beta`, and takes it away; then, in one bound to `acme`, it keeps a row of `beta` in either table.
+/// Scenario: the actor 1 is a member of `acme` and of `beta`, and a request and a sign-in of theirs are kept in each; the callers' database role reads every row of the two tables by hand, in a transaction bound to `acme`, in one bound to `beta` and in one bound to none, and there counts a return of each request of `beta`, renews each sign-in of `beta`, and takes each of the two away; then, in one bound to `acme`, it keeps a row of `beta` in either table.
 ///
 /// Expected behavior:
 /// - bound to an organisation, it reads that one's two rows alone; bound to none, no row;
-/// - it changes one row of each table, and takes one away, bound to `beta`, and none otherwise;
+/// - it changes one row of each table, and takes one of each away, bound to `beta`, and none otherwise;
 /// - each keeping is refused by the row rule, with the code of a right not held, `42501`.
 #[tokio::test]
 async fn a_requests_and_a_sign_ins_rows_are_reached_in_their_organisations_transactions_alone() {
@@ -172,6 +211,7 @@ async fn a_requests_and_a_sign_ins_rows_are_reached_in_their_organisations_trans
         for change in [
             "UPDATE sign_in_requests SET returns = 1 WHERE org = 'beta'",
             "UPDATE sign_ins SET used = clock_timestamp() WHERE org = 'beta'",
+            "DELETE FROM sign_in_requests WHERE org = 'beta'",
             "DELETE FROM sign_ins WHERE org = 'beta'",
         ] {
             let done = sqlx::query(change).execute(asking.connection()).await;
@@ -197,9 +237,9 @@ async fn a_requests_and_a_sign_ins_rows_are_reached_in_their_organisations_trans
     assert_eq!(
         met,
         [
-            (own("acme").to_vec(), vec![0, 0, 0]),
-            (own("beta").to_vec(), vec![1, 1, 1]),
-            (vec![], vec![0, 0, 0]),
+            (own("acme").to_vec(), vec![0; 4]),
+            (own("beta").to_vec(), vec![1; 4]),
+            (vec![], vec![0; 4]),
         ]
     );
     assert_eq!(kept, ["42501", "42501"]);
