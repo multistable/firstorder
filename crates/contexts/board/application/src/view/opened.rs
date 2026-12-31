@@ -27,7 +27,7 @@ pub struct Opened<U> {
     pub lines: Vec<Entry>,
 }
 
-/// Returns the card that `named` names, by its id or its key, with its lines, as `sender` reads it under `judging`, where the check says that they read it, as it judges a command to it: they hold `card.read` on it, by a grant or by who they are to it, on the grants that the unit of the read reads by `access`. A card that they may not read is answered in the words of one that is not there, whatever it holds, and the store and the check are asked the same of either: of a card that is not there the check is asked as of nobody's card on its board, were it closed.
+/// Returns the card that `named` names, by its id or its key, with its lines, as `sender` reads it under `judging`, where the check says that they read it, as it judges a command to it: they hold `card.read` on it, by a grant or by who they are to it, on the grants that the unit of the read reads by `access`. A card that they may not read is answered in the words of one that is not there, whatever it holds, and the store and the check are asked the same of either, but that the store begins one unit more for a card that holds a line which does not read: of a card that is not there the check is asked as of nobody's card on its board, were it closed.
 ///
 /// # Errors
 ///

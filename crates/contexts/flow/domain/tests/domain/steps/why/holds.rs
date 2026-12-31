@@ -3,7 +3,7 @@
 
 use wire::access::Kind;
 use wire::board::{Addressee, AskId, Grounds, Role, Via, Why as Code};
-use wire::flow::{Ending, Occasion, Since, StateCode};
+use wire::flow::{Ending, Occasion, Since, StateCode, WaitsOn};
 use wire::log::Event;
 
 use super::{Card, asked, building, heard, line, new, over, tagged, untagged};
@@ -209,4 +209,36 @@ fn a_card_that_was_let_go_is_told_since_then() {
         let why = card.why().unwrap();
         assert_eq!((why.state.code(), why.since), expected);
     }
+}
+
+/// The withdrawal of an ask, and a change of the card's type, are not counted: what is told of a card after either is told since what made it so before.
+///
+/// Scenario: an hour after noon. A built card in working put an ask 40 seconds after noon, which was withdrawn at 70; and a card that was looked at entered working at 50 seconds, with no yes, and was edited at 70 into a type whose cards ask one.
+///
+/// Expected behavior:
+/// - of the first, nothing new has come, which waits on anyone, since its turn ended;
+/// - the second carries no yes, which waits on an engineer, since it entered its column.
+#[test]
+fn a_withdrawn_ask_and_a_changed_type_move_no_time() {
+    let unasked = done(Kind::Build)
+        .by(Via::Turn, 40, asked(21))
+        .person(70, sample("ask.withdrawn"));
+    let gated = enters(done(Kind::Investigate), Role::Working).person(70, sample("card.edited"));
+
+    let told = [
+        card(unasked, Role::Working),
+        card(gated, Role::Working).undecided(),
+    ]
+    .map(|card| {
+        let why = card.why().unwrap();
+        (why.state.code(), why.state.waits_on(), why.since)
+    });
+
+    assert_eq!(
+        told,
+        [
+            (StateCode::NothingNew, Some(WaitsOn::Anyone), line(30, 3)),
+            (StateCode::NoYes, Some(WaitsOn::Engineer), line(50, 4)),
+        ]
+    );
 }
