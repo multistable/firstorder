@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `ask list`: what a line asks the server for, the page that it prints with the line that lists the next, how it names a card, and the values that it does not take.
+//! `ask list`: what a line asks the server for, the page that it prints with the line that lists the next, what it offers for an ask that the server's program does not read, how it names a card, and the values that it does not take.
 
 use client::Stop;
 use client::testing::{Answering, response};
 use firstorder_cli::testing::{describe_action, next_lines};
 use serde_json::{Value, json};
-use wire::board::{CardView, ListedAsk};
+use wire::board::{CardView, ListedAsk, UnreadableAsk};
 use wire::{Code, Envelope, Refusal, Sample};
 
 use crate::cards::answered;
@@ -95,6 +95,43 @@ fn a_line_asks_for_the_asks_that_it_names_and_offers_the_next_page() {
         ]
     );
     assert_eq!(unanswering.calls(), [asked(&json!(card), &json!(118), 1)]);
+}
+
+/// Where a page holds an ask that the server's program does not read, the command offers the view of its card, which says what holds the card up, each card once and after the line that lists the next page.
+///
+/// Scenario: `ask list` runs against a server that answers a page that more follow, after 118, with two such asks on the card `FO-1` and one on `FO-7`, the last of a reason that no program of today knows, among the page's ask and its thing of another sort.
+///
+/// Expected behavior:
+/// - it prints the page whole as the server wrote it, and exits 0;
+/// - it offers its own line after 118, then `card show FO-1`, and then `card show FO-7`.
+#[test]
+fn the_card_of_an_ask_that_does_not_read_is_offered_once() {
+    let mut written = page(Some("118"));
+    let [newer, spoilt] = UnreadableAsk::samples().try_into().unwrap();
+    let mut another = json!(spoilt);
+    another["card"]["key"] = json!("FO-7");
+    another["why"] = json!("sealed");
+    let items = written["items"].as_array_mut().unwrap();
+    for (at, ask) in [json!(newer), json!(spoilt), another]
+        .into_iter()
+        .enumerate()
+    {
+        items.insert(at, json!({ "unreadable": ask }));
+    }
+    let server = answering(vec![written.clone()]);
+
+    let (exit, said) = answered("ask list", &server);
+
+    assert_eq!(exit, 0, "{said}");
+    assert_eq!(said["result"], written);
+    assert_eq!(
+        next_lines(&said),
+        [
+            "firstorder ask list --after 118",
+            "firstorder card show FO-1",
+            "firstorder card show FO-7",
+        ]
+    );
 }
 
 /// `--card` takes a card's key too: the asks are asked for by the id of the card that is read by it; and a refusal of that read is the command's own.

@@ -250,11 +250,11 @@ fn unnamed(list: &[Command], words: &[OsString]) -> Envelope<()> {
 }
 
 /// Returns the envelope of `command`, which read by a call of the server what the line that gave `given` asks for, as the server answered it: `result`, with what `next` makes of it to run next; or the refusal whole, as the server wrote it, with what [`offered`] offers, the same line among it. It prints the arguments of the line as [`Command::args`] gives them. It is the one ending of a leaf that reads and names no one card; a leaf that reads or writes one card ends by `called`, in `card.rs`, whose refusals may send the caller to the card.
-pub(crate) fn ended<R>(
+pub(crate) fn ended<R, N: IntoIterator<Item = NextAction>>(
     command: &Command,
     given: &Given<'_>,
     result: Result<R, Box<Stop>>,
-    next: impl FnOnce(&R) -> Option<NextAction>,
+    next: impl FnOnce(&R) -> N,
 ) -> Envelope<R> {
     let line = command.line();
     let answered = match result {
