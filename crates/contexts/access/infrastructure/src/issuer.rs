@@ -28,6 +28,7 @@ use serde::Deserialize;
 use tokio::time::{Instant, timeout_at};
 use tracing::{Instrument as _, Span};
 
+pub use description::safe_address;
 use description::{Description, well_known};
 use keys::Keys;
 use reading::Kept;

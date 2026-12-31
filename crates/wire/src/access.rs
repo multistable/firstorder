@@ -24,7 +24,7 @@ mod signatures;
 
 pub use automation::AutomationMade;
 pub use grant::{At, GrantGiven, GrantId, GrantRevoked, RoleId, To};
-pub use identity::{IdentityLinked, IdentityUnlinked};
+pub use identity::{IdentityBound, IdentityUnbound};
 pub use invited::OrgInvited;
 pub use organisation::{KeptOrganisation, Migrated, OrgCreated, Organisations};
 pub use permission::Permission;

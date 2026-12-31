@@ -337,7 +337,7 @@ async fn a_pool_that_was_not_made_is_answered_by_why() {
         ),
         (
             (403, "not_permitted", false),
-            "Leave it to whoever holds `admin` at the organisation: their laptop's token makes its first pool, and no later one. A later pool is made by a person who is signed in as themselves, and no request signs anyone in so yet.",
+            "Leave it to whoever holds `admin` at the organisation: their laptop's token makes its first pool, and no later one. A later pool is made by a person who is signed in as themselves, and no endpoint takes such a sign-in yet.",
         ),
         (
             (503, "busy", true),
