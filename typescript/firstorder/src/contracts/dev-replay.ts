@@ -41,7 +41,7 @@ export interface Answered {
 }
 
 /**
- * What `dev replay` answers of a database whose every card folds as kept: how many organisations it read, and, over all of them, how many cards it folded, how many lines it read, and how many cards it left unfolded, since each holds a line of a newer program. Each count is at most 2^53 − 1, as a line's number is.
+ * What `dev replay` answers of a database whose every card folds as kept and whose every log's chain holds: how many organisations it read, and, over all of them, how many cards it folded, how many lines it read, and how many cards it left unfolded, since each holds a line of a newer program. Each count is at most 2^53 − 1, as a line's number is.
  */
 export interface Replayed {
   /**
@@ -165,6 +165,50 @@ export type OrganisationId = string;
 export type CardId = string;
 
 /**
+ * A log whose chain is broken, as a replay names it: the first line where it is, and how, and nothing else that the log holds. No line after that one is judged.
+ */
+export interface BrokenChain {
+  /**
+   * The organisation whose log it is.
+   */
+  organisation: OrganisationId;
+  /**
+   * The number of the first line where the chain is broken.
+   */
+  seq: Seq;
+  /**
+   * How it is broken there.
+   */
+  how: HowBroken;
+}
+
+/**
+ * A line's number in the whole log, from 1 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly. A line with a greater number was written later.
+ */
+export type Seq = number;
+
+/**
+ * How a log's chain is broken at a line, from a set that may grow. What a reader does with one that it does not know: takes the chain for broken at that line, and reports it as it came. Known values: `number`: The line's number is not the one after that of the line before it, or 1 where it starts the log: a line is missing before it. `prev`: The digest that the line carries of the line before it is not that line's. `digest`: The digest that the line carries of itself is not that of what it says. `unreadable`: The line's row holds a value that no line has. `head`: Every line that the log holds fits the one before it, and the last of them is not the one that the log's head names: a line was taken from the log's end, or its head was moved. The line named is the first that only one of the two reaches.
+ */
+export type HowBroken = string;
+
+/**
+ * Each value of `HowBroken` that its contract knows.
+ */
+export const HOW_BROKEN_VALUES = [
+  "number",
+  "prev",
+  "digest",
+  "unreadable",
+  "head",
+] as const;
+
+/**
+ * A value of `HowBroken` that its contract knows.
+ */
+export type KnownHowBroken = (typeof HOW_BROKEN_VALUES)[number];
+
+/**
  * A line that does not read, as a replay names it: which it is, and nothing else that its row holds.
  */
 export interface UnreadLine {
@@ -187,12 +231,7 @@ export interface UnreadLine {
 }
 
 /**
- * A line's number in the whole log, from 1 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly. A line with a greater number was written later.
- */
-export type Seq = number;
-
-/**
- * What a replay found: its counts, each card as kept that differs from the fold of its lines, and each line that does not read. Where it found a card or a line, it is the `details` of the refusal: `drifted` where every line reads, and `bug` where one does not.
+ * What a replay found: its counts, each card as kept that differs from the fold of its lines, each log whose chain is broken, and each line that does not read. Where it found a card, a log or a line, it is the `details` of the refusal: `drifted` where every line reads, and `bug` where one does not.
  */
 export interface ReplayFound {
   /**
@@ -217,6 +256,12 @@ export interface ReplayFound {
    * @minItems 1
    */
   drifted?: [DriftedCard, ...DriftedCard[]];
+  /**
+   * Each log whose chain is broken, by the first line where it is, in the order of their organisations' ids. A log with a row whose number is none that a line has is not among them, since its chain is not judged: that row is among the lines that do not read. Absent where no chain that was judged is broken.
+   *
+   * @minItems 1
+   */
+  broken?: [BrokenChain, ...BrokenChain[]];
   /**
    * Each line that does not read, in the order of their organisations' ids and then of their numbers, as the rows hold them. The card of one is left unfolded, and is not among the cards folded. Absent where every line reads.
    *

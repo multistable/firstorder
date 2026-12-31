@@ -27,7 +27,7 @@ pub struct Twisted<S: Store> {
 
 /// Which call a [`Twisted`] store twists, and how, over a store whose unit is `U`.
 pub enum Twist<U> {
-    /// After a read of a card, or of the cards that hold a link to an address, outside any unit, the unit held here finishes, once: what it made is kept between that read and the caller's unit.
+    /// After a read of a card, of the cards that hold a link to an address, or of a run of the log for its chain, outside any unit, the unit held here finishes, once: what it made is kept between that read and what the caller does next.
     FinishedAfterTheRead(Mutex<Option<U>>),
     /// After each read of the last policy kept, the next of these files is kept as a policy, in a unit of its own, where it is some, until none is left: so a policy is kept between that read and the next.
     KeptAfterThePolicy(Mutex<VecDeque<Option<BTreeMap<String, String>>>>),
@@ -367,7 +367,9 @@ impl<S: Store> Store for Twisted<S> {
     }
 
     async fn chained(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Chained, Failure> {
-        self.store.chained(after, limit).await
+        let run = self.store.chained(after, limit).await?;
+        self.finish_held().await?;
+        Ok(run)
     }
 
     async fn replay(&self) -> Result<Replay, Failure> {

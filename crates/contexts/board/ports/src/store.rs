@@ -312,7 +312,7 @@ pub trait Store: Send + Sync {
         limit: NonZeroU16,
     ) -> impl Future<Output = Result<Chained, Failure>> + Send;
 
-    /// Folds every card from its lines, outside any unit, and compares each fold with the card as kept, what a list tells of it, which of its asks wait and its links among it, reading the lines and what is kept of each card in one snapshot. A card that holds a line of a kind or a shape that this program does not know is counted, and left unfolded, as [`Store::read_card`] leaves it. A line that does not read ends nothing: it is named, and its card is left unfolded.
+    /// Folds every card from its lines, outside any unit, and compares each fold with the card as kept, what a list tells of it, which of its asks wait and its links among it, reading the lines and what is kept of each card in one snapshot. A card that holds a line of a kind or a shape that this program does not know is counted, and left unfolded, as [`Store::read_card`] leaves it. A line that does not read ends nothing: it is named, and its card is left unfolded. A row whose number is none that a line has is named too, whatever its kind and its shape.
     ///
     /// # Errors
     ///

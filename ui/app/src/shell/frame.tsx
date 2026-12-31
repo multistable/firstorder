@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// What stands round every page: the ground that it is drawn on, in the reader's theme and at the
-// window's width, and the bar, with a quiet line under it where something is in force for everyone.
+// What stands round every page but sign-in: the ground that it is drawn on, in the reader's theme and at
+// the window's width, and the bar, with a quiet line under it where something is in force for everyone.
 import { Button } from "firstorder-kit/action";
-import { type Addresses, Bar, BarLine, BarWords, type Place } from "firstorder-kit/frame";
+import { type Addresses, Bar, BarLine, BarWords, Ground, type Place } from "firstorder-kit/frame";
 import { Fact, Facts, type Width } from "firstorder-kit/text";
 import type { ReactElement, ReactNode } from "react";
 
@@ -79,7 +79,7 @@ export function Frame({
   readonly children: ReactNode;
 }): ReactElement {
   return (
-    <div className="k-board" data-theme={theme} data-size={width} data-lit={lit ? "yes" : "no"}>
+    <Ground theme={theme} width={width} lit={lit}>
       <Bar
         organisation={port.organisation}
         initials={initials(port.reader)}
@@ -91,6 +91,6 @@ export function Frame({
         <UnderBar port={port} width={width} />
       </Bar>
       <main className="sheet">{children}</main>
-    </div>
+    </Ground>
   );
 }

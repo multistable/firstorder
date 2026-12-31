@@ -58,16 +58,18 @@ export function Button({
   return out ? <span className="k-out">{button}</span> : button;
 }
 
-/** A link drawn as the filled button: an empty page's one act, which is taken on the page that it leads to. */
+/** A link drawn as the filled button: a page's one act, which is taken on the page that it leads to. */
 export function ButtonLink({
   href,
+  size = "regular",
   children,
 }: {
   readonly href: string;
+  readonly size?: Size;
   readonly children: ReactNode;
 }): ReactElement {
   return (
-    <a className={classes("primary", "regular")} href={href}>
+    <a className={classes("primary", size)} href={href}>
       {children}
     </a>
   );
