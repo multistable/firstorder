@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The table of steps: each row gives its step where it is the first that holds, and the step is a function of the run, the situation and the time.
 
-mod as_before;
 mod kept;
 mod reasons;
 
