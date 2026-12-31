@@ -18,7 +18,6 @@ use wire::endpoints::{EXPECT, KEY, LIMIT, TURN_COMMAND_AT, revision};
 
 use super::fixes::{BAD_KEY, fix};
 use super::{entered, undone, unread, untold};
-use crate::http::json;
 
 /// The texts by which a path names an organisation, a card of its, a turn of that card, and the command that the turn sends.
 type OfCommand = (String, String, String, String);
@@ -65,15 +64,15 @@ async fn sent<C: TurnCalls>(
         expected(head.uri.query())?
     };
     let args = body(&head.headers, args, LIMIT).await?;
-    let fields = format!(
-        "Send the arguments of `{name}` as JSON, as the contract `contracts/commands.json` states them."
-    );
     let command = wire::endpoints::read(name, &args).map_err(|why| {
-        let message = format!("The body is not the arguments of `{name}`: {why}.");
-        Stop::new(Code::BadRequest, &message, &fields)
+        Stop::new(
+            Code::BadRequest,
+            &format!("The body is not the arguments of `{name}`: {why}."),
+            &format!(
+                "Send the arguments of `{name}` as JSON, as the contract `contracts/commands.json` states them."
+            ),
+        )
     })?;
-    // The store keeps a NUL character in no text, and what reads a command takes one.
-    json(&asked, &args, &fields)?;
     let acting = Acting {
         command,
         key,

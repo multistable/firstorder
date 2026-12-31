@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's commands as a turn sends them, asked over HTTP on the stand-in of what a turn host asks: that each is handed on whole, but one that holds a NUL character, and what a turn is told to do about each refusal. Which of them a turn may send is no question of the endpoint's: the engine's own `turn_endpoints/commands.rs` asks the program.
+//! The board's commands as a turn sends them, asked over HTTP on the stand-in of what a turn host asks: that each is handed on whole, and what a turn is told to do about each refusal. Which of them a turn may send is no question of the endpoint's: the engine's own `turn_endpoints/commands.rs` asks the program.
 
 use flow_application::NotLive;
 use serde_json::{Value, json};
@@ -74,27 +74,6 @@ async fn each_command_of_a_turn_is_handed_on_whole() {
         ]
     });
     assert_eq!(asked, handed.collect::<Vec<_>>());
-}
-
-/// A command of which a text holds a NUL character is handed to nobody, since the store keeps none in a text.
-///
-/// Scenario: a comment whose words hold a NUL character is sent for a turn by its attempt's token.
-///
-/// Expected behavior:
-/// - it is 422 `holds_nul`;
-/// - the stand-in was asked whether the token lasts, and nothing more.
-#[tokio::test]
-async fn a_command_that_holds_a_nul_is_handed_to_nobody() {
-    let args = json!({ "comment": CARD, "body": "It drops\0 a line." }).to_string();
-    let ((status, answer), asked) = stood(Does::Answers, move |listen| {
-        command(listen, &path("comment"), &own(), "comment-1", &args)
-    })
-    .await;
-
-    let code = &answer["error"]["code"];
-    assert_eq!((status, code), (422, &json!("holds_nul")), "{answer}");
-    let attempt = json!({ "card": CARD, "turn": 1, "attempt": 1 });
-    assert_eq!(asked, [json!(["local", "lasting", attempt])]);
 }
 
 /// A code by which the board refuses a command, for each thing that a turn may do about one, with the status of its answer and how the fix opens.
