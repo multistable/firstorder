@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-landing-ports"
-description = "Landing's ports: the forge, as a port that an adapter of each forge meets, the failure that ends an asking, why a delivery's body did not read, and the suite that every forge is held to."
+description = "Landing's ports: the forge, as a port that an adapter of each forge meets, the failure that ends an asking, why a delivery's body did not read, the suite that every forge is held to, and the forge tokens of the program's app, as a port."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -18,6 +18,6 @@ workspace = true
 suite = []
 
 [dependencies]
-# What a delivery says, which the forge's port answers.
+# What a delivery says, which the forge's port answers, and what a forge token is asked for with.
 landing-domain.workspace = true
 wire.workspace = true

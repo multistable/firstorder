@@ -6,10 +6,13 @@
 //! A 429 is always a limit. A 403 is one only where a header above says so, or where its message says so: this is the one place where the adapter reads what GitHub wrote for a person. It reads the `message` of the answer's JSON, and takes the 403 for a limit where that message holds the words `rate limit`, as GitHub writes both its primary limit's (`API rate limit exceeded for …`) and its secondary one's (`You have exceeded a secondary rate limit …`). Any other 403 is GitHub forbidding the account the pull, which is missing.
 //!
 //! A limit is known here, where the status is read, and kept apart from every other failure as an [`Unanswered::Limit`], since it ends the asking of its call, whether or not it says until when. One that says no time, as a 429 with no `date`, is unreachable, since GitHub may answer later and the adapter keeps no clock to count from.
+//!
+//! An answer that holds no token, or that did not end one, is read by the same statuses and headers.
 
 use http::header::{DATE, HeaderMap, RETRY_AFTER};
 use http::{HeaderName, StatusCode};
 use jiff::Timestamp;
+use outward::Answer;
 use serde::Deserialize;
 use wire::Time;
 use wire::landing::ForgeFailure;
@@ -50,8 +53,31 @@ impl Unanswered {
     }
 }
 
-/// Returns why GitHub, which answered `status` with `headers` and `body`, did not give the pull.
-pub(crate) fn failure(status: StatusCode, headers: &HeaderMap, body: &[u8]) -> Unanswered {
+/// Returns `answer` where its status is a success, and else why GitHub gave nothing of what it was asked.
+///
+/// An answer that did not come whole in time is one of a forge that did not answer; and one that is too long is read by its status, as GitHub may say with a long page that it cannot answer, and else is one that the adapter cannot read.
+pub(crate) fn succeeded(answer: Result<Answer, outward::Unanswered>) -> Result<Answer, Unanswered> {
+    match answer {
+        Ok(answer) if answer.status.is_success() => Ok(answer),
+        Ok(answer) => Err(failure(answer.status, &answer.headers, &answer.body)),
+        Err(outward::Unanswered::TooLong { status, headers }) if !status.is_success() => {
+            Err(failure(status, &headers, &[]))
+        }
+        Err(outward::Unanswered::TooLong {
+            status: _,
+            headers: _,
+        }) => Err(Unanswered::Failed(ForgeFailure::Unreadable)),
+        Err(
+            outward::Unanswered::Address
+            | outward::Unanswered::Late
+            | outward::Unanswered::Unreachable
+            | outward::Unanswered::Unbelieved,
+        ) => Err(Unanswered::Failed(ForgeFailure::Unreachable)),
+    }
+}
+
+/// Returns why GitHub, which answered `status` with `headers` and `body`, did not give what it was asked.
+fn failure(status: StatusCode, headers: &HeaderMap, body: &[u8]) -> Unanswered {
     match status {
         StatusCode::UNAUTHORIZED => Unanswered::Failed(ForgeFailure::Refused),
         StatusCode::FORBIDDEN if names_a_limit(body) => {
