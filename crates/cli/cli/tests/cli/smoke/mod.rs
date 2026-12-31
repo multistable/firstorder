@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `smoke` as the command line walks a card: which line of the card's log passes a step, how long it waits for one, what ends the walk, and that the card is closed whatever the end was. The server is a stand-in of [`server`], and the time is one that passes only as the command rests. The walk over a served program is held by the built program's tests, in `crates/hosts/firstorder/`.
 
+mod again;
 mod kept;
 mod lasting;
 mod server;
@@ -245,7 +246,7 @@ fn a_line_that_fails_the_walk_ends_it_at_once() {
 /// - each fails `smoke_failed`, exit 6, with the step as its reason, once it waited 30, 60, 300, 300, 120 and 10 seconds, with the card closed;
 /// - the four steps whose lines the engine alone writes are said with a stopped engine among their causes, and the operator in their fixes; the start with its machine and its image; and the end with a real agent, and no more cards in the organisation;
 /// - the turn that does not begin is said with its three causes, and its fix names an admin and the operator;
-/// - `--within 5` ends the wait after 5 seconds, and is said to have cut it; `--within 600` leaves it whole.
+/// - `--within 5` ends the wait after 5 seconds, and is said to have cut it, with the same three causes and too few seconds as a fourth, and with the same fix before more seconds are named; `--within 600` leaves it whole.
 #[test]
 fn a_step_that_does_not_come_fails_the_walk_at_its_longest_wait() {
     let names = ["created", "begun", "claimed", "started", "ended", "closed"];
@@ -302,7 +303,11 @@ fn a_step_that_does_not_come_fails_the_walk_at_its_longest_wait() {
     );
     assert_eq!(
         short["error"]["message"],
-        "The step `begun` did not come within the 5 seconds that `--within` left it, of the 60 that it may take."
+        "The step `begun` did not come within the 5 seconds that `--within` left it, of the 60 that it may take: the organisation has no pool, or is paused, or its engine is stopped; or those seconds were too few."
+    );
+    assert_eq!(
+        short["fix"],
+        "Ask an admin of the organisation whether it has a pool and is not paused, and its operator whether the engine runs. Only then give `--within` more seconds, or leave it out, and only where the pool plays scripted turns."
     );
     assert_eq!((whole, cut, longer), (whole, whole - 55, whole));
 }
@@ -367,7 +372,7 @@ impl Write for Full {
 ///
 /// Expected behavior:
 /// - the first walk passes, having sent the create three times under one key, and the close twice under another;
-/// - the second is refused `away`, exit 7, after the 60 seconds that the next step may take and the 10 that the close may, and says that the same line may be run again; with `--within 5` it is so after 5 and the same 10;
+/// - the second is refused `away`, exit 7, after the 60 seconds that the next step may take and the 10 that the close may, and says to read its card's lines, to close it and to make sure of its pool before the same line is run again; with `--within 5` it is so after 5 and the same 10;
 /// - it offers first to close the card, which may be open, then its feed, the same line and `describe`.
 #[test]
 fn a_server_that_is_away_is_asked_again_for_as_long_as_the_step_may_take() {
@@ -396,7 +401,7 @@ fn a_server_that_is_away_is_asked_again_for_as_long_as_the_step_may_take() {
     assert_eq!((exit, &answer["error"]["code"]), (7, &json!("away")));
     assert_eq!(
         answer["fix"],
-        "Run the same line again once the server answers: each run walks a card of its own."
+        "Once the server answers, read the card's lines with `feed --card`, and close it where it stands open; where its turn had begun, make sure that the pool plays scripted turns; then run the same line again: each run walks a card of its own."
     );
     assert_eq!((gone.feeds().len(), gone.closes().len()), (62, 11));
     assert_eq!((cut.feeds().len(), cut.closes().len()), (7, 11));

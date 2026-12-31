@@ -90,7 +90,7 @@ fn lasted(typed: &str, answers: [(u64, u64); 8]) -> (u8, u64) {
 
 /// A walk lasts no longer than the command's help says, and the fix of a walk that was stopped, both where the server answers each thing at the last moment and where it is slow alone.
 ///
-/// Scenario: a walk with no `--within` has its create, each of its five steps, its close and the close's line answered by a call that begins as the longest wait for it ends, and takes the 30 seconds that a call may; one with `--within 60` has its first four steps at once, and its turn's end so, as the 60 seconds end, then the close and its line; and one with `--within 60` has its create answered 30 seconds after that time, by a server that takes 30 for each answer after it.
+/// Scenario: a walk with no `--within` has its create, each of its five steps, its close and the close's line answered by a call that begins as the longest wait for it ends, and takes the 30 seconds that a call may; one with `--within 60` has its first four steps at once, and its turn's end so, as the 60 seconds end, then the close and its line; and one with `--within 60` has its create answered as the 60 seconds end, by a server that takes 30 for each answer after it.
 ///
 /// Expected behavior:
 /// - the first passes after 1100 seconds, and the second after 170, 110 past its time;

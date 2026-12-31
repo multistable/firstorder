@@ -69,9 +69,8 @@ const WITHIN: Written = Written {
     found: None,
 };
 
-/// What to do about a server that was away for longer than a step may take: the command's own fix, since the client's names a key, which this command takes none of.
-const AWAY: &str =
-    "Run the same line again once the server answers: each run walks a card of its own.";
+/// What to do about a server that was away for longer than a step may take: the command's own fix, since the client's names a key, which this command takes none of. The card that this walk may have left comes before another walk, since a real agent is paid for each.
+const AWAY: &str = "Once the server answers, read the card's lines with `feed --card`, and close it where it stands open; where its turn had begun, make sure that the pool plays scripted turns; then run the same line again: each run walks a card of its own.";
 
 /// Returns the time of as many seconds as `word` names in decimal digits alone, as [`number`] reads one; none where it names none, or zero.
 fn seconds(word: &str) -> Option<Duration> {

@@ -53,18 +53,18 @@ impl Failure {
         }
     }
 
-    /// Returns the sentence of the refusal. A step that `--within` cut short is said to be so, and no cause is given for it, since none is known.
+    /// Returns the sentence of the refusal. A step that `--within` cut short is said to be so, with the causes of one that had its whole wait, a real agent's turn among them, and with the one that is its own: that it had too little time.
     fn message(&self) -> String {
         match self {
             Self::Late { step, waited } => {
                 let (name, wait) = (Open::from(*step), waits::of(*step));
                 let (seconds, longest) = (waited.as_secs(), wait.longest.as_secs());
+                let because = wait.because;
                 if seconds < longest {
                     return format!(
-                        "The step `{name}` did not come within the {seconds} seconds that `--within` left it, of the {longest} that it may take."
+                        "The step `{name}` did not come within the {seconds} seconds that `--within` left it, of the {longest} that it may take: {because}; or those seconds were too few."
                     );
                 }
-                let because = wait.because;
                 format!("The step `{name}` did not come within {seconds} seconds: {because}.")
             }
             Self::OtherPool(pool) => {
@@ -84,24 +84,24 @@ impl Failure {
         }
     }
 
-    /// Returns what to do about the failure.
+    /// Returns what to do about the failure. It names another walk only after what its reader has to learn of this one, and of the pool, since a real agent is paid for each walk.
     fn fix(&self) -> String {
         match self {
             Self::Late { step, waited } => {
                 let wait = waits::of(*step);
                 let more = if *waited < wait.longest {
-                    "Give `--within` more seconds, or leave it out; where the step stays out, do this. "
+                    " Only then give `--within` more seconds, or leave it out, and only where the pool plays scripted turns."
                 } else {
                     ""
                 };
-                format!("{more}{}", wait.fix)
+                format!("{}{more}", wait.fix)
             }
             Self::OtherPool(_) => "Give `--pool` the organisation's first pool, which takes the cards of every board, where it plays scripted turns; else walk a card in an organisation whose first pool does.".to_owned(),
             Self::Lost(_) => "Ask whoever runs the pool what its runner logged of the attempt.".to_owned(),
             Self::EndedOtherwise(_) => "Read the card's lines with `feed --card`, and ask whoever runs the pool what the attempt itself logged.".to_owned(),
             Self::Spent(_) => "Walk no card in this organisation, on any board, until its pool plays scripted turns.".to_owned(),
             Self::Interrupted => format!(
-                "Run `smoke` again and let it end by itself: it may last up to {} seconds longer than `--within`, for a call under way and for the close, and up to {} minutes with no `--within`.",
+                "Read what this walk left with `feed --card`, and close its card where it stands open. Where its turn had begun, make sure that the pool plays scripted turns. Then run `smoke` again and let it end by itself: it may last up to {} seconds longer than `--within`, for a call under way and for the close, and up to {} minutes with no `--within`.",
                 waits::over().as_secs(),
                 waits::longest().as_secs().div_ceil(60)
             ),
