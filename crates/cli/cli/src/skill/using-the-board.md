@@ -62,7 +62,7 @@ Say only what you saw, on its newest commit: `failed` where it failed, `not_run`
 firstorder card ask ABC-1 --kind question --to engineer --need product_decision --question 'Keep the column?' --options '[{"key":"keep","text":"Keep it"},{"key":"drop","text":"Drop it"}]' --recommend keep
 ```
 
-Ask only what you cannot find out, with the options and the one that you would choose. Where `card show` gives no `engineer`, ask `--to everyone`, or it waits for nobody. Tell your person, and go on with what does not wait. Never ask it twice, and never poll: the answer comes under `asks` in `card show`.
+Ask only what you cannot find out, with the options and the one that you would choose. Where `card show` gives no `engineer`, ask `--to everyone`, or it waits for nobody. Tell your person, and go on with what does not wait. Never ask twice, and never poll: the answer comes under `asks` in `card show`.
 
 ## Stop
 
