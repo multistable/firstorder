@@ -3,17 +3,16 @@
 // reads the page and what waits for them, sends what they do about it, and says for each project how many open
 // pieces stand where, by the server's own counts. What the server does not answer or do yet is absent from
 // the port, and the page draws nothing in its place.
-import type { CallerView } from "firstorder/contracts/caller";
 import type { KnownRole } from "firstorder/contracts/cards-page";
 import type { Credentials } from "firstorder/send";
-import type { RefusalDrawn } from "firstorder-kit/refusal";
 
 import type { Calls, Kept } from "../../../shell/again.ts";
-import { asksWhetherNew, type Send, unanswered } from "../../../shell/calls.ts";
+import { answered, asksWhetherNew, isRefused, type Send } from "../../../shell/calls.ts";
+import { readFor } from "../../../shell/reader.ts";
 import type { OverviewPort, Project, Stands } from "../port.ts";
 import { actsOf, askedOf, Rows } from "./asks.ts";
 import { type BoardRead, type Columns, isAnyOpen } from "./boards.ts";
-import { type DayRead, isRefused, readCaller, readDay, readPlace } from "./read.ts";
+import { type DayRead, readDay } from "./read.ts";
 
 /** The facts of the page: its port, but for what it has of its being read again. */
 export type Facts = Omit<OverviewPort, keyof Kept>;
@@ -69,31 +68,12 @@ function standsOf({ waiting, boards, isNew }: DayRead): Stands {
   };
 }
 
-/** Returns what the bar says of whoever reads the page: the organisation by its name, or else by its id, and the person by theirs, or else by their address. */
-function frameOf({
-  organisation: { id, name = id, zone },
-  address,
-  actor,
-  name: reader = address ?? actor,
-}: CallerView): Pick<Facts, "organisation" | "reader" | "zone"> {
-  return { organisation: name, reader, zone };
-}
-
 /** Returns the facts of the page while nothing of the day is read. */
 function unread(
   frame: Pick<Facts, "organisation" | "reader" | "zone">,
   acts: Facts["acts"],
 ): Facts {
   return { ...frame, stands: { kind: "reading" }, acts };
-}
-
-/** Returns what a call gives, or its refusal where nothing answered it. */
-async function answered<Given>(call: Promise<Given>): Promise<Given | RefusalDrawn> {
-  try {
-    return await call;
-  } catch (error) {
-    return unanswered(error);
-  }
 }
 
 /** Returns what sends a page's acts, and tells the page's rows of the revision that each leaves its card at. */
@@ -122,26 +102,15 @@ export function overviewOf(
   const rows = new Rows();
   const isNew = asksWhetherNew(credentials);
   const acting = telling(send, rows);
-  let org = "";
-  let frame: Pick<Facts, "organisation" | "reader" | "zone"> = {
-    organisation: undefined,
-    reader: undefined,
-    zone: "UTC",
-  };
-  const nothing = (): Facts => unread(frame, actsOf(credentials, org, [], acting));
+  const { first, reader, calls } = readFor(credentials, leave, (org, frame) =>
+    unread(frame, actsOf(credentials, org, [], acting)),
+  );
   return {
-    first: nothing(),
+    first,
     calls: {
-      who: async () => {
-        const caller = await answered(readCaller(credentials));
-        if (isRefused(caller)) {
-          return caller;
-        }
-        org = caller.organisation.id;
-        frame = frameOf(caller);
-        return { whose: { organisation: org, actor: caller.actor }, facts: nothing() };
-      },
+      ...calls,
       whole: async () => {
+        const { org, frame } = reader();
         const reading = rows.reading();
         const day = await answered(readDay(credentials, org, isNew));
         if (isRefused(day)) {
@@ -154,11 +123,7 @@ export function overviewOf(
           place: day.place,
         };
       },
-      place: () => answered(readPlace(credentials, org)),
       looksAgain: rows.looksAgain,
-      signedOut: () => {
-        leave(org === "" ? undefined : org);
-      },
     },
   };
 }

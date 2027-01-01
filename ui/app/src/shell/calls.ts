@@ -69,6 +69,28 @@ export async function inTime<Given>(call: Promise<Given>): Promise<Given> {
   }
 }
 
+/** Returns what a call gives, or its refusal where nothing answered it. */
+export async function answered<Given>(call: Promise<Given>): Promise<Given | RefusalDrawn> {
+  try {
+    return await call;
+  } catch (error) {
+    return unanswered(error);
+  }
+}
+
+/** Returns whether what a call gave is its refusal. */
+export function isRefused(given: object): given is RefusalDrawn {
+  return "message" in given;
+}
+
+/** The refusals that are of whoever reads, whichever call they answer. */
+const OF_THE_READER = new Set<string | undefined>(["not_signed_in", "no_organisation"]);
+
+/** Returns whether a refusal is of the one card that was asked for, as of one that a newer server wrote: not where the server is away for now, or the reader is signed in there no more. */
+export function isOfTheCard({ retryable, code }: RefusalDrawn): boolean {
+  return retryable !== true && !OF_THE_READER.has(code);
+}
+
 /** Where in the feed a page of it is read, and whether it is the lines about one card or every line. */
 interface FeedAt {
   readonly org: string;
