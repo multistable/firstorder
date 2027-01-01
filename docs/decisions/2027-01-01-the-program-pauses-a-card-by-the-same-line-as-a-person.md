@@ -5,7 +5,7 @@ Status: accepted
 ## Context
 
 - **A card could be stopped by two tags with one hold.** By law 18 of the board's page, as it was until this record, every policy declared `paused` and `quarantined`, and each stopped a card's turns alike. The second was for a card whose work looks wrong, and [`2026-12-31-an-agent-lets-go-on-what-its-person-stopped.md`](2026-12-31-an-agent-lets-go-on-what-its-person-stopped.md) left it a person's own act both ways.
-- **Nothing put the second on a card.** It is the program that is to find that something looks wrong, and the tag was an engineer's alone to set.
+- **No part of the program put the second on a card.** It is the program that is to find that something looks wrong, and the tag was an engineer's alone to set, by an act of their own, as law 15 of the board's page had it until this record.
 - **The log says already who stopped a card,** through which door and why: [`docs/spec/board.md`](../spec/board.md#laws), law 80.
 - **An agent can be talked round** by the words that it reads, and those words stay in its session's conversation.
 
@@ -28,6 +28,7 @@ This narrows the record of 31 December in one place: a quarantine is no act of i
 ## Consequences
 
 - A person who resumes a card lifts every pause of it at once, the program's among them.
+- An engineer has no stop of their own any more that an agent on their own laptop cannot lift, and none that ends the card's sessions. A team that wants the first declares a tag of its own, with a hold of turns: no agent on a laptop takes a declared tag off.
 - What a team calls `quarantined` in its own policy is that team's own tag, and no rule reads its name.
 - The published language loses a state of a card that waits, `quarantined`, and two permissions that no endpoint asked, `card.quarantine` and `card.clear`.
 - Its home is the board's page, [`docs/spec/board.md`](../spec/board.md#laws), laws 18, 80 and 100, and the flow's, [`docs/spec/flow.md`](../spec/flow.md#laws), law 53.
