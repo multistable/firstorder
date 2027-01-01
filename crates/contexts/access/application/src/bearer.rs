@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Whose token a request shows: the token held to the types that its endpoint takes and to the organisation that its address names; then the actor of a live laptop's token or of a live automation's, or the pool of a live pool's, read outside any unit, in the organisation that its text names; and the refusal of a request that has no bearer, which every context's endpoints answer.
+//! Whose token a request shows: the token held to the types that its endpoint takes and to the organisation that its address names; then the actor of a live laptop's token or of a live automation's, or the pool of a live pool's, read outside any unit, in the organisation that its text names; and the refusal of a request that has no bearer, which every context's endpoints answer. And, in `tokens`, a token ended by its id, so that it has a bearer no more.
+
+pub(crate) mod tokens;
 
 use access_domain::{Bearer, Token, TokenType};
 use access_ports::{Failure, Found, Store};

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Whose token a request shows: the token held to the types that its endpoint takes and to the organisation that its address names, then the actor of a live laptop's or of a live automation's, or the pool of a live pool's, why an ended one has none, and none for any other text, nor for a token of another type or of another organisation, which is never looked up; and the refusal of a request that has no bearer. And, in `workload`, whether whoever shows no token of ours is a workload that is expected.
+//! Whose token a request shows: the token held to the types that its endpoint takes and to the organisation that its address names, then the actor of a live laptop's or of a live automation's, or the pool of a live pool's, why an ended one has none, and none for any other text, nor for a token of another type or of another organisation, which is never looked up; and the refusal of a request that has no bearer. And, in `tokens`, a token ended by its id, and, in `workload`, whether whoever shows no token of ours is a workload that is expected.
 
+#[cfg(test)]
+mod tokens;
 #[cfg(test)]
 mod workload;
 
