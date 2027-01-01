@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Words on a card: comments, whom they are for and were meant for, and an agent's notes.
+//! Words on a card: comments, whom they are for and were meant for, those that pass an agent's held words on, and an agent's notes.
 
 use std::num::NonZeroU32;
 
@@ -51,6 +51,9 @@ pub struct CommentAdded {
     /// Whom its words were meant for, where they are held: the words of an agent that may have read private data, kept private for the card's engineer. Absent where they are not held.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub held_for: Option<HeldFor>,
+    /// The held comment whose words it passes on, as they were held or changed: which of the two, no line says. Absent where it passes none on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub passes: Option<CommentId>,
     /// Its words.
     pub body: String,
 }
@@ -101,6 +104,23 @@ pub struct Comment {
     pub reply_to: Option<CommentId>,
 }
 
+/// What `pass` takes: an agent's held words, sent on by a comment of the caller's own.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Pass {
+    /// The new comment's id, which the caller makes.
+    pub comment: CommentId,
+    /// The held comment whose words it passes on.
+    pub passes: CommentId,
+    /// The words that are sent on: those of the held comment, or those that the caller puts in their place.
+    pub body: String,
+    /// Whom the new comment is for. Absent where it is for whom the agent meant the words.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to: Option<Addressee>,
+    /// Whether the new comment is private, as `comment` takes it. Absent where it is not, and where `to` is absent too, where it is private if the agent sent the words so.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub private: Option<bool>,
+}
+
 /// What `edit-comment` takes: a comment of the caller's, written again.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct EditComment {
@@ -125,7 +145,7 @@ pub struct Note {
 }
 
 impl Sample for CommentAdded {
-    /// Returns a private reply, words for everyone that reply to none, and words that were meant for the reporter and are held for the card's engineer.
+    /// Returns a private reply, words for everyone that reply to none, words that were meant for the reporter and are held for the card's engineer, and the comment that passes those on.
     fn samples() -> Vec<Self> {
         vec![
             Self {
@@ -134,6 +154,7 @@ impl Sample for CommentAdded {
                 to: Addressee::Reporter.into(),
                 private: true,
                 held_for: None,
+                passes: None,
                 body: "Which columns does the export need?".to_owned(),
             },
             Self {
@@ -142,6 +163,7 @@ impl Sample for CommentAdded {
                 to: Addressee::Everyone.into(),
                 private: false,
                 held_for: None,
+                passes: None,
                 body: "The export runs each night.".to_owned(),
             },
             Self {
@@ -150,6 +172,16 @@ impl Sample for CommentAdded {
                 to: Addressee::Engineer.into(),
                 private: true,
                 held_for: HeldFor::samples().into_iter().next(),
+                passes: None,
+                body: "The export is empty where a customer has no policy.".to_owned(),
+            },
+            Self {
+                comment: CommentId::numbered(26),
+                reply_to: None,
+                to: Addressee::Reporter.into(),
+                private: false,
+                held_for: None,
+                passes: Some(CommentId::numbered(25)),
                 body: "The export is empty where a customer has no policy.".to_owned(),
             },
         ]
@@ -216,6 +248,28 @@ impl Sample for Comment {
                 to: None,
                 private: None,
                 reply_to: None,
+            },
+        ]
+    }
+}
+
+impl Sample for Pass {
+    /// Returns words passed on to the reporter alone, and words passed on to whom the agent meant them for.
+    fn samples() -> Vec<Self> {
+        vec![
+            Self {
+                comment: CommentId::numbered(26),
+                passes: CommentId::numbered(25),
+                body: "The export is empty where a customer has no policy.".to_owned(),
+                to: Some(Addressee::Reporter),
+                private: Some(true),
+            },
+            Self {
+                comment: CommentId::numbered(27),
+                passes: CommentId::numbered(25),
+                body: "The export leaves out a customer with no policy.".to_owned(),
+                to: None,
+                private: None,
             },
         ]
     }

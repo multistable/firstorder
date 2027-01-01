@@ -376,6 +376,7 @@ fn comment_view(id: CommentId, comment: Comment, words: Words) -> published::Com
         to: comment.to,
         private: comment.private,
         held_for: comment.held_for.filter(|_| shown),
+        passes: comment.passes,
         body_hides: body.as_deref().is_some_and(hides),
         body,
         revision: comment.revision,

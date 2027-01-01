@@ -195,6 +195,7 @@ fn words() -> Vec<Event> {
             to: to.into(),
             private,
             held_for: None,
+            passes: None,
             body: format!("The secret {n}"),
         })
     };

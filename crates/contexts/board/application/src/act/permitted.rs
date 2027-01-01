@@ -52,6 +52,15 @@ impl<'a> Permitted<'a> {
         cards.find_map(|card| card.began(self.caller))
     }
 
+    /// Returns the line (of the log) of the held comment that the command passes on, which caused what it writes: none of any other command, nor where the card has no such comment.
+    pub(crate) fn passed(self) -> Option<Seq> {
+        let Command::Pass(pass) = self.command else {
+            return None;
+        };
+        let passed = self.card?.comments.get(&pass.passes)?;
+        Some(passed.line)
+    }
+
     /// Returns what a create reads of the own card of the turn that sends it: its people, who pass to the new card, and what its turns began under.
     pub(crate) fn turns_card(self) -> Option<TurnsCard> {
         self.own.map(|own| TurnsCard {

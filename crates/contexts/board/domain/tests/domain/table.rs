@@ -16,7 +16,7 @@ use wire::access::{Caller, Connector, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Addressee, Answer, Ask, AskKind, AskOption, AskWithdrawn, Assign, Attach, Check,
     CheckState, Close, Closing, Command, Comment, ConfirmShown, Consult, Decline, Edit,
-    EditComment, HandBack, Link, LinkKind, Need, Note, Pause, Piece, Proof, Reopen, Resume,
+    EditComment, HandBack, Link, LinkKind, Need, Note, Pass, Pause, Piece, Proof, Reopen, Resume,
     SetOwner, Split, Subject, Tag, Take, Target, Unlink, Untag, Via, Waive, WithdrawAsk,
     WithdrawComment,
 };
@@ -24,8 +24,8 @@ use wire::log::Event;
 use wire::{Code, Sample};
 
 use crate::fixtures::{
-    a_file, ada, apply, bug, create_bug, engineer, given, grace, id, in_role, now, pausable,
-    paused, person, reporter, turn,
+    a_file, ada, apply, bug, create_bug, engineer, given, grace, holding, id, in_role, now,
+    pausable, paused, person, reporter, turn,
 };
 
 /// What each command meets from each sort of caller of [`callers`], in their order: `ok` where it is written, else its refusal's code.
@@ -83,6 +83,10 @@ const TABLE: &[(&str, &str)] = &[
     (
         "withdraw_comment",
         "ok not_yours not_yours not_yours ok not_yours not_yours not_yours not_yours not_yours not_yours",
+    ),
+    (
+        "pass",
+        "ok ok not_yours not_yours person_only person_only person_only person_only not_yours not_yours ok",
     ),
     (
         "note",
@@ -226,6 +230,7 @@ fn word_command(name: &str) -> Option<Command> {
             body: "Go ahead with it, today.".to_owned(),
         }),
         "withdraw_comment" => Command::WithdrawComment(WithdrawComment { comment: id(30) }),
+        "pass" => Command::Pass(Pass::sample()),
         "note" => Command::Note(Note {
             text: "Ran the export on the sample file.".to_owned(),
         }),
@@ -367,7 +372,7 @@ fn pending_lint() -> Command {
     })
 }
 
-/// Returns the card that the row `name` is sent to: none for a create, the marked bug closed by grace for a reopen, taken by her for a hand back, in working for a split, since a card that waits for a yes is not split, paused for a resume, else the marked bug.
+/// Returns the card that the row `name` is sent to: none for a create, the marked bug closed by grace for a reopen, taken by her for a hand back, in working for a split, since a card that waits for a yes is not split, paused for a resume, with a held comment for a pass, else the marked bug.
 fn card_for(name: &str) -> Option<Card> {
     let card = marked();
     let stopped_by_grace = |card, stop| {
@@ -383,6 +388,7 @@ fn card_for(name: &str) -> Option<Card> {
         "hand_back" => stopped_by_grace(card, "take"),
         "split" => Some(in_role(&card, wire::board::Role::Working)),
         "resume" => Some(paused(card)),
+        "pass" => Some(holding(card)),
         _ => Some(card),
     }
 }
@@ -410,14 +416,14 @@ fn met_by_each(card: Option<&Card>, command: &Command, given: &Given) -> String 
 
 /// Each command is sent by the callers that its row of the command table names, and by no other.
 ///
-/// Scenario: the bug in intake carries ada's comment and the reporter's, a plain tag, a link, ada's ask to everyone and a check that a build's turn set. Each sort of caller sends each of the 31 commands to it, to no card for a create, to the bug that grace closed for a reopen, to the bug that grace holds for a hand back, to the bug in working for a split and to the bug paused for a resume.
+/// Scenario: the bug in intake carries ada's comment and the reporter's, a plain tag, a link, ada's ask to everyone and a check that a build's turn set. Each sort of caller sends each of the 32 commands to it, to no card for a create, to the bug that grace closed for a reopen, to the bug that grace holds for a hand back, to the bug in working for a split, to the bug paused for a resume and to the bug on which an investigation's comment is held for a pass.
 ///
 /// Expected behavior:
 /// - each command meets, from each sort of caller, what its row of `TABLE` says: `ok` from the callers that its row of the page's command table names, and a refusal from every other;
 /// - so ada's laptop is refused `person_only` when it reopens the bug that grace closed, and when it hands back the one that grace holds, since each asks whose the stop was.
 #[test]
 fn the_command_table_gives_each_command_to_its_callers() {
-    assert_eq!(TABLE.len(), 31);
+    assert_eq!(TABLE.len(), 32);
     for (name, expected) in TABLE {
         let command = command_for(name);
         let card = card_for(name);

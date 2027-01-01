@@ -144,6 +144,9 @@ pub struct CommentView {
     /// Whom its words were meant for, where they are held for the card's engineer. Absent where they are not held, and where its words are left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub held_for: Option<HeldFor>,
+    /// The held comment whose words it passes on, as whoever reads the card is told; not whether they were changed, nor how they were held. Absent where it passes none on, and from the answer of an earlier program, which passed none on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub passes: Option<CommentId>,
     /// Its words, as last written. Absent where they are private, and the reader neither wrote them, nor is whom they are for, nor holds `private.read` on the card's board.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
@@ -324,7 +327,7 @@ impl Sample for CardView {
     }
 }
 
-/// Returns the samples' comments: one for everyone, with its words, one private, without them, and one held, with them.
+/// Returns the samples' comments: one for everyone, with its words, one private, without them, one held, with them, and the one that passes those on.
 fn comments() -> Vec<CommentView> {
     let private = CommentView {
         comment: CommentId::numbered(31),
@@ -335,6 +338,7 @@ fn comments() -> Vec<CommentView> {
         to: Addressee::Reporter.into(),
         private: true,
         held_for: None,
+        passes: None,
         body: None,
         body_hides: false,
         revision: NonZeroU32::MIN,
@@ -348,6 +352,13 @@ fn comments() -> Vec<CommentView> {
         body: Some("The export is empty where a customer has no policy.".to_owned()),
         ..private.clone()
     };
+    let passing = CommentView {
+        comment: CommentId::numbered(33),
+        private: false,
+        passes: Some(held.comment),
+        body: held.body.clone(),
+        ..private.clone()
+    };
     vec![
         CommentView {
             comment: CommentId::numbered(30),
@@ -358,6 +369,7 @@ fn comments() -> Vec<CommentView> {
             to: Addressee::Everyone.into(),
             private: false,
             held_for: None,
+            passes: None,
             body: Some("The export writes every line.\u{e0041}".to_owned()),
             body_hides: true,
             revision: NonZeroU32::MIN,
@@ -365,6 +377,7 @@ fn comments() -> Vec<CommentView> {
         },
         private,
         held,
+        passing,
     ]
 }
 

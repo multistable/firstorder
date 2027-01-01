@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who is told the words of a turn that are held, and whom they were meant for: the turn's own kind, the card's engineer and whoever holds `private.read` on its board, and nobody else, whichever way they read the card: its view, the list of its asks, the feed, and what a turn is told; and that the card stays where its engineer finds them.
+//! Who is told the words of a turn that are held, and whom they were meant for: the turn's own kind, the card's engineer and whoever holds `private.read` on its board, and nobody else, whichever way they read the card: its view, the list of its asks, the feed, and what a turn is told; that the card stays where its engineer finds them; and what each is told once an engineer passes them on.
 
 use firstorder_board_application::{
     AsksAsked, Engineer, Judging, MayRead, Presence, Sender, Store, feed, list_asks, turn_card,
@@ -11,7 +11,8 @@ use wire::{Code, Open};
 
 use super::HOLDER;
 use crate::given::{
-    self, Granted, ORGANISATION, card, comment, comment_id, commit, judging, kept, key, untaken,
+    self, Granted, ORGANISATION, card, comment, comment_id, commit, judging, kept, key, pass,
+    untaken,
 };
 
 /// The guest who creates the card, and so is its reporter.
@@ -255,6 +256,94 @@ async fn a_held_answer_is_found_by_its_engineer_before_its_card_is_done() {
     );
     let totals = waits.iter().map(|page| page["total"].clone());
     assert_eq!(totals.collect::<Vec<_>>(), [0, 0, 1, 1, 1, 0, 0]);
+}
+
+/// Once an engineer passes a held comment on, every reader of the card is told the new comment, which held one it passes on, and nothing of how that one was held, nor whether its words were changed; and it waits for its engineer no more.
+///
+/// Scenario: on the card of the tests above an engineer passes the investigation's comment on twice, in other words each time; the card's engineer lists what waits for them before and after. Then a build's turn reads the card, and the guest who reported it and a third read its view and its feed.
+///
+/// Expected behavior:
+/// - the card's engineer is listed two asks, and then one;
+/// - the build, the guest and the third are each told both comments with their words, and that they pass the first on, by the fields that this test writes out and by no other; and no word that is held, nor that anything is;
+/// - the feed gives the third the line of each with what it passes on.
+#[tokio::test]
+async fn a_held_comment_that_is_passed_on_tells_nobody_how_it_was_held() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    worked(&store).await;
+    let (access, policy) = (Granted::default(), policy());
+    let organisation = ORGANISATION.parse().unwrap();
+    let theirs = AsksAsked {
+        card: None,
+        after: None,
+        limit: None,
+    };
+    let engineer = on_page(ENGINEER, Role::Reporter);
+    let waits = async || {
+        let sender = Sender {
+            organisation: &organisation,
+            caller: &engineer,
+        };
+        let asks = list_asks(&store, &access, &policy, &sender, &theirs).await;
+        asks.unwrap().page.total()
+    };
+
+    let before = waits().await;
+    let passing = on_page(HOLDER, Role::Engineer);
+    for (n, words) in [(2, "A customer has none."), (3, "One has none.")] {
+        let (command, key) = (pass(n, 1, words), key(words));
+        let sent = commit(&store, &policy, card(1), &command, &passing, &key, None).await;
+        sent.unwrap();
+    }
+    let after = waits().await;
+    let build = turn(Kind::Build);
+    let read = turn_card(&store, &access, &policy, &organisation, build).await;
+    let mut told = vec![json!(read.unwrap())["card"].clone()];
+    let guest = on_page(GUEST, Role::Guest);
+    let third = on_page(THIRD, Role::Reporter);
+    for caller in [&guest, &third] {
+        let by = (&access, &policy);
+        let view = given::viewed(&store, by, &card(1).to_string(), caller).await;
+        told.push(json!(view.unwrap()));
+    }
+    let sender = Sender {
+        organisation: &organisation,
+        caller: &third,
+    };
+    let fed = feed(&store, &access, &policy, &sender, None, Some(card(1))).await;
+    let fed = json!(fed.unwrap());
+    empty.remove().await.unwrap();
+
+    assert_eq!((before, after), (2, 1));
+    for view in &told {
+        for (at, n, words) in [(1, 2, "A customer has none."), (2, 3, "One has none.")] {
+            let mut comment = view["comments"][at].clone();
+            comment.as_object_mut().unwrap().remove("at");
+            let whole = json!({
+                "comment": comment_id(n),
+                "author": HOLDER,
+                "via": "page",
+                "to": "everyone",
+                "private": false,
+                "passes": comment_id(1),
+                "body": words,
+                "revision": 1,
+                "standing": "stands",
+            });
+            assert_eq!(comment, whole);
+        }
+    }
+    let items = fed.as_array().unwrap().iter();
+    let passes: Vec<_> = items
+        .map(|item| &item["item"]["payload"]["passes"])
+        .filter(|passes| !passes.is_null())
+        .collect();
+    assert_eq!(passes, [&json!(comment_id(1)); 2]);
+    told.push(fed);
+    for way in told.iter().map(Value::to_string) {
+        assert!(!way.contains(SECRET), "{way}");
+        assert!(!way.contains("held"), "{way}");
+    }
 }
 
 /// A turn is told the words that are held of its own kind's turns, as whoever wrote words is; and a turn of another kind is told none, nor whom they were meant for.

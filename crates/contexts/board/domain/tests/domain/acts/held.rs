@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What becomes of a turn's words while its kind may read private data: what a held comment and a held ask write, how the ask of a held comment is settled, that no turn ends its card before, and what a refusal says; and what a turn whose words are not held writes, to the letter. In `commands`, each command of the board; in `lowered`, each that an investigation sends once the policy lets it read less.
+//! What becomes of a turn's words while its kind may read private data: what a held comment and a held ask write, how the ask of a held comment is settled, that no turn ends its card before, and what a refusal says; and what a turn whose words are not held writes, to the letter. In `commands`, each command of the board; in `lowered`, each that an investigation sends once the policy lets it read less; in `passed_on`, a held comment that an engineer passes on.
 
 #[cfg(test)]
 mod commands;
 #[cfg(test)]
 mod lowered;
+#[cfg(test)]
+mod passed_on;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -142,6 +144,7 @@ fn held(meant: HeldFor, reply_to: Option<CommentId>) -> [Event; 2] {
             to: Addressee::Engineer.into(),
             private: true,
             held_for: held_for.clone(),
+            passes: None,
             body: words.to_owned(),
         }),
         Event::AskPut(AskPut {
@@ -295,12 +298,12 @@ fn a_held_ask_is_put_to_the_cards_engineer_instead() {
 ///
 /// Expected behavior:
 /// - both asks are refused `bad_request`;
-/// - ada's answer is refused `bad_request`, and the reporter's `not_yours`;
+/// - ada's answer is refused `bad_request`, in the sentence that this test writes out, and the reporter's `not_yours`;
 /// - ada's withdrawal writes `ask.withdrawn`, with her reason;
 /// - the comment's writes `comment.withdrawn`, and the withdrawal of the ask after it, for a reason that holds none of its words; and once the ask is settled, `comment.withdrawn` alone;
 /// - so does that of the comment 50, and ada's question waits still.
 #[test]
-fn the_ask_of_a_held_comment_is_settled_by_a_withdrawal_alone() {
+fn no_answer_settles_the_ask_of_a_held_comment_and_a_withdrawal_does() {
     let team = team(PRIVATE_TOO);
     let asks = ask(65, AskKind::Held);
     let by = investigation();
@@ -322,6 +325,11 @@ fn the_ask_of_a_held_comment_is_settled_by_a_withdrawal_alone() {
     }
     let answered = [engineer(), the_reporter].map(|by| met(Some(&card), &answer, &by, &team));
     assert_eq!(answered, [Err(Code::BadRequest), Err(Code::NotYours)]);
+    let refused = decide(Some(&card), &answer, &engineer(), &team, now()).unwrap_err();
+    assert_eq!(
+        json!(refused)["message"],
+        "The ask holds an agent's words for the card's engineer, and no answer settles it: an engineer passes the words on as themselves, by a comment that names the held one, or the ask is withdrawn, with the reason that they are not passed on."
+    );
     let hers = met(Some(&card), &withdrawing(63), &engineer(), &team).unwrap();
     let withdrawn = |reason: &str| {
         Event::AskWithdrawn(AskWithdrawn {

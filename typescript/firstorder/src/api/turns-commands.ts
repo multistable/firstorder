@@ -246,6 +246,22 @@ export function withdrawComment(
   });
 }
 
+/** Passes an agent's held words on, as they were held or changed, by a comment of the caller's own, for whom the agent meant them where it does not say. The first that does settles the ask to pass them on. The attempt's turn host alone calls it, and the turn sends the command: on its own card, which the path names, or, where the command makes a card, on that card's board. It is judged as the same command to a card is, by the permission that one asks and by who may act on the card. A turn is always refused it: no kind of session declares that its turns may send it. */
+export function pass(
+  credentials: Credentials,
+  at: parameters.Org & parameters.TurnsCard & parameters.Turn & parameters.Key & parameters.Expect,
+  body: commands.Pass,
+): Promise<committed.Answered | committed.Refused> {
+  return send(credentials, {
+    method: "POST",
+    path: "/v1/orgs/{org}/turns/{card}/{turn}/commands/pass",
+    parts: { org: at.org, card: at.turnsCard, turn: at.turn },
+    headers: { "idempotency-key": at.key },
+    query: { expect: at.expect },
+    body,
+  });
+}
+
 /** Notes a step that an agent took, for people to see. The attempt's turn host alone calls it, and the turn sends the command: on its own card, which the path names, or, where the command makes a card, on that card's board. It is judged as the same command to a card is, by the permission that one asks and by who may act on the card. */
 export function note(
   credentials: Credentials,
@@ -463,22 +479,6 @@ export function waive(
   return send(credentials, {
     method: "POST",
     path: "/v1/orgs/{org}/turns/{card}/{turn}/commands/waive",
-    parts: { org: at.org, card: at.turnsCard, turn: at.turn },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
-}
-
-/** Gives a card's proof: what whoever gives it says ran on the card's change, one entry for each repository that it names. The attempt's turn host alone calls it, and the turn sends the command: on its own card, which the path names, or, where the command makes a card, on that card's board. It is judged as the same command to a card is, by the permission that one asks and by who may act on the card. */
-export function proof(
-  credentials: Credentials,
-  at: parameters.Org & parameters.TurnsCard & parameters.Turn & parameters.Key & parameters.Expect,
-  body: commands.Proof,
-): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/turns/{card}/{turn}/commands/proof",
     parts: { org: at.org, card: at.turnsCard, turn: at.turn },
     headers: { "idempotency-key": at.key },
     query: { expect: at.expect },

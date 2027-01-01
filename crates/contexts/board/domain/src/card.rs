@@ -163,6 +163,8 @@ pub struct Closed {
 /// A comment on a card.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Comment {
+    /// The line (of the log) that wrote it, which causes that of each comment that passes it on.
+    pub line: Seq,
     /// Who wrote it.
     pub author: ActorId,
     /// Through which door.
@@ -177,6 +179,8 @@ pub struct Comment {
     pub private: bool,
     /// Whom its words were meant for, where they are held for the card's engineer. Absent where they are not held.
     pub held_for: Option<HeldFor>,
+    /// The held comment whose words it passes on. Absent where it passes none on.
+    pub passes: Option<CommentId>,
     /// Its words, as last written.
     pub body: String,
     /// How many times it was written, from 1.

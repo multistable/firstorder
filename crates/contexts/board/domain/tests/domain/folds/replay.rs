@@ -4,22 +4,24 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
-use firstorder_board_domain::{Attempt, Card, Given, decide, evolve, replay};
+use firstorder_board_domain::{Attempt, Card, Given, MayRead, decide, evolve, replay};
 use proptest::prelude::*;
 use proptest::strategy::ValueTree;
 use proptest::test_runner::TestRunner;
 use wire::Sample;
-use wire::access::{Caller, Kind, Role as PersonRole};
+use wire::access::{Caller, Classification, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Addressee, Answer, Ask, AskKind, AskOption, Assign, Attach, Check, CheckState, Close,
     Closing, Command, Comment, ConfirmShown, Consult, Create, Decline, Edit, EditComment, HandBack,
-    Link, LinkKind, Move, Need, Note, Pause, Piece, Priority, Proof, Reopen, Resume, SetOwner,
-    Split, Subject, Tag, Take, Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
+    Link, LinkKind, Move, Need, Note, Pass, Pause, Piece, Priority, Proof, Reopen, Resume,
+    SetOwner, Split, Subject, Tag, Take, Target, Unlink, Untag, Via, Waive, WithdrawAsk,
+    WithdrawComment,
 };
 use wire::log::Entry;
 
 use crate::fixtures::{
-    a_bug, a_file, ada, card_id, engineer, entry, grace, id, now, pausable, person, reporter, turn,
+    INTERNAL_ALONE, a_bug, a_file, ada, card_id, engineer, entry, grace, id, now, pausable, person,
+    reporter, turn,
 };
 
 /// The board's 29 kinds of entry, as the published language writes them.
@@ -55,21 +57,26 @@ const KINDS: [&str; 29] = [
     "consult.asked",
 ];
 
-/// Returns the given facts of the logs: the tests' board, with file 500 in the store.
+/// Returns the given facts of the logs: the tests' board, with file 500 in the store, whose policy lets an investigation read private data, so that its words are held.
 fn stored() -> Given {
     Given {
         file: Some(a_file()),
+        may_read: MayRead {
+            investigate: Classification::Restricted,
+            ..INTERNAL_ALONE
+        },
         ..pausable()
     }
 }
 
-/// Returns the callers that send the commands, by their index: the engineer, the reporter, a build's live turn and the platform.
-fn callers() -> [Caller; 4] {
+/// Returns the callers that send the commands, by their index: the engineer, the reporter, a build's live turn, the platform and an investigation's live turn.
+fn callers() -> [Caller; 5] {
     [
         engineer(),
         person(reporter(), PersonRole::Reporter),
         turn(Kind::Build, Attempt::Live),
         Caller::Platform { actor: id(70) },
+        turn(Kind::Investigate, Attempt::Live),
     ]
 }
 
@@ -134,7 +141,7 @@ fn card_commands() -> impl Strategy<Value = Command> {
     ]
 }
 
-/// Returns the commands of words on a card: comment, edit or withdraw a comment, note, ask, confirm that an ask was shown, answer and withdraw an ask, and consult.
+/// Returns the commands of words on a card: comment, edit or withdraw a comment, pass a held one on, note, ask, confirm that an ask was shown, answer and withdraw an ask, and consult.
 fn word_commands() -> impl Strategy<Value = Command> {
     let comment = 0_u128..4;
     let ask = 0_u128..3;
@@ -154,8 +161,17 @@ fn word_commands() -> impl Strategy<Value = Command> {
                 comment: id(200 + n),
                 body: format!("Note {n}, again."),
             })),
-        comment.prop_map(|n| Command::WithdrawComment(WithdrawComment {
-            comment: id(200 + n)
+        comment
+            .clone()
+            .prop_map(|n| Command::WithdrawComment(WithdrawComment {
+                comment: id(200 + n)
+            })),
+        (0_u128..4, comment).prop_map(|(n, held)| Command::Pass(Pass {
+            comment: id(210 + n),
+            passes: id(200 + held),
+            body: format!("Note {held}, passed on."),
+            to: None,
+            private: None,
         })),
         Just(Command::Note(Note {
             text: "Ran the export on the sample file.".to_owned()
@@ -255,7 +271,7 @@ fn mark_commands() -> impl Strategy<Value = Command> {
 fn logs() -> impl Strategy<Value = Vec<(Command, usize)>> {
     let step = (
         prop_oneof![card_commands(), word_commands(), mark_commands()],
-        0_usize..4,
+        0_usize..5,
     );
     (create(), proptest::collection::vec(step, 0..60)).prop_map(|(first, steps)| {
         let mut log = vec![first];
@@ -293,7 +309,7 @@ fn kind(line: &Entry) -> String {
 proptest! {
     /// Folding a card's lines as its commands are decided, and replaying them from no card once they are written as JSON and read back, give the same card, whose revision counts its lines.
     ///
-    /// Scenario: a log of a create and up to 60 commands, drawn from every command that writes a line, is sent by the engineer, the reporter, a build's turn or the platform; each line about the card that is not refused is folded as it is decided, never through JSON; then every line is written as JSON, read back, and replayed from no card.
+    /// Scenario: a log of a create and up to 60 commands, drawn from every command that writes a line, is sent by the engineer, the reporter, a build's turn, the platform or an investigation's turn, whose words are held; each line about the card that is not refused is folded as it is decided, never through JSON; then every line is written as JSON, read back, and replayed from no card.
     ///
     /// Expected behavior:
     /// - the replayed card equals the card folded as the commands were decided;

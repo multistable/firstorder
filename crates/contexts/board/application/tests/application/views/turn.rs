@@ -226,6 +226,7 @@ async fn private_for_everyone(store: &impl Store) {
         to: Addressee::Everyone.into(),
         private: true,
         held_for: None,
+        passes: None,
         body: secret(),
     };
     let answer = AskAnswered {

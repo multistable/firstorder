@@ -184,7 +184,7 @@
       "description": "An ask's id."
     },
     "AskKind": {
-      "description": "What sort of question an ask is, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked. `held`: Whether to pass on an agent's words, a comment that is held for the card's engineer: its question is that comment's words, and its id the comment's id. The board alone puts one, with the comment, and no answer settles it: the engineer who does not pass the words on withdraws it, with a reason.",
+      "description": "What sort of question an ask is, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked. `held`: Whether to pass on an agent's words, a comment that is held for the card's engineer: its question is that comment's words, and its id the comment's id. The board alone puts one, with the comment, and no answer settles it: the first comment that passes the words on does, and so does its withdrawal, with the reason that they are not passed on.",
       "type": "string",
       "examples": [
         "question",
@@ -198,7 +198,7 @@
         "acceptance": "Whether to accept a card's brief.",
         "signoff": "Whether to sign a card's work off.",
         "trial": "Whether what a person tried out does what they asked.",
-        "held": "Whether to pass on an agent's words, a comment that is held for the card's engineer: its question is that comment's words, and its id the comment's id. The board alone puts one, with the comment, and no answer settles it: the engineer who does not pass the words on withdraws it, with a reason."
+        "held": "Whether to pass on an agent's words, a comment that is held for the card's engineer: its question is that comment's words, and its id the comment's id. The board alone puts one, with the comment, and no answer settles it: the first comment that passes the words on does, and so does its withdrawal, with the reason that they are not passed on."
       }
     },
     "AskOption": {
@@ -700,6 +700,37 @@
         "comment"
       ],
       "description": "What `withdraw-comment` takes."
+    },
+    "pass": {
+      "type": "object",
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/CommentId",
+          "description": "The new comment's id, which the caller makes."
+        },
+        "passes": {
+          "$ref": "#/$defs/CommentId",
+          "description": "The held comment whose words it passes on."
+        },
+        "body": {
+          "type": "string",
+          "description": "The words that are sent on: those of the held comment, or those that the caller puts in their place."
+        },
+        "to": {
+          "$ref": "#/$defs/Addressee",
+          "description": "Whom the new comment is for. Absent where it is for whom the agent meant the words."
+        },
+        "private": {
+          "type": "boolean",
+          "description": "Whether the new comment is private, as `comment` takes it. Absent where it is not, and where `to` is absent too, where it is private if the agent sent the words so."
+        }
+      },
+      "required": [
+        "comment",
+        "passes",
+        "body"
+      ],
+      "description": "What `pass` takes: an agent's held words, sent on by a comment of the caller's own."
     },
     "note": {
       "type": "object",

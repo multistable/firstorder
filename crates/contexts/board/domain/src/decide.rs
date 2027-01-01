@@ -27,6 +27,7 @@ use crate::card::Card;
 use crate::given::Given;
 use who::Refused;
 
+pub(crate) use held::{holding, still_holds};
 pub(crate) use marks::{judged_as, may_set_by, names, new_tags};
 pub(crate) use who::{Who, actor, turn};
 
@@ -99,6 +100,7 @@ fn decided(
             | Command::Comment(_)
             | Command::EditComment(_)
             | Command::WithdrawComment(_)
+            | Command::Pass(_)
             | Command::Note(_)
             | Command::Tag(_)
             | Command::Untag(_)
@@ -162,6 +164,7 @@ fn on_card(
         Command::Comment(comment) => words::comment(card, comment, caller, given),
         Command::EditComment(edit) => words::edit(card, edit, caller),
         Command::WithdrawComment(withdraw) => words::withdraw(card, withdraw, caller),
+        Command::Pass(pass) => words::pass(card, pass, caller),
         Command::Note(note) => words::note(card, note, caller, given),
         Command::Tag(tag) => marks::tag(card, tag, caller, given),
         Command::Untag(untag) => marks::untag(card, untag, caller, given),
@@ -199,6 +202,7 @@ fn pieces(card: &Card, command: &Command, given: &Given) -> Vec<Written> {
         | Command::Comment(_)
         | Command::EditComment(_)
         | Command::WithdrawComment(_)
+        | Command::Pass(_)
         | Command::Note(_)
         | Command::Tag(_)
         | Command::Untag(_)

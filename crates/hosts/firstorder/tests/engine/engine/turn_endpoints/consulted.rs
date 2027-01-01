@@ -86,6 +86,7 @@ async fn a_consult_begins_an_investigation_and_then_the_build_once() {
         reply_to: None,
         private: false,
         held_for: None,
+        passes: None,
         to: Addressee::Everyone.into(),
         body: "It is for the report of May.".to_owned(),
     });

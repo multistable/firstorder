@@ -51,7 +51,7 @@ pub(super) fn comment(
     added: CommentAdded,
     given: &Given,
 ) -> Result<Vec<Event>, Refused> {
-    let ask = waiting(added.comment);
+    let ask = holding(added.comment);
     if card.asks.contains_key(&ask) {
         return Err(refuse(
             Code::Duplicate,
@@ -118,8 +118,8 @@ fn engineer(card: &Card, given: &Given) -> Option<Event> {
 
 /// Returns the withdrawal of the ask by which the comment `id` of `card` is held, where one still waits: nobody is asked to pass on a comment that its author withdrew.
 pub(super) fn withdrawn(card: &Card, id: CommentId) -> Option<Event> {
-    let ask = card.asks.get(&waiting(id))?;
-    waits(ask).then(|| {
+    let ask = card.asks.get(&holding(id))?;
+    still_holds(ask).then(|| {
         Event::AskWithdrawn(AskWithdrawn {
             ask: ask.put.ask,
             reason: "The comment was withdrawn.".to_owned(),
@@ -133,7 +133,7 @@ pub(super) fn withdrawn(card: &Card, id: CommentId) -> Option<Event> {
 ///
 /// Returns `no_such_move`, which says where the engineer finds the comment.
 pub(super) fn unfinished(card: &Card, to: Role, caller: &Caller) -> Result<(), Refused> {
-    if to == Role::Done && turn(caller).is_some() && card.asks.values().any(waits) {
+    if to == Role::Done && turn(caller).is_some() && card.asks.values().any(still_holds) {
         return Err(refuse(
             Code::NoSuchMove,
             "A comment on the card is held for its engineer, who has still to decide on it, so no agent moves the card into done: move it into needs a person, or leave it there, where its engineer finds the comment.",
@@ -143,12 +143,12 @@ pub(super) fn unfinished(card: &Card, to: Role, caller: &Caller) -> Result<(), R
 }
 
 /// Returns whether `ask` is one by which a comment is held, and still waits.
-fn waits(ask: &card::Ask) -> bool {
+pub(crate) fn still_holds(ask: &card::Ask) -> bool {
     ask.settled.is_none() && ask.put.kind == Open::Known(AskKind::Held)
 }
 
 /// Returns the id of the ask by which the comment `id` is held.
-const fn waiting(id: CommentId) -> AskId {
+pub(crate) const fn holding(id: CommentId) -> AskId {
     AskId::from_uuid(id.as_uuid())
 }
 
@@ -212,6 +212,7 @@ fn formless(card: Option<&Card>, command: &Command, given: &Given) -> Option<&'s
         Command::Split(_) => Some("a piece"),
         Command::Edit(_) => Some("a card's title or body"),
         Command::EditComment(_) => Some("a comment's new writing"),
+        Command::Pass(_) => Some("a comment that passes held words on"),
         Command::Unlink(_) => Some("why a link is taken away"),
         Command::Attach(_) => Some("a file"),
         Command::Answer(_) => Some("an answer"),
