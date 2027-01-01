@@ -107,7 +107,8 @@ pub async fn keep_persons_token<S: Store>(
     let unit = store.lock_tokens(unit).await?;
     let (unit, person) = store.actor(unit, address, id).await?;
     let bearer = Bearer::Laptop(person);
-    store.keep_token(unit, &token.hash(), &bearer).await
+    let (unit, _) = store.keep_token(unit, &token.hash(), &bearer).await?;
+    Ok(unit)
 }
 
 /// Keeps `token` for the pool of the id `pool`, in `unit`, as [`keep_persons_token`] keeps one for a person. A store's own tests take it too, and those of the layers above.
@@ -123,7 +124,8 @@ pub async fn keep_pools_token<S: Store>(
 ) -> Result<S::Unit, Failure> {
     let unit = store.lock_tokens(unit).await?;
     let bearer = Bearer::Pool(pool.clone());
-    store.keep_token(unit, &token.hash(), &bearer).await
+    let (unit, _) = store.keep_token(unit, &token.hash(), &bearer).await?;
+    Ok(unit)
 }
 
 /// Keeps `token` for the automation `actor`, which [`Stores::automation_in`] or a unit kept, in `unit`, as [`keep_persons_token`] keeps one for a person. A store's own tests take it too, and those of the layers above.
@@ -139,7 +141,8 @@ pub async fn keep_automations_token<S: Store>(
 ) -> Result<S::Unit, Failure> {
     let unit = store.lock_tokens(unit).await?;
     let bearer = Bearer::Automation(actor);
-    store.keep_token(unit, &token.hash(), &bearer).await
+    let (unit, _) = store.keep_token(unit, &token.hash(), &bearer).await?;
+    Ok(unit)
 }
 
 /// Keeps the laptop's token `n` of the actor `id` at `address`, in a unit whose time is `at`, where no actor of `address` holds a live token, and keeps the unit; returns whether the token was kept.

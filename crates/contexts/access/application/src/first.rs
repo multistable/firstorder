@@ -59,7 +59,7 @@ pub async fn first_token<S: Store>(
         return Ok((unit, First::Held));
     }
     let (unit, actor) = store.actor(unit, first, id).await?;
-    let unit = store
+    let (unit, _) = store
         .keep_token(unit, &token.hash(), &Bearer::Laptop(actor))
         .await?;
     Ok((unit, First::Kept(actor)))

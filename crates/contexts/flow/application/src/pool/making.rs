@@ -163,7 +163,7 @@ where
         };
         let whose = Bearer::Pool(id.clone());
         let kept = access.keep_token(unit, &token.hash(), &whose).await;
-        let unit = kept.map_err(Failure::Access)?;
+        let (unit, _) = kept.map_err(Failure::Access)?;
         finish(board, unit).await.map_err(Failure::Board)?;
         tracing::info!(
             event = "flow.pool",

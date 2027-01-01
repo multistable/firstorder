@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO tokens (org, hash, actor, pool, kind, made, ends) VALUES (\n            $1::text, $2, $3, $4, $5,\n            timestamptz 'epoch' + $6::bigint * interval '1 microsecond',\n            timestamptz 'epoch' + $6::bigint * interval '1 microsecond'\n                + $7::bigint * interval '1 second'\n        )\n        RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "tokens",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea",
+        "Uuid",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "36d266dc2dddb71a8a59297a6c9701dfffb69d5af1b7e242589ed41bf3c26f2f"
+}
