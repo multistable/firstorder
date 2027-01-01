@@ -87,10 +87,10 @@ function waitsOn(read: PieceRead): Open | undefined {
 }
 
 /** Returns an open ask as the page draws it. */
-export function askedAs({ kind, asked, question, ...put }: Open): Asking {
+export function askedAs({ kind, ask, asked, question, ...put }: Open): Asking {
   return kind === ("acceptance" satisfies KnownAskKind)
-    ? { kind: "brief", asked, why: question }
-    : { kind: "question", asked, question, options: optionsOf(put) };
+    ? { kind: "brief", ask, asked, why: question }
+    : { kind: "question", ask, asked, question, options: optionsOf(put) };
 }
 
 /** Returns the ask that the page draws of a piece that stands so, where it draws one and was opened at none. */

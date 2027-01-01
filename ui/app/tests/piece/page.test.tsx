@@ -4,6 +4,7 @@
 import { expect, test, vi } from "vitest";
 
 import { Body } from "../../src/pages/piece/body.tsx";
+import { type ActPlace, AT_FIRST, type Held } from "../../src/pages/piece/drawn.ts";
 import {
   answered,
   atWork,
@@ -17,8 +18,8 @@ import {
 } from "../../src/pages/piece/invented.ts";
 import type { Piece, PiecePort } from "../../src/pages/piece/port.ts";
 import { boardAt, pageAs, partsAs, partsAt, wordsOf } from "../helpers/markup.ts";
-import { DARK } from "../helpers/page.tsx";
-import { framed, recorded, still } from "../helpers/piece.tsx";
+import { DARK, told } from "../helpers/page.tsx";
+import { framed, LATE, recorded, still } from "../helpers/piece.tsx";
 import { keysIn, press } from "../helpers/presses.ts";
 
 /**
@@ -335,14 +336,6 @@ test("a refusal says the server's words, where the act was taken", () => {
   ]);
 });
 
-/** The refusal of an answer that came too late, which is of no use to send again. */
-const LATE = {
-  message: "The ask is settled already.",
-  code: "already_settled",
-  class: "conflict",
-  retryable: false,
-};
-
 /** Reads nothing again: a page that is only drawn is pressed by nobody. */
 function readAgain(): void {
   // no test presses what it draws so
@@ -382,7 +375,7 @@ const REFUSALS = [
 test.for(REFUSALS)(
   "an answer that was refused %s is drawn in its ask",
   ([, port, refused, code, presses]) => {
-    const holding = still({}, { refusal: { at: "ask", refused } });
+    const holding = still({}, { refusal: { at: "ask refunds-day", refused } });
     const page = Body({ port, width: "desk", holding });
     const asks = partsAs(framed(question, "desk"), "k-item").flat();
     const line = asks.findIndex((one) => one.startsWith('"Count the refunds')) - 1;
@@ -406,14 +399,17 @@ test.for(REFUSALS)(
  * Scenario: an answer was refused for good, and the press that stands in the answers' place is taken.
  *
  * Expected behavior:
- * - the port is asked to read again, once, and none of its acts is called.
+ * - the port is asked to read again, once, and none of its acts is called;
+ * - the page is told that the refusal at that ask goes, and nothing else of what it holds changes.
  */
 test("Read it again reads the page again", () => {
   const reads = vi.fn<() => void>();
   const { port, calls } = recorded({ ...question, readAgain: reads });
-  const holding = still({}, { refusal: { at: "ask", refused: LATE } });
-  press(Body({ port, width: "desk", holding }), "Read it again");
+  const { holding, taken, changes } = told<Held, ActPlace>(AT_FIRST);
+  const refusal = { at: "ask refunds-day", refused: LATE } as const;
+  press(Body({ port, width: "desk", holding: { ...holding, refusal } }), "Read it again");
 
   expect(reads).toHaveBeenCalledTimes(1);
-  expect(calls).toEqual([]);
+  expect([...calls, ...taken]).toEqual([]);
+  expect(changes).toEqual([[{}, "ask refunds-day"]]);
 });

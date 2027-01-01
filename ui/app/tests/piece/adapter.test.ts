@@ -87,6 +87,7 @@ test("a piece is read from its card, its lines and its reader", async () => {
     limit: 120,
     standing: {
       kind: "question",
+      ask: "k-2",
       asked: "2026-12-10T09:08:00Z",
       question: "When?",
       options: [
@@ -195,6 +196,7 @@ const ASKED = line(2, PEOPLE.agent, "ask.put", { ask: "k-1" });
 /** How the page says that a question waits which was put with `ASKED`. */
 const ASKS: Standing = {
   kind: "question",
+  ask: "k-1",
   asked: "2026-12-10T09:02:00Z",
   question: "When?",
   options: [
@@ -215,7 +217,7 @@ const STANDS: readonly (readonly [string, Held, Standing])[] = [
   [
     "waits for its brief to be accepted",
     [{ role: "waiting_for_yes", asks: ACCEPTANCE }, [ASKED]],
-    { kind: "brief", asked: "2026-12-10T09:02:00Z", why: "It is small." },
+    { kind: "brief", ask: "k-1", asked: "2026-12-10T09:02:00Z", why: "It is small." },
   ],
   [
     "waits for its brief to be accepted anew, after a yes",
@@ -223,7 +225,7 @@ const STANDS: readonly (readonly [string, Held, Standing])[] = [
       { role: "waiting_for_yes", asks: ACCEPTANCE },
       [line(2, PEOPLE.jun, "card.accepted"), line(3, PEOPLE.agent, "ask.put", { ask: "k-1" })],
     ],
-    { kind: "brief", asked: "2026-12-10T09:03:00Z", why: "It is small." },
+    { kind: "brief", ask: "k-1", asked: "2026-12-10T09:03:00Z", why: "It is small." },
   ],
   [
     "was accepted, and waits to start",

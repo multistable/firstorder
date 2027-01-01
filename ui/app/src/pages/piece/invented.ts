@@ -97,6 +97,7 @@ export const question: PiecePort = port("Tomás Reyes", "2026-12-10T14:20:00Z", 
   spend: 6,
   standing: {
     kind: "question",
+    ask: "refunds-day",
     asked: "2026-12-10T14:05:00Z",
     question: QUESTION,
     options: [
@@ -155,6 +156,7 @@ export const brief: PiecePort = port("Priya Lund", "2026-12-10T14:20:00Z", {
   limit: 30,
   standing: {
     kind: "brief",
+    ask: "dark-theme-brief",
     asked: "2026-12-10T09:05:00Z",
     why: "It is small, it touches the account pages alone, and the kit's tokens already carry a dark theme.",
   },

@@ -98,17 +98,23 @@ export type Turn =
   /** What ran it was lost, and it waits for another try. */
   | { readonly stands: "lost"; readonly at: string };
 
-/** What a piece asks of its reader. */
+/** What a piece asks of its reader. Its `ask` is the ask's id. */
 export type Asking =
   /** Their answer, which is one of the options. */
   | {
       readonly kind: "question";
+      readonly ask: string;
       readonly asked: string;
       readonly question: string;
       readonly options: readonly Option[];
     }
   /** Their yes to its brief, for the reason given. */
-  | { readonly kind: "brief"; readonly asked: string; readonly why: string };
+  | {
+      readonly kind: "brief";
+      readonly ask: string;
+      readonly asked: string;
+      readonly why: string;
+    };
 
 /** Where a piece stands, with what the page says of that. Each has a signed board, at work by one way of its turn alone. */
 export type Standing =

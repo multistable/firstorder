@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// The page of a piece as it is drawn once it was opened at the address of one of its asks: it shows that ask,
-// with the focus on its words, and does nothing else. The answer is a press there, and the address is none.
+// What a piece's page asks its reader. Once it was opened at the address of one of its asks it shows that ask,
+// with the focus on its words, and does nothing else: the answer is a press there, and the address is none.
+// And what became of an answer stays that ask's, as the page is given its next port.
 import type { Width } from "firstorder-kit/text";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { Body } from "../../src/pages/piece/body.tsx";
 import { type ActPlace, askOf, AT_FIRST, type Held } from "../../src/pages/piece/drawn.ts";
@@ -15,10 +16,15 @@ import {
   takenOver,
   waiting,
 } from "../../src/pages/piece/invented.ts";
+import { does } from "../helpers/hook.ts";
 import { partsAs } from "../helpers/markup.ts";
 import { told } from "../helpers/page.tsx";
-import { framed, recorded, still } from "../helpers/piece.tsx";
+import { framed, LATE, open, recorded, still } from "../helpers/piece.tsx";
 import { focusedIn, press } from "../helpers/presses.ts";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 /** The two asks that the page draws: the piece whose board draws each, and the words of one of its answers. */
 const ASKED = [
@@ -60,4 +66,97 @@ test.for(ASKED)("the %s that the page was opened at takes the focus", ([, board,
       false,
     ]);
   }
+});
+
+/** The question of its board, on a page that can be read again, whose answers end when the test says so, one after the other. */
+function late(): { port: typeof question; ends: () => Promise<void> } {
+  const ends: (() => void)[] = [];
+  const answer = (): Promise<typeof LATE> =>
+    new Promise((resolve) => {
+      ends.push(() => {
+        resolve(LATE);
+      });
+    });
+  return {
+    port: { ...question, readAgain: vi.fn<() => void>(), acts: { ...question.acts, answer } },
+    ends: () => does(() => ends.shift()?.()),
+  };
+}
+
+/** Returns the ask of a page, as it is drawn now. */
+function askIn(page: ReturnType<typeof Body>): string[] {
+  return partsAs(page, "k-item").flat();
+}
+
+/** Returns the ask of a page that was just opened from a port. */
+function fresh(port: typeof question): string[] {
+  return askIn(Body({ port, width: "desk", holding: still() }));
+}
+
+/**
+ * What became of an answer is never said of another ask.
+ *
+ * Scenario: an answer is refused, since the piece moved on, and the page is given its next port, with another
+ * ask. On a second page that port comes while the answer is on its way, and the answer is refused after.
+ *
+ * Expected behavior:
+ * - until the next port the refusal stands in the ask that was answered;
+ * - the other ask is drawn with its own words and its own answers, as on a page that was just opened, both
+ *   while the answer to the first is on its way and once that was refused.
+ */
+test("a refusal goes as the page's next port brings another ask", async () => {
+  const [{ port, ends }, slow] = [late(), late()];
+  const another = { ...port, piece: { ...brief.piece, key: port.piece.key } };
+  const first = await open(port);
+  await does(() => {
+    press(first.now(), "By the day they settled");
+  });
+  await ends();
+  expect(askIn(first.now())).toContain(`"${LATE.message}"`);
+  await first.give(another);
+  const second = await open(slow.port);
+  await does(() => {
+    press(second.now(), "By the day they settled");
+  });
+  await second.give(another);
+  const stood = [first, second].map(({ now }) => askIn(now()));
+  await slow.ends();
+  stood.push(askIn(second.now()));
+
+  expect(stood).toEqual(Array.from({ length: 3 }, () => fresh(another)));
+});
+
+/**
+ * A refusal goes as the same ask is read again, and an answer that is on its way stays that ask's.
+ *
+ * Scenario: an answer is refused, since the piece moved on, and the page is read again: its next port has the
+ * same ask. The answer is given once more, the page is read again while it is on its way, and it is refused.
+ *
+ * Expected behavior:
+ * - with the next port the refusal is gone, and the ask stands as on a page that was just opened;
+ * - the answer that is on its way is so after the next port too, in its own ask;
+ * - its refusal stands there as it comes.
+ */
+test("a refusal goes as the same ask is read again", async () => {
+  const { port, ends } = late();
+  const { now, give } = await open(port);
+  const answer = (): Promise<void> =>
+    does(() => {
+      press(now(), "By the day they settled");
+    });
+  await answer();
+  await ends();
+  const refused = askIn(now());
+  await give({ ...port });
+  const again = askIn(now());
+  await answer();
+  const sending = askIn(now());
+  await give({ ...port });
+
+  expect(refused).toContain(`"${LATE.message}"`);
+  expect(again).toEqual(fresh(port));
+  expect(sending).toContain('"answer\u00A0· sending"');
+  expect(askIn(now())).toEqual(sending);
+  await ends();
+  expect(askIn(now())).toEqual(refused);
 });

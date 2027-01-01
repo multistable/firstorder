@@ -41,8 +41,8 @@ function take(port: PiecePort, width: Width, words: string, held: Partial<Held> 
  *
  * Expected behavior:
  * - each makes one call, of the act that its word names, with the option or the words that it takes;
- * - each says where it was taken, what its mark is to call it, and what it uses up once it is done: the
- *   words that it sent, or the second step.
+ * - each says where it was taken, an answer at its own ask, what its mark is to call it, and what it uses
+ *   up once it is done: the words that it sent, or the second step.
  */
 test("each act is its own call of the port", () => {
   const words = "By the ledger's day";
@@ -67,11 +67,11 @@ test("each act is its own call of the port", () => {
     [["takeOver"], ["head", "take over", undefined]],
     [
       ["answer", "settled"],
-      ["ask", "answer", undefined],
+      ["ask refunds-day", "answer", undefined],
     ],
     [
       ["answer", "made"],
-      ["ask", "answer", undefined],
+      ["ask refunds-day", "answer", undefined],
     ],
     [
       ["comment", words],
@@ -79,10 +79,10 @@ test("each act is its own call of the port", () => {
     ],
     [["pause"], ["head", "pause", undefined]],
     [["takeOver"], ["head", "take over", undefined]],
-    [["accept"], ["ask", "accept", undefined]],
+    [["accept"], ["ask dark-theme-brief", "accept", undefined]],
     [
       ["askForChanges", words],
-      ["ask", "ask for changes", { words: "" }],
+      ["ask dark-theme-brief", "ask for changes", { words: "" }],
     ],
     [["resume"], ["head", "resume", undefined]],
     [["handBack"], ["head", "hand back", undefined]],
@@ -101,7 +101,12 @@ test("each act is its own call of the port", () => {
 const PLACES = [
   ["head", question, ["Pause", "Take over", "More"], ["More"]],
   ["head", answered, ["Reopen"], ["Reopen"]],
-  ["ask", question, ["By the day they settled", "By the day they were made"], undefined],
+  [
+    "ask refunds-day",
+    question,
+    ["By the day they settled", "By the day they were made"],
+    undefined,
+  ],
   ["closing", waiting, ["Close", "Cancel"], undefined],
   ["comment", waiting, ["Send"], undefined],
 ] as const;

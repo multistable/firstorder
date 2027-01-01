@@ -18,11 +18,13 @@ import {
 } from "../../shell/holding.tsx";
 import type { Answer, Done } from "../../shell/port.ts";
 import { between } from "../../shell/when.ts";
-import { askOf, BUTTONS, type Drawn } from "./drawn.ts";
+import { type ActPlace, askOf, BUTTONS, type Drawn } from "./drawn.ts";
 import { unheld } from "./words.ts";
 
 /** What waits, as it is drawn. */
 interface Waiting {
+  /** The place of its answers. */
+  readonly at: ActPlace;
   readonly wants: string;
   /** The instant that it has waited since. */
   readonly since: string;
@@ -35,21 +37,27 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
   const { piece, acts } = port;
   const { words } = holding.held;
   const ask = askOf(piece);
-  switch (ask?.kind) {
+  if (ask === undefined) {
+    return undefined;
+  }
+  const at = `ask ${ask.ask}` as const;
+  switch (ask.kind) {
     case "question":
       return {
+        at,
         wants: "Your answer",
         since: ask.asked,
         says: ask.question,
         answers: ask.options.map(({ option, says, recommended }) => ({
           word: says,
           look: recommended ? "person" : "quiet",
-          press: takes(holding, "ask", { named: "answer", send: () => acts.answer(option) }),
+          press: takes(holding, at, { named: "answer", send: () => acts.answer(option) }),
           off: unheld(port, "answer", "answer"),
         })),
       };
     case "brief":
       return {
+        at,
         wants: "Your acceptance",
         since: ask.asked,
         says: ask.why,
@@ -57,13 +65,13 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
           {
             word: "Accept",
             look: "person",
-            press: takes(holding, "ask", { named: "accept", send: acts.accept }),
+            press: takes(holding, at, { named: "accept", send: acts.accept }),
             off: unheld(port, "accept", "accept"),
           },
           {
             word: "Ask for changes",
             look: "quiet",
-            press: takes(holding, "ask", {
+            press: takes(holding, at, {
               named: "ask for changes",
               send: () => acts.askForChanges(words),
               spent: { words: "" },
@@ -72,8 +80,6 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
           },
         ],
       };
-    case undefined:
-      return undefined;
   }
 }
 
@@ -84,14 +90,15 @@ export function Waits(drawn: Drawn): ReactNode {
   return waits === undefined ? null : (
     <Asks>
       <Ask
+        key={waits.at}
         wants={waits.wants}
         waited={between(waits.since, port.now)}
         says={waits.says}
-        refused={refusedAt(holding, "ask")}
+        refused={refusedAt(holding, waits.at)}
         broughtIn={port.piece.opened !== undefined}
       >
         <Answers
-          at="ask"
+          at={waits.at}
           answers={waits.answers}
           holding={holding}
           port={port}

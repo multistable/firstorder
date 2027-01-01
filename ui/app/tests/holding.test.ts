@@ -28,7 +28,10 @@ interface Page {
 
 /** Opens the page, with nothing written and the step shut. */
 async function opened(): Promise<Page> {
-  const now = await running(() => useHolding<Held, ActPlace>({ words: "", step: false, why: "" }));
+  const { now } = await running(
+    (port: object) => useHolding<Held, ActPlace>(port, { words: "", step: false, why: "" }),
+    {},
+  );
   return {
     now,
     change: (part, step) =>

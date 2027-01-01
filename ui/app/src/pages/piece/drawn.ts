@@ -37,8 +37,8 @@ export const AT_FIRST: Held = {
   why: "",
 };
 
-/** Where on the page an act is taken. */
-export type ActPlace = "head" | "ask" | "closing" | "comment";
+/** Where on the page an act is taken. An ask has a place of its own, by its id: what became of its answer is never said of the ask that the next port brings. */
+export type ActPlace = "head" | "closing" | "comment" | `ask ${Asking["ask"]}`;
 
 /** What each part of the page is drawn from. */
 export interface Drawn {

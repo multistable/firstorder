@@ -23,7 +23,7 @@ export interface Holding<Held, ActPlace extends string> {
   readonly held: Held;
   /** The act that is sending, and where it was taken: from its press until its answer. */
   readonly sending: { readonly at: ActPlace; readonly act: string } | undefined;
-  /** The refusal of the last act, where it was refused, and where that act was taken. */
+  /** The refusal of the last act, where it was refused, and where that act was taken. It is of the port that the page has, and goes as the page is given the next. */
   readonly refusal: { readonly at: ActPlace; readonly refused: RefusalDrawn } | undefined;
   /**
    * Changes part of what the page holds. One that opens or shuts a step says at which place the step
@@ -49,13 +49,23 @@ function used<Held extends object>(now: Held, sent: Held, spent: Partial<Held>):
   return after;
 }
 
-/** Holds what a page starts with, and takes its acts. While one is sending another is not taken. */
+/**
+ * Holds what a page starts with, and takes its acts. While one is sending another is not taken. A refusal
+ * is of the reading that its reader pressed on, so it goes as the page is given its next `port`. An act that
+ * is on its way then stays where it was taken, and so does the refusal that it may end as.
+ */
 export function useHolding<Held extends object, ActPlace extends string>(
+  port: object,
   start: Held,
 ): Holding<Held, ActPlace> {
   const [held, setHeld] = useState(start);
   const [sending, setSending] = useState<Holding<Held, ActPlace>["sending"]>();
   const [refusal, setRefusal] = useState<Holding<Held, ActPlace>["refusal"]>();
+  const [last, setLast] = useState(port);
+  if (last !== port) {
+    setLast(port);
+    setRefusal(undefined);
+  }
   /** The place of the act that is sending, which a second press reads before the page is drawn again. */
   const busy = useRef<ActPlace>(undefined);
   const change = (part: Partial<Held>, step?: ActPlace): void => {
@@ -180,18 +190,24 @@ export function refusedAt<ActPlace extends string>(
   return refusal?.at === at ? refusal.refused : undefined;
 }
 
-/** Returns what the reader may press of an ask: its answers, or the one press that reads the page again. */
-function offered(answers: readonly Answer[], readAgain: (() => void) | undefined): typeof answers {
-  return readAgain === undefined
-    ? answers
-    : [{ word: "Read it again", look: "quiet", press: readAgain }];
+/** Returns the one press that stands in the place of an ask's answers: it reads the page again, and the refusal goes with it. */
+function reads<ActPlace extends string>(
+  { change }: Pick<Holding<unknown, ActPlace>, "change">,
+  at: ActPlace,
+  readAgain: () => void,
+): readonly Answer[] {
+  const press = (): void => {
+    change({}, at);
+    readAgain();
+  };
+  return [{ word: "Read it again", look: "quiet", press }];
 }
 
 /**
  * The answers of an ask, each a button; the mark of one while it is sending; and, once one was refused that
- * is of no use to send again, the one press that reads the page again, where its port gives that. Where the
- * port gives none the answers stay, and so they do where nothing answered: the same press is then what to
- * do next.
+ * is of no use to send again, the one press that reads the page again, where its port gives that, and with
+ * which the refusal goes. Where the port gives none the answers stay, and so they do where nothing answered:
+ * the same press is then what to do next. The place of an ask's answers is its own, by the ask's id.
  */
 export function Answers<ActPlace extends string>({
   at,
@@ -202,7 +218,7 @@ export function Answers<ActPlace extends string>({
 }: {
   readonly at: ActPlace;
   readonly answers: readonly Answer[];
-  readonly holding: Pick<Holding<unknown, ActPlace>, "sending" | "refusal">;
+  readonly holding: Pick<Holding<unknown, ActPlace>, "sending" | "refusal" | "change">;
   readonly port: Pick<FramePort, "inForce" | "readAgain">;
   readonly size: Size;
 }): ReactNode {
@@ -210,7 +226,7 @@ export function Answers<ActPlace extends string>({
   return (
     <Presses at={at} sending={holding.sending}>
       <Buttons
-        acts={offered(answers, over ? readAgain : undefined)}
+        acts={over && readAgain !== undefined ? reads(holding, at, readAgain) : answers}
         size={size}
         out={inForce?.kind === "out-of-reach"}
       />

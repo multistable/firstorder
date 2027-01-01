@@ -7,7 +7,8 @@ import { Body } from "../../src/pages/piece/body.tsx";
 import { type ActPlace, AT_FIRST, type Held, waits } from "../../src/pages/piece/drawn.ts";
 import type { PiecePort } from "../../src/pages/piece/port.ts";
 import { Frame } from "../../src/shell/frame.tsx";
-import type { Holding } from "../../src/shell/holding.tsx";
+import { type Holding, useHolding } from "../../src/shell/holding.tsx";
+import { type Running, running } from "./hook.ts";
 import { kept, type Last, LIGHT, unchanged } from "./page.tsx";
 
 /** What a page holds, which nothing changes, as its last act stands. */
@@ -31,6 +32,27 @@ export function framed(
     </Frame>
   );
 }
+
+/** Opens the page at a desk as React runs it, and returns the page as it stands, and what gives it its next port. */
+export function open(port: PiecePort): Promise<Running<PiecePort, ReactElement>> {
+  return running(
+    (given) =>
+      Body({
+        port: given,
+        width: "desk",
+        holding: useHolding<Held, ActPlace>(given, AT_FIRST),
+      }),
+    port,
+  );
+}
+
+/** The refusal of an answer that came too late: the card moved on since it was read. */
+export const LATE = {
+  message: "The ask is settled already.",
+  code: "already_settled",
+  class: "conflict",
+  retryable: false,
+};
 
 /** A port that keeps the calls made of it, each as the act's name and what it was given. */
 export interface Recorded {
