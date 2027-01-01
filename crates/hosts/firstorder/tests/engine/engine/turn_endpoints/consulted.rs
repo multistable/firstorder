@@ -285,7 +285,7 @@ async fn a_consult_in_a_paused_organisation_waits_and_begins_its_investigation_a
     let rests = program.both.due(program.seconds).await;
     let lines = program.both.entries(card).await.into_iter().skip(before);
     let wrote: Vec<Event> = lines.map(|line| line.event).collect();
-    let stands = program.both.read(card).await.consults.len();
+    let stands = program.both.read(card).await.standing_consult();
     program.resumed().await;
     program.follows().await;
     let resumed = program.both.due(program.seconds).await;
@@ -296,7 +296,7 @@ async fn a_consult_in_a_paused_organisation_waits_and_begins_its_investigation_a
     assert_eq!(held, [kept_back(second), kept_back(second)]);
     assert_eq!(rests, []);
     assert_eq!(kinds(&wrote), ["turn.ended"]);
-    assert_eq!(stands, 1);
+    assert_eq!(stands, Some(ConsultId::numbered(1)));
     assert_eq!((resumed, begins), (vec![card], began(second)));
 }
 
@@ -313,7 +313,7 @@ async fn a_pool_is_asked_for_a_slot_of_an_investigation_only_once_the_pause_is_o
 
     program.paused().await;
     let held = program.completes(&build, card).await;
-    let stands = program.both.read(card).await.consults.len();
+    let stands = program.both.read(card).await.standing_consult();
     program.resumed().await;
     program.follows().await;
     let first = program.advances(card).await;
@@ -322,7 +322,8 @@ async fn a_pool_is_asked_for_a_slot_of_an_investigation_only_once_the_pause_is_o
     program.both.remove().await;
 
     let turn = TurnNumber::FIRST.next();
-    assert_eq!((held, stands), (kept_back(turn), 1));
+    let consult = Some(ConsultId::numbered(1));
+    assert_eq!((held, stands), (kept_back(turn), consult));
     assert_eq!([first, second], [unanswered(), began(turn)]);
     assert_eq!(line.event, no_slot());
 }
@@ -356,7 +357,7 @@ async fn an_answering_turn_that_a_pause_stopped_is_begun_again_after_the_resume(
     program.follows().await;
     let begins = program.advances(card).await;
     let again = program.claims_next(card).await;
-    let stands = program.both.read(card).await.consults.len();
+    let stands = program.both.read(card).await.standing_consult();
     let lines = program.both.entries(card).await.into_iter();
     let events: Vec<Event> = lines.map(|line| line.event).collect();
     program.both.remove().await;
@@ -377,7 +378,7 @@ async fn an_answering_turn_that_a_pause_stopped_is_begun_again_after_the_resume(
     let (kind, why, _) = ordered(&again);
     let asked = (Kind::Investigate.into(), Occasion::Consulted.into());
     assert_eq!((kind, why), asked);
-    assert_eq!(stands, 1);
+    assert_eq!(stands, Some(ConsultId::numbered(1)));
     assert!(
         !kinds(&events).contains(&"consult.unanswered"),
         "{events:?}"
