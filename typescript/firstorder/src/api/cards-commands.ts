@@ -38,7 +38,7 @@ export function edit(
   });
 }
 
-/** Moves a card to another role. A move that means another act asks that act's permission in place of `card.move`, as `permissions.json` says of it. It asks the permission `card.move`. */
+/** Moves a card to another role. A move that means another act asks that act's permission in place of `card.move`, as `permissions.json` says of it. An agent on an engineer's laptop that moves a closed card is refused, `person_only`, where anybody but that engineer closed it, or the program. It asks the permission `card.move`. */
 export function move(
   credentials: Credentials,
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
@@ -102,7 +102,7 @@ export function close(
   });
 }
 
-/** Opens a closed card again. It asks the permission `card.reopen`. */
+/** Opens a closed card again. An engineer sends it, whoever closed the card; an agent on their laptop is refused it, `person_only`, where anybody but that engineer closed it, or the program. It asks the permission `card.reopen`. */
 export function reopen(
   credentials: Credentials,
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
@@ -150,7 +150,7 @@ export function take(
   });
 }
 
-/** Hands a card back to the program. It asks the permission `card.take`. */
+/** Hands a card back to the program. An engineer sends it, whoever holds the card; an agent on their laptop is refused it, `person_only`, where anybody but that engineer does. It asks the permission `card.take`. */
 export function handBack(
   credentials: Credentials,
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
@@ -294,7 +294,7 @@ export function untag(
   });
 }
 
-/** Pauses a card, so that none of its turns runs until it is resumed. It puts the tag `paused` on the card. An engineer sends it, or an agent on their laptop, and never a turn. It asks the permission `card.pause`. */
+/** Pauses a card, so that none of its turns runs until it is resumed. It puts the tag `paused` on the card, and stands beside each pause of somebody else's. An engineer sends it, or an agent on their laptop, and never a turn; it is refused `already_paused` while a pause of that engineer's stands. It asks the permission `card.pause`. */
 export function pause(
   credentials: Credentials,
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
@@ -310,7 +310,7 @@ export function pause(
   });
 }
 
-/** Resumes a paused card, whose work goes on where it stood. It takes the tag `paused` off the card. An engineer sends it, whoever paused the card; an agent on their laptop is refused it, `person_only`, where anybody but that engineer paused it, or the program; and never a turn. It asks the permission `card.pause`. */
+/** Resumes a paused card, whose work goes on where it stood. It takes the tag `paused` off the card, and ends every pause of it. An engineer sends it, whoever paused the card; an agent on their laptop is refused it, `person_only`, where anybody but that engineer paused it, alone or as well, or the program; and never a turn. It asks the permission `card.pause`. */
 export function resume(
   credentials: Credentials,
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,

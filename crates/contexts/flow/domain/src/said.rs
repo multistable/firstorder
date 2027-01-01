@@ -49,7 +49,7 @@ pub(crate) enum Said<'a> {
     Taken,
     /// The card was handed back to the program: the marks alone keep it, as they keep its taking.
     HandedBack,
-    /// This tag was added to the card: a hold that it brings, now or by a later policy, is named by this line. The marks keep it too; the board says which tags are in effect.
+    /// This tag was put on the card in effect, where it may stand so already, as a second person's pause puts it: a hold that it brings, now or by a later policy, is named by the first such line since the tag was last off the card. The marks keep that line too; the board says which tags are in effect.
     Tagged(&'a TagId),
     /// This tag was taken off the card: the marks keep it too, as they keep its adding.
     Untagged(&'a TagId),
@@ -87,7 +87,7 @@ impl<'a> Said<'a> {
             Event::LinkRemoved(removed) => Self::Unlinked(&removed.link),
             Event::CardTaken(_) => Self::Taken,
             Event::CardHandedBack(_) => Self::HandedBack,
-            Event::TagAdded(added) => Self::Tagged(&added.tag),
+            Event::TagAdded(added) if !added.plain => Self::Tagged(&added.tag),
             Event::TagRemoved(removed) => Self::Untagged(&removed.tag),
             Event::AskPut(put) => Self::Asked(&put.ask),
             Event::CardEdited(_)
@@ -97,6 +97,7 @@ impl<'a> Said<'a> {
             | Event::CommentEdited(_)
             | Event::CommentWithdrawn(_)
             | Event::NoteAdded(_)
+            | Event::TagAdded(_)
             | Event::LinkAdded(_)
             | Event::FileAttached(_)
             | Event::AskShown(_)

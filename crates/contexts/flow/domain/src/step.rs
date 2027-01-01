@@ -139,7 +139,7 @@ fn stop(run: &Run, situation: &Situation) -> Option<Judgement> {
     }
 }
 
-/// Returns the earliest of the lines (of the log) that last put each of `tags` on the card of `run`, since the hold that came first is the one that stopped its turn. None where the run knows no line of any.
+/// Returns the earliest of the lines (of the log) that put each of `tags` on the card of `run`, as the run keeps them, since the hold that came first is the one that stopped its turn. None where the run knows no line of any.
 fn put_on(run: &Run, tags: &[TagId]) -> Option<Seq> {
     let lines = tags.iter().filter_map(|tag| run.tagged.get(tag));
     lines.min().copied()

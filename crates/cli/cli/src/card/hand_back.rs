@@ -13,7 +13,7 @@ use crate::words::{Flag, Form, Given, Place, Places};
 /// A card given back to the program, on the server. A take does not put it back whole: it gives the card to its caller, and the card may have been another person's.
 pub(crate) const CARD_HAND_BACK: Command = Command {
     words: "card hand-back",
-    says: "Hand the card named after these words, by its id or the card's key, back to the program, whichever person holds it, so that its agents may act on it again, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the hand back wrote.",
+    says: "Hand the card named after these words, by its id or the card's key, back to the program, so that its agents may act on it again, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the hand back wrote. An agent on an engineer's laptop hands back what that engineer holds, and a card that anybody else holds is handed back by a person, signed in from a browser.",
     effect: Effect::Writes,
     reversible: false,
     external: false,
