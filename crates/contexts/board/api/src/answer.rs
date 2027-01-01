@@ -2,7 +2,7 @@
 //! What an endpoint of the board's says to do about a refusal: what the step that refused the request says, or else what the refusal's code gives at that endpoint. How an answer is written is `firstorder_http`'s, alike at every endpoint.
 
 use board_application::Doing;
-use firstorder_http::{ELSEWHERE, REPORT, bug};
+use firstorder_http::{ELSEWHERE, NOT_SIGNED_IN, REPORT, TOKEN_ENDED, bug};
 use wire::endpoints::Method;
 use wire::{Code, Open, Refusal};
 
@@ -57,7 +57,7 @@ const NO_ENDPOINT: &str = "No endpoint of the board's refuses with this code tod
 pub(crate) const BAD_KEY: &str = "Send the command with a key of its own, of 1 to 255 characters of visible ASCII, and the same key again only with the same command.";
 
 /// The fix of a refusal that only a person's own session may lift, which a browser that they signed in from has and no token is.
-const A_PERSON: &str = "Leave it to a person, in a session of their own: no token that this door reads is one, and a laptop's, the owner's own among them, is an agent's session. Of the asks on a card, such a session answers a `question` alone, where its person may: an acceptance, a sign-off and a trial's verdict are each a person's own act.";
+pub(crate) const A_PERSON: &str = "Leave it to a person, who does it signed in from a browser, by an address of their own, where the program knows its public address: no token that this door reads is such a session, and a laptop's, the owner's own among them, is an agent's.";
 
 /// The fix of `no_comment`.
 const NO_COMMENT: &str = "Name a comment that the card holds, by an id that its card view lists under `comments`, and send the command again under a new key.";
@@ -98,12 +98,6 @@ const BEFORE_ACCEPTANCE: &str = "Send what the card's role allows now, as its ca
 
 /// The fix of `no_such_move`.
 const NO_SUCH_MOVE: &str = "Send a move or a command that the card's role allows, as its card view shows under `role`, under a new key.";
-
-/// The fix of `not_signed_in`.
-pub(crate) const NOT_SIGNED_IN: &str = "Call with a live token of a type that this endpoint takes, a laptop's or an automation's: on this machine's own server, for the organisation `local`, the laptop's that `up` writes to the credentials file of whoever runs it, with the server's address; for an organisation that was made with a first token, that one, its first admin's, in the file that it was written to as the organisation was made; any other is a person's to give: ask whoever runs the server for a token.";
-
-/// The fix of `token_ended`.
-const TOKEN_ENDED: &str = "Call with a token of ours that has not ended: on this machine's own server, for the organisation `local`, the one that `up`, run again, writes in place of its own that ended; the first token that an organisation was made with is its first admin's, and no command writes another in its place yet; any other is a person's to give: ask whoever runs the server for a token.";
 
 /// The fix of `not_yours`.
 const NOT_YOURS: &str = "Leave it to whom the refusal's sentence names: the same command from this caller is refused again.";

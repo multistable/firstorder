@@ -8,12 +8,12 @@ use wire::access::OrganisationId;
 use wire::board::ActorId;
 
 use crate::suite::given::{ORGANISATION, organisation};
-use crate::{Automations, SignIns, Store};
+use crate::{Automations, Callers, Store};
 
 /// What a store's tests hand each clause: an empty database with access's shape, which keeps no organisation, no actor, no automation, no token, no grant, no member's binding, no request to sign in and no browser's sign-in, the store of each organisation over it, and units of the board's store of each. A clause takes the suite's organisation, `acme`, unless it names another.
 pub trait Stores {
     /// The store under test, over the empty database.
-    type Store: SignIns + Automations;
+    type Store: Callers + Automations;
 
     /// Returns a handle on the store of the organisation `id`: each call another handle, over the same database, whose reads outside a unit are in that organisation and read the database's clock.
     fn store_of(&self, id: &OrganisationId) -> Self::Store;

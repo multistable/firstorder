@@ -20,7 +20,7 @@ The app's web pages, built into a bundle that the program embeds and serves.
 
 - `src/shell/addresses.ts`: the table of addresses. `src/shell/page.ts`: what a page gives it. `src/shell/layout.css`: the layout that the pages share: the kit's, which it imports, then what the signed boards styled round its parts. `src/shell/window.css`: the one rule that the app's document has and the check's has not, the height of a page's ground. The rest of `src/shell/` is what a page is made with, from its frame to how it says an instant.
 - `src/pages/piece/`: the page to copy, by [`a-page-and-its-port.md`](../../.agents/patterns/a-page-and-its-port.md), which says how each of its files is written.
-- `src/pages/overview/`: what waits for the reader over every project, and how many pieces of each stand where. Its [`lacking.ts`](src/pages/overview/adapter/lacking.ts) says what no endpoint answers.
+- `src/pages/overview/`: what waits for the reader over every project, and how many pieces of each stand where. Its [`lacking.ts`](src/pages/overview/adapter/lacking.ts) says what it does not get yet.
 - `src/pages/sign-in/`: where whoever is not signed in begins. It has no bar, and stands on the kit's `Ground`. How it stands is read from its address, once, by [`came.ts`](src/pages/sign-in/adapter/came.ts), which takes an invitation's code out of it before anything else.
 - `src/states/`: the start of `states.html`, which draws one state of one page, for the check alone.
 - `tests/`: what needs no browser. `browser/`: the built bundle in the pinned browser, which `screens` runs and `verify` does not; and the pages as the built program serves them, which CI alone runs.
