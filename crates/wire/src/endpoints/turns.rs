@@ -43,7 +43,7 @@ static SENT: LazyLock<Vec<Endpoint>> = LazyLock::new(|| {
     let of_a_card = CARDS.iter().copied();
     let commands = of_a_card.filter(|row| match row.takes {
         Takes::Command(_) => true,
-        Takes::Nothing | Takes::Call(_) | Takes::Make(_) => false,
+        Takes::Nothing | Takes::Call(_) | Takes::Make(_) | Takes::Delivery => false,
     });
     commands
         .map(|row| Endpoint {

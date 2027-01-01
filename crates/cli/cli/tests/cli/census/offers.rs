@@ -4,20 +4,27 @@
 use client::testing::response;
 use client::{Call, Response, Stop, Transport};
 use firstorder_cli::{COMMANDS, Program, takes};
+use serde::Serialize;
 use serde_json::{Value, json};
 use wire::access::CallerView;
 use wire::board::{AsksPage, CardView, CardsPage, Committed};
 use wire::flow::CardWhy;
 use wire::log::FeedLine;
+use wire::object::{Object, RepositorySpec};
 use wire::policy::PolicyWhole;
-use wire::{Code, Envelope, Readiness, Refusal, Sample};
+use wire::{Code, Envelope, Page, Readiness, Refusal, Sample};
 
 use firstorder_cli::testing::{answered_json, next_lines, program, shell_words};
 
 /// What fills a placeholder that says no closed set of what it takes: a text that each such placeholder of the commands takes.
 const FILLED: &str = "example/widgets#12";
 
-/// The server that answers every call: a read with a card, one of why a card waits with why one does, a list of the cards or of the asks with a page that more follow, a read of the feed with lines of it, the read of the policy with one, that of its readiness with its build, that of who the caller is with a caller, and any other with what a command committed, where it holds no code; else each with a refusal of its code, but that of its readiness, which no server refuses and which then fails with that code, as where nothing answers.
+/// Returns the body of an answer to `command` that holds `result`.
+fn told(command: &str, result: impl Serialize) -> serde_json::Result<Vec<u8>> {
+    serde_json::to_vec(&Envelope::answered(command, result, Vec::new()))
+}
+
+/// The server that answers every call: a read with a card, one of why a card waits with why one does, a list of the cards or of the asks with a page that more follow, a read of the feed with lines of it, the read of the policy with one, a list of the repositories with a page that more follow, the read of one with a repository, that of its readiness with its build, that of who the caller is with a caller, and any other with what a command committed, where it holds no code; else each with a refusal of its code, but that of its readiness, which no server refuses and which then fails with that code, as where nothing answers.
 struct Server(Option<Code>);
 
 impl Server {
@@ -29,14 +36,8 @@ impl Server {
             return serde_json::to_vec(&refused).unwrap();
         }
         let answered = match *call {
-            Call::Read { card: _ } => {
-                let card = CardView::samples().remove(0);
-                serde_json::to_vec(&Envelope::answered("card", card, Vec::new()))
-            }
-            Call::Why { card: _ } => {
-                let why = CardWhy::samples().remove(0);
-                serde_json::to_vec(&Envelope::answered("why", why, Vec::new()))
-            }
+            Call::Read { card: _ } => told("card", CardView::samples().remove(0)),
+            Call::Why { card: _ } => told("why", CardWhy::samples().remove(0)),
             Call::List {
                 filter: _,
                 after: _,
@@ -44,7 +45,7 @@ impl Server {
             } => {
                 let mut page = serde_json::to_value(CardsPage::samples().remove(0)).unwrap();
                 page["after"] = json!("118");
-                serde_json::to_vec(&Envelope::answered("cards", page, Vec::new()))
+                told("cards", page)
             }
             Call::Asks {
                 card: _,
@@ -53,7 +54,7 @@ impl Server {
             } => {
                 let mut page = serde_json::to_value(AsksPage::samples().remove(0)).unwrap();
                 page["after"] = json!("118");
-                serde_json::to_vec(&Envelope::answered("asks", page, Vec::new()))
+                told("asks", page)
             }
             Call::Feed { after: _, card: _ } => {
                 let lines = FeedLine::samples();
@@ -61,14 +62,17 @@ impl Server {
                     lines.iter().map(serde_json::to_string).collect();
                 lines.map(|lines| lines.join("\n").into_bytes())
             }
-            Call::Policy => {
-                let policy = PolicyWhole::sample();
-                serde_json::to_vec(&Envelope::answered("policy", policy, Vec::new()))
-            }
+            Call::Policy => told("policy", PolicyWhole::sample()),
             Call::Ready => serde_json::to_vec(&Readiness::sample()),
-            Call::Caller => {
-                let caller = CallerView::sample();
-                serde_json::to_vec(&Envelope::answered("caller", caller, Vec::new()))
+            Call::Caller => told("caller", CallerView::sample()),
+            Call::Repositories { after: _, limit: _ } => {
+                let page = Page::<Object<RepositorySpec>>::samples().remove(0);
+                let mut page = serde_json::to_value(page).unwrap();
+                page["after"] = json!("core");
+                told("repositories", page)
+            }
+            Call::Repository { repository: _ } => {
+                told("repository", Object::<RepositorySpec>::samples().remove(0))
             }
             Call::Create { create: _, key: _ }
             | Call::Send {
@@ -76,10 +80,7 @@ impl Server {
                 command: _,
                 key: _,
                 expect: _,
-            } => {
-                let committed = Committed::samples().remove(0);
-                serde_json::to_vec(&Envelope::answered("card", committed, Vec::new()))
-            }
+            } => told("card", Committed::samples().remove(0)),
             Call::Register { pool: _, call: _ }
             | Call::Claim { pool: _, call: _ }
             | Call::Return { pool: _, call: _ }

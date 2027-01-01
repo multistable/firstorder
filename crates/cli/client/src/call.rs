@@ -72,6 +72,18 @@ pub enum Call<'a> {
     Ready,
     /// Asks whom the server takes the caller for, by the token alone.
     Caller,
+    /// Reads a page of the list of the repositories.
+    Repositories {
+        /// The repository after which the page begins, by its id; the first by its id where it is absent.
+        after: Option<&'a Id>,
+        /// The most repositories that the page holds.
+        limit: usize,
+    },
+    /// Reads one repository.
+    Repository {
+        /// The repository.
+        repository: &'a Id,
+    },
     /// Makes the call `register` of `pool`, as one of its runners does.
     Register {
         /// The pool.
@@ -144,6 +156,12 @@ impl Call<'_> {
             Self::Policy => "Read the policy again once the server answers.".to_owned(),
             Self::Ready => "Ask again once the server answers.".to_owned(),
             Self::Caller => "Ask again who you are once the server answers.".to_owned(),
+            Self::Repositories { after: _, limit: _ } => {
+                "List the repositories again once the server answers.".to_owned()
+            }
+            Self::Repository { repository: _ } => {
+                "Read the repository again once the server answers.".to_owned()
+            }
             Self::Create { create: _, key }
             | Self::Send {
                 card: _,

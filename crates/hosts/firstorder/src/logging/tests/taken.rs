@@ -42,12 +42,12 @@ fn a_failed_taking_that_was_not_kept_is_one_line_with_both_codes() {
     assert_eq!((answered, lines), (vec![None], vec![line]));
 }
 
-/// The deliveries of a beat that bring no reading forward are one log line of their organisation for each of the two reasons, with how many there were: at `debug` where they name no pull, and at `warn`, with the events' names, where their bodies could not be read.
+/// The deliveries of a beat that bring no reading forward are one log line of their organisation for each of the two reasons, with how many there were: at `debug` where they name no pull, and at `warn`, with the events' names and the paths of the fields at fault, where their bodies could not be read.
 ///
-/// Scenario: the engine's loop tells that it took two deliveries that name no pull, and three, of the events `issues` and `push`, whose bodies could not be read; once under the logger's default, and once where its variable asks for `debug`.
+/// Scenario: the engine's loop tells that it took two deliveries that name no pull, and four whose bodies could not be read, of the event `issues` for no field, and of `push` for its `after` and its `ref`; once under the logger's default, and once where its variable asks for `debug`.
 ///
 /// Expected behavior:
-/// - at the default, the second is written alone: one log line at `warn` of the program's own target, `engine.take` that is `unreadable`, with the organisation's id, as `org`, the count 3 and the names `issues, push`, as `deliveries`, and nothing else;
+/// - at the default, the second is written alone: one log line at `warn` of the program's own target, `engine.take` that is `unreadable`, with the organisation's id, as `org`, the count 4 and `issues, push (after), push (ref)`, as `deliveries`, and nothing else;
 /// - at `debug`, before it, one at `debug`: `engine.take`, whose outcome is `no_pull`, with the organisation's id and the count 2, and nothing else;
 /// - neither is anything that the program says to its caller.
 #[test]
@@ -59,10 +59,14 @@ fn the_deliveries_of_a_beat_that_bring_nothing_forward_are_one_line_for_each_rea
         },
         Told::UnreadableDeliveries {
             organisation: ORG.parse().unwrap(),
-            count: 3,
-            events: ["push", "issues"]
-                .map(|event| event.parse().unwrap())
-                .into(),
+            count: 4,
+            deliveries: [
+                ("push", Some("ref")),
+                ("push", Some("after")),
+                ("issues", None),
+            ]
+            .map(|(event, field)| (event.parse().unwrap(), field))
+            .into(),
         },
     ];
 
@@ -77,7 +81,7 @@ fn the_deliveries_of_a_beat_that_bring_nothing_forward_are_one_line_for_each_rea
     let unreadable = json!({
         "level": "WARN", "target": ENGINE,
         "event": "engine.take", "outcome": "unreadable",
-        "org": ORG, "count": 3, "deliveries": "issues, push",
+        "org": ORG, "count": 4, "deliveries": "issues, push (after), push (ref)",
     });
     assert_eq!(default, (vec![None, None], vec![unreadable.clone()]));
     assert_eq!(asked, (vec![None, None], vec![no_pull, unreadable]));

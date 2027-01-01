@@ -370,6 +370,7 @@ const LOOKS: &[Code] = &[
     Code::NoTag,
     Code::NotOnCard,
     Code::AlreadySettled,
+    Code::Held,
     Code::BeforeAcceptance,
     Code::NoSuchMove,
 ];

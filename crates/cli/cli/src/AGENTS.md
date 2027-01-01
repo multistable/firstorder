@@ -15,6 +15,7 @@ Owns:
 - **`permission list`**: the command that lists the published permissions, not what its caller holds.
 - **`policy check`**: the command that reads a folder's policy, as `policy::held` says whole.
 - **`policy show`**: the command that gives the policy in force, whole, as the server answers it.
+- **repository commands**: the group `repository`, which reads the repositories of the policy in force as objects: `repository list`, a page of them in the order of their ids; and `repository get`, one by its id.
 - **`serve`**: the command that runs one `Part`, as its sentence says whole.
 - **`up`**: the command that brings the program up on one machine, as its sentence says whole.
 - **`doctor`**: the command that asks the server whether it is ready and whom it takes its caller for, and says what it found, as its sentence says whole. **check (of `doctor`)**: one thing that it looks at, an entry of `CHECKS`, told by its name whatever another finds. Board owns another **check**.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The forge on GitHub, against a stand-in for GitHub that answers what GitHub answered and what its documentation says it may answer; and what the forge sends by itself, against signatures that a standard publishes and bodies written by hand.
+//! The forge on GitHub, against a stand-in for GitHub that answers what GitHub answered and what its documentation says it may answer; what the forge sends by itself, against signatures that a standard publishes and bodies written by hand; and the files of workflows, each written by hand.
 
 #[cfg(test)]
 mod deliveries;
@@ -12,9 +12,13 @@ mod recorded;
 #[cfg(test)]
 mod spans;
 #[cfg(test)]
+mod standing;
+#[cfg(test)]
 mod suite;
 #[cfg(test)]
 mod token;
+#[cfg(test)]
+mod workflows;
 
 #[cfg(test)]
 pub(crate) mod stand_in {

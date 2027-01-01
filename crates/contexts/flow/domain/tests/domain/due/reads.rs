@@ -2,7 +2,8 @@
 //! When a card's pulls are read again: a pull is due a read until it is merged, as its last pull line (of the log) holds it, and a card's next read is as its last reading says.
 
 use firstorder_flow_domain::{
-    EffectId, EffectKind, KeptEffect, Looked, READ_EVERY_MINUTES, due_a_read, next_read,
+    DELIVERIES_GATHER_SECONDS, EffectId, EffectKind, KeptEffect, Looked, READ_EVERY_MINUTES,
+    due_a_read, next_read,
 };
 use wire::board::{CardId, LinkId};
 
@@ -87,5 +88,5 @@ fn a_cards_next_read_is_as_its_reading_says() {
         };
         assert_eq!(next_read(tried, looked, at(100)), settled, "{looked:?}");
     }
-    assert_eq!(READ_EVERY_MINUTES, 15);
+    assert_eq!((READ_EVERY_MINUTES, DELIVERIES_GATHER_SECONDS), (15, 60));
 }

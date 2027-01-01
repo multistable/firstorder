@@ -170,7 +170,11 @@ fn a_step_that_neither_begins_a_turn_nor_waits_is_taken_whatever_the_store_keeps
 
     for step in [
         Step::End { turn, attempt },
-        Step::Stop { turn, attempt },
+        Step::Stop {
+            turn,
+            attempt,
+            cause: None,
+        },
         Step::HandOn { turn },
         Step::Move {
             to: Role::Working,

@@ -60,6 +60,9 @@ mod served_engine;
 #[path = "../shared/shaped.rs"]
 mod shaped;
 #[cfg(test)]
+#[path = "../shared/signed.rs"]
+mod signed;
+#[cfg(test)]
 mod skill;
 #[cfg(test)]
 #[path = "../shared/unreached.rs"]
@@ -125,7 +128,7 @@ fn describe_says_what_the_program_is() {
 ///
 /// Expected behavior:
 /// - each exits 0 with one line, which the committed schema of a listing admits;
-/// - the first lists `describe`, `search`, `up`, `doctor` and the groups `card` and `ask`, each of level 0, then the group `skill`, of level 1, and `feed`, of level 2, and says that eight more there are;
+/// - the first lists `describe`, `search`, `up`, `doctor` and the groups `card` and `ask`, each of level 0, then the groups `repository` and `skill`, each of level 1, and `feed`, of level 2, and says that eight more there are;
 /// - the second lists those, and then what those who run the program meet, each of level 3, `serve`, `smoke` and the group `policy` among them, and says that there are no more;
 /// - the group's lists `card create`, with its sentence.
 #[test]
@@ -153,6 +156,7 @@ fn the_program_with_no_word_lists_its_groups() {
         json!(["doctor", 0]),
         json!(["card", 0]),
         json!(["ask", 0]),
+        json!(["repository", 1]),
         json!(["skill", 1]),
         json!(["feed", 2]),
     ];

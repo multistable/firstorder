@@ -6,11 +6,11 @@ use firstorder_http::testing::of_http_alone;
 use serde_json::json;
 use wire::endpoints::{
     ASKS_AT, Address, BOARD_AT, BOARDS_AT, CARD_AT, CARDS_AT, COMMAND_AT, CREATE_AT, FEED_AT,
-    POLICY_AT, SETTINGS_AT, TAG_AT, TAGS_AT,
+    POLICY_AT, REPOSITORIES_AT, REPOSITORY_AT, SETTINGS_AT, TAG_AT, TAGS_AT,
 };
 use wire::{Code, Open};
 
-/// The codes that no request to the board's endpoints meets today: those of the command line alone; those of the board's that no laptop's session, no automation and no person at a page meets, since they are an agent's turn's, or that the first two meet only past a refusal that each meets first, `person_only` or `not_permitted`; an object's write's, `already_exists`, `managed_elsewhere` and `invalid`, since none of them takes a write of the settings yet; those of a plan, which no endpoint takes yet; those that flow's endpoints alone refuse with, `no_pool`, `no_turn` and `holds_nul`, whose fixes are flow's; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
+/// The codes that no request to the board's endpoints meets today: those of the command line alone; those of the board's that no laptop's session, no automation and no person at a page meets, since they are an agent's turn's, or past a refusal that each of them meets first, `person_only` or `not_permitted`; an object's write's, `already_exists`, `managed_elsewhere` and `invalid`, since none of them takes a write of the settings yet; those of a plan, which no endpoint takes yet; those that flow's endpoints alone refuse with, `no_pool`, `no_turn` and `holds_nul`, whose fixes are flow's; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
 const UNMET: &[Code] = &[
     Code::Taken,
     Code::PersonSignoff,
@@ -24,8 +24,8 @@ const UNMET: &[Code] = &[
     Code::NoPool,
     Code::NoTurn,
     Code::HoldsNul,
+    Code::NoRoute,
     Code::Away,
-    Code::Held,
     Code::NotLive,
     Code::PersonAcceptance,
     Code::TooLong,
@@ -60,7 +60,7 @@ const UNMET: &[Code] = &[
     Code::Usage,
 ];
 
-/// The codes that a read can meet, of a card, of a page of the open cards, of the asks that wait or of the feed, of an organisation's settings, of its boards, of its tags or of its policy: a token's, an organisation's, what the caller may not read, a card or an object named, a query, and a store's.
+/// The codes that a read can meet, of a card, of a page of the open cards, of the asks that wait or of the feed, of an organisation's settings, of its boards, of its tags, of its repositories or of its policy: a token's, an organisation's, what the caller may not read, a card or an object named, a query, and a store's.
 const READ: &[Code] = &[
     Code::NotSignedIn,
     Code::TokenEnded,
@@ -76,7 +76,7 @@ const READ: &[Code] = &[
 ];
 
 /// The addresses at which the board's endpoints are mounted.
-const ENDPOINTS: [Address; 12] = [
+const ENDPOINTS: [Address; 14] = [
     CARDS_AT,
     ASKS_AT,
     CREATE_AT,
@@ -88,6 +88,8 @@ const ENDPOINTS: [Address; 12] = [
     BOARD_AT,
     TAGS_AT,
     TAG_AT,
+    REPOSITORIES_AT,
+    REPOSITORY_AT,
     POLICY_AT,
 ];
 

@@ -12,15 +12,15 @@ use super::{EnvironmentName, InstallationId};
 
 /// What a delivery says.
 ///
-/// Where it says who did a thing, it says the delivery's sender: the account that the forge names as who did it, which is a placeholder account of the forge's where the forge knows nobody who did, and is no proof of who acted.
+/// Where it says who did a thing, it says the delivery's sender: the account that the forge names as who did it, which is a placeholder account of the forge's where the forge knows nobody who did, and is no proof of who acted. The program acts on none of these, nor on a pull's latest commit, so each is none where the delivery does not name it, and so is a sender that is neither a person's account nor a bot's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Said {
     /// Something was done to a pull.
     Pull {
         /// The pull.
         pull: PullRef,
-        /// Its latest commit, as the delivery has it.
-        latest: Commit,
+        /// Its latest commit, as the delivery has it, where it does.
+        latest: Option<Commit>,
         /// What was done.
         act: PullAct,
     },
@@ -28,8 +28,8 @@ pub enum Said {
     Review {
         /// The pull.
         pull: PullRef,
-        /// The account that did it: of a review that was taken back, whoever took it back, who need not be the reviewer.
-        by: Account,
+        /// The account that did it, where the delivery names one: of a review that was taken back, whoever took it back, who need not be the reviewer.
+        by: Option<Account>,
         /// What was done.
         act: ReviewAct,
     },
@@ -37,15 +37,15 @@ pub enum Said {
     Comment {
         /// The pull.
         pull: PullRef,
-        /// The account that did it.
-        by: Account,
+        /// The account that did it, where the delivery names one.
+        by: Option<Account>,
     },
     /// Something was done to a thread of a pull. Which thread is not said.
     Thread {
         /// The pull.
         pull: PullRef,
-        /// The account that did it.
-        by: Account,
+        /// The account that did it, where the delivery names one.
+        by: Option<Account>,
         /// What was done.
         act: ThreadAct,
     },
@@ -68,8 +68,8 @@ pub enum Said {
         to: PushedTo,
         /// What the push did to it.
         act: PushAct,
-        /// The account that pushed, as the forge knows it, and never the name that git writes in a commit.
-        by: Account,
+        /// The account that pushed, as the forge knows it, where the delivery names one, and never the name that git writes in a commit.
+        by: Option<Account>,
     },
     /// A deployment reported its state.
     Deployment {

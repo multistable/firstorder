@@ -30,6 +30,8 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::TagConflict, "tag_conflict", "conflict"),
     (Code::Held, "held", "conflict"),
     (Code::AlreadySettled, "already_settled", "conflict"),
+    (Code::AlreadyPaused, "already_paused", "conflict"),
+    (Code::NotPaused, "not_paused", "conflict"),
     (Code::Duplicate, "duplicate", "conflict"),
     (Code::OverCap, "over_cap", "conflict"),
     (Code::NotLive, "not_live", "conflict"),
@@ -53,6 +55,7 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::NotAnEngineer, "not_an_engineer", "forbidden"),
     (Code::NotAnOwner, "not_an_owner", "forbidden"),
     (Code::NotTheReporter, "not_the_reporter", "forbidden"),
+    (Code::ReservedTag, "reserved_tag", "invalid"),
     (Code::NotCitable, "not_citable", "invalid"),
     (Code::NotOnCard, "not_on_card", "invalid"),
     (Code::NotAPerson, "not_a_person", "invalid"),
@@ -102,6 +105,7 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::ManagedElsewhere, "managed_elsewhere", "forbidden"),
     (Code::Invalid, "invalid", "invalid"),
     (Code::Busy, "busy", "transient"),
+    (Code::NoRoute, "no_route", "transient"),
     (Code::Away, "away", "transient"),
     (Code::Bug, "bug", "bug"),
     (Code::Usage, "usage", "usage"),
@@ -485,9 +489,11 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/boards.json",
             "contracts/settings.json",
             "contracts/tags.json",
+            "contracts/repositories.json",
             "contracts/pools.json",
             "contracts/pool-runner.json",
             "contracts/turn-host.json",
+            "contracts/deliveries.json",
         ]
     );
 }

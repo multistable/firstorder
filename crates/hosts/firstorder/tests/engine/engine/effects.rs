@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Performing an effect (an act owed outside), by its row, on one database that holds the board's store and the flow's, over a forge that a test holds open, answers late or never lets answer: the two units with the call in neither, the try that the row holds, and what a try that comes back too late keeps. What the reading of a card's pulls records, and when it is due again, is in `reading`; the rest that a try began, whatever became of the try, in `resting`; how a try meets another unit that holds what it locks, or a newer try, in `meeting`; an effect of which no try can begin, or whose tries fail for an hour, in `failing`; and the clauses that an effect of every kind keeps, in `clauses`.
+//! Performing an effect (an act owed outside), by its row, on one database that holds the board's store and the flow's, over a forge that a test holds open, answers late or never lets answer, which is in `held`: the two units with the call in neither, the try that the row holds, and what a try that comes back too late keeps. What the reading of a card's pulls records, and when it is due again, is in `reading`; the rest that a try began, whatever became of the try, in `resting`; how a try meets another unit that holds what it locks, or a newer try, in `meeting`; an effect of which no try can begin, or whose tries fail for an hour, in `failing`; and the clauses that an effect of every kind keeps, in `clauses`.
 
 mod clauses;
 mod failing;
+mod held;
 mod meeting;
 mod reading;
 mod resting;
 
 use std::num::NonZeroU16;
-use std::sync::Arc;
 
 use board_ports::{Line, Store};
 use flow_application::{
@@ -16,17 +16,16 @@ use flow_application::{
 };
 use flow_infrastructure::PostgresEffects;
 use landing_application::testing::{Scripted, found, pull};
-use landing_domain::Said;
-use landing_ports::{Forge, Unreadable};
+use landing_ports::Forge;
 use pg::Transaction;
-use tokio::sync::Notify;
 use wire::Open;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, LinkRemoved, Target};
-use wire::landing::{EventName, ForgeFailure, PullFound, PullRef, PullState};
+use wire::landing::{ForgeFailure, PullFound, PullRef, PullState};
 use wire::log::Event;
 
 use super::advance::left_investigation;
 use super::{Both, MANY, at, line};
+pub(super) use held::Held;
 
 /// A time after every other of a test, in seconds, so that an effect or a card due at any time is due by it.
 pub(super) const FAR: u32 = 100_000;
@@ -36,53 +35,6 @@ const LINKS: u128 = 0xa_0000;
 
 /// What became of performing an effect, with the rest (of the forge) that its try began, or none.
 pub(super) type Came = (Result<Performed, Failure>, Option<Rest>);
-
-/// A forge that a test holds open: it tells that it was asked, waits until the test lets it answer, and answers then as it was scripted; it reads a delivery at once. A clone is the same forge.
-#[derive(Clone)]
-struct Held {
-    /// What it answers.
-    answers: Scripted,
-    /// Told once it is asked.
-    asked: Arc<Notify>,
-    /// Told once it may answer.
-    let_go: Arc<Notify>,
-}
-
-impl Held {
-    /// Returns the forge that answers as `answers` does, once it is let answer.
-    fn answering(answers: Scripted) -> Self {
-        Self {
-            answers,
-            asked: Arc::default(),
-            let_go: Arc::default(),
-        }
-    }
-
-    /// Returns the forge that holds pull 1 in `state`, and says so once it is let answer.
-    fn holding(state: PullState) -> Self {
-        Self::answering(scripted(vec![(1, Ok(found(1, state)))]))
-    }
-
-    /// Waits until the forge is asked, does `meanwhile` while the asking is open, and then lets it answer, whatever `meanwhile` found.
-    async fn while_asked<T>(&self, meanwhile: impl Future<Output = T>) -> T {
-        self.asked.notified().await;
-        let did = meanwhile.await;
-        self.let_go.notify_one();
-        did
-    }
-}
-
-impl Forge for Held {
-    async fn read(&self, pulls: &[PullRef]) -> Vec<Result<PullFound, ForgeFailure>> {
-        self.asked.notify_one();
-        self.let_go.notified().await;
-        self.answers.read(pulls).await
-    }
-
-    fn told(&self, event: &EventName, body: &str) -> Result<Said, Unreadable> {
-        self.answers.told(event, body)
-    }
-}
 
 impl Both {
     /// Returns the flow's store of the effects that the organisation owes.

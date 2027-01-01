@@ -134,6 +134,7 @@ fn tagged(card: CardId, id: &str) -> Line {
     let tag = TagAdded {
         tag: id.parse().unwrap(),
         plain: false,
+        reason: None,
     };
     line(card, Event::TagAdded(tag))
 }

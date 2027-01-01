@@ -4,6 +4,55 @@
 use firstorder_http::REPORT;
 use wire::{Code, Open};
 
+/// The codes that a turn does nothing about but report, as one pattern: a fault of the program's own, and each that no command of a turn's meets. They stand apart so that the match of every code with its fix is one that a reader takes in.
+macro_rules! reported {
+    () => {
+        Code::Bug
+            | Code::NoOrganisation
+            | Code::NoObject
+            | Code::NotSignedIn
+            | Code::TokenEnded
+            | Code::NoPool
+            | Code::NoTurn
+            | Code::HoldsNul
+            | Code::NoRoute
+            | Code::Away
+            | Code::AlreadyPaused
+            | Code::NotPaused
+            | Code::NotLive
+            | Code::TooLong
+            | Code::AddressTaken
+            | Code::DatabaseDown
+            | Code::SmokeFailed
+            | Code::NotWell
+            | Code::NotACase
+            | Code::UnknownRule
+            | Code::BadPolicy
+            | Code::Drifted
+            | Code::PlanShape
+            | Code::PlanWithoutAim
+            | Code::PlanWithoutProof
+            | Code::PlanWithoutBehind
+            | Code::CriterionUnknown
+            | Code::PieceWithoutProof
+            | Code::PieceNeedsUnknown
+            | Code::PieceCycle
+            | Code::MilestoneFollowsUnknown
+            | Code::SignerUnknown
+            | Code::PieceIdReused
+            | Code::CriterionNumberReused
+            | Code::TypeUnknown
+            | Code::DecisionUnknown
+            | Code::BudgetOverCeiling
+            | Code::PieceAlreadyCut
+            | Code::AlreadyExists
+            | Code::AnswerLost
+            | Code::ManagedElsewhere
+            | Code::Invalid
+            | Code::Usage
+    };
+}
+
 /// The fix of a command whose key is missing or is no key.
 pub(super) const BAD_KEY: &str = "Send the command with a key of its own, of 1 to 255 characters of visible ASCII, and the same key again only with the same command.";
 
@@ -31,6 +80,9 @@ const NOT_NOW: &str = "Read the turn's card, and send what its role allows now, 
 
 /// The fix of `taken`.
 const TAKEN: &str = "Send the card nothing more: a person holds it until they hand it back, and what runs the attempt is told to stop.";
+
+/// The fix of `held`, which a build meets that splits its card once somebody paused it.
+const HELD: &str = "Send it no more: the card stands paused until somebody resumes it, and what runs the attempt is told to stop.";
 
 /// The fix of `tag_conflict`.
 const TAG_CONFLICT: &str = "Keep one of the two tags that the refusal names: leave the other out, or take it off first where the turn may, and send the command again under a new key.";
@@ -83,6 +135,7 @@ const fn known(code: Code) -> &'static str {
         | Code::NotYours
         | Code::NotPermitted
         | Code::ReopenWindow
+        | Code::ReservedTag
         | Code::NeverWaivable => NOT_THE_TURNS,
         Code::NotCitable => NOT_CITABLE,
         Code::NotOnCard
@@ -93,6 +146,7 @@ const fn known(code: Code) -> &'static str {
         Code::AlreadySettled | Code::Duplicate => THERE_ALREADY,
         Code::BeforeAcceptance | Code::BeforeBrief | Code::NoBrief | Code::NoSuchMove => NOT_NOW,
         Code::Taken => TAKEN,
+        Code::Held => HELD,
         Code::TagConflict => TAG_CONFLICT,
         Code::Stale => STALE,
         Code::KeyReused => KEY_REUSED,
@@ -102,46 +156,6 @@ const fn known(code: Code) -> &'static str {
         Code::Leak => LEAK,
         Code::NewerCard => NEWER_CARD,
         Code::Busy => BUSY,
-        Code::Bug
-        | Code::NoOrganisation
-        | Code::NoObject
-        | Code::NotSignedIn
-        | Code::TokenEnded
-        | Code::NoPool
-        | Code::NoTurn
-        | Code::HoldsNul
-        | Code::Away
-        | Code::Held
-        | Code::NotLive
-        | Code::TooLong
-        | Code::AddressTaken
-        | Code::DatabaseDown
-        | Code::SmokeFailed
-        | Code::NotWell
-        | Code::NotACase
-        | Code::UnknownRule
-        | Code::BadPolicy
-        | Code::Drifted
-        | Code::PlanShape
-        | Code::PlanWithoutAim
-        | Code::PlanWithoutProof
-        | Code::PlanWithoutBehind
-        | Code::CriterionUnknown
-        | Code::PieceWithoutProof
-        | Code::PieceNeedsUnknown
-        | Code::PieceCycle
-        | Code::MilestoneFollowsUnknown
-        | Code::SignerUnknown
-        | Code::PieceIdReused
-        | Code::CriterionNumberReused
-        | Code::TypeUnknown
-        | Code::DecisionUnknown
-        | Code::BudgetOverCeiling
-        | Code::PieceAlreadyCut
-        | Code::AlreadyExists
-        | Code::AnswerLost
-        | Code::ManagedElsewhere
-        | Code::Invalid
-        | Code::Usage => REPORT,
+        reported!() => REPORT,
     }
 }
