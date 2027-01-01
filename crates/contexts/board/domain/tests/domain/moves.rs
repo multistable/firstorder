@@ -3,6 +3,7 @@
 
 #[cfg(test)]
 mod offer;
+mod past_a_yes;
 mod past_the_gate;
 mod signoff;
 

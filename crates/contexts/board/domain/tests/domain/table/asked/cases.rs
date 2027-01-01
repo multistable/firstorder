@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use firstorder_board_domain::{Brief, Card, Closed, Declared, Given, ROLES, Setter};
+use firstorder_board_domain::{Brief, Card, Closed, Decision, Declared, Given, ROLES, Setter};
 use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
@@ -154,13 +154,25 @@ fn creates() -> Vec<Case> {
     ]
 }
 
-/// Returns the marked bug as it stands in `role`, briefed an hour ago, and closed now where `role` closes it, so that no condition of the agent's table stops a move.
+/// Returns the marked bug as it stands in `role`, briefed an hour ago, and closed now where `role` closes it, so that no condition of the agent's table stops a move: with a yes where the card came there past the gate, and with nothing decided in intake, in waiting for a yes and in dropped.
 fn standing(role: Role) -> Card {
     let closed = (role == Role::Done || role == Role::Dropped).then_some(Closed {
         stop: stop(&engineer(), now(), None),
         how: None,
     });
+    let decision = match role {
+        Role::Intake | Role::WaitingForYes | Role::Dropped => Decision::Awaited,
+        Role::WaitingToStart
+        | Role::Working
+        | Role::NeedsPerson
+        | Role::AwaitingSignoff
+        | Role::Landing
+        | Role::Done => Decision::Accepted {
+            brief_revision: Some(NonZeroU32::MIN),
+        },
+    };
     Card {
+        decision,
         brief: Some(Brief {
             comment: id(30),
             revision: NonZeroU32::MIN,

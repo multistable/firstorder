@@ -155,7 +155,7 @@ fn holds(condition: Condition, facts: &AgentFacts, now: Time) -> bool {
 }
 
 /// Returns whether a sign-off in `state` stands settled: passed, waived or not needed. One pending, failed or rejected stands open, and so does one in a state that a newer program wrote, which this one cannot say is settled.
-const fn settled(state: &Open<CheckState>) -> bool {
+pub(crate) const fn settled(state: &Open<CheckState>) -> bool {
     match state {
         Open::Known(CheckState::Passed | CheckState::Waived | CheckState::NotNeeded) => true,
         Open::Known(CheckState::Pending | CheckState::Failed | CheckState::Rejected)

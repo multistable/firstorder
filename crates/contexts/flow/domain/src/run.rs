@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use wire::Open;
-use wire::board::{ActorId, CardMoved, LinkId, Seq, TagId, Why};
+use wire::board::{ActorId, CardMoved, LinkId, Role, Seq, TagId, Why};
 use wire::flow::{Occasion, SessionNumber, UsdMicros};
 use wire::landing::PullState;
 use wire::log::Entry;
@@ -12,6 +12,7 @@ use wire::log::Entry;
 use crate::news::{News, Wake, news};
 use crate::said::{Said, declines};
 use crate::session::{Session, opened, read};
+use crate::situation::of_an_open_card;
 use crate::turn::{Moved, Turn, TurnEvent};
 
 /// What the program keeps of one card's progress, folded from the card's log: its sessions, its turn, what its turns have cost, its news that wakes, the state (of a pull) that its last pull line (of the log) of each link holds, the line (of the log) that put each of its tags in effect on it, whether it was handed on since its last turn ended, the card's reporter and its owner, and what its lines (of the log) still owe.
@@ -25,7 +26,7 @@ pub struct Run {
     pub spent: UsdMicros,
     /// The card's lines (of the log) of news that wake, in the order of the log.
     pub wakes: Vec<Wake>,
-    /// The platform's moves that the card's lines (of the log) still call for, one of a decision's lines and one of a pull's, until the card next moves, closes or opens again.
+    /// The platform's moves that the card's lines (of the log) still call for, one of a decision's lines and one of a pull's, until the card next moves, closes or opens again; but a last merge's stays through a move on, from an open role into awaiting sign-off or landing.
     pub follows: Follows,
     /// The state (of a pull) that the card's last pull line (of the log) of each link holds, by the link that ties the pull to the card, until the link is removed.
     pub pulls: BTreeMap<LinkId, PullState>,
@@ -102,6 +103,19 @@ impl Follows {
                 decided: Some(follow),
                 ..self
             }
+        }
+    }
+
+    /// Returns what of these is still owed once the card was moved on: `last_merged` alone, which the board holds back for as long as the card's sign-off is open.
+    const fn once_moved_on(self) -> Self {
+        let pulled = match self.pulled {
+            Some(Follow::LastMerged) => self.pulled,
+            Some(Follow::Accepted | Follow::Declined | Follow::Duplicate | Follow::PullOpened)
+            | None => None,
+        };
+        Self {
+            decided: None,
+            pulled,
         }
     }
 
@@ -239,17 +253,39 @@ fn tagged(run: Run, tag: &TagId, seq: Option<Seq>) -> Run {
     Run { tagged, ..run }
 }
 
-/// Folds `moved`, a move of the card by `actor`, into `run`: nothing before it is left to follow, and a move that says a no owes what a no does.
+/// Folds `moved`, a move of the card by `actor`, into `run`: nothing before it is left to follow, but a last merge where the card was moved on, from an open role into one that [`is_further_on`], and a move that says a no owes what a no does. Who made the move is not asked. A move out of done or dropped leaves nothing, so that a card which somebody opens again is not closed at once.
 fn after_a_move(run: Run, moved: &CardMoved, actor: &ActorId) -> Run {
     let owed = if declines(moved, actor, run.reporter.as_ref(), run.owner.as_ref()) {
         after_a_no(&run)
     } else {
         run.owed
     };
+    let follows = if of_an_open_card(&moved.from) && is_further_on(&moved.to) {
+        run.follows.once_moved_on()
+    } else {
+        Follows::default()
+    };
     Run {
-        follows: Follows::default(),
+        follows,
         owed,
         ..run
+    }
+}
+
+/// Returns whether a card that is moved into `role` waits for its end: in awaiting sign-off or landing. One that is moved into work, or put to a person, has more to be done, so that nothing ends it by itself but a later merge; and a role that the program does not know says nothing.
+const fn is_further_on(role: &Open<Role>) -> bool {
+    match role {
+        Open::Known(Role::AwaitingSignoff | Role::Landing) => true,
+        Open::Known(
+            Role::Intake
+            | Role::WaitingForYes
+            | Role::WaitingToStart
+            | Role::Working
+            | Role::NeedsPerson
+            | Role::Done
+            | Role::Dropped,
+        )
+        | Open::Unknown(_) => false,
     }
 }
 
