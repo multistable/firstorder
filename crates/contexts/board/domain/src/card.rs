@@ -6,13 +6,16 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
+use wire::access::Caller;
 use wire::board::{
     ActorId, Addressee, AskId, AskPut, BoardId, CardId, CardType, ChannelId, CheckSet, Closing,
     CommentId, FileAttached, FileId, Holder, LinkAdded, LinkId, OptionKey, Priority, ProofGiven,
-    Role, TagAdded, TagId, Via,
+    Role, Seq, TagAdded, TagId, Via,
 };
+use wire::flow::TurnNumber;
 use wire::{Open, Time};
 
+use crate::decide::turn;
 use crate::withdrawers::Withdrawers;
 
 /// A card, as the log folds it.
@@ -72,6 +75,8 @@ pub struct Card {
     pub proof: Option<ProofGiven>,
     /// Its latest brief. No event sets it until `brief.given`, which arrives with the command `brief`.
     pub brief: Option<Brief>,
+    /// The line (of the log) that each of its turns began by, its `turn.started`, by the turn's number.
+    pub turns: BTreeMap<TurnNumber, Seq>,
 }
 
 /// What a person, or a rule a person set, decided of a card.
@@ -191,6 +196,13 @@ pub struct Brief {
 }
 
 impl Card {
+    /// Returns the line (of the log) that `caller` began by, where it is a turn of this card's and the card holds that line.
+    #[must_use]
+    pub fn began(&self, caller: &Caller) -> Option<Seq> {
+        let turn = turn(caller).filter(|turn| turn.card == self.id)?;
+        self.turns.get(&turn.number).copied()
+    }
+
     /// Returns the role of the card's column, where the program knows it.
     #[must_use]
     pub const fn known_role(&self) -> Option<Role> {

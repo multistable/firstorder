@@ -12,7 +12,7 @@ use nix::pty::openpty;
 use serde_json::Value;
 
 /// The variables of a caller's environment that the program reads, which no program that a test starts inherits: a test sets those that it asks for. They are each variable that the program names, the two that name the region that a database's token is signed for, the folders where it looks for its credentials file, those where `up` keeps a Postgres of its own, the user's name, which `up` reads, the proxies that the client is built to take none of, and the file and the folder of the authorities that it believes in place of the machine's.
-pub(crate) const READ: [&str; 19] = [
+pub(crate) const READ: [&str; 20] = [
     cli::LOG_VARIABLE,
     cli::DATABASE_VARIABLE,
     cli::PASSWORD_VARIABLE,
@@ -21,6 +21,7 @@ pub(crate) const READ: [&str; 19] = [
     cli::FORGE_TOKEN_VARIABLE,
     client::URL_VARIABLE,
     client::TOKEN_VARIABLE,
+    client::TOKEN_FILE_VARIABLE,
     "HOME",
     "XDG_CONFIG_HOME",
     "XDG_DATA_HOME",

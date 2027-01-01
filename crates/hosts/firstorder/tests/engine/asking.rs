@@ -121,6 +121,22 @@ pub(crate) fn post(
     answered(sent(listen, path, shown, body))
 }
 
+/// Sends `body` to `path` at `listen`, showing `shown`, as a command under the key `key`, and returns the status and the JSON that it answers.
+pub(crate) fn command(
+    listen: SocketAddr,
+    path: &str,
+    shown: &str,
+    key: &str,
+    body: &str,
+) -> (u16, Value) {
+    let more = format!(
+        "Idempotency-Key: {key}\r\nContent-Length: {}\r\n",
+        body.len()
+    );
+    let asks = format!("POST {path}");
+    answered(begun(listen, &asks, Some(shown), &more, body))
+}
+
 /// The line by which the head of a request says that it makes an object.
 pub(crate) const MAKES: &str = "If-None-Match: *\r\n";
 

@@ -8,8 +8,7 @@ use wire::log::Event;
 use wire::{Open, Sample};
 
 use super::folded;
-use super::turns::platforms;
-use crate::given::{card, create, head, judging, kept, sent};
+use crate::given::{card, create, head, judging, kept, platforms, sent};
 
 /// The line of an effect that keeps failing is written as flow gives it, whether or not the policy states the card's board, by the platform's actor through the engine, and changes nothing of the card but its revision; and the platform's database role alone writes it.
 ///

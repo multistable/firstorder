@@ -12,6 +12,8 @@ use crate::contracts::{EVENTS, SERVE_SAYINGS, admits, definition, schema};
 const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/describe.json", &["Envelope"]),
     ("contracts/listing.json", &["Envelope"]),
+    ("contracts/skill-show.json", &["Envelope"]),
+    ("contracts/skill-install.json", &["Envelope"]),
     ("contracts/dev-cases.json", &["Envelope", "CaseAnswer"]),
     (
         "contracts/dev-read.json",
@@ -120,9 +122,7 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             assert!(admits(set, &json!("newer")), "{name}: {set}");
             let said = set["description"].as_str().unwrap_or_default();
             let known = set["x-known-values"].as_object().unwrap();
-            let own = said
-                .split_once("Known values: ")
-                .map_or(said, |(own, _)| own);
+            let (own, _) = said.split_once("Known values: ").unwrap_or((said, ""));
             assert!(own.contains("does not know"), "{name}: {set}");
             assert_eq!(
                 set["examples"],
@@ -144,6 +144,8 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
         [
             ("contracts/describe.json", 4),
             ("contracts/listing.json", 0),
+            ("contracts/skill-show.json", 0),
+            ("contracts/skill-install.json", 0),
             ("contracts/dev-cases.json", 0),
             ("contracts/dev-read.json", 1),
             ("contracts/events.json", 23),

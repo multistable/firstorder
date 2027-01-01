@@ -46,7 +46,7 @@ pub(super) fn api() -> Value {
         "info": {
             "title": "firstorder",
             "version": VERSION,
-            "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform, or a pool's runner, or a turn host. One asks more than the one that is listed of it, whatever its caller sends: the read of the whole policy, whose description names each permission that it asks. A shape that another contract of this folder publishes is referred to there, by the contract's file.",
+            "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform, or a pool's runner, or a turn host, whose turn's commands are judged by the permission of the same command to a card. One asks more than the one that is listed of it, whatever its caller sends: the read of the whole policy, whose description names each permission that it asks. A shape that another contract of this folder publishes is referred to there, by the contract's file.",
         },
         "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
         "paths": paths,
@@ -66,7 +66,7 @@ pub(super) fn api() -> Value {
                 ATTEMPT: {
                     "type": "http",
                     "scheme": "bearer",
-                    "description": "The token of an attempt of the turn that the endpoint's path names, which the attempt's claim handed, and the turn host that runs the attempt shows: no other type of token is taken under this scheme, and an attempt's is taken under no other. The list that an endpoint's `security` gives under it is empty: the endpoint asks no permission.",
+                    "description": "The token of an attempt of the turn that the endpoint's path names, which the attempt's claim handed, and the turn host that runs the attempt shows: no other type of token is taken under this scheme, and an attempt's is taken under no other. The list that an endpoint's `security` gives under it is empty: no token of an attempt holds a permission. A command that the attempt's turn sends is judged by the permission that the same command to a card asks, which the kind of the turn holds or does not.",
                 },
             },
         },
@@ -80,24 +80,34 @@ fn asked(endpoint: &Endpoint) -> (Value, String) {
         Asks::Connector => (
             SCHEME,
             json!([]),
-            Some("A connector alone calls it, or the platform"),
+            Some("A connector alone calls it, or the platform, and it asks no permission."),
         ),
         Asks::Pool => (
             POOL,
             json!([]),
-            Some("The pool's runner alone calls it, with the pool's token"),
+            Some(
+                "The pool's runner alone calls it, with the pool's token, and it asks no permission.",
+            ),
         ),
-        Asks::Attempt => (
-            ATTEMPT,
-            json!([]),
-            Some("The attempt's turn host alone calls it, with the attempt's token"),
-        ),
+        Asks::Attempt => (ATTEMPT, json!([]), Some(by_a_turn(endpoint.takes))),
     };
     let says = calls.map_or_else(
         || endpoint.says.to_owned(),
-        |calls| format!("{} {calls}, and it asks no permission.", endpoint.says),
+        |calls| format!("{} {calls}", endpoint.says),
     );
     (json!([{ scheme: permissions }]), says)
+}
+
+/// Returns who calls an endpoint of a turn host's, which `takes` what it takes, and what judges the call.
+const fn by_a_turn(takes: Takes) -> &'static str {
+    match takes {
+        Takes::Command(_) => {
+            "The attempt's turn host alone calls it, with the attempt's token, and the turn sends the command: on its own card, which the path names, or, where the command makes a card, on that card's board. It is judged as the same command to a card is, by the permission that one asks and by who may act on the card."
+        }
+        Takes::Nothing | Takes::Call(_) | Takes::Make(_) => {
+            "The attempt's turn host alone calls it, with the attempt's token, and it asks no permission."
+        }
+    }
 }
 
 /// Returns what the document says of `endpoint`.

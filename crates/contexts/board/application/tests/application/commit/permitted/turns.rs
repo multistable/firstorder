@@ -1,17 +1,104 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a turn is told: that another card is not its own, then that its attempt has ended, and only then what the check says of it, or of the person whose words it cites.
+//! What a turn is told: that another card is not its own, then that its attempt has ended, and only then what the check says of it, or of the person whose words it cites; what a turn's lines name as their cause; and what a create of a turn's asks and takes of the turn's own card.
 
 use std::num::NonZeroU32;
 
+use board_infrastructure::PostgresStore;
+use board_ports::Line;
 use board_ports::suite::Stores as _;
+use firstorder_board_application::{Declared, Store as _, begin, finish, lock};
 use serde_json::json;
-use wire::Code;
 use wire::access::{Caller, Kind, Turn};
+use wire::board::{ActorId, Command, Create, PolicyNumber, Seq, Via};
+use wire::flow::{TurnNumber, TurnStarted};
+use wire::log::Event;
+use wire::policy::{Hold, PAUSED, QUARANTINED, Stops};
+use wire::{Code, Sample as _};
 
 use super::hidden::newer_line;
 use super::{Door, command, reporter, turn, written};
+use crate::act::folded;
 use crate::commit::code;
-use crate::given::{caller, card, comment, comment_id, kept, sent, untaken};
+use crate::given::{
+    asked, caller, card, comment, comment_id, kept, person, platforms, sent, untaken,
+};
+
+/// Writes on the card 1 that its first two turns started, as the engine does, through `store`, which is run as the platform's database role; and returns the line of each start.
+async fn started_twice(store: &PostgresStore) -> [Seq; 2] {
+    let first = TurnStarted::samples().swap_remove(0);
+    let second = TurnStarted {
+        turn: TurnNumber::FIRST.next(),
+        ..first.clone()
+    };
+    let lines = [first, second].map(|started| Line {
+        card: Some(card(1)),
+        event: Event::TurnStarted(started),
+        actor: ActorId::numbered(0xf001),
+        via: Via::Engine,
+        policy: PolicyNumber::new(NonZeroU32::MIN),
+        cause: None,
+    });
+    let unit = begin(store).await.unwrap();
+    let (unit, _) = lock(store, unit, card(1)).await.unwrap();
+    let (unit, _) = store.now(unit).await.unwrap();
+    let (unit, entries) = store.append(unit, &lines).await.unwrap();
+    finish(store, unit).await.unwrap();
+    [entries[0].seq, entries[1].seq]
+}
+
+/// Returns the cause of the last line of the card `n`.
+async fn last_cause(store: &PostgresStore, n: u8) -> Option<Seq> {
+    let unit = begin(store).await.unwrap();
+    let (unit, _) = lock(store, unit, card(n)).await.unwrap();
+    let (_, entries) = store.lines(unit, card(n)).await.unwrap();
+    entries.last().unwrap().cause
+}
+
+/// A line that a turn writes names, as its cause, the line that the turn itself began by, and so says which turn wrote it: on its own card and on a card that it creates; but where its command cites words, the words' line is the cause, as it is of anyone's. A person's line, which nothing caused, names none.
+///
+/// Scenario: an engineer creates the card 1, in intake, and comments on it; the engine writes that the card's first turn started, and then its second. The second, a live investigation's, comments on the card, creates the card 2 on its board, and moves its own card into dropped citing the engineer's comment. The first, which is live too, had commented before.
+///
+/// Expected behavior:
+/// - the engineer's comment has no cause;
+/// - the first turn's comment names the first start, and the second's comment, and its card's creation, the second;
+/// - the move names the line of the engineer's comment.
+#[tokio::test]
+async fn a_turns_lines_name_the_line_that_it_began_by() {
+    let empty = kept(&["main"]).await;
+    let door = Door::on(empty.store(), &["main"]);
+    let store = &door.store;
+    sent(store, card(1), &untaken(1), "create-1").await.unwrap();
+    let words = sent(store, card(1), &comment(1, "Drop it."), "words")
+        .await
+        .unwrap();
+    let of_a_person = last_cause(store, 1).await;
+    let starts = started_twice(&platforms(&empty)).await;
+    let first = Caller::Turn(turn(Kind::Investigate, 1));
+    let second = Caller::Turn(Turn {
+        number: TurnNumber::FIRST.next(),
+        ..turn(Kind::Investigate, 1)
+    });
+    let dropping = command("move", &json!({ "to": "dropped", "cites": comment_id(1) }));
+
+    let mut causes = Vec::new();
+    for (caller, n, command, key) in [
+        (&first, 1, comment(2, "Reading."), "first"),
+        (&second, 1, comment(3, "Read."), "second"),
+        (&second, 2, untaken(2), "creates"),
+        (&second, 1, dropping, "drops"),
+    ] {
+        door.commits(caller, card(n), &command, key, None)
+            .await
+            .unwrap();
+        causes.push(last_cause(store, n).await);
+    }
+    empty.remove().await.unwrap();
+
+    assert_eq!(of_a_person, None);
+    let [began_first, began_second] = starts.map(Some);
+    let cited = words.seqs.first().copied();
+    assert_eq!(causes, [began_first, began_second, began_second, cited]);
+}
 
 /// A turn that cites a person's words for an acceptance is judged on what that person holds, and not on what its kind does: an engineer's words accept the card, a reporter's do not, and one that cites nobody is told that the act is a person's own.
 ///
@@ -189,6 +276,100 @@ async fn a_turn_whose_own_card_holds_a_newer_programs_line_creates_no_card() {
     empty.remove().await.unwrap();
 
     assert_eq!(met, [Some(Code::NewerCard), Some(Code::NewerCard)]);
+}
+
+/// Returns what the policy declares of a tag that holds the turns of whichever card carries it.
+fn holding() -> Declared {
+    Declared {
+        group: None,
+        setters: Vec::new(),
+        route: None,
+        card_type: None,
+        acceptance: None,
+        hold: Some(Hold { what: Stops::Turns }),
+        runner: None,
+        requires: Vec::new(),
+    }
+}
+
+/// A turn's create asks the turn's own card as any other command of the turn does: while a person holds that card it is refused, and makes no card; and where that card was closed, paused or put in quarantine, and the engine has not stopped the turn yet, it is taken, as a comment is.
+///
+/// Scenario: an engineer creates the cards 1 to 4, and takes the first, closes the second, and tags the third `paused` and the fourth `quarantined`, which hold a card's turns. A live investigation's turn on each comments on it, and creates a card.
+///
+/// Expected behavior:
+/// - of the card 1, the comment and the create are both refused `taken`, and the store holds no card that the turn made;
+/// - of each other, both commit.
+#[tokio::test]
+async fn a_turns_create_asks_its_own_card_as_its_comment_does() {
+    let empty = kept(&["main"]).await;
+    let mut door = Door::on(empty.store(), &["main"]);
+    let tags = [PAUSED, QUARANTINED].map(|tag| (tag.parse().unwrap(), holding()));
+    door.judging.tags.extend(tags);
+    let acts = [
+        command("take", &json!({})),
+        command("close", &json!({ "how": "answer" })),
+        command("tag", &json!({ "tag": PAUSED })),
+        command("tag", &json!({ "tag": QUARANTINED })),
+    ];
+
+    let mut met = Vec::new();
+    for (n, act) in (1..).zip(&acts) {
+        let turned = Caller::Turn(turn(Kind::Investigate, n));
+        for (by, to, command, key) in [
+            (&caller(), n, &untaken(n), "creates"),
+            (&caller(), n, act, "acts"),
+            (&turned, n, &comment(n, "Reading."), "says"),
+            (&turned, 10 + n, &untaken(10 + n), "files"),
+        ] {
+            let key = format!("{key}-{n}");
+            met.push(code(&door.commits(by, card(to), command, &key, None).await));
+        }
+    }
+    let filed = door.store.read_card(card(11)).await.unwrap();
+    empty.remove().await.unwrap();
+
+    let taken = Some(Code::Taken);
+    let expected = [[None, None, taken, taken], [None; 4], [None; 4], [None; 4]];
+    assert_eq!(met, expected.concat());
+    assert_eq!(filed, None);
+}
+
+/// A card that a turn files is asked for and owned by the people of the turn's own card, whatever card it grows out of, so that whoever is asked about it is a person: and one is made where nobody else could own it. That the turn sent it is told by its actor.
+///
+/// Scenario: no owner of the policy has an actor. A reporter creates the card 1, and an engineer makes themselves its owner; the engineer creates the card 2. A live investigation's turn on the card 1 creates the card 3, and then the card 4, out of the card 2.
+///
+/// Expected behavior:
+/// - the reporter reported each, the engineer owns each, and the actor of the investigation's agents created each.
+#[tokio::test]
+async fn a_card_that_a_turn_files_is_its_own_cards_peoples() {
+    let empty = kept(&["main"]).await;
+    let mut door = Door::on(empty.store(), &["main"]);
+    door.judging.first_owner = None;
+    let investigation = Caller::Turn(turn(Kind::Investigate, 1));
+    let owned = command("set-owner", &json!({ "owner": person() }));
+    let out_of_another = Command::Create(Create {
+        from: Some(card(2)),
+        ..asked(4)
+    });
+    for (by, n, command, key) in [
+        (&reporter(), 1, &untaken(1), "create-1"),
+        (&caller(), 1, &owned, "owned"),
+        (&caller(), 2, &untaken(2), "create-2"),
+        (&investigation, 3, &untaken(3), "files-3"),
+        (&investigation, 4, &out_of_another, "files-4"),
+    ] {
+        door.commits(by, card(n), command, key, None).await.unwrap();
+    }
+
+    let mut filed = Vec::new();
+    for n in [3, 4] {
+        let made = folded(door.store.read_card(card(n)).await.unwrap());
+        filed.push([made.reporter, made.owner, made.creator]);
+    }
+    empty.remove().await.unwrap();
+
+    let people = [*reporter().actor(), person(), *investigation.actor()];
+    assert_eq!(filed, [people, people]);
 }
 
 /// A turn that cites a comment which was withdrawn is refused as the board refuses the citation, and not as an agent who does a person's act.
