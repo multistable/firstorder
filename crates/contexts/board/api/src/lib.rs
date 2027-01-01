@@ -20,16 +20,15 @@ use axum::Router;
 use axum::extract::Request;
 use axum::response::Response;
 use board_application::{Addressed, Sent, Store, access, card_addressed, commit, view};
-use firstorder_http::{Asked, PublicAddress, answered, body};
+use firstorder_http::{Asked, CommandSent, PublicAddress, answered, command, creation};
 use wire::access::OrganisationId;
 use wire::board::Command;
-use wire::endpoints::{CARD_AT, COMMAND_AT, CREATE_AT, LIMIT, commands};
+use wire::endpoints::{CARD_AT, COMMAND_AT, CREATE_AT};
 use wire::{Code, Refusal};
 
 pub use crate::answer::fix;
 use crate::answer::{A_PERSON, Stop};
 use crate::mounted::{Parts, entered, mounted};
-use crate::read::{expected, key};
 
 /// The stores of one organisation, which one request asks: the board's store and access's store, both bound to it, and of one sort of unit, so that access's reads the grants in the unit of a command.
 pub struct Stores<S, A> {
@@ -85,9 +84,7 @@ async fn created<S: Store, A: access::SignIns<Unit = S::Unit>>(
 ) -> Result<Response, Stop> {
     let (head, args) = request.into_parts();
     let entered = entered(&parts, &asked, &org, &head.headers).await?;
-    let key = key(&head.headers)?;
-    let args = body(&head.headers, args, LIMIT).await?;
-    let create = wire::endpoints::create(&args).map_err(|why| not_the_arguments(&asked, &why))?;
+    let (key, create) = creation(&asked, &head, args).await?;
     let by = entered.judged().await?;
     let sent = Sent {
         card: &Addressed::Id(create.id),
@@ -108,15 +105,11 @@ async fn sent<S: Store, A: access::SignIns<Unit = S::Unit>>(
 ) -> Result<Response, Stop> {
     let (head, args) = request.into_parts();
     let entered = entered(&parts, &asked, &org, &head.headers).await?;
-    let name = asked.command();
-    if !commands().contains(&name) {
-        return Err(unknown(name).into());
-    }
-    let key = key(&head.headers)?;
-    let expect = expected(head.uri.query())?;
-    let args = body(&head.headers, args, LIMIT).await?;
-    let command =
-        wire::endpoints::read(name, &args).map_err(|why| not_the_arguments(&asked, &why))?;
+    let CommandSent {
+        command,
+        key,
+        expect,
+    } = command(&asked, &head, args).await?;
     let by = entered.judged().await?;
     let (board, access, sender) = (&by.board, &by.access, by.sender());
     let sent = Sent {
@@ -154,28 +147,4 @@ async fn shown<S: Store, A: access::SignIns<Unit = S::Unit>>(
     let by = entered.judged().await?;
     let view = view(&by.board, &by.access, &by.judging, &by.sender(), &card).await?;
     Ok(answered(&asked, view)?)
-}
-
-/// The refusal of a command that this program does not know, with the commands that it knows.
-fn unknown(name: &str) -> firstorder_http::Stop {
-    firstorder_http::Stop::new(
-        Code::BadRequest,
-        &format!("This program knows no command `{name}` that `{COMMAND_AT}` sends."),
-        &format!(
-            "Send one of the commands `{}` to `{COMMAND_AT}`, or `create` to `{CREATE_AT}`.",
-            commands().join("`, `")
-        ),
-    )
-}
-
-/// The refusal of a body that is not the arguments of the command that was `asked`, for the reason `why`.
-fn not_the_arguments(asked: &Asked, why: &str) -> firstorder_http::Stop {
-    let name = asked.command();
-    firstorder_http::Stop::new(
-        Code::BadRequest,
-        &format!("The body is not the arguments of `{name}`: {why}."),
-        &format!(
-            "Send the arguments of `{name}` as JSON, as the contract `contracts/commands.json` states them."
-        ),
-    )
 }

@@ -14,16 +14,10 @@ use board_application::{
     Doing, Judging, Sender, SignedIn, Store, access, bearer, caller, judging, person_at_a_page,
     token_at,
 };
-use firstorder_http::{
-    Asked, NOT_SIGNED_IN, PublicAddress, Shown, endpoint, shown, shows_nothing,
-    signed_in_as_nobody, whole,
-};
+use firstorder_http::{Asked, NOT_SIGNED_IN, PublicAddress, addresses, endpoint, whole, whose};
 use serde::de::DeserializeOwned;
 use wire::access::{Caller, OrganisationId};
-use wire::endpoints::{
-    ASKS_AT, Address, BOARD_AT, BOARDS_AT, CARD_AT, CARDS_AT, COMMAND_AT, CREATE_AT, FEED_AT,
-    POLICY_AT, REPOSITORIES_AT, REPOSITORY_AT, SETTINGS_AT, TAG_AT, TAGS_AT,
-};
+use wire::endpoints::{Address, Endpoint, WHY_AT, declared};
 
 use crate::Stores;
 use crate::answer::{Stop, doing};
@@ -44,6 +38,23 @@ where
     })
 }
 
+/// The collections of the table whose endpoints are the board's, but for the one that says why a card waits, which is flow's.
+const COLLECTIONS: [&str; 8] = [
+    "cards",
+    "asks",
+    "feed",
+    "settings",
+    "boards",
+    "tags",
+    "repositories",
+    "policy",
+];
+
+/// Returns the table's rows of the board's endpoints, in the table's order.
+fn rows() -> impl Iterator<Item = &'static Endpoint> {
+    declared().filter(|row| COLLECTIONS.contains(&row.collection) && row.address != WHY_AT)
+}
+
 /// Answers a path that an endpoint holds, whose `{org}`, `{card}`, `{board}`, `{tag}`, `{repository}` or command is no text once its percent-encoding is read: `bad_request`, before anything else is read.
 fn unread(method: &Method, uri: &Uri) -> Response {
     firstorder_http::unread(
@@ -51,7 +62,8 @@ fn unread(method: &Method, uri: &Uri) -> Response {
         uri,
         "an `{org}`, a `{card}`, a `{board}`, a `{tag}`, a `{repository}` or a command",
         &format!(
-            "Name the organisation by its id, the card by its id or its key, the board, the tag and the repository by their ids, and the command by its name, as `{CARDS_AT}`, `{CREATE_AT}`, `{COMMAND_AT}`, `{CARD_AT}`, `{ASKS_AT}`, `{FEED_AT}`, `{SETTINGS_AT}`, `{BOARDS_AT}`, `{BOARD_AT}`, `{TAGS_AT}`, `{TAG_AT}`, `{REPOSITORIES_AT}`, `{REPOSITORY_AT}` and `{POLICY_AT}` take them."
+            "Name the organisation by its id, the card by its id or its key, the board, the tag and the repository by their ids, and the command by its name, as {} take them.",
+            addresses(rows())
         ),
     )
 }
@@ -89,37 +101,32 @@ pub(crate) async fn entered<S: Store, A: access::SignIns>(
     headers: &HeaderMap,
 ) -> Result<Entered<S, A>, Stop> {
     let doing = doing(asked.at().method);
-    let (signed_in, organisation, stores) = match shown(headers, parts.public.as_ref())? {
-        Shown::SignIn(browser) => {
-            let held = browser.held()?;
-            let (organisation, secret) = sign_in_at(org, held).map_err(nobody)?;
+    let (signed_in, organisation, stores) = whose(
+        headers,
+        parts.public.as_ref(),
+        |held| sign_in_at(org, held),
+        |(organisation, secret)| async move {
             let stores = (parts.stores)(&organisation);
             let member = person_at_a_page(&stores.access, &secret, doing).await?;
-            (member.map_err(nobody)?, organisation, stores)
-        }
-        Shown::Token(text) => {
+            Ok(member.map(|signed_in| (signed_in, organisation, stores)))
+        },
+        NoSignIn::refusal,
+        |text| async move {
             let token = token_at(org, Some(text))?;
             let organisation = token.organisation().clone();
             let stores = (parts.stores)(&organisation);
-            let bearer = bearer(&stores.access, &token, doing).await?;
-            (bearer, organisation, stores)
-        }
-        Shown::Nothing => {
-            let refusal = NoBearer::Unknown.refusal();
-            return Err(shows_nothing(refusal, NOT_SIGNED_IN, parts.public.as_ref()).into());
-        }
-    };
+            let signed_in = bearer(&stores.access, &token, doing).await?;
+            Ok::<_, Stop>((signed_in, organisation, stores))
+        },
+        (NoBearer::Unknown.refusal(), NOT_SIGNED_IN),
+    )
+    .await?;
     Ok(Entered {
         signed_in,
         organisation,
         stores,
         doing,
     })
-}
-
-/// Returns the refusal of a browser that is signed in as nobody at the address that it asks, for the reason `why`, which access words. Its fix is no token's, so it is not the one that its code gives.
-fn nobody(why: NoSignIn) -> Stop {
-    signed_in_as_nobody(why.refusal()).into()
 }
 
 impl<S: Store, A: access::SignIns<Unit = S::Unit>> Entered<S, A> {
