@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What an arrival of an organisation's inbox tells, [`Arrived`], of an attempt or by a delivery (of the forge); and the bodies of an attempt's arrivals: what the inbox holds of an attempt that a pool claimed, of one that was heard to run, of one that has ended, of one that is gone, and of one that its runner (of a pool) returned, until the engine takes it.
+//! What an arrival of an organisation's inbox tells, [`Arrived`], of an attempt, by a delivery (of the forge) or of a consent; and the bodies of an attempt's arrivals: what the inbox holds of an attempt that a pool claimed, of one that was heard to run, of one that has ended, of one that is gone, and of one that its runner (of a pool) returned, until the engine takes it.
 //!
 //! The arrival's kind says which of them a body is, so no body names its kind: [`Arrived`] is the two together, and writes the body of each. Who keeps an arrival and who takes it may be programs of two releases: a reader takes a field that it does not know for no fault, and keeps a loss or an ending that it does not know as it came.
 
@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::Open;
+use crate::access::ConsentArrival;
 use crate::board::{CardId, Seq};
 use crate::flow::{
     AttemptNumber, AttemptRef, Ending, Loss, RunnerId, Spend, TurnNumber, UsdMicros,
@@ -23,6 +24,8 @@ pub enum Arrived {
     Attempt(AttemptArrival),
     /// It is a delivery (of the forge): `delivery`.
     Delivery(DeliveryArrival),
+    /// It tells of a consent that a member brought back: `consent`.
+    Consent(ConsentArrival),
 }
 
 impl Arrived {
@@ -36,6 +39,7 @@ impl Arrived {
             Self::Attempt(AttemptArrival::Gone(gone)) => json!(gone),
             Self::Attempt(AttemptArrival::Return(returned)) => json!(returned),
             Self::Delivery(delivery) => json!(delivery),
+            Self::Consent(consent) => json!(consent),
         };
         body.to_string()
     }
@@ -212,11 +216,13 @@ impl Sample for Arrived {
             each(AttemptArrival::Return),
         ];
         let deliveries = DeliveryArrival::samples().into_iter().map(Self::Delivery);
+        let consents = ConsentArrival::samples().into_iter().map(Self::Consent);
         attempts
             .into_iter()
             .flatten()
             .map(Self::Attempt)
             .chain(deliveries)
+            .chain(consents)
             .collect()
     }
 }

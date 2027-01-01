@@ -61,6 +61,14 @@ pub(crate) fn worked(beaten: Result<Beat, Failure>) -> Worked {
     did.unwrap()
 }
 
+/// Returns the card that owes the effect known by `key`: a script has a card owe each.
+pub(crate) fn owes(key: EffectKey) -> CardId {
+    match key {
+        EffectKey::ReadPulls(card) => card,
+        EffectKey::BindInstallation(consent) => panic!("no script has a consent owe: {consent}"),
+    }
+}
+
 /// Returns the cards whose effects the beat that answered `beaten` handed out, in order, whatever their organisation.
 pub(crate) fn handed(beaten: Result<Beat, Failure>) -> Vec<CardId> {
     let each = each(beaten).into_iter();
@@ -69,7 +77,7 @@ pub(crate) fn handed(beaten: Result<Beat, Failure>) -> Vec<CardId> {
         HandedOut::NoRoom => Vec::new(),
         HandedOut::NotRead(failure) => panic!("the effects due were not read: {failure:?}"),
     })
-    .map(|EffectKey::ReadPulls(card)| card)
+    .map(owes)
     .collect()
 }
 

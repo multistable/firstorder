@@ -157,8 +157,13 @@ impl<S: flow_ports::Effects> flow_ports::Effects for Stalled<S> {
         self.stall.through("remove_effect", acting).await
     }
 
-    async fn due_effects(&self, at: Time, limit: NonZeroU16) -> Result<Vec<KeptEffect>, Flow> {
-        let acting = self.store.due_effects(at, limit);
+    async fn due_effects(
+        &self,
+        at: Time,
+        rest: Option<Time>,
+        limit: NonZeroU16,
+    ) -> Result<Vec<KeptEffect>, Flow> {
+        let acting = self.store.due_effects(at, rest, limit);
         self.stall.through("due_effects", acting).await
     }
 }
@@ -209,6 +214,7 @@ impl Organisations for Stalled<Within<'_>> {
             effects: self.stall.over(parts.effects),
             access: parts.access,
             landing: parts.landing,
+            exchange: parts.exchange,
             signatures: parts.signatures,
             organisation: parts.organisation,
             actor: parts.actor,

@@ -4,7 +4,7 @@
 use flow_ports::Failure;
 use pg::Transaction;
 
-/// The lock of an effect (an act owed outside), whose key is its card's id and then its kind's number.
+/// The lock of an effect (an act owed outside), whose key is the id of who owes it, a card or a consent, and then its kind's number.
 pub(crate) const EFFECTS: u16 = 710;
 
 /// The lock of a pool's row, whose key is the pool's id.

@@ -3,6 +3,7 @@
 
 use std::fmt::Debug;
 
+use firstorder_wire::access::ConsentArrival;
 use firstorder_wire::flow::{
     Arrived, AttemptArrival, AttemptNumber, AttemptRef, ClaimedArrival, EndedArrival, Ending,
     GoneArrival, Loss, ReturnArrival, StartedArrival, TurnNumber,
@@ -123,13 +124,13 @@ fn each<T: Sample + Serialize>(told: fn(T) -> AttemptArrival) -> Vec<(AttemptArr
         .collect()
 }
 
-/// What an arrival tells names the attempt that it is of, and writes the body of its kind: an attempt's and a delivery's (of the forge) alike.
+/// What an arrival tells names the attempt that it is of, and writes the body of its kind: an attempt's, a delivery's (of the forge) and a consent's alike.
 ///
-/// Scenario: each sample of the five bodies of an attempt's arrivals is told as its kind, and so is a delivery; each writes its body.
+/// Scenario: each sample of the five bodies of an attempt's arrivals is told as its kind, and so are a delivery and a consent; each writes its body.
 ///
 /// Expected behavior:
 /// - each of the eight of an attempt names the attempt 2 of the turn 1 of the card, and writes the text of its own body;
-/// - the delivery's body names its event and holds the forge's body.
+/// - the delivery's body names its event and holds the forge's body, and the consent's names the consent.
 #[test]
 fn what_an_arrival_tells_names_its_attempt_and_writes_the_body_of_its_kind() {
     let attempt = AttemptRef {
@@ -146,6 +147,7 @@ fn what_an_arrival_tells_names_its_attempt_and_writes_the_body_of_its_kind() {
     ]
     .concat();
     let delivery = Arrived::Delivery(DeliveryArrival::samples().remove(0));
+    let consent = Arrived::Consent(ConsentArrival::samples().remove(0));
 
     assert_eq!(told.len(), 8);
     for (told, body) in told {
@@ -156,6 +158,7 @@ fn what_an_arrival_tells_names_its_attempt_and_writes_the_body_of_its_kind() {
         delivery.body(),
         r#"{"event":"pull_request","body":"{\"action\":\"opened\"}"}"#
     );
+    assert_eq!(consent.body(), format!(r#"{{"consent":"{CARD}"}}"#));
 }
 
 /// A body that a newer program wrote is read, and a loss or an ending that this program does not know is kept as it came: never as another, nor as none.

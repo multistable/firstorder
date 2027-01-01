@@ -16,8 +16,8 @@ use flow_infrastructure::{
     PostgresAttempts, PostgresCell as FlowCell, PostgresEffects, PostgresStore as FlowStore,
 };
 use flow_processes::{Calls, HandedOut, NotAdvanced, Rotation, Tried, Worked, beat};
-use landing_application::Landing;
-use landing_application::testing::{Scripted, found};
+use landing_application::testing::{Scripted, ScriptedExchange, found};
+use landing_application::{AppExchange, Landing};
 use pg::Timeouts;
 use wire::access::OrganisationId;
 use wire::board::{ActorId, CardId, NoteAdded, PolicyNumber, Role, Seq, TagAdded, TagId, Why};
@@ -30,14 +30,46 @@ use super::offers::EngineKey;
 use super::{Both, at, back, card, each, following, line, micros};
 use crate::policy::policy;
 
+/// What the tests' engine asks outside: landing's stand-in for the forge, and, where the program was told of its app there, the one for the exchange (of a code). A clone keeps the same askings.
+#[derive(Clone, Default)]
+pub(super) struct Outside {
+    /// What reads the cards' pulls.
+    pub(super) forge: Scripted,
+    /// What says whose an installation is.
+    pub(super) exchange: Option<ScriptedExchange>,
+}
+
+impl Outside {
+    /// Returns how many times the engine asked the one or the other.
+    pub(super) fn asked(&self) -> usize {
+        let exchanged = self.exchange.as_ref().map_or(0, |it| it.asked().len());
+        self.forge.asked().len() + exchanged
+    }
+}
+
+impl From<&Scripted> for Outside {
+    fn from(forge: &Scripted) -> Self {
+        Self {
+            forge: forge.clone(),
+            exchange: None,
+        }
+    }
+}
+
+impl From<&Self> for Outside {
+    fn from(outside: &Self) -> Self {
+        outside.clone()
+    }
+}
+
 /// What gives the tests' engine its parts in one organisation, on the tests' database.
 pub(super) struct Within<'a> {
     /// The database.
     both: &'a Both,
     /// The seconds, after the tests' epoch, at which each unit is.
     seconds: u32,
-    /// Landing's stand-in for the forge.
-    forge: Scripted,
+    /// What the engine asks outside.
+    outside: Outside,
 }
 
 impl Organisations for Within<'_> {
@@ -51,13 +83,15 @@ impl Organisations for Within<'_> {
         let actor = board_application::platform(&board, &access, platform())
             .await
             .map_err(Failure::Board)?;
+        let exchange = self.outside.exchange.clone();
         Ok(EngineParts {
             board,
             flow: FlowStore::new(bound.clone()),
             attempts: PostgresAttempts::new(bound.clone()),
             effects: PostgresEffects::new(bound),
             access,
-            landing: Landing::new(self.forge.clone()).into(),
+            landing: Landing::new(self.outside.forge.clone()).into(),
+            exchange: exchange.map(|exchange| AppExchange::new(exchange).into()),
             signatures: EngineKey::held(),
             organisation: organisation.clone(),
             actor,
@@ -66,11 +100,11 @@ impl Organisations for Within<'_> {
 }
 
 impl Both {
-    /// Returns the engine of every organisation of the database, whose units are each at `seconds`, reading the cards' pulls from `forge`.
+    /// Returns the engine of every organisation of the database, whose units are each at `seconds`, and which asks `outside`, or a forge alone, of which the program has no app.
     pub(super) fn engine(
         &self,
         seconds: u32,
-        forge: &Scripted,
+        outside: impl Into<Outside>,
     ) -> CellParts<BoardCell, FlowCell, Within<'_>> {
         CellParts {
             board: BoardCell::new(self.empty.database().clone()),
@@ -78,7 +112,7 @@ impl Both {
             organisations: Within {
                 both: self,
                 seconds,
-                forge: forge.clone(),
+                outside: outside.into(),
             },
         }
     }
@@ -157,7 +191,7 @@ async fn an_organisation_has_work_where_its_log_moved_or_its_card_is_due() {
     assert_eq!(before, Ok(["acme", "beta"].map(organisation).into()));
 }
 
-/// An organisation that owes an effect that is due, and nothing else, has work, but while the forge rests, and the beat hands it out there.
+/// An organisation that owes an effect that is due, and nothing else, has work, but for a reading while the forge rests, and the beat hands it out there.
 ///
 /// Scenario: in `beta` a card owes the reading of pull 1 from 8 s, its log is followed and the card is due at no time. The engine beats at 60 s, once the first lease ran out, over a forge that holds the pull open.
 ///

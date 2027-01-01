@@ -47,7 +47,7 @@ impl Both {
     pub(super) async fn owed(&self, seconds: u32) -> Vec<KeptEffect> {
         let limit = NonZeroU16::new(MANY).unwrap();
         self.effects()
-            .due_effects(at(seconds), limit)
+            .due_effects(at(seconds), None, limit)
             .await
             .unwrap()
     }
@@ -139,10 +139,11 @@ impl Both {
     }
 }
 
-/// Returns the card that owes the effect known by `key`.
-pub(super) const fn card_of(key: EffectKey) -> CardId {
+/// Returns the card that owes the effect known by `key`, which is one that a card owes.
+pub(super) fn card_of(key: EffectKey) -> CardId {
     match key {
         EffectKey::ReadPulls(card) => card,
+        EffectKey::BindInstallation(consent) => panic!("the consent {consent} owes the effect"),
     }
 }
 

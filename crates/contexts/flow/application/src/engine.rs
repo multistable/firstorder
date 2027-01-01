@@ -5,10 +5,11 @@ use std::future::Future;
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
-use board_application::{ArrivalNumber, Inbox, access};
+use access_application::Installations;
+use board_application::{ArrivalNumber, Inbox};
 use flow_domain::{EffectId, KeptEffect, Lease, LeaseNumber};
 use flow_ports::{Attempts, Effects};
-use landing_application::Landing;
+use landing_application::{AppExchange, Landing};
 use wire::Time;
 use wire::access::{OrganisationId, Signatures};
 use wire::board::{ActorId, CardId};
@@ -141,7 +142,7 @@ pub trait InOrganisation: Send + Sync {
         card: CardId,
     ) -> impl Future<Output = Result<Advanced, Failure>> + Send;
 
-    /// Returns at most `limit` of the organisation's effects that are due by the store's time now, the earliest due first, or none while the forge rests until `rest`, as [`effects_due`] does.
+    /// Returns at most `limit` of the organisation's effects that are due by the store's time now, the earliest due first, but for those that wait while the forge rests until `rest`, as [`effects_due`] does.
     ///
     /// # Errors
     ///
@@ -256,7 +257,7 @@ where
     }
 }
 
-/// The engine's parts in one organisation, what its use cases there run on: the board's store, the flow's, those of the attempts and of the effects, and access's, each of that organisation, landing over the forge that the program built and the engine's keys, which every organisation's parts share, and the organisation itself and its platform's actor. It holds no policy, so that each advance is judged by the one in force.
+/// The engine's parts in one organisation, what its use cases there run on: the board's store, the flow's, those of the attempts and of the effects, and access's, each of that organisation, landing and the exchange (of a code) over the forge that the program built and the engine's keys, which every organisation's parts share, and the organisation itself and its platform's actor. It holds no policy, so that each advance is judged by the one in force.
 pub struct EngineParts<B, F, T, E, A, S> {
     /// The board's store.
     pub board: B,
@@ -266,10 +267,12 @@ pub struct EngineParts<B, F, T, E, A, S> {
     pub attempts: T,
     /// The flow's store of the effects that the organisation owes, which writes in the board's units.
     pub effects: E,
-    /// Access's store, which keeps the actor of each person of the policy.
+    /// Access's store, which keeps the actor of each person of the policy, and the consents and the installations that they bind.
     pub access: A,
     /// Landing, over the forge that the program built.
     pub landing: Arc<Landing>,
+    /// The exchange (of a code) for the program's app, over the forge that the program built: none where the program was told no client of its app, and no installation is bound then.
+    pub exchange: Option<Arc<AppExchange>>,
     /// The organisation, which a turn's work order names.
     pub organisation: OrganisationId,
     /// The organisation's platform's actor, which the platform's moves are made by.
@@ -284,7 +287,7 @@ where
     F: flow_ports::Store<Unit = B::Unit>,
     T: Attempts<Unit = B::Unit>,
     E: Effects<Unit = B::Unit>,
-    A: access::Store,
+    A: Installations<Unit = B::Unit>,
     S: Signatures,
 {
     fn make_unsigned_due(

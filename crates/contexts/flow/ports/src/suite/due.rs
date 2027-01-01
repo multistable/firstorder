@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the cards' due times and the engine's place: a card made due keeps its earliest due time, the place moves in the same unit, a unit dropped keeps neither, the cards due by a time are read in their order, and a due time is kept to the microsecond. Those of the effects (acts owed outside), which are due as a card is, stand in `effects`, and that of the cards that wait for a pool in `pool`.
+//! The clauses of the cards' due times and the engine's place: a card made due keeps its earliest due time, the place moves in the same unit, a unit dropped keeps neither, the cards due by a time are read in their order, and a due time is kept to the microsecond. Those of the effects (acts owed outside), which are due as a card is, stand in `effects`, and of those that a consent owes in `bindings`, and that of the cards that wait for a pool in `pool`.
 
+mod bindings;
 mod effects;
 mod pool;
 
@@ -13,6 +14,10 @@ use crate::Store;
 use crate::suite::Stores;
 use crate::suite::given::{at, card, engine, fenced, instant, kept, nanoseconds_after, seq, sure};
 
+pub use bindings::{
+    a_consents_effect_is_due_while_the_forge_rests,
+    a_consents_effect_is_kept_apart_from_a_cards_of_the_same_id,
+};
 pub use effects::{
     a_call_of_the_effects_out_of_order_is_misused,
     a_second_unit_waits_for_an_effect_and_reads_what_the_first_kept,
