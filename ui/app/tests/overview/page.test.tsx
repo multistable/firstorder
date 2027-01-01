@@ -192,7 +192,8 @@ const ON_ITS_WAY = ['"sign-off · sending"', '"sign-off\u00A0· sending"'] as co
 /**
  * An answer on its way is drawn as its signed board draws it, but for a space that does not break.
  *
- * Scenario: the page is drawn at both widths while the sign-off, the first of its asks, is sending.
+ * Scenario: the page is drawn at a desk while the sign-off, the first of its asks, is sending. No signed
+ * board draws that on a phone.
  *
  * Expected behavior:
  * - the page has every element and every text of the board, in its order, and no other, but that the dot of
@@ -201,14 +202,9 @@ const ON_ITS_WAY = ['"sign-off · sending"', '"sign-off\u00A0· sending"'] as co
 test("an answer on its way is drawn as its signed board draws it, but for a space that does not break", () => {
   const sending = still(undefined, { sending: { at: "limits-sign-off", act: "sign-off" } });
   const [signed, built] = ON_ITS_WAY;
-  const boards = ([1440, 390] as const).map((width) => {
-    const board = boardAt("overview-40-sending", width);
-    return board.with(board.indexOf(signed), built);
-  });
+  const board = boardAt("overview-40-sending", 1440);
 
-  expect([pageAs(framed(today, "desk", sending)), pageAs(framed(today, "phone", sending))]).toEqual(
-    boards,
-  );
+  expect(pageAs(framed(today, "desk", sending))).toEqual(board.with(board.indexOf(signed), built));
 });
 
 /** The board of an answer that came too late, and the one sentence of it that no page draws: what to do next, which the server writes for a program. */

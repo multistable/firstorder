@@ -165,13 +165,14 @@ function needsYou(width: Width, many: number, { out = [], first }: Otherwise = {
 }
 
 /**
- * The two boards of an answer, each with the one text that no page draws so, and with what the kit draws in its
- * place: the words of a mark, with a space that does not break before their dot, as on the design system's own
- * board of it; and nothing for what to do next, which the server writes for a program.
+ * The two states of an answer, each with the one text of its boards that no page draws so, with what the kit
+ * draws in its place, and with the widths that it has a signed board of: the words of a mark, with a space that
+ * does not break before their dot, as on the design system's own board of it; and nothing for what to do next,
+ * which the server writes for a program.
  */
 const OF_AN_ANSWER = [
-  ["on its way", "sending", "sign-off · sending", "sign-off&nbsp;· sending"],
-  ["refused", "late", " Its question has changed.", ""],
+  ["on its way", "sending", "sign-off · sending", "sign-off&nbsp;· sending", ["desk"]],
+  ["refused", "late", " Its question has changed.", "", ["desk", "phone"]],
 ] as const;
 
 /**
@@ -217,22 +218,22 @@ test("every ask is drawn as the signed boards draw it", () => {
 /**
  * An ask whose answer is on its way, or was refused, is drawn as the signed boards draw it, but for one text.
  *
- * Scenario: the first three asks of Overview's reader are drawn at both widths, where the answer to the first
- * is sending; and where it was refused and the ask is over, with the press that reads it again.
+ * Scenario: the first three asks of Overview's reader are drawn at a desk, where the answer to the first is
+ * sending; and at both widths, where it was refused and the ask is over, with the press that reads it again.
  *
  * Expected behavior:
- * - the kit's two lists are the two boards' of that answer, but for the text that the page draws otherwise, and
+ * - the kit's lists are those of the boards of that answer, but for the text that the page draws otherwise, and
  *   but that a refusal is an alert, so that a screen reader says it as it comes.
  */
 test.for(OF_AN_ANSWER)(
   "an ask whose answer is %s is drawn as the signed boards draw it, but for one text",
-  ([, first, signed, built]) => {
-    const drawn = parts([needsYou("desk", 3, { first }), needsYou("phone", 3, { first })]);
-    const both = boards("k-items").filter((markup) => markup.includes(signed));
+  ([, first, signed, built, widths]) => {
+    const drawn = parts(widths.map((width) => needsYou(width, 3, { first })));
+    const drawnSo = boards("k-items").filter((markup) => markup.includes(signed));
 
-    expect(drawn).toHaveLength(2);
+    expect(drawn).toHaveLength(widths.length);
     expect(drawn.map((markup) => markup.replace(' role="alert"', ""))).toEqual(
-      both.map((markup) => markup.replace(signed, built)),
+      drawnSo.map((markup) => markup.replace(signed, built)),
     );
   },
 );
