@@ -4,16 +4,18 @@
 use std::cell::Cell;
 
 use client::{Call, Filed, Response, Stop, Transport, found};
-use firstorder_cli::{COMMANDS, Command, DevRead, Program, Refused, Serve, Serving, Start};
+use firstorder_cli::{
+    COMMANDS, Command, DevGuards, DevRead, Program, Refused, Serve, Serving, Start,
+};
 use serde_json::{Value, json};
-use wire::landing::{ForgeFailure, PullFound, PullRef};
+use wire::landing::{ForgeFailure, GuardLine, PullFound, PullRef, RepositoryName};
 use wire::{Code, Effect, Saying, Served, Up};
 
 use firstorder_cli::testing::{answered_json, program, shell_words};
 
 use super::command_of;
 
-/// The parts of the program that reach outside its own, the forge that `dev read` asks and the server, of `serve` and of `up`, whose engine acts on the forge, standing in for each: each notes that a command reached it, and refuses it with `bug`.
+/// The parts of the program that reach outside its own, the forge that `dev read` and `dev guards` ask and the server, of `serve` and of `up`, whose engine acts on the forge, standing in for each: each notes that a command reached it, and refuses it with `bug`.
 #[derive(Default)]
 struct Outside {
     /// Whether a command has reached any of them.
@@ -34,6 +36,15 @@ impl Outside {
 
 impl DevRead for Outside {
     fn read(&self, _: &[PullRef]) -> Result<Vec<Result<PullFound, ForgeFailure>>, Box<Refused>> {
+        Err(self.reached())
+    }
+}
+
+impl DevGuards for Outside {
+    fn guards(
+        &self,
+        _: &[RepositoryName],
+    ) -> Result<Vec<Result<Vec<GuardLine>, ForgeFailure>>, Box<Refused>> {
         Err(self.reached())
     }
 }
@@ -68,6 +79,7 @@ fn answered(line: &str, outside: &Outside) -> Value {
     let program = Program {
         transport: &Unnamed,
         dev_read: outside,
+        dev_guards: outside,
         serve: outside,
         up: outside,
         ..program()

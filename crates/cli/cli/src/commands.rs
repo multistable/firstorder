@@ -17,6 +17,7 @@ use crate::feed::page::FEED;
 use crate::org::{create::ORG_CREATE, invite::ORG_INVITE, list::ORG_LIST, migrate::MIGRATE};
 use crate::permission::PERMISSION_LIST;
 use crate::policy::show::POLICY_SHOW;
+use crate::read::guards::DEV_GUARDS;
 use crate::repository::{get::REPOSITORY_GET, list::REPOSITORY_LIST};
 use crate::serve::ListenFlag;
 use crate::serving::{doctor::DOCTOR, smoke::SMOKE, up::UP};
@@ -85,7 +86,7 @@ impl Command {
                 let mut words = given.places.iter();
                 if words.all(|word| place.values.says_back(word)) {
                     let words = Value::from(given.places.clone());
-                    args.insert(format!("{}s", place.name), words);
+                    args.insert(several(place.name), words);
                 }
             }
             Places::Command(place, _) => {
@@ -178,12 +179,19 @@ impl Command {
     }
 }
 
+/// Returns the name under which an answer lists several of what `name` names: `pulls` of `pull`, and `repositories` of `repository`.
+pub(crate) fn several(name: &str) -> String {
+    name.strip_suffix('y')
+        .map_or_else(|| format!("{name}s"), |stem| format!("{stem}ies"))
+}
+
 /// Every command, in the order in which they are told. No two commands' words open one another, by whole words, so that a line names one command at most.
 pub const COMMANDS: &[Command] = &[
     DESCRIBE,
     SEARCH,
     DEV_CASES,
     DEV_READ,
+    DEV_GUARDS,
     DEV_REPLAY,
     MIGRATE,
     ORG_CREATE,

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The forge that `dev read` asks through landing, as the engine does, and that `serve` hands the engine: GitHub at the address that the program's composition gives, asked by the account whose token the program's environment holds.
+//! The forge that `dev read` and `dev guards` ask through landing, as the engine does, and that `serve` hands the engine: GitHub at the address that the program's composition gives, asked by the account whose token the program's environment holds.
 
 use std::ffi::OsString;
 
@@ -11,6 +11,8 @@ use wire::Code;
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 
 use crate::machine::runtime;
+
+mod guards;
 
 /// The forge, with what the program's environment and its composition gave it.
 pub(crate) struct OnGitHub<'a> {

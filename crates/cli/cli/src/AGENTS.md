@@ -10,6 +10,7 @@ Owns:
 - **`search`**: the command that lists those that fit an **intent**, a caller's aim, best first.
 - **`dev cases`**: the command that answers each case of standard input by its rule.
 - **`dev read`**: the command that asks the forge for each pull named, as `read.rs` says.
+- **`dev guards`**: the command that says what guards each repository named, for whoever sets the program up, as `read/guards.rs` says.
 - **`dev replay`**: the command that replays the log of every organisation of a database, and holds it to its chain, writing nothing.
 - **commands of organisations**: `migrate`, `org create`, `org invite`, `org list` and `automation create`.
 - **`permission list`**: the command that lists the published permissions, not what its caller holds.

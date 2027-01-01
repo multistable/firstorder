@@ -9,13 +9,13 @@ use client::{Call, Response, Stop, Transport};
 use serde_json::{Value, json};
 use wire::access::{CallerView, Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations};
 use wire::board::{CommandKey, ReplayFound};
-use wire::landing::{ForgeFailure, PullFound, PullRef};
+use wire::landing::{ForgeFailure, GuardLine, PullFound, PullRef, RepositoryName};
 use wire::policy::Policy;
 use wire::{Code, Problem, Refusal, Sample, Saying, Served, Step, Up};
 
 use crate::serving::smoke::waits::of;
 use crate::{
-    AddressRead, Addresses, Asked, DatabaseGiven, DevRead, DevReplay, Granted, Inviting,
+    AddressRead, Addresses, Asked, DatabaseGiven, DevGuards, DevRead, DevReplay, Granted, Inviting,
     Judgements, KeptWith, Keys, Operate, Pace, Program, Refused, Rested, Ruled, Rules, Serve,
     Serving, Start, Timer, Uncreated, run,
 };
@@ -96,7 +96,7 @@ impl Start for NoStart {
     }
 }
 
-/// A forge that refuses every ask with `bug`: no test of the command line asks a forge. The tests of `dev read`, and the census, which runs its examples, give forges of their own.
+/// A forge that refuses every ask with `bug`: no test of the command line asks a forge. The tests of `dev read` and of `dev guards`, and the census, which runs its examples, give forges of their own.
 pub struct NoDevRead;
 
 impl DevRead for NoDevRead {
@@ -105,6 +105,19 @@ impl DevRead for NoDevRead {
             Code::Bug,
             "No test of the command line asks a forge.",
             "Ask a stand-in forge of the test of `dev read`.",
+        ))
+    }
+}
+
+impl DevGuards for NoDevRead {
+    fn guards(
+        &self,
+        _: &[RepositoryName],
+    ) -> Result<Vec<Result<Vec<GuardLine>, ForgeFailure>>, Box<Refused>> {
+        Err(Refused::new(
+            Code::Bug,
+            "No test of the command line asks a forge.",
+            "Ask a stand-in forge of the test of `dev guards`.",
         ))
     }
 }
@@ -341,6 +354,7 @@ pub fn program() -> Program<'static> {
         serve: &NoServer,
         up: &NoStart,
         dev_read: &NoDevRead,
+        dev_guards: &NoDevRead,
         dev_replay: &NoReplay,
         operate: &NoOperate,
         transport: &NoCalls,
