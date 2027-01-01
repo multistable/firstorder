@@ -14,8 +14,8 @@ use firstorder_wire::board::{
 };
 use firstorder_wire::flow::{
     Acknowledged, CardWhy, ClaimAnswer, ClaimCall, ClaimedArrival, EndCall, EndedArrival,
-    GoneArrival, RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer, ReturnArrival,
-    ReturnCall, StartedArrival, WorkOrder,
+    GoneArrival, PoolSessions, RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer,
+    ReturnArrival, ReturnCall, StartedArrival, WorkOrder,
 };
 use firstorder_wire::landing::{DeliveryAnswer, DeliveryArrival, ForgeAnswers};
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
@@ -364,6 +364,10 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/pool-runner.json", pool_calls()),
         ("contracts/turn-host.json", turn_hosts()),
         ("contracts/attempt-arrivals.json", arrivals()),
+        (
+            "contracts/pool-sessions.json",
+            json_of(PoolSessions::samples()),
+        ),
         (
             "contracts/delivery-arrival.json",
             json_of(DeliveryArrival::samples()),

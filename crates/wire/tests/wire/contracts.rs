@@ -137,6 +137,9 @@ pub(crate) const TURN_HOST: &str = include_str!("../../../../contracts/turn-host
 pub(crate) const ATTEMPT_ARRIVALS: &str =
     include_str!("../../../../contracts/attempt-arrivals.json");
 
+/// The schema of the values of a pool's sessions, as the repository holds it.
+pub(crate) const POOL_SESSIONS: &str = include_str!("../../../../contracts/pool-sessions.json");
+
 /// The body of an arrival that keeps a delivery (of the forge), as the repository holds its schema.
 pub(crate) const DELIVERY_ARRIVAL: &str =
     include_str!("../../../../contracts/delivery-arrival.json");

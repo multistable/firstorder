@@ -105,7 +105,7 @@ fn own(said: &str) -> &str {
 }
 
 /// How many sets that may grow each contract tells, in the order in which the crate writes them.
-const OPEN: [(&str, usize); 48] = [
+const OPEN: [(&str, usize); 49] = [
     ("contracts/describe.json", 4),
     ("contracts/listing.json", 0),
     ("contracts/skill-show.json", 0),
@@ -150,6 +150,7 @@ const OPEN: [(&str, usize); 48] = [
     ("contracts/pool-runner.json", 1),
     ("contracts/turn-host.json", 1),
     ("contracts/attempt-arrivals.json", 2),
+    ("contracts/pool-sessions.json", 0),
     ("contracts/delivery-arrival.json", 0),
     ("contracts/deliveries.json", 1),
     ("contracts/api.json", 0),
