@@ -33,13 +33,18 @@ fn while_reading(failure: Failure) -> Refusal {
             Code::Busy,
             "The store was busy, or its connection went, before what was asked for was read. Ask for it again.",
         ),
-        Failure::Raced | Failure::Misused(_) | Failure::Unread(_) | Failure::Corrupt(_) => {
-            before_finish(failure)
-        }
+        Failure::Raced
+        | Failure::Misused(_)
+        | Failure::Unread(_)
+        | Failure::Corrupt(_)
+        | Failure::AnotherStore {
+            code: _,
+            sentence: _,
+        } => before_finish(failure),
     }
 }
 
-/// Returns the refusal that a failure of the store answers before [`finish`](board_ports::Store::finish), where nothing of the unit was kept: `busy` for a lock or a connection not given in time, for a policy's number that another writer kept first and for a connection gone, `bug` for a call out of the port's order, for a line of the log that does not read, for what the store holds that breaks its shape, and for a race that the command met again after running once more.
+/// Returns the refusal that a failure of the store answers before [`finish`](board_ports::Store::finish), where nothing of the unit was kept: `busy` for a lock or a connection not given in time, for a policy's number that another writer kept first and for a connection gone, `bug` for a call out of the port's order, for a line of the log that does not read, for what the store holds that breaks its shape, for a race that the command met again after running once more, and for what access's store failed with, which is told as access's, by its own code.
 #[expect(
     clippy::needless_pass_by_value,
     reason = "the failure ends here, with the sentence that it holds, and its code alone goes on"
@@ -65,6 +70,11 @@ pub(crate) fn before_finish(failure: Failure) -> Refusal {
             )
             .with_reason(failure.code())
         }
+        Failure::AnotherStore { code, sentence: _ } => Refusal::new(
+            Code::Bug,
+            "Access's store failed in a way that sending the same again does not mend, which the refusal's `reason` names.",
+        )
+        .with_reason(code),
     }
 }
 
@@ -75,9 +85,14 @@ pub(crate) fn at_finish(failure: Failure) -> Refusal {
             Code::Busy,
             "The connection to the store went while the command was being kept, so it is not known whether it was. Send the same command again under its key: it is answered as it was kept, or kept now, once.",
         ),
-        Failure::Raced | Failure::Misused(_) | Failure::Unread(_) | Failure::Corrupt(_) => {
-            before_finish(failure)
-        }
+        Failure::Raced
+        | Failure::Misused(_)
+        | Failure::Unread(_)
+        | Failure::Corrupt(_)
+        | Failure::AnotherStore {
+            code: _,
+            sentence: _,
+        } => before_finish(failure),
     }
 }
 
@@ -88,9 +103,14 @@ pub(crate) fn unwritten(failure: Failure) -> Refusal {
             Code::Busy,
             "The store was busy, or its connection went, before the write was kept, and nothing of it was. Send the same write again.",
         ),
-        Failure::Raced | Failure::Misused(_) | Failure::Unread(_) | Failure::Corrupt(_) => {
-            before_finish(failure)
-        }
+        Failure::Raced
+        | Failure::Misused(_)
+        | Failure::Unread(_)
+        | Failure::Corrupt(_)
+        | Failure::AnotherStore {
+            code: _,
+            sentence: _,
+        } => before_finish(failure),
     }
 }
 
@@ -101,8 +121,13 @@ pub(crate) fn unwritten_at_finish(failure: Failure) -> Refusal {
             Code::Busy,
             "The connection to the store went while the write was being kept, so it is not known whether it was. Read the object again: it holds the write, or stands at the etag that the write was sent at, and then the same write may be sent again.",
         ),
-        Failure::Raced | Failure::Misused(_) | Failure::Unread(_) | Failure::Corrupt(_) => {
-            unwritten(failure)
-        }
+        Failure::Raced
+        | Failure::Misused(_)
+        | Failure::Unread(_)
+        | Failure::Corrupt(_)
+        | Failure::AnotherStore {
+            code: _,
+            sentence: _,
+        } => unwritten(failure),
     }
 }
