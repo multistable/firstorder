@@ -12,6 +12,7 @@ GET /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards/{card}/{command}
 GET /v1/orgs/{org}/cards/{card}
+GET /v1/orgs/{org}/cards/{card}/why
 GET /v1/orgs/{org}/asks
 GET /v1/orgs/{org}/feed
 GET /v1/orgs/{org}/settings
@@ -40,6 +41,7 @@ GET /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards/{card}/{command}
 GET /v1/orgs/{org}/cards/{card}
+GET /v1/orgs/{org}/cards/{card}/why
 GET /v1/orgs/{org}/asks
 GET /v1/orgs/{org}/feed
 GET /v1/orgs/{org}/settings
@@ -68,6 +70,7 @@ GET /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards/{card}/{command}
 GET /v1/orgs/{org}/cards/{card}
+GET /v1/orgs/{org}/cards/{card}/why
 GET /v1/orgs/{org}/asks
 GET /v1/orgs/{org}/feed
 GET /v1/orgs/{org}/settings
@@ -109,6 +112,8 @@ POST /v1/orgs/{org}/pools/{pool}/runner/register
 POST /v1/orgs/{org}/pools/{pool}/runner/claim
 POST /v1/orgs/{org}/pools/{pool}/runner/return
 POST /v1/orgs/{org}/pools/{pool}/runner/retire
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}` or a `{card}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation by its id, and the card by its id or its key, as `GET /v1/orgs/{org}/cards/{card}/why` takes them.","next_actions":[]}
+GET /v1/orgs/{org}/cards/{card}/why
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{turn}` or a `{command}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation and the card each by its id, the turn by its number, and a command by its name, as `GET /v1/orgs/{org}/turns/{card}/{turn}/card`, `POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}`, `POST /v1/orgs/{org}/turns/{card}/{turn}/report` and `POST /v1/orgs/{org}/turns/{card}/{turn}/end` take them.","next_actions":[]}
 GET /v1/orgs/{org}/turns/{card}/{turn}/card
 POST /v1/orgs/{org}/turns/{card}/{turn}/report
@@ -119,6 +124,8 @@ POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{board}`, a `{tag}` or a command of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation by its id, the card by its id or its key, the board and the tag by their ids, and the command by its name, as `GET /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/asks`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `GET /v1/orgs/{org}/boards`, `GET /v1/orgs/{org}/boards/{board}`, `GET /v1/orgs/{org}/tags`, `GET /v1/orgs/{org}/tags/{tag}` and `GET /v1/orgs/{org}/policy` take them.","next_actions":[]}
 POST /v1/orgs/{org}/cards/{card}/{command}
 GET /v1/orgs/{org}/cards/{card}
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}` or a `{card}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation by its id, and the card by its id or its key, as `GET /v1/orgs/{org}/cards/{card}/why` takes them.","next_actions":[]}
+GET /v1/orgs/{org}/cards/{card}/why
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{turn}` or a `{command}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation and the card each by its id, the turn by its number, and a command by its name, as `GET /v1/orgs/{org}/turns/{card}/{turn}/card`, `POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}`, `POST /v1/orgs/{org}/turns/{card}/{turn}/report` and `POST /v1/orgs/{org}/turns/{card}/{turn}/end` take them.","next_actions":[]}
 GET /v1/orgs/{org}/turns/{card}/{turn}/card
 POST /v1/orgs/{org}/turns/{card}/{turn}/report

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The attempts' side of the store on Postgres: each attempt that is offered, claimed, or asked to go and not yet gone, with its work order, each call in a unit of the board's store of the organisation. The same store meets the turn hosts' side, in `turn_hosts`.
+//! The attempts' side of the store on Postgres: each attempt that is offered, claimed, or asked to go and not yet gone, with its work order, each call in a unit of the board's store of the organisation. The same store meets the turn hosts' side, in `turn_hosts`, and the readers', in `readers`.
 
+mod readers;
 mod turn_hosts;
 
 use std::num::NonZeroU32;

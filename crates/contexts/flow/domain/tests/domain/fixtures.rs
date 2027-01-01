@@ -4,7 +4,7 @@
 use std::num::NonZeroU32;
 
 use firstorder_flow_domain::{
-    Attempt, Decided, Gate, KeptAttempt, Run, Situation, Step, fold, judge,
+    Attempt, Decided, Gate, KeptAttempt, Logged, Run, Situation, Step, fold, judge,
 };
 use serde_json::json;
 use wire::Sample;
@@ -282,6 +282,11 @@ impl Log {
     /// Returns the run that the log folds into.
     pub(crate) fn run(&self) -> Run {
         self.0.iter().fold(Run::default(), fold)
+    }
+
+    /// Returns what the log says of the card, its run with its marks, or none where it has no line (of the log).
+    pub(crate) fn logged(&self) -> Option<Logged> {
+        Logged::of(&self.0)
     }
 }
 

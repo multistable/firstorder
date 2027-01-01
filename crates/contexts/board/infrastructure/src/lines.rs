@@ -6,7 +6,7 @@ use std::str::FromStr as _;
 
 use board_domain::chain::LineDigest;
 use board_domain::{Card, Listed, WaitingAsk, waiting};
-use board_ports::{Failure, Read};
+use board_ports::{Failure, Read, WithLines};
 use jiff::Timestamp;
 use pg::Transaction;
 use serde_json::{Value, json};
@@ -128,7 +128,7 @@ pub(crate) const fn creation(event: &Event) -> Option<&CardCreated> {
     None
 }
 
-/// A card as its lines fold, with what its row keeps of it for a list of cards and for one of asks.
+/// A card as its lines fold, with those lines, and what its row keeps of it for a list of cards and for one of asks.
 pub(crate) struct FoldedCard {
     /// The card.
     pub(crate) card: Card,
@@ -136,6 +136,8 @@ pub(crate) struct FoldedCard {
     pub(crate) listed: Listed,
     /// Its asks that are not settled, each with whom it waits for.
     pub(crate) asks: Vec<WaitingAsk>,
+    /// The lines, in the order of its revisions.
+    pub(crate) lines: Vec<Entry>,
 }
 
 /// What a card's lines fold into, by themselves.
@@ -164,19 +166,34 @@ pub(crate) enum Folded {
 ///
 /// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read, with that board, where it is one's id; [`Failure::Corrupt`] where the lines make no card, or where `board` is no board's id.
 pub(crate) fn fold(card: Uuid, board: &str, rows: Vec<Row>) -> Result<Read, Failure> {
+    with_lines(card, board, rows).map(|whole| whole.read)
+}
+
+/// Folds `rows` as [`fold`] does, and returns the card with the lines that it was folded from: none beside a card that holds a newer program's line.
+///
+/// # Errors
+///
+/// As [`fold`].
+pub(crate) fn with_lines(card: Uuid, board: &str, rows: Vec<Row>) -> Result<WithLines, Failure> {
     match folded(rows.into_iter().map(parsed)) {
-        Some(Folded::Card(folded)) => Ok(Read::Card(Box::new(folded.card))),
+        Some(Folded::Card(folded)) => Ok(WithLines {
+            read: Read::Card(Box::new(folded.card)),
+            lines: folded.lines,
+        }),
         Some(Folded::Unread { first, newer: _ }) => {
             Err(first.failed(BoardId::from_str(board).ok()))
         }
-        Some(Folded::Newer { kind, v }) => Ok(Read::Newer {
-            board: BoardId::from_str(board).map_err(|_| {
-                Failure::Corrupt(format!(
-                    "The card `{card}` is kept on the board `{board}`, which is no board's id."
-                ))
-            })?,
-            kind,
-            v,
+        Some(Folded::Newer { kind, v }) => Ok(WithLines {
+            read: Read::Newer {
+                board: BoardId::from_str(board).map_err(|_| {
+                    Failure::Corrupt(format!(
+                        "The card `{card}` is kept on the board `{board}`, which is no board's id."
+                    ))
+                })?,
+                kind,
+                v,
+            },
+            lines: Vec::new(),
         }),
         None => Err(Failure::Corrupt(format!(
             "The card `{card}` is kept, and no line of the log creates it."
@@ -207,7 +224,12 @@ pub(crate) fn folded(lines: impl IntoIterator<Item = Result<Readable, Unread>>) 
     }
     board_domain::listed(&entries).map(|(card, listed)| {
         let asks = waiting(&card, &entries);
-        Folded::Card(Box::new(FoldedCard { card, listed, asks }))
+        Folded::Card(Box::new(FoldedCard {
+            card,
+            listed,
+            asks,
+            lines: entries,
+        }))
     })
 }
 

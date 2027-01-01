@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a line (of the log) says to a card's run, besides whether it is news. Every kind of the log is named here, so that a kind added to it stops the build until the run says what that kind does.
+//! What a line (of the log) says to a card's run, besides whether it is news, and to its marks. Every kind of the log is named here, so that a kind added to it stops the build until the run and the marks say what that kind does.
 
 use wire::Open;
-use wire::board::{ActorId, CardMoved, Grounds, LinkId, LinkKind, Role};
+use wire::board::{ActorId, AskId, CardMoved, Grounds, LinkId, LinkKind, Role, TagId};
 use wire::landing::Commit;
 use wire::log::Event;
 
 use crate::situation::short_of_the_gate;
 use crate::turn::TurnEvent;
 
-/// What a line (of the log) says to a card's run.
+/// What a line (of the log) says to a card's run, or to its marks alone.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Said<'a> {
     /// A turn's event, which moves the turn as the turn's table says.
@@ -45,12 +45,22 @@ pub(crate) enum Said<'a> {
     PullClosed(&'a LinkId),
     /// This link was taken away, and with it any pull that it tied to the card.
     Unlinked(&'a LinkId),
-    /// Nothing of the run.
+    /// A person took the card: the marks alone keep it, since the board says who holds the card.
+    Taken,
+    /// The card was handed back to the program: the marks alone keep it, as they keep its taking.
+    HandedBack,
+    /// This tag was added to the card: the marks alone keep it, since the board says which tags are in effect.
+    Tagged(&'a TagId),
+    /// This tag was taken off the card: the marks alone keep it, as they keep its adding.
+    Untagged(&'a TagId),
+    /// This ask was put on the card: the marks alone keep it, since the board says which asks are open.
+    Asked(&'a AskId),
+    /// Nothing of the run, nor of the marks.
     Nothing,
 }
 
 impl<'a> Said<'a> {
-    /// Returns what `event` says to the run.
+    /// Returns what `event` says to the run, or to the marks alone.
     pub(crate) fn of(event: &'a Event) -> Self {
         match event {
             Event::TurnStarted(started) => Self::Turn(TurnEvent::Started(started)),
@@ -75,20 +85,20 @@ impl<'a> Said<'a> {
             Event::PullMerged(merged) => Self::PullMerged(&merged.link, &merged.commit),
             Event::PullClosed(closed) => Self::PullClosed(&closed.link),
             Event::LinkRemoved(removed) => Self::Unlinked(&removed.link),
+            Event::CardTaken(_) => Self::Taken,
+            Event::CardHandedBack(_) => Self::HandedBack,
+            Event::TagAdded(added) => Self::Tagged(&added.tag),
+            Event::TagRemoved(removed) => Self::Untagged(&removed.tag),
+            Event::AskPut(put) => Self::Asked(&put.ask),
             Event::CardEdited(_)
             | Event::CardSplit(_)
-            | Event::CardTaken(_)
-            | Event::CardHandedBack(_)
             | Event::CardAssigned(_)
             | Event::CommentAdded(_)
             | Event::CommentEdited(_)
             | Event::CommentWithdrawn(_)
             | Event::NoteAdded(_)
-            | Event::TagAdded(_)
-            | Event::TagRemoved(_)
             | Event::LinkAdded(_)
             | Event::FileAttached(_)
-            | Event::AskPut(_)
             | Event::AskShown(_)
             | Event::AskAnswered(_)
             | Event::AskWithdrawn(_)
