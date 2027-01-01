@@ -23,7 +23,7 @@ use axum::Router;
 use axum::extract::Request;
 use axum::http::{self, HeaderValue, Uri, header};
 use axum::response::Response;
-use firstorder_http::{Asked, PublicAddress, Stop, endpoint, refused, unstored, whole};
+use firstorder_http::{Asked, PublicAddress, Stop, address_as, refused, unstored, whole};
 use wire::Code;
 use wire::access::OrganisationId;
 use wire::endpoints::{Address, Method};
@@ -187,7 +187,7 @@ where
 fn refusing(at: At, message: &str, fix: &str) -> Router {
     let stop = Stop::new(Code::BadRequest, message, fix);
     let work = |asked: Asked, (): (), _: Request| ready(unshared(refused(&asked, stop)));
-    endpoint(at.address, move |(): &()| at.words, unread, work)
+    address_as(at.address, at.words, unread, work)
 }
 
 /// Returns the address `at` alone, which answers a request as `work` does on `parts`, and to its end though the browser goes: a page that signs out and is closed at once is signed out, and the log line of a request that failed is written whether or not the browser is still there.
@@ -201,7 +201,7 @@ where
         let work = work(parts, asked.clone(), request);
         async move { unshared(whole(asked, work).await) }
     };
-    endpoint(at.address, move |(): &()| at.words, unread, work)
+    address_as(at.address, at.words, unread, work)
 }
 
 /// Answers a request a part of whose path is no text. None of these paths has a part that a request writes, so no request is answered so.

@@ -10,9 +10,7 @@ use firstorder_http::{
     AGAIN, Asked, ELSEWHERE, PublicAddress, Stop, answered, body, ended, endpoint, makes, query,
     whose,
 };
-use flow_application::{
-    MakingAsked, NoBearer, NoSignIn, PoolMaker, Unmade, laptop_token_at, sign_in_at,
-};
+use flow_application::{MakingAsked, NoBearer, NoSignIn, PoolMaker, Unmade, sign_in_at, token_at};
 use wire::Code;
 use wire::access::OrganisationId;
 use wire::endpoints::{LIMIT, POOL_AT};
@@ -30,15 +28,10 @@ where
     C: PoolMaker + 'static,
     M: Fn(&OrganisationId) -> C + Clone + Send + Sync + 'static,
 {
-    endpoint(
-        POOL_AT,
-        |_| "make",
-        unread,
-        move |asked, named, request| {
-            let made = made(asked.clone(), named, request, makers, public);
-            ended(asked, made)
-        },
-    )
+    endpoint(POOL_AT, unread, move |asked, named, request| {
+        let made = made(asked.clone(), named, request, makers, public);
+        ended(asked, made)
+    })
 }
 
 /// Makes the pool that a path names, by the second of its two texts, as the body of `request` writes it, on what `makers` gives for the organisation, which the first names, and returns the answer to what was `asked`. `public` is as [`making`] says.
@@ -51,6 +44,7 @@ async fn made<C: PoolMaker>(
 ) -> Result<Response, Stop> {
     let (head, sent) = request.into_parts();
     let (org, makers) = (organisation.as_str(), &makers);
+    let opened_by = asked.opened_by();
     let named = || {
         pool.parse::<Id>().map_err(|refusal| {
             let fix = "Name the pool in the address by an id of its own, of lower-case letters, digits and hyphens.";
@@ -70,7 +64,7 @@ async fn made<C: PoolMaker>(
         },
         NoSignIn::refusal,
         |text| async move {
-            let token = laptop_token_at(org, Some(text)).map_err(unsigned)?;
+            let token = token_at(org, Some(text), opened_by).map_err(unsigned)?;
             let pool = named()?;
             let maker = makers(token.organisation());
             let by = maker.maker_of(&token).await;

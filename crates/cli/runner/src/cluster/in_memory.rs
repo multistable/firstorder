@@ -65,10 +65,10 @@ impl Close {
 }
 
 impl Cluster {
-    /// Returns the cluster whose every answer is what `answers` returns for the request, none where no answer ever comes.
+    /// Returns the cluster whose every answer is what `answers` returns for the request, none where no answer ever comes, and a failure where no connection was made to send it on.
     pub(crate) fn answered_by(
         pool: ClusterPool,
-        answers: impl Fn(&Asked) -> Option<Answer> + Clone + Send + 'static,
+        answers: impl Fn(&Asked) -> Option<io::Result<Answer>> + Clone + Send + 'static,
     ) -> Self {
         let service = tower::service_fn(move |request: Request<Body>| {
             let answers = answers.clone();
@@ -84,6 +84,7 @@ impl Cluster {
                 let Some(answer) = answers(&asked) else {
                     return pending().await;
                 };
+                let answer = answer.map_err(|failed| kube::Error::Service(Box::new(failed)))?;
                 if !answer.after.is_zero() {
                     tokio::time::sleep(answer.after).await;
                 }

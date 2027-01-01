@@ -103,7 +103,7 @@ impl Machine<'_> {
         let owed = Steps {
             asked,
             file,
-            landing: Landing::new(runtime.block_on(async { self.server.forge.forge() })?),
+            landing: Landing::new(self.server.forge.forge()?),
             settings: self.server.settings,
             roles: ROLES,
             output: self.output,

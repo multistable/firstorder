@@ -5,7 +5,7 @@ use firstorder_wire::board::{Command, ProofGiven};
 use firstorder_wire::{Open, Sample};
 use serde_json::{Value, json};
 
-use crate::contracts::{COMMANDS, EVENTS, admits, definition, schema};
+use crate::contracts::{COMMANDS, EVENTS, PLAN, admits, definition, schema};
 
 /// The commit of the tests.
 const COMMIT: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
@@ -81,7 +81,7 @@ fn a_proofs_line_is_written_in_its_published_form_and_the_command_takes_the_same
 /// Expected behavior:
 /// - both definitions admit each newer one; the line's reads with its repository known and what is said of it unknown, and is written back as it came; the command is refused;
 /// - each malformed one is refused by both definitions, and read as neither;
-/// - the log's definition says that a reader keeps a case that it does not know, and the commands' that a command that holds one is refused, and neither says the other.
+/// - the log's definition says that a reader keeps a case that it does not know, and the commands' that a command that holds one is refused, and neither says the other; nor does any other definition of the two contracts that the program reads a command by.
 #[test]
 fn what_a_proof_says_is_kept_when_newer_and_refused_of_a_command_or_when_malformed() {
     let (events, commands) = (schema(EVENTS), schema(COMMANDS));
@@ -132,4 +132,7 @@ fn what_a_proof_says_is_kept_when_newer_and_refused_of_a_command_or_when_malform
     let (kept, refused) = ("keeps the object as it came", "is refused as invalid");
     assert!(says(&events).contains(kept) && !says(&events).contains(refused));
     assert!(says(&commands).contains(refused) && !says(&commands).contains(kept));
+    for contract in [COMMANDS, PLAN] {
+        assert!(!contract.contains(kept));
+    }
 }

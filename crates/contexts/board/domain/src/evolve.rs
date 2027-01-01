@@ -11,10 +11,12 @@ use wire::board::{
     AskId, AskKind, CardClosed, CardCreated, CardEdited, CardMoved, ChannelId, CheckSet,
     CheckState, Closing, CommentAdded, Grounds, Holder, Role, SIGNOFF, Subject, TagAdded, TagId,
 };
+use wire::flow::TurnStarted;
 use wire::log::{Entry, Event};
 use wire::policy::PAUSED;
 
 use crate::card::{Ask, Card, Check, Closed, Comment, Decision, Settled, Settling, Standing, Stop};
+use crate::given::MayRead;
 use crate::moves::awaits_yes;
 
 pub use listed::{Listed, listed};
@@ -78,6 +80,7 @@ fn created(created: &CardCreated, entry: &Entry) -> Card {
         proof: None,
         brief: None,
         turns: std::collections::BTreeMap::new(),
+        began_under: MayRead::OF_NO_TURN,
     }
 }
 
@@ -102,9 +105,7 @@ fn fold(card: &mut Card, entry: &Entry) {
         | Event::PolicyChanged(_)
         | Event::IdentityBound(_)
         | Event::IdentityUnbound(_) => {}
-        Event::TurnStarted(started) => {
-            card.turns.insert(started.turn, entry.seq);
-        }
+        Event::TurnStarted(started) => fold_start(card, started, entry),
         Event::CardEdited(edited) => fold_edit(card, edited),
         Event::CardMoved(moved) => fold_move(card, moved, entry),
         Event::CardAccepted(accepted) => {
@@ -163,6 +164,12 @@ fn fold(card: &mut Card, entry: &Entry) {
         | Event::AskAnswered(_)
         | Event::AskWithdrawn(_) => fold_words(card, entry),
     }
+}
+
+/// Folds the start of a turn: the line that it began by, and what the policy let its kind read as it began.
+fn fold_start(card: &mut Card, started: &TurnStarted, entry: &Entry) {
+    card.turns.insert(started.turn, entry.seq);
+    card.began_under = card.began_under.with(started);
 }
 
 /// Returns the stop that `entry` makes, for the `reason` that it gives, if it gives one.

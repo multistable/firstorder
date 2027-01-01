@@ -9,15 +9,20 @@
 # the schema of a Job at every version of Kubernetes that the repository keeps, but
 # `restartPolicyRules`, which is not in that of 1.33: there it reads as left out. A map or a list below
 # holds values of one type, since the cluster refuses an expression that mixes them.
+#
+# What the chart was given for a session is read here out of the file that the pool's runner makes its
+# Job of, which `configmap-sessions.yaml` holds, and from nowhere else.
 {{- $jobs := dict "root" . "part" "jobs" }}
+{{- $values := include "firstorder-pool.sessions.values" . | fromJson }}
 {{- $images := dict }}
 {{- $resources := dict }}
 {{- $secrets := dict }}
-{{- range $kind, $given := .Values.sessions.kinds }}
-{{- $account := include "firstorder-pool.name" (dict "root" $ "part" $kind) }}
-{{- $_ := set $images $account (include "firstorder-pool.image" (dict "Values" $given)) }}
-{{- $_ := set $resources $account (dict "cpu" $given.resources.cpu "memory" $given.resources.memory "ephemeral-storage" $given.resources.scratch) }}
-{{- $_ := set $secrets $account $given.secrets }}
+{{- $writableRoots := dict }}
+{{- range $values.kinds }}
+{{- $_ := set $images .account (.image | default $values.image) }}
+{{- $_ := set $resources .account (dict "cpu" .cpu "memory" .memory "ephemeral-storage" .scratch) }}
+{{- $_ := set $secrets .account .secrets }}
+{{- $_ := set $writableRoots .account (.writable_root | default false) }}
 {{- end }}
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
@@ -60,9 +65,12 @@ spec:
       expression: >-
         [object.metadata.name] +
         {{ $secrets | toJson }}[?variables.account].orValue([])
+    - name: writableRoot
+      expression: >-
+        {{ $writableRoots | toJson }}[?variables.account].orValue(false)
     - name: annotations
       expression: >-
-        {{ .Values.sessions.annotations | toJson }}
+        {{ $values.annotations | toJson }}
   validations:
     - expression: >-
         request.userInfo.username ==
@@ -130,11 +138,11 @@ spec:
         The Job runs a container that is privileged, or that is given a capability: take `privileged`
         and `capabilities.add` out
     - expression: >-
-        variables.containers.all(c,
+        variables.writableRoot || variables.containers.all(c,
         c.?securityContext.?readOnlyRootFilesystem.orValue(false) == true)
       message: >-
-        The Job runs a container that can write its root: set `readOnlyRootFilesystem` to true in
-        each
+        The Job runs a container that can write its root, which the chart does not let its kind: set
+        `readOnlyRootFilesystem` to true in each
     # A probe or a hook may name a host, which the node then asks from its own network, past the
     # network policy of the sessions.
     - expression: >-
@@ -145,8 +153,8 @@ spec:
         The Job gives a container a probe or a lifecycle hook, by which its node can be made to call
         any host: take it out
     - expression: >-
-        variables.pod.?tolerations.orValue([]) == {{ .Values.sessions.tolerations | toJson }} &&
-        variables.pod.?nodeSelector.orValue({}) == {{ .Values.sessions.nodeSelector | toJson }}
+        variables.pod.?tolerations.orValue([]) == {{ $values.tolerations | toJson }} &&
+        variables.pod.?nodeSelector.orValue({}) == {{ $values.node_selector | toJson }}
       message: >-
         The Job's tolerations or its node selector are not those that the chart was given for
         sessions: give the same, in the same order
@@ -156,7 +164,7 @@ spec:
       message: >-
         The Job chooses its node by `nodeName` or by an affinity, which the chart gives none of: take
         it out
-    - expression: variables.pod.?runtimeClassName.orValue('') == {{ .Values.sessions.runtimeClassName | toJson }}
+    - expression: variables.pod.?runtimeClassName.orValue('') == {{ $values.runtime_class | default "" | toJson }}
       message: >-
         The Job's runtime class is not the one that the chart was given for sessions: name that one,
         or none where the chart gives none

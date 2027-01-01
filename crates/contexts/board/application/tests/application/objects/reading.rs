@@ -313,7 +313,10 @@ fn each_collections_rows_ask_what_its_reads_ask() {
 
     assert_eq!(
         rows,
-        read.map(|(collection, permission)| (collection, Asks::Permission(permission)))
+        read.map(|(collection, permission)| {
+            let first = permission;
+            (collection, Asks::Permissions { first, also: &[] })
+        })
     );
 }
 

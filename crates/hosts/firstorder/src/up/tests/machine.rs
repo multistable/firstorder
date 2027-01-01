@@ -13,6 +13,7 @@ use cli::{Refused, Start as _};
 use flow_application::{LeaseNumber, hold_lease};
 use flow_infrastructure::PostgresCell;
 use nix::sys::signal::{Signal, raise};
+use outward::Outward;
 use pg::TestDatabase;
 use postgres_server::{Folders, NotStarted, TestFolders};
 use serde_json::{Value, json};
@@ -79,6 +80,7 @@ impl Place {
             forge: OnGitHub {
                 address: "http://127.0.0.1:1",
                 token: None,
+                outward: &Outward::new,
             },
             opener: opener(),
             settings: SETTINGS,
@@ -396,6 +398,7 @@ fn no_postgres_starts_where_one_is_named_or_the_run_is_refused_first() {
         forge: OnGitHub {
             address: "http://127.0.0.1:1",
             token: Some(OsString::from_vec(vec![0xff])),
+            outward: &Outward::new,
         },
         opener: opener(),
         settings: SETTINGS,

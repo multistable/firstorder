@@ -34,7 +34,8 @@ pub(super) const ROWS: &[Endpoint] = &[Endpoint {
     collection: "feed",
     act: "read",
     address: FEED_AT,
-    asks: Asks::Permission(Permission::BoardRead),
+    answers_as: "feed",
+    asks: Asks::one(Permission::BoardRead),
     opened_by: PEOPLE_AND_AUTOMATIONS,
     query: &[Query::After, Query::OfCard],
     takes: Takes::Nothing,
@@ -43,4 +44,5 @@ pub(super) const ROWS: &[Endpoint] = &[Endpoint {
         definition: "FeedLine",
     }),
     says: "Reads a page of the feed: the organisation's log, in its order, as the caller may read it, 500 lines at most and then the page's end, whose `after` is the line after which the next page begins, whatever this one held. A line of a board is read by whoever holds the permission on that board; the organisation's own lines are read by its administrators, but the making of the organisation, which every member reads, and no guest. A line that the caller may not read is passed over, and nothing but numbers says so: one who may read none is answered a page with no item, and is not refused.",
+    sent_by: None,
 }];

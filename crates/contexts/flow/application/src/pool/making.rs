@@ -5,7 +5,7 @@ use std::future::Future;
 
 use access_application::{
     Asker, Bearer, NoBearer, NoSignIn, Resource, SignInSecret, SignIns, Store as Access, Target,
-    Token, TokenType, actor_of, permitted, signed_in_as, token_at,
+    Token, TokenType, actor_of, permitted, signed_in_as,
 };
 use board_application::{Busy, Judging, SignedIn, Store, caller, etag, unpermitted};
 use flow_domain::{Pool, Proof, Slots};
@@ -63,15 +63,6 @@ pub trait PoolMaker: Send + Sync {
         id: &Id,
         spec: PoolSpec,
     ) -> impl Future<Output = Result<MakingAsked, Unmade>> + Send;
-}
-
-/// Returns the laptop's token that a request shows as `shown`, where the organisation that its text names is `org`, the text that the request's address gives for its organisation; or why it signs nobody in. A pool's token, or an automation's, is as unknown here as one that is none of ours. It asks no store.
-///
-/// # Errors
-///
-/// [`NoBearer::Unknown`] and [`NoBearer::Elsewhere`], as access's `token_at` says.
-pub fn laptop_token_at(org: &str, shown: Option<&str>) -> Result<Token, NoBearer> {
-    token_at(org, shown, &[TokenType::Laptop])
 }
 
 impl<A, B, P, M, S, I> PoolMaker for PoolParts<A, B, P, M, S, I>
