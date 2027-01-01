@@ -13,11 +13,11 @@ mod pools;
 mod ready;
 mod sign_in;
 mod signing;
+mod socket;
 mod turns;
 
 use std::future::{Future, IntoFuture};
-use std::io::{self, ErrorKind};
-use std::net::SocketAddr;
+use std::io;
 use std::time::Duration;
 
 use access_infrastructure::PostgresRoutes;
@@ -33,12 +33,11 @@ use flow_infrastructure::PostgresFleet;
 use landing_application::{Landing, Receiving};
 use landing_infrastructure::deliveries::Secret;
 use pg::{Address, Bound, Database, Reading};
-use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{Signal, SignalKind, signal};
 use tokio::sync::{oneshot, watch};
 use wire::access::OrganisationId;
-use wire::{Code, Saying, Served};
+use wire::{Saying, Served};
 
 use crate::database::Opener;
 use crate::machine::runtime;
@@ -49,6 +48,7 @@ use crate::tables;
 use looped::{beside, looped};
 pub(crate) use sign_in::SigningIn;
 use signing::{Keys, Signer};
+use socket::{bound, listening, listens};
 
 /// The path at which the server answers that it runs, which the chart's probes of a start and of a life ask, as a test of the charts' checks holds.
 const HEALTH: &str = "/healthz";
@@ -145,7 +145,15 @@ where
             let fleet = PostgresFleet::new(database.clone());
             let router = metrics::router(fleet, metrics::LIMIT);
             let answers = |stop| {
-                let front = answering(socket, database, keys, secret, signing_in, stop, settings.stop);
+                let front = answering(
+                    socket,
+                    database,
+                    keys,
+                    secret,
+                    signing_in,
+                    stop,
+                    settings.stop,
+                );
                 metrics::beside(scraped, router, front)
             };
             part::front(&line, answers, stops, saying).await?;
@@ -161,32 +169,6 @@ where
         }
     };
     Ok(Served { listened })
-}
-
-/// Listens on `listen`, and returns the socket with the address that it listens on, as a line says it: `listen`, or the port that the system chose where that is `0`. `flag` is the one that gave it.
-///
-/// # Errors
-///
-/// What [`unbound`] says; and `bug` where the system does not say where the socket listens.
-async fn bound(
-    listen: SocketAddr,
-    flag: ListenFlag,
-) -> Result<(TcpListener, String), Box<Refused>> {
-    let socket = TcpListener::bind(listen)
-        .await
-        .map_err(|error| unbound(&error, flag, listen))?;
-    let listened = socket.local_addr().map_err(|error| {
-        Refused::bug(&format!("The address listened on is not known: {error}."))
-    })?;
-    Ok((socket, listened.to_string()))
-}
-
-/// Returns `serve`'s line that says that it listens on `listened`, which names nobody.
-fn listening(listened: &str) -> Saying {
-    Saying::Listening {
-        address: listened.to_owned(),
-        whom: None,
-    }
 }
 
 /// Opens for the command of `by` the database that the part `part` is to run on, at `address`, whose user is the part's own database role, and reads by [`standing`] whether it may. `refused` says why a database could not be opened.
@@ -288,20 +270,6 @@ where
         settings.stop,
     )
     .await
-}
-
-/// Says to `saying` the line `line`, which says where the server is reached: where it listens, or where its person signs in.
-///
-/// # Errors
-///
-/// `bug` where it did not go out: the server then ends before it serves, since nobody would know where.
-fn listens(line: &Saying, saying: &mut dyn FnMut(&Saying) -> bool) -> Result<(), Box<Refused>> {
-    if saying(line) {
-        return Ok(());
-    }
-    Err(Refused::bug(
-        "A line that says where the server is reached did not go out, so it does not serve.",
-    ))
 }
 
 /// Answers the requests that come to `socket`, on the stores that [`stores`], [`pools::each`], [`turns::each`] and [`cards::each`] make of `database` for each, its attempt tokens signed, and known, by `keys`, and the deliveries of the forge's app told by `secret`, or none taken where there is none, and its people signed in from a browser as `signing_in` says, whose public address each endpoint is told, until `stop` ends, and then the requests that it is answering, for `bound` at most, as [`ended`] says. A `claim` that waits is told of the stop as it begins, and is answered at once.
@@ -472,31 +440,6 @@ async fn status(database: &Database) -> StatusCode {
         Ok(()) => StatusCode::OK,
         Err(_) => StatusCode::SERVICE_UNAVAILABLE,
     }
-}
-
-/// Reads why `listen`, the address that `flag` gives, could not be listened on: held already, `address_taken`, by another program, or by this one, whose line may give two addresses that are spelled apart and that the system takes for one; for any other reason, `usage`, with the system's words, since the address is what is wrong. The fix says how the address is written as the flag's own reader takes it.
-fn unbound(error: &io::Error, flag: ListenFlag, listen: SocketAddr) -> Box<Refused> {
-    let ListenFlag { name, written } = flag;
-    let unbound = if error.kind() == ErrorKind::AddrInUse {
-        Refused::new(
-            Code::AddressTaken,
-            &format!(
-                "The address that `{name}` gives, `{listen}`, is held already: by another program, or by this one, where the two addresses that its line gives are one to the system."
-            ),
-            &format!(
-                "Give `{name}` an address that nothing holds, written `{written}`, or stop the program that holds this one."
-            ),
-        )
-    } else {
-        Refused::usage(
-            &format!("The address `{listen}` cannot be listened on: {error}."),
-            &format!(
-                "Give `{name}` an address of this machine, written `{written}`, with a port that its user may take."
-            ),
-        )
-    };
-    let key = name.trim_start_matches('-');
-    unbound.told([(key, Value::from(listen.to_string()))])
 }
 
 #[cfg(test)]
