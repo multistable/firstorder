@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The Job and the Secret that the launcher makes, held to what the chart of a pool lets in: the rule of admission is read from the chart's rendered copy and judged here, expression by expression, as a cluster that has it would, and the Job is the very one that the chart's trial makes. So neither the chart nor the launcher moves alone. That a real cluster judges so is a trial's to say.
+//! The Job and the Secret that the launcher makes, held to what the chart of a pool lets in: the rule of admission is read from the chart's rendered copy and judged here, expression by expression, as a cluster that has it would, and the Job is the very one that the chart's trial makes. So neither the chart nor the launcher moves alone. The rule over pods is judged by the trial's own pod, since the launcher makes none. That a real cluster judges so is a trial's to say.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -27,8 +27,14 @@ const RENDERED: &str =
 /// The Job that the chart's trial makes in a cluster that has the chart by those values.
 const TRIAL: &str = include_str!("../../../../../../charts/firstorder-pool/ci/admission/job.yaml");
 
+/// The pod that the trial makes, as a person who says that a Job owns it.
+const POD: &str = include_str!("../../../../../../charts/firstorder-pool/ci/admission/pod.yaml");
+
 /// Who makes each Job and each Secret, as a cluster names the runner's service account.
 const RUNNER: &str = "system:serviceaccount:namespace-of-the-release:firstorder-pool-runner";
+
+/// Who makes each pod of a Job, as a cluster names its own controller of Jobs.
+const CONTROLLER: &str = "system:serviceaccount:kube-system:job-controller";
 
 /// The schema of a Job at each version of Kubernetes whose schemas the repository keeps.
 const SCHEMAS: [&str; 3] = [
@@ -272,6 +278,30 @@ fn a_job_that_differs_is_refused_by_its_own_line() {
         assert!(refused.starts_with(begins), "{pointer}: {refused}");
     }
     assert_eq!(refusal("jobs", &with(&cpu, json!("4000m")), RUNNER), None);
+}
+
+/// A pod is let in from the cluster's own controller of Jobs alone, whatever the pod says of who owns it.
+///
+/// Scenario: the pod of the chart's trial, which says that a Job owns it, is judged by the rule over pods as the cluster's controller of Jobs makes it, and then as the pool's runner does, and a person.
+///
+/// Expected behavior:
+/// - the first is let in;
+/// - the other two are refused, in the words that the trial's file waits for.
+#[test]
+fn a_pod_is_let_in_from_the_clusters_controller_of_jobs_alone() {
+    let pod: Value = serde_saphyr::from_str(POD).unwrap();
+    let waits_for = POD
+        .lines()
+        .find_map(|line| line.strip_prefix("# The cluster says: "));
+    let waits_for = waits_for.unwrap();
+
+    let by_the_controller = refusal("pods", &pod, CONTROLLER);
+    let by_others = [RUNNER, "somebody"].map(|who| refusal("pods", &pod, who));
+
+    assert_eq!(by_the_controller, None);
+    for refused in by_others.map(Option::unwrap_or_default) {
+        assert!(refused.starts_with(waits_for), "{refused}");
+    }
 }
 
 /// The Job that the launcher makes is the one that the chart's trial makes, whole, but for the name that its attempt gives it: so what a trial shows of that one is so of this one.
