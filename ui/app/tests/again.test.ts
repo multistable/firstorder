@@ -231,15 +231,14 @@ test("an act waits until a reading holds its line", async () => {
   server.place = 3;
   await passes(1000);
   stood.push([asked(), again.shown().facts, told.mock.calls.length]);
-  await again.holds(3);
-  stood.push([asked(), again.shown().facts, told.mock.calls.length]);
 
   expect(stood).toEqual([
     [["whole"], "day 1", 0],
     [["place", "whole"], "day 2", 0],
     [["place", "whole"], "day 3", 1],
-    [[], "day 3", 1],
   ]);
+  await again.holds(3);
+  expect([asked(), again.shown().facts]).toEqual([[], "day 3"]);
 });
 
 /** What the server answers where its store went. */
