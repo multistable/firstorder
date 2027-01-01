@@ -178,16 +178,20 @@ export function drawnWith(root: URL): Drawn {
 /** The record of a sign-off, which a canvas of signed screens carries beside its boards. */
 const SIGN_OFF = "sign-off.md";
 
+/** Returns whether a board is of a canvas of signed screens, which reads no sheet of one. */
+export function isSigned(root: URL, board: string): boolean {
+  return existsSync(new URL(`${dirname(board)}/${SIGN_OFF}`, root));
+}
+
 /**
  * Returns what a board of signed screens is judged by, or nothing for a board of another canvas: the
  * names that the sheet beside it holds, which was signed off with it, and the same type scale.
  */
 export function signedWith(root: URL, board: string, drawn: System): System | undefined {
-  const canvas = dirname(board);
-  if (textOf(root, `${canvas}/${SIGN_OFF}`) === undefined) {
+  if (!isSigned(root, board)) {
     return undefined;
   }
-  const sheet = textOf(root, `${canvas}/${SHEET}`) ?? "";
+  const sheet = textOf(root, `${dirname(board)}/${SHEET}`) ?? "";
   return { ...drawn, ...namesOf(sheet) };
 }
 
