@@ -2,11 +2,19 @@
 //! The pulls of one change, each named once: those read, and those that the read did not reach.
 //!
 //! They are made in one place, at the edge, where the reads come in; the maker refuses a pull named twice, read twice or read and unread, so that no rule ever picks one of two reads of a pull.
+//!
+//! Beside them stands one pull of a card as it goes on: what stands on it, [`OnPull`], and what came on it since it was last told, [`Came`].
+
+mod came;
+mod on_pull;
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
 use wire::landing::{PullRead, PullRef};
+
+pub use came::{Came, News, Told, WordKind, came, unsure};
+pub use on_pull::{Conflict, OnPull, Reviewed, Runs, Word, WordNumber, Wrote};
 
 /// The pulls of one change, each once, in the order of their repositories' names and their numbers: each with its read, or none where the read did not reach it.
 #[derive(Clone, Debug, PartialEq, Eq)]
