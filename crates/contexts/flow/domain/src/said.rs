@@ -112,7 +112,8 @@ impl<'a> Said<'a> {
             | Event::OrgCreated(_)
             | Event::PolicyChanged(_)
             | Event::IdentityBound(_)
-            | Event::IdentityUnbound(_) => Self::Nothing,
+            | Event::IdentityUnbound(_)
+            | Event::InstallationBound(_) => Self::Nothing,
         }
     }
 }

@@ -8,7 +8,9 @@ use std::num::NonZeroU16;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::access::{GrantGiven, GrantRevoked, IdentityBound, IdentityUnbound, OrgCreated};
+use crate::access::{
+    GrantGiven, GrantRevoked, IdentityBound, IdentityUnbound, InstallationBound, OrgCreated,
+};
 use crate::board::{
     AskAnswered, AskPut, AskShown, AskWithdrawn, CardAccepted, CardAssigned, CardClosed,
     CardCreated, CardDeclined, CardEdited, CardHandedBack, CardMoved, CardOwnerSet, CardReopened,
@@ -161,6 +163,9 @@ pub enum Event {
     /// A card's proof was given: what whoever gave it says ran on the card's change, one entry for each repository that it names.
     #[serde(rename = "proof.given")]
     ProofGiven(ProofGiven),
+    /// An installation of the program's app was bound to the organisation, by a member's consent.
+    #[serde(rename = "installation.bound")]
+    InstallationBound(InstallationBound),
 }
 
 impl Event {
@@ -211,6 +216,7 @@ impl Event {
         ("identity.unbound", NonZeroU16::MIN),
         ("effect.failed", NonZeroU16::MIN),
         ("proof.given", NonZeroU16::MIN),
+        ("installation.bound", NonZeroU16::MIN),
     ];
 
     /// Returns the event's kind, as it is written.
@@ -273,6 +279,7 @@ impl Event {
             Self::IdentityUnbound(_) => Self::at::<42>(),
             Self::EffectFailed(_) => Self::at::<43>(),
             Self::ProofGiven(_) => Self::at::<44>(),
+            Self::InstallationBound(_) => Self::at::<45>(),
         }
     }
 
@@ -291,83 +298,57 @@ impl Sample for Event {
     /// Returns the samples of each kind's payload, in the order of the kinds.
     fn samples() -> Vec<Self> {
         let mut all = Vec::new();
-        all.extend(CardCreated::samples().into_iter().map(Self::CardCreated));
-        all.extend(CardEdited::samples().into_iter().map(Self::CardEdited));
-        all.extend(CardMoved::samples().into_iter().map(Self::CardMoved));
-        all.extend(CardAccepted::samples().into_iter().map(Self::CardAccepted));
-        all.extend(CardDeclined::samples().into_iter().map(Self::CardDeclined));
-        all.extend(CardClosed::samples().into_iter().map(Self::CardClosed));
-        all.extend(CardReopened::samples().into_iter().map(Self::CardReopened));
-        all.extend(CardSplit::samples().into_iter().map(Self::CardSplit));
-        all.extend(CardTaken::samples().into_iter().map(Self::CardTaken));
-        all.extend(
-            CardHandedBack::samples()
-                .into_iter()
-                .map(Self::CardHandedBack),
-        );
-        all.extend(CardAssigned::samples().into_iter().map(Self::CardAssigned));
-        all.extend(CommentAdded::samples().into_iter().map(Self::CommentAdded));
-        all.extend(
-            CommentEdited::samples()
-                .into_iter()
-                .map(Self::CommentEdited),
-        );
-        all.extend(
-            CommentWithdrawn::samples()
-                .into_iter()
-                .map(Self::CommentWithdrawn),
-        );
-        all.extend(NoteAdded::samples().into_iter().map(Self::NoteAdded));
-        all.extend(TagAdded::samples().into_iter().map(Self::TagAdded));
-        all.extend(TagRemoved::samples().into_iter().map(Self::TagRemoved));
-        all.extend(LinkAdded::samples().into_iter().map(Self::LinkAdded));
-        all.extend(LinkRemoved::samples().into_iter().map(Self::LinkRemoved));
-        all.extend(FileAttached::samples().into_iter().map(Self::FileAttached));
-        all.extend(AskPut::samples().into_iter().map(Self::AskPut));
-        all.extend(AskShown::samples().into_iter().map(Self::AskShown));
-        all.extend(AskAnswered::samples().into_iter().map(Self::AskAnswered));
-        all.extend(AskWithdrawn::samples().into_iter().map(Self::AskWithdrawn));
-        all.extend(CheckSet::samples().into_iter().map(Self::CheckSet));
-        all.extend(CheckWaived::samples().into_iter().map(Self::CheckWaived));
-        all.extend(TurnStarted::samples().into_iter().map(Self::TurnStarted));
-        all.extend(AttemptLost::samples().into_iter().map(Self::AttemptLost));
-        all.extend(TurnStopping::samples().into_iter().map(Self::TurnStopping));
-        all.extend(TurnEnded::samples().into_iter().map(Self::TurnEnded));
-        all.extend(CardHandedOn::samples().into_iter().map(Self::CardHandedOn));
-        all.extend(PullOpened::samples().into_iter().map(Self::PullOpened));
-        all.extend(PullMerged::samples().into_iter().map(Self::PullMerged));
-        all.extend(PullClosed::samples().into_iter().map(Self::PullClosed));
-        all.extend(
-            AttemptClaimed::samples()
-                .into_iter()
-                .map(Self::AttemptClaimed),
-        );
-        all.extend(
-            AttemptStarted::samples()
-                .into_iter()
-                .map(Self::AttemptStarted),
-        );
-        all.extend(GrantGiven::samples().into_iter().map(Self::GrantGiven));
-        all.extend(GrantRevoked::samples().into_iter().map(Self::GrantRevoked));
-        all.extend(CardOwnerSet::samples().into_iter().map(Self::CardOwnerSet));
-        all.extend(OrgCreated::samples().into_iter().map(Self::OrgCreated));
-        all.extend(
-            PolicyChanged::samples()
-                .into_iter()
-                .map(Self::PolicyChanged),
-        );
-        all.extend(
-            IdentityBound::samples()
-                .into_iter()
-                .map(Self::IdentityBound),
-        );
-        all.extend(
-            IdentityUnbound::samples()
-                .into_iter()
-                .map(Self::IdentityUnbound),
-        );
-        all.extend(EffectFailed::samples().into_iter().map(Self::EffectFailed));
-        all.extend(ProofGiven::samples().into_iter().map(Self::ProofGiven));
+        all.extend(each(Self::CardCreated));
+        all.extend(each(Self::CardEdited));
+        all.extend(each(Self::CardMoved));
+        all.extend(each(Self::CardAccepted));
+        all.extend(each(Self::CardDeclined));
+        all.extend(each(Self::CardClosed));
+        all.extend(each(Self::CardReopened));
+        all.extend(each(Self::CardSplit));
+        all.extend(each(Self::CardTaken));
+        all.extend(each(Self::CardHandedBack));
+        all.extend(each(Self::CardAssigned));
+        all.extend(each(Self::CommentAdded));
+        all.extend(each(Self::CommentEdited));
+        all.extend(each(Self::CommentWithdrawn));
+        all.extend(each(Self::NoteAdded));
+        all.extend(each(Self::TagAdded));
+        all.extend(each(Self::TagRemoved));
+        all.extend(each(Self::LinkAdded));
+        all.extend(each(Self::LinkRemoved));
+        all.extend(each(Self::FileAttached));
+        all.extend(each(Self::AskPut));
+        all.extend(each(Self::AskShown));
+        all.extend(each(Self::AskAnswered));
+        all.extend(each(Self::AskWithdrawn));
+        all.extend(each(Self::CheckSet));
+        all.extend(each(Self::CheckWaived));
+        all.extend(each(Self::TurnStarted));
+        all.extend(each(Self::AttemptLost));
+        all.extend(each(Self::TurnStopping));
+        all.extend(each(Self::TurnEnded));
+        all.extend(each(Self::CardHandedOn));
+        all.extend(each(Self::PullOpened));
+        all.extend(each(Self::PullMerged));
+        all.extend(each(Self::PullClosed));
+        all.extend(each(Self::AttemptClaimed));
+        all.extend(each(Self::AttemptStarted));
+        all.extend(each(Self::GrantGiven));
+        all.extend(each(Self::GrantRevoked));
+        all.extend(each(Self::CardOwnerSet));
+        all.extend(each(Self::OrgCreated));
+        all.extend(each(Self::PolicyChanged));
+        all.extend(each(Self::IdentityBound));
+        all.extend(each(Self::IdentityUnbound));
+        all.extend(each(Self::EffectFailed));
+        all.extend(each(Self::ProofGiven));
+        all.extend(each(Self::InstallationBound));
         all
     }
+}
+
+/// Returns the samples of one kind's payload, each as the event that `case` makes of it.
+fn each<T: Sample>(case: fn(T) -> Event) -> impl Iterator<Item = Event> {
+    T::samples().into_iter().map(case)
 }
