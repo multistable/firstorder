@@ -124,6 +124,27 @@ fn each_rule_blanks_a_credential_of_its_form() {
     }
 }
 
+/// The older key of a user of `OpenAI`'s, which no word of its opening tells, is blanked by the rule of `OpenAI`'s keys, by its middle.
+///
+/// Scenario: between two words, a made-up key of `sk-`, 20 letters, the middle and 20 letters; the same with 21 letters at its end; and with 19.
+///
+/// Expected behavior:
+/// - the first two become `[redacted:openai-key]`, and the words stay;
+/// - the third stays as it was.
+#[test]
+fn an_older_key_of_openais_is_blanked_whole() {
+    let rules = Rules::binary();
+    let text = |after: usize| {
+        let key = ["sk-", &made_up(20), "T3Blbk", "FJ", &made_up(after)].concat();
+        format!("before {key} after")
+    };
+
+    let redacted = [20, 21, 19].map(|after| rules.redact(&text(after)).into_owned());
+
+    let whole = "before [redacted:openai-key] after";
+    assert_eq!(redacted, [whole, whole, &text(19)]);
+}
+
 /// No rule of the binary blanks a near miss.
 ///
 /// Scenario: for each rule, a text that falls short of its form by a character or a part.
@@ -169,6 +190,45 @@ fn a_token_is_blanked_wherever_its_secret_is_whole() {
         ]
     );
     assert_eq!(against, "before [redacted:firstorder-token] after");
+}
+
+/// A signed token of this program's is blanked whole, its body and its signature with its opening, and with as much of the two as is there; and what follows a token that is not signed stays.
+///
+/// Scenario: a made-up signed token between two words, of a key's name of 43 characters, a body of 203 and a signature of 86: whole, with one letter more, cut in its signature, cut before its signature, and cut in its body; two whole ones written one against the other; one cut in its signature with a whole one written against it; and a laptop's token at the end of a sentence, and before a file's ending.
+///
+/// Expected behavior:
+/// - whole and at each cut, it becomes `[redacted:firstorder-token]`, and the words stay;
+/// - with one letter more, that letter alone is left after the blank;
+/// - two, one against the other, are one blank;
+/// - after a laptop's token, the full stop stays, and so does the ending `.json`.
+#[test]
+fn a_signed_token_is_blanked_whole() {
+    let rules = Rules::binary();
+    let redacted = |text: &str| rules.redact(&format!("before {text} after")).into_owned();
+    let signed = |body: usize| {
+        let opening = "ey".to_owned() + "J";
+        let named = format!("{}{}{}", "fo_", "attempt_acme_", made_up(43));
+        format!("{named}.{opening}{}", made_up(body))
+    };
+    let whole = |signature: usize| format!("{}.{}", signed(200), made_up(signature));
+    let laptops = format!("{}{}{}", "fo_", "laptop_acme_", made_up(49));
+
+    let cases = [
+        ("whole", whole(86), ""),
+        ("one letter more", whole(87), "d"),
+        ("cut in its signature", whole(85), ""),
+        ("cut before its signature", signed(200) + ".", ""),
+        ("cut in its body", signed(120), ""),
+        ("two whole ones", whole(86) + &whole(86), ""),
+        ("a cut one and a whole one", whole(40) + &whole(86), ""),
+        ("at the end of a sentence", laptops.clone() + ".", "."),
+        ("before a file's ending", laptops + ".json", ".json"),
+    ];
+
+    for (case, text, left) in cases {
+        let expected = format!("before [redacted:firstorder-token]{left} after");
+        assert_eq!(redacted(&text), expected, "{case}");
+    }
 }
 
 /// Every match is blanked, and a text with none is given back as it is.

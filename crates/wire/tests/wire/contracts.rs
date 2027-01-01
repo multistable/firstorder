@@ -9,6 +9,12 @@ pub(crate) const DESCRIBE: &str = include_str!("../../../../contracts/describe.j
 /// The schema of what the bare program and a group (of commands) alone answer, as the repository holds it.
 pub(crate) const LISTING: &str = include_str!("../../../../contracts/listing.json");
 
+/// The schema of `skill show`, as the repository holds it.
+pub(crate) const SKILL_SHOW: &str = include_str!("../../../../contracts/skill-show.json");
+
+/// The schema of `skill install`, as the repository holds it.
+pub(crate) const SKILL_INSTALL: &str = include_str!("../../../../contracts/skill-install.json");
+
 /// The schema of `dev cases`, as the repository holds it.
 pub(crate) const DEV_CASES: &str = include_str!("../../../../contracts/dev-cases.json");
 
@@ -49,11 +55,14 @@ pub(crate) const RECEIPT: &str = include_str!("../../../../contracts/receipt.jso
 /// The schema of `serve`, as the repository holds it.
 pub(crate) const SERVE: &str = include_str!("../../../../contracts/serve.json");
 
-/// The schema of a line that `serve` or `up` says before its answer, as the repository holds it.
+/// The schema of a line that `serve`, `up` or `smoke` says before its answer, as the repository holds it.
 pub(crate) const SERVE_SAYINGS: &str = include_str!("../../../../contracts/serve-sayings.json");
 
 /// The schema of `up`, as the repository holds it.
 pub(crate) const UP: &str = include_str!("../../../../contracts/up.json");
+
+/// The schema of `smoke`, as the repository holds it.
+pub(crate) const SMOKE: &str = include_str!("../../../../contracts/smoke.json");
 
 /// The schema of what `/readyz` answers of the program, as the repository holds it.
 pub(crate) const READY: &str = include_str!("../../../../contracts/ready.json");
@@ -84,6 +93,9 @@ pub(crate) const FEED_PAGE: &str = include_str!("../../../../contracts/feed-page
 
 /// The schema of an organisation's id, as the repository holds it.
 pub(crate) const ORGANISATION_ID: &str = include_str!("../../../../contracts/organisation-id.json");
+
+/// The schema of what `GET /v1/caller` answers, as the repository holds it.
+pub(crate) const CALLER: &str = include_str!("../../../../contracts/caller.json");
 
 /// The schema of a permission, with what each known one is, as the repository holds it.
 pub(crate) const PERMISSIONS: &str = include_str!("../../../../contracts/permissions.json");

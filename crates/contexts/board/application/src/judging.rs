@@ -40,7 +40,7 @@ impl Judging {
         self.boards.iter().find(|board| &board.id == id)
     }
 
-    /// Returns the given facts of a decision on `board`: the policy's, the board's one channel, `direct`, whose rule gives a card to its reporter, the people who may own a card, the store's `facts`, the number that the board's next card takes, and the author of the cited words.
+    /// Returns the given facts of a decision on `board`: the policy's, the board's one channel, `direct`, whose rule gives a card to its reporter, the people who may own a card, the store's `facts`, the number that the board's next card takes, and the author of the cited words. The people of a turn's card, which are the command's own to say, are none of it.
     pub(crate) fn given(
         &self,
         board: &Board,
@@ -54,6 +54,7 @@ impl Judging {
             may_own: may_own(&self.roles),
             tags: self.tags.clone(),
             from_reporter: facts.from_reporter,
+            turns_card: None,
             number,
             today: facts.today,
             engineers: self.engineers.clone(),

@@ -22,7 +22,7 @@ pub struct Making {
     pub organisation: OrganisationId,
     /// What it is made from: the person named first in it.
     pub new: NewOrganisation,
-    /// The ids of the platform's actor and of that person's, where access keeps none.
+    /// The ids of the platform's actor, of the agents' and of that person's, where access keeps none.
     pub ids: Founders,
     /// The id of the grant that makes that person its first admin.
     pub grant: GrantId,
@@ -45,7 +45,7 @@ pub enum MadeWhole<T> {
     PolicyKept,
 }
 
-/// Makes the organisation of `making` in `unit`, which its caller began bound to no organisation, and which its caller finishes: by access's use cases on `access`, its row, the platform's actor and the person named first in it, a member and its first admin, with the first token that `making` gives them; and on `board`, the default policy, which is its number 1, the files that `making` gives, as the next policy where they differ from the default, and the first lines of its log, which make its head: `org.created`, and then the grant's `grant.given`. Neither line names a card; the platform's actor does both, through the engine's door, and the policy 1 judges them, whatever files follow it. It hands back the unit with the first line's payload. Where an organisation of the id is kept already, removed or not, or the id holds a policy with none, it drops the unit, which then keeps nothing.
+/// Makes the organisation of `making` in `unit`, which its caller began bound to no organisation, and which its caller finishes: by access's use cases on `access`, its row, the platform's actor, the agents' and the person named first in it, a member and its first admin, with the first token that `making` gives them; and on `board`, the default policy, which is its number 1, the files that `making` gives, as the next policy where they differ from the default, and the first lines of its log, which make its head: `org.created`, and then the grant's `grant.given`. Neither line names a card; the platform's actor does both, through the engine's door, and the policy 1 judges them, whatever files follow it. It hands back the unit with the first line's payload. Where an organisation of the id is kept already, removed or not, or the id holds a policy with none, it drops the unit, which then keeps nothing.
 ///
 /// # Errors
 ///

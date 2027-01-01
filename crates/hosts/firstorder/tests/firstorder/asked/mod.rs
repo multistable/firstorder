@@ -63,6 +63,7 @@ fn caller(name: &str) -> Caller {
             actor,
             kind,
             card: CardId::numbered(100),
+            number: wire::flow::TurnNumber::FIRST,
             live: true,
         })
     };

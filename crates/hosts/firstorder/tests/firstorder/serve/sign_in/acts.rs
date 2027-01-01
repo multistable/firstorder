@@ -10,7 +10,7 @@ use crate::organisations::{acme, files, log};
 use crate::policy::folder;
 
 /// What a browser says of a request that a page of the program's own makes.
-const OURS: (&str, &str) = ("Sec-Fetch-Site", "same-origin");
+pub(super) const OURS: (&str, &str) = ("Sec-Fetch-Site", "same-origin");
 
 /// Returns the path of the command `command` on the card 1 of `acme`.
 fn to(command: &str) -> String {
@@ -128,7 +128,7 @@ async fn a_person_at_a_page_is_told_why_a_card_waits_as_their_laptop_is() {
     assert_eq!(at_a_page, by_laptop);
 }
 
-/// Has `browser` ask `cell` for the cards of `acme`, for its feed and for its settings, and send what would create a card with a body that is no JSON, each in every way that no page of the program's own does; and returns what each is answered.
+/// Has `browser` ask `cell` for the cards of `acme`, for its feed and for its settings, and send what would create a card with a body that is no JSON, each in six ways that no page of the program's own does; and returns what each is answered. The six are the site `cross-site`, and the site `same-site`, each beside the program's own address; another address alone; neither a site nor an address; and the site `same-origin`, and the program's own address, each said twice. The site `none`, which a browser says of an address that its person types, is judged in the crate `http`'s `browser.rs`.
 fn from_elsewhere(browser: &mut Browser, cell: &Cell) -> Vec<Answered> {
     let origin = ("Origin", PUBLIC);
     let cards = cards_of("acme");
@@ -251,7 +251,7 @@ async fn a_person_at_a_page_is_told_what_to_do_of_what_no_laptop_meets() {
 }
 
 /// Sets every sign-in of `cell` back by 11 hours, as if each had been made, and last used, that much earlier by the store's clock.
-async fn eleven_hours_pass(cell: &Cell) {
+pub(super) async fn eleven_hours_pass(cell: &Cell) {
     let test = cell.test.as_ref().unwrap();
     test.kept(
         "UPDATE sign_ins SET made = made - interval '11 hours', used = used - interval '11 hours'",

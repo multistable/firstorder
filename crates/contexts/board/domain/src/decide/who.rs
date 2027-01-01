@@ -4,7 +4,7 @@
 //! The commands that a build's or an investigation's turn may send are the lists of those built-in kinds of session, held here until access reads the policy's list for each kind. The guards of a turn stay here.
 
 use wire::access::{Caller, Kind, Turn};
-use wire::board::ActorId;
+use wire::board::{ActorId, Addressee};
 use wire::{Code, Refusal};
 
 use crate::card::Card;
@@ -243,6 +243,22 @@ pub(crate) fn refuse(code: Code, sentence: &str) -> Refused {
         code,
         sentence: sentence.to_owned(),
     }
+}
+
+/// Returns whether words for `to` are private, as `said`: absent, they are not. Words that are for everyone on the card are shown to every reader of it, so none are private too: whoever sent them so would show what they meant to hide.
+///
+/// # Errors
+///
+/// Returns `bad_request` where the words are private and for everyone.
+pub(crate) fn private(said: Option<bool>, to: Addressee) -> Result<bool, Refused> {
+    let private = said.unwrap_or(false);
+    if private && to == Addressee::Everyone {
+        return Err(refuse(
+            Code::BadRequest,
+            "The words are private and for everyone on the card, who would all be shown them: name whom they are for, or send them open.",
+        ));
+    }
+    Ok(private)
 }
 
 /// Refuses empty words.

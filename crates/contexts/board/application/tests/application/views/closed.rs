@@ -61,6 +61,7 @@ fn readers(access: &Granted) -> [(&'static str, Caller); 10] {
             actor: ActorId::numbered(0xd001),
             kind: Kind::Build,
             card: card(n),
+            number: wire::flow::TurnNumber::FIRST,
             live,
         })
     };

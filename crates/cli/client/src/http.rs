@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The transport over HTTP: each call made once to the endpoint that it names, of the organisation that the caller's token names, with that token and the command's key in their headers, and in its query the revision that a command expects, where a page of the feed or of the list of asks begins and of which card it is, or what narrows a list of cards and which page of it is read, as `wire::endpoints` publishes them.
+//! The transport over HTTP: each call made once to the endpoint that it names, of the organisation that the caller's token names, with that token and the command's key in their headers, a command under the token of a turn's attempt to that turn's own endpoint, and in its query the revision that a command expects, where a page of the feed or of the list of asks begins and of which card it is, or what narrows a list of cards and which page of it is read, as `wire::endpoints` publishes them.
 
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -12,8 +12,8 @@ use wire::board::{CardFilter, CardId, CommandKey, Seq};
 use wire::endpoints::{
     AFTER, ASKS_AT, Address, CARD_AT, CARDS_AT, CLAIM_AT, COMMAND_AT, CREATE_AT, END_AT, EXPECT,
     FEED_AT, KEY, LONGEST_ANSWER, Method, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG,
-    OF_TYPE, PAGE_LIMIT, POLICY_AT, REGISTER_AT, REPORT_AT, RETIRE_AT, RETURN_AT, TOKEN, WHY_AT,
-    written_holder,
+    OF_TYPE, PAGE_LIMIT, POLICY_AT, REGISTER_AT, REPORT_AT, RETIRE_AT, RETURN_AT, TOKEN,
+    TURN_COMMAND_AT, WHY_AT, written_holder,
 };
 use wire::flow::TurnNumber;
 use wire::object::Id;
@@ -104,12 +104,10 @@ impl Transport for Http {
     fn call(&self, call: &Call<'_>) -> Result<Response, Box<Stop>> {
         let server = self.server.as_ref().map_err(Clone::clone)?;
         let (method, path, key, body) = match *call {
-            Call::Create { create, key } => (
-                CREATE_AT.method,
-                of(server, CREATE_AT),
-                Some(key),
-                json(create)?,
-            ),
+            Call::Create { create, key } => {
+                let (method, path) = of_a_command(server, None, "create");
+                (method, path, Some(key), json(create)?)
+            }
             Call::Send {
                 card,
                 command,
@@ -118,8 +116,8 @@ impl Transport for Http {
             } => {
                 let (name, args) = named(command)?;
                 let expect = query([(EXPECT, expect.map(|expect| expect.to_string()))]);
-                let path = format!("{}{expect}", of_a_command(server, card, &name));
-                (COMMAND_AT.method, path, Some(key), args)
+                let (method, path) = of_a_command(server, Some(card), &name);
+                (method, format!("{path}{expect}"), Some(key), args)
             }
             Call::Read { card } => of_a_card(server, CARD_AT, card),
             Call::Why { card } => of_a_card(server, WHY_AT, card),
@@ -188,11 +186,23 @@ fn of(server: &Server, address: Address) -> String {
         .replace("{org}", &segment(server.organisation().as_str()))
 }
 
-/// Returns the path of the command `name` on `card`, with its `{org}` filled in as [`of`] does.
-fn of_a_command(server: &Server, card: &str, name: &str) -> String {
-    of(server, COMMAND_AT)
-        .replace("{card}", &segment(card))
-        .replace("{command}", &segment(name))
+/// Returns the method and the path of the command `name` on `card`, or, where it names none, of a create, with its `{org}` filled in as [`of`] does. Under the token of a turn's attempt it is that turn's own endpoint, which takes a create at the turn's card; and `card` stands there as the caller names it, so that the server refuses a turn that names another. Under any other token it is the card's, and a create's its own.
+fn of_a_command(server: &Server, card: Option<&str>, name: &str) -> (Method, String) {
+    let filled = |address: Address, card: &str| {
+        of(server, address)
+            .replace("{card}", &segment(card))
+            .replace("{command}", &segment(name))
+    };
+    match (server.attempt(), card) {
+        (Some(own), card) => {
+            let card = card.map_or_else(|| own.card.to_string(), ToOwned::to_owned);
+            let path = filled(TURN_COMMAND_AT, &card);
+            let turn = segment(&own.turn.to_string());
+            (TURN_COMMAND_AT.method, path.replace("{turn}", &turn))
+        }
+        (None, Some(card)) => (COMMAND_AT.method, filled(COMMAND_AT, card)),
+        (None, None) => (CREATE_AT.method, of(server, CREATE_AT)),
+    }
 }
 
 /// Returns what a read of one card sends, at `address`, that of its view or of why it waits: its method; its path, with its `{org}` filled in as [`of`] does, and its `{card}` with `card`; and no key and no body, since a read has neither.

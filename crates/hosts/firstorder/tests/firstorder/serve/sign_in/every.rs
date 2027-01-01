@@ -77,7 +77,7 @@ const NOTHING_MADE: Said = (
     "Send the request with a live laptop's token of the organisation, whose text begins with `fo_laptop_`: a pool's token makes no pool, and nor does an automation's; or, at a page, sign in, at the program's own page of signing in, with the organisation.",
 );
 
-/// What it is told by each of the board's endpoints.
+/// What it is told by each of the board's endpoints, and by the one that tells a caller who they are.
 const NOTHING: Said = (
     401,
     "not_signed_in",
@@ -85,7 +85,7 @@ const NOTHING: Said = (
     "Call with a live token of a type that this endpoint takes, a laptop's or an automation's: on this machine's own server, for the organisation `local`, the laptop's that `up` writes to the credentials file of whoever runs it, with the server's address; for an organisation that was made with a first token, that one, its first admin's, in the file that it was written to as the organisation was made; any other is a person's to give: ask whoever runs the server for a token; or, at a page, sign in, at the program's own page of signing in, with the organisation.",
 );
 
-/// Returns whether a request that takes `takes`, of the first admin of its organisation, was read and judged, as `code` says, the code of its refusal, or null where it was not refused: it was refused neither unread, nor for who sends it, nor by a failure of the program's.
+/// Returns whether a request that takes `takes`, of the first admin of its organisation, was read and judged, as `code` says, the code of its refusal, or null where it was not refused: it was refused neither for its form, nor for a permission, nor by a failure of the program's. It may be refused `not_yours`: what the board gives to an agent or to a connector alone is judged after all of these, and is not a person's to do.
 fn judged(takes: Takes, code: &Value) -> bool {
     let unjudged = ["person_only", "not_permitted", "busy", "bug"];
     !unread(takes, code) && !unjudged.iter().any(|refused| code == refused)
@@ -93,10 +93,10 @@ fn judged(takes: Takes, code: &Value) -> bool {
 
 /// Each endpoint whose row says that a sign-in opens it takes whoever signed in from a browser, held to their organisation and to a sign-in that is still there, and says to whoever shows nothing how a person at a page signs in; and each other, those of a pool's runner and of a turn host, reads a sign-in as nothing, so that no page acts as a machine. A request that shows a sign-in and a token is refused at every endpoint, whoever the two are of.
 ///
-/// Scenario: Grace, the first admin of `acme`, which is under the tests' policy, is signed in from a browser, and creates the card 1 from a page. One request that its endpoint reads is made from each row of the table. Her browser sends each at `acme`, and then those that a sign-in opens at `beta`; and one that shows no cookie sends those that none opens. She signs out, and her browser sends each that a sign-in opens with the cookies that it has then, and once more with the one that it had. Then the database is removed; and her browser shows that one with each of these at `beta`, and beside a token, which nothing keeps, with every one at `acme`.
+/// Scenario: Grace, the first admin of `acme`, which is under the tests' policy, is signed in from a browser, and creates the card 1 from a page. One request that its endpoint reads is made from each row of the table. Her browser sends each at `acme`, and then those that a sign-in opens at `beta`, but the one whose path names no organisation; and one that shows no cookie sends those that none opens. She signs out, and her browser sends each that a sign-in opens with the cookies that it has then, and once more with the one that it had. Then the database is removed; and her browser shows that one with each of those at `beta`, and beside a token, which nothing keeps, with every one at `acme`.
 ///
 /// Expected behavior:
-/// - each endpoint that a sign-in opens reads her request, and refuses none for its form, for who sends it, or by a failure;
+/// - each endpoint that a sign-in opens reads her request, and refuses none for its form, for a permission, or by a failure; what the board gives to an agent or to a connector alone it refuses her then, `not_yours`;
 /// - each other is 401 `not_signed_in`, in the words that it has for a request that shows nothing;
 /// - each at `beta` is 404 `no_organisation`, by the sign-in that is live as by the one that is not, the second with no database to ask;
 /// - once she is signed out, her browser has no cookie of a sign-in, and each is 401 `not_signed_in`, with a fix that ends with how a person at a page signs in; so is each by the cookie that it had, whose fix says to sign in again;
@@ -118,7 +118,12 @@ async fn a_signed_in_person_opens_each_endpoint_that_says_so_and_no_other() {
         each.collect()
     };
     let (own, machines) = (made(&opened, "acme"), made(&closed, "acme"));
-    let abroad = made(&opened, BETA);
+    let naming: Vec<&Endpoint> = opened
+        .iter()
+        .copied()
+        .filter(|row| row.names_its_organisation())
+        .collect();
+    let abroad = made(&naming, BETA);
 
     let read = sends(&mut browser, &cell, &own, None);
     let live = sends(&mut browser, &cell, &abroad, None);

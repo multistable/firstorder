@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a command that serves, `serve` or `up`, says before its answer.
+//! What a command that goes on, `serve`, `up` or `smoke`, says before its answer.
 
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::Sample;
 use crate::access::OrganisationId;
 use crate::policy::Email;
+use crate::{Sample, Walked};
 
 /// Whom `up` serves: an organisation, and the admin of it who ran `up`. A line holds the two as fields of its own, present together or absent together.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -17,7 +17,7 @@ pub struct Whom {
     pub person: Email,
 }
 
-/// A line that a command that serves, `serve` or `up`, says before its answer, one whole JSON object on a line of its own, sorted by what it says, which is written under the key `said`, from a set that may grow.
+/// A line that a command that goes on, `serve`, `up` or `smoke`, says before its answer, one whole JSON object on a line of its own, sorted by what it says, which is written under the key `said`, from a set that may grow.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(tag = "said", rename_all = "snake_case")]
 pub enum Saying {
@@ -34,10 +34,12 @@ pub enum Saying {
     Beating,
     /// Another program's engine holds the lease, so this one's engine stands by, and takes up the work once that lease runs out. Said once each time the engine begins to stand by, and always after the program's first line, `listening` or `beating`. Taking the lease is not said: silence after this line does not mean that the engine still stands by.
     StandingBy,
+    /// `smoke` saw a step of its card's walk. Said once of each step, as its line comes, but for `closed` where the walk failed, whose answer says whether the card was closed.
+    Step(Walked),
 }
 
 impl Sample for Saying {
-    /// Returns the line of each command that listens on a port of the loopback, `serve`'s and then `up`'s, which says whom it serves, the line that an engine which runs alone beats, and the line that an engine stands by.
+    /// Returns the line of each command that listens on a port of the loopback, `serve`'s and then `up`'s, which says whom it serves, the line that an engine which runs alone beats, the line that an engine stands by, and the line of the first step of a walk.
     fn samples() -> Vec<Self> {
         vec![
             Self::Listening {
@@ -53,6 +55,7 @@ impl Sample for Saying {
             },
             Self::Beating,
             Self::StandingBy,
+            Self::Step(Walked::sample()),
         ]
     }
 }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The lines of a card's turn, given to an act in a unit that its caller opened: each written as given, in order, by the platform's actor, through the store run as the platform's database role, and by no store run as the callers'.
 
-use board_infrastructure::PostgresStore;
-use board_infrastructure::testing::{DatabaseRole, Empty, bound_to};
+use std::collections::BTreeMap;
+
 use firstorder_board_application::{
     Act, Card, Failure, Store, TurnLine, act, begin, finish, lock, replay,
 };
@@ -16,7 +16,7 @@ use wire::flow::{
 use wire::log::Event;
 
 use super::folded;
-use crate::given::{card, create, head, judging, kept, sent};
+use crate::given::{card, create, head, judging, kept, platforms, sent};
 
 /// Returns the platform's actor.
 fn platform() -> ActorId {
@@ -102,23 +102,15 @@ fn turn<'a>(card: &'a Card, lines: &'a [TurnLine]) -> Act<'a> {
     }
 }
 
-/// Returns the store of `empty` run as the platform's database role.
-pub(super) fn platforms(empty: &Empty) -> PostgresStore {
-    PostgresStore::new(bound_to(
-        empty.as_role(DatabaseRole::Platform),
-        &"test".parse().unwrap(),
-    ))
-}
-
-/// A turn's lines are written as flow gives them, in the order given, by the platform's actor through the engine, and change nothing of the card but its revision.
+/// A turn's lines are written as flow gives them, in the order given, by the platform's actor through the engine, and change nothing of the card but its revision and the line that its turn began by.
 ///
-/// Scenario: a person creates the card 1; through the store run as the platform's database role, a unit locks the card, and acts a line of each of the seven kinds of a turn, the stopping led to by the card's creation; then, on the card as that act handed it back, a second turn's start; the unit finishes.
+/// Scenario: a person creates the card 1; through the store run as the platform's database role, a unit locks the card, and acts a line of each of the seven kinds of a turn, the stopping led to by the card's creation; then, on the card as that act handed it back, the turn's start once more; the unit finishes.
 ///
 /// Expected behavior:
 /// - the first act writes seven lines, `turn.started`, `attempt.claimed`, `attempt.started`, `attempt.lost`, `turn.stopping`, `turn.ended` and `card.handed_on`, each saying what it was given, in that order, at the card's next seven revisions, by the platform's actor through the engine;
 /// - the stopping's cause is the creation, and no other line has one;
 /// - the second act writes one line, at the revision after those;
-/// - the store reads the card that the second act handed back: the card as it was, eight revisions on; and a replay finds no card that differs from the fold of its lines.
+/// - the store reads the card that the second act handed back: the card as it was, eight revisions on, whose turn began by the last of the eight lines; and a replay finds no card that differs from the fold of its lines.
 #[tokio::test]
 async fn a_turns_lines_are_written_as_flow_gives_them() {
     let empty = kept(&["main"]).await;
@@ -169,10 +161,12 @@ async fn a_turns_lines_are_written_as_flow_gives_them() {
         );
     }
     let last = again.card.unwrap();
-    assert_eq!(kept_card, last);
+    let began = BTreeMap::from([(TurnNumber::FIRST, again.entries[0].seq)]);
+    assert_eq!((&kept_card, &last.turns), (&last, &began));
     assert_eq!(
         Card {
             revision: locked.revision,
+            turns: locked.turns.clone(),
             ..last
         },
         locked
