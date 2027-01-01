@@ -4,6 +4,7 @@
 //! Each function says the line and writes nothing: its caller hands the line to the board, in the unit that acts on what happened.
 
 use wire::Open;
+use wire::access::Classification;
 use wire::board::Seq;
 use wire::flow::{
     AttemptClaimed, AttemptLost, AttemptNumber, AttemptStarted, EndedArrival, Ending, Loss, Spend,
@@ -33,14 +34,15 @@ pub enum StopLine {
     Ended(TurnEnded),
 }
 
-/// Returns the line that starts the turn `begin`.
+/// Returns the line that starts the turn `begin`, whose kind the policy in force lets read `may_read`.
 #[must_use]
-pub const fn start_line(begin: &Begin) -> TurnStarted {
+pub const fn start_line(begin: &Begin, may_read: Classification) -> TurnStarted {
     TurnStarted {
         turn: begin.turn,
         session: begin.session,
         kind: Open::Known(begin.kind),
         occasion: Open::Known(begin.occasion),
+        may_read: Some(Open::Known(may_read)),
     }
 }
 

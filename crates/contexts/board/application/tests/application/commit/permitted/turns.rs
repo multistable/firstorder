@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a turn is told: that another card is not its own, then that its attempt has ended, and only then what the check says of it; what a turn's lines name as their cause; and what a create of a turn's asks and takes of the turn's own card.
+//! What a turn is told: that another card is not its own, then that its attempt has ended, and only then what the check says of it; what a turn's lines name as their cause; and what a create of a turn's asks and takes of the turn's own card, and what that card's turns began under says of it.
 
 use std::num::NonZeroU32;
 
@@ -8,7 +8,7 @@ use board_ports::Line;
 use board_ports::suite::Stores as _;
 use firstorder_board_application::{Declared, Store as _, begin, finish, lock};
 use serde_json::json;
-use wire::access::{Caller, Kind, Turn};
+use wire::access::{Caller, Classification, Kind, Turn};
 use wire::board::{ActorId, Command, Create, PolicyNumber, Seq, Via};
 use wire::flow::{TurnNumber, TurnStarted};
 use wire::log::Event;
@@ -21,9 +21,12 @@ use crate::act::folded;
 use crate::commit::code;
 use crate::given::{asked, caller, card, comment, kept, person, platforms, sent, untaken};
 
-/// Writes on the card 1 that its first two turns started, as the engine does, through `store`, which is run as the platform's database role; and returns the line of each start.
-async fn started_twice(store: &PostgresStore) -> [Seq; 2] {
-    let first = TurnStarted::samples().swap_remove(0);
+/// Writes on the card 1 that its first two turns started, two investigations that each began under `class`, as the engine does, through `store`, which is run as the platform's database role; and returns the line of each start.
+async fn started_twice(store: &PostgresStore, class: Classification) -> [Seq; 2] {
+    let first = TurnStarted {
+        may_read: Some(class.into()),
+        ..TurnStarted::samples().swap_remove(0)
+    };
     let second = TurnStarted {
         turn: TurnNumber::FIRST.next(),
         ..first.clone()
@@ -54,7 +57,7 @@ async fn last_cause(store: &PostgresStore, n: u8) -> Option<Seq> {
 
 /// A line that a turn writes names, as its cause, the line that the turn itself began by, and so says which turn wrote it: on its own card and on a card that it creates. A person's line, which nothing caused, names none.
 ///
-/// Scenario: an engineer creates the card 1, in intake, and comments on it; the engine writes that the card's first turn started, and then its second. The first, a live investigation's, comments on the card; then the second, which is live too, comments on it and creates the card 2 on its board.
+/// Scenario: an engineer creates the card 1, in intake, and comments on it; the engine writes that the card's first turn started, and then its second, each under internal data. The first, a live investigation's, comments on the card; then the second, which is live too, comments on it and creates the card 2 on its board.
 ///
 /// Expected behavior:
 /// - the engineer's comment has no cause;
@@ -69,12 +72,9 @@ async fn a_turns_lines_name_the_line_that_it_began_by() {
         .await
         .unwrap();
     let of_a_person = last_cause(store, 1).await;
-    let starts = started_twice(&platforms(&empty)).await;
+    let starts = started_twice(&platforms(&empty), Classification::Internal).await;
     let first = Caller::Turn(turn(Kind::Investigate, 1));
-    let second = Caller::Turn(Turn {
-        number: TurnNumber::FIRST.next(),
-        ..turn(Kind::Investigate, 1)
-    });
+    let second = second_turn();
 
     let mut causes = Vec::new();
     for (caller, n, command, key) in [
@@ -92,6 +92,45 @@ async fn a_turns_lines_name_the_line_that_it_began_by() {
     assert_eq!(of_a_person, None);
     let [began_first, began_second] = starts.map(Some);
     assert_eq!(causes, [began_first, began_second, began_second]);
+}
+
+/// Returns the live second turn of the card 1, an investigation's.
+fn second_turn() -> Caller {
+    Caller::Turn(Turn {
+        number: TurnNumber::FIRST.next(),
+        ..turn(Kind::Investigate, 1)
+    })
+}
+
+/// A turn of a card whose turns began under more than the policy in force lets its kind read has its words held, on that card and in a card that it creates: so it creates none, since a new card has no private form, and is told so.
+///
+/// Scenario: the policy lets an investigation read internal data alone. An engineer creates the card 1, and the engine writes that two investigations of it started under restricted data, before the policy said so. The second, which is live, comments on the card and creates the card 2.
+///
+/// Expected behavior:
+/// - the comment is taken, and is answered as one that is held;
+/// - the create is refused `bad_request`, and the store holds no card 2.
+#[tokio::test]
+async fn a_turn_whose_card_began_under_more_creates_no_card() {
+    let empty = kept(&["main"]).await;
+    let door = Door::on(empty.store(), &["main"]);
+    sent(&door.store, card(1), &untaken(1), "create-1")
+        .await
+        .unwrap();
+    started_twice(&platforms(&empty), Classification::Restricted).await;
+    let second = second_turn();
+
+    let said = door
+        .commits(&second, card(1), &comment(1, "Read."), "says", None)
+        .await;
+    let filed = door
+        .commits(&second, card(2), &untaken(2), "files", None)
+        .await;
+    let made = door.store.read_card(card(2)).await.unwrap();
+    empty.remove().await.unwrap();
+
+    assert!(said.unwrap().held.is_some());
+    assert_eq!(code(&filed), Some(Code::BadRequest));
+    assert_eq!(made, None);
 }
 
 /// A turn that sends an act that is a person's own is told that it is, as a laptop is, and not that it lacks a permission; an act that its kind merely does not do is not permitted to it.

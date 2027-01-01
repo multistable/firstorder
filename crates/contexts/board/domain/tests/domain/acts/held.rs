@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What becomes of a turn's words while its kind may read private data: what a held comment and a held ask write, how the ask of a held comment is settled, that no turn ends its card before, and what a refusal says; and what a turn whose words are not held writes, to the letter. In `commands`, each command of the board.
+//! What becomes of a turn's words while its kind may read private data: what a held comment and a held ask write, how the ask of a held comment is settled, that no turn ends its card before, and what a refusal says; and what a turn whose words are not held writes, to the letter. In `commands`, each command of the board; in `lowered`, each that an investigation sends once the policy lets it read less.
 
 #[cfg(test)]
 mod commands;
+#[cfg(test)]
+mod lowered;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use firstorder_board_domain::{
-    Attempt, Card, Data, Given, MayRead, Setter, decide, evolve, waits_for,
-};
+use firstorder_board_domain::{Attempt, Card, Given, MayRead, Setter, decide, evolve, waits_for};
 use serde_json::json;
-use wire::access::{Caller, Kind, Role as PersonRole};
+use wire::access::{Caller, Classification, Kind, Role as PersonRole};
 use wire::board::{
     Addressee, Answer, Ask, AskDefault, AskId, AskKind, AskOption, AskPut, AskWithdrawn,
     Assignment, CardAssigned, Close, Closing, Command, Comment, CommentAdded, CommentId,
@@ -27,8 +27,8 @@ use crate::table::{command_for, marked};
 
 /// What the turns of a team may read whose policy lets an investigation read private data.
 const PRIVATE_TOO: MayRead = MayRead {
-    build: Data::Internal,
-    investigate: Data::Private,
+    build: Classification::Internal,
+    investigate: Classification::Restricted,
 };
 
 /// Returns an investigation's turn on the card of the tests.
