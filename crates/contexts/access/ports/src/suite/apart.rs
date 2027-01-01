@@ -6,7 +6,7 @@ use std::slice;
 
 use access_domain::sign_in::Binding;
 use access_domain::{Bearer, Email};
-use wire::access::{GrantGiven, GrantId, OrganisationId};
+use wire::access::{GrantGiven, GrantId, Kind, OrganisationId};
 use wire::board::ActorId;
 
 use crate::suite::browsers::sign_in;
@@ -19,10 +19,10 @@ use crate::{Automations, Failure, Found, FoundGrant, NOT_ITS_ORGANISATIONS, Sign
 
 /// A unit bound to another organisation than the store's, or to none, is misused by each call that writes or reads in a unit, and by its finishing, by the port's one sentence for it, and keeps nothing.
 ///
-/// Scenario: `acme`'s store is handed units bound to `beta`, one for each call that [`asked_of_each`] lists, then units bound to none, one for each of the same twenty-one; none of them has taken a lock, so that each call that comes only after one would refuse the unit for its order too, were its organisation not asked first; last, it is asked to finish a unit bound to `beta` in which `beta`'s store kept Grace's actor 2, and a unit bound to none; the actors of Grace's address are then read in `acme` and in `beta`.
+/// Scenario: `acme`'s store is handed units bound to `beta`, one for each call that [`asked_of_each`] lists, then units bound to none, one for each of the same twenty-two; none of them has taken a lock, so that each call that comes only after one would refuse the unit for its order too, were its organisation not asked first; last, it is asked to finish a unit bound to `beta` in which `beta`'s store kept Grace's actor 2, and a unit bound to none; the actors of Grace's address are then read in `acme` and in `beta`.
 ///
 /// Expected behavior:
-/// - each of the forty-four calls is `Misused` of [`NOT_ITS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
+/// - each of the forty-six calls is `Misused` of [`NOT_ITS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
 /// - no actor of Grace's address is kept in either: the unit of `beta` that `acme`'s store was asked to finish keeps nothing.
 ///
 /// # Panics
@@ -54,12 +54,12 @@ pub async fn a_unit_of_another_organisation_or_of_none_is_misused<S: Stores>(sto
     );
 
     let refused = Some(Failure::Misused(NOT_ITS_ORGANISATIONS));
-    assert_eq!(met, vec![refused; 44]);
+    assert_eq!(met, vec![refused; 46]);
     assert!(in_acme.is_empty(), "{in_acme:?}");
     assert!(in_beta.is_empty(), "{in_beta:?}");
 }
 
-/// Returns what each call of a unit but its finishing and an organisation's making fails with, each in a unit of its own that `begun` begins: it asks for the platform's actor and for Grace's, to keep the actor 1 as a member, to lock the tokens, whether Grace holds a live token, to keep the token 1 for the actor 1, to lock the grants, for the actor 1's grants and for the grant 1, to keep the grant 1 to the actor 1, and to revoke it, for the unit's time, for whoever signs in by an identity and Grace's address, for the member who is the actor 1, to keep that one as bound to the identity, to keep a request to sign in to `acme`, to take it by its state and its own secret, to keep a browser's sign-in of the actor 1, to end it, to end every one of theirs, and to keep an automation as the actor 1.
+/// Returns what each call of a unit but its finishing and an organisation's making fails with, each in a unit of its own that `begun` begins: it asks for the platform's actor, for the builds' and for Grace's, to keep the actor 1 as a member, to lock the tokens, whether Grace holds a live token, to keep the token 1 for the actor 1, to lock the grants, for the actor 1's grants and for the grant 1, to keep the grant 1 to the actor 1, and to revoke it, for the unit's time, for whoever signs in by an identity and Grace's address, for the member who is the actor 1, to keep that one as bound to the identity, to keep a request to sign in to `acme`, to take it by its state and its own secret, to keep a browser's sign-in of the actor 1, to end it, to end every one of theirs, and to keep an automation as the actor 1.
 async fn asked_of_each<S: SignIns + Automations, B: Future<Output = S::Unit>>(
     store: &S,
     begun: impl Fn() -> B,
@@ -73,6 +73,10 @@ async fn asked_of_each<S: SignIns + Automations, B: Future<Output = S::Unit>>(
     let (browsers, _) = sign_in(actor(1), 1);
     vec![
         store.platform(begun().await, actor(1)).await.err(),
+        store
+            .agent(begun().await, Kind::Build, actor(1))
+            .await
+            .err(),
         store.actor(begun().await, &grace, actor(1)).await.err(),
         store.member(begun().await, actor(1)).await.err(),
         store.lock_tokens(begun().await).await.err(),
@@ -270,6 +274,32 @@ pub async fn each_organisation_keeps_a_platform_of_its_own<S: Stores>(stores: &S
 
     assert_eq!([first, again], [actor(1); 2]);
     assert_eq!([other, other_again], [actor(2); 2]);
+}
+
+/// Each organisation keeps an actor of its own for the agents of one kind (of session), which keeps the first id given for it there.
+///
+/// Scenario: `acme`'s store asks for the builds' actor with the id 1, and `beta`'s with the id 2, each in a unit bound to its organisation, which is kept; later units ask `acme`'s with the id 3, and `beta`'s with the id 4.
+///
+/// Expected behavior:
+/// - `acme`'s is the actor 1 each time, and `beta`'s the actor 2.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn each_organisation_keeps_agents_of_its_own<S: Stores>(stores: &S) {
+    let (acme, beta) = (stores.store(), stores.store_of(&organisation(OTHER)));
+    let mut met = Vec::new();
+    for (seconds, ours, theirs) in [(0, 1, 2), (1, 3, 4)] {
+        let unit = stores.begin(at(seconds, 0)).await;
+        let (unit, first) = sure(acme.agent(unit, Kind::Build, actor(ours)).await, "agent");
+        stores.finish(unit).await;
+        let unit = stores.begin_in(organisation(OTHER), at(seconds, 0)).await;
+        let (unit, other) = sure(beta.agent(unit, Kind::Build, actor(theirs)).await, "agent");
+        stores.finish(unit).await;
+        met.push((first, other));
+    }
+
+    assert_eq!(met, [(actor(1), actor(2)); 2]);
 }
 
 /// A token is refused for an organisation's platform's actor by that organisation's own actor alone: an id that names a person in another organisation does not let it through.

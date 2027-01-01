@@ -178,6 +178,7 @@ const fn ended(caller: &Caller) -> bool {
             actor: _,
             kind: _,
             card: _,
+            number: _,
             live,
         }) => !*live,
         Caller::Person {
@@ -221,6 +222,7 @@ fn sees(asker: &CallerGrants, permission: Permission, resource: &Resource) -> Re
             actor: _,
             kind: _,
             card,
+            number: _,
             live: _,
         }) => {
             let its_board = |id: &BoardId| asker.board.as_ref() == Some(id);

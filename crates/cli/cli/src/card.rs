@@ -157,7 +157,7 @@ pub(crate) fn addressee(word: &str) -> Result<Addressee, Unread> {
 ///
 /// # Errors
 ///
-/// `usage`, with what to do about it, where the line gives `--private` and the words are for everyone on the card: the board keeps such words as private and shows them to every reader, whom they are for, so that a caller who meant to hide them would show them. The fix names the reporter and the engineer, who are shown private words for them. Words for the reporters of the card's duplicates are taken as private too, but are shown to none of them for being so, so the fix leaves that addressee out.
+/// `usage`, with what to do about it, where the line gives `--private` and the words are for everyone on the card: the board refuses such words, and the line is refused before it is sent, in the words of its own flags. The fix names the reporter and the engineer, who are shown private words for them. Words for the reporters of the card's duplicates are taken as private too, but are shown to none of them for being so, so the fix leaves that addressee out.
 pub(crate) fn private(
     command: &Command,
     given: &Given<'_>,

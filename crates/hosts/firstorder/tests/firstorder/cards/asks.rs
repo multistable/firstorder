@@ -7,8 +7,10 @@ use super::served::commanded;
 use crate::calls::served;
 use crate::organisations::log;
 use crate::policy::folder;
-use crate::refusals::A_PERSON;
 use crate::serve::{LOCAL, fresh};
+
+/// The fix of an answer that is a person's own act: it leaves the act to a person, says where they do it, and says which ask an agent's session answers.
+const A_PERSONS_ANSWER: &str = "Leave it to a person, who does it signed in from a browser, by an address of their own, where the program knows its public address: no token that this door reads is such a session, and a laptop's, the owner's own among them, is an agent's. Of the asks on a card, an agent's session answers a `question` alone, where its person may: an acceptance, a sign-off and a trial's verdict are each a person's own act.";
 
 /// Returns the words of a line that asks the card's reporter whether to keep a column, after its card: private, with the options `keep`, recommended, and `drop`, with `default` as its default after 600 seconds, and each thing else that `card ask` takes of an ask.
 fn whole(default: &str) -> [&str; 19] {
@@ -121,7 +123,7 @@ async fn an_ask_is_put_on_a_served_card_and_withdrawn() {
 ///
 /// Expected behavior:
 /// - the question's answer exits 0, and the log's one line of an answer came by a laptop, and is of the actor who created the card;
-/// - each other answer is refused `person_only`, exit 4, by the check's sentence, for `card.accept`, `card.signoff` and `card.verdict`, and its fix says to leave it to a person and that a laptop answers a question, with `describe` alone to run next;
+/// - each other answer is refused `person_only`, exit 4, by the check's sentence, for `card.accept`, `card.signoff` and `card.verdict`, and its fix says to leave it to a person, where a person does it, and that an agent's session answers a question, with `describe` alone to run next;
 /// - no answer holds the answer's words;
 /// - the question stands settled as `answered`, and the three others open.
 #[tokio::test]
@@ -172,7 +174,7 @@ async fn a_laptops_answer_settles_a_question_and_no_other_ask() {
             ),
             "{said}"
         );
-        assert_eq!(said["fix"], A_PERSON, "{said}");
+        assert_eq!(said["fix"], A_PERSONS_ANSWER, "{said}");
         let next = said["next_actions"].as_array().unwrap();
         let next: Vec<&Value> = next.iter().map(|action| &action["command"]).collect();
         assert_eq!(next, ["firstorder describe"], "{said}");

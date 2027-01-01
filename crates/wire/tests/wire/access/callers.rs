@@ -35,6 +35,7 @@ fn each_sort_of_caller_comes_through_one_door() {
             actor: actor("4"),
             kind: Kind::Build,
             card,
+            number: firstorder_wire::flow::TurnNumber::FIRST,
             live: true,
         }),
         Caller::Extension { actor: actor("5") },

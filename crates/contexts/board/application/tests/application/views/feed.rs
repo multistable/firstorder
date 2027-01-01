@@ -462,6 +462,7 @@ async fn only_a_person_reads_the_feed() {
             actor: WRITER,
             kind: Kind::Build,
             card: card(1),
+            number: wire::flow::TurnNumber::FIRST,
             live: true,
         }),
         Caller::Connector {

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::future::Future;
 
 use access_domain::{Bearer, Email, Hash};
-use wire::access::{GrantGiven, GrantId, OrganisationId};
+use wire::access::{GrantGiven, GrantId, Kind, OrganisationId};
 use wire::board::ActorId;
 use wire::policy;
 
@@ -14,7 +14,7 @@ use crate::Failure;
 /// The sentence of the [`Failure::Misused`] that every store gives for a unit that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
 pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the store's organisation: a unit writes and reads the actors, the tokens and the grants of its own organisation alone.";
 
-/// Access's store, of one organisation: what keeps the organisation, by its id, and its members; its actors, each person by their address, and the platform and each automation, which [`Automations`](crate::Automations) keeps, by none; and its tokens of ours, each by its hash alone, with its bearer, an actor or a pool, when it was made and when it ends; and its grants, each by its id, with who gave it and when, and, once it is revoked, who revoked it and when. It keeps and reads no other organisation's actor, token or grant.
+/// Access's store, of one organisation: what keeps the organisation, by its id, and its members; its actors, each person by their address, and the platform, each agent and each automation, which [`Automations`](crate::Automations) keeps, by none; and its tokens of ours, each by its hash alone, with its bearer, an actor or a pool, when it was made and when it ends; and its grants, each by its id, with who gave it and when, and, once it is revoked, who revoked it and when. It keeps and reads no other organisation's actor, token or grant.
 ///
 /// What a caller writes, it writes in a unit of the board's store, bound to the store's organisation, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it; but the organisation itself, which is made in a unit that its caller begins bound to no organisation, and finishes by [`Store::finish`], and what must stand whatever comes after it, whose unit is finished by it too. The tokens' lock, which [`Store::lock_tokens`] takes, and [`Store::live`] before it asks, is the organisation's, comes after the board's cards and before the unit's time, and a token is kept only under it. The grants' lock, which [`Store::lock_grants`] takes, is the organisation's too, comes before the tokens' lock, and a grant is kept, and revoked, only under it. A grant is kept once and revoked once, and neither is ever changed or taken back.
 ///
@@ -100,7 +100,19 @@ pub trait Store: Send + Sync {
         id: ActorId,
     ) -> impl Future<Output = Result<(Self::Unit, ActorId), Failure>> + Send;
 
-    /// Keeps a token by its `hash` alone, for `bearer`: made at the unit's time, and ending as long after it as its bearer's type of token lasts. An actor is of the kind that the type is for, a person for a laptop's token and an automation for an automation's, so that the platform's actor holds none. A pool is taken by its id alone, since access keeps no pool: whoever keeps a pool's token answers for there being that pool.
+    /// Returns the actor of the agents whose sessions are of the kind `kind`, the organisation's own, keeping `id` for it where the store keeps none: each organisation has one for each kind, which keeps the first id that was given for it, and which no address names, as none names the platform.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another; [`Failure::Corrupt`] where another actor holds `id`, or a row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn agent(
+        &self,
+        unit: Self::Unit,
+        kind: Kind,
+        id: ActorId,
+    ) -> impl Future<Output = Result<(Self::Unit, ActorId), Failure>> + Send;
+
+    /// Keeps a token by its `hash` alone, for `bearer`: made at the unit's time, and ending as long after it as its bearer's type of token lasts. An actor is of the kind that the type is for, a person for a laptop's token and an automation for an automation's, so that the platform's actor and an agent's hold none. A pool is taken by its id alone, since access keeps no pool: whoever keeps a pool's token answers for there being that pool.
     ///
     /// # Errors
     ///
