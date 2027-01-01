@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: Apache-2.0
+//! An installation (of an app) bound by a member's consent, once, to one organisation, and only by whoever may manage its installations; and whose an installation is: the organisation that its route names, found by the id that the service writes, and none where no route is kept or where that organisation was removed.
+
+use std::collections::BTreeMap;
+
+use access_infrastructure::testing::{DatabaseRole, Empty};
+use access_infrastructure::{PostgresRoutes, PostgresStore, bound};
+use access_ports::suite::{Stores, at, bound_by, consent, installed, members};
+use firstorder_access_application::{
+    App, Bound, ConsentOutcome, Installation, NewConsent, Place, bind_installation, route_of,
+};
+use wire::access::{ConsentId, OrganisationId, Role};
+use wire::board::ActorId;
+
+use crate::given::{actor, organisation, ours};
+use crate::logged::Logged;
+use crate::people::{ADMIN, ENGINEER, EVERY_BOARDS, NOBODY, people, person, took};
+
+/// Returns the installation of the app at GitHub that GitHub numbers `number`.
+fn installation(number: u64) -> Installation {
+    Installation::numbered(App::GitHub, number)
+}
+
+/// Keeps the consent numbered `n` of the installation `number`, brought back to `organisation` by its member numbered `by`, and returns its id.
+async fn brought(
+    empty: &Empty,
+    organisation: &OrganisationId,
+    by: u8,
+    n: u8,
+    number: u64,
+) -> ConsentId {
+    let consent = NewConsent {
+        member: actor(by),
+        ..consent(n, number)
+    };
+    empty.consent_in(organisation, &consent, at(0, 0)).await;
+    consent.id
+}
+
+/// Binds by the consent `id` in `organisation`, whose policy lists the people of `listed`, as the platform's database role, in a unit of its own, which is kept; returns what it made of the consent.
+async fn binding(
+    empty: &Empty,
+    organisation: &OrganisationId,
+    id: ConsentId,
+    listed: &BTreeMap<ActorId, Role>,
+) -> Bound {
+    let platforms = || bound(empty.as_role(DatabaseRole::Platform), organisation);
+    let store = PostgresStore::new(platforms());
+    let unit = platforms().begin().await.unwrap();
+    let (unit, made) = bind_installation(&store, unit, organisation, id, &installed(), listed)
+        .await
+        .unwrap();
+    empty.finish(unit).await;
+    made
+}
+
+/// A consent binds its installation once, and says who bound it and which it is, for the line that the log is owed; an installation that stands bound is owed none, and is told as the organisation's own or as bound elsewhere, and no more.
+///
+/// Scenario: the administrator of `test`, by a grant, brings back a consent of the installation 42, which is bound, and bound again by the same consent, and then by a second one of theirs; an owner of `beta`, by its policy's list, brings back a consent of the same installation, and then one of 43.
+///
+/// Expected behavior:
+/// - the first is bound now, by the administrator;
+/// - the next two bind nothing, since the installation is the organisation's;
+/// - `beta`'s first binds nothing, since it is bound elsewhere, and its second is bound now, by its owner;
+/// - 42 is `test`'s, and 43 is `beta`'s.
+#[tokio::test]
+async fn a_consent_binds_its_installation_once_and_says_who_and_which() {
+    let empty = people().await;
+    let (test, beta) = (ours(), organisation("beta"));
+    members(&empty, &beta, &[actor(ENGINEER)]).await;
+    let unlisted = BTreeMap::new();
+    let owner = BTreeMap::from([(actor(ENGINEER), Role::Owner)]);
+    let first = brought(&empty, &test, ADMIN, 1, 42).await;
+    let second = brought(&empty, &test, ADMIN, 2, 42).await;
+    let theirs = brought(&empty, &beta, ENGINEER, 1, 42).await;
+    let another = brought(&empty, &beta, ENGINEER, 2, 43).await;
+
+    let met = [
+        binding(&empty, &test, first, &unlisted).await,
+        binding(&empty, &test, first, &unlisted).await,
+        binding(&empty, &test, second, &unlisted).await,
+        binding(&empty, &beta, theirs, &owner).await,
+        binding(&empty, &beta, another, &owner).await,
+    ];
+    let whose = asked(&empty, &[42, 43]).await;
+    empty.remove().await.unwrap();
+
+    let now = |member: u8, number: u64| Bound::Now {
+        member: actor(member),
+        installation: installation(number),
+    };
+    assert_eq!(
+        met,
+        [
+            now(ADMIN, 42),
+            Bound::NotNow(ConsentOutcome::Bound),
+            Bound::NotNow(ConsentOutcome::Bound),
+            Bound::NotNow(ConsentOutcome::Elsewhere),
+            now(ENGINEER, 43),
+        ]
+    );
+    assert_eq!(whose, [Some(test), Some(beta)]);
+}
+
+/// Whoever may not manage the organisation's installations binds none, whatever they could do as they brought the consent back: their right is asked in the unit that binds.
+///
+/// Scenario: each of the members of `test` who holds no grant, who maintains every board, and who administers it brings back a consent of an installation of its own, 42, 43 and 44; the administrator's grant is then revoked; each consent is bound while the log lines of access's crates are kept, and then the first once more.
+///
+/// Expected behavior:
+/// - none is bound, each for want of the right, and the first answers the same again;
+/// - each of the three writes one line, which names the member and the permission `installation.manage`, and the fourth binding, of a consent that has ended, none;
+/// - none of the three installations is anyone's.
+#[tokio::test]
+async fn whoever_may_not_manage_installations_binds_none() {
+    let empty = people().await;
+    let (test, unlisted) = (ours(), BTreeMap::new());
+    let mut consents = Vec::new();
+    for (n, by, number) in [(1, NOBODY, 42), (2, EVERY_BOARDS, 43), (3, ADMIN, 44)] {
+        consents.push(brought(&empty, &test, by, n, number).await);
+    }
+    consents.push(consents[0]);
+    took(&empty, &person(ADMIN), 1, &Place::Organisation)
+        .await
+        .unwrap();
+
+    let logged = Logged::begin();
+    let mut met = Vec::new();
+    for id in consents {
+        met.push(binding(&empty, &test, id, &unlisted).await);
+    }
+    let lines: Vec<_> = logged
+        .lines()
+        .iter()
+        .map(|line| ["event", "actor", "permission"].map(|field| line[field].clone()))
+        .collect();
+    let whose = asked(&empty, &[42, 43, 44]).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(met, vec![Bound::NotNow(ConsentOutcome::NoRight); 4]);
+    let refused = [NOBODY, EVERY_BOARDS, ADMIN].map(|n| {
+        let actor = actor(n).to_string();
+        ["access.decision", &actor, "installation.manage"].map(serde_json::Value::from)
+    });
+    assert_eq!(lines, refused);
+    assert_eq!(whose, [None, None, None]);
+}
+
+/// Makes a database that keeps `acme` and `beta`, the installations 42 and 43 as `acme`'s, and 7 as `beta`'s, each bound by a consent of its organisation's one member, and whose store runs as the platform's database role, which binds them.
+async fn kept() -> Empty {
+    let empty = Empty::create_as(DatabaseRole::Platform).await.unwrap();
+    for (organisation, numbers) in [
+        (organisation("acme"), vec![(1, 42), (2, 43)]),
+        (organisation("beta"), vec![(1, 7)]),
+    ] {
+        members(&empty, &organisation, &[actor(1)]).await;
+        for (n, number) in numbers {
+            bound_by(&empty, &organisation, n, number).await.unwrap();
+        }
+    }
+    empty
+}
+
+/// Asks whose the installation of each of `numbers` is, as the callers' database role, on `empty`, with no organisation known.
+async fn asked(empty: &Empty, numbers: &[u64]) -> Vec<Option<OrganisationId>> {
+    let routes = PostgresRoutes::new(empty.as_role(DatabaseRole::Callers));
+    let mut found = Vec::new();
+    for &number in numbers {
+        found.push(route_of(&routes, &installation(number)).await.unwrap());
+    }
+    found
+}
+
+/// An installation is the organisation's that its route names, found by the id that the service writes, whole; one with no route is nobody's.
+///
+/// Scenario: a database keeps the installations 42 and 43 as `acme`'s, and 7 as `beta`'s; it is asked whose 42, 43 and 7 are, and then whose 4 is.
+///
+/// Expected behavior:
+/// - 42 and 43 are `acme`'s, and 7 is `beta`'s;
+/// - 4 is nobody's.
+#[tokio::test]
+async fn an_installation_is_its_organisations_by_the_id_that_the_service_writes() {
+    let empty = kept().await;
+
+    let found = asked(&empty, &[42, 43, 7, 4]).await;
+    empty.remove().await.unwrap();
+
+    let (acme, beta) = (organisation("acme"), organisation("beta"));
+    assert_eq!(found, [Some(acme.clone()), Some(acme), Some(beta), None]);
+}
+
+/// An installation of an organisation that was removed has no route, and is answered as one that was never kept, while another organisation's is found as before.
+///
+/// Scenario: a database keeps the installation 42 as `acme`'s, and 7 as `beta`'s; it is asked whose 42 is; `acme` is marked removed; then it is asked whose 42, 44, which nobody kept, and 7 are.
+///
+/// Expected behavior:
+/// - 42 is `acme`'s before;
+/// - after, 42 is nobody's, as 44 is, and 7 is `beta`'s.
+#[tokio::test]
+async fn an_installation_of_a_removed_organisation_has_no_route() {
+    let empty = kept().await;
+
+    let before = asked(&empty, &[42]).await;
+    let marked = empty.mark_removed(&organisation("acme")).await.unwrap();
+    let after = asked(&empty, &[42, 44, 7]).await;
+    empty.remove().await.unwrap();
+
+    assert!(marked, "`acme` was marked removed");
+    assert_eq!(before, [Some(organisation("acme"))]);
+    assert_eq!(after, [None, None, Some(organisation("beta"))]);
+}

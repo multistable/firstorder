@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of signing in: a member is found by the identity that they are bound to and by their address, in an organisation that stands, and in the store's own alone; what is kept of them is an invitation or a binding, the last one in place of the one before; an identity is one member's; and each is read and kept under the tokens' lock.
+//! The clauses of signing in: a member is found by the identity that they are bound to and by their address, in an organisation that stands, and in the store's own alone; what is kept of them is an invitation or a binding, the last one in place of the one before; an identity is one member's; and each is read and kept under the tokens' lock. The clause of who may have either is in a file of its own.
+
+mod persons;
 
 use access_domain::Email;
 use access_domain::sign_in::{Binding, Identity, Invitation, Issuer, Member, Subject};
@@ -11,6 +13,8 @@ use crate::suite::given::{
     ORGANISATION, OTHER, actor, address_of, at, case, email, members, organisation, sure,
 };
 use crate::{Failure, SignIns, Store};
+
+pub use persons::whoever_is_no_person_is_neither_invited_nor_bound;
 
 /// Returns the identity of the subject `subject` at the suite's issuer, `https://issuer.example`. A store's own tests take it too, and those of the layers above.
 #[must_use]
