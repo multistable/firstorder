@@ -32,6 +32,9 @@ const NOT_NOW: &str = "Read the turn's card, and send what its role allows now, 
 /// The fix of `taken`.
 const TAKEN: &str = "Send the card nothing more: a person holds it until they hand it back, and what runs the attempt is told to stop.";
 
+/// The fix of `held`, which a build meets that splits its card once somebody paused it.
+const HELD: &str = "Send it no more: the card stands paused until somebody resumes it, and what runs the attempt is told to stop.";
+
 /// The fix of `tag_conflict`.
 const TAG_CONFLICT: &str = "Keep one of the two tags that the refusal names: leave the other out, or take it off first where the turn may, and send the command again under a new key.";
 
@@ -83,6 +86,7 @@ const fn known(code: Code) -> &'static str {
         | Code::NotYours
         | Code::NotPermitted
         | Code::ReopenWindow
+        | Code::ReservedTag
         | Code::NeverWaivable => NOT_THE_TURNS,
         Code::NotCitable => NOT_CITABLE,
         Code::NotOnCard
@@ -93,6 +97,7 @@ const fn known(code: Code) -> &'static str {
         Code::AlreadySettled | Code::Duplicate => THERE_ALREADY,
         Code::BeforeAcceptance | Code::BeforeBrief | Code::NoBrief | Code::NoSuchMove => NOT_NOW,
         Code::Taken => TAKEN,
+        Code::Held => HELD,
         Code::TagConflict => TAG_CONFLICT,
         Code::Stale => STALE,
         Code::KeyReused => KEY_REUSED,
@@ -110,8 +115,10 @@ const fn known(code: Code) -> &'static str {
         | Code::NoPool
         | Code::NoTurn
         | Code::HoldsNul
+        | Code::NoRoute
         | Code::Away
-        | Code::Held
+        | Code::AlreadyPaused
+        | Code::NotPaused
         | Code::NotLive
         | Code::TooLong
         | Code::AddressTaken

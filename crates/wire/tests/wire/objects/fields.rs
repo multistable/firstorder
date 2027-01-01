@@ -260,7 +260,7 @@ fn objects() -> Vec<(&'static str, String, Value, Value)> {
 /// Scenario: the contracts are written, and the spec of each object that one of them holds is read for the fields that it requires and states no `default` for. A field that has a default and is always written is required too, and is none of them.
 ///
 /// Expected behavior:
-/// - a client must give what a tag means, and nothing else of any object.
+/// - a client must give what a tag means and a repository's name, and nothing else of any object.
 #[test]
 fn each_field_that_a_client_must_give_is_listed() {
     let mut given = Vec::new();
@@ -273,7 +273,7 @@ fn each_field_that_a_client_must_give_is_listed() {
         }
     }
 
-    assert_eq!(given, ["Tag.means"]);
+    assert_eq!(given, ["Tag.means", "Repository.name"]);
 }
 
 /// Every object's contract says which of its fields are the server's own, and which fields, its own or its spec's, are fixed when the object is made.
@@ -282,7 +282,7 @@ fn each_field_that_a_client_must_give_is_listed() {
 ///
 /// Expected behavior:
 /// - each object marks its `id` as `x-fixed`, its `etag`, `generation`, `defaults` and `status` as `readOnly`, and no other field of its own;
-/// - the objects are `Board`, whose spec marks its `prefix` as `x-fixed` and nothing else, and `Settings`, `Tag` and `Pool`, whose specs mark nothing: each is defined under its collection's name.
+/// - the objects are `Board`, whose spec marks its `prefix` as `x-fixed` and nothing else, `Repository`, whose spec marks its `forge_id` so and nothing else, and `Settings`, `Tag` and `Pool`, whose specs mark nothing: each is defined under its collection's name.
 #[test]
 fn the_contract_says_which_fields_are_the_servers_and_which_are_fixed() {
     let mut specs = Vec::new();
@@ -312,6 +312,11 @@ fn the_contract_says_which_fields_are_the_servers_and_which_are_fixed() {
             ),
             ("contracts/settings.json", "Settings".to_owned(), vec![]),
             ("contracts/tags.json", "Tag".to_owned(), vec![]),
+            (
+                "contracts/repositories.json",
+                "Repository".to_owned(),
+                vec![("forge_id".to_owned(), "x-fixed")]
+            ),
             ("contracts/pools.json", "Pool".to_owned(), vec![]),
         ]
     );

@@ -240,7 +240,7 @@ async fn active(both: &Both) -> Option<RunnerId> {
 }
 
 /// Returns each arrival that the organisation's inbox holds, in order, by its kind and its body.
-async fn inbox(both: &Both) -> Vec<(Open<ArrivalKind>, Value)> {
+pub(in crate::engine) async fn inbox(both: &Both) -> Vec<(Open<ArrivalKind>, Value)> {
     told(&both.bound()).await
 }
 

@@ -12,6 +12,7 @@ use wire::log::Event;
 use wire::policy::Over;
 use wire::{Code, Open};
 
+use super::pausing::reserved;
 use super::who::{Refused, Who, actor, may, refuse, words};
 use crate::card::Card;
 use crate::given::{Declared, Given, Setter};
@@ -62,6 +63,7 @@ pub(super) fn tag(
     let mut events = vec![Event::TagAdded(TagAdded {
         tag: command.tag.clone(),
         plain: declared.is_none(),
+        reason: None,
     })];
     let typed = declared
         .and_then(|declared| declared.card_type.as_ref())
@@ -98,6 +100,7 @@ pub(super) fn untag(
     }
     Ok(vec![Event::TagRemoved(TagRemoved {
         tag: command.tag.clone(),
+        reason: None,
     })])
 }
 
@@ -124,11 +127,11 @@ pub(crate) fn names(setter: &Setter, caller: &Caller) -> bool {
     }
 }
 
-/// Judges whether `caller` may add the tag `id` or remove it: a plain tag by whoever marks cards; a declared one, which carries an effect, by an engineer themself or by one of its setters, and never by a laptop's session, whoever its person is.
+/// Judges whether `caller` may add the tag `id` or remove it: one that is [`reserved`] by nobody, whatever the policy declares of it; a plain tag by whoever marks cards; a declared one, which carries an effect, by an engineer themself or by one of its setters, and never by a laptop's session, whoever its person is.
 ///
 /// # Errors
 ///
-/// Returns `person_only` or `not_yours` where the caller may not.
+/// Returns `reserved_tag` where nobody may, and `person_only` or `not_yours` where the caller may not.
 pub(super) fn may_set(
     id: &TagId,
     declared: Option<&Declared>,
@@ -143,13 +146,14 @@ pub(super) fn may_set(
 ///
 /// # Errors
 ///
-/// Returns `person_only` or `not_yours` where they may not.
+/// Returns `reserved_tag`, `person_only` or `not_yours` where they may not.
 pub(crate) fn may_set_by(
     id: &TagId,
     declared: Option<&Declared>,
     who: Who,
     is: impl Fn(&Setter) -> bool,
 ) -> Result<(), Refused> {
+    reserved(id)?;
     let Some(declared) = declared else {
         return may(who, MARKERS, "tag a card");
     };

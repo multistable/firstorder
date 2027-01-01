@@ -1,0 +1,536 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What the reads of the collection answer: `ListAnswered`, a page of its objects; `ReadAnswered`, one of them; and `Refused`, where either was refused.",
+  "title": "Repositories",
+  "$defs": {
+    "Page": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Repository"
+          },
+          "description": "What it lists, in the list's own order: the list's first things, or those after the one that its caller named."
+        },
+        "count": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "How many it lists."
+        },
+        "total": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "How many there are in all, with those that it leaves out."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "Whether it was cut: whether more stand after the last that it lists."
+        },
+        "after": {
+          "type": "string",
+          "description": "After which thing the next page begins, where more stand after the last that it lists: what its reader gives as `after`, as it stands here, to read on. Absent from the last page, and from each page of a list that takes no `after`."
+        },
+        "guidance": {
+          "type": "string",
+          "description": "Where the page was cut, what to know of the rest, and where it is empty, what was read, in one sentence. Absent from every other page."
+        }
+      },
+      "required": [
+        "items",
+        "count",
+        "total",
+        "truncated"
+      ],
+      "description": "One page of a list, 100 of its things at the most: what it lists, how many that is, how many there are in all, whether it was cut, where the next one begins and, where it was cut or lists nothing, what to know of the rest."
+    },
+    "Repository": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id",
+          "description": "Its id, which its maker chose.",
+          "x-fixed": true
+        },
+        "etag": {
+          "$ref": "#/$defs/Etag",
+          "description": "Which state of it this is, for a write to send back.",
+          "readOnly": true
+        },
+        "generation": {
+          "$ref": "#/$defs/Generation",
+          "description": "How many writes to its spec it has had.",
+          "readOnly": true
+        },
+        "managed_by": {
+          "$ref": "#/$defs/ManagedBy",
+          "description": "Who manages it. Absent while it is managed by hand."
+        },
+        "spec": {
+          "$ref": "#/$defs/RepositorySpec",
+          "description": "What a client wrote of it, and only that."
+        },
+        "defaults": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/InForce"
+          },
+          "description": "Each value in force that its spec leaves out, by the field's name, with where it comes from.",
+          "readOnly": true
+        },
+        "status": {
+          "$ref": "#/$defs/Status",
+          "description": "What the server observed of it.",
+          "readOnly": true
+        }
+      },
+      "required": [
+        "id",
+        "etag",
+        "generation",
+        "spec",
+        "defaults",
+        "status"
+      ],
+      "description": "An object of a collection: its id, which state of it this is, who manages it, what a client wrote of it, the values in force beside that, and what the server observed of it."
+    },
+    "Id": {
+      "type": "string",
+      "pattern": "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$",
+      "description": "An object's id: a slug that its maker chooses and that never changes, of lower-case letters, digits and hyphens, beginning with a letter and ending with a letter or a digit, 63 characters at most."
+    },
+    "Etag": {
+      "type": "string",
+      "description": "What a client sends back to say which state of an object it read. It is opaque: a client compares it and never reads into it."
+    },
+    "Generation": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "How many writes to its spec an object has had, from 1, at most 2^53 − 1. It rises on a write to the spec alone."
+    },
+    "ManagedBy": {
+      "type": "object",
+      "properties": {
+        "manager": {
+          "$ref": "#/$defs/Manager",
+          "description": "Which manager it is."
+        },
+        "id": {
+          "$ref": "#/$defs/ManagerId",
+          "description": "The manager's own id."
+        }
+      },
+      "required": [
+        "manager",
+        "id"
+      ],
+      "description": "The manager of an object that one manages, and that manager's own id."
+    },
+    "Manager": {
+      "description": "Who manages an object, from a set that may grow: a manager that writes it with no person at hand. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `files`: A folder's applier, which writes the objects of a folder of files. `terraform`: A Terraform workspace.",
+      "type": "string",
+      "examples": [
+        "files",
+        "terraform"
+      ],
+      "x-known-values": {
+        "files": "A folder's applier, which writes the objects of a folder of files.",
+        "terraform": "A Terraform workspace."
+      }
+    },
+    "ManagerId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A manager's own id: which folder's applier, or which Terraform workspace."
+    },
+    "RepositorySpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "forge_id": {
+          "$ref": "#/$defs/RepositoryNumber",
+          "x-fixed": true,
+          "description": "Its number at the forge, by which it is still the same repository under another name or another owner; set when the repository is connected, and never changed. No two repositories have one. Absent where nobody gave it, and it is then the forge's to say.",
+          "x-default-from": "forge"
+        },
+        "name": {
+          "$ref": "#/$defs/RepositoryName",
+          "description": "Its name at the forge, as `owner/name`, in the forge's own letters: a pull is found to be of the repository by this name, compared character by character. It is written anew where the forge renames the repository."
+        },
+        "required": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StatusName"
+          },
+          "description": "The named statuses that each of its pulls must pass before it merges, by name; none of them where it is an empty list. Absent where nobody said, and it is then not known, since the forge may require some: nothing of a change with an open pull there is merged until it is said.",
+          "x-default-from": "forge"
+        },
+        "merge": {
+          "$ref": "#/$defs/Merge",
+          "x-default-from": "binary",
+          "description": "How it merges a pull. Absent where the forge merges it as it stands."
+        },
+        "applied_by": {
+          "$ref": "#/$defs/StatusBeginning",
+          "x-default-from": "binary",
+          "description": "Where it lands once an apply of each merge has passed: the beginning of the names of the named statuses that report the apply on the commit that the merge made. Absent where it lands once merged."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "description": "What a client writes of a repository: each field that it gives, and none that it leaves out."
+    },
+    "RepositoryNumber": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "A repository's number at the forge, which the forge gives it and by which it is still the same one under another name or another owner: from 1, at most 2^53 − 1."
+    },
+    "RepositoryName": {
+      "type": "string",
+      "description": "A repository, as `owner/name`: two parts, neither empty, with no space and no other `/`.",
+      "pattern": "^[^/\\u0009\\u000a\\u000b\\u000c\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+/[^/\\u0009\\u000a\\u000b\\u000c\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+$"
+    },
+    "StatusName": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A named status, by its name: what the forge calls a check, or a commit's status."
+    },
+    "Merge": {
+      "description": "How a repository merges a pull, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `direct`: The forge merges the pull as it stands. `queue`: A queue takes the pull, tests it on the latest base, and merges it.",
+      "type": "string",
+      "examples": [
+        "direct",
+        "queue"
+      ],
+      "x-known-values": {
+        "direct": "The forge merges the pull as it stands.",
+        "queue": "A queue takes the pull, tests it on the latest base, and merges it."
+      }
+    },
+    "StatusBeginning": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The beginning of a named status's name, by which the policy names every named status that begins so: those that report a repository's apply."
+    },
+    "InForce": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "description": "The value, as the field of the spec would write it. Absent where the source alone knows it and the program has not read it there."
+        },
+        "from": {
+          "$ref": "#/$defs/Source",
+          "description": "Where it comes from."
+        }
+      },
+      "required": [
+        "from"
+      ],
+      "description": "A value in force that a spec leaves out, and where it comes from."
+    },
+    "Source": {
+      "description": "Where a value in force comes from, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `binary`: The program, which gives it. `forge`: The forge that holds the repository, which alone says the value: it is absent until the program has read it there.",
+      "type": "string",
+      "examples": [
+        "binary",
+        "forge"
+      ],
+      "x-known-values": {
+        "binary": "The program, which gives it.",
+        "forge": "The forge that holds the repository, which alone says the value: it is absent until the program has read it there."
+      }
+    },
+    "Status": {
+      "type": "object",
+      "properties": {
+        "observed": {
+          "$ref": "#/$defs/Generation",
+          "description": "The generation that the server last acted on."
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "description": "What the object is waiting on or failing at; none where it waits on nothing."
+        }
+      },
+      "required": [
+        "observed",
+        "conditions"
+      ],
+      "description": "An object's status: the server's alone, which no write sets."
+    },
+    "Condition": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "What the condition is about, as one word: `Removing` is an object whose removal has begun.",
+          "minLength": 1
+        },
+        "holds": {
+          "$ref": "#/$defs/Holds",
+          "description": "Whether it holds."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why it holds as it does, as one word.",
+          "pattern": "^[A-Za-z][A-Za-z0-9]*$"
+        },
+        "message": {
+          "type": "string",
+          "description": "Why it holds as it does, in a sentence."
+        },
+        "since": {
+          "$ref": "#/$defs/Time",
+          "description": "Since when it has held as it does."
+        }
+      },
+      "required": [
+        "type",
+        "holds",
+        "reason",
+        "message",
+        "since"
+      ],
+      "description": "What an object is waiting on or failing at, said where one word of state would say too little."
+    },
+    "Holds": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "true",
+          "description": "It holds."
+        },
+        {
+          "type": "string",
+          "const": "false",
+          "description": "It does not hold."
+        },
+        {
+          "type": "string",
+          "const": "unknown",
+          "description": "The server does not know."
+        }
+      ],
+      "description": "Whether a condition holds: one of three, a closed set."
+    },
+    "Time": {
+      "type": "string",
+      "description": "An instant, written in RFC 3339 and in UTC.",
+      "format": "date-time"
+    },
+    "NextAction": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "The command line. It runs as written or, with `params`, once each placeholder is filled."
+        },
+        "description": {
+          "type": "string",
+          "description": "What running it does, in one sentence."
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Param"
+          },
+          "description": "What each placeholder of the command takes, by its name."
+        }
+      },
+      "required": [
+        "command",
+        "description"
+      ],
+      "description": "A command that can be run next."
+    },
+    "Param": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/Scalar",
+          "description": "The value to give, known from this answer."
+        },
+        "default": {
+          "$ref": "#/$defs/Scalar",
+          "description": "What leaving it out means."
+        },
+        "enum": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The only values that it takes."
+        },
+        "description": {
+          "type": "string",
+          "description": "What it means in the command."
+        }
+      },
+      "description": "What one placeholder of a command takes."
+    },
+    "Scalar": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "int64",
+          "description": "A whole number."
+        },
+        {
+          "type": "string",
+          "description": "A text."
+        }
+      ],
+      "description": "A value that is written as one word of a command line."
+    },
+    "ListAnswered": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always true: the command did what was asked.",
+          "const": true
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that ran."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it took none."
+        },
+        "result": {
+          "$ref": "#/$defs/Page",
+          "description": "What it answers."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "result",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did what was asked.",
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "ReadAnswered": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always true: the command did what was asked.",
+          "const": true
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that ran."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it took none."
+        },
+        "result": {
+          "$ref": "#/$defs/Repository",
+          "description": "What it answers."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "result",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did what was asked.",
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "Refusal": {
+      "$ref": "refusal.json"
+    },
+    "Code": {
+      "$ref": "refusal.json#/$defs/Code"
+    },
+    "Class": {
+      "$ref": "refusal.json#/$defs/Class"
+    },
+    "Refused": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always false: the command did not do what was asked.",
+          "const": false
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that was asked for, as far as it was understood."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it never ran."
+        },
+        "error": {
+          "$ref": "#/$defs/Refusal"
+        },
+        "fix": {
+          "type": "string",
+          "description": "What to do about it. It never says the message again."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "error",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did not do what was asked.",
+      "not": {
+        "required": [
+          "result"
+        ]
+      }
+    }
+  }
+}

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The endpoint of an organisation's pools: where a router mounts it, and its row of the table.
 
+pub(super) mod runners;
+
 use super::table::{Address, Answers, Asks, Credential, Endpoint, Method, Shape, Takes};
 use crate::access::Permission;
 use crate::object::PoolSpec;

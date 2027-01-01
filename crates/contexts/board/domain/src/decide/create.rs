@@ -170,6 +170,7 @@ fn tags(command: &Create, caller: &Caller, given: &Given) -> Result<Vec<TagAdded
         added.push(TagAdded {
             tag: id.clone(),
             plain: declared.is_none(),
+            reason: None,
         });
     }
     Ok(added)
@@ -183,7 +184,7 @@ fn priority(given: Option<Priority>) -> Result<Priority, Refused> {
     }
 }
 
-/// Decides a split's own event, `card.split`, of an open card past the gate alone: a card in a role that waits for a yes is refused, whatever was decided, by a sentence that names its role. Its pieces' events are [`pieces`].
+/// Decides a split's own event, `card.split`, of an open card past the gate alone, that no pause holds: a card in a role that waits for a yes is refused, whatever was decided, by a sentence that names its role; and a paused one is, since its pieces would be paused by whoever split it, who may then resume what somebody else paused. Its pieces' events are [`pieces`].
 pub(super) fn split(card: &Card, command: &Split, caller: &Caller) -> Result<Vec<Event>, Refused> {
     may(
         Who::of(caller),
@@ -203,6 +204,12 @@ pub(super) fn split(card: &Card, command: &Split, caller: &Caller) -> Result<Vec
                 "A card in {} is not split: only a card past the gate is.",
                 said(role)
             ),
+        ));
+    }
+    if card.paused.is_some() {
+        return Err(refuse(
+            Code::Held,
+            "The card is paused, and a paused card is not split: it is split once it is resumed.",
         ));
     }
     if command.pieces.is_empty() {

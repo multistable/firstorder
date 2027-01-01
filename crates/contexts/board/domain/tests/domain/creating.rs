@@ -109,6 +109,7 @@ fn tags_on(n: u128) -> [Written; 3] {
         event: Event::TagAdded(TagAdded {
             tag: tag.parse().unwrap(),
             plain,
+            reason: None,
         }),
     })
 }
@@ -138,11 +139,7 @@ fn a_split_is_made_past_the_gate_and_each_piece_carries_its_cards_tags() {
     given.tags.insert("hold".parse().unwrap(), hold);
     given.tags.insert("nobody".parse().unwrap(), nobody);
     given.today.insert("hold".parse().unwrap(), 1);
-    let mut bug = bug().0;
-    for (id, plain) in [("hold", false), ("later", true), ("nobody", false)] {
-        let tag: wire::board::TagId = id.parse().unwrap();
-        bug.tags.insert(tag.clone(), TagAdded { tag, plain });
-    }
+    let bug = carrying(&[("hold", false), ("later", true), ("nobody", false)]);
     let split = Command::Split(Split { pieces: pieces() });
     let refused = [Role::Intake, Role::WaitingForYes].map(|role| {
         decide(
@@ -202,8 +199,14 @@ fn carrying(tags: &[(&str, bool)]) -> Card {
     let mut card = bug().0;
     for (id, plain) in tags {
         let tag: wire::board::TagId = id.parse().unwrap();
-        card.tags
-            .insert(tag.clone(), TagAdded { tag, plain: *plain });
+        card.tags.insert(
+            tag.clone(),
+            TagAdded {
+                tag,
+                plain: *plain,
+                reason: None,
+            },
+        );
     }
     card
 }
@@ -395,14 +398,7 @@ fn a_card_takes_one_route_type_acceptance_and_runner_at_create_and_at_tag() {
     let tag_two = Command::Tag(Tag {
         tag: "two".parse().unwrap(),
     });
-    let mut bug = bug().0;
-    bug.tags.insert(
-        "one".parse().unwrap(),
-        TagAdded {
-            tag: "one".parse().unwrap(),
-            plain: false,
-        },
-    );
+    let bug = carrying(&[("one", false)]);
 
     let met: Vec<_> = two_values()
         .into_iter()

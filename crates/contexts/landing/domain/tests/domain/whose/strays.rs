@@ -7,7 +7,7 @@ use wire::landing::{BranchName, PullFound};
 
 use crate::fixtures::bot;
 
-use super::{CARD, branch, footing, found, judged, persons, running, says};
+use super::{branch, footing, found, judged, persons, running, says};
 
 /// A pull is one card's own at most: a pull that another card's live link holds is none of this card's, whatever else points it here.
 ///
@@ -74,7 +74,7 @@ fn a_pull_of_a_repository_that_the_policy_does_not_name_is_none() {
 
 /// The program's pull from another branch than the card's, or from a fork, is none of the card's, whatever its card lines name, with a session of the kind `build` at work or not.
 ///
-/// Scenario: the program's pull from the branch of another card, `00000000-0000-0000-0000-00000000001e`, whose card line names `FO-12`, with a session of the kind `build` at work on `FO-12` at its opening and with none; the program's pull from a branch that is no card's, `reminder`, with the same line; and the program's pull from a fork, from a branch of `FO-12`'s name.
+/// Scenario: the program's pull from the branch of another card, `FO-30`, whose card line names `FO-12`, with a session of the kind `build` at work on `FO-12` at its opening and with none; the program's pull from a branch that is no card's, `reminder`, with the same line; and the program's pull from a fork, from a branch of `FO-12`'s name.
 ///
 /// Expected behavior:
 /// - each is none, as the program's pull from another branch.
@@ -94,7 +94,7 @@ fn the_programs_pull_from_another_branch_is_none_whatever_its_card_lines_name() 
         ..found()
     };
     let pulls = [
-        from(branch("00000000-0000-0000-0000-00000000001e")),
+        from(branch("FO-30")),
         from("reminder".parse().unwrap()),
         fork,
     ];
@@ -133,28 +133,32 @@ fn the_programs_pull_whose_push_tripped_is_none() {
     );
 }
 
-/// A branch named with another form of the card's id is not the card's branch: a branch is compared with the card's whole name, byte for byte.
+/// A branch named with another form of the card's key is not the card's branch: a branch is compared with the name of the card's, byte for byte.
 ///
-/// Scenario: the program's pull, and a person's, from a branch named for card `FO-12`'s id in capital letters, `fo/team/00000000-0000-0000-0000-00000000000C`, with a session of the kind `build` at work on the card at its opening.
+/// Scenario: the program's pull, and a person's, from a branch named for card `FO-12`'s key in small letters, `fo/fo-12`, from one that says more after the key, `fo/FO-12-mend`, and from one that is the key alone, `FO-12`, each with a session of the kind `build` at work on the card at its opening.
 ///
 /// Expected behavior:
-/// - the program's pull is none, as from another branch;
-/// - the person's is none, as nothing points it at the card.
+/// - the program's pull is none, as from another branch, from each;
+/// - the person's is none, as nothing points it at the card, from each.
 #[test]
-fn a_branch_named_with_another_form_of_the_cards_id_is_not_its_branch() {
-    let capitals = PullFound {
-        branch: branch(&CARD.to_uppercase()),
-        ..found()
-    };
+fn a_branch_named_with_another_form_of_the_cards_key_is_not_its_branch() {
+    for name in ["fo/fo-12", "fo/FO-12-mend", "FO-12"] {
+        let pull = PullFound {
+            branch: name.parse().unwrap(),
+            ..found()
+        };
 
-    assert_eq!(
-        judged(&capitals, &running(footing())),
-        Whose::None(Stray::OtherBranch)
-    );
-    assert_eq!(
-        judged(&persons(capitals), &running(footing())),
-        Whose::None(Stray::Nothing)
-    );
+        assert_eq!(
+            judged(&pull, &running(footing())),
+            Whose::None(Stray::OtherBranch),
+            "{name}"
+        );
+        assert_eq!(
+            judged(&persons(pull), &running(footing())),
+            Whose::None(Stray::Nothing),
+            "{name}"
+        );
+    }
 }
 
 /// A pull that a link of the card held, and that was unlinked, is neither its own nor its claim again, however it came to be linked and whatever points it here.

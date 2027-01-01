@@ -57,7 +57,7 @@ fn the_default_policy_is_three_files_of_the_policy_that_read() {
     assert!(Policy::read(&files).is_ok(), "{:?}", Policy::read(&files));
 }
 
-/// The default policy holds one board of nine columns, each role once, no person, and the tags `paused` and `quarantined`, each of which holds turns and only an engineer sets.
+/// The default policy holds one board of nine columns, each role once, no person, and the tags `paused` and `quarantined`, each of which holds turns and names no setter.
 ///
 /// Scenario: the default policy's files are read as the policy.
 ///
