@@ -80,6 +80,16 @@ async fn ended(empty: &Empty, caller: &Caller, named: &str) -> Result<Ended, Not
     asked(empty, &ours(), caller, named).await.unwrap()
 }
 
+/// Returns the token that the end `answer` ended, and what it owes the log; and fails where it ended none.
+fn now(answer: Result<Ended, NotEnded>) -> (KeptToken, TokenEnded) {
+    match answer {
+        Ok(Ended::Now { token, owed }) => (token, owed),
+        Ok(Ended::Before(_)) | Err(NotEnded::Refused(_) | NotEnded::NotKept) => {
+            panic!("the token was not ended: {answer:?}")
+        }
+    }
+}
+
 /// Returns whom a request that shows the token of `type` whose 32 bytes are each `n` is, as the endpoints that take the type ask it; or why it is nobody.
 async fn shown(empty: &Empty, r#type: TokenType, n: u8) -> Result<Bearer, NoBearer> {
     let store = empty.store_of(&ours());
@@ -132,9 +142,7 @@ async fn a_token_that_was_ended_signs_nobody_in() {
     let mut lines = Vec::new();
     for n in [0, 2, 3] {
         let answer = ended(&empty, &person(ADMIN), &ids[n].to_string()).await;
-        let Ok(Ended::Now { token, owed }) = answer else {
-            panic!("the token was not ended: {answer:?}");
-        };
+        let (token, owed) = now(answer);
         assert_eq!((token.id, &token.bearer), (ids[n], &bearers[n]));
         assert!(!token.live, "{token:?}");
         lines.push(owed);
@@ -282,7 +290,7 @@ async fn a_token_is_ended_once() {
     let first = kept(&empty, 1, &own).await.to_string();
     let second = kept_at(&empty, Some(LONG_AGO), 2, &own).await;
 
-    let now = ended(&empty, &laptop(NOBODY), &first).await;
+    let once = ended(&empty, &laptop(NOBODY), &first).await;
     let again = [
         ended(&empty, &laptop(NOBODY), &first).await,
         ended(&empty, &person(ADMIN), &first).await,
@@ -293,9 +301,7 @@ async fn a_token_is_ended_once() {
     ];
     empty.remove().await.unwrap();
 
-    let Ok(Ended::Now { token, owed: _ }) = now else {
-        panic!("the token was not ended: {now:?}");
-    };
+    let (token, _) = now(once);
     assert_eq!(again.to_vec(), vec![Ok(Ended::Before(token)); 2]);
     let made = serde_json::from_value(json!("2001-01-01T00:00:00Z")).unwrap();
     let ends = serde_json::from_value(json!("2001-01-31T00:00:00Z")).unwrap();

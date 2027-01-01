@@ -2,7 +2,7 @@
 //! A token ended before its time over the board's store and access's: the end and its line kept in one unit, or neither, and nothing of the token in the line or in the log lines.
 
 use access_domain::{Bearer, Token, TokenType};
-use access_ports::Store as _;
+use access_ports::{KeptToken, Store as _};
 use board_application::access::{Ended, NotEnded};
 use board_application::{Failure, SignedIn, end_token};
 use board_ports::{Fed, Store as _};
@@ -37,6 +37,16 @@ fn token(n: u8) -> Token {
 /// Returns whose the laptop's token of the person `id` is.
 fn laptop(id: u128) -> Bearer {
     Bearer::Laptop(ActorId::numbered(id))
+}
+
+/// Returns the token that the end `answer` ended; and fails where it ended none.
+fn now(answer: &Result<Ended, NotEnded>) -> KeptToken {
+    match answer {
+        Ok(Ended::Now { token, owed: _ }) => token.clone(),
+        Ok(Ended::Before(_)) | Err(NotEnded::Refused(_) | NotEnded::NotKept) => {
+            panic!("the token was not ended: {answer:?}")
+        }
+    }
 }
 
 impl Both {
@@ -111,34 +121,26 @@ async fn an_end_and_its_line_are_kept_in_one_unit() {
     both.remove().await;
 
     for (pair, id) in answers.chunks(2).zip([his, pools]) {
-        let [Ok(Ended::Now { token, owed: _ }), Ok(Ended::Before(again))] = pair else {
-            panic!("the token was not ended once: {pair:?}");
-        };
-        assert_eq!((token.id, token), (id, again));
+        let token = now(&pair[0]);
+        assert_eq!(token.id, id);
+        assert_eq!(pair[1], Ok(Ended::Before(token)));
     }
     assert!(
         matches!(answers[4], Err(NotEnded::Refused(_))),
         "{answers:?}"
     );
     assert_eq!(answers[4], answers[5]);
-    let written: Vec<Value> = followed
-        .lines
-        .iter()
-        .map(|fed| match fed {
-            Fed::Line(entry) => json!(entry),
-            Fed::Newer { .. } | Fed::Unread { .. } => panic!("a line does not read: {fed:?}"),
-        })
-        .collect();
     let line = |seq: u8, at: &str, actor: ActorId, via: &str, payload: Value| {
-        json!({
+        let line = json!({
             "seq": seq, "at": at, "actor": actor, "via": via, "kind": "token.ended",
             "payload": payload, "policy": 2,
-        })
+        });
+        Fed::Line(serde_json::from_value(line).unwrap())
     };
     let own = json!({"token": his, "type": "laptop", "actor": alan});
     let the_pools = json!({"token": pools, "type": "pool", "pool": "main"});
     assert_eq!(
-        written,
+        followed.lines,
         [
             line(1, "2027-01-01T00:00:10Z", alan, "laptop", own),
             line(2, "2027-01-01T00:00:12Z", grace, "page", the_pools),
@@ -168,10 +170,7 @@ async fn a_token_whose_line_is_not_kept_is_not_ended() {
     both.remove().await;
 
     assert!(matches!(failed, Err(Failure::Corrupt(_))), "{failed:?}");
-    let Ok(Ok(Ended::Now { token, owed: _ })) = ended else {
-        panic!("the token was not ended: {ended:?}");
-    };
-    assert_eq!(token.ends, at(20));
+    assert_eq!(now(&ended.unwrap()).ends, at(20));
 }
 
 /// Neither the line of a token's end nor any log line of the program holds the token's text or its hash, nor what the token was named by where that is no id, as where whoever ends it gives its text.
