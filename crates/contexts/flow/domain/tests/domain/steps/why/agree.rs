@@ -222,7 +222,7 @@ proptest! {
     /// - the code that is told is one of those that the table above gives the step, and `nowhere_to_run` is told where there is no pool and only there;
     /// - a card that waits for an attempt to be claimed, or to be gone, is told that the pool is offline where it is, and nowhere else, and then waits on an admin;
     /// - a card that is told as closed would be retired though the program held it, so that no hand-back brings anything; and of the closed cards one alone that a person holds is told as taken;
-    /// - an open card that a person holds is told to wait for its sign-off only where its last pull merged, and as taken only where it did not;
+    /// - an open card that a person holds is told to wait for its sign-off only where a last merge still owes it its end, and as taken only where none does;
     /// - no card that carries its yes is told that it waits for one, or that nobody accepts it;
     /// - since when is never after the moment of the question;
     /// - nothing is unsaid but where the log and the store are at odds.

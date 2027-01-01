@@ -187,7 +187,7 @@ fn since_when_is_the_nearest_line_that_makes_it_so() {
     }
 }
 
-/// A card that a person holds and whose last pull has merged is told as waiting for its sign-off, and for what comes after, where the board does not offer its end: it is open still, and nothing but an open sign-off keeps that end back. Any other is told as taken.
+/// A card that a person holds, and that a last merge still owes its end, is told as waiting for its sign-off, and for what comes after, where the board does not offer its end: it is open still, and nothing but an open sign-off keeps that end back. Any other is told as taken.
 ///
 /// Scenario: a person took a card in working 70 seconds after noon, whose pull is found open at 75, and merged at 80, and who moved it into awaiting sign-off at 90. It is asked about in both roles, and where the board offers the move for `last_merged`; so is a card whose pull merged at 65, before they took it; one whose pull is found open alone; and the first again in a role that a newer program wrote.
 ///

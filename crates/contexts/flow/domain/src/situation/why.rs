@@ -219,7 +219,7 @@ impl<'a> Known<'a> {
         Ok((state, since))
     }
 
-    /// Returns the state (of a card) of one that a person holds: that they took it over, and `since`; or that it awaits its sign-off, where it is open and its last pull has merged, since that merge, or its taking where that came later. Such a card is told here only where the board does not offer the move that the merge owes, and nothing but an open sign-off keeps that move back from a card that a person holds, which needs no yes: flow restates this from board's laws 4 and 5.
+    /// Returns the state (of a card) of one that a person holds: that they took it over, and `since`; or that it awaits its sign-off, where it is open and a last merge still owes it its end, since that merge, or its taking where that came later. Such a card is told here only where the board does not offer the move that the merge owes, and nothing but an open sign-off keeps that move back from a card that a person holds, which needs no yes: flow restates this from board's laws 4 and 5.
     fn in_a_persons_hands(&self, since: Since) -> (CardState, Since) {
         let merged = self.logged.run.follows.pulled() == Some(Follow::LastMerged);
         let open = !self.situation.closed && of_an_open_card(&self.situation.role);

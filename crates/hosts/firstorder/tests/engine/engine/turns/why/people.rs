@@ -316,7 +316,7 @@ async fn a_card_is_never_told_to_wait_for_what_becomes_of_a_held_comment() {
     assert_eq!(seen, expected);
 }
 
-/// The end that a last merge owes a card that a person holds waits for the card's sign-off, wherever the person puts the card meanwhile, and the card is told so; once it is signed off, the engine makes the move.
+/// The end that a last merge owes a card that a person holds waits for the card's sign-off, also once the person moved the card on, into awaiting sign-off, and the card is told so; once it is signed off, the engine makes the move.
 ///
 /// Scenario: a person takes a card, links it to a pull and sets its check `signoff` pending; the pull is found open, and then merged. Grace asks why the card waits, and the engine advances it; the person moves it into awaiting sign-off, and both do so again; and then sets the sign-off passed, and both do so once more.
 ///

@@ -81,7 +81,7 @@ pub enum AgentState {
 pub enum AfterSignoff {
     /// A person's move: the card stands in the column that awaits a sign-off.
     Move,
-    /// Its end: a person holds it, and its last pull has merged.
+    /// Its end, which a last merge still owes it: a person holds it.
     Done,
 }
 

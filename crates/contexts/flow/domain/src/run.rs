@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use wire::Open;
-use wire::board::{ActorId, CardMoved, LinkId, Seq, TagId, Why};
+use wire::board::{ActorId, CardMoved, LinkId, Role, Seq, TagId, Why};
 use wire::flow::{Occasion, SessionNumber, UsdMicros};
 use wire::landing::PullState;
 use wire::log::Entry;
@@ -26,7 +26,7 @@ pub struct Run {
     pub spent: UsdMicros,
     /// The card's lines (of the log) of news that wake, in the order of the log.
     pub wakes: Vec<Wake>,
-    /// The platform's moves that the card's lines (of the log) still call for, one of a decision's lines and one of a pull's, until the card next moves, closes or opens again; but a last merge's stays through a move from one open role into another.
+    /// The platform's moves that the card's lines (of the log) still call for, one of a decision's lines and one of a pull's, until the card next moves, closes or opens again; but a last merge's stays through a move on, from an open role into awaiting sign-off or landing.
     pub follows: Follows,
     /// The state (of a pull) that the card's last pull line (of the log) of each link holds, by the link that ties the pull to the card, until the link is removed.
     pub pulls: BTreeMap<LinkId, PullState>,
@@ -106,8 +106,8 @@ impl Follows {
         }
     }
 
-    /// Returns what of these is still owed once the card moved from one open role into another: `last_merged` alone. The board holds that move back for as long as the card's sign-off is open, and the card may move meanwhile, as into awaiting sign-off.
-    const fn after_a_move(self) -> Self {
+    /// Returns what of these is still owed once the card was moved on: `last_merged` alone, which the board holds back for as long as the card's sign-off is open.
+    const fn once_moved_on(self) -> Self {
         let pulled = match self.pulled {
             Some(Follow::LastMerged) => self.pulled,
             Some(Follow::Accepted | Follow::Declined | Follow::Duplicate | Follow::PullOpened)
@@ -253,15 +253,15 @@ fn tagged(run: Run, tag: &TagId, seq: Option<Seq>) -> Run {
     Run { tagged, ..run }
 }
 
-/// Folds `moved`, a move of the card by `actor`, into `run`: nothing before it is left to follow, but a last merge where the card went from one open role into another, and a move that says a no owes what a no does. A move out of done or dropped leaves nothing, so that a card which somebody opens again is not closed at once.
+/// Folds `moved`, a move of the card by `actor`, into `run`: nothing before it is left to follow, but a last merge where the card was moved on, from an open role into one that [`is_further_on`], and a move that says a no owes what a no does. Who made the move is not asked. A move out of done or dropped leaves nothing, so that a card which somebody opens again is not closed at once.
 fn after_a_move(run: Run, moved: &CardMoved, actor: &ActorId) -> Run {
     let owed = if declines(moved, actor, run.reporter.as_ref(), run.owner.as_ref()) {
         after_a_no(&run)
     } else {
         run.owed
     };
-    let follows = if of_an_open_card(&moved.from) && of_an_open_card(&moved.to) {
-        run.follows.after_a_move()
+    let follows = if of_an_open_card(&moved.from) && is_further_on(&moved.to) {
+        run.follows.once_moved_on()
     } else {
         Follows::default()
     };
@@ -269,6 +269,23 @@ fn after_a_move(run: Run, moved: &CardMoved, actor: &ActorId) -> Run {
         follows,
         owed,
         ..run
+    }
+}
+
+/// Returns whether a card that is moved into `role` waits for its end: in awaiting sign-off or landing. One that is moved into work, or put to a person, has more to be done, so that nothing ends it by itself but a later merge; and a role that the program does not know says nothing.
+const fn is_further_on(role: &Open<Role>) -> bool {
+    match role {
+        Open::Known(Role::AwaitingSignoff | Role::Landing) => true,
+        Open::Known(
+            Role::Intake
+            | Role::WaitingForYes
+            | Role::WaitingToStart
+            | Role::Working
+            | Role::NeedsPerson
+            | Role::Done
+            | Role::Dropped,
+        )
+        | Open::Unknown(_) => false,
     }
 }
 
