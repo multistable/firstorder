@@ -48,15 +48,6 @@ impl Act {
     /// Everything that a turn host asks for itself.
     const ALL: [Self; 3] = [Self::Card, Self::Report, Self::End];
 
-    /// Returns its name, which its answer's envelope says.
-    const fn name(self) -> &'static str {
-        match self {
-            Self::Card => "card",
-            Self::Report => "report",
-            Self::End => "end",
-        }
-    }
-
     /// Returns where its endpoint is mounted.
     const fn address(self) -> Address {
         match self {
@@ -83,7 +74,6 @@ where
         let (signatures, hosts, public) = given.clone();
         router.merge(endpoint(
             act.address(),
-            move |_| act.name(),
             unread,
             move |asked, named, request| {
                 let of = asked.clone();

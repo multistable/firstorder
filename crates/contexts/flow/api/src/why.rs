@@ -10,7 +10,7 @@ use axum::response::Response;
 use firstorder_http::{
     Asked, NOT_SIGNED_IN, PublicAddress, Stop, answered, ended, endpoint, judged, query, whose,
 };
-use flow_application::{CardCalls, NoBearer, NoSignIn, reader_token_at, sign_in_at};
+use flow_application::{CardCalls, NoBearer, NoSignIn, sign_in_at, token_at};
 use wire::access::OrganisationId;
 use wire::endpoints::WHY_AT;
 use wire::{Code, Refusal};
@@ -25,15 +25,10 @@ where
     C: CardCalls + 'static,
     M: Fn(&OrganisationId) -> C + Clone + Send + Sync + 'static,
 {
-    endpoint(
-        WHY_AT,
-        |_| "why",
-        unread,
-        move |asked, named, request| {
-            let told = told(asked.clone(), named, request, calls, public);
-            ended(asked, told)
-        },
-    )
+    endpoint(WHY_AT, unread, move |asked, named, request| {
+        let told = told(asked.clone(), named, request, calls, public);
+        ended(asked, told)
+    })
 }
 
 /// Answers a request of `method` to `uri`, whose path the endpoint holds, and whose `{org}` or `{card}` is no text once its percent-encoding is read: `bad_request`, before anything else is read.
@@ -58,6 +53,7 @@ async fn told<C: CardCalls>(
 ) -> Result<Response, Stop> {
     let (head, _) = request.into_parts();
     let (org, calls) = (organisation.as_str(), &calls);
+    let opened_by = asked.opened_by();
     let (calls, reader) = whose(
         &head.headers,
         public.as_ref(),
@@ -69,7 +65,8 @@ async fn told<C: CardCalls>(
         },
         NoSignIn::refusal,
         |text| async move {
-            let token = reader_token_at(org, Some(text)).map_err(fixed)?;
+            let token = token_at(org, Some(text), opened_by);
+            let token = token.map_err(|none| fixed(Box::new(none.refusal())))?;
             let calls = calls(token.organisation());
             let reader = calls.reader_of(&token).await.map_err(fixed)?;
             Ok::<_, Stop>((calls, reader))

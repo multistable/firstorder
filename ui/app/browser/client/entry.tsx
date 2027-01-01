@@ -12,9 +12,17 @@ import { askIn } from "../../src/shell/addresses.ts";
 import { sender } from "../../src/shell/calls.ts";
 import { lacking } from "../../tests/helpers/card.ts";
 
-/** Returns the port with Restart, which the page offers and does not call: here it is the invented Pause. */
+/**
+ * Returns the port with Restart, which the page offers and does not call: here it is the invented
+ * Pause, and its reader may take it where they may pause, since no permission of it is published.
+ */
 function restarts(port: PiecePort): PiecePort {
-  return { ...port, acts: { ...port.acts, restart: port.acts.pause } };
+  const holds = { ...port.may.holds, restart: port.may.holds.pause };
+  return {
+    ...port,
+    may: { ...port.may, holds },
+    acts: { ...port.acts, restart: port.acts.pause },
+  };
 }
 
 const at = {

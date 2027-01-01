@@ -9,13 +9,14 @@ use std::num::NonZeroU32;
 use wire::Open;
 use wire::board::{
     AskId, AskKind, CardClosed, CardCreated, CardEdited, CardMoved, ChannelId, CheckSet,
-    CheckState, CheckWaived, Closing, CommentAdded, Grounds, Holder, Role, SIGNOFF, Subject,
-    TagAdded, TagId,
+    CheckState, Closing, CommentAdded, Grounds, Holder, Role, SIGNOFF, Subject, TagAdded, TagId,
 };
+use wire::flow::TurnStarted;
 use wire::log::{Entry, Event};
 use wire::policy::PAUSED;
 
 use crate::card::{Ask, Card, Check, Closed, Comment, Decision, Settled, Settling, Standing, Stop};
+use crate::given::MayRead;
 use crate::moves::awaits_yes;
 
 pub use listed::{Listed, listed};
@@ -79,6 +80,7 @@ fn created(created: &CardCreated, entry: &Entry) -> Card {
         proof: None,
         brief: None,
         turns: std::collections::BTreeMap::new(),
+        began_under: MayRead::OF_NO_TURN,
     }
 }
 
@@ -104,9 +106,7 @@ fn fold(card: &mut Card, entry: &Entry) {
         | Event::IdentityBound(_)
         | Event::IdentityUnbound(_)
         | Event::TokenEnded(_) => {}
-        Event::TurnStarted(started) => {
-            card.turns.insert(started.turn, entry.seq);
-        }
+        Event::TurnStarted(started) => fold_start(card, started, entry),
         Event::CardEdited(edited) => fold_edit(card, edited),
         Event::CardMoved(moved) => fold_move(card, moved, entry),
         Event::CardAccepted(accepted) => {
@@ -148,7 +148,14 @@ fn fold(card: &mut Card, entry: &Entry) {
             card.files.insert(file.file, file.clone());
         }
         Event::CheckSet(set) => fold_check(card, set, entry),
-        Event::CheckWaived(waived) => fold_waiver(card, waived),
+        Event::CheckWaived(waived) => {
+            let check = card.checks.iter_mut().find(|check| {
+                check.set.check == waived.check && check.set.subject == waived.subject
+            });
+            if let Some(check) = check {
+                check.set.state = Open::Known(CheckState::Waived);
+            }
+        }
         Event::ProofGiven(given) => card.proof = Some(given.clone()),
         Event::CommentAdded(_)
         | Event::CommentEdited(_)
@@ -158,6 +165,12 @@ fn fold(card: &mut Card, entry: &Entry) {
         | Event::AskAnswered(_)
         | Event::AskWithdrawn(_) => fold_words(card, entry),
     }
+}
+
+/// Folds the start of a turn: the line that it began by, and what the policy let its kind read as it began.
+fn fold_start(card: &mut Card, started: &TurnStarted, entry: &Entry) {
+    card.turns.insert(started.turn, entry.seq);
+    card.began_under = card.began_under.with(started);
 }
 
 /// Returns the stop that `entry` makes, for the `reason` that it gives, if it gives one.
@@ -310,17 +323,6 @@ fn fold_check(card: &mut Card, set: &CheckSet, entry: &Entry) {
     };
     if said && set.check.as_str() == SIGNOFF && set.subject == Open::Known(Subject::Card) {
         settle_by_act(card, AskKind::Signoff, entry);
-    }
-}
-
-/// Folds a waiver: the check of its subject and name, where the card has one, is waived.
-fn fold_waiver(card: &mut Card, waived: &CheckWaived) {
-    let check = card
-        .checks
-        .iter_mut()
-        .find(|check| check.set.check == waived.check && check.set.subject == waived.subject);
-    if let Some(check) = check {
-        check.set.state = Open::Known(CheckState::Waived);
     }
 }
 

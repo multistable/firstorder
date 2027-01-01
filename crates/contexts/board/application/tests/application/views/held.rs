@@ -2,11 +2,10 @@
 //! Who is told the words of a turn that are held, and whom they were meant for: the turn's own kind, the card's engineer and whoever holds `private.read` on its board, and nobody else, whichever way they read the card: its view, the list of its asks, the feed, and what a turn is told; and that the card stays where its engineer finds them.
 
 use firstorder_board_application::{
-    AsksAsked, Data, Engineer, Judging, MayRead, Presence, Sender, Store, feed, list_asks,
-    turn_card,
+    AsksAsked, Engineer, Judging, MayRead, Presence, Sender, Store, feed, list_asks, turn_card,
 };
 use serde_json::{Value, json};
-use wire::access::{Caller, Kind, Role, Surface, Turn};
+use wire::access::{Caller, Classification, Kind, Role, Surface, Turn};
 use wire::board::{ActorId, AskId, Command, Create};
 use wire::{Code, Open};
 
@@ -54,8 +53,8 @@ fn turn(kind: Kind) -> Turn {
 fn policy() -> Judging {
     let mut judging = judging(&["main"]);
     judging.may_read = MayRead {
-        build: Data::Internal,
-        investigate: Data::Private,
+        build: Classification::Internal,
+        investigate: Classification::Restricted,
     };
     judging.engineers = vec![Engineer {
         actor: ENGINEER,

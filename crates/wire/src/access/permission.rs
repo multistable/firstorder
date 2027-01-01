@@ -71,9 +71,6 @@ pub enum Permission {
     /// Give a card's proof, one's word on what ran on its change.
     #[serde(rename = "card.proof")]
     CardProof,
-    /// Begin a card's next turn fresh, from its brief.
-    #[serde(rename = "card.restart")]
-    CardRestart,
     /// Accept a card's brief, so that its work may begin.
     #[serde(rename = "card.accept")]
     CardAccept,
@@ -86,9 +83,6 @@ pub enum Permission {
     /// Raise the spending limit of a card or a project.
     #[serde(rename = "card.raise")]
     CardRaise,
-    /// Stop a card's running turn.
-    #[serde(rename = "card.stop")]
-    CardStop,
     /// Pause a card or a project, and resume it. Whoever holds it from a laptop resumes what that laptop's own person alone paused, and nothing else.
     #[serde(rename = "card.pause")]
     CardPause,
@@ -263,12 +257,10 @@ impl Permission {
         Self::CardAsk,
         Self::CardCheck,
         Self::CardProof,
-        Self::CardRestart,
         Self::CardAccept,
         Self::CardDecline,
         Self::CardWaive,
         Self::CardRaise,
-        Self::CardStop,
         Self::CardPause,
         Self::CardRedact,
         Self::CardTagGuarded,
@@ -356,7 +348,6 @@ impl Permission {
             | Self::CardDecline
             | Self::CardWaive
             | Self::CardRaise
-            | Self::CardStop
             | Self::CardRedact
             | Self::CardTagGuarded
             | Self::CardPass
@@ -397,7 +388,6 @@ impl Permission {
             | Self::CardAsk
             | Self::CardCheck
             | Self::CardProof
-            | Self::CardRestart
             | Self::CardPause
             | Self::PlanBrief
             | Self::PrivateRead

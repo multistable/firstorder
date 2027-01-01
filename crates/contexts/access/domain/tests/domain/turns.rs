@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The check of a turn's permission against the laws of `docs/spec/access.md`: its own card, a create with its tags and the search on its card's board as its kind declares, no act that is a person's own, and nothing once its attempt has ended. What each kind declares is access's own table, which `kinds.rs` holds to board's table of commands.
+//! The check of a turn's permission against the laws of `docs/spec/access.md`: its own card, a create with its tags and the search on its card's board as its kind declares, no act that is a person's own, and nothing once its attempt has ended. What each kind declares is a table of the published language's, which `kinds.rs` holds to board's table of commands.
 
 use firstorder_access_domain::check::{
     Allowed, CallerGrants, Card, Missing, Resource, Step, Target, check,
 };
-use firstorder_access_domain::declares;
 use wire::access::{Caller, Kind, Permission, Turn};
 use wire::board::CardId;
 
@@ -20,7 +19,7 @@ pub(crate) fn turn(kind: Kind) -> CallerGrants {
         live: true,
     });
     CallerGrants {
-        declared: declares(kind),
+        declared: kind.declares(),
         board: Some("main".parse().unwrap()),
         ..asking(caller, Vec::new())
     }

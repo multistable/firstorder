@@ -113,7 +113,7 @@ const OPEN: [(&str, usize); 50] = [
     ("contracts/skill-install.json", 0),
     ("contracts/dev-cases.json", 0),
     ("contracts/dev-read.json", 1),
-    ("contracts/events.json", 24),
+    ("contracts/events.json", 25),
     ("contracts/commands.json", 11),
     ("contracts/policy-check.json", 3),
     ("contracts/receipt.json", 0),

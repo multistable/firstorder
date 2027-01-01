@@ -7,12 +7,13 @@ use access_domain::{Bearer, Email, Token, TokenType};
 use access_ports::Store as _;
 use board_ports::Store as _;
 use board_ports::suite::Stores as _;
-use flow_application::{Making, MakingAsked, PoolCalls as _, make_pool, pool_token_at};
+use flow_application::{Making, MakingAsked, PoolCalls as _, make_pool, token_at};
 use pg::TestDatabase;
 use serde_json::{Value, json};
 use wire::Refusal;
 use wire::access::{Caller, Role, Surface};
 use wire::board::ActorId;
+use wire::endpoints::Credential;
 use wire::object::{Object, PoolSlots, PoolSpec, PoolToken};
 use wire::policy;
 
@@ -257,7 +258,7 @@ async fn a_pool_and_its_token_are_kept_by_one_unit_or_neither_is() {
 
     let (main, token) = made(asked(&given, 1, laptop(GRACE, Role::Owner), "main", 2).await);
     let wrote = both.empty.kept(ONE_UNIT).await;
-    let shown = pool_token_at("local", Some(token.as_str())).unwrap();
+    let shown = token_at("local", Some(token.as_str()), &[Credential::Pool]).unwrap();
     let whose = calls(&both, 2, &given).pool_of(&shown).await;
     let same = Given::new(&both, lease);
     let parts = calls(&both, 3, &same);

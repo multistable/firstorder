@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! GitHub's pull, planted with each value that the adapter reads apart, and with what it cannot read.
 
-use firstorder_landing_infrastructure::GitHub;
 use landing_ports::Forge;
 use serde_json::{Value, json};
 use wire::landing::{Account, ForgeFailure, PullFound, PullState};
 use wiremock::ResponseTemplate;
 
-use crate::stand_in::{answer, answering, open_body, path_of, pull, read};
+use crate::stand_in::{
+    answer, answering, answers, forge_at, in_memory, open_body, path_of, pull, read,
+};
 
 /// Returns the recorded open pull with `change` made to it.
 fn planted(change: impl FnOnce(&mut Value)) -> Value {
@@ -107,7 +108,7 @@ async fn an_answer_that_cannot_be_read_whole_is_unreadable() {
         (path_of(n), answer)
     });
     let server = answering(answers.collect()).await;
-    let forge = GitHub::new(&server.uri(), None).unwrap();
+    let forge = forge_at(&server);
     for (n, body) in (1..).zip(&bodies) {
         let answers = forge.read(&[pull(n)]).await;
         assert_eq!(answers, [Err(ForgeFailure::Unreadable)], "{body}");
@@ -141,4 +142,25 @@ async fn a_redirect_is_part_of_the_one_asking() {
     assert_eq!((found.pull, found.state), (pull(1), PullState::Open));
     assert_eq!(missing, [Err(ForgeFailure::Missing)]);
     assert_eq!(server.received_requests().await.unwrap().len(), 2);
+}
+
+/// A redirect to another server is not followed, so that what a question carries reaches no other server, and the pull is unreadable.
+///
+/// Scenario: a stand-in answers the pull 1 with a redirect, 301, to the same path at another address of this machine, `127.0.0.2`, and would answer whatever is asked next, there too, with the recorded open pull.
+///
+/// Expected behavior:
+/// - the pull is unreadable, and is not the one that the other server holds;
+/// - one question was heard.
+#[tokio::test]
+async fn a_redirect_to_another_server_is_not_followed() {
+    let elsewhere = format!("location: http://127.0.0.2{}\r\n", path_of(1));
+    let (mut server, forge) = in_memory(vec![
+        answers("301 Moved Permanently", &elsewhere, ""),
+        answers("200 OK", "", &open_body().to_string()),
+    ]);
+
+    let found = forge.read(&[pull(1)]).await;
+
+    assert_eq!(found, [Err(ForgeFailure::Unreadable)]);
+    assert_eq!(server.heard().len(), 1);
 }
