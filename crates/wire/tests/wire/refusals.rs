@@ -4,6 +4,8 @@
 #[cfg(test)]
 mod drifted;
 #[cfg(test)]
+mod not_well;
+#[cfg(test)]
 mod problems;
 #[cfg(test)]
 mod receipts;
@@ -73,6 +75,7 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::BadPolicy, "bad_policy", "invalid"),
     (Code::Drifted, "drifted", "invalid"),
     (Code::SmokeFailed, "smoke_failed", "invalid"),
+    (Code::NotWell, "not_well", "invalid"),
     (Code::PlanShape, "plan_shape", "invalid"),
     (Code::PlanWithoutAim, "plan_without_aim", "invalid"),
     (Code::PlanWithoutProof, "plan_without_proof", "invalid"),
@@ -466,6 +469,7 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/serve.json",
             "contracts/up.json",
             "contracts/smoke.json",
+            "contracts/doctor.json",
             "contracts/card-view.json",
             "contracts/card-why.json",
             "contracts/cards-page.json",

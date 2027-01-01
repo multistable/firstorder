@@ -17,7 +17,7 @@ use board_application::{
     Busy, Card, Judging, Locking, Read, Store, access, begin, finish, lines, lock_if_free, now,
     read_judging, still_in_force,
 };
-use flow_domain::{EffectKind, KeptEffect, LeaseNumber, Run, Step, fold, judge};
+use flow_domain::{EffectKey, KeptEffect, LeaseNumber, Run, Step, fold, judge};
 use flow_ports::{Attempts, Effects, Failure as Flow};
 use wire::Time;
 use wire::access::Signatures;
@@ -141,7 +141,7 @@ where
     let Some((unit, read)) = free(board, unit, card).await.map_err(Failure::Board)? else {
         return Ok(Advanced::PassedOver);
     };
-    let effect = effects.lock_effect(unit, card, EffectKind::ReadPulls).await;
+    let effect = effects.lock_effect(unit, EffectKey::ReadPulls(card)).await;
     let (unit, reading) = effect.map_err(Failure::Flow)?;
     let attempts = parts.attempts.lock_attempts(unit, card).await;
     let (unit, kept) = attempts.map_err(Failure::Flow)?;

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Performs an effect (an act owed outside), by its row's id: begins a try of it in one unit, calls the outside in none, and settles what came back in a second. This is the same for every kind: the effect's row, the policy in force, the try's number and its end, and the two units. What is a kind's own it gives as a [`Kind`], in a module of its own, `pulls` for the read of a card's pulls: whoever adds a kind writes that module, and one arm of [`perform`].
+//! Performs an effect (an act owed outside), by its row's id: begins a try of it in one unit, calls the outside in none, and settles what came back in a second. This is the same for every kind: the effect's row, the policy in force, the try's number and its end, and the two units. What is a kind's own it gives as a [`Kind`], in a module of its own, `pulls` for the read of a card's pulls: whoever adds a kind gives it its case of [`EffectKey`], and writes that module and one arm of [`perform`].
 
 mod kind;
 mod pulls;
 
 use board_application::{Store, access, begin, finish, now};
-use flow_domain::{EffectId, EffectKind, KeptEffect, Standing};
+use flow_domain::{EffectId, EffectKey, KeptEffect, Standing};
 use flow_ports::{Attempts, Effects};
 use wire::Time;
 
@@ -45,7 +45,7 @@ enum Begun<L> {
 
 /// Performs the effect of the row `id` on `parts`, those of its organisation. In one unit it looks at the card that owes the effect and keeps that a try of it began, with the try's number and its end, [`TRY_SECONDS`](flow_domain::TRY_SECONDS) on; then it calls the outside, in no unit; and in a second unit it keeps what came back, where the try is still the row's last and has not ended, with when the effect is due again. Each of the two reads the policy in force as the last kept, and judges by it whether the card owes the act, by one judgement of the kind's. The row is removed where the card owes it no more, by the first unit before the outside is asked, and by the second.
 ///
-/// Each of the two takes its locks in one order: it reads the policy, which locks nothing, and locks the card and then the effect; the head of the organisation's log comes last, and only where a line is written. The first waits for no card that another unit holds, and the second waits. The row is read once before the first, in a unit of its own that locks nothing, for its kind and the card that it names.
+/// Each of the two takes its locks in one order: it reads the policy, which locks nothing, and locks the card and then the effect; the head of the organisation's log comes last, and only where a line is written. The first waits for no card that another unit holds, and the second waits. The row is read once before the first, in a unit of its own that locks nothing, for its key: its kind and the card that owes it.
 ///
 /// Where the tries of the effect have failed for an hour, the unit that keeps a failure writes the card's line that says so, `effect.failed`, once for each time from which they fail: the second unit, of the try that it settles as failed; and the first, of the try before the one that it begins, where nothing settled that.
 ///
@@ -78,12 +78,15 @@ where
     let Some(owed) = owed else {
         return Ok(Performed::Settled);
     };
-    match owed.kind {
-        EffectKind::ReadPulls => perform_as(parts, &ReadPulls::over(parts), &owed, rest).await,
+    match owed.key {
+        EffectKey::ReadPulls(card) => {
+            let kind = ReadPulls::over(parts, card);
+            perform_as(parts, &kind, &owed, rest).await
+        }
     }
 }
 
-/// Performs `owed`, an effect as its row was read with nothing locked, as an effect of `kind`, as [`perform`] says.
+/// Performs `owed`, an effect as its row was read with nothing locked, by `kind`, its kind for who owes it, as [`perform`] says.
 ///
 /// # Errors
 ///
@@ -130,10 +133,10 @@ where
     let Some((judging, unit)) = judged.map_err(Failure::Board)? else {
         return Ok(Begun::Not(Performed::Again { at: owed.next() }));
     };
-    let Some((unit, held)) = kind.hold_if_free(unit, owed).await? else {
+    let Some((unit, held)) = kind.hold_if_free(unit).await? else {
         return Ok(Begun::Not(Performed::Again { at: owed.next() }));
     };
-    let locked = effects.lock_effect(unit, owed.card, owed.kind).await;
+    let locked = effects.lock_effect(unit, owed.key).await;
     let (unit, kept) = locked.map_err(Failure::Flow)?;
     let Some(effect) = kept.filter(|kept| kept.id == owed.id) else {
         return Ok(Begun::Not(Performed::Settled));
@@ -163,7 +166,7 @@ where
     Ok(begun)
 }
 
-/// Settles `tried`, the try that began, with what its call brought back, `answer`, in a unit of its own, where it still stands. It reckons again `rest`, the rest that the call began, once it read the unit's time, whether or not the try stands.
+/// Settles `tried`, the try that began, with what its call brought back, `answer`, in a unit of its own, where it still stands: by a look of the unit's own, under the policy that it holds, and by nothing that was found before the call; where that look finds that the act is owed no more, the unit records nothing and removes the row. It reckons again `rest`, the rest that the call began, once it read the unit's time, whether or not the try stands.
 ///
 /// # Errors
 ///
@@ -187,8 +190,8 @@ where
         // A policy was kept after each of its reads: the try stands until its end.
         return Ok(Performed::Again { at: tried.next() });
     };
-    let (unit, held) = kind.hold(unit, tried).await?;
-    let locked = effects.lock_effect(unit, tried.card, tried.kind).await;
+    let (unit, held) = kind.hold(unit).await?;
+    let locked = effects.lock_effect(unit, tried.key).await;
     let (unit, kept) = locked.map_err(Failure::Flow)?;
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
     *rest = K::rest(answer, at);
@@ -197,8 +200,11 @@ where
         Standing::Late => return Ok(Performed::Late),
         Standing::Overtaken => return Ok(Performed::Overtaken),
     }
-    let recorded = kind.record(unit, &judging, held, tried, answer, at).await;
-    let (unit, next) = recorded?;
+    let (unit, look) = kind.look(unit, &judging, held).await?;
+    let (unit, next) = match look {
+        None => (unit, None),
+        Some(look) => kind.record(unit, &judging, look, tried, answer, at).await?,
+    };
     let (kept, performed) = match next {
         None => {
             let removed = effects.remove_effect(unit, tried).await;

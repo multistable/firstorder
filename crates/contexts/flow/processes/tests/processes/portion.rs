@@ -9,7 +9,7 @@ use wire::access::OrganisationId;
 use wire::board::CardId;
 
 use crate::stand_in::{
-    BUSY, Call, StandIn, at, card, each, lease, organisation, performed, settled,
+    BUSY, Call, StandIn, at, card, each, effect, lease, organisation, performed, settled,
 };
 
 /// Returns the id of the organisation numbered `n`, so that the ids of a greater number come later.
@@ -259,7 +259,7 @@ async fn a_forge_that_fails_one_organisations_effect_rests_for_every_other() {
 
     assert_eq!(engine.tried(), [card(1)]);
     let tried = Tried {
-        card: card(1),
+        effect: effect(1).key,
         became: Ok(again),
         rest: Some(rest),
     };

@@ -7,7 +7,8 @@ use wire::flow::AttemptRef;
 use wire::{AttemptText, Code};
 
 use crate::call::Stop;
-use crate::credentials::{Held, Server, Source, URL_VARIABLE, addressed, judged};
+use crate::credentials::{Held, Server, URL_VARIABLE, addressed, judged};
+use crate::source::Source;
 
 /// The variable of the program's environment that names the file that holds the token of a turn's attempt, as what runs the turn writes it there and keeps it renewed; nothing in a build sets it yet. The token goes only with the address of [`URL_VARIABLE`].
 pub const TOKEN_FILE_VARIABLE: &str = "FIRSTORDER_TOKEN_FILE";

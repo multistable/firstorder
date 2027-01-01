@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Access's application against its store on Postgres, on the server that `cargo xtask verify` starts: an organisation's making, the first token, a grant given and a grant revoked, with the log line of a refused check, the check of a command's caller, a member invited, signed in and unbound, a member invited with no caller to judge, an automation made, a browser signed in, a token's bearer, and whose an installation (of an app) is; and, on no store, whether whoever calls is the workload that is expected.
+//! Access's application against its store on Postgres, on the server that `cargo xtask verify` starts: an organisation's making, the first token, a grant given and a grant revoked, with the log line of a refused check, the check of a command's caller, a member invited, signed in and unbound, a member invited with no caller to judge, an automation made, a browser signed in, a token's bearer, an installation (of an app) bound, and whose one is; and, on no store, whether whoever calls is the workload that is expected.
 
 #[cfg(test)]
 mod automations;
@@ -20,6 +20,8 @@ mod given;
 #[cfg(test)]
 mod grant;
 #[cfg(test)]
+mod installation;
+#[cfg(test)]
 mod logged;
 #[cfg(test)]
 mod organisation;
@@ -27,8 +29,6 @@ mod organisation;
 mod people;
 #[cfg(test)]
 mod permitted;
-#[cfg(test)]
-mod routes;
 #[cfg(test)]
 mod sign_in;
 #[cfg(test)]

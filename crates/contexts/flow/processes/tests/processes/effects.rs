@@ -152,7 +152,7 @@ async fn an_effect_that_fails_stops_no_other_and_keeps_nothing_of_its_card() {
         assert!(last.ends_with(&kept), "{calls:?}");
         let not_performed = Told::NotPerformed {
             organisation: acme(),
-            card: card(2),
+            effect: effect(2).key,
             why: NotPerformed::Failed(why),
         };
         assert_eq!(told, [not_performed]);
@@ -183,7 +183,7 @@ async fn a_try_that_takes_longer_than_it_may_is_cut_and_told_as_late() {
         told,
         [Told::NotPerformed {
             organisation: acme(),
-            card: card(1),
+            effect: effect(1).key,
             why: NotPerformed::Late,
         }]
     );
@@ -328,7 +328,7 @@ async fn a_failed_asking_rests_the_forge_until_the_rest_ends() {
     }
 
     let failed = vec![Tried {
-        card: card(1),
+        effect: effect(1).key,
         became: Ok(again),
         rest: Some(resting(Failed::Unreachable)),
     }];
@@ -362,7 +362,7 @@ async fn the_loop_tells_the_failure_that_began_a_rest_once() {
         told,
         [Told::NotPerformed {
             organisation: acme(),
-            card: card(1),
+            effect: effect(1).key,
             why: NotPerformed::NotRead(Failed::Refused),
         }]
     );
@@ -416,7 +416,7 @@ async fn the_rest_that_a_try_began_is_kept_whatever_became_of_the_try() {
             .chain(after)
             .map(|why| Told::NotPerformed {
                 organisation: acme(),
-                card: card(1),
+                effect: effect(1).key,
                 why,
             })
             .collect();

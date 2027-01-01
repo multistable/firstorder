@@ -9,7 +9,8 @@ use board_infrastructure::testing::bound_to;
 use board_infrastructure::{PostgresCell as BoardCell, PostgresStore as BoardStore};
 use board_ports::Store as _;
 use flow_application::{
-    Advanced, Cell as _, CellParts, Engine as _, EngineParts, Failing, Failure, Organisations,
+    Advanced, Cell as _, CellParts, EffectKey, Engine as _, EngineParts, Failing, Failure,
+    Organisations,
 };
 use flow_infrastructure::{
     PostgresAttempts, PostgresCell as FlowCell, PostgresEffects, PostgresStore as FlowStore,
@@ -187,7 +188,7 @@ async fn an_organisation_that_owes_only_an_effect_has_work_and_the_beat_performs
         followed: following(0),
         advanced: vec![],
         performed: Ok(vec![Tried {
-            card: made,
+            effect: EffectKey::ReadPulls(made),
             became: Ok(again(960)),
             rest: None,
         }]),

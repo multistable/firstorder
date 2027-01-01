@@ -2,7 +2,7 @@
 //! The kinds of an effect, each with its number and the act that a line says of it; and what a try makes of an effect: when it begins and ends, whether what comes back from it stands, when the effect is due again, after a try that was settled, one that nothing settled and one that could not begin, and what its card's log is told of one that keeps failing.
 
 use firstorder_flow_domain::{
-    EffectId, EffectKind, KeptEffect, Standing, TOLD_AFTER_SECONDS, TRY_SECONDS,
+    EffectId, EffectKey, EffectKind, KeptEffect, Standing, TOLD_AFTER_SECONDS, TRY_SECONDS,
 };
 use wire::Open;
 use wire::board::CardId;
@@ -14,8 +14,7 @@ use crate::fixtures::at;
 fn owed() -> KeptEffect {
     KeptEffect {
         id: EffectId::numbered(1),
-        card: CardId::numbered(1),
-        kind: EffectKind::ReadPulls,
+        key: EffectKey::ReadPulls(CardId::numbered(1)),
         tries: 0,
         due: at(0),
         ends: None,
@@ -42,10 +41,10 @@ fn a_kinds_number_is_its_own_for_good() {
 /// The published contract of the log's events, whose `OwedAct` names every act that a line can say of an effect: what the program's list of its kinds is held to.
 const EVENTS: &str = include_str!("../../../../../../../contracts/events.json");
 
-/// Returns the act that a line says of an effect of `kind`, as the contract names it: a kind that the program gains stops the build here until its own is said.
-const fn act(kind: EffectKind) -> &'static str {
+/// Returns the key of an effect of `kind`, and the act that a line says of it, as the contract names it: a kind that the program gains stops the build here until its own are said.
+const fn of(kind: EffectKind) -> (EffectKey, &'static str) {
     match kind {
-        EffectKind::ReadPulls => "read_pulls",
+        EffectKind::ReadPulls => (EffectKey::ReadPulls(CardId::numbered(1)), "read_pulls"),
     }
 }
 
@@ -60,14 +59,15 @@ const fn act(kind: EffectKind) -> &'static str {
 fn each_act_that_a_line_can_say_is_that_of_one_kind() {
     let mut said = Vec::new();
     for kind in EffectKind::ALL {
+        let (key, act) = of(kind);
         let failing = KeptEffect {
-            kind,
+            key,
             failing_since: Some(at(0)),
             ..owed()
         };
         let line = failing.told(at(3_600)).unwrap();
         let written = serde_json::to_value(line.effect).unwrap();
-        assert_eq!(written, act(kind), "{kind:?}");
+        assert_eq!(written, act, "{kind:?}");
         said.push(written.as_str().unwrap().to_owned());
     }
     said.sort_unstable();

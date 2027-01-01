@@ -16,7 +16,7 @@ use wire::landing::{ForgeFailure, PullState};
 
 use super::super::advance::{accepted, elsewhere, unheld};
 use super::super::{Both, at};
-use super::{FAR, Held, again, linked, scripted, unlinked};
+use super::{FAR, Held, again, card_of, linked, scripted, unlinked};
 use crate::policy::policy;
 
 /// Returns the rest that the forge's failure `failed` begins, which ends at `until` seconds.
@@ -38,7 +38,10 @@ impl Both {
             self.advanced(8, lease, *card).await;
         }
         let mut effects = self.owed(FAR).await;
-        effects.sort_by_key(|effect| cards.iter().position(|card| *card == effect.card));
+        effects.sort_by_key(|effect| {
+            let owes = card_of(effect.key);
+            cards.iter().position(|card| *card == owes)
+        });
         effects.try_into().unwrap()
     }
 }
@@ -88,7 +91,7 @@ async fn the_rest_leaves_the_performing_whatever_became_of_the_try() {
         both.tries(10, second, &forge),
         forge.while_asked(both.tries(200, second, &silent))
     );
-    let removed = [3, 103].map(|n| unlinked(third.card, n));
+    let removed = [3, 103].map(|n| unlinked(card_of(third.key), n));
     let (unlinked, ()) = tokio::join!(
         both.tries(10, third, &forge),
         forge.while_asked(both.written(10, &removed))
@@ -146,7 +149,8 @@ async fn the_rest_is_the_callers_before_the_try_is_settled() {
                 panic!("it was performed while the card was held: {performed:?}")
             }
             held = async {
-                let held = forge.while_asked(both.locked(9, &[effect.card])).await;
+                let card = card_of(effect.key);
+                let held = forge.while_asked(both.locked(9, &[card])).await;
                 both.empty.waiting().await;
                 held
             } => held,

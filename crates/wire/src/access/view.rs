@@ -10,7 +10,7 @@ use crate::policy::Email;
 use crate::{Grows, Open, Sample, Time};
 
 /// What the program answers a caller who asks who they are, by the one credential that they showed. It says nothing of anybody else, and nothing of what the caller may do.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CallerView {
     /// The organisation that the credential is of, the only one that it opens.
     pub organisation: CallersOrganisation,
@@ -29,7 +29,7 @@ pub struct CallerView {
 }
 
 /// The organisation that a caller's credential is of, as a page names it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CallersOrganisation {
     /// Its id.
     pub id: OrganisationId,

@@ -4,7 +4,7 @@
 use access_ports::Failure;
 use pg::{Failure as Postgres, Reading, Unmigrated};
 
-/// What a row of a unique key already kept means in access: its caller gave again an actor's id that another address holds, a token or a grant's id that the store keeps already, the id of a grant that is revoked already, to revoke it, an identity that another member is bound to, or the state of a request to sign in or the secret of a browser's sign-in that it keeps already, and the rows are sound. No caller that draws its ids, its tokens, its states and its secrets at random, that reads a grant under the grants' lock before it revokes it, and that reads whom an identity is bound to under the tokens' lock before it binds one, meets one.
+/// What a row of a unique key already kept means in access: its caller gave again an actor's id that another address holds, a token, or a grant's or a consent's id, that the store keeps already, the id of a grant that is revoked already, to revoke it, an identity that another member is bound to, or the state of a request to sign in or the secret of a browser's sign-in that it keeps already, and the rows are sound. No caller that draws its ids, its tokens, its states and its secrets at random, that reads a grant under the grants' lock before it revokes it, and that reads whom an identity is bound to under the tokens' lock before it binds one, meets one. A route (of an installation) that stands is none of these: the statement that keeps one meets it with no failure, and answers it.
 const UNIQUE: &str = "Another row already holds that id, that token, that identity, that state or that secret, which its caller gave again.";
 
 /// Reads the driver's `error` as the store's.
