@@ -80,7 +80,15 @@ fn a_call_may_pass_if_made_again_after_what_passes_and_after_a_bug() {
     for code in [Code::Busy, Code::Away, Code::Bug] {
         assert!(may.contains(&code), "{code:?}");
     }
-    let passes = |code: &Code| matches!(code.class(), Class::Transient | Class::Bug);
+    let passes = |code: &Code| match code.class() {
+        Class::Transient | Class::Bug => true,
+        Class::NotFound
+        | Class::Conflict
+        | Class::Forbidden
+        | Class::Unauthenticated
+        | Class::Invalid
+        | Class::Usage => false,
+    };
     assert!(may.iter().all(passes), "{may:?}");
     assert!(!may_not.iter().any(passes), "{may_not:?}");
     assert_eq!(newer, [true, false]);
