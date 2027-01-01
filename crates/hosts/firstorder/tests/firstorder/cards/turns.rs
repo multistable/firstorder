@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The card commands as a turn runs them: by the token of its attempt, in the file that `FIRSTORDER_TOKEN_FILE` names, with no flag and no word that a person's line does not have. Against a listener of the test's own, which says where each is sent; against a served program, by the token that a claim handed, in `up/turns.rs`.
+//! The card commands, and `doctor`, as a turn runs them: by the token of its attempt, in the file that `FIRSTORDER_TOKEN_FILE` names, with no flag and no word that a person's line does not have. Against a listener of the test's own, which says where each is sent; against a served program, by the token that a claim handed, in `up/turns.rs`.
 
 use std::fs;
 
@@ -68,4 +68,19 @@ fn card_show_that_a_turn_runs_goes_to_the_turns_own_read_of_its_card() {
     let line = format!("get /v1/orgs/acme/turns/{CARD}/1/card http/1.1\r\n");
     assert!(asked.starts_with(&line), "{asked}");
     assert!(!asked.contains("idempotency-key"), "{asked}");
+}
+
+/// `doctor` that a turn runs asks of its credential by the turn's own read of its card, which that credential opens, and never who its caller is, which it does not.
+///
+/// Scenario: `doctor --check credential` runs as the commands above do.
+///
+/// Expected behavior:
+/// - it is a `GET` of the card of that turn, in the token's organisation, and not of who the caller is;
+/// - it carries the attempt's token and not the laptop's.
+#[test]
+fn doctor_that_a_turn_runs_asks_by_the_turns_own_read_of_its_card() {
+    let [asked] = asked_by_a_turn("turn-asks", [&["doctor", "--check", "credential"]]);
+
+    let line = format!("get /v1/orgs/acme/turns/{CARD}/1/card http/1.1\r\n");
+    assert!(asked.starts_with(&line), "{asked}");
 }

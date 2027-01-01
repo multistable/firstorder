@@ -20,7 +20,7 @@ The row `wire`: this crate, the package `firstorder-wire`.
 <!-- begin generated map -->
 - [`src/log/`](src/log/AGENTS.md): the log as it leaves the program: its entries, and the feed's lines and page.
 - [`src/object/`](src/object/AGENTS.md): the configured objects of the published language: the shape that every object has, whatever its collection, and a client's write of one.
-- [`src/serve/`](src/serve/AGENTS.md): what `serve`, `up`, `smoke` and `/readyz` say, the credentials file, and an attempt token's text.
+- [`src/serve/`](src/serve/AGENTS.md): what `serve`, `up`, `smoke`, `doctor` and `/readyz` say, the credentials file, and an attempt's token.
 <!-- end generated map -->
 - [`src/lib.rs`](src/lib.rs): its modules.
 
@@ -38,7 +38,7 @@ Owns:
 - **reason (of a refusal)**: a finer cause where the code groups several, and never one of its `details`.
 - **problem**: one thing wrong with what a judge refused: any `file`; its `location`: `whole`, `text` with a `line` and a `column`, or `value` with a `pointer`; a `message`; and its `code`, where its judge has one for each. `Problem`, `Location`; and `Problems`, the `problems` that one refusal says together, as its `details`.
 - **class (of a refusal)**: the group of codes that a caller treats alike, from a set that may grow, `Class`, which follows from the code; from it follow the exit and HTTP statuses and whether to retry.
-- **via**: the door an act came through, from a set that may grow.
+- **via**: the door of an act, from a set that may grow.
 - **open value**: a value of a set that may grow, as a reader keeps it: a case that the program knows, or a newer program's, as it came. `Open`, read as the set's `Grows` says.
 - **sample**: a value that a type gives through `Sample`: one or more for each case, which together leave out each optional field.
 - **case answer**: `dev cases`'s answer for each case, in the lines' order and the case's own keys: `rule`, and `ok` with the answer, or `raised` with its `error` and `message`.

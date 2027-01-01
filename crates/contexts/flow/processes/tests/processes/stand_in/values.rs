@@ -5,7 +5,7 @@ use std::num::NonZeroU64;
 
 use firstorder_flow_processes::{Beat, NotAdvanced, NotWorked, Tried, Unrenewed, Worked};
 use flow_application::{
-    Advanced, EffectId, EffectKind, Failing, Failure, KeptEffect, Lease, LeaseNumber, Performed,
+    Advanced, EffectId, EffectKey, Failing, Failure, KeptEffect, Lease, LeaseNumber, Performed,
 };
 use serde_json::json;
 use wire::Time;
@@ -93,8 +93,7 @@ pub(crate) fn at(seconds: u32) -> Time {
 pub(crate) fn effect(n: u32) -> KeptEffect {
     KeptEffect {
         id: EffectId::numbered(n.into()),
-        card: card(n),
-        kind: EffectKind::ReadPulls,
+        key: EffectKey::ReadPulls(card(n)),
         tries: 0,
         due: at(0),
         ends: None,
@@ -105,7 +104,7 @@ pub(crate) fn effect(n: u32) -> KeptEffect {
 /// Returns what a beat answers of the effect of card `n` where its try settled it.
 pub(crate) fn settled(n: u32) -> Tried {
     Tried {
-        card: card(n),
+        effect: effect(n).key,
         became: Ok(Performed::Settled),
         rest: None,
     }

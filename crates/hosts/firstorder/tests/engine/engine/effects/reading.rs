@@ -17,7 +17,7 @@ use wire::log::Event;
 use super::super::advance::{accepted, elsewhere, platform};
 use super::super::{Both, at, line};
 use super::resting::rest;
-use super::{Came, FAR, Held, again, link, linked, scripted, unlinked};
+use super::{Came, FAR, Held, again, card_of, link, linked, scripted, unlinked};
 
 /// The commit that a merged pull's merge made.
 const MERGE: &str = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391";
@@ -289,7 +289,8 @@ async fn after_a_rest_the_card_left_unread_is_read_before_the_one_that_failed() 
     }
     let lines = both.pull_lines(waiting).await;
     let owed = both.owed(FAR).await;
-    let due: Vec<_> = owed.iter().map(|kept| (kept.card, kept.due)).collect();
+    let due = owed.iter().map(|kept| (card_of(kept.key), kept.due));
+    let due: Vec<_> = due.collect();
     both.remove().await;
 
     assert_eq!(forge.asked(), [vec![pull(1)], vec![pull(2)], vec![pull(1)]]);

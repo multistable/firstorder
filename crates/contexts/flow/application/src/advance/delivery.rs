@@ -2,7 +2,7 @@
 //! The engine takes a delivery (of the forge): it brings forward the reading of the pulls of each card that holds a link to the pull that the delivery names.
 
 use board_application::{ArrivalNumber, Inbox, begin, finish, linked, now, take_arrival};
-use flow_domain::{DELIVERIES_GATHER_SECONDS, EffectKind, KeptEffect, LeaseNumber};
+use flow_domain::{DELIVERIES_GATHER_SECONDS, EffectKey, KeptEffect, LeaseNumber};
 use flow_ports::{Effects, Failure as Flow, Taken};
 use landing_application::Heard;
 use wire::board::CardId;
@@ -99,9 +99,8 @@ async fn readings<E: Effects>(
 ) -> Result<(E::Unit, Vec<KeptEffect>), Failure> {
     let mut owed = Vec::new();
     for card in cards {
-        let locked = effects
-            .lock_effect(unit, *card, EffectKind::ReadPulls)
-            .await;
+        let key = EffectKey::ReadPulls(*card);
+        let locked = effects.lock_effect(unit, key).await;
         let (locked, kept) = locked.map_err(Failure::Flow)?;
         unit = locked;
         owed.extend(kept);
