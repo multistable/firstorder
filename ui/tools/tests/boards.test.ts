@@ -16,7 +16,7 @@ import { committed, holding, ROOT, run, taking } from "./helpers/repository.ts";
 /** The committed boards, but those of a canvas of signed screens, which `screens/signed.test.ts` judges by the sheet that was signed off with them. */
 const COMMITTED = boards(ROOT)
   .filter(({ path }) => !isSigned(ROOT, path))
-  .map((drawn) => ({ ...drawn, name: basename(drawn.path) }));
+  .map(({ path, text }) => ({ path, text, name: basename(path) }));
 
 /**
  * The canvas of the additions has each of its boards, so that none is lost from what is judged.

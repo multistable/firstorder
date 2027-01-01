@@ -178,7 +178,7 @@ export function drawnWith(root: URL): Drawn {
 /** The record of a sign-off, which a canvas of signed screens carries beside its boards. */
 const SIGN_OFF = "sign-off.md";
 
-/** Returns whether a board is of a canvas of signed screens, which reads no sheet of one. */
+/** Returns whether a board is of a canvas of signed screens. It reads no sheet, which is large. */
 export function isSigned(root: URL, board: string): boolean {
   return existsSync(new URL(`${dirname(board)}/${SIGN_OFF}`, root));
 }
