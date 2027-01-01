@@ -121,7 +121,11 @@ fn rows() -> Vec<(Command, &'static str, &'static str)> {
         ),
         (command_for("unlink"), "link.removed", "bad_request"),
         (command_for("attach"), "file.attached", "bad_request"),
-        (asking, "card.moved", "card.moved"),
+        (
+            asking,
+            "card.moved, card.assigned",
+            "card.moved, card.assigned",
+        ),
         (command_for("create"), "card.created", "bad_request"),
     ]
 }
@@ -132,7 +136,7 @@ fn rows() -> Vec<(Command, &'static str, &'static str)> {
 ///
 /// Expected behavior:
 /// - of an investigation, each writes what its row says, in both;
-/// - every other command is refused by one code in both;
+/// - every other command is refused by one code in both, and a yes and a no to the card by `person_only`, since a turn gives neither;
 /// - a build's commands meet the same in both, line for line;
 /// - the rows and the others are every command that the board has.
 #[test]
@@ -183,6 +187,9 @@ fn each_command_of_a_turn_keeps_its_words_as_its_kind_may_read() {
             .map(|may_read| met(Some(&card), &command, &investigation(), &team(may_read)));
         assert!(met[0].is_err(), "{name}: say in `rows` what becomes of it");
         assert_eq!(met[0], met[1], "{name}");
+        if ["accept", "decline"].contains(&name) {
+            assert_eq!(met[0], Err(Code::PersonOnly), "{name}");
+        }
         said.insert(name.to_owned());
     }
     assert_eq!(said.len(), Command::NAMES.len());
