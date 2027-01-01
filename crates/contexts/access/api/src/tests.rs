@@ -7,7 +7,9 @@ use access_application::{
     Away, Failure, IssuerRefused, NotAdmitted, NotExchanged, NotOpened, NotProven, NotReturned,
     NotSignedIn, Untrusted,
 };
+use firstorder_http::Stop;
 use serde_json::json;
+use wire::Code;
 
 use crate::ALL;
 use crate::opened::Unopened;
@@ -122,6 +124,49 @@ fn a_person_is_told_one_thing_for_every_case_of_one_kind() {
             assert_eq!(case.told, told, "{}", case.word);
             assert!(words.insert(case.word), "{} is two cases'", case.word);
         }
+    }
+}
+
+/// Whoever shows a code at `up` and is not signed in is told what became of it, as far as they may know, and what to do next; and where the store did not answer, so that the code may be spent, what to do if it was.
+///
+/// Scenario: what a person is answered is asked for, of an `up` that said no address, of a code that was used, of what reads as no code, of another code and of one that has ended, and of a store that did not answer in time and one whose connection went.
+///
+/// Expected behavior:
+/// - each is answered with the code, the sentence and the fix that this test writes out;
+/// - what reads as no code, another code and one that has ended are answered alike, and so are the two of the store.
+#[test]
+fn whoever_shows_a_code_at_up_is_told_what_became_of_it_and_what_to_do() {
+    let none = Stop::new(
+        Code::NotSignedIn,
+        "This `up` printed no address to open, since no terminal reads what it prints.",
+        "Stop it, run `firstorder up` in your own terminal, and open the address that it prints.",
+    );
+    let used = Stop::new(
+        Code::NotSignedIn,
+        "This address was used already. If that was not you, somebody is signed in as you.",
+        "Stop `up`, run it again in your own terminal, open the address that it prints and sign in there: that signs them out.",
+    );
+    let nothing = Stop::new(
+        Code::NotSignedIn,
+        "This address opens nothing. It works once, for a minute.",
+        "Stop `up`, run it again and open the address that it prints.",
+    );
+    let busy = Stop::new(
+        Code::Busy,
+        "The store did not answer in time, or the connection to it went, so you may not be signed in.",
+        "Try again. Where that says that the address was used already, stop `up`, run it again and open the address that it prints.",
+    );
+
+    for (why, told) in [
+        (Unopened::NoneMade, &none),
+        (Unopened::NotTaken(NotOpened::Used), &used),
+        (Unopened::Unread, &nothing),
+        (Unopened::NotTaken(NotOpened::Code), &nothing),
+        (Unopened::NotTaken(NotOpened::Ended), &nothing),
+        (Unopened::Store(Failure::Busy), &busy),
+        (Unopened::Store(Failure::Lost), &busy),
+    ] {
+        assert_eq!(why.stop(None), *told, "{why:?}");
     }
 }
 

@@ -7,6 +7,7 @@ use access_api::{BACK, LOGIN, LOGOUT};
 use cli::LOG_VARIABLE;
 use pg::TestDatabase;
 use serde_json::{Value, json};
+use wire::endpoints::CALLER_AT;
 
 use super::credentials::held;
 use super::{Folder, empty};
@@ -47,8 +48,20 @@ fn at_a_terminal(test: &TestDatabase, folder: &Folder) -> (Running, SocketAddr, 
 
 /// Shows `code` for `local` at `listen`, as the app's page of signing in does, and returns the whole text of the answer.
 fn shows(listen: SocketAddr, code: &str) -> String {
+    shows_from(OURS, listen, code)
+}
+
+/// Shows `code` for `local` at `listen`, from a page of which the browser says `site`, and returns the whole text of the answer.
+fn shows_from(site: (&str, &str), listen: SocketAddr, code: &str) -> String {
     let body = json!({"organisation": LOCAL, "code": code}).to_string();
-    answer_text(listen, "POST", LOGIN, &[OURS], &body)
+    answer_text(listen, "POST", LOGIN, &[site], &body)
+}
+
+/// Returns what the answer `text` tells a person who is not signed in: its status, and the code, the sentence and the fix of its refusal.
+fn told(text: &str) -> Value {
+    let (status, refused) = parsed(text);
+    let error = &refused["error"];
+    json!([status, error["code"], error["message"], refused["fix"]])
 }
 
 /// Returns what the answer `text` gives a browser to keep: the header `set-cookie`, where it has one.
@@ -80,11 +93,12 @@ fn from_a_page(
 
 /// The person who runs `up` at a terminal opens the address that it says, once, and is signed in as themselves, by a cookie that is named by the port and that every browser keeps; whoever opens it after is told that it was used; and they sign out as at any program.
 ///
-/// Scenario: `ada` runs `up` at a terminal on an empty database, with every line of its log asked for. A page shows the code of the address that it says, and then shows it again; the browser that was signed in reads the settings, signs out, and reads them again; and `up` is stopped.
+/// Scenario: `ada` runs `up` at a terminal on an empty database, with every line of its log asked for. A page shows the code of the address that it says, and then shows it again; the browser that was signed in asks who it is signed in as, reads the settings, signs out, and reads them again; and `up` is stopped.
 ///
 /// Expected behavior:
 /// - the first is answered with the program's first page, and with the cookie `firstorder-` and the port, which no script reads, no page of another site sends and the browser keeps for 30 days, and which is not `Secure`;
 /// - the second is 401 `not_signed_in`, in the sentence and with the fix that this test writes out, and gives no cookie;
+/// - the browser is told that whoever calls is a person at a page, `ada@localhost`;
 /// - the settings are 200, and 401 once the browser signed out, which takes that cookie back;
 /// - `up` answers after no line more, and its log says at `info` that the code was used, and holds it nowhere.
 #[tokio::test]
@@ -96,6 +110,13 @@ async fn the_person_who_runs_up_at_a_terminal_signs_in_once_and_out() {
     let (first, second) = (shows(listen, &code), shows(listen, &code));
     let cookie = given(&first).unwrap_or_default().to_owned();
     let kept = cookie.split("; ").next().unwrap().to_owned();
+    let (_, who) = http(
+        listen,
+        "GET",
+        CALLER_AT.path,
+        &[OURS, ("Cookie", &kept)],
+        "",
+    );
     let reads = || from_a_page(listen, &kept, ("GET", SETTINGS), &[], "");
     let read = reads();
     let out = answer_text(listen, "POST", LOGOUT, &[OURS, ("Cookie", &kept)], "");
@@ -110,22 +131,21 @@ async fn the_person_who_runs_up_at_a_terminal_signs_in_once_and_out() {
     assert_eq!(value.len(), 43, "{value}");
     let owed = format!("{kept}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000");
     assert_eq!(cookie, owed);
-    let (status, refused) = parsed(&second);
     assert_eq!(
-        json!([
-            status,
-            refused["error"]["code"],
-            refused["error"]["message"],
-            refused["fix"]
-        ]),
+        told(&second),
         json!([
             401,
             "not_signed_in",
             "This address was used already. If that was not you, somebody is signed in as you.",
-            "Stop `up`, run it again in your own terminal and open the address that it prints: that signs them out.",
+            "Stop `up`, run it again in your own terminal, open the address that it prints and sign in there: that signs them out.",
         ])
     );
     assert_eq!(given(&second), None);
+    let who = &who["result"];
+    assert_eq!(
+        json!([who["sort"], who["address"]]),
+        json!(["page", "ada@localhost"])
+    );
     assert_eq!(read, (200, Value::Null));
     let ended = format!("{name}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0");
     assert_eq!(given(&out), Some(ended.as_str()), "{out}");
@@ -142,7 +162,46 @@ async fn the_person_who_runs_up_at_a_terminal_signs_in_once_and_out() {
     assert_eq!(cases, [json!(["INFO", LOCAL, "opening_used"])]);
 }
 
-/// Where no terminal reads what `up` says, as where an agent runs it, it says nothing to sign in by, and nobody is signed in there: so what an agent's shell holds signs it in as nobody.
+/// The code of an `up` is taken from a page of its own alone, and no other code is taken for it; and neither of the two that are refused spends it, so that its person is signed in by it after.
+///
+/// Scenario: `ada` runs `up` at a terminal on an empty database. A page of another site shows the code of the address that it says; a page of `up`'s own shows another code; and then such a page shows the first.
+///
+/// Expected behavior:
+/// - the page of another site is refused 422 `bad_request`, and the other code 401 `not_signed_in`, in the sentence and with the fix that this test writes out, and neither answer gives a cookie;
+/// - the last is 200, and gives one.
+#[tokio::test]
+async fn a_page_elsewhere_and_another_code_leave_an_up_to_its_person() {
+    let test = empty().await;
+    let folder = Folder::repository("elsewhere");
+
+    let (running, listen, code) = at_a_terminal(&test, &folder);
+    let elsewhere = shows_from(("Sec-Fetch-Site", "cross-site"), listen, &code);
+    let another = shows(listen, &"c".repeat(43));
+    let hers = shows(listen, &code);
+    drop(running);
+    test.remove().await.unwrap();
+
+    let (status, refused) = parsed(&elsewhere);
+    assert_eq!(
+        (status, &refused["error"]["code"]),
+        (422, &json!("bad_request")),
+        "{refused}"
+    );
+    assert_eq!(
+        told(&another),
+        json!([
+            401,
+            "not_signed_in",
+            "This address opens nothing. It works once, for a minute.",
+            "Stop `up`, run it again and open the address that it prints.",
+        ])
+    );
+    assert_eq!([&elsewhere, &another].map(|text| given(text)), [None; 2]);
+    assert_eq!(parsed(&hers).0, 200, "{hers}");
+    assert!(given(&hers).is_some(), "{hers}");
+}
+
+/// Where no terminal reads what `up` says, as where an agent runs it by a pipe, it says nothing to sign in by, and nobody is signed in there: so what such an agent's shell holds signs it in as nobody.
 ///
 /// Scenario: `ada` runs `up` with its output piped, on an empty database. A page shows a code of the form of one; and a browser goes to where a person begins to sign in at a program that is told of an issuer, and to where one comes back to; and `up` is stopped.
 ///
@@ -166,14 +225,8 @@ async fn up_says_no_address_to_sign_in_at_where_no_terminal_reads_it() {
 
     assert_eq!(said, Vec::<Value>::new(), "it says another line");
     assert_eq!(exit, Some(0), "{answer}");
-    let (status, refused) = parsed(&shown);
     assert_eq!(
-        json!([
-            status,
-            refused["error"]["code"],
-            refused["error"]["message"],
-            refused["fix"]
-        ]),
+        told(&shown),
         json!([
             401,
             "not_signed_in",
@@ -250,7 +303,7 @@ async fn a_person_signed_in_at_up_does_their_own_acts_and_their_laptop_does_not(
     assert_eq!(done, owed);
 }
 
-/// Whoever signed in at an `up` stays signed in at the next one, on the same port, until its person signs in there: so a person who finds that their address was used throws whoever used it out by running `up` again.
+/// Whoever signed in at an `up` stays signed in at the next one, on the same port, until its person signs in there: so a person who finds that their address was used signs out whoever used it, by running `up` again and signing in there.
 ///
 /// Scenario: `ada` runs `up` at a terminal on an empty database, and a browser signs in by the address that it says; she stops it, and runs it again. The browser reads the settings; another browser signs in by the new address, and each reads the settings.
 ///

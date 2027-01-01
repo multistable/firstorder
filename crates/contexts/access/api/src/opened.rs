@@ -73,7 +73,7 @@ impl Unopened {
     }
 
     /// Returns the refusal of a page's request to be signed in at `organisation`, where the request names one, and writes its log line, which says the case and nothing that was shown; but for a `bug`, whose line is that of any request that the program failed.
-    fn stop(&self, organisation: Option<&OrganisationId>) -> Stop {
+    pub(crate) fn stop(&self, organisation: Option<&OrganisationId>) -> Stop {
         let case = self.case();
         let (message, fix) = match self {
             Self::NoneMade => (
@@ -82,7 +82,7 @@ impl Unopened {
             ),
             Self::NotTaken(NotOpened::Used) => (
                 "This address was used already. If that was not you, somebody is signed in as you.",
-                "Stop `up`, run it again in your own terminal and open the address that it prints: that signs them out.",
+                "Stop `up`, run it again in your own terminal, open the address that it prints and sign in there: that signs them out.",
             ),
             Self::Unread | Self::NotTaken(NotOpened::Code | NotOpened::Ended) => (
                 "This address opens nothing. It works once, for a minute.",
