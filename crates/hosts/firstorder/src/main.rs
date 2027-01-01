@@ -63,11 +63,10 @@ fn main() -> std::io::Result<ExitCode> {
     if let Some((role, words)) = words.split_first()
         && role == turn::SCRIPTED
     {
-        let folder = std::env::current_dir()?;
         let machine = turn::Machine {
             server: std::env::var(client::URL_VARIABLE).unwrap_or_default(),
-            given: folder.clone(),
-            own: folder,
+            given: std::env::current_dir()?,
+            own: std::env::var_os(client::TOKEN_FILE_VARIABLE).map(Into::into),
             now: || jiff::Timestamp::now().into(),
             ran: std::time::Instant::now,
         };
