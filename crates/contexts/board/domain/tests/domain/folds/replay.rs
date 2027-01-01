@@ -267,11 +267,11 @@ fn mark_commands() -> impl Strategy<Value = Command> {
     ]
 }
 
-/// Returns logs: a create, then up to 60 commands of every part of the card, each with its caller's index.
+/// Returns logs: a create, then up to 60 commands of every part of the card, each with its caller's index; the investigation sends one in ten.
 fn logs() -> impl Strategy<Value = Vec<(Command, usize)>> {
     let step = (
         prop_oneof![card_commands(), word_commands(), mark_commands()],
-        0_usize..5,
+        prop_oneof![9 => 0_usize..4, 1 => Just(4_usize)],
     );
     (create(), proptest::collection::vec(step, 0..60)).prop_map(|(first, steps)| {
         let mut log = vec![first];

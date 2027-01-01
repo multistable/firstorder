@@ -246,7 +246,7 @@ export function withdrawComment(
   });
 }
 
-/** Passes an agent's held words on, as they were held or changed, by a comment of the caller's own, for whom the agent meant them where it does not say. The first that does settles the ask to pass them on. The attempt's turn host alone calls it, and the turn sends the command: on its own card, which the path names, or, where the command makes a card, on that card's board. It is judged as the same command to a card is, by the permission that one asks and by who may act on the card. A turn is always refused it: no kind of session declares that its turns may send it. */
+/** Passes an agent's held words on, by a comment of the caller's own. It sends them as they were held or changed, for whom the agent meant them where it does not say. The first that does settles the ask to pass them on. The attempt's turn host alone calls it, and the turn sends the command: on its own card, which the path names, or, where the command makes a card, on that card's board. It is judged as the same command to a card is, by the permission that one asks and by who may act on the card. A turn is always refused it: no kind of session declares that its turns may send it. */
 export function pass(
   credentials: Credentials,
   at: parameters.Org & parameters.TurnsCard & parameters.Turn & parameters.Key & parameters.Expect,

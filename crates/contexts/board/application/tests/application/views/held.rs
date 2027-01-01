@@ -290,8 +290,11 @@ async fn a_held_comment_that_is_passed_on_tells_nobody_how_it_was_held() {
 
     let before = waits().await;
     let passing = on_page(HOLDER, Role::Engineer);
-    for (n, words) in [(2, "A customer has none."), (3, "One has none.")] {
-        let (command, key) = (pass(n, 1, words), key(words));
+    for (n, words, under) in [
+        (2, "A customer has none.", "passes"),
+        (3, "One has none.", "again"),
+    ] {
+        let (command, key) = (pass(n, 1, words), key(under));
         let sent = commit(&store, &policy, card(1), &command, &passing, &key, None).await;
         sent.unwrap();
     }

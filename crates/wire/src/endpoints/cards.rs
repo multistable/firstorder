@@ -137,7 +137,7 @@ pub(super) const CARDS: &[Endpoint] = &[
     asking(
         "pass",
         Permission::CardPass,
-        "Passes an agent's held words on, as they were held or changed, by a comment of the caller's own, for whom the agent meant them where it does not say. The first that does settles the ask to pass them on.",
+        "Passes an agent's held words on, by a comment of the caller's own. It sends them as they were held or changed, for whom the agent meant them where it does not say. The first that does settles the ask to pass them on.",
     ),
     asking(
         "note",

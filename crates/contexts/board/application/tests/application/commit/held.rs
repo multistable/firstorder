@@ -48,9 +48,9 @@ fn note() -> Command {
     serde_json::from_value(json!({ "command": "note", "args": { "text": text } })).unwrap()
 }
 
-/// Returns a close of a card, as one that is not planned.
+/// Returns a close of a card, as one that was answered.
 fn close() -> Command {
-    let args = json!({ "how": "not_planned" });
+    let args = json!({ "how": "answer" });
     serde_json::from_value(json!({ "command": "close", "args": args })).unwrap()
 }
 

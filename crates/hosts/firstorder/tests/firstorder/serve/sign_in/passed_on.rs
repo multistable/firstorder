@@ -49,16 +49,16 @@ async fn an_engineer_at_a_page_passes_held_words_on_and_nobody_else_does() {
 
     let [_, before] = told(&cell, &mut hers);
     let mut met = vec![by_token(&automation, "a"), by_token(&her_laptop, "b")];
-    for (role, key) in [
-        (None, "c"),
-        (Some("reporter"), "d"),
-        (Some("engineer"), "e"),
+    for (role, keys) in [
+        (None, ["c", "d"]),
+        (Some("reporter"), ["e", "f"]),
+        (Some("engineer"), ["g", "h"]),
     ] {
         lists_alan(&cell, "passed on at a page", role).await;
-        met.push(by_token(&his_laptop, key));
-        met.push(sends(&mut his, &cell, key, &path, &pass(1, CHANGED)).json());
+        met.push(by_token(&his_laptop, keys[0]));
+        met.push(sends(&mut his, &cell, keys[1], &path, &pass(1, CHANGED)).json());
     }
-    met.push(sends(&mut hers, &cell, "f", &path, &pass(2, WORDS)).json());
+    met.push(sends(&mut hers, &cell, "i", &path, &pass(2, WORDS)).json());
     let [_, after] = told(&cell, &mut hers);
     lists_alan(&cell, "passed on at a page", Some("reporter")).await;
     let [view, _] = told(&cell, &mut his);

@@ -34,11 +34,6 @@ const OF_K2: &str = "13fb9a2f-747d-80e7-8bfb-d17981cedf11";
 /// The file of the tests' own package that stands for the words that an engineer changed.
 const FILE: &str = include_str!("../../../Cargo.toml");
 
-/// Returns the sample card whose comments are of each sort.
-fn commented() -> CardView {
-    CardView::samples().remove(1)
-}
-
 /// Returns what a line prints of its `--pass` with `id`.
 fn passing(id: &str) -> Value {
     json!({"form": "pass", "locator": id})
@@ -79,7 +74,7 @@ fn a_line_that_passes_held_words_on_sends_them_as_the_card_gives_them() {
         ),
     ] {
         let line = format!("card comment ABC-1 --pass {HELD}{line}");
-        let card = answering(commented());
+        let card = answering(CardView::sample());
         let server = recording(vec![Ok(card), Ok(answering(committed()))]);
 
         let (exit, said) = answered(&line, &server);
@@ -121,7 +116,7 @@ fn the_words_of_a_file_are_passed_on_in_the_place_of_the_held_ones() {
 #[test]
 fn what_the_card_does_not_show_is_not_passed_on() {
     let missing = Stop::new(Code::NoCard, "No card is named so.", "List the cards.");
-    let card = || Ok(answering(commented()));
+    let card = || Ok(answering(CardView::sample()));
     let unshown = (
         "no_comment",
         "The card shows you no words of a comment of the id that `--pass` gives.",
