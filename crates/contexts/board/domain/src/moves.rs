@@ -13,6 +13,8 @@ pub use agent::{
 pub use person::judge_person_move;
 pub use platform::{Held, PLATFORM_MOVES, PlatformRow, judge_platform_move, platform_moves};
 
+pub(crate) use agent::settled;
+
 use wire::Open;
 use wire::board::{Holder, Role};
 
