@@ -20,7 +20,7 @@ mod withdrawers;
 
 pub use asked::{Asked, asked};
 pub use card::{
-    Ask, Brief, Card, Check, Closed, Comment, Decision, Paused, Settled, Settling, Standing,
+    Ask, Brief, Card, Check, Closed, Comment, Decision, Settled, Settling, Standing, Stop,
 };
 pub use citation::{Cited, citable, judge_citation, judge_waiver_citation};
 pub use decide::{
