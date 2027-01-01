@@ -10,8 +10,9 @@ use access_ports::suite::{Stores as _, code, identity, invited};
 use access_ports::{Away, SignInAddress, Store as _};
 use firstorder_access_application::{
     Asked, Browsers, Claims, Draws, Expected, Failure, InvitationCode, Issuer, IssuerCode,
-    KeptSignIn, NotAdmitted, NotExchanged, NotProven, NotReturned, NotSignedIn, RequestState,
-    Return, Returned, SignInSecret, admitted, ask, returned, returning, sign_out,
+    KeptSignIn, NotAdmitted, NotExchanged, NotOpened, NotProven, NotReturned, NotSignedIn, Once,
+    OpeningCode, RequestState, Return, Returned, SignInSecret, admitted, ask, opened, returned,
+    returning, sign_out,
 };
 use wire::access::OrganisationId;
 
@@ -54,6 +55,19 @@ impl Browsers for Here<'_> {
             Err(refused) => return Ok(Err(refused)),
         };
         unkept.keep(&store, unit).await.map(Ok)
+    }
+
+    async fn opened(
+        &self,
+        once: &Once,
+        code: &OpeningCode,
+        random: &[u8; 32],
+    ) -> Result<Result<KeptSignIn, NotOpened>, Failure> {
+        let (store, unit) = (self.0.store_of(&ours()), begun(self.0).await);
+        match opened(&store, unit, once, code, random).await? {
+            Ok((unit, unkept)) => unkept.keep(&store, unit).await.map(Ok),
+            Err(refused) => Ok(Err(refused)),
+        }
     }
 
     async fn sign_out(&self, secret: &SignInSecret) -> Result<(), Failure> {
