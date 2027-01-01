@@ -302,12 +302,12 @@ fn an_agent_hands_back_what_its_own_person_holds_and_a_person_every_card() {
 
 /// An agent on an engineer's laptop opens again a card that its own person closed, by an act of theirs or by an agent of theirs, and no other, whether it reopens the card or moves it out of the role that closed it; a person opens every closed card again.
 ///
-/// Scenario: ada closes the bug, which is landing, as answered, and so do her laptop, grace, who says why, and grace's laptop; and the program moves it into done, since all its changes merged. Ada's laptop reopens each and moves each into working, and so does ada by an act of her own.
+/// Scenario: ada closes the bug, which is landing, as answered, and so do her laptop, grace, who says why, and grace's laptop; the program moves it into done, since all its changes merged; and a build's turn moves a question, which is ungated, from working into done. Ada's laptop reopens each and moves each into working, and so does ada by an act of her own.
 ///
 /// Expected behavior:
 /// - what ada or her laptop closed, the laptop's reopening writes `card.reopened` of, and its move `card.moved`;
-/// - both are refused `person_only` of the other three, by a sentence that says that the close is somebody else's, of grace's two, and the program's, of the last, with since when, by whom, and why, where grace said it;
-/// - ada's own reopening and move of each of the five are written.
+/// - both are refused `person_only` of the other four, by a sentence that says that the close is somebody else's, of grace's two and of the turn's, which is its actor's, and the program's, of the one that merged, with since when, by whom, and why, where grace said it;
+/// - ada's own reopening and move of each of the six are written.
 #[test]
 fn an_agent_opens_again_what_its_own_person_closed_and_a_person_every_card() {
     let reopen = Command::Reopen(Reopen {
@@ -327,12 +327,23 @@ fn an_agent_opens_again_what_its_own_person_closed_and_a_person_every_card() {
         apply(card, &close, &caller, now(), &mut 10).0.unwrap()
     };
     let (_, merged) = platform_decided(&landing, Role::Done, Why::AllMerged).unwrap();
+    let question = Card {
+        card_type: Some("question".parse().unwrap()),
+        ..in_role(&bug().0, Role::Working)
+    };
+    let done = Command::Move(Move {
+        to: Role::Done,
+        cites: None,
+    });
+    let build = turn(Kind::Build, Attempt::Live);
+    let answered = apply(Some(question), &done, &build, now(), &mut 10).0;
     let cards = [
         closed(engineer(), None),
         closed(laptop(ada()), None),
         closed(grace_herself(), Some("It is no bug.")),
         closed(laptop(grace()), None),
         merged,
+        answered.unwrap(),
     ];
     let by = |command: &Command, caller: &Caller| {
         cards.each_ref().map(|card| met(card, command, caller))
@@ -353,13 +364,17 @@ fn an_agent_opens_again_what_its_own_person_closed_and_a_person_every_card() {
                 "the program's",
                 json!({ "since": since, "by": id::<ActorId>(70) }),
             ),
+            told(
+                "somebody else's",
+                json!({ "since": since, "by": build.actor() }),
+            ),
         ]
     };
     assert_eq!(by(&reopen, &laptop(ada())), laptops("card.reopened"));
     assert_eq!(by(&back, &laptop(ada())), laptops("card.moved"));
     for (command, written) in [(&reopen, "card.reopened"), (&back, "card.moved")] {
         let hers = by(command, &engineer());
-        assert_eq!(hers, [(); 5].map(|()| Ok(vec![written])), "{command:?}");
+        assert_eq!(hers, [(); 6].map(|()| Ok(vec![written])), "{command:?}");
     }
 }
 
