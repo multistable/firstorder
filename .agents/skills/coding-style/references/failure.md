@@ -44,7 +44,7 @@ On main, in `crates/wire`:
 
 So the exit status and whether to retry are each one fact, kept in one place: the code. A table elsewhere that maps a refusal to a status, a sentence or a fix is a second copy, and it drifts.
 
-A code is added in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs), with its sentence, its status and whether it is worth trying again, and the schema is written again from the type.
+A code is added in [`crates/wire/src/refusal/code.rs`](../../../../crates/wire/src/refusal/code.rs), with its sentence, its status and whether it is worth trying again, and the schema is written again from the type.
 
 Exemplar: `unnamed` and `misread`, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs).
 

@@ -94,9 +94,11 @@ fn people(card: &CardView, judging: &Judging) -> Vec<OnCard> {
         .iter()
         .flat_map(|ask| once(ask.asker).chain(ask.settled_by));
     let set = card.checks.iter().map(|check| check.setter);
+    let paused = card.paused.iter().map(|paused| paused.by);
     let mut named: BTreeMap<ActorId, Vec<Open<Part>>> = wrote
         .chain(asked)
         .chain(set)
+        .chain(paused)
         .map(|actor| (actor, Vec::new()))
         .collect();
     for (actor, part) in [

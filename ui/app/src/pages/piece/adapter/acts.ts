@@ -33,8 +33,8 @@ export function actsOf(
     accept: () => accept(brief_revision),
     // no command asks for a brief to be changed: the words are a comment, which its agent reads
     askForChanges: comment,
-    pause: lacking.pause,
-    resume: lacking.resume,
+    pause: () => send("pause", to, {}, (at, sent) => cards.pause(credentials, at, sent)),
+    resume: () => send("resume", to, {}, (at, sent) => cards.resume(credentials, at, sent)),
     takeOver,
     handBack: () => send("hand back", to, {}, (at, sent) => cards.handBack(credentials, at, sent)),
     clear: lacking.clear,
