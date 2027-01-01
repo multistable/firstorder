@@ -167,7 +167,7 @@ async fn the_owners_file_is_the_first_place_that_holds_one() {
 
 /// An owners file gives every path an owner only where a line that matches every path names one, and no later line, which decides over it, leaves the paths that it matches with none.
 ///
-/// Scenario: files of one line, for every path by each form of it, with a team, a person and an address of mail; for some paths; for every path with no owner, and with its owner in a remark; of no line but remarks; and of two lines, where the later names an owner, where it names none, and where a third gives every path one again; of a pattern that holds an escaped space and an `@`, with an owner and with none; and of lines in which another word than an owner's stands in an owner's place: an `@` alone, a name with no `@`, an address with no host, a team with no name, and a name with a comma after it; and the second of these in a later line, with no line after it and with one that gives every path an owner.
+/// Scenario: files of one line, for every path by each form of it, with a team, a person and an address of mail; for some paths; for every path with no owner, and with its owner in a remark; of no line but remarks; and of two lines, where the later names an owner, where it names none, and where a third gives every path one again; of a pattern that holds an escaped space and an `@`, with an owner and with none; and of lines in which another word than an owner's stands in an owner's place: an `@` alone, a name with no `@`, an address with no host, a team with no name, a name with a comma after it, a team inside another team, and an address with a `/` after its host; and the second of these in a later line, with no line after it and with one that gives every path an owner.
 ///
 /// Expected behavior:
 /// - each is read as the table says.
@@ -195,6 +195,8 @@ async fn an_owners_file_gives_every_path_an_owner_only_where_its_last_word_does(
         ("* @acme/core ada@\n", false),
         ("* @acme/\n", false),
         ("* @ada, @acme/core\n", false),
+        ("* @acme/platform/core\n", false),
+        ("* ada@acme/core\n", false),
         ("* @acme/core\napi/ ada\n", false),
         ("* @acme/core\napi/ ada\n* @ada\n", true),
     ] {

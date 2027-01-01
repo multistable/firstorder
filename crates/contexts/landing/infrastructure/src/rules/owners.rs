@@ -33,11 +33,14 @@ fn parted(line: &str) -> (&str, &str) {
     line.split_at(end.unwrap_or(line.len()))
 }
 
-/// Returns whether `word` has the form of an owner: a person's or a team's name after an `@`, or an address of mail, which has text on both sides of its `@`. A mark that no such name holds, as a comma after it, makes it none.
+/// Returns whether `word` has the form of an owner: a person's name after an `@` that opens it, a team's there after its organisation's and one `/`, or an address of mail, which has text on both sides of its `@` and no `/` after it. A mark that no such name holds, as a comma after it, makes it none.
 fn is_an_owner(word: &str) -> bool {
     let plain = |letter: char| letter.is_ascii_alphanumeric() || "-_.".contains(letter);
-    word.split_once('@').is_some_and(|(_, name)| {
-        name.split('/')
-            .all(|part| !part.is_empty() && part.chars().all(plain))
+    word.split_once('@').is_some_and(|(before, name)| {
+        let most = if before.is_empty() { 2 } else { 1 };
+        name.split('/').count() <= most
+            && name
+                .split('/')
+                .all(|part| !part.is_empty() && part.chars().all(plain))
     })
 }
