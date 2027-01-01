@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use crate::contracts::{API, schema};
 
-/// Each endpoint by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, but for `caller.read`, whose path names no organisation; and the permission that it holds, or none.
+/// Each endpoint but those of a turn's commands, by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, but for `caller.read`, whose path names no organisation; and the permission that it holds, or none.
 const ROWS: [(&str, &str, &str, Option<&str>); 47] = [
     ("caller.read", "GET", "", None),
     ("cards.list", "GET", "", Some("card.read")),
@@ -139,7 +139,8 @@ const ROWS: [(&str, &str, &str, Option<&str>); 47] = [
 /// Scenario: each row of the table is read beside the list of this file.
 ///
 /// Expected behavior:
-/// - the rows are those of the list, in its order, each with its name, its method, its path and its permission.
+/// - the rows are those of the list, in its order, each with its name, its method, its path and its permission;
+/// - after them comes one for each command that the board has, in the commands' order, by which a turn sends it, and which holds no permission.
 #[test]
 fn each_endpoint_is_declared_with_its_address_and_its_permission() {
     let rows: Vec<_> = declared()
@@ -170,8 +171,15 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
             permission.map(|permission| json!(permission)),
         )
     });
+    let of_a_turn = Command::NAMES.iter().map(|name| {
+        let path = format!("/v1/orgs/{{org}}/turns/{{card}}/{{turn}}/commands/{name}");
+        (format!("turns.{name}"), "POST", path, None)
+    });
 
-    assert_eq!(rows, listed);
+    assert_eq!(
+        rows,
+        listed.into_iter().chain(of_a_turn).collect::<Vec<_>>()
+    );
 }
 
 /// Every endpoint's path names the organisation that it answers for but the one that tells a caller who they are, and each row says of itself which it is, so that no other joins that one unread.
@@ -201,7 +209,7 @@ fn every_path_but_the_callers_own_names_its_organisation() {
 /// - whoever calls `caller.read` asks of themselves, and of nothing else so;
 /// - a connector alone calls `cards.confirm-shown`, and nothing else;
 /// - a pool's runner alone calls the four of a pool, and nothing else;
-/// - a turn host alone calls `turns.card`, `turns.report` and `turns.end`, and nothing else.
+/// - a turn host alone calls `turns.card`, `turns.report` and `turns.end`, and each of its turn's commands, and nothing else.
 #[test]
 fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
     let none: Vec<(String, &str)> = declared()
@@ -214,21 +222,23 @@ fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
         })
         .collect();
 
-    assert_eq!(
-        none,
-        [
-            ("caller.read", "themselves"),
-            ("cards.confirm-shown", "connector"),
-            ("pools.runner-register", "runner"),
-            ("pools.runner-claim", "runner"),
-            ("pools.runner-return", "runner"),
-            ("pools.runner-retire", "runner"),
-            ("turns.card", "turn host"),
-            ("turns.report", "turn host"),
-            ("turns.end", "turn host"),
-        ]
-        .map(|(name, caller)| (name.to_owned(), caller))
-    );
+    let alone = [
+        ("caller.read", "themselves"),
+        ("cards.confirm-shown", "connector"),
+        ("pools.runner-register", "runner"),
+        ("pools.runner-claim", "runner"),
+        ("pools.runner-return", "runner"),
+        ("pools.runner-retire", "runner"),
+        ("turns.card", "turn host"),
+        ("turns.report", "turn host"),
+        ("turns.end", "turn host"),
+    ]
+    .map(|(name, caller)| (name.to_owned(), caller));
+    let sent = Command::NAMES
+        .iter()
+        .map(|name| (format!("turns.{name}"), "turn host"));
+
+    assert_eq!(none, alone.into_iter().chain(sent).collect::<Vec<_>>());
 }
 
 /// Each endpoint says which credentials open it, and a browser's sign-in opens each that a laptop's token does and no other, so that no page reaches what a pool's runner or a turn host alone calls.
@@ -237,7 +247,7 @@ fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
 ///
 /// Expected behavior:
 /// - a laptop's token and a sign-in open the making of a pool, and no automation's does;
-/// - a pool's token alone opens the four calls of its runner, and an attempt's alone the three of a turn host;
+/// - a pool's token alone opens the four calls of its runner, and an attempt's alone those of a turn host, each of its turn's commands among them;
 /// - a laptop's, an automation's and a sign-in open each other.
 #[test]
 fn each_endpoint_says_which_credentials_open_it() {
@@ -249,7 +259,7 @@ fn each_endpoint_says_which_credentials_open_it() {
             | "pools.runner-claim"
             | "pools.runner-return"
             | "pools.runner-retire" => &[Credential::Pool],
-            "turns.card" | "turns.report" | "turns.end" => &[Credential::Attempt],
+            _ if endpoint.collection == "turns" => &[Credential::Attempt],
             _ => &[
                 Credential::Laptop,
                 Credential::Automation,
@@ -313,12 +323,12 @@ fn the_read_of_the_whole_policy_names_each_permission_that_it_asks() {
     );
 }
 
-/// Every command has an endpoint, which takes the arguments of that command and no other's, and no two endpoints go by one name or by one method and path.
+/// Every command has an endpoint to a card and one of a turn's, each of which takes the arguments of that command and no other's, and no two endpoints go by one name or by one method and path.
 ///
 /// Scenario: the rows that take a command are read beside the one list of the commands, and each row's name, and its method and path, are counted.
 ///
 /// Expected behavior:
-/// - the acts of the rows that take a command are the commands' names, each once, in the commands' order;
+/// - the acts of the cards' rows that take a command are the commands' names, each once, in the commands' order, and so are those of the turns', and no other collection takes one;
 /// - each takes the definition of its own name in the commands' contract, and each but `create`'s may be given the revision that its caller expects;
 /// - each name, and each method and path, is of one row.
 #[test]
@@ -326,7 +336,9 @@ fn every_command_has_an_endpoint_of_its_own() {
     let commands: Vec<_> = declared()
         .filter_map(|endpoint| match endpoint.takes {
             Takes::Nothing | Takes::Call(_) | Takes::Make(_) => None,
-            Takes::Command(shape) => Some((endpoint.act, shape, endpoint.query)),
+            Takes::Command(shape) => {
+                Some((endpoint.collection, endpoint.act, shape, endpoint.query))
+            }
         })
         .collect();
     let names: BTreeSet<String> = declared().map(Endpoint::name).collect();
@@ -335,10 +347,16 @@ fn every_command_has_an_endpoint_of_its_own() {
         .collect();
 
     assert_eq!(
-        commands.iter().map(|(act, _, _)| *act).collect::<Vec<_>>(),
-        Command::NAMES
+        commands
+            .iter()
+            .map(|(collection, act, _, _)| (*collection, *act))
+            .collect::<Vec<_>>(),
+        ["cards", "turns"]
+            .into_iter()
+            .flat_map(|collection| Command::NAMES.iter().map(move |act| (collection, *act)))
+            .collect::<Vec<_>>()
     );
-    for (act, shape, query) in commands {
+    for (_, act, shape, query) in commands {
         let own = Shape {
             contract: "commands.json",
             definition: act,

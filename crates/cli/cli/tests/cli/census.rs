@@ -23,14 +23,14 @@ fn answered(line: &str) -> (u8, String) {
 }
 
 /// Returns the command of the list that `asked`, the words after the program's name, runs: the one whose words it is, or opens with before a space.
-fn command_of(asked: &str) -> Option<&'static Command> {
+pub(crate) fn command_of(asked: &str) -> Option<&'static Command> {
     COMMANDS
         .iter()
         .find(|command| asked == command.words || asked.starts_with(&format!("{} ", command.words)))
 }
 
 /// Returns whether the program takes `line`, the words after its name, parted as a shell parts them.
-fn taken(line: &str) -> bool {
+pub(crate) fn taken(line: &str) -> bool {
     shell_words(line).is_some_and(|words| takes(&words))
 }
 

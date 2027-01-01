@@ -10,6 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::board::{ActorId, CardId, Via};
+use crate::flow::TurnNumber;
 use crate::object::{Ending, slug};
 use crate::{Code, Grows, Refusal};
 
@@ -154,6 +155,7 @@ impl Caller {
                 actor,
                 kind: _,
                 card: _,
+                number: _,
                 live: _,
             }) => actor,
         }
@@ -201,6 +203,8 @@ pub struct Turn {
     pub kind: Kind,
     /// The card that the turn is for, and the only one that it acts on.
     pub card: CardId,
+    /// Which of the card's turns it is, as its `turn.started` says it.
+    pub number: TurnNumber,
     /// Whether this attempt of the turn still runs: an attempt that has ended, or that a later one replaced, is no longer live.
     pub live: bool,
 }

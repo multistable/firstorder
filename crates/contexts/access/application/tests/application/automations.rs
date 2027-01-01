@@ -13,7 +13,7 @@ use firstorder_access_application::{
     TokenType, Unmakeable, give, make_automation, permitted, revoke,
 };
 use wire::access::{
-    At, Caller, GrantGiven, GrantId, GrantRevoked, OrganisationId, Permission, Role, Surface,
+    At, Caller, GrantGiven, GrantId, GrantRevoked, Kind, OrganisationId, Permission, Role, Surface,
 };
 use wire::board::ActorId;
 
@@ -112,6 +112,15 @@ impl Store for Unread {
     fn platform(
         &self,
         (): (),
+        _: ActorId,
+    ) -> impl Future<Output = Result<((), ActorId), Failure>> + Send {
+        ready(Err(Failure::Lost))
+    }
+
+    fn agent(
+        &self,
+        (): (),
+        _: Kind,
         _: ActorId,
     ) -> impl Future<Output = Result<((), ActorId), Failure>> + Send {
         ready(Err(Failure::Lost))

@@ -18,11 +18,12 @@ use crate::org::{create::ORG_CREATE, invite::ORG_INVITE, list::ORG_LIST, migrate
 use crate::permission::PERMISSION_LIST;
 use crate::policy::show::POLICY_SHOW;
 use crate::serve::ListenFlag;
-use crate::serving::up::UP;
+use crate::serving::{smoke::SMOKE, up::UP};
+use crate::skill::{install::SKILL_INSTALL, show::SKILL_SHOW};
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
 use crate::{card, cases, describe, policy, read, replay, serve};
 
-/// How a command is run: with the parts of the program, what its form read of the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only a command that serves says before it answers; the sayer answers whether the line went out.
+/// How a command is run: with the parts of the program, what its form read of the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only a command that goes on, `serve`, `up` or `smoke`, says before it answers; the sayer answers whether the line went out.
 pub(crate) type Run = fn(
     &Program<'_>,
     &Given<'_>,
@@ -186,8 +187,11 @@ pub const COMMANDS: &[Command] = &[
     PERMISSION_LIST,
     POLICY_CHECK,
     POLICY_SHOW,
+    SKILL_SHOW,
+    SKILL_INSTALL,
     SERVE,
     UP,
+    SMOKE,
     FEED,
     card::create::CARD_CREATE,
     card::show::CARD_SHOW,

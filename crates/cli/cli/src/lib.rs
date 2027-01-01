@@ -36,9 +36,16 @@ mod read;
 mod refused;
 mod replay;
 mod serve;
-/// The commands that serve, beside `serve`: `up`, whose leaf's file stands in `src/serving/`.
+/// The commands that go on, beside `serve`: `up`, which serves, and `smoke`, which walks a card over a server that is up; the leaf's file of each stands in `src/serving/`.
 mod serving {
+    pub(crate) mod smoke;
     pub(crate) mod up;
+}
+/// The commands of the skill that the program carries, a page that teaches an agent to work by it: `skill show` and `skill install`, each a leaf's file in `src/skill/`, where the page stands too, and what says which version of the program wrote one.
+mod skill {
+    mod carried;
+    pub(crate) mod install;
+    pub(crate) mod show;
 }
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -66,4 +73,5 @@ pub use replay::DevReplay;
 pub use serve::{
     IssuerGiven, ListenFlag, MAKES_ORDER_SIGNING_KEY, MAKES_SIGNING_KEY, Part, Serve, Serving,
 };
+pub use serving::smoke::{Pace, Rested, Timer};
 pub use serving::up::{Start, UP};

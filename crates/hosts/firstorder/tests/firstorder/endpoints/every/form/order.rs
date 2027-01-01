@@ -166,7 +166,7 @@ fn read(answer: &str) -> (String, String) {
 /// Expected behavior:
 /// - each is refused for the step that comes first, by that step's status, code and sentence;
 /// - the program asks for the body of the one that breaks the last step alone, and of no other;
-/// - the endpoint that sends a command to a card and the one that makes a pool take nine of the twelve steps, each that a pool's runner (of a pool) calls takes seven, and so do a turn host's report and its end, the read of a turn's card takes five, the read of the settings takes four, and the read of who calls takes two, the text of its token and whose that is, since its path names nothing.
+/// - the endpoint by which a turn sends a command takes ten of the twelve steps, the one that sends a command to a card and the one that makes a pool take nine, each that a pool's runner (of a pool) calls takes seven, and so do a turn host's report and its end, the read of a turn's card takes five, the read of the settings takes four, and the read of who calls takes two, the text of its token and whose that is, since its path names nothing.
 #[tokio::test]
 async fn every_endpoint_refuses_a_request_for_the_first_step_that_it_breaks() {
     let test = fresh().await;
@@ -227,6 +227,7 @@ async fn every_endpoint_refuses_a_request_for_the_first_step_that_it_breaks() {
 
     assert_eq!(wrong, Vec::<String>::new());
     for held in [
+        ("turns.comment", 10),
         ("cards.comment", 9),
         ("pools.make", 9),
         ("pools.runner-claim", 7),
