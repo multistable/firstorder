@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, the machine that `up` runs on, what `serve`, `dev replay` and the commands of organisations open a database with, the transport of the card commands and their keys, and the clocks of `smoke` and `doctor`, and hands them, its words and its input to the commands, and exits with the status that they answer. In two roles it is no command, and reads none: started under one other name, it is the supervisor of an attempt on this machine; and given one word, it is a scripted turn, the program that such an attempt runs.
+//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, the machine that `up` runs on, what `serve`, `dev replay` and the commands of organisations open a database with, what `pool run` runs a pool's runner with, the transport of the card commands and their keys, and the clocks of `smoke` and `doctor`, and hands them, its words and its input to the commands, and exits with the status that they answer. In two roles it is no command, and reads none: started under one other name, it is the supervisor of an attempt on this machine; and given one word, it is a scripted turn, the program that such an attempt runs.
 
 mod card;
 mod cases;
@@ -9,6 +9,10 @@ mod logging;
 mod machine;
 mod org;
 mod policy;
+/// What runs a pool's runner (of a pool), for `pool run`.
+mod pool {
+    pub(crate) mod run;
+}
 mod read;
 mod refusals;
 mod replay;
@@ -109,8 +113,12 @@ fn main() -> std::io::Result<ExitCode> {
         ),
         client::CALL,
     );
+    let pool = pool::run::Pool {
+        url: std::env::var_os(client::URL_VARIABLE),
+        now: || jiff::Timestamp::now().into(),
+    };
     let exit = cli::run(
-        &program(&database, &machine, &called),
+        &program(&database, &machine, &pool, &called),
         &words,
         std::io::stdin().lock(),
         &mut std::io::stdout(),
@@ -118,7 +126,7 @@ fn main() -> std::io::Result<ExitCode> {
     Ok(ExitCode::from(exit))
 }
 
-/// Returns the program, its parts made of `database`, `machine`, the machine's server, that server's forge and opener of a database, and `transport`, which the program's environment fills, and of its own rules, judgements, keys and clocks. `main` and the tests of the composed program make it here alone, so that a part that enters `cli::Program` enters here.
+/// Returns the program, its parts made of `database`, `machine`, the machine's server, that server's forge and opener of a database, `pool` and `transport`, which the program's environment fills, and of its own rules, judgements, keys and clocks. `main` and the tests of the composed program make it here alone, so that a part that enters `cli::Program` enters here.
 #[expect(
     clippy::disallowed_methods,
     reason = "this names the clock by which `doctor` says when it looked, for the host alone"
@@ -126,6 +134,7 @@ fn main() -> std::io::Result<ExitCode> {
 pub(crate) fn program<'a>(
     database: &'a database::Reader,
     machine: &'a up::Machine<'a>,
+    pool: &'a pool::run::Pool,
     transport: &'a dyn client::Transport,
 ) -> cli::Program<'a> {
     cli::Program {
@@ -135,6 +144,7 @@ pub(crate) fn program<'a>(
         database,
         serve: machine.server,
         up: machine,
+        pool,
         dev_read: &machine.server.forge,
         dev_replay: &machine.server.opener,
         operate: &machine.server.opener,

@@ -227,7 +227,11 @@ fn a_refusal_that_carries_its_pulls_is_one_that_the_contract_admits() {
         starts: &crate::up::start,
         output: crate::up::Output::Elsewhere,
     };
-    let program = crate::program(&database, &machine, &transport);
+    let pool = crate::pool::run::Pool {
+        url: None,
+        now: || jiff::Timestamp::UNIX_EPOCH.into(),
+    };
+    let program = crate::program(&database, &machine, &pool, &transport);
     let words = ["dev", "read", "multistable/firstorder#1"].map(OsString::from);
     let mut output = Vec::new();
 

@@ -13,7 +13,7 @@ use landing_application::{App, Receiving, ReceivingParts};
 use landing_infrastructure::deliveries::Secret;
 use wire::access::OrganisationId;
 
-use crate::machine::private::{Others, Unfit, Unread, refused, unread};
+use crate::machine::private::{Others, Unfit, Unread, line, refused, unread};
 
 /// The flag that names the file of the secret, as a refusal of that file says it.
 const FLAG: &str = "--delivery-secret";
@@ -50,13 +50,6 @@ pub(super) fn secret(path: &Path) -> Result<Secret, Box<Refused>> {
         .ok()
         .and_then(|text| Secret::new(line(&text).to_owned()).ok())
         .ok_or_else(|| secretless(path))
-}
-
-/// Returns `text` without the end of its last line, where it has one: one line feed, with the carriage return before it where there is one, and no more.
-fn line(text: &str) -> &str {
-    text.strip_suffix("\r\n")
-        .or_else(|| text.strip_suffix('\n'))
-        .unwrap_or(text)
 }
 
 /// Refuses the file `path`, which was opened and is not read for `why`. Followed as it is written, no fix leads to the same refusal again.

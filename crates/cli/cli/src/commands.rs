@@ -17,6 +17,7 @@ use crate::feed::page::FEED;
 use crate::org::{create::ORG_CREATE, invite::ORG_INVITE, list::ORG_LIST, migrate::MIGRATE};
 use crate::permission::PERMISSION_LIST;
 use crate::policy::show::POLICY_SHOW;
+use crate::pool::run::POOL_RUN;
 use crate::repository::{get::REPOSITORY_GET, list::REPOSITORY_LIST};
 use crate::serve::ListenFlag;
 use crate::serving::{doctor::DOCTOR, smoke::SMOKE, up::UP};
@@ -24,7 +25,7 @@ use crate::skill::{install::SKILL_INSTALL, show::SKILL_SHOW};
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
 use crate::{card, cases, describe, policy, read, replay, serve};
 
-/// How a command is run: with the parts of the program, what its form read of the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only a command that goes on, `serve`, `up` or `smoke`, says before it answers; the sayer answers whether the line went out.
+/// How a command is run: with the parts of the program, what its form read of the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only a command that goes on, `serve`, `up`, `smoke` or `pool run`, says before it answers; the sayer answers whether the line went out.
 pub(crate) type Run = fn(
     &Program<'_>,
     &Given<'_>,
@@ -199,6 +200,7 @@ pub const COMMANDS: &[Command] = &[
     SKILL_INSTALL,
     SERVE,
     UP,
+    POOL_RUN,
     DOCTOR,
     SMOKE,
     FEED,
