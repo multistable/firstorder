@@ -47,7 +47,7 @@ name = "Alan"
 role = "reporter"
 "#;
 
-/// A made-up policy's `tags.toml`: `channel-night`, which leads to `lead` and lets the extension `night` set it and accept by creating; and `paused` and `quarantined`, each of which holds turns.
+/// A made-up policy's `tags.toml`: `channel-night`, which leads to `lead` and lets the extension `night` set it and accept by creating; and `paused` and `frozen`, each of which holds turns.
 fn tags(lead: &str) -> String {
     format!(
         r#"
@@ -55,8 +55,8 @@ fn tags(lead: &str) -> String {
 means = "Paused by a person."
 hold = {{ what = "turns" }}
 
-[tag.quarantined]
-means = "Put aside until an engineer has looked."
+[tag.frozen]
+means = "Kept as it is until the freeze is over."
 hold = {{ what = "turns" }}
 
 [tag.channel-night]

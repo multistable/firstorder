@@ -12,7 +12,7 @@ use wire::access::{Caller, Kind, Turn};
 use wire::board::{ActorId, Command, Create, PolicyNumber, Seq, Via};
 use wire::flow::{TurnNumber, TurnStarted};
 use wire::log::Event;
-use wire::policy::{Hold, PAUSED, QUARANTINED, Stops};
+use wire::policy::{Hold, PAUSED, Stops};
 use wire::{Code, Sample as _};
 
 use super::hidden::newer_line;
@@ -305,9 +305,9 @@ fn holding() -> Declared {
     }
 }
 
-/// A turn's create asks the turn's own card as any other command of the turn does: while a person holds that card it is refused, and makes no card; and where that card was closed, paused or put in quarantine, and the engine has not stopped the turn yet, it is taken, as a comment is.
+/// A turn's create asks the turn's own card as any other command of the turn does: while a person holds that card it is refused, and makes no card; and where that card was closed or paused, or another tag holds its turns, and the engine has not stopped the turn yet, it is taken, as a comment is.
 ///
-/// Scenario: the policy lets an investigation read internal data alone, so that none of its words is held. An engineer creates the cards 1 to 4, and takes the first, closes the second, pauses the third, and tags the fourth `quarantined`; a pause and that tag hold a card's turns. A live investigation's turn on each comments on it, and creates a card.
+/// Scenario: the policy lets an investigation read internal data alone, so that none of its words is held. An engineer creates the cards 1 to 4, and takes the first, closes the second, pauses the third, and tags the fourth `frozen`; a pause and that tag hold a card's turns. A live investigation's turn on each comments on it, and creates a card.
 ///
 /// Expected behavior:
 /// - of the card 1, the comment and the create are both refused `taken`, and the store holds no card that the turn made;
@@ -316,13 +316,13 @@ fn holding() -> Declared {
 async fn a_turns_create_asks_its_own_card_as_its_comment_does() {
     let empty = kept(&["main"]).await;
     let mut door = Door::on(empty.store(), &["main"]);
-    let tags = [PAUSED, QUARANTINED].map(|tag| (tag.parse().unwrap(), holding()));
+    let tags = [PAUSED, "frozen"].map(|tag| (tag.parse().unwrap(), holding()));
     door.judging.tags.extend(tags);
     let acts = [
         command("take", &json!({})),
         command("close", &json!({ "how": "answer" })),
         command("pause", &json!({})),
-        command("tag", &json!({ "tag": QUARANTINED })),
+        command("tag", &json!({ "tag": "frozen" })),
     ];
 
     let mut met = Vec::new();
