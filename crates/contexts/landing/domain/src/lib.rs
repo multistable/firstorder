@@ -3,7 +3,7 @@
 //!
 //! Nothing here reads a clock, the network, a file or randomness: a pull's text, its files as the forge lists them, the pulls as read or as found, what one card's log and the forge give of a pull, the state that the log's last line of a pull holds, what stands on a pull, what was told of it and who may write to its repository, the policy, the program's own login, the checks that the board gives, a repository's workflows and the time come as values. Each rule is a law of `docs/spec/landing.md`.
 //!
-//! Beside the rules stand the values of a delivery (of the forge), its heading, its envelope and what it says, of which [`Said::pull`] names the pull.
+//! Beside the rules stand the values of a delivery (of the forge), its heading, its envelope and what it says, of which [`Said::pull`] names the pull; and those of a forge token (of an installation), whose rights [`ForgeRights::of`] gives by the kind of a session.
 
 mod account;
 mod cards;
@@ -20,12 +20,26 @@ mod who_acts;
 mod whose;
 pub mod workflows;
 
+/// A forge token (of an installation): its text and its end, the repositories that it opens, and its rights by the kind of a session. Its files stand in `src/forge_token/`, and it has no file of its own, since this folder holds as many files as a folder may.
+mod forge_token {
+    mod repositories;
+    mod rights;
+    mod token;
+
+    pub use repositories::{NotRepositories, RepositoryId, TokenRepositories};
+    pub use rights::{CardWrites, ForgeRights};
+    pub use token::ForgeToken;
+}
+
 pub use cards::cards;
 pub use delivery::{
     DeliveryId, Envelope, EnvironmentName, Heading, InstallationAct, InstallationId, PullAct,
     PushAct, PushedTo, ReviewAct, Said, ThreadAct,
 };
 pub use flaws::{Flaw, flaws};
+pub use forge_token::{
+    CardWrites, ForgeRights, ForgeToken, NotRepositories, RepositoryId, TokenRepositories,
+};
 pub use order::Apply;
 pub use owed::owed;
 pub use pulls::{
