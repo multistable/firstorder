@@ -63,6 +63,8 @@ pub enum Start {
     BranchMade,
     /// Something that people who may not write to the repository can do.
     Outsiders(OutsiderStart),
+    /// Something was deployed, or what became of a deployment was told. The run has the code that is deployed, with the repository's secrets and its token, and the file does not say whose that is: where a team deploys each branch that is pushed, for people to look at, it is an agent's too. So whether a branch starts the workflow is not judged.
+    Deployed,
     /// Anything else that the program knows, such as a timer or a call by another workflow: no branch starts it by itself, and nobody from outside does.
     Other,
 }

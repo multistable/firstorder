@@ -58,7 +58,7 @@ fn starts_are_read_in_each_form() {
 /// Scenario: a workflow for each start that the forge's documentation names, but a push.
 ///
 /// Expected behavior:
-/// - a pull request and its reviews are a pull, a made branch is one, each start that people from outside have is that one, and the rest are other starts;
+/// - a pull request and its reviews are a pull, a made branch is one, a deployment and what is told of one are a deployment, each start that people from outside have is that one, and the rest are other starts;
 /// - a workflow that no push starts has no push among its starts.
 #[test]
 fn each_start_is_read_as_what_it_is() {
@@ -87,8 +87,8 @@ fn each_start_is_read_as_what_it_is() {
         ("check_run", Start::Other),
         ("check_suite", Start::Other),
         ("delete", Start::Other),
-        ("deployment", Start::Other),
-        ("deployment_status", Start::Other),
+        ("deployment", Start::Deployed),
+        ("deployment_status", Start::Deployed),
         ("image_version", Start::Other),
         ("label", Start::Other),
         ("merge_group", Start::Other),

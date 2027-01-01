@@ -255,7 +255,7 @@ fn what_a_job_reads_is_said_with_what_mends_it() {
 
 /// What was not judged is said in one sentence, with the workflow, and the job where it is of one.
 ///
-/// Scenario: a file that did not read, branches that could not be judged, files that narrow every start, a job that checks out what is worked out as it runs, in a workflow that a comment starts and in one that the run of another does, and a job that calls another workflow.
+/// Scenario: a file that did not read, branches that could not be judged, a deployment, files that narrow every start, a job that checks out what is worked out as it runs, in a workflow that a comment starts and in one that the run of another does, and a job that calls another workflow.
 ///
 /// Expected behavior:
 /// - each says its sentence, whole.
@@ -269,6 +269,10 @@ fn what_was_not_judged_is_said_in_one_sentence() {
         (
             Unjudged::Branches,
             "Whether a push to an agent's branch starts the workflow `.github/workflows/build.yml` is not known, since the branches that it names could not be made out; if one does, it may be given a secret, or a token that may write.",
+        ),
+        (
+            Unjudged::Deployed,
+            "Whether an agent's branch starts the workflow `.github/workflows/build.yml` is not known, since a deployment starts it (`deployment` or `deployment_status`) and its file does not say what is deployed; if an agent's branch is, as where each branch that is pushed is deployed for people to look at, it may be given a secret, or a token that may write.",
         ),
         (
             Unjudged::Files,

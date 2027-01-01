@@ -121,6 +121,9 @@ impl NotJudged {
             Unjudged::Branches => format!(
                 "Whether a push to an agent's branch starts the workflow `{path}` is not known, since the branches that it names could not be made out; if one does, it may be given a secret, or a token that may write."
             ),
+            Unjudged::Deployed => format!(
+                "Whether an agent's branch starts the workflow `{path}` is not known, since a deployment starts it (`deployment` or `deployment_status`) and its file does not say what is deployed; if an agent's branch is, as where each branch that is pushed is deployed for people to look at, it may be given a secret, or a token that may write."
+            ),
             Unjudged::Files => format!(
                 "The workflow `{path}` starts by the files that are changed, and those that it names were not made out; each warning here that says that an agent's branch starts it holds of a branch that changes a file that starts it."
             ),

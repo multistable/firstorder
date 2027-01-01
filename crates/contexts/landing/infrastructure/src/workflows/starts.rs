@@ -78,12 +78,11 @@ fn start(word: &str, filters: &Value) -> Result<Start, Unreadable> {
         "fork" => Start::Outsiders(OutsiderStart::Fork),
         "watch" => Start::Outsiders(OutsiderStart::Star),
         "gollum" => Start::Outsiders(OutsiderStart::WikiPage),
+        "deployment" | "deployment_status" => Start::Deployed,
         "branch_protection_rule"
         | "check_run"
         | "check_suite"
         | "delete"
-        | "deployment"
-        | "deployment_status"
         | "image_version"
         | "label"
         | "merge_group"
