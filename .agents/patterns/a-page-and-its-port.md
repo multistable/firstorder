@@ -29,7 +29,7 @@ What every page shares stands in `ui/app/src/shell/`: the frame, the part of the
 - **Where a page stands in one of several ways, the port has a closed list of them,** each kind with the facts that it alone has. The page matches the kind with a `switch` that has no `default`, so that a kind added to the list does not compile until the page draws it.
 - **An act is one function, and each press that acts calls one.** It ends as `"done"` or as the refusal that the server gave, and never throws.
 - **An act that the page stands without is optional,** and the page draws its press only where the port gives it.
-- **Which acts the reader may take is a fact too,** as `may` of a piece's port: the reader's role, and whether it holds each act.
+- **Which acts the reader may take is a fact too,** as `may` of a piece's port: the reader's role, and whether they may take each act. Whoever an ask is put to may answer it, whatever their role holds.
 
 ## The page
 

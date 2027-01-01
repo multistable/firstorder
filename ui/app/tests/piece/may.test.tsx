@@ -87,7 +87,6 @@ test.for(ACTS)("%s is off where the role does not hold it", ([act, port, width, 
 
 /** Each permission that an act of the page's asks, with the acts that a reader without it may not take, on a card that waits to start and on one that waits for a yes. */
 const ASKS: readonly (readonly [KnownPermission, readonly string[], readonly string[]])[] = [
-  ["card.answer", ["answer"], ["answer"]],
   ["card.accept", ["accept"], ["accept"]],
   ["card.comment", ["askForChanges", "comment"], ["askForChanges", "comment"]],
   ["card.pause", ["pause", "resume"], ["pause", "resume"]],
@@ -97,6 +96,9 @@ const ASKS: readonly (readonly [KnownPermission, readonly string[], readonly str
   ["card.decline", [], ["close"]],
   ["card.reopen", ["reopen"], ["reopen"]],
 ];
+
+/** The permissions of a role that reads what there is and may act on none of it. */
+const READS: readonly KnownPermission[] = ["card.read", "board.read", "lake.read", "policy.read"];
 
 /** Returns the acts of the page that a reader may not take. */
 function lacks({ may }: PiecePort): string[] {
@@ -133,6 +135,29 @@ test.for(ASKS)("whoever does not hold %s lacks the acts that ask it", async (row
     [],
   ]);
   expect(starting.port.may.role).toBe("viewer");
+});
+
+/**
+ * Whoever a question is put to may answer it, though their role holds no permission to answer.
+ *
+ * Scenario: a card whose question waits for everyone is read by a member, who may do no more than read, and
+ * whom the server tells that they may answer that question.
+ *
+ * Expected behavior:
+ * - they may answer, and take no other act of the page's.
+ */
+test("whoever a question is put to may answer it, whatever their role holds", async () => {
+  const card = {
+    ...CARD,
+    role: "needs_person",
+    asks: [ask("k-2", "question", "When?", { to: "everyone" })],
+  };
+  const { port } = await read(card, [line(2, PEOPLE.agent, "ask.put", { ask: "k-2" })], {
+    may: { role: "member", holds: READS, answers: ["k-2"] },
+  });
+
+  expect(lacks(port)).toEqual(Object.keys(port.may.holds).filter((act) => act !== "answer"));
+  expect(port.piece.standing).toMatchObject({ kind: "question", question: "When?" });
 });
 
 /**

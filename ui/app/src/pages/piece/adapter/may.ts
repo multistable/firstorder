@@ -7,7 +7,10 @@ import type { Lacking } from "./lacking.ts";
 import type { PieceRead } from "./read.ts";
 import { type Open, waitsForYes } from "./standing.ts";
 
-/** Returns what the reader may do on a piece as it was read, and by which role; `ask` is the one that the page draws, where it draws one. */
+/**
+ * Returns what the reader may do on a piece as it was read, and by which role; `ask` is the one that the
+ * page draws, where it draws one. Whoever an ask is put to may answer it, whatever their role holds.
+ */
 export function mayOf(
   { card }: PieceRead,
   ask: Open | undefined,
@@ -18,7 +21,7 @@ export function mayOf(
   return {
     role,
     holds: {
-      answer: held("card.answer") && asked,
+      answer: asked,
       accept: held("card.accept") && asked,
       askForChanges: held("card.comment"),
       pause: held("card.pause"),

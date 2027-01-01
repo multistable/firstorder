@@ -14,7 +14,7 @@ export interface PiecePort extends FramePort {
   readonly acts: Acts;
 }
 
-/** What the reader may do on the piece, by their role. An act that they may not take is drawn in its place, off, and says why (DS-KIT-002). */
+/** What the reader may do on the piece, by their role, and by what is asked of them. An act that they may not take is drawn in its place, off, and says why (DS-KIT-002). */
 export interface May {
   /** The name of their role. */
   readonly role: string;
