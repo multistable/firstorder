@@ -26,7 +26,7 @@ export function framed(
   fits: typeof LIGHT = LIGHT,
 ): ReactElement {
   return (
-    <Frame port={port} fit={fits[width]} at="projects" lit={waits(port.piece.standing)}>
+    <Frame port={port} fit={fits[width]} at="projects" lit={waits(port.piece)}>
       <Body port={port} width={width} holding={holding} />
     </Frame>
   );

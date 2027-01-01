@@ -36,6 +36,8 @@ export interface Piece {
   readonly spend: number;
   readonly limit: number;
   readonly standing: Standing;
+  /** The ask that the page was opened at, by its address, where it waits for the reader still: it is drawn in the place of any other, wherever the piece stands. */
+  readonly opened?: Asking | undefined;
   /** What happened, the oldest first. */
   readonly activity: readonly Entry[];
   /** Whether more happened before the first of `activity`. */
@@ -96,6 +98,18 @@ export type Turn =
   /** What ran it was lost, and it waits for another try. */
   | { readonly stands: "lost"; readonly at: string };
 
+/** What a piece asks of its reader. */
+export type Asking =
+  /** Their answer, which is one of the options. */
+  | {
+      readonly kind: "question";
+      readonly asked: string;
+      readonly question: string;
+      readonly options: readonly Option[];
+    }
+  /** Their yes to its brief, for the reason given. */
+  | { readonly kind: "brief"; readonly asked: string; readonly why: string };
+
 /** Where a piece stands, with what the page says of that. Each has a signed board, at work by one way of its turn alone. */
 export type Standing =
   /** An agent is at work on it, as its turn stands. */
@@ -105,17 +119,10 @@ export type Standing =
       /** Where its agent keeps one. */
       readonly checklist: Checklist | undefined;
     }
-  /** The reader was asked something, and the piece rests on their answer. */
-  | {
-      readonly kind: "question";
-      readonly asked: string;
-      readonly question: string;
-      readonly options: readonly Option[];
-    }
+  /** The reader was asked something, and the piece rests on their word. */
+  | Asking
   /** It waits for its work to begin. */
   | { readonly kind: "waiting" }
-  /** Its brief waits for the reader to accept it, for the reason given. */
-  | { readonly kind: "brief"; readonly asked: string; readonly why: string }
   | { readonly kind: "paused"; readonly by: Person; readonly at: string }
   /** The reader took it over. */
   | { readonly kind: "taken-over" }

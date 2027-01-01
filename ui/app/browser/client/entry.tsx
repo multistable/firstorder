@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import { pieceOf } from "../../src/pages/piece/adapter/adapter.ts";
 import { PiecePage } from "../../src/pages/piece/piece.tsx";
 import type { PiecePort } from "../../src/pages/piece/port.ts";
+import { askIn } from "../../src/shell/addresses.ts";
 import { sender } from "../../src/shell/calls.ts";
 import { lacking } from "../../tests/helpers/card.ts";
 
@@ -15,7 +16,12 @@ function restarts(port: PiecePort): PiecePort {
   return { ...port, acts: { ...port.acts, restart: port.acts.pause } };
 }
 
-const at = { org: "quillmoor", piece: "PLT-28", now: "2026-12-10T14:20:00Z" };
+const at = {
+  org: "quillmoor",
+  piece: "PLT-28",
+  ask: askIn(location.hash),
+  now: "2026-12-10T14:20:00Z",
+};
 // no token is given: a person is signed in to the app by a cookie, which no script reads
 const given = await pieceOf({ url: location.origin }, at, sender(), lacking());
 if (given.kind === "drawn") {

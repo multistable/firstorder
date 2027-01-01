@@ -5,6 +5,7 @@
 // answers each request from here. `pnpm --dir ui run screens` runs it.
 import { fileURLToPath } from "node:url";
 
+import type { CardView } from "firstorder/contracts/card-view";
 import type { FeedItem } from "firstorder/contracts/feed";
 import {
   type Browser,
@@ -19,6 +20,7 @@ import { build } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
 import {
+  ask,
   type Asked,
   CARD,
   CREATED,
@@ -65,11 +67,13 @@ afterAll(async () => {
   await browser?.close();
 });
 
-/** How the page is opened: its window's width and its reader's theme, a desk's in light where none is given; and the card's lines. */
+/** How the page is opened: its window's width and its reader's theme, a desk's in light where none is given; the card, with its lines; and the fragment of its address. */
 interface Opened {
   readonly width?: number;
   readonly theme?: "light" | "dark";
+  readonly card?: CardView;
   readonly lines?: readonly FeedItem[];
+  readonly fragment?: string;
 }
 
 /**
@@ -77,7 +81,13 @@ interface Opened {
  * command to take the piece over is refused, and any other is done. Returns the page, what was asked,
  * and what went wrong.
  */
-async function drawn({ width = 1440, theme = "light", lines = [CREATED] }: Opened = {}): Promise<{
+async function drawn({
+  width = 1440,
+  theme = "light",
+  card = CARD,
+  lines = [CREATED],
+  fragment = "",
+}: Opened = {}): Promise<{
   page: Page;
   asked: Asked[];
   wrong: string[];
@@ -95,7 +105,7 @@ async function drawn({ width = 1440, theme = "light", lines = [CREATED] }: Opene
   context.on("weberror", (thrown) => {
     wrong.push(thrown.error().message);
   });
-  const answers = reading(CARD, lines);
+  const answers = reading(card, lines);
   await context.route(`${ORIGIN}/v1/**`, async (route) => {
     const request = route.request();
     const { pathname, search } = new URL(request.url());
@@ -115,7 +125,7 @@ async function drawn({ width = 1440, theme = "light", lines = [CREATED] }: Opene
         : { status: answer === REFUSED ? 409 : 200, json: answer },
     );
   });
-  const page = await open(context, `${ORIGIN}/pieces/PLT-28`);
+  const page = await open(context, `${ORIGIN}/pieces/PLT-28${fragment}`);
   await page.addScriptTag({ type: "module", content: script });
   await page.getByRole("heading", { name: CARD.title }).waitFor();
   return { page, asked, wrong };
@@ -292,6 +302,49 @@ test("what a press opens takes the focus, and a step gives it back", async () =>
     "POST /v1/orgs/quillmoor/cards/c-28/close",
   ]);
   expect(wrong).toEqual([]);
+});
+
+/**
+ * The address of an ask opens the page at that ask, and does nothing of it.
+ *
+ * Scenario: a paused piece has a question for its reader. Its page is opened at the question's address, and
+ * then at the address of an ask that the piece has not.
+ *
+ * Expected behavior:
+ * - at the first the focus is on the words of the question, and on none of its answers;
+ * - at the second the page is as ever: it draws no ask, and nothing has the focus;
+ * - both only read, by the same calls: no command is sent and no key is taken.
+ */
+test("an ask's address opens the page with the focus on its words, and sends nothing", async () => {
+  const tag = { tag: "paused", plain: false };
+  const card = { ...CARD, tags: [tag], asks: [ask("k-2", "question", "When?")] };
+  const lines = [
+    CREATED,
+    line(2, PEOPLE.agent, "ask.put", { ask: "k-2" }),
+    line(3, PEOPLE.mira, "tag.added", tag),
+  ];
+  const stood = [];
+  for (const fragment of ["#k-2", "#k-9"]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- one page at a time
+    const { page, asked, wrong } = await drawn({ card, lines, fragment });
+    // oxlint-disable-next-line eslint/no-await-in-loop -- as above
+    const at = await page.evaluate(() => document.activeElement?.className);
+    // oxlint-disable-next-line eslint/no-await-in-loop -- as above
+    const asks = await page.locator(".k-item-body").allInnerTexts();
+    // oxlint-disable-next-line eslint/no-await-in-loop -- as above
+    await page.context().close();
+    stood.push({ at, asks: asks.map((words) => words.includes("When?")), asked, wrong });
+  }
+
+  const reads = [
+    "/v1/orgs/quillmoor/cards/PLT-28",
+    "/v1/caller",
+    "/v1/orgs/quillmoor/feed?card=c-28",
+  ].map((path) => ({ to: `GET ${path}`, body: null, key: null }));
+  expect(stood).toEqual([
+    { at: "k-item-body", asks: [true], asked: reads, wrong: [] },
+    { at: "", asks: [], asked: reads, wrong: [] },
+  ]);
 });
 
 /**

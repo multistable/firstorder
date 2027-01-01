@@ -6,7 +6,7 @@ import type { Brief, Piece, Standing } from "../port.ts";
 import { activityOf } from "./activity.ts";
 import type { Lacking } from "./lacking.ts";
 import type { PieceRead } from "./read.ts";
-import type { Open } from "./standing.ts";
+import { askedAs, type Open } from "./standing.ts";
 
 /** Returns a card's brief, or what it asks for while no brief is handed in, by its paragraphs. */
 function briefOf({ body, brief, comments }: CardView): Brief {
@@ -15,11 +15,11 @@ function briefOf({ body, brief, comments }: CardView): Brief {
   return { opens, rest };
 }
 
-/** Returns what the page says of a card that stands so, and of whose asks it draws this one. */
+/** Returns what the page says of a card that stands so, and of whose asks it draws one, at which it was opened or not. */
 export function pieceFrom(
   read: PieceRead,
   standing: Standing,
-  ask: Open | undefined,
+  { ask, opened }: Readonly<Record<"ask" | "opened", Open | undefined>>,
   lacking: Lacking,
 ): Piece {
   const { card } = read;
@@ -34,6 +34,7 @@ export function pieceFrom(
     spend,
     limit,
     standing,
+    opened: opened === undefined ? undefined : askedAs(opened),
     ...activityOf({ read, standing, ask, lacking }),
     traced: false,
     checks: card.checks.map(({ set }) => ({

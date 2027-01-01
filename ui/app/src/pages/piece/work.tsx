@@ -48,7 +48,7 @@ export function Work({
       <CommentBox
         piece={piece.key}
         help={help(piece.standing)}
-        send={waits(piece.standing) || closing ? "quiet" : "primary"}
+        send={waits(piece) || closing ? "quiet" : "primary"}
         sending={sending?.at === "comment" ? sending.act : undefined}
         off={unheld(port, "comment", "comment")}
         size={BUTTONS[width]}

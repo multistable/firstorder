@@ -12,19 +12,20 @@ import { pieceFrom } from "./facts.ts";
 import type { Lacking } from "./lacking.ts";
 import { mayOf } from "./may.ts";
 import { type PieceRead, readPiece } from "./read.ts";
-import { drawnAsk, standingOf } from "./standing.ts";
+import { drawnAsk, openedAsk, standingOf } from "./standing.ts";
 
-/** Which piece is read, by its key, and when. */
+/** Which piece is read, by its key, and when; and the id of the ask that the page's address names, where it names one. */
 export interface At {
   readonly org: string;
   readonly piece: string;
+  readonly ask?: string | undefined;
   readonly now: string;
 }
 
 /** Reads a piece, and gives its port, whose acts `send` sends: the page's one sender, the same for each reading. */
 export async function pieceOf(
   credentials: Credentials,
-  { org, piece: key, now }: At,
+  { org, piece: key, ask: name, now }: At,
   send: Send,
   lacking: Lacking,
 ): Promise<Reading<PiecePort>> {
@@ -41,16 +42,17 @@ export async function pieceOf(
   if (standing === undefined) {
     return { kind: "undrawn" };
   }
-  const ask = drawnAsk(read, standing);
-  const { organisation, actor, name = lacking.name(actor) } = read.caller;
+  const opened = openedAsk(read, name);
+  const ask = opened ?? drawnAsk(read, standing);
+  const { organisation, actor, name: reader = lacking.name(actor) } = read.caller;
   const { zone } = organisation;
   const port: PiecePort = {
     organisation: organisation.name ?? org,
-    reader: name,
+    reader,
     zone,
     now,
     search: lacking.search,
-    piece: pieceFrom(read, standing, ask, lacking),
+    piece: pieceFrom(read, standing, { ask, opened }, lacking),
     may: mayOf(read, ask, lacking),
     acts: actsOf(credentials, { org, now, zone, ask }, read, send, lacking),
   };

@@ -69,7 +69,8 @@ type About =
  * One that waits: what it is about, what it wants, how long it has waited, its question or its reason, then
  * a `Button` for each answer. Where its answer was `refused`, that stands in the place of its question
  * (DS-KIT-003). Its wait is hatched where the server is `out` of reach (DS-COND-001). One that a press
- * brings in is `broughtIn`, and takes the focus as it comes.
+ * brings in, or that the page was opened at, is `broughtIn`: its words take the focus as it comes, and none
+ * of its answers does.
  */
 export function Ask({
   thing,
@@ -91,9 +92,9 @@ export function Ask({
   readonly children: ReactNode;
 }): ReactElement {
   return (
-    <li className="k-item" ref={broughtIn ? brought : undefined}>
+    <li className="k-item">
       <Mark shape="diamond" tone="person" />
-      <div className="k-item-body">
+      <div className="k-item-body" ref={broughtIn ? brought : undefined}>
         {width === "phone" ? (
           <Paragraph>
             <Named thing={thing} />

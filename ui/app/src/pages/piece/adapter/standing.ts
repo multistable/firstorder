@@ -11,7 +11,7 @@ import type {
 
 import { optionsOf } from "../../../shell/calls.ts";
 import type { Lacking } from "./lacking.ts";
-import type { Standing } from "../port.ts";
+import type { Asking, Standing } from "../port.ts";
 import { lastLine, type PieceRead, textOf } from "./read.ts";
 
 /** Returns the actor whom words or an ask are for, or nothing where they are for more than one. */
@@ -54,13 +54,17 @@ function openAsks({ card, lines, caller }: PieceRead, kind: KnownAskKind): reado
   });
 }
 
+/** Returns the questions that wait for the reader, and offer them options. */
+function questionsOf(read: PieceRead): readonly Open[] {
+  return openAsks(read, "question").filter(({ options }) => options.length > 0);
+}
+
 /**
- * Returns the question that an open piece rests on, or nothing where it rests on none. It waits for the
- * reader and offers options, and it is one that the card waits on: as the ask itself says, or else the
- * first, where the card's role is to wait on a person.
+ * Returns the question that an open piece rests on, or nothing where it rests on none: one that the card
+ * waits on, as the ask itself says, or else the first, where the card's role is to wait on a person.
  */
 function restsOn(read: PieceRead): Open | undefined {
-  const open = openAsks(read, "question").filter(({ options }) => options.length > 0);
+  const open = questionsOf(read);
   return (
     open.find(({ blocking }) => blocking) ??
     (standsIn(read.card, "needs_person") ? open[0] : undefined)
@@ -83,15 +87,21 @@ function waitsOn(read: PieceRead): Open | undefined {
 }
 
 /** Returns an open ask as the page draws it. */
-function askedAs({ kind, asked, question, ...put }: Open): Standing {
+export function askedAs({ kind, asked, question, ...put }: Open): Asking {
   return kind === ("acceptance" satisfies KnownAskKind)
     ? { kind: "brief", asked, why: question }
     : { kind: "question", asked, question, options: optionsOf(put) };
 }
 
-/** Returns the ask that the page draws of a piece that stands so, where it draws one. */
+/** Returns the ask that the page draws of a piece that stands so, where it draws one and was opened at none. */
 export function drawnAsk(read: PieceRead, { kind }: Standing): Open | undefined {
   return kind === "question" || kind === "brief" ? waitsOn(read) : undefined;
+}
+
+/** Returns the ask of an open piece that the page's address names, where it waits for the reader still and is one that the page draws: nothing for one that is settled, or that is another person's, or for a name that no ask has. */
+export function openedAsk(read: PieceRead, name: string | undefined): Open | undefined {
+  const asks = read.card.closed === undefined ? [...questionsOf(read), yesAsked(read)] : [];
+  return asks.find((one) => one !== undefined && one.ask === name);
 }
 
 /** The tags that say that a piece is held, the graver first. */

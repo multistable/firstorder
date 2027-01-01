@@ -3,7 +3,7 @@
 import type { Width } from "firstorder-kit/text";
 
 import type { Holding } from "../../shell/holding.tsx";
-import type { PiecePort, Standing } from "./port.ts";
+import type { Asking, Piece, PiecePort } from "./port.ts";
 
 /** A part takes the size of its buttons at each width with the rest of what it is drawn from. */
 export { BUTTONS } from "../../shell/fit.ts";
@@ -47,7 +47,13 @@ export interface Drawn {
   readonly holding: Holding<Held, ActPlace>;
 }
 
+/** Returns what the page asks its reader: the ask that it was opened at, or else the one that the piece rests on. */
+export function askOf({ opened, standing }: Piece): Asking | undefined {
+  const rests = standing.kind === "question" || standing.kind === "brief" ? standing : undefined;
+  return opened ?? rests;
+}
+
 /** Returns whether a piece waits for its reader. */
-export function waits({ kind }: Standing): boolean {
-  return kind === "question" || kind === "brief";
+export function waits(piece: Piece): boolean {
+  return askOf(piece) !== undefined;
 }

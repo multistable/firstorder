@@ -98,20 +98,21 @@ test("while an answer is sending, its mark takes the place of its own ask's pres
   ]);
 });
 
-/** Returns whether each ask that the page draws takes the focus as it comes. */
+/** Returns whether the words of each ask that the page draws take the focus as they come. */
 function focused(held: Held): boolean[] {
-  return focusedIn(Body({ port: today, width: "desk", holding: still(held) }), "k-item");
+  return focusedIn(Body({ port: today, width: "desk", holding: still(held) }), "k-item-body");
 }
 
 /**
- * The press under the asks brings in the rest, the first of which takes the focus, and puts them back.
+ * The press under the asks brings in the rest, and puts them back: the words of the first of them take the
+ * focus.
  *
  * Scenario: "and 3 more" is taken, then "Show fewer". The page is drawn as each leaves it, and as a state
  * of the check opens it, with every ask and nobody's press.
  *
  * Expected behavior:
  * - neither calls anything of the port;
- * - after the first, the fourth of the six asks takes the focus, and no other;
+ * - after the first, the words of the fourth of the six asks take the focus, and no other's;
  * - after the second, and where nobody pressed, none does.
  */
 test("the press under the asks brings in the rest, and puts them back", () => {

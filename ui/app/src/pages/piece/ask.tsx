@@ -18,7 +18,7 @@ import {
 } from "../../shell/holding.tsx";
 import type { Answer, Done } from "../../shell/port.ts";
 import { between } from "../../shell/when.ts";
-import { BUTTONS, type Drawn } from "./drawn.ts";
+import { askOf, BUTTONS, type Drawn } from "./drawn.ts";
 import { unheld } from "./words.ts";
 
 /** What waits, as it is drawn. */
@@ -34,14 +34,14 @@ interface Waiting {
 function waiting({ port, holding }: Drawn): Waiting | undefined {
   const { piece, acts } = port;
   const { words } = holding.held;
-  const { standing } = piece;
-  switch (standing.kind) {
+  const ask = askOf(piece);
+  switch (ask?.kind) {
     case "question":
       return {
         wants: "Your answer",
-        since: standing.asked,
-        says: standing.question,
-        answers: standing.options.map(({ option, says, recommended }) => ({
+        since: ask.asked,
+        says: ask.question,
+        answers: ask.options.map(({ option, says, recommended }) => ({
           word: says,
           look: recommended ? "person" : "quiet",
           press: takes(holding, "ask", { named: "answer", send: () => acts.answer(option) }),
@@ -51,8 +51,8 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
     case "brief":
       return {
         wants: "Your acceptance",
-        since: standing.asked,
-        says: standing.why,
+        since: ask.asked,
+        says: ask.why,
         answers: [
           {
             word: "Accept",
@@ -72,17 +72,12 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
           },
         ],
       };
-    case "working":
-    case "waiting":
-    case "paused":
-    case "quarantined":
-    case "taken-over":
-    case "answered":
+    case undefined:
       return undefined;
   }
 }
 
-/** What waits for the reader, where something does. */
+/** What waits for the reader, where something does. The words of the ask that the page was opened at take the focus as they come, and nothing else is done of it. */
 export function Waits(drawn: Drawn): ReactNode {
   const { port, width, holding } = drawn;
   const waits = waiting(drawn);
@@ -93,6 +88,7 @@ export function Waits(drawn: Drawn): ReactNode {
         waited={between(waits.since, port.now)}
         says={waits.says}
         refused={refusedAt(holding, "ask")}
+        broughtIn={port.piece.opened !== undefined}
       >
         <Answers
           at="ask"
