@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Law 13 of an old log: a line that cites a person's words, which an older program wrote for a turn and no command writes any longer, folds as it did.
+//! Laws 13 and 75 of an old log: a line that cites a person's words, which an older program wrote for a turn and no command writes any longer, folds as it did, and names the words' line as its cause.
 
-use firstorder_board_domain::{Attempt, Card, Decision};
+use firstorder_board_domain::{Attempt, Card, Decision, evolve};
 use serde_json::json;
-use wire::access::{Kind, Role as PersonRole};
+use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
     Addressee, Ask, AskKind, AskOption, Check, CheckState, Command, Comment, CommentId, Need, Role,
-    Subject,
+    Seq, SetOwner, Subject,
 };
-use wire::log::Event;
-use wire::{Open, Time};
+use wire::flow::TurnStarted;
+use wire::log::{Entry, Event};
+use wire::{Open, Sample as _, Time};
 
 use super::{fold, later};
-use crate::fixtures::{apply, bug, engineer, id, now, person, reporter, turn};
+use crate::fixtures::{apply, bug, engineer, entry, id, now, person, reporter, steward, turn};
 
-/// Returns the reporter's bug in intake, awaiting a decision, with the reporter's comment 32 and ada's comment 33, an open ask of an acceptance, 71, and the check `lint`, failed.
+/// Returns the reporter's bug in intake, which ada gave to the steward, awaiting a decision, with the reporter's comment 32, ada's 33 and the steward's 34, an open ask of an acceptance, 71, and the check `lint`, failed.
 fn spoken_of() -> Card {
     let said = |n| {
         Command::Comment(Comment {
@@ -48,12 +49,15 @@ fn spoken_of() -> Card {
         detail: None,
         url: None,
     });
+    let owned = Command::SetOwner(SetOwner { owner: steward() });
     let build = turn(Kind::Build, Attempt::Live);
     let mut seq = 1;
     let mut card = Some(bug().0);
     for (command, caller) in [
+        (owned, engineer()),
         (said(32), person(reporter(), PersonRole::Reporter)),
         (said(33), engineer()),
+        (said(34), person(steward(), PersonRole::Reporter)),
         (asked, build.clone()),
         (failing, build),
     ] {
@@ -90,11 +94,11 @@ fn left(kind: &str, payload: &serde_json::Value) -> Left {
 
 /// An old log, in which a turn cited a person's words, reads as it did: each of its four kinds of line folds into the act of the person whom it cites, though no command writes such a line any longer.
 ///
-/// Scenario: the log of the reporter's bug in intake holds the reporter's comment 32, ada's comment 33, an open ask of an acceptance and the check `lint`, failed. An older program then wrote one line of a build's turn: `card.moved` into waiting to start, `card.accepted`, `card.declined` or `card.moved` into dropped, each citing ada's comment; `card.moved` into dropped citing the reporter's; or `check.waived` citing ada's.
+/// Scenario: the log of the reporter's bug in intake, which ada gave to the steward, holds the reporter's comment 32, ada's 33 and the steward's 34, an open ask of an acceptance and the check `lint`, failed. An older program then wrote one line of a build's turn: `card.moved` into waiting to start, `card.accepted`, `card.declined` or `card.moved` into dropped, each citing ada's comment; `card.moved` into dropped citing the reporter's, or the steward's; or `check.waived` citing ada's.
 ///
 /// Expected behavior:
 /// - the move into waiting to start and the acceptance leave the card accepted at no brief, and the decline and the move that cites ada leave it declined, each with its ask settled at the line's time;
-/// - the move that cites the reporter withdraws the card: it still awaits a decision, and its ask stands open;
+/// - the move that cites the reporter withdraws the card, and so does the one that cites the steward, who owns it and did not report it: it still awaits a decision, and its ask stands open;
 /// - each move leaves the card in the role that it names, closed at the line's time in dropped;
 /// - the waiver leaves `lint` waived, and nothing else changed.
 #[test]
@@ -104,7 +108,7 @@ fn an_old_log_in_which_a_turn_cited_a_person_folds_as_it_did() {
     };
     let failed = Open::Known(CheckState::Failed);
     let settled = Some(later());
-    let (reporters, adas): (CommentId, CommentId) = (id(32), id(33));
+    let [reporters, adas, stewards]: [CommentId; 3] = [id(32), id(33), id(34)];
     let moved = |to, words| json!({ "from": Role::Intake, "to": to, "cites": words });
 
     assert_eq!(
@@ -144,16 +148,19 @@ fn an_old_log_in_which_a_turn_cited_a_person_folds_as_it_did() {
             settled
         )
     );
-    assert_eq!(
-        left("card.moved", &moved(Role::Dropped, reporters)),
-        (
-            Some(Role::Dropped),
-            Decision::Awaited,
-            settled,
-            failed,
-            None
-        )
-    );
+    for withdrawers in [reporters, stewards] {
+        assert_eq!(
+            left("card.moved", &moved(Role::Dropped, withdrawers)),
+            (
+                Some(Role::Dropped),
+                Decision::Awaited,
+                settled,
+                failed.clone(),
+                None
+            ),
+            "{withdrawers}"
+        );
+    }
     assert_eq!(
         left(
             "check.waived",
@@ -172,4 +179,30 @@ fn an_old_log_in_which_a_turn_cited_a_person_folds_as_it_did() {
             None
         )
     );
+}
+
+/// In an old log, the cause of a turn's line that cites a comment is the line that wrote the comment, and not the one that the turn began by, which the card keeps as the last that started a turn before it.
+///
+/// Scenario: on the card of [`spoken_of`], whose line 4 is ada's comment, the line 8 starts a turn. The line 9, as an older program wrote it, is that turn's `card.accepted`, which cites ada's comment and names the line 4 as its cause.
+///
+/// Expected behavior:
+/// - the line reads with the cause that it was written with;
+/// - the card that it folds into holds the line 8 as the one that its last turn began by.
+#[test]
+fn an_old_line_that_cites_names_the_words_line_and_its_turn_is_the_last_begun() {
+    let program = Caller::Platform { actor: id(9) };
+    let start = Event::TurnStarted(TurnStarted::samples().swap_remove(0));
+    let adas: CommentId = id(33);
+    let accepted = json!({ "kind": "card.accepted", "payload": { "cites": adas } });
+    let accepted: Event = serde_json::from_value(accepted).unwrap();
+    let build = turn(Kind::Build, Attempt::Live);
+    let mut old = json!(entry(9, &build, later(), &accepted));
+    old["cause"] = json!(4);
+
+    let begun = evolve(Some(spoken_of()), &entry(8, &program, later(), &start));
+    let cited: Entry = serde_json::from_value(old).unwrap();
+    let card = evolve(begun, &cited).unwrap();
+
+    let last_start = card.turns.into_values().next_back();
+    assert_eq!((cited.cause, last_start), (Seq::new(4), Seq::new(8)));
 }
