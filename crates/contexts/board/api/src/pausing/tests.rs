@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a caller is told to do about a card's stop: whoever pauses a card where the pause would stop nothing, which no request could show, since a policy whose `paused` holds no turns is one that an earlier program kept; and an agent that would end a stop that is not its own person's.
+//! What a caller is told to do about a card's stop: whoever pauses a card where the pause would stop nothing, which no request could show, since a policy whose `paused` holds no turns is one that an earlier program kept; and an agent on a laptop that would end a stop that is not its own person's.
 
 use wire::board::{Command, HandBack, Move, Pause, Reopen, Resume, Role};
 use wire::endpoints::Method;
@@ -46,7 +46,7 @@ fn a_pause_that_would_stop_nothing_is_told_how_to_halt_the_cards_work() {
     );
 }
 
-/// An agent that would let go on what somebody else stopped is told to leave it to a person, signed in as themselves, whatever the stop was and by whichever command it would end it.
+/// An agent on a laptop that would let go on what somebody else stopped is told to leave it to a person, signed in as themselves, whatever the stop was and by whichever command it would end it.
 ///
 /// Scenario: a resume, a hand back, a reopen and a move of a card are each refused `person_only`.
 ///

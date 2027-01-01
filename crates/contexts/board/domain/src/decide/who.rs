@@ -122,11 +122,11 @@ pub(crate) fn may(who: Who, may: &[Who], command: &str) -> Result<(), Refused> {
     ))
 }
 
-/// Judges whether `caller` lets a card's work go on that `stops` keep from it, every stop of one sort that stands on the card: its pauses, its take or its close, whose word is `what` in the refusal's sentence. A person who acts by themselves does, whoever stopped it. An agent does where its own person alone stopped it, by an act of theirs or by an agent of theirs, and nowhere else, since an agent works and stops things, and a person says yes.
+/// Judges whether `caller` lets a card's work go on that `stops` keep from it, every stop of one sort that stands on the card: its pauses, its take or its close, whose word is `what` in the refusal's sentence. A person who acts by themselves does, whoever stopped it. An agent on a laptop does where its own person alone stopped it, by an act of theirs or by an agent of theirs, and nowhere else, since an agent works and stops things, and a person says yes. No turn is judged here: it ends no pause and no take, and the agent's table of moves judges its move of a done card.
 ///
 /// # Errors
 ///
-/// Returns `person_only` where an agent would let go on what somebody else stopped, or the program, alone or beside its own person, by a sentence that says which, with what the line of the first such stop says as its `details`.
+/// Returns `person_only` where an agent on a laptop would let go on what somebody else stopped, or the program, alone or beside its own person, by a sentence that says which, with what the line of the first such stop says as its `details`.
 pub(super) fn lets_go_on<'a>(
     stops: impl IntoIterator<Item = &'a Stop>,
     caller: &Caller,

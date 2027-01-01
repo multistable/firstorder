@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's pause, and the resume that lifts it: the tag [`PAUSED`], whose hold stops the card's turns, put on the card by `pause` and taken off it by `resume`, and named by no other command. An agent on an engineer's laptop pauses whatever its engineer may, and resumes what its engineer alone paused, by the one rule of what an agent lets go on, [`lets_go_on`].
+//! A card's pause, and the resume that lifts it: the tag [`PAUSED`], whose hold stops the card's turns, put on the card by `pause` and taken off it by `resume`, and named by no other command. An agent on an engineer's laptop pauses whatever its engineer may, and resumes what its engineer alone paused, by the one rule of what such an agent lets go on, [`lets_go_on`].
 
 use wire::Code;
 use wire::access::Caller;
