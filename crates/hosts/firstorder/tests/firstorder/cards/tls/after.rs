@@ -6,12 +6,12 @@ use std::sync::Arc;
 
 use client::{CALL, Client, Http};
 use rustls::server::WebPkiClientVerifier;
-use rustls::{RootCertStore, ServerConnection, Stream};
+use rustls::{RootCertStore, ServerConnection};
 use serde_json::json;
 use wire::board::{CommandKey, Create};
 
-use super::{GOOD, HOST, authority, crypto, judging, read, showing, unbelieved};
-use crate::cards::http::{Canned, answer, answered, said, server};
+use super::{GOOD, HOST, authority, breaking, crypto, judging, read, unbelieved};
+use crate::cards::http::{Canned, said, server};
 
 /// A call whose connection breaks after its handshake is `away`, by whatever it breaks, since the server was believed and may have heard it: a write is never told as one that nobody heard, and is sent again under its own key.
 ///
@@ -22,19 +22,12 @@ use crate::cards::http::{Canned, answer, answered, said, server};
 /// - the create is `away`, with the fix to send the command again under the same key, `k1`.
 #[test]
 fn a_call_that_breaks_after_its_handshake_leaves_the_server_away() {
-    let authority = authority("the authority");
-    let settings = showing(HOST, GOOD, &authority);
-    let breaking = Canned::taking("https", move |mut connection| {
-        let mut tls = ServerConnection::new(Arc::new(settings)).unwrap();
-        let asked = answered(&mut Stream::new(&mut tls, &mut connection), b"");
-        connection.write_all(answer("502 Bad Gateway", "")).unwrap();
-        asked
-    });
+    let (breaking, authority) = breaking();
     let key: CommandKey = "k1".parse().unwrap();
     let create: Create =
         serde_json::from_value(json!({"id": client::card(&key), "title": "Flaky", "tags": []}))
             .unwrap();
-    let http = Http::believing(server(&breaking.address), CALL, authority.der());
+    let http = Http::believing(server(&breaking.address), CALL, &authority);
 
     let stop = Client::new(&http).create(&create, &key).unwrap_err();
 

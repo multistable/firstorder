@@ -1,10 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The acts that are a person's own, as a turn sends them: that the ask which each refusal tells the turn to put leads to the act.
 
+use board_ports::Store as _;
 use serde_json::{Value, json};
 
 use super::{Sent, arguments, id, of_each_kind, refusal, token_of};
+use crate::engine::Both;
 use crate::engine::advance::accepted;
+
+/// A tag that names no setter, so that a person alone puts it on a card.
+const NIGHT: &str = "\n[tag.night]\nmeans = \"By night.\"\nhold = { what = \"turns\" }\n";
+
+/// Has the policy in force of `both` declare the tag `night` as well.
+async fn declares_night(both: &Both) {
+    let board = both.board(0);
+    let unit = board.begin().await.unwrap();
+    let (unit, kept) = board.policy(unit).await.unwrap();
+    board.finish(unit).await.unwrap();
+    let mut files = kept.unwrap().files;
+    files.get_mut("tags.toml").unwrap().push_str(NIGHT);
+    both.keep(&files).await;
+}
 
 /// Returns the ask `n` of the kind `kind`, for everyone, as a turn sends it.
 fn asks(n: u32, kind: &str) -> Sent {
@@ -24,7 +40,7 @@ fn named<'a>(answer: &'a Value, act: &str) -> &'a str {
 
 /// A turn that sends an act which is a person's own is told to put an ask, and the kind that it is told is the one that leads to the act: the turn may put it, and, where an act settles an ask, the person's settles this one.
 ///
-/// Scenario: an investigation's turn on a card in intake, which has no engineer, puts a trial. It then moves the card into waiting to start, accepts it, declines it, signs it off, answers the trial, waives a check and adds the tag `quarantined`; and puts, for each, an ask of the kind that the refusal's fix names for that act. A person accepts the card, and signs it off.
+/// Scenario: the policy declares a tag `night`, which names no setter. An investigation's turn on a card in intake, which has no engineer, puts a trial. It then moves the card into waiting to start, accepts it, declines it, signs it off, answers the trial, waives a check and adds the tag `night`; and puts, for each, an ask of the kind that the refusal's fix names for that act. A person accepts the card, and signs it off.
 ///
 /// Expected behavior:
 /// - the move is refused `person_acceptance`, and each other act `person_only`;
@@ -33,6 +49,7 @@ fn named<'a>(answer: &'a Value, act: &str) -> &'a str {
 #[tokio::test]
 async fn the_ask_that_a_refused_turn_is_told_to_put_is_the_one_that_the_persons_act_settles() {
     let (mut program, [_, claim]) = of_each_kind().await;
+    declares_night(&program.both).await;
     let (own, card) = (token_of(&claim), claim.attempt_ref().card);
     let signoff = json!({ "check": "signoff", "subject": "card", "state": "passed" });
     let verdict = json!({ "ask": id(20), "words": "It works." });
@@ -47,7 +64,7 @@ async fn the_ask_that_a_refused_turn_is_told_to_put_is_the_one_that_the_persons_
         ("check", signoff.clone(), "its sign-off"),
         ("answer", verdict, "a trial's verdict"),
         ("waive", arguments("waive"), "any other act"),
-        ("tag", json!({ "tag": "quarantined" }), "any other act"),
+        ("tag", json!({ "tag": "night" }), "any other act"),
     ];
     let mut sent = vec![asks(20, "trial")];
     sent.extend(

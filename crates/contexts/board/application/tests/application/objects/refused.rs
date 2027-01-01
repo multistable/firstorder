@@ -105,10 +105,10 @@ async fn a_write_that_would_leave_a_policy_that_does_not_hold_says_each_problem_
 
 /// A write is judged with the whole policy that it would leave, so that a policy which does not hold for another reason takes no write, and says why in its own file.
 ///
-/// Scenario: the policy kept last declares neither `paused` nor `quarantined`, which the board asks of every policy, and a name is written to the settings.
+/// Scenario: the policy kept last declares no `paused`, which the board asks of every policy, and a name is written to the settings.
 ///
 /// Expected behavior:
-/// - the write is refused `invalid`, with one problem in `tags.toml` for each of the two tags;
+/// - the write is refused `invalid`, with one problem, in `tags.toml`;
 /// - the store holds what it held.
 #[tokio::test]
 async fn a_write_beside_a_policy_that_does_not_hold_is_told_the_other_files_problems() {
@@ -124,7 +124,7 @@ async fn a_write_beside_a_policy_that_does_not_hold_is_told_the_other_files_prob
     assert_eq!(refused["code"], "invalid");
     let problems = refused["details"]["problems"].as_array().unwrap();
     let files: Vec<&Value> = problems.iter().map(|problem| &problem["file"]).collect();
-    assert_eq!(files, ["tags.toml", "tags.toml"]);
+    assert_eq!(files, ["tags.toml"]);
     assert_eq!(after, before);
 }
 

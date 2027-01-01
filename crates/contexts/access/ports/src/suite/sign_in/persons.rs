@@ -1,12 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clause of who may be invited and bound: a person, so that neither an automation nor the platform is, even where the members hold its actor.
+//! The clauses of who may be invited and bound: a member, and a person, so that neither an automation nor the platform is, even where the members hold its actor.
 
 use access_domain::sign_in::Binding;
 
 use crate::Store;
 use crate::suite::Stores;
-use crate::suite::given::{ORGANISATION, actor, at, case, organisation, sure};
+use crate::suite::given::{ORGANISATION, actor, at, case, members, organisation, sure};
 use crate::suite::sign_in::{found, identity, invitation, kept, read};
+
+/// An invitation or a binding is a member's: one kept for an actor who is no member is `Corrupt`, and keeps nothing.
+///
+/// Scenario: the actor 1 is a member of `acme`, and no unit kept the actor 9; the actor 9 is kept as invited, and then as bound to an identity; then whoever signs in is looked for by that identity.
+///
+/// Expected behavior:
+/// - each keeping is `Corrupt`;
+/// - nobody is found.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_binding_of_whoever_is_no_member_is_corrupt<S: Stores>(stores: &S) {
+    let acme = organisation(ORGANISATION);
+    members(stores, &acme, &[actor(1)]).await;
+
+    let mut met = Vec::new();
+    for binding in [
+        Binding::Invited(invitation(1)),
+        Binding::Bound(identity("nobody")),
+    ] {
+        met.push(kept(stores, &acme, actor(9), &binding).await);
+    }
+    let by_identity = found(stores, &acme, &identity("nobody"), None).await;
+
+    let cases: Vec<_> = met.iter().map(|failure| case(failure.as_ref())).collect();
+    assert_eq!(cases, [Some("Corrupt"); 2], "{met:?}");
+    assert_eq!(by_identity, Ok(vec![]));
+}
 
 /// Whoever is no person is neither invited nor bound: an invitation or a binding kept for an automation, or for the platform, is `Corrupt`, and keeps nothing, whether or not the members hold its actor.
 ///

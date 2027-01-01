@@ -36,9 +36,9 @@ pub use engine::{CellParts, Engine, EngineParts, InOrganisation, Organisations};
 pub use failing::{Failing, keep_failure, keep_untried};
 pub use failure::{Failure, read_code};
 pub use flow_domain::{
-    Attempt, Begin, ClaimedAttempt, DELIVERIES_GATHER_SECONDS, EffectId, EffectKind, GoneAttempt,
-    KeptAttempt, KeptEffect, KeptPool, LEASE_SECONDS, Lease, LeaseNumber, NotLive, Pause, Pool,
-    Proof, READ_EVERY_MINUTES, RENEW_SECONDS, Runner, Slots, Step, TRY_SECONDS,
+    Attempt, Begin, ClaimedAttempt, DELIVERIES_GATHER_SECONDS, EffectId, EffectKey, EffectKind,
+    GoneAttempt, KeptAttempt, KeptEffect, KeptPool, LEASE_SECONDS, Lease, LeaseNumber, NotLive,
+    Pause, Pool, Proof, READ_EVERY_MINUTES, RENEW_SECONDS, Runner, Slots, Step, TRY_SECONDS,
 };
 pub use flow_ports::{
     Attempts, Cell, Effects, OfferTo, Place, Pools, Readers, Store, Taken, TurnHosts,

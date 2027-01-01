@@ -1,0 +1,141 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "image": {
+      "type": "string",
+      "description": "The program's own image, by its digest, which a session runs whose kind is given none."
+    },
+    "kinds": {
+      "$ref": "#/$defs/SessionKinds",
+      "description": "What each kind of session is given."
+    },
+    "runtime_class": {
+      "type": "string",
+      "description": "The runtime class of each pod. Absent where each has the cluster's own."
+    },
+    "node_selector": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "The labels that the node of each pod carries: none where any node will do."
+    },
+    "tolerations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SessionToleration"
+      },
+      "description": "The taints of a node that each pod tolerates, in the order in which the rule of admission asks for them."
+    },
+    "annotations": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "The annotations of each Job and of its pod, each with its value."
+    }
+  },
+  "required": [
+    "image",
+    "kinds",
+    "node_selector",
+    "tolerations",
+    "annotations"
+  ],
+  "description": "What the sessions of a pool run as in its cluster, as the chart that made their namespace was given it.",
+  "title": "PoolSessions",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "SessionKinds": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "build": {
+          "$ref": "#/$defs/SessionKind",
+          "description": "What a session that writes is given."
+        },
+        "investigate": {
+          "$ref": "#/$defs/SessionKind",
+          "description": "What a session that only reads is given."
+        }
+      },
+      "required": [
+        "build",
+        "investigate"
+      ],
+      "description": "What each kind of session is given, every kind stated."
+    },
+    "SessionKind": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "type": "string",
+          "description": "The service account, by which the rule of admission tells the kind."
+        },
+        "image": {
+          "type": "string",
+          "description": "The kind's own image, by its digest, which runs the command that it was built with. It says itself as which user it runs, and a node begins none that says root, or that names no number. Absent where the kind runs the program's own image, as a scripted turn."
+        },
+        "cpu": {
+          "type": "string",
+          "description": "The share of the processor, as Kubernetes writes one: a session's request and its limit."
+        },
+        "memory": {
+          "type": "string",
+          "description": "The memory, likewise."
+        },
+        "scratch": {
+          "type": "string",
+          "description": "The room of the folder that the session may write, likewise."
+        },
+        "secrets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The names of the Secrets whose files the session reads, each of which exists in the sessions' namespace."
+        },
+        "writable_root": {
+          "type": "boolean",
+          "description": "Whether the session may write the root of its container. Absent where it may not."
+        }
+      },
+      "required": [
+        "account",
+        "cpu",
+        "memory",
+        "scratch",
+        "secrets"
+      ],
+      "description": "What the sessions of one kind are given."
+    },
+    "SessionToleration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "type": "string",
+          "description": "The taint's key."
+        },
+        "operator": {
+          "type": "string",
+          "description": "How its value is compared: `Equal` or `Exists`."
+        },
+        "value": {
+          "type": "string",
+          "description": "Its value."
+        },
+        "effect": {
+          "type": "string",
+          "description": "Its effect, or every effect where there is none."
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "description": "A taint of a node that a session's pod tolerates, in Kubernetes' own words, each absent where the chart was given none."
+    }
+  }
+}

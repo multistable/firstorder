@@ -5,4 +5,5 @@ sessions:
   kinds:
     build:
       image:
+        repository: registry.example/sessions/build
         digest: latest

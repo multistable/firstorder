@@ -77,8 +77,6 @@ pub const fn automation_holds(permission: Permission) -> bool {
         | Permission::CardRedact
         | Permission::CardTagGuarded
         | Permission::CardVerdict
-        | Permission::CardQuarantine
-        | Permission::CardClear
         | Permission::CardPass
         | Permission::CardSignoff
         | Permission::CardWithdraw

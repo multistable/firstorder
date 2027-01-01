@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Whether a kind may write its root, written as a string, which a template would take for a yes.
+# Helm says: at '/sessions/kinds/build/writableRoot': got string, want boolean
+sessions:
+  kinds:
+    build:
+      writableRoot: "false"

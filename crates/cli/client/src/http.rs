@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The transport over HTTP: each call made once to the endpoint that it names, of the organisation that the caller's token names, with that token and the command's key in their headers, a command and the read of a card under the token of a turn's attempt to that turn's own endpoints, and in its query the revision that a command expects, where a page of the feed or of the list of asks begins and of which card it is, what narrows a list of cards and which page of it is read, or which page of the repositories is, as `wire::endpoints` publishes them.
+//! The transport over HTTP: each call made once to the endpoint that it names, of the organisation that the caller's token names, or to the address of the server's readiness, with that token and the command's key in their headers, a command and the read of a card under the token of a turn's attempt to that turn's own endpoints, and in its query the revision that a command expects, where a page of the feed or of the list of asks begins and of which card it is, what narrows a list of cards and which page of it is read, or which page of the repositories is, as `wire::endpoints` publishes them.
 
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -7,20 +7,21 @@ use std::time::Duration;
 use serde_json::{Map, Value};
 use ureq::Agent;
 use ureq::tls::TlsConfig;
-use ureq::unversioned::resolver::DefaultResolver;
 use wire::board::{CardFilter, CardId, CommandKey, Seq};
 use wire::endpoints::{
-    AFTER, ASKS_AT, Address, CARD_AT, CARDS_AT, CLAIM_AT, COMMAND_AT, CREATE_AT, END_AT, EXPECT,
-    FEED_AT, KEY, LONGEST_ANSWER, Method, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG,
-    OF_TYPE, PAGE_LIMIT, POLICY_AT, REGISTER_AT, REPORT_AT, REPOSITORIES_AT, REPOSITORY_AT,
+    AFTER, ASKS_AT, Address, CALLER_AT, CARD_AT, CARDS_AT, CLAIM_AT, COMMAND_AT, CREATE_AT, END_AT,
+    EXPECT, FEED_AT, KEY, LONGEST_ANSWER, Method, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE,
+    OF_TAG, OF_TYPE, PAGE_LIMIT, POLICY_AT, REGISTER_AT, REPORT_AT, REPOSITORIES_AT, REPOSITORY_AT,
     RETIRE_AT, RETURN_AT, TOKEN, TURN_CARD_AT, TURN_COMMAND_AT, WHY_AT, written_holder,
 };
 use wire::flow::{AttemptRef, TurnNumber};
 use wire::object::Id;
-use wire::{Code, Refusal};
+use wire::{Code, Readiness, Refusal};
 
-use crate::call::{Call, Response, Stop, Transport};
-use crate::credentials::{Server, Source, URL_VARIABLE, addressed, asked_for};
+use crate::call::{Call, LATE, NO_CONNECTION, Response, Stop, Transport};
+use crate::credentials::{Server, addressed, asked_for};
+use crate::lookup::Lookup;
+use crate::source::Source;
 use crate::tls::{self, Believing, Roots, Unbelieved};
 
 /// The statuses under 500 of an answer that is no envelope by which a gateway asks for the same call later: 408, that it had waited too long, and 429, that it was called too often.
@@ -93,11 +94,7 @@ fn agent(bound: Option<Duration>, settings: Option<TlsConfig>) -> Agent {
     if let Some(settings) = settings {
         config = config.tls_config(settings);
     }
-    Agent::with_parts(
-        config.build(),
-        Believing::default(),
-        DefaultResolver::default(),
-    )
+    Agent::with_parts(config.build(), Believing::default(), Lookup::default())
 }
 
 impl Transport for Http {
@@ -126,7 +123,8 @@ impl Transport for Http {
                 .header(TOKEN, &token)
                 .send(&body[..]),
         };
-        let response = answered.map_err(|error| Box::new(unheard(&error, call, server)))?;
+        let bound = self.bound().unwrap_or_default();
+        let response = answered.map_err(|error| Box::new(unheard(&error, call, server, bound)))?;
         let status = response.status().as_u16();
         let mut body = response.into_body();
         let body = match body.with_config().limit(LONGEST_ANSWER).read_to_vec() {
@@ -134,12 +132,17 @@ impl Transport for Http {
             Err(ureq::Error::BodyExceedsLimit(_)) => {
                 return Err(Box::new(unread(status, call, server)));
             }
-            Err(error) => return Err(Box::new(unanswered(&error, call, server))),
+            Err(error) => return Err(Box::new(unanswered(&error, call, server, bound))),
         };
         Ok(Response {
+            status,
             body,
             unread: unread(status, call, server),
         })
+    }
+
+    fn server(&self) -> Result<&Server, Box<Stop>> {
+        self.server.as_ref().map_err(Clone::clone)
     }
 
     fn attempt(&self) -> Option<AttemptRef> {
@@ -180,6 +183,8 @@ fn sent<'a>(server: &Server, call: &Call<'a>) -> Result<Sent<'a>, Box<Stop>> {
         }
         Call::Feed { after, card } => of_a_list(server, FEED_AT, &asked(after, card, None)),
         Call::Policy => (POLICY_AT.method, of(server, POLICY_AT), None, Vec::new()),
+        Call::Ready => (Method::Get, Readiness::PATH.to_owned(), None, Vec::new()),
+        Call::Caller => (CALLER_AT.method, of(server, CALLER_AT), None, Vec::new()),
         Call::Repositories { after, limit } => {
             of_a_list(server, REPOSITORIES_AT, &paged(after, limit))
         }
@@ -360,50 +365,51 @@ fn segment(text: &str) -> String {
         .collect()
 }
 
-/// Returns where the address came from, as a refusal names it.
-fn whence(server: &Server) -> String {
-    match server.source() {
-        Source::Variables => format!("`{URL_VARIABLE}`"),
-        Source::File(path) => format!("the credentials file at `{path}`"),
-        Source::Given(place) => place.clone(),
-    }
-}
-
 /// Returns what to do about an answer at `server`'s address that is not the server's: name the server's address, in the words of the place that it came from.
 fn serving(server: &Server) -> String {
     match server.source() {
-        Source::Variables | Source::File(_) => addressed(&whence(server)),
+        Source::Variables | Source::File(_) => addressed(&server.whence()),
         Source::Given(place) => asked_for(place),
     }
 }
 
-/// Returns what the client says of `call` to `server` where no answer began, as `error` says: `usage` where what answered over TLS was not believed to be the server, as [`Unbelieved`] says, or took no call without a certificate of the caller's own; and else what [`unanswered`] says, `away` for a connection that broke once the handshake was done, since a server that was believed may have heard the call. An answer that began came from one that was believed.
-fn unheard(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
+/// Returns what the client says of `call` to `server`, which was given `bound`, where no answer began, as `error` says: `usage` where what answered over TLS was not believed to be the server, as [`Unbelieved`] says, or took no call without a certificate of the caller's own; and else what [`unanswered`] says, `away` for a connection that broke once the handshake was done, since a server that was believed may have heard the call. An answer that began came from one that was believed.
+fn unheard(error: &ureq::Error, call: &Call<'_>, server: &Server, bound: Duration) -> Stop {
     if let Some(why) = Unbelieved::told(error) {
-        return why.stop(server.url(), &whence(server));
+        return why.stop(server.url(), &server.whence());
     }
     if tls::asks_for_ours(error) {
-        return tls::uncertified(server.url(), &whence(server));
+        return tls::uncertified(server.url(), &server.whence());
     }
-    unanswered(error, call, server)
+    unanswered(error, call, server, bound)
 }
 
-/// Returns what the client says of `call` to `server` where the library of HTTP gave no answer, as `error` says: `away` alone where another try may mend it, as no connection, a connection that ended or no answer in time, with what [`Call::again`] says; `usage` where something answered that does not speak HTTP as the server does, an address that does not read, or a request that HTTP cannot carry, as a card's name too long for any address; and `bug` for what this transport's own settings rule out, and for what the library may add later, in the library's words.
-fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
+/// Returns what the client says of `call` to `server`, which was given `bound`, where the library of HTTP gave no answer, as `error` says: `away` alone where another try may mend it, as no connection, [`NO_CONNECTION`], no answer in time, [`LATE`], which it says in the bound's seconds, or a connection that ended, with what [`Call::again`] says; `usage` where something answered that does not speak HTTP as the server does, an address that does not read, or a request that HTTP cannot carry, as a card's name too long for any address; and `bug` for what this transport's own settings rule out, and for what the library may add later, in the library's words.
+fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server, bound: Duration) -> Stop {
+    let away = |how: &str, reason: Option<&str>| {
+        let says = format!("The server at `{}` did not answer{how}.", server.url());
+        let refusal = Refusal::new(Code::Away, &says);
+        let refusal = match reason {
+            Some(reason) => refusal.with_reason(reason),
+            None => refusal,
+        };
+        Stop::of(refusal, &call.again())
+    };
+    let why = format!(": {error}");
     match error {
-        ureq::Error::Io(_)
-        | ureq::Error::Timeout(_)
-        | ureq::Error::HostNotFound
-        | ureq::Error::ConnectionFailed => Stop::new(
-            Code::Away,
-            &format!("The server at `{}` did not answer: {error}.", server.url()),
-            &call.again(),
-        ),
+        ureq::Error::HostNotFound | ureq::Error::ConnectionFailed => {
+            away(&why, Some(NO_CONNECTION))
+        }
+        ureq::Error::Io(broken) => away(&why, untaken(broken.kind()).then_some(NO_CONNECTION)),
+        ureq::Error::Timeout(_) => {
+            let within = format!(" in {} seconds", bound.as_secs_f64());
+            away(&within, Some(LATE))
+        }
         ureq::Error::BadUri(_) => Stop::new(
             Code::Usage,
             &format!(
                 "The address that {} holds, `{}`, does not read as one.",
-                whence(server),
+                server.whence(),
                 server.url()
             ),
             &serving(server),
@@ -413,7 +419,7 @@ fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
             &format!(
                 "What answered at `{}`, the address that {} holds, does not answer as the server does: {error}.",
                 server.url(),
-                whence(server)
+                server.whence()
             ),
             &serving(server),
         ),
@@ -444,6 +450,16 @@ fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
     }
 }
 
+/// Returns whether `broken` says that no connection was made, so that nothing took the call; any other may be of one that was.
+const fn untaken(broken: std::io::ErrorKind) -> bool {
+    matches!(
+        broken,
+        std::io::ErrorKind::ConnectionRefused
+            | std::io::ErrorKind::HostUnreachable
+            | std::io::ErrorKind::NetworkUnreachable
+    )
+}
+
 /// Returns what the client says of an answer of `status` to `call` from `server` whose body is no envelope and no page of the feed: `away` for a status of the 5xx kind or one of [`LATER`], as where a gateway answered for a server that did not, with what [`Call::again`] says; `usage` for any other, since what answers at that address does not answer as the server does, and the call made again meets it again.
 fn unread(status: u16, call: &Call<'_>, server: &Server) -> Stop {
     let details = Map::from_iter([("status".to_owned(), Value::from(status))]);
@@ -466,7 +482,7 @@ fn unread(status: u16, call: &Call<'_>, server: &Server) -> Stop {
             &format!(
                 "What answered at `{}`, the address that {} holds, answered {status}, and not as the server does.",
                 server.url(),
-                whence(server)
+                server.whence()
             ),
         )
         .with_details(details),

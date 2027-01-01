@@ -64,6 +64,9 @@ pub(crate) const UP: &str = include_str!("../../../../contracts/up.json");
 /// The schema of `smoke`, as the repository holds it.
 pub(crate) const SMOKE: &str = include_str!("../../../../contracts/smoke.json");
 
+/// The schema of `doctor`, as the repository holds it.
+pub(crate) const DOCTOR: &str = include_str!("../../../../contracts/doctor.json");
+
 /// The schema of what `/readyz` answers of the program, as the repository holds it.
 pub(crate) const READY: &str = include_str!("../../../../contracts/ready.json");
 
@@ -136,6 +139,9 @@ pub(crate) const TURN_HOST: &str = include_str!("../../../../contracts/turn-host
 /// The definitions of the bodies of an attempt's arrivals, as the repository holds them.
 pub(crate) const ATTEMPT_ARRIVALS: &str =
     include_str!("../../../../contracts/attempt-arrivals.json");
+
+/// The schema of the values of a pool's sessions, as the repository holds it.
+pub(crate) const POOL_SESSIONS: &str = include_str!("../../../../contracts/pool-sessions.json");
 
 /// The body of an arrival that keeps a delivery (of the forge), as the repository holds its schema.
 pub(crate) const DELIVERY_ARRIVAL: &str =

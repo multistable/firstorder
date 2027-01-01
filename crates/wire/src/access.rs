@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who sends a command, as access knows them: the caller, of which the door that an act came through follows; the id of an organisation, by which every token names its own, and every address of an endpoint but the caller's own and the forge's; the permissions, each one thing that may be done, and one as the published list gives it; a grant of a role, with its two lines; the two lines of a member's binding to an identity; an organisation's making, with its line, and the list of those kept; a member invited, and an automation made, by whoever runs the program; what a caller is told of themselves; the kinds of session, and the classifications of the data that one may read; and the port by which the program signs what it says of a caller, and knows it again.
+//! Who sends a command, as access knows them: the caller, of which the door that an act came through follows; the id of an organisation, by which every token names its own, and every address of an endpoint but the caller's own and the forge's; the permissions, each one thing that may be done, and one as the published list gives it; a grant of a role, with its two lines; the two lines of a member's binding to an identity; an organisation's making, with its line, and the list of those kept; a member invited, and an automation made, by whoever runs the program; the id of a consent, given at an outside service; what a caller is told of themselves; the kinds of session, and the classifications of the data that one may read; and the port by which the program signs what it says of a caller, and knows it again.
 //!
 //! No caller is written as such: an entry writes the caller's actor and the door, its `via`, which [`Caller::via`] gives, so that the two never disagree.
 
@@ -15,6 +15,7 @@ use crate::object::{Ending, slug};
 use crate::{Code, Grows, Refusal};
 
 mod automation;
+mod consent;
 mod grant;
 mod identity;
 mod invited;
@@ -25,6 +26,7 @@ mod signatures;
 mod view;
 
 pub use automation::AutomationMade;
+pub use consent::ConsentId;
 pub use grant::{At, GrantGiven, GrantId, GrantRevoked, RoleId, To};
 pub use identity::{IdentityBound, IdentityUnbound};
 pub use invited::OrgInvited;
