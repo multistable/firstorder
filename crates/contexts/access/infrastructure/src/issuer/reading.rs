@@ -13,7 +13,7 @@ use super::LONGEST;
 /// How long after a reading again was begun no other is, whatever comes of it: an issuer whose tokens name a key that it does not publish is not asked for it at each sign-in.
 const AGAIN: Duration = Duration::from_secs(60);
 
-/// How long what a reading read is held, from when that reading began: so a key that its issuer has withdrawn is believed for no longer than this after the issuer stopped publishing it.
+/// How long what a reading read is held, from when that reading began: so a key that its issuer has withdrawn is believed for no longer than this after the issuer stopped publishing it at each address that it has given for its keys.
 const HELD: Duration = Duration::from_hours(1);
 
 /// What a reading came to: what the issuer said, one value for all who waited for it, or that the issuer is away.
