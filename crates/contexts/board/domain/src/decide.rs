@@ -141,7 +141,11 @@ fn on_card(
             "A card of this id exists already.",
         )),
         Command::Edit(edit) => card::edit(card, edit, caller),
-        Command::Move(command) => moving::move_card(card, command, caller, given, now),
+        Command::Move(command) => {
+            let moved = moving::move_card(card, command, caller, given, now)?;
+            held::unfinished(card, command.to, caller)?;
+            Ok(moved)
+        }
         Command::Accept(accept) => decision::accept(card, accept, caller, given),
         Command::Decline(decline) => decision::decline(card, decline, caller, given),
         Command::Close(close) => card::close(card, close, caller),

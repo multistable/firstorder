@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What becomes of a turn's words while its kind may read private data: what a held comment and a held ask write, how the ask of a held comment is settled, and what a refusal says; and what a turn whose words are not held writes, to the letter. In `commands`, each command of the board.
+//! What becomes of a turn's words while its kind may read private data: what a held comment and a held ask write, how the ask of a held comment is settled, that no turn ends its card before, and what a refusal says; and what a turn whose words are not held writes, to the letter. In `commands`, each command of the board.
 
 #[cfg(test)]
 mod commands;
@@ -12,16 +12,16 @@ use firstorder_board_domain::{
 use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
-    Addressee, Answer, Ask, AskId, AskKind, AskPut, AskWithdrawn, Assignment, CardAssigned,
-    Command, Comment, CommentAdded, CommentId, CommentWithdrawn, HeldFor, Need, WithdrawAsk,
-    WithdrawComment,
+    Addressee, Answer, Ask, AskId, AskKind, AskPut, AskWithdrawn, Assignment, CardAssigned, Close,
+    Closing, Command, Comment, CommentAdded, CommentId, CommentWithdrawn, HeldFor, Move, Need,
+    Role, Why, WithdrawAsk, WithdrawComment,
 };
 use wire::log::Event;
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    INTERNAL_ALONE, ada, code_of, declared, engineer, entry, given, grace, id, now, person,
-    reporter, turn,
+    INTERNAL_ALONE, ada, code_of, declared, engineer, entry, given, grace, id, in_role, now,
+    person, platform_decided, reporter, turn,
 };
 use crate::table::{command_for, marked};
 
@@ -317,6 +317,58 @@ fn the_ask_of_a_held_comment_is_settled_by_a_withdrawal_alone() {
     );
     let settled = folded(card, &hers);
     assert_eq!(met(Some(&settled), &comments, &by, &team), Ok(vec![gone]));
+}
+
+/// No turn moves a card into done while a comment on it is held, since a card whose answer waits for its engineer is not done: it is told where the engineer finds the comment, and moves the card there. Whoever else ends the card is refused nothing for it, and nothing but a comment that still waits keeps a turn from it.
+///
+/// Scenario: on a question, which waits for no yes and is worked on, an investigation that may read private data comments. It moves the card into done, from working and then from needs a person, and a build does so from working; and the investigation moves it into needs a person. Ada moves the card into done, and closes it as answered, and the platform moves it from landing into done, since all is merged. Last the investigation moves into done the card of which ada withdrew the ask, and one on which a question of its own is held, and no comment.
+///
+/// Expected behavior:
+/// - each of the three is refused `no_such_move`, in the sentence that this test writes out;
+/// - every one after them is taken.
+#[test]
+fn no_turn_ends_a_card_on_which_a_comment_is_held() {
+    let team = team(PRIVATE_TOO);
+    let (by, build) = (investigation(), turn(Kind::Build, Attempt::Live));
+    let by_ada = engineer();
+    let question = Card {
+        card_type: Some("question".parse().unwrap()),
+        ..in_role(&marked(), Role::Working)
+    };
+    let then = |card: &Card, command: &Command, by: &Caller| {
+        folded(card.clone(), &met(Some(card), command, by, &team).unwrap())
+    };
+    let into = |to| Command::Move(Move { to, cites: None });
+    let held = then(&question, &comment(63, None, None), &by);
+    let waiting = in_role(&held, Role::NeedsPerson);
+
+    for (card, by) in [(&held, &by), (&waiting, &by), (&held, &build)] {
+        let refused = decide(Some(card), &into(Role::Done), by, &team, now()).unwrap_err();
+        assert_eq!(code_of(&refused), Code::NoSuchMove);
+        assert_eq!(
+            json!(refused)["message"],
+            "A comment on the card is held for its engineer, who has still to decide on it, so no agent moves the card into done: move it into needs a person, or leave it there, where its engineer finds the comment."
+        );
+    }
+    let settled = then(&held, &withdrawing(63), &by_ada);
+    let asking = then(&question, &ask(64, AskKind::Question), &by);
+    let close = Command::Close(Close {
+        how: Closing::Answer,
+        words: None,
+    });
+    for (card, command, by) in [
+        (&held, into(Role::NeedsPerson), &by),
+        (&held, into(Role::Done), &by_ada),
+        (&held, close, &by_ada),
+        (&settled, into(Role::Done), &by),
+        (&asking, into(Role::Done), &by),
+    ] {
+        let taken = met(Some(card), &command, by, &team);
+        assert!(taken.is_ok(), "{command:?}: {taken:?}");
+    }
+    let landing = in_role(&held, Role::Landing);
+    let merged = platform_decided(&landing, Role::Done, Why::AllMerged);
+    assert!(merged.is_ok(), "{merged:?}");
 }
 
 /// Where an investigation reads internal data alone, its words are kept as it wrote them, and so is every line of theirs, to the letter: nothing says that any are held, no ask is put beside a comment, and the card is given no engineer.

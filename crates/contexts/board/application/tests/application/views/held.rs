@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who is told the words of a turn that are held, and whom they were meant for: the turn's own kind, the card's engineer and whoever holds `private.read` on its board, and nobody else, whichever way they read the card: its view, the list of its asks, the feed, and what a turn is told.
+//! Who is told the words of a turn that are held, and whom they were meant for: the turn's own kind, the card's engineer and whoever holds `private.read` on its board, and nobody else, whichever way they read the card: its view, the list of its asks, the feed, and what a turn is told; and that the card stays where its engineer finds them.
 
 use firstorder_board_application::{
     AsksAsked, Data, Engineer, Judging, MayRead, Presence, Sender, Store, feed, list_asks,
@@ -7,7 +7,8 @@ use firstorder_board_application::{
 };
 use serde_json::{Value, json};
 use wire::access::{Caller, Kind, Role, Surface, Turn};
-use wire::board::{ActorId, AskId, Command};
+use wire::board::{ActorId, AskId, Command, Create};
+use wire::{Code, Open};
 
 use super::HOLDER;
 use crate::given::{
@@ -68,6 +69,11 @@ fn policy() -> Judging {
     judging
 }
 
+/// Returns the command `name` with the arguments `args`.
+fn sent(name: &str, args: &Value) -> Command {
+    serde_json::from_value(json!({ "command": name, "args": args })).unwrap()
+}
+
 /// Has the guest create the card 1, and an investigation comment on it for everyone, ask its reporter a question, and write a note, each text of which holds [`SECRET`]; and returns how many lines the log then holds.
 async fn worked(store: &impl Store) -> usize {
     let investigation = Caller::Turn(turn(Kind::Investigate));
@@ -80,15 +86,12 @@ async fn worked(store: &impl Store) -> usize {
         "recommend": "yes",
         "need": "missing_context",
     });
-    let sent = |name: &str, args: Value| -> Command {
-        serde_json::from_value(json!({ "command": name, "args": args })).unwrap()
-    };
-    let note = sent("note", json!({ "text": format!("{SECRET}, noted.") }));
+    let note = sent("note", &json!({ "text": format!("{SECRET}, noted.") }));
     let mut lines = 0;
     for (by, command, under) in [
         (&on_page(GUEST, Role::Guest), untaken(1), "create"),
         (&investigation, comment(1, SECRET), "comment"),
-        (&investigation, sent("ask", ask), "ask"),
+        (&investigation, sent("ask", &ask), "ask"),
         (&investigation, note, "note"),
     ] {
         let committed = commit(store, &policy(), card(1), &command, by, &key(under), None).await;
@@ -186,6 +189,73 @@ async fn held_words_are_told_by_no_way_to_whoever_may_not_read_them() {
         );
     }
     assert_eq!(read, [0, lines]);
+}
+
+/// An answer that is held stands where the card's engineer finds it: the investigation that wrote it does not end its card, and moves it into needs a person, where the answer is among what waits for that engineer; and once it is settled the investigation ends the card.
+///
+/// Scenario: the guest creates the card 1, a question, which waits for no yes. An investigation that may read private data moves it into working, comments on it, moves it into done, and then into needs a person; and the card's engineer lists what waits for them. Another engineer withdraws the ask by which the comment is held, the investigation moves the card into done again, and the first lists once more.
+///
+/// Expected behavior:
+/// - the first move into done is refused `no_such_move`, and every other command commits;
+/// - the card's engineer is listed one ask, of the kind `held`, with the comment's words; and then none.
+#[tokio::test]
+async fn a_held_answer_is_found_by_its_engineer_before_its_card_is_done() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let mut policy = policy();
+    let no_yes = serde_json::from_value(json!({ "gated": false })).unwrap();
+    let types = &mut policy.boards[0].types;
+    types.insert("question".parse().unwrap(), no_yes);
+    let question = Command::Create(Create {
+        r#type: Some("question".parse().unwrap()),
+        ..given::asked(1)
+    });
+    let organisation = ORGANISATION.parse().unwrap();
+    let engineer = on_page(ENGINEER, Role::Reporter);
+    let sender = Sender {
+        organisation: &organisation,
+        caller: &engineer,
+    };
+    let theirs = AsksAsked {
+        card: None,
+        after: None,
+        limit: None,
+    };
+    let access = Granted::default();
+    let agent = Caller::Turn(turn(Kind::Investigate));
+    let into = |role: &str| sent("move", &json!({ "to": role }));
+    let withdrawal = json!({ "ask": comment_id(1), "reason": "It names a customer." });
+
+    let (mut met, mut waits) = (Vec::new(), Vec::new());
+    for (by, command) in [
+        (&on_page(GUEST, Role::Guest), question),
+        (&agent, into("working")),
+        (&agent, comment(1, SECRET)),
+        (&agent, into("done")),
+        (&agent, into("needs_person")),
+        (
+            &on_page(HOLDER, Role::Engineer),
+            sent("withdraw-ask", &withdrawal),
+        ),
+        (&agent, into("done")),
+    ] {
+        let key = key(&format!("sent-{}", met.len()));
+        let answer = commit(&store, &policy, card(1), &command, by, &key, None).await;
+        met.push(answer.map_err(|refusal| refusal.code()).err());
+        let asks = list_asks(&store, &access, &policy, &sender, &theirs).await;
+        waits.push(json!(asks.unwrap()));
+    }
+    empty.remove().await.unwrap();
+
+    let refused = Some(Open::Known(Code::NoSuchMove));
+    assert_eq!(met, [None, None, None, refused, None, None, None]);
+    let found = &waits[4]["items"][0]["ask"];
+    assert_eq!(
+        (&found["kind"], &found["question"]),
+        (&json!("held"), &json!(SECRET))
+    );
+    let totals = waits.iter().map(|page| page["total"].clone());
+    assert_eq!(totals.collect::<Vec<_>>(), [0, 0, 1, 1, 1, 0, 0]);
 }
 
 /// A turn is told the words that are held of its own kind's turns, as whoever wrote words is; and a turn of another kind is told none, nor whom they were meant for.

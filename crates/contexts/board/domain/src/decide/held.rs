@@ -4,13 +4,13 @@
 use wire::access::Caller;
 use wire::board::{
     Addressee, AskId, AskKind, AskPut, AskWithdrawn, Assignment, CardAssigned, Command,
-    CommentAdded, CommentId, HeldFor, LinkKind, Need,
+    CommentAdded, CommentId, HeldFor, LinkKind, Need, Role,
 };
 use wire::log::Event;
 use wire::{Code, Open};
 
 use super::who::{Refused, refuse, turn};
-use crate::card::Card;
+use crate::card::{self, Card};
 use crate::given::{Data, Given};
 use crate::round_robin::pick;
 
@@ -111,13 +111,32 @@ fn engineer(card: &Card, given: &Given) -> Option<Event> {
 /// Returns the withdrawal of the ask by which the comment `id` of `card` is held, where one still waits: nobody is asked to pass on a comment that its author withdrew.
 pub(super) fn withdrawn(card: &Card, id: CommentId) -> Option<Event> {
     let ask = card.asks.get(&waiting(id))?;
-    let waits = ask.settled.is_none() && ask.put.kind == Open::Known(AskKind::Held);
-    waits.then(|| {
+    waits(ask).then(|| {
         Event::AskWithdrawn(AskWithdrawn {
             ask: ask.put.ask,
             reason: "The comment was withdrawn.".to_owned(),
         })
     })
+}
+
+/// Refuses `caller`, where they are a turn, the move of `card` into `to` where that is done and a comment on it is held: a card whose answer waits for its engineer is not done, and the list of the asks, by which they find it, holds open cards alone. It is asked once the card takes the move, as [`formed`] is. Nobody else is refused for it: an engineer could read the comment all the while.
+///
+/// # Errors
+///
+/// Returns `no_such_move`, which says where the engineer finds the comment.
+pub(super) fn unfinished(card: &Card, to: Role, caller: &Caller) -> Result<(), Refused> {
+    if to == Role::Done && turn(caller).is_some() && card.asks.values().any(waits) {
+        return Err(refuse(
+            Code::NoSuchMove,
+            "A comment on the card is held for its engineer, who has still to decide on it, so no agent moves the card into done: move it into needs a person, or leave it there, where its engineer finds the comment.",
+        ));
+    }
+    Ok(())
+}
+
+/// Returns whether `ask` is one by which a comment is held, and still waits.
+fn waits(ask: &card::Ask) -> bool {
+    ask.settled.is_none() && ask.put.kind == Open::Known(AskKind::Held)
 }
 
 /// Returns the id of the ask by which the comment `id` is held.

@@ -87,7 +87,7 @@ pub struct AgentRow {
     pub needs: Option<Condition>,
 }
 
-/// The agent's table: the eleven moves that it opens to a turn.
+/// The agent's table: the eleven moves that it opens to a turn. Its two into done are refused besides while a comment on the card is held, which no row says: `held`, beside the other rules of held words, judges that once the table opened the move.
 pub const AGENT_MOVES: [AgentRow; 11] = [
     row(
         Role::Intake,

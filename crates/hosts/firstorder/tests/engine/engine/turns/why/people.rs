@@ -108,7 +108,7 @@ type Scene = (
 );
 
 /// Each state of a card that only a person's act, or anyone's words, takes it out of.
-const SCENES: [Scene; 15] = [
+const SCENES: [Scene; 16] = [
     (
         Taken,
         |card| {
@@ -182,6 +182,16 @@ const SCENES: [Scene; 15] = [
     (
         NothingNew,
         |card| {
+            let begins = moved(card, Role::Intake, Role::Working);
+            let puts = moved(card, Role::Working, Role::NeedsPerson);
+            looked_at(card, [begins, puts])
+        },
+        WaitsOn::Anyone,
+        None,
+    ),
+    (
+        NothingNew,
+        |card| {
             let closed = Event::CardClosed(CardClosed {
                 how: Closing::NotPlanned.into(),
                 words: None,
@@ -220,7 +230,7 @@ const SCENES: [Scene; 15] = [
 
 /// A card that waits for people is told so where the engine's next step of it is to wait for a line (of the log), and is told whom it waits on by their role, and by which row of the policy where one decides it.
 ///
-/// Scenario: a card is brought to each state of [`SCENES`] by its lines: taken; held by the tags `paused`, `quarantined` and `night`; looked at, with no yes; barred by the tag `frozen`; moved into working with no yes; put to a person; asking its reporter; handed on; built; accepted, closed as not planned, opened again and looked at, and accepted, moved back to wait for a yes and looked at, each with the yes that the board keeps; and built and moved to await a sign-off, and to land. Grace asks why each waits, and the engine advances it.
+/// Scenario: a card is brought to each state of [`SCENES`] by its lines: taken; held by the tags `paused`, `quarantined` and `night`; looked at, with no yes; barred by the tag `frozen`; moved into working with no yes; put to a person; asking its reporter; handed on; built; looked at, and put to a person by the agent that did; accepted, closed as not planned, opened again and looked at, and accepted, moved back to wait for a yes and looked at, each with the yes that the board keeps; and built and moved to await a sign-off, and to land. Grace asks why each waits, and the engine advances it.
 ///
 /// Expected behavior:
 /// - each is told by the code, the role and the policy's id that stand beside its lines, the id with the number of the policy in force, the second;
@@ -265,7 +275,7 @@ fn said_at_work(mut lines: Vec<Line>, card: CardId, said: impl Into<Vec<Event>>)
 
 /// A comment of an agent's that is held waits for its engineer as an open ask, and no agent waits for what becomes of it, so a card is never told to wait for that one: it is told by what is so of it beside. A question whose words are held is one that an agent waits for, and is told as any.
 ///
-/// Scenario: a card is brought to each state of [`SCENES`] that is `awaits_yes`, `handed_on` or `nothing_new`, and its agent comments as it works, in words that are held, with the ask of the kind `held` that waits on them; on one more, which waits for its yes, the agent asks its reporter a question that is held. Grace asks why each waits, and the engine advances it.
+/// Scenario: a card is brought to each state of [`SCENES`] that is `awaits_yes`, `handed_on` or `nothing_new`, and its agent comments as it works, in words that are held, with the ask of the kind `held` that waits on them, so that one of these is a card that its agent then put to a person, for its engineer to find the comment there; on one more, which waits for its yes, the agent asks its reporter a question that is held. Grace asks why each waits, and the engine advances it.
 ///
 /// Expected behavior:
 /// - each of the first is told by the code and the role that stand beside its lines in [`SCENES`], as where nothing is held;
