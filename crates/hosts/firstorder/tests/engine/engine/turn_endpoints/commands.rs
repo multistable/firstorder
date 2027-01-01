@@ -180,8 +180,8 @@ fn golden(kind: usize, names: &[&'static str]) -> BTreeMap<&'static str, String>
     let lines = lines.filter(|line| !line.is_empty() && !line.starts_with('#'));
     let lines: Vec<Vec<&str>> = lines.map(|line| line.split(" | ").collect()).collect();
     assert!(lines.iter().all(|columns| columns.len() == 3), "{lines:?}");
-    let named: Vec<&str> = lines.iter().map(|columns| columns[0]).collect();
-    assert_eq!(named, Command::NAMES);
+    let first: Vec<&str> = lines.iter().map(|columns| columns[0]).collect();
+    assert_eq!(first, Command::NAMES);
     let asked = lines.iter().filter(|columns| names.contains(&columns[0]));
     asked
         .map(|columns| (columns[0], columns[1 + kind].to_owned()))
