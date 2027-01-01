@@ -4,7 +4,7 @@
 use std::num::NonZeroU16;
 
 use board_ports::Line;
-use flow_application::{Advanced, Performed};
+use flow_application::{Advanced, EffectKey, Performed};
 use landing_application::testing::found;
 use wire::Open;
 use wire::board::{CardId, CardMoved, CardTaken, Grounds, Holder, Role, Why};
@@ -54,8 +54,8 @@ async fn a_card_with_a_pull_not_merged_owes_its_reading_from_the_advance_that_fi
     assert_eq!(advanced, [left_investigation(), left_investigation()]);
     assert_eq!(due, []);
     assert_eq!(
-        (owed.card, owed.due, owed.tries, owed.ends),
-        (with, at(10), 0, None)
+        (owed.key, owed.due, owed.tries, owed.ends),
+        (EffectKey::ReadPulls(with), at(10), 0, None)
     );
 }
 
