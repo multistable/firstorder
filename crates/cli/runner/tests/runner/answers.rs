@@ -23,7 +23,7 @@ pub(crate) fn holding_two() -> (ProgramOfAPool, LauncherInMemory) {
 }
 
 /// Returns the claim of the first attempt of `card`'s second turn, which goes on where the first turn was stopped.
-fn claim_of_the_next(card: u128) -> HandedClaim {
+pub(crate) fn claim_of_the_next(card: u128) -> HandedClaim {
     let first = attempt(card);
     suite::claim(AttemptRef {
         turn: first.turn.next(),
@@ -178,6 +178,44 @@ fn a_round_begins_nothing_after_a_minute_and_hands_back_nothing_for_it() {
         launcher.acts()[5..],
         [claim_of_the_next(2), claim(3), claim(4)].map(Act::Started)
     );
+}
+
+/// A round returns nothing more once a minute of it is over, after its `claim`: a claim that was not started is then handed out again, and returned by a later round.
+///
+/// Scenario: card 1's and card 2's attempts are offered, and neither can be started; each return takes a minute. The runner goes round twice.
+///
+/// Expected behavior:
+/// - the first round says of both that they were not started, and returns card 1's alone;
+/// - the second is handed card 2's again, and returns it.
+#[test]
+fn a_round_returns_nothing_a_minute_after_its_claim() {
+    let program = ProgramOfAPool::new(runner().id);
+    let launcher = LauncherInMemory::default();
+    program.offer(claim(1));
+    program.offer(claim(2));
+    launcher.fail_at([1, 2].map(|card| Fault::Starting(attempt(card))).to_vec());
+    let began = last_time().minus_seconds(3600);
+    let now = || began.plus_seconds(60 * u32::try_from(returns(&program).len()).unwrap());
+
+    let first = runner().round(&program, &launcher, now);
+    let returned = returns(&program);
+    let second = runner().round(&program, &launcher, now);
+
+    let unstarted = |cards: &[u128]| Outcome {
+        unstarted: cards
+            .iter()
+            .map(|card| Unstarted {
+                attempt: attempt(*card),
+                why: WhyNeverStarted::LauncherFailed,
+            })
+            .collect(),
+        ..Outcome::default()
+    };
+    let never_started = |card| (attempt(card), ReturnedLoss::NeverStarted);
+    assert_eq!(first, unstarted(&[1, 2]));
+    assert_eq!(returned, [never_started(1)]);
+    assert_eq!(second, unstarted(&[2]));
+    assert_eq!(returns(&program), [1, 2].map(never_started));
 }
 
 /// Where the time is over before what was stopped could be removed, a claim of its card is not started.

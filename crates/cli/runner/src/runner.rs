@@ -48,7 +48,7 @@ pub struct Runner {
 pub struct Outcome {
     /// Why the `claim` did not say what the pool holds, and then nothing was started: each claim that was handed out is handed out again, since no call lists it. None where it did.
     pub unlisted: Option<LauncherFailure>,
-    /// Each lost attempt that could not be handed back, since the program answered its return with a `bug`. Its pool holds it still, and the `claim` names it, so that a fault that lasts of one attempt stops no other.
+    /// Each attempt that could not be handed back, since the program answered its return with a `bug`, so that a fault that lasts of one attempt stops no other. One that was lost is held by its pool still, and the `claim` names it. One whose claim was not started is held by nobody, and is handed out again, since no call lists it.
     pub unreturned: Vec<AttemptRef>,
     /// Each removal that failed, in order. Where one of them was of an attempt that was stopped or lapsed, and of which something may run, no claim of its card was started: it is handed out again, since no call lists it.
     pub unremoved: Vec<Unremoved>,
@@ -65,6 +65,15 @@ pub enum Halt {
     Retire,
     /// No answer came to this call that it could act on.
     Unanswered(PoolCall, Unanswered),
+}
+
+/// The attempts that were over before a round's `claim` and that it names: nothing of them runs.
+#[derive(Debug, Default)]
+struct Over {
+    /// Each that ended with no loss that the launcher knows of.
+    ended: Vec<AttemptRef>,
+    /// Each that was lost and that its pool holds still: its return met a `bug`, its removal failed, or there was no time for either.
+    lost: Vec<AttemptRef>,
 }
 
 /// A claim that was not started.
@@ -109,7 +118,7 @@ impl Runner {
         now: impl Fn() -> Time,
         outcome: &mut Outcome,
     ) -> Result<(), Halt> {
-        let mut ended = Vec::new();
+        let mut over = Over::default();
         let named = match launcher.held() {
             Err(why) => {
                 outcome.unlisted = Some(why);
@@ -121,7 +130,7 @@ impl Runner {
                 for one in held {
                     match one.standing {
                         Standing::Runs => {}
-                        Standing::Ended => ended.push(one.attempt),
+                        Standing::Ended => over.ended.push(one.attempt),
                         Standing::Lost(how) => {
                             let attempt = one.attempt;
                             if in_time()
@@ -130,6 +139,7 @@ impl Runner {
                             {
                                 continue;
                             }
+                            over.lost.push(attempt);
                         }
                     }
                     named.push(one.attempt);
@@ -143,7 +153,7 @@ impl Runner {
             Err(why) => return Err(Halt::Unanswered(PoolCall::Claim, why)),
         };
         let in_time = in_time(&now);
-        self.act(&claims, &ended, launcher, (&now, &in_time), outcome);
+        self.act(&claims, &over, launcher, (&now, &in_time), outcome);
         for Unstarted { attempt, why } in outcome.unstarted.clone() {
             if !in_time() {
                 break;
@@ -219,24 +229,26 @@ impl Runner {
         }
     }
 
-    /// Acts on what the pool was handed, in the one order. Each attempt of `ended`, which had ended before the call that named it, is removed: the program knows by that call that the pool had it, and never hands it out again. Then every other attempt that was stopped or lapsed is removed, and a claim of the same card is started only once that one is gone, since an attempt that still runs may be of a turn that the claim goes on with. One that had ended, or that was lost and could not be removed before the call, holds no claim back, though it was stopped too: nothing of it runs. None is started either where the call did not say what the pool holds, since the program could not say then which of it to remove. Each is started at the time that `now` gives then, and nothing is begun once `in_time` says no more.
+    /// Acts on what the pool was handed, in the one order. Each attempt of `over` that had ended is removed: the program knows by the call that named it that the pool had it, and never hands it out again. Then every other attempt that was stopped or lapsed is removed, but for one whose removal failed in this round already, and a claim of the same card is started only once that one is gone, since an attempt that still runs may be of a turn that the claim goes on with. None of `over` holds a claim back, though it was stopped too: nothing of it runs. None is started either where the call did not say what the pool holds, since the program could not say then which of it to remove. Each is started at the time that `now` gives then, and nothing is begun once `in_time` says no more.
     fn act(
         &self,
         claims: &Claims,
-        ended: &[AttemptRef],
+        over: &Over,
         launcher: &impl Launcher,
         (now, in_time): (impl Fn() -> Time, impl Fn() -> bool),
         outcome: &mut Outcome,
     ) {
-        let lost = outcome.unremoved.iter().map(|unremoved| unremoved.attempt);
-        let over: Vec<AttemptRef> = lost.chain(ended.iter().copied()).collect();
+        let Over { ended, lost } = over;
+        let failed = outcome.unremoved.iter().map(|unremoved| unremoved.attempt);
+        let asked_already: Vec<AttemptRef> = failed.chain(ended.iter().copied()).collect();
         for attempt in ended.iter().take_while(|_| in_time()) {
             remove(*attempt, launcher, &mut outcome.unremoved);
         }
         let mut still_ending = BTreeSet::new();
         let asked = claims.stopped.iter().chain(&claims.lapsed);
-        for attempt in asked.filter(|one| !over.contains(one)) {
-            if !in_time() || !remove(*attempt, launcher, &mut outcome.unremoved) {
+        for attempt in asked.filter(|one| !asked_already.contains(one)) {
+            let gone = in_time() && remove(*attempt, launcher, &mut outcome.unremoved);
+            if !gone && !lost.contains(attempt) {
                 still_ending.insert(attempt.card);
             }
         }
