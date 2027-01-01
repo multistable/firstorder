@@ -8,6 +8,7 @@ import {
   ask,
   BUSY,
   CARD,
+  comment,
   CREATED,
   inTurn,
   lacking,
@@ -205,6 +206,71 @@ test("a comment that nothing answered keeps its key when the piece is read again
   expect([silent, done]).toEqual([{ message: "Nothing answered the call." }, "done"]);
   const key = lost[0]?.key;
   expect(lost).toEqual([
+    { to: `${COMMANDS}/comment`, body: { comment: key, body: "Mind the lag" }, key },
+  ]);
+  expect(asked).toEqual(lost);
+});
+
+/**
+ * A pause that somebody undid is meant anew, and is no second sending of the one before.
+ *
+ * Scenario: the reader pauses a piece and nothing answers, though it was written; they press once more, and
+ * nothing answers that either. Somebody resumes the piece, so that its card is two lines further on; it is
+ * read again, with the sender that the page had from the first, and the reader pauses it.
+ *
+ * Expected behavior:
+ * - the second press goes under the key of the first, so that the pause is written once;
+ * - the third has a key of its own, so that the server judges it on the card as it stands, and does not
+ *   answer it from what it kept of the first;
+ * - no command says the card's revision.
+ */
+test("a pause that was undone since it was sent goes under a key of its own", async () => {
+  const send = sender();
+  const before = await read(CARD, [CREATED], { send });
+  const lost = serve(() => "nothing");
+  await before.port.acts.pause();
+  await before.port.acts.pause();
+  const undone = { ...CARD, revision: CARD.revision + 2 };
+  const { port, asked } = await read(undone, [CREATED], { send });
+  asked.length = 0;
+  const done = await port.acts.pause();
+
+  expect(done).toBe("done");
+  const [first, second] = lost.map(({ key }) => key);
+  expect(second).toBe(first);
+  expect(asked[0]?.key).not.toBe(first);
+  expect([...lost, ...asked].map(({ to, body }) => [to, body])).toEqual(
+    [1, 2, 3].map(() => [`${COMMANDS}/pause`, {}]),
+  );
+});
+
+/**
+ * A comment is the same one at whatever revision its card stands, since an agent at work moves the card.
+ *
+ * Scenario: the reader sends a comment and nothing answers, though it was written. A turn notes a step
+ * meanwhile, so that the card is read again two lines further on, with the comment on it; and the reader,
+ * whose words stand in the box still, sends them once more.
+ *
+ * Expected behavior:
+ * - the second goes under the key and the comment's id of the first, so that it is written once.
+ */
+test("a comment keeps its key though a turn moved the card meanwhile", async () => {
+  const send = sender();
+  const before = await read(CARD, [CREATED], { send });
+  const lost = serve(inTurn("nothing"));
+  await before.port.acts.comment("Mind the lag");
+  const key = String(lost[0]?.key);
+  const moved = {
+    ...CARD,
+    revision: CARD.revision + 2,
+    comments: [...CARD.comments, comment(key, PEOPLE.jun, "Mind the lag")],
+  };
+  const { port, asked } = await read(moved, [CREATED], { send });
+  asked.length = 0;
+  const done = await port.acts.comment("Mind the lag");
+
+  expect(done).toBe("done");
+  expect(asked).toEqual([
     { to: `${COMMANDS}/comment`, body: { comment: key, body: "Mind the lag" }, key },
   ]);
   expect(asked).toEqual(lost);

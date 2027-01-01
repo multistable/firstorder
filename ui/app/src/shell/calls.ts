@@ -89,21 +89,31 @@ function keyed(): string {
 }
 
 /** The card that a command is sent to. */
-interface To {
+interface At {
   readonly org: string;
   readonly card: string;
 }
 
 /**
- * Sends a command to a card, under a key made for it. The command's name, the card and every argument
- * that is `sent` tell it from another, so `call` makes the client's call with these and with nothing else
- * but the key.
+ * The card that a command is sent to, as the page read it. A kept key is remembered with the revision,
+ * which is not sent: once the card was read at another, the same act is meant anew, as a pause is that
+ * somebody undid meanwhile, and the server judges it as the card then stands. A command that is the same
+ * one at `any` revision is a comment: its key is its id, and the card's own agent moves the revision.
+ */
+export interface To extends At {
+  readonly revision: number | "any";
+}
+
+/**
+ * Sends a command to a card, under a key made for it. The command's name, the card, its revision and every
+ * argument that is `sent` tell it from another, so `call` makes the client's call with these, but for the
+ * revision, and with nothing else but the key.
  */
 export type Send = <Sent extends object>(
   command: string,
   to: To,
   sent: Sent,
-  call: (at: To & { readonly key: string }, sent: Sent) => Promise<Answered | Refused>,
+  call: (at: At & { readonly key: string }, sent: Sent) => Promise<Answered | Refused>,
 ) => Done;
 
 /**
@@ -122,7 +132,7 @@ export function unanswered(error: unknown): RefusalDrawn {
  * Returns what sends the commands of one page. Whoever mounts the page makes it once, and hands it to each
  * reading: a command that no answer came to, or whose refusal says that it is worth trying again, may have
  * been written all the same, so it keeps its key for as long as the page lives, and the reader who takes
- * the same act again does not take it twice.
+ * the same act again, on the card as it was read, does not take it twice.
  *
  * Whatever goes wrong ends as a refusal, and nothing is thrown: the reader pressed, and is told only by what
  * the act ends as, so that a fault thrown there would reach nobody. A reading does otherwise, as
@@ -132,8 +142,8 @@ export function sender(): Send {
   const kept = new Map<string, string>();
   return async (command, to, sent, call) => {
     try {
-      const { org, card } = to;
-      const says = JSON.stringify([command, org, card, sent]);
+      const { org, card, revision } = to;
+      const says = JSON.stringify([command, org, card, revision, sent]);
       const key = kept.get(says) ?? keyed();
       kept.set(says, key);
       const answer = await call({ org, card, key }, sent);

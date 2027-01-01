@@ -20,12 +20,12 @@ export function actsOf(
   lacking: Lacking,
 ): Acts {
   const { card } = read;
-  const to = { org, card: card.id };
+  const to = { org, card: card.id, revision: card.revision };
   const ask = restsOn(read, lacking.reader)?.ask ?? "";
   const brief_revision = revisionOf(card);
   const { answer, accept, takeOver } = actsOn(credentials, to, send);
   const comment = (body: string): Done =>
-    send("comment", to, { body }, (at, sent) =>
+    send("comment", { ...to, revision: "any" }, { body }, (at, sent) =>
       cards.comment(credentials, at, { comment: at.key, ...sent }),
     );
   return {
