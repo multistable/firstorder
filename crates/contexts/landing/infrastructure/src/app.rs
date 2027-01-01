@@ -39,8 +39,8 @@ const A_PAGE: u32 = 100;
 /// How many pages of the list are read at the most, so that a list that never ends ends the asking. An installation past them is one that is not listed.
 const MOST_PAGES: u32 = 5;
 
-/// An answer that the adapter cannot read.
-const UNREADABLE: Unowned = Unowned::Failed(Failed::Unreadable);
+/// A success that the adapter cannot read: GitHub may have taken the code by it, to whichever question it is.
+const UNREADABLE: Unowned = Unowned::Spent(Failed::Unreadable);
 
 /// The client secret (of the app), which shows GitHub, beside the client id, that it is the program that exchanges a code. Its `Debug` writes nothing of it.
 pub struct ClientSecret(String);
@@ -138,7 +138,7 @@ impl GitHubExchange {
                 form.into(),
             )
             .await;
-        read::<Exchanged>(answer)?.token()
+        parsed::<Exchanged>(&taken(answer)?)?.token()
     }
 
     /// Returns the installation `installation` as GitHub lists it for the person whose token is `token`. Each page says how many the whole list holds, by which the last one is known.
@@ -173,7 +173,7 @@ impl GitHubExchange {
 
     /// Returns what the person whose token is `token` is in `organisation`.
     ///
-    /// GitHub says that it knows no such membership of a person who is none of the organisation's; and it forbids the question where the organisation does not let the app read its members, which says nothing of the person. A limit, which it may say by the same status, is told from that, as of any answer.
+    /// GitHub says that it knows no such membership of a person who is none of the organisation's; and it forbids the question where the organisation does not let the app read its members, or has its people sign in by itself first and this person has not, which says nothing of the person. A limit, which it may say by the same status, is told from that, as of any answer.
     async fn membership(
         &self,
         token: &PersonToken,
@@ -188,7 +188,7 @@ impl GitHubExchange {
             match status {
                 Some(StatusCode::FORBIDDEN) if !limited_or_away => Unowned::MembersUnread,
                 Some(StatusCode::NOT_FOUND) => Unowned::NotTheirs,
-                _ => failed(&unanswered),
+                _ => Unowned::Spent(failed(&unanswered)),
             }
         })?;
         let held: Held = parsed(&answer)?;
@@ -377,9 +377,32 @@ impl Held {
     }
 }
 
-/// Returns what `answer` holds, where it is a success that reads as a `T`.
+/// Returns `answer`, GitHub's to the question that holds the code, where it is a success; and else why there is none, with whether the code is spent.
+///
+/// GitHub took no code that it was not sent, nor one that it answered with a status that is no success. Where it never answered whole, it may have taken the code. No token was shown yet, so that it refuses this question, or says that it holds nothing there, can only be of the app that asks: either is told as what whoever runs the program has to mend.
+fn taken(answer: Result<Answer, outward::Unanswered>) -> Result<Answer, Unowned> {
+    let (status, left): (Option<StatusCode>, fn(Failed) -> Unowned) = match &answer {
+        Ok(answer) => (Some(answer.status), Unowned::Failed),
+        Err(outward::Unanswered::TooLong { status, headers: _ }) if status.is_success() => {
+            (None, Unowned::Spent)
+        }
+        Err(outward::Unanswered::TooLong { status, headers: _ }) => {
+            (Some(*status), Unowned::Failed)
+        }
+        Err(outward::Unanswered::Address | outward::Unanswered::Unbelieved) => {
+            (None, Unowned::Failed)
+        }
+        Err(outward::Unanswered::Late | outward::Unanswered::Unreachable) => (None, Unowned::Spent),
+    };
+    succeeded(answer).map_err(|unanswered| match status {
+        Some(StatusCode::UNAUTHORIZED | StatusCode::NOT_FOUND) => Unowned::Misconfigured,
+        _ => left(failed(&unanswered)),
+    })
+}
+
+/// Returns what `answer` holds, GitHub's to a question that the person's token is shown with, where it is a success that reads as a `T`: the code is spent by then, whatever it is.
 fn read<T: DeserializeOwned>(answer: Result<Answer, outward::Unanswered>) -> Result<T, Unowned> {
-    let answer = succeeded(answer).map_err(|unanswered| failed(&unanswered))?;
+    let answer = succeeded(answer).map_err(|unanswered| Unowned::Spent(failed(&unanswered)))?;
     parsed(&answer)
 }
 
@@ -389,8 +412,8 @@ fn parsed<T: DeserializeOwned>(answer: &Answer) -> Result<T, Unowned> {
 }
 
 /// Returns the failure of a question to which GitHub gave nothing. Where it says that it holds no such thing, or forbids it, that is no answer that the adapter can read, since each question but that of a membership asks for what every person has.
-fn failed(unanswered: &Unanswered) -> Unowned {
-    Failed::of(&unanswered.failure()).map_or(UNREADABLE, Unowned::Failed)
+fn failed(unanswered: &Unanswered) -> Failed {
+    Failed::of(&unanswered.failure()).unwrap_or(Failed::Unreadable)
 }
 
 #[cfg(test)]
