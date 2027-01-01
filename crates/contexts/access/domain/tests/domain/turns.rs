@@ -16,6 +16,7 @@ pub(crate) fn turn(kind: Kind) -> CallerGrants {
         actor: actor(5),
         kind,
         card: CardId::of_bytes([1; 16]),
+        number: wire::flow::TurnNumber::FIRST,
         live: true,
     });
     CallerGrants {
@@ -39,6 +40,7 @@ fn ended(kind: Kind) -> CallerGrants {
         actor: actor(5),
         kind,
         card: CardId::of_bytes([1; 16]),
+        number: wire::flow::TurnNumber::FIRST,
         live: false,
     });
     CallerGrants {

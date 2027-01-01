@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO actors (org, id, kind, session_kind) VALUES ($1::text, $2, 'agent', $3)\n            ON CONFLICT (org, session_kind) WHERE kind = 'agent' DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "55d5557fdc8e82f4ff6b83b4f5f3c0a3ec9ff432f2efd51b6a10ec459e094b01"
+}

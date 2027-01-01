@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The channel that a new card comes through, and who owns the card: by its create, by its channel's rule, and by the card that it is split from.
+//! The channel that a new card comes through, and who owns the card: by its create, by its channel's rule, by the own card of the turn that files it, and by the card that it is split from.
 
 use std::collections::BTreeMap;
 
-use firstorder_board_domain::{Attempt, Card, Channel, Given, OwnedBy, decide, may_own};
+use firstorder_board_domain::{Attempt, Card, Channel, Given, OwnedBy, TurnsCard, decide, may_own};
 use serde_json::{Value, json};
 use wire::Code;
 use wire::access::{Caller, Kind, Role as PersonRole};
@@ -105,7 +105,7 @@ fn a_create_through_a_channel_that_the_board_has_not_is_refused() {
 
 /// A card is its reporter's where its channel's rule gives it to them and they may own a card on the board: the reporter that it takes from the card that it grows out of too, never the caller who creates it.
 ///
-/// Scenario: the reporter creates the bug through `direct`, whose owner is the steward; and an investigation's turn creates it out of a card that the reporter asked for.
+/// Scenario: the reporter creates the bug through `direct`, whose owner is the steward; and an engineer creates it out of a card that the reporter asked for.
 ///
 /// Expected behavior:
 /// - the reporter owns each.
@@ -115,14 +115,13 @@ fn a_card_is_owned_by_its_reporter_where_they_may_own() {
         from_reporter: Some(reporter()),
         ..given()
     };
-    let investigation = turn(Kind::Investigate, Attempt::Live);
 
     let by_the_reporter = named(None, &create_bug(), &reported(), &given());
-    let by_a_turn = named(None, &create_bug(), &investigation, &out_of_a_card);
+    let by_an_engineer = named(None, &create_bug(), &engineer(), &out_of_a_card);
 
     let the_reporters = [json!(["direct", reporter(), reporter()])];
     assert_eq!(by_the_reporter, the_reporters);
-    assert_eq!(by_a_turn, the_reporters);
+    assert_eq!(by_an_engineer, the_reporters);
 }
 
 /// Whoever has a role but a guest's may own a card, so that each owns the card that they ask for through `direct`; a guest's card, and that of a person who has no role, is the channel's owner's.
@@ -219,6 +218,30 @@ fn a_card_with_no_one_to_own_it_is_a_bug() {
         "No one can own the card: its reporter does not, and the channel `direct` of the board `fo` has no owner. It has one once a person whom the policy lists with the role `owner` has an actor, or a member holds `admin` at the organisation: create the card again then."
     );
     assert_eq!(made, [json!(["direct", reporter(), reporter()])]);
+}
+
+/// A card that a turn files takes its reporter and its owner from the turn's own card, whatever its channel's rule says and whatever card it grows out of, and its channel from its create: so it is made where its channel has no owner.
+///
+/// Scenario: `direct` has no owner, and `web-form`'s rule gives each card to the keeper. An investigation's turn, on a card that the reporter asked for and that a guest owns, who may own no card on the board, creates the bug through each, out of a card that the steward asked for.
+///
+/// Expected behavior:
+/// - each names its own channel, the guest and the reporter.
+#[test]
+fn a_card_that_a_turn_files_takes_the_people_of_the_turns_own() {
+    let mut given = with_a_form(OwnedBy::Channel);
+    given.channels[0].owner = None;
+    given.from_reporter = Some(steward());
+    given.turns_card = Some(TurnsCard {
+        reporter: reporter(),
+        owner: *guest().actor(),
+    });
+    let investigation = turn(Kind::Investigate, Attempt::Live);
+
+    let filed = ["direct", "web-form"]
+        .map(|channel| named(None, &create_through(channel), &investigation, &given));
+
+    let of_its_own = |channel: &str| vec![json!([channel, guest().actor(), reporter()])];
+    assert_eq!(filed, ["direct", "web-form"].map(of_its_own));
 }
 
 /// A piece of a split takes the channel and the owner of the card that it is split from, whom no rule judges again.

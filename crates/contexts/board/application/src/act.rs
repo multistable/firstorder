@@ -6,7 +6,7 @@ mod turn;
 
 use std::num::NonZeroU32;
 
-use board_domain::{Card, Written, decide, decide_platform, evolve};
+use board_domain::{Card, Given, Written, decide, decide_platform, evolve};
 use board_ports::{Facts, Failure, Line, Store, Wanted};
 use wire::access::Caller;
 use wire::board::{ActorId, LinkId, LinkKind, PlatformCommand, Seq, Via};
@@ -255,7 +255,7 @@ pub(crate) async fn body<S: Store>(
     Ok((unit, Ok(entries)))
 }
 
-/// Returns what `acting` writes, each with the line (of the log) that caused it, decided on `board` with `number`, the store's `facts` and the unit's time `now`, or its refusal; what the platform found is decided by nothing, and written as given. What a command writes is caused by the words that it cites, as `facts` says.
+/// Returns what `acting` writes, each with the line (of the log) that caused it, decided on `board` with `number`, the store's `facts` and the unit's time `now`, or its refusal; what the platform found is decided by nothing, and written as given. What a command writes is caused by the words that it cites, as `facts` says, and else, where a turn sent it, by the line that the turn began by.
 ///
 /// # Errors
 ///
@@ -268,11 +268,21 @@ fn decided(
     facts: Facts,
     now: Time,
 ) -> Result<Result<Vec<Caused>, Box<Refusal>>, Failure> {
-    let cause = facts.cause;
+    let cause = facts.cause.or_else(|| match acting {
+        Acting::Command(permitted) => permitted.began(),
+        Acting::Own {
+            card: _,
+            own: _,
+            actor: _,
+        } => None,
+    });
     let written = match acting {
         Acting::Command(permitted) => {
             let (card, command, caller) = permitted.parts();
-            let given = judging.given(board, number, facts, permitted.cited(judging));
+            let given = Given {
+                turns_card: permitted.turns_card(),
+                ..judging.given(board, number, facts, permitted.cited(judging))
+            };
             decide(card, command, caller, &given, now)
         }
         Acting::Own {
