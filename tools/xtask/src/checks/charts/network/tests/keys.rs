@@ -1,32 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The files of the two parts' keys in the chart's rendered copies, held to what the program reads: the flag that names each, the volume that gives it, its rights, and that no other workload is given one.
+//! The files of the two parts' keys, and of the secret of the forge's app, in the chart's rendered copies, held to what the program reads: the flag that names each, the volume that gives it, its rights, and that no other workload is given one.
 
 use serde_json::Value;
 
 use super::super::manifests;
 use super::health::RENDERED;
 
-/// The host's own source, which says which rights over a key's file others may not have.
+/// The host's own source, which says which rights over a file whose rights matter others may not have.
 const FILES: &str =
-    include_str!("../../../../../../../crates/hosts/firstorder/src/serve/signing/files.rs");
+    include_str!("../../../../../../../crates/hosts/firstorder/src/machine/private.rs");
 
-/// What stands in `files.rs` before the rights that it bars others from having over the file of a private half that is root's.
-const PRIVATE: &str = "Self::Private(_) if owner == ROOT => 0o";
+/// What stands in `private.rs` before the rights that it bars others from having over a file of root's that holds a secret, a private half among them.
+const SECRET: &str = "Self::Nothing if owner == ROOT => 0o";
 
-/// What stands there before those that it bars over the file of a public half.
-const PUBLIC: &str = "Self::Public => 0o";
+/// What stands there before those that it bars over a file of what is public, such as a public half.
+const PUBLIC: &str = "Self::Read => 0o";
 
-/// Each flag that names the file of a key: the part that takes it, the flag, which of the two texts above stands before the rights that others may not have, and the rendered copies in which the part is passed it.
-const KEYS: [(&str, &str, &str, &[&str]); 3] = [
-    ("front", "--signing-key", PRIVATE, EVERY),
-    (
-        "front",
-        "--checking-key",
-        PUBLIC,
-        &["example.yaml", "yaml-words.yaml"],
-    ),
-    ("engine", "--order-signing-key", PRIVATE, EVERY),
+/// Each flag that names the file of a key, or of a secret: the part that takes it, the flag, which of the two texts above stands before the rights that others may not have, and the rendered copies in which the part is passed it.
+const KEYS: [(&str, &str, &str, &[&str]); 4] = [
+    ("front", "--signing-key", SECRET, EVERY),
+    ("front", "--checking-key", PUBLIC, WHOLE),
+    ("front", "--delivery-secret", SECRET, WHOLE),
+    ("engine", "--order-signing-key", SECRET, EVERY),
 ];
+
+/// The rendered copies whose values give the front every one of its files.
+const WHOLE: &[&str] = &["example.yaml", "yaml-words.yaml"];
 
 /// Every rendered copy, by its name, in the order of [`RENDERED`].
 const EVERY: &[&str] = &[
@@ -52,7 +51,7 @@ struct File<'a> {
     mode: Option<u64>,
 }
 
-/// Returns the rights that stand in `files.rs` after `opening`, where it holds them.
+/// Returns the rights that stand in `private.rs` after `opening`, where it holds them.
 fn barred(opening: &str) -> Option<u64> {
     let (_, after) = FILES.split_once(opening)?;
     let (rights, _) = after.split_once(',')?;
@@ -147,15 +146,15 @@ fn is_given(pod: &Value, secret: &Value, key: &Value) -> bool {
     in_volume || as_variable || as_variables
 }
 
-/// Each part is told each of its keys by a file that a volume of its pod gives, with rights by which the program reads the file; and no other workload is told or given one.
+/// Each part is told each of its keys, and the front the secret of the forge's app, by a file that a volume of its pod gives, with rights by which the program reads the file; and no other workload is told or given one.
 ///
-/// Scenario: the rights that the host's `files.rs` bars others from having over the file of each half of a key, where it is root's, and the workloads of each rendered copy of the chart: for each key's flag, the one that runs the part that takes it, and the others.
+/// Scenario: the rights that the host's `private.rs` bars others from having over a file that holds a secret, and over one of what is public, where it is root's, and the workloads of each rendered copy of the chart: for each flag, the one that runs the part that takes it, and the others.
 ///
 /// Expected behavior:
-/// - `files.rs` says the rights that it bars for each flag, and the test says for which it does not where they are not found;
-/// - each rendered copy has one front and one engine; the front is always passed `--signing-key`, and the engine `--order-signing-key`, and the front is passed `--checking-key` in the two whose values give that key;
+/// - `private.rs` says the rights that it bars for each flag, and the test says for which it does not where they are not found;
+/// - each rendered copy has one front and one engine; the front is always passed `--signing-key`, and the engine `--order-signing-key`, and the front is passed `--checking-key` and `--delivery-secret` in the two whose values give them;
 /// - what each flag names is a file that a volume of its part's pod gives, of one key of a Secret;
-/// - the file has none of the rights that `files.rs` bars, and its group reads it, which the part's pod names as `fsGroup`;
+/// - the file has none of the rights that `private.rs` bars, and its group reads it, which the part's pod names as `fsGroup`;
 /// - no other workload of the copy is passed the flag, or is given that key of that Secret.
 #[test]
 fn each_part_alone_is_given_its_keys_with_rights_that_the_program_takes() {
@@ -163,7 +162,7 @@ fn each_part_alone_is_given_its_keys_with_rights_that_the_program_takes() {
 
     for (part, flag, opening, told) in KEYS {
         let barred = barred(opening);
-        let barred = barred.unwrap_or_else(|| panic!("`files.rs` bars nothing for `{flag}`"));
+        let barred = barred.unwrap_or_else(|| panic!("`private.rs` bars nothing for `{flag}`"));
         let mut passing = Vec::new();
         for (name, pods) in &copies {
             let pods = pods.as_ref();

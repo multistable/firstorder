@@ -8,11 +8,11 @@ use serde_json::{Value, json};
 
 use crate::contracts::{
     API, ASK_VIEW, ASKS_PAGE, ATTEMPT_ARRIVALS, AUTOMATION_CREATE, BOARDS, CALLER, CARD_VIEW,
-    CARD_WHY, CARDS_PAGE, COMMANDS, COMMITTED, DELIVERY_ARRIVAL, DESCRIBE, DEV_CASES, DEV_READ,
-    DEV_REPLAY, EVENTS, FEED, FEED_PAGE, LISTING, MIGRATE, ORG_CREATE, ORG_INVITE, ORG_LIST,
-    ORGANISATION_ID, PERMISSION_LIST, PERMISSIONS, PLAN, POLICY, POLICY_CHECK, POOL_RUNNER, POOLS,
-    READY, RECEIPT, REFUSAL, REPOSITORIES, SERVE, SERVE_SAYINGS, SETTINGS, SKILL_INSTALL,
-    SKILL_SHOW, SMOKE, TAGS, TURN_HOST, UP, WORK_ORDER, admits, schema,
+    CARD_WHY, CARDS_PAGE, COMMANDS, COMMITTED, DELIVERIES, DELIVERY_ARRIVAL, DESCRIBE, DEV_CASES,
+    DEV_READ, DEV_REPLAY, EVENTS, FEED, FEED_PAGE, LISTING, MIGRATE, ORG_CREATE, ORG_INVITE,
+    ORG_LIST, ORGANISATION_ID, PERMISSION_LIST, PERMISSIONS, PLAN, POLICY, POLICY_CHECK,
+    POOL_RUNNER, POOLS, READY, RECEIPT, REFUSAL, REPOSITORIES, SERVE, SERVE_SAYINGS, SETTINGS,
+    SKILL_INSTALL, SKILL_SHOW, SMOKE, TAGS, TURN_HOST, UP, WORK_ORDER, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -110,6 +110,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/turn-host.json", TURN_HOST),
         ("contracts/attempt-arrivals.json", ATTEMPT_ARRIVALS),
         ("contracts/delivery-arrival.json", DELIVERY_ARRIVAL),
+        ("contracts/deliveries.json", DELIVERIES),
         ("contracts/api.json", API),
         ("contracts/refusal.json", REFUSAL),
     ];
@@ -299,20 +300,28 @@ fn line_at(field: &str, n: u64) -> Value {
 ///
 /// Expected behavior:
 /// - in the events', the commands', the receipt's, `serve`'s sayings', the plan's, a work order's, an attempt's arrivals', the API's and the refusal's contracts, each whole number has a least and a greatest, and no greatest is past 2^53 − 1;
-/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' four, a page's of the cards and one of the asks, an ask's, a board's as an object, the settings', the tags', a pool's calls', a turn host's, a pool's as an object, `dev replay`, the listing, `permission list`, `feed`, the whole policy's and `smoke`'s, only the scalar's number has neither;
+/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' four, a page's of the cards and one of the asks, an ask's, a board's as an object, the settings', the tags', a pool's calls', a turn host's, a pool's as an object, `dev replay`, the listing, `permission list`, `feed`, the whole policy's, `smoke`'s and what the forge is answered of a delivery, only the scalar's number has neither;
 /// - each planted number is found.
 #[test]
 fn each_whole_number_in_a_contract_is_bounded() {
-    let contracts = [
+    let bounded = [
+        EVENTS,
+        COMMANDS,
+        RECEIPT,
+        SERVE_SAYINGS,
+        PLAN,
+        WORK_ORDER,
+        REFUSAL,
+        API,
+        ATTEMPT_ARRIVALS,
+    ]
+    .map(schema);
+    let but_for_a_scalar = [
         DESCRIBE,
         DEV_CASES,
         DEV_READ,
-        EVENTS,
-        COMMANDS,
         POLICY_CHECK,
-        RECEIPT,
         SERVE,
-        SERVE_SAYINGS,
         CARD_VIEW,
         CARDS_PAGE,
         ASKS_PAGE,
@@ -320,14 +329,9 @@ fn each_whole_number_in_a_contract_is_bounded() {
         COMMITTED,
         DEV_REPLAY,
         BOARDS,
-        PLAN,
-        WORK_ORDER,
         POOL_RUNNER,
-        REFUSAL,
         LISTING,
-        API,
         SETTINGS,
-        ATTEMPT_ARRIVALS,
         POOLS,
         FEED,
         PERMISSION_LIST,
@@ -336,50 +340,23 @@ fn each_whole_number_in_a_contract_is_bounded() {
         POLICY,
         TURN_HOST,
         SMOKE,
+        DELIVERIES,
     ]
     .map(schema);
     let (planted, wide) = (without_a_greatest(), with_a_greatest_of_64_bits());
 
     assert_eq!(
-        contracts.iter().map(unbounded).collect::<Vec<_>>(),
-        [
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-            Vec::new(),
-            Vec::new(),
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-            Vec::new(),
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-            Vec::new(),
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-            Vec::new(),
-            Vec::new(),
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-            Vec::new(),
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-            Vec::new(),
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-            Vec::new(),
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-            vec!["/$defs/Scalar/anyOf/0".to_owned()],
-        ]
+        bounded.iter().map(unbounded).collect::<Vec<_>>(),
+        vec![Vec::<String>::new(); bounded.len()]
     );
     assert_eq!(
-        contracts.iter().map(past_exact).collect::<Vec<_>>(),
-        vec![Vec::<String>::new(); contracts.len()]
+        but_for_a_scalar.iter().map(unbounded).collect::<Vec<_>>(),
+        vec![["/$defs/Scalar/anyOf/0"]; but_for_a_scalar.len()]
+    );
+    let contracts = || bounded.iter().chain(&but_for_a_scalar);
+    assert_eq!(
+        contracts().map(past_exact).collect::<Vec<_>>(),
+        vec![Vec::<String>::new(); contracts().count()]
     );
     let accepts = "/$defs/accept/properties/brief_revision";
     assert_eq!(unbounded(&planted), [accepts]);

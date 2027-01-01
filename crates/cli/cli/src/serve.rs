@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `serve`: one of the program's two parts, the front, which serves the API, or the engine, run on a database until a signal stops it. A line names one address, which logs in as one database role, and each part runs as its own, so a line names one part; `up` runs both.
 //!
-//! This crate reads which part to run, the address to listen on, that of the front's metrics, the files of each part's keys, the issuer that people sign in at, the database's address and the login there, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It opens no key's file, so it says none of their names back: the host that opens one says it where the file is refused. It reads nothing of an issuer either, since what one is belongs to who asks it: it hands the host the three texts, and says none of them back. And it knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
+//! This crate reads which part to run, the address to listen on, that of the front's metrics, the files of each part's keys and of the secret of the forge's app, the issuer that people sign in at, the database's address and the login there, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It opens none of those files, so it says none of their names back: the host that opens one says it where the file is refused. It reads nothing of an issuer either, since what one is belongs to who asks it: it hands the host the three texts, and says none of them back. And it knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -83,6 +83,11 @@ pub(crate) const CHECKING_KEY: Flag = Flag::valued("--checking-key")
     .withheld()
     .not_with("--part", ENGINE);
 
+/// The flag that names the file of the secret by which the forge's app signs its deliveries, which the front takes where a line gives it. Its value is said back as [`SIGNING_KEY`]'s is, since the secret itself may be given to it.
+pub(crate) const DELIVERY_SECRET: Flag = Flag::valued("--delivery-secret")
+    .withheld()
+    .not_with("--part", ENGINE);
+
 /// The flag that names the file of the key that the engine signs its work orders with, which every line that runs the engine gives: a key of its own, and never the front's, so that whoever holds the front cannot write an order that a runner (of a pool) takes for the engine's. Its value is never said back, as the front's key's is not.
 pub(crate) const ORDER_SIGNING_KEY: Flag = Flag::valued("--order-signing-key")
     .withheld()
@@ -143,7 +148,7 @@ impl IssuerGiven {
     pub const PUBLIC_ADDRESS: &str = "--public-address";
 }
 
-/// Which of the program's two parts `serve` runs, each with what it alone needs: only a part that listens holds an address, or two, each signs by a key of its own, and only the front signs people in. It is never printed, since what names the file of a key may be the key's own text.
+/// Which of the program's two parts `serve` runs, each with what it alone needs: only a part that listens holds an address, or two, each signs by a key of its own, and only the front signs people in. It is never printed, since what names the file of a key, or of a secret, may be its own text.
 #[derive(Clone)]
 pub enum Part {
     /// The front, which answers requests.
@@ -156,8 +161,10 @@ pub enum Part {
         signing_key: PathBuf,
         /// The file of the public half of one more key, whose signatures it takes, where the line names one.
         checking_key: Option<PathBuf>,
-        /// The issuer that people sign in at from a browser, where the line names one: a front that is told none signs nobody in.
-        issuer: Option<IssuerGiven>,
+        /// The file of the secret by which the forge's app signs its deliveries, which is not opened here, where the line names one: a front that is given none takes no delivery.
+        delivery_secret: Option<PathBuf>,
+        /// The issuer that people sign in at from a browser, where the line names one: a front that is told none signs nobody in. It stands in a box, so that the two parts differ less in size.
+        issuer: Option<Box<IssuerGiven>>,
     },
     /// The engine, which listens nowhere.
     Engine {
@@ -228,7 +235,8 @@ pub(crate) fn answer(
                 metrics,
                 signing_key,
                 checking_key: given.value(CHECKING_KEY.name).map(PathBuf::from),
-                issuer,
+                delivery_secret: given.value(DELIVERY_SECRET.name).map(PathBuf::from),
+                issuer: issuer.map(Box::new),
             }
         }
         Some(ENGINE) => {

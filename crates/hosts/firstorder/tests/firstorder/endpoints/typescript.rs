@@ -65,7 +65,7 @@ fn call_of(endpoint: &Endpoint) -> &'static str {
 /// Returns the word by which `endpoint` names itself in what it answers; none for a read, whose answer may be lines, which name nothing.
 fn word_of(endpoint: &Endpoint) -> Option<&'static str> {
     match endpoint.takes {
-        Takes::Nothing => None,
+        Takes::Nothing | Takes::Delivery => None,
         Takes::Command(_) | Takes::Make(_) => Some(endpoint.act),
         Takes::Call(_) => Some(call_of(endpoint)),
     }
@@ -75,11 +75,11 @@ fn word_of(endpoint: &Endpoint) -> Option<&'static str> {
 fn quoted_by(endpoint: &Endpoint) -> &'static [&'static str] {
     match endpoint.takes {
         Takes::Make(_) => &["`main`", "three"],
-        Takes::Nothing | Takes::Command(_) | Takes::Call(_) => &[],
+        Takes::Nothing | Takes::Command(_) | Takes::Call(_) | Takes::Delivery => &[],
     }
 }
 
-/// Returns each request that the table's endpoints take, as its endpoint, the key that it is sent under and its body: of a command, one for each sample of its arguments, of a read, one without a body, of the making of a pool, one whose refusal quotes the id of its address and what its body holds, and of a pool's runner (of a pool), or of a turn host, its one call.
+/// Returns each request that the table's endpoints take, but the one that takes no token, which the client has no call for, as its endpoint, the key that it is sent under, empty where it takes none, and its body: of a command, one for each sample of its arguments, of a read, one without a body, of the making of a pool, one whose refusal quotes the id of its address and what its body holds, and of a pool's runner (of a pool), or of a turn host, its one call.
 fn requests() -> Vec<(&'static Endpoint, String, Option<Value>)> {
     let commands: Vec<Value> = board::Command::samples()
         .iter()
@@ -88,6 +88,7 @@ fn requests() -> Vec<(&'static Endpoint, String, Option<Value>)> {
     let mut all = Vec::new();
     for endpoint in declared() {
         match endpoint.takes {
+            Takes::Delivery => {}
             Takes::Nothing => all.push((endpoint, String::new(), None)),
             Takes::Command(_) => {
                 let own = commands
@@ -125,12 +126,12 @@ fn path_of(endpoint: &Endpoint) -> String {
         .replace("{turn}", "1")
 }
 
-/// The client has a call for each endpoint of the table, which reaches that endpoint and no other, and brings back what it answers.
+/// The client has a call for each endpoint of the table that takes a token, which reaches that endpoint and no other, and brings back what it answers.
 ///
 /// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, with a pool `main` and a token of its own; for each endpoint that the table declares, and each sample of its command's arguments, the client's call is made under a key of its own, at a card that is not there, or of the board `fo`, or of the tag `paused`, or of the repository `core`, or as the runner of the pool, by the pool's token, or of the turn 1 of that card, by a token of its attempt 1 that the test writes; then the same request of each is written byte by byte, in the same order.
 ///
 /// Expected behavior:
-/// - every endpoint of the table is called;
+/// - every endpoint of the table is called but `deliveries.receive`, which a forge alone calls, by its signature;
 /// - each answer, or each line of one that is lines, is one that the definitions of its row admit, a command's names the command, a pool's making itself and a runner's or a turn host's the call, and none says that the request could not be read or that its caller is unknown, so each was judged by what it holds;
 /// - the making's is `invalid`, and quotes the pool of its path and the slots of its body;
 /// - each is the answer that the same request has when it is written byte by byte, so the client left out none of its path, its key, the header by which it says that it makes an object, and its body.
@@ -147,6 +148,7 @@ async fn the_typescript_client_calls_each_endpoint_of_the_table() {
         Asks::Permission(_) | Asks::Connector | Asks::Themselves => server.token.as_str(),
         Asks::Pool => pools.as_str(),
         Asks::Attempt => attempts.as_str(),
+        Asks::Signature => panic!("`{}` takes no token", endpoint.name()),
     };
     let requests = requests();
 
@@ -172,10 +174,7 @@ async fn the_typescript_client_calls_each_endpoint_of_the_table() {
         .map(|(endpoint, key, body)| {
             let address = endpoint.address.to_string();
             let (method, _) = address.split_once(' ').unwrap();
-            let key = match endpoint.takes {
-                Takes::Command(_) => Some(key.as_str()),
-                Takes::Nothing | Takes::Make(_) | Takes::Call(_) => None,
-            };
+            let key = Some(key.as_str()).filter(|key| !key.is_empty());
             let body = body.as_ref().map_or_else(String::new, Value::to_string);
             let mut signed = by(shown(endpoint), key);
             signed.extend(making(endpoint.takes));
@@ -186,10 +185,11 @@ async fn the_typescript_client_calls_each_endpoint_of_the_table() {
     drop(server);
     test.remove().await.unwrap();
 
-    assert!(
-        declared().all(|row| requests.iter().any(|(endpoint, ..)| *endpoint == row)),
-        "{requests:?}"
-    );
+    let uncalled: Vec<String> = declared()
+        .filter(|row| requests.iter().all(|(endpoint, ..)| endpoint != row))
+        .map(Endpoint::name)
+        .collect();
+    assert_eq!(uncalled, ["deliveries.receive"]);
     assert_eq!(answers.len(), requests.len());
     let contracts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../contracts");
     for (((endpoint, ..), answer), written) in requests.iter().zip(&answers).zip(&written) {

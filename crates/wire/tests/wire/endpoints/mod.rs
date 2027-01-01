@@ -5,6 +5,7 @@ mod api;
 mod asked;
 mod boards;
 mod caller;
+mod deliveries;
 mod listed;
 mod repositories;
 mod turns;
@@ -20,7 +21,7 @@ use serde_json::{Value, json};
 
 use crate::contracts::{API, schema};
 
-/// Each endpoint but those of a turn's commands, by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, but for `caller.read`, whose path names no organisation; and the permission that it holds, or none.
+/// Each endpoint but those of a turn's commands and the forge's, by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, but for `caller.read`, whose path names no organisation; and the permission that it holds, or none.
 const ROWS: [(&str, &str, &str, Option<&str>); 50] = [
     ("caller.read", "GET", "", None),
     ("cards.list", "GET", "", Some("card.read")),
@@ -146,11 +147,12 @@ const ROWS: [(&str, &str, &str, Option<&str>); 50] = [
 
 /// The table declares each endpoint with its address and the permission that a caller needs to call it, the first of them where it asks several.
 ///
-/// Scenario: each row of the table is read beside the list of this file.
+/// Scenario: each row of the table is read beside the list of this file, and the one endpoint that is no organisation's after it.
 ///
 /// Expected behavior:
 /// - the rows are those of the list, in its order, each with its name, its method, its path and its permission;
-/// - after them comes one for each command that the board has, in the commands' order, by which a turn sends it, and which holds no permission.
+/// - after them comes `deliveries.receive`, whose path names no organisation, and which holds no permission;
+/// - and then one for each command that the board has, in the commands' order, by which a turn sends it, and which holds no permission.
 #[test]
 fn each_endpoint_is_declared_with_its_address_and_its_permission() {
     let rows: Vec<_> = declared()
@@ -162,7 +164,11 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
             };
             let asks = match endpoint.asks {
                 Asks::Permission(permission) => Some(json!(permission)),
-                Asks::Connector | Asks::Pool | Asks::Attempt | Asks::Themselves => None,
+                Asks::Connector
+                | Asks::Pool
+                | Asks::Attempt
+                | Asks::Themselves
+                | Asks::Signature => None,
             };
             (endpoint.name(), method, endpoint.path(), asks)
         })
@@ -181,6 +187,13 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
             permission.map(|permission| json!(permission)),
         )
     });
+    let mut listed = listed.to_vec();
+    listed.push((
+        "deliveries.receive".to_owned(),
+        "POST",
+        "/v1/deliveries/{app}".to_owned(),
+        None,
+    ));
     let of_a_turn = Command::NAMES.iter().map(|name| {
         let path = format!("/v1/orgs/{{org}}/turns/{{card}}/{{turn}}/commands/{name}");
         (format!("turns.{name}"), "POST", path, None)
@@ -192,15 +205,15 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
     );
 }
 
-/// Every endpoint's path names the organisation that it answers for but the one that tells a caller who they are, and each row says of itself which it is, so that no other joins that one unread.
+/// Every endpoint's path names the organisation that it answers for but the one that tells a caller who they are and the one that takes in the forge's deliveries, and each row says of itself which it is, so that no other joins these two unread.
 ///
 /// Scenario: what each row of the table says of its path is read beside the path.
 ///
 /// Expected behavior:
 /// - a row says that its path names its organisation where that path opens with `/v1/orgs/{org}/`, and nowhere else;
-/// - `caller.read` alone says that it names none.
+/// - `caller.read` and `deliveries.receive` alone say that they name none.
 #[test]
-fn every_path_but_the_callers_own_names_its_organisation() {
+fn every_path_but_two_names_its_organisation() {
     for endpoint in declared() {
         let opens = endpoint.address.path.starts_with("/v1/orgs/{org}/");
         assert_eq!(endpoint.names_its_organisation(), opens, "{endpoint:?}");
@@ -208,7 +221,7 @@ fn every_path_but_the_callers_own_names_its_organisation() {
     let none = declared().filter(|endpoint| !endpoint.names_its_organisation());
     let none: Vec<String> = none.map(Endpoint::name).collect();
 
-    assert_eq!(none, ["caller.read"]);
+    assert_eq!(none, ["caller.read", "deliveries.receive"]);
 }
 
 /// Every endpoint asks a permission but those that one sort of caller alone calls, and the one by which each caller asks of themselves, which are named here, so that another that asks none is seen.
@@ -219,7 +232,8 @@ fn every_path_but_the_callers_own_names_its_organisation() {
 /// - whoever calls `caller.read` asks of themselves, and of nothing else so;
 /// - a connector alone calls `cards.confirm-shown`, and nothing else;
 /// - a pool's runner alone calls the four of a pool, and nothing else;
-/// - a turn host alone calls `turns.card`, `turns.report` and `turns.end`, and each of its turn's commands, and nothing else.
+/// - a turn host alone calls `turns.card`, `turns.report` and `turns.end`, and each of its turn's commands, and nothing else;
+/// - a forge alone calls `deliveries.receive`, by what it signs and with no token, and nothing else.
 #[test]
 fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
     let none: Vec<(String, &str)> = declared()
@@ -229,6 +243,7 @@ fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
             Asks::Pool => Some((endpoint.name(), "runner")),
             Asks::Attempt => Some((endpoint.name(), "turn host")),
             Asks::Themselves => Some((endpoint.name(), "themselves")),
+            Asks::Signature => Some((endpoint.name(), "forge")),
         })
         .collect();
 
@@ -242,6 +257,7 @@ fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
         ("turns.card", "turn host"),
         ("turns.report", "turn host"),
         ("turns.end", "turn host"),
+        ("deliveries.receive", "forge"),
     ]
     .map(|(name, caller)| (name.to_owned(), caller));
     let sent = Command::NAMES
@@ -258,6 +274,7 @@ fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
 /// Expected behavior:
 /// - a laptop's token and a sign-in open the making of a pool, and no automation's does;
 /// - a pool's token alone opens the four calls of its runner, and an attempt's alone those of a turn host, each of its turn's commands among them;
+/// - none opens the endpoint of the forge's deliveries, which a signature does;
 /// - a laptop's, an automation's and a sign-in open each other.
 #[test]
 fn each_endpoint_says_which_credentials_open_it() {
@@ -270,6 +287,7 @@ fn each_endpoint_says_which_credentials_open_it() {
             | "pools.runner-return"
             | "pools.runner-retire" => &[Credential::Pool],
             _ if endpoint.collection == "turns" => &[Credential::Attempt],
+            "deliveries.receive" => &[],
             _ => &[
                 Credential::Laptop,
                 Credential::Automation,
@@ -345,7 +363,7 @@ fn the_read_of_the_whole_policy_names_each_permission_that_it_asks() {
 fn every_command_has_an_endpoint_of_its_own() {
     let commands: Vec<_> = declared()
         .filter_map(|endpoint| match endpoint.takes {
-            Takes::Nothing | Takes::Call(_) | Takes::Make(_) => None,
+            Takes::Nothing | Takes::Call(_) | Takes::Make(_) | Takes::Delivery => None,
             Takes::Command(shape) => {
                 Some((endpoint.collection, endpoint.act, shape, endpoint.query))
             }
@@ -410,7 +428,7 @@ fn an_endpoint_says_first_what_its_command_says() {
     );
     for endpoint in declared() {
         match endpoint.takes {
-            Takes::Nothing | Takes::Call(_) | Takes::Make(_) => {}
+            Takes::Nothing | Takes::Call(_) | Takes::Make(_) | Takes::Delivery => {}
             Takes::Command(_) => {
                 let (act, says) = (endpoint.act, endpoint.says);
                 let sentence = sentences[act];

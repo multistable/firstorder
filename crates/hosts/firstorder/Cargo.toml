@@ -50,11 +50,13 @@ getrandom = { version = "0.4.3", default-features = false }
 hex = { version = "0.4.3", default-features = false, features = ["alloc"] }
 # The program's clock, at which a database's token is signed.
 jiff = { version = "1.1.0", default-features = false, features = ["std"] }
-# Landing's use cases, which `dev read` asks the forge through, and which `serve` hands the engine.
+# The endpoint of the forge's deliveries, which `serve` mounts; and landing's use cases, which
+# `dev read` asks the forge through, and which `serve` hands the engine and that endpoint.
+landing-api.workspace = true
 landing-application.workspace = true
 landing-domain.workspace = true
 landing-infrastructure.workspace = true
-# `user`: who runs the program, whom the file of a key that the front signs with has to be of.
+# `user`: who runs the program, whom a file whose rights matter has to be of, as a key's has.
 nix = { version = "0.32.0", default-features = false, features = ["user"] }
 # The built files of the program's pages, which `serve` answers.
 pages.workspace = true

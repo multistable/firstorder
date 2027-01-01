@@ -17,7 +17,7 @@ use firstorder_wire::flow::{
     GoneArrival, RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer, ReturnArrival,
     ReturnCall, StartedArrival, WorkOrder,
 };
-use firstorder_wire::landing::{DeliveryArrival, ForgeAnswers};
+use firstorder_wire::landing::{DeliveryAnswer, DeliveryArrival, ForgeAnswers};
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
 use firstorder_wire::object::{
     BoardSpec, Object, PoolSpec, RepositorySpec, SettingsSpec, Write, Written,
@@ -368,6 +368,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             "contracts/delivery-arrival.json",
             json_of(DeliveryArrival::samples()),
         ),
+        plain::<DeliveryAnswer>("contracts/deliveries.json"),
         (
             "contracts/refusal.json",
             json_of([usage(), usage().with_details(details)]),

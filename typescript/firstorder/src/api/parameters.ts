@@ -38,6 +38,11 @@ export interface Tag {
   tag: string;
 }
 
+/** The app that the delivery is told to, by the name of its forge: `github`. */
+export interface App {
+  app: string;
+}
+
 /** The repository, by its id, and never by its name at the forge. */
 export interface Repository {
   repository: string;

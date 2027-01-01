@@ -24,6 +24,7 @@ const UNMET: &[Code] = &[
     Code::NoPool,
     Code::NoTurn,
     Code::HoldsNul,
+    Code::NoRoute,
     Code::Away,
     Code::Held,
     Code::NotLive,

@@ -141,6 +141,9 @@ pub(crate) const ATTEMPT_ARRIVALS: &str =
 pub(crate) const DELIVERY_ARRIVAL: &str =
     include_str!("../../../../contracts/delivery-arrival.json");
 
+/// The definitions of what the forge is answered where it sends a delivery, as the repository holds them.
+pub(crate) const DELIVERIES: &str = include_str!("../../../../contracts/deliveries.json");
+
 /// The contract of the API, a document of `OpenAPI` and no schema, as the repository holds it.
 pub(crate) const API: &str = include_str!("../../../../contracts/api.json");
 

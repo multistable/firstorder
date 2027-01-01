@@ -16,6 +16,17 @@ pub enum Unreadable {
     Misshapen(&'static str),
 }
 
+impl Unreadable {
+    /// Returns the path of the field at fault, which is the program's own word for it and holds nothing of the body; none where the body is no JSON object.
+    #[must_use]
+    pub const fn field(self) -> Option<&'static str> {
+        match self {
+            Self::NoObject => None,
+            Self::Missing(path) | Self::Misshapen(path) => Some(path),
+        }
+    }
+}
+
 impl Display for Unreadable {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         match self {

@@ -58,6 +58,9 @@ mod served_engine;
 #[path = "../shared/shaped.rs"]
 mod shaped;
 #[cfg(test)]
+#[path = "../shared/signed.rs"]
+mod signed;
+#[cfg(test)]
 mod skill;
 #[cfg(test)]
 #[path = "../shared/unreached.rs"]
