@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The transport over HTTP: each call made once to the endpoint that it names, of the organisation that the caller's token names, or to the address of the server's readiness, with that token and the command's key in their headers, a command and the read of a card under the token of a turn's attempt to that turn's own endpoints, and in its query the revision that a command expects, where a page of the feed or of the list of asks begins and of which card it is, what narrows a list of cards and which page of it is read, or which page of the repositories is, as `wire::endpoints` publishes them.
 
-use std::io::ErrorKind;
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -456,10 +455,12 @@ fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server, bound: Dura
 }
 
 /// Returns whether `broken` says that no connection was made, so that nothing took the call; any other may be of one that was.
-const fn untaken(broken: ErrorKind) -> bool {
+const fn untaken(broken: std::io::ErrorKind) -> bool {
     matches!(
         broken,
-        ErrorKind::ConnectionRefused | ErrorKind::HostUnreachable | ErrorKind::NetworkUnreachable
+        std::io::ErrorKind::ConnectionRefused
+            | std::io::ErrorKind::HostUnreachable
+            | std::io::ErrorKind::NetworkUnreachable
     )
 }
 
