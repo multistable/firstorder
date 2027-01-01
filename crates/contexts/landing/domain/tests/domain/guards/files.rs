@@ -50,7 +50,45 @@ fn quiet(start: Start) -> Workflow {
     workflow(&[start], &[job("test")])
 }
 
-/// A repository whose workflows give no line of their own is told by one that says how many there are and at which commit, and how many of them people who may not write to the repository can start, apart from those of which it was not judged.
+/// Returns `workflow`, in the file `name`.
+fn named(name: &str, workflow: Workflow) -> Workflow {
+    Workflow {
+        path: path(&format!(".github/workflows/{name}")),
+        ..workflow
+    }
+}
+
+/// Returns a start by a comment, which anybody may write.
+fn comment() -> Start {
+    Start::Outsiders(OutsiderStart::Comment)
+}
+
+/// Returns a job that reads a secret.
+fn reading() -> Job {
+    Job {
+        secrets: secrets(&["DEPLOY_KEY"]),
+        ..job("deploy")
+    }
+}
+
+/// Returns a workflow that a comment starts, which gives its one job, one that reads a secret, every right to write.
+fn answering() -> Workflow {
+    Workflow {
+        token: TokenRights::WritesEverything,
+        ..workflow(&[comment()], &[reading()])
+    }
+}
+
+/// Returns the line that tells of [`answering`], in the file `build.yml`.
+fn answering_line() -> GuardLine {
+    GuardLine {
+        level: LineLevel::Warn,
+        says: "The workflow `.github/workflows/build.yml` starts on a comment on an issue or a pull request (`issue_comment`), and people who may not write to the repository can start it. Its run can be given the repository's secrets and a token that may write, whoever starts it.".to_owned(),
+        mend: Some("Start it on `pull_request` where that will do, since by the forge's default a fork's pull request then gets no secret and a token that only reads; otherwise give it no secret, and `permissions` that only read.".to_owned()),
+    }
+}
+
+/// A repository whose workflows give no line of their own is told by one that says how many there are and at which commit, and how many of them people who may not write to the repository can start and are given nothing, apart from those of which the first was not judged.
 ///
 /// Scenario: a repository of no workflow; of one that a pull request starts; of one that a comment starts, and of one that a page of the wiki does; of two that a pull request starts; and of five, of which a comment starts two, one of them by the run of another workflow as well, and a page of the wiki a third.
 ///
@@ -58,7 +96,6 @@ fn quiet(start: Start) -> Workflow {
 /// - each is told by the one line below, at `ok`, which names the commit by its first seven characters.
 #[test]
 fn workflows_that_give_no_warning_are_counted_in_one_line() {
-    let comment = || Start::Outsiders(OutsiderStart::Comment);
     let wiki = || Start::Outsiders(OutsiderStart::WikiPage);
     let again = Start::Outsiders(OutsiderStart::RunOfAnother);
     let both = workflow(&[again, comment()], &[job("test")]);
@@ -70,11 +107,11 @@ fn workflows_that_give_no_warning_are_counted_in_one_line() {
         ),
         (
             vec![quiet(comment())],
-            "The one workflow of `acme/core`, at commit `1a2b3c4`, gave no warning. People who may not write to the repository can start it.",
+            "The one workflow of `acme/core`, at commit `1a2b3c4`, gave no warning. It can be started by people who may not write to the repository, and is given no secret and no token that may write.",
         ),
         (
             vec![quiet(wiki())],
-            "The one workflow of `acme/core`, at commit `1a2b3c4`, gave no warning. Whether people who may not write to the repository can start it was not judged.",
+            "The one workflow of `acme/core`, at commit `1a2b3c4`, gave no warning. It is given no secret and no token that may write, and whether people who may not write to the repository can start it was not judged.",
         ),
         (
             vec![quiet(PULL), quiet(PULL)],
@@ -82,17 +119,111 @@ fn workflows_that_give_no_warning_are_counted_in_one_line() {
         ),
         (
             vec![
-                quiet(PULL),
-                quiet(comment()),
-                both,
-                quiet(wiki()),
-                quiet(PULL),
+                named("a.yml", quiet(PULL)),
+                named("b.yml", quiet(comment())),
+                named("c.yml", both),
+                named("d.yml", quiet(wiki())),
+                named("e.yml", quiet(PULL)),
             ],
-            "The 5 workflows of `acme/core`, at commit `1a2b3c4`, gave no warning. People who may not write to the repository can start 2 of them. Whether people who may not write to the repository can start 1 of them was not judged.",
+            "The 5 workflows of `acme/core`, at commit `1a2b3c4`, gave no warning. Of them, 2 can be started by people who may not write to the repository, and are given no secret and no token that may write. Of them, 1 is given no secret and no token that may write, and whether people who may not write to the repository can start it was not judged.",
         ),
     ] {
         assert_eq!(of(&all), [well(said)], "{} workflows", all.len());
     }
+}
+
+/// A workflow that people who may not write to the repository can start is a line of its own where it is given a secret or a token that may write, since an agent can start it too, by a comment or a pull request of its own; and where nobody says what its token may do, that is not known.
+///
+/// Scenario: a repository whose one workflow a comment starts: with a secret and every right to write; with the secret alone; with the secret in an environment, and where the token is not said; with the right to write `contents` alone, which an agent holds and those people do not; with no secret and a token that is not said; with a right to write at the one of two jobs alone; and with every right to write, where its one job says that it has none.
+///
+/// Expected behavior:
+/// - the first is told by the one line below, whole;
+/// - each that is given a secret or a right to write is told by one line, at `warn`, and the one whose token is not said by one at `not_known`;
+/// - the last is given nothing, and is counted in the one line that says that all is well.
+#[test]
+fn a_workflow_that_outsiders_start_is_a_line_where_it_is_given_something() {
+    let of_token = |token: TokenRights, jobs: &[Job]| Workflow {
+        token,
+        ..workflow(&[comment()], jobs)
+    };
+    let inside = Job {
+        environment: JobEnvironment::Named(EnvironmentName::read("production").unwrap()),
+        ..reading()
+    };
+    let of_job = |token: TokenRights| Job {
+        token,
+        ..job("label")
+    };
+    let writes = TokenRights::WritesEverything;
+    let (none, not_said) = (stated(&[]), TokenRights::NotSaid);
+
+    assert_eq!(of(&[answering()]), [answering_line()]);
+    for (one, level) in [
+        (of_token(none.clone(), &[reading()]), LineLevel::Warn),
+        (of_token(not_said.clone(), &[inside]), LineLevel::Warn),
+        (
+            of_token(stated(&["contents"]), &[job("test")]),
+            LineLevel::Warn,
+        ),
+        (of_token(not_said, &[job("test")]), LineLevel::NotKnown),
+        (
+            of_token(none.clone(), &[job("test"), of_job(stated(&["issues"]))]),
+            LineLevel::Warn,
+        ),
+        (of_token(writes, &[of_job(none)]), LineLevel::Ok),
+    ] {
+        let told = of(std::slice::from_ref(&one));
+        let at: Vec<LineLevel> = told.iter().map(|line| line.level).collect();
+        assert_eq!(at, [level], "{one:?}: {told:?}");
+    }
+}
+
+/// How many workflows people who may not write to the repository can start, and are given nothing, is told beside other lines too, so that no such workflow is passed over where another one is warned of.
+///
+/// Scenario: a repository of two workflows, of which a comment starts one that is given a secret and every right to write, and a person one that reads a secret; the same with three more that are given nothing, of which a comment starts two and a page of the wiki the third; and a repository of one workflow that a comment starts, that is given nothing and that takes a pull request's code.
+///
+/// Expected behavior:
+/// - the first is told by a line of each of its two, the one that a comment starts at `warn`, and by no count;
+/// - the second by the same two, and then by the count below, at `ok`;
+/// - the third by the code that it takes, at `warn`, and then by the count.
+#[test]
+fn what_outsiders_start_is_told_beside_other_lines_too() {
+    let by_hand = workflow(&[Start::OfCode(CodeStart::ByHand)], &[reading()]);
+    let two = [answering(), named("by-hand.yml", by_hand)];
+    let wiki = Start::Outsiders(OutsiderStart::WikiPage);
+    let mut five = two.to_vec();
+    five.extend([
+        named("greet.yml", quiet(comment())),
+        named("label.yml", quiet(comment())),
+        named("wiki.yml", quiet(wiki)),
+    ]);
+    let code = Job {
+        checkout: Checkout::Pull,
+        ..job("test")
+    };
+
+    let of_two = of(&two);
+    let of_five = of(&five);
+    let of_code = of(&[workflow(&[comment()], &[code])]);
+
+    assert_eq!(of_two.len(), 2, "{of_two:?}");
+    assert_eq!(of_two[0], answering_line());
+    assert_eq!(of_two[1].level, LineLevel::NotKnown);
+    assert!(of_two[1].says.contains("by-hand.yml"), "{of_two:?}");
+    assert_eq!(of_five[..2], of_two);
+    assert_eq!(
+        of_five[2..],
+        [well(
+            "`acme/core` has 5 workflows, at commit `1a2b3c4`. Of them, 2 can be started by people who may not write to the repository, and are given no secret and no token that may write. Of them, 1 is given no secret and no token that may write, and whether people who may not write to the repository can start it was not judged."
+        )]
+    );
+    assert_eq!(of_code[0].level, LineLevel::Warn);
+    assert_eq!(
+        of_code[1..],
+        [well(
+            "`acme/core` has one workflow, at commit `1a2b3c4`. It can be started by people who may not write to the repository, and is given no secret and no token that may write."
+        )]
+    );
 }
 
 /// A warning is told as a warning where the workflow's file shows the risk, and as not known where what decides it was not read, in the sentences that the warning has.
@@ -100,12 +231,11 @@ fn workflows_that_give_no_warning_are_counted_in_one_line() {
 /// Scenario: a repository of one workflow that gives one warning, in turn: an outsider's comment starts a job that takes a pull request's code, and one that fills the cache; and a pull request starts one whose token may write everything, one that may write `packages`, one whose token is not said, and a job that reads a secret, that hands one on, and that reads one in an environment.
 ///
 /// Expected behavior:
-/// - each is told by one line, and nothing is told as well;
+/// - each is told by one line, and the two that a comment starts, which are given nothing, by the count of such workflows after it, at `ok`; nothing else is told as well;
 /// - the code, the cache, the two tokens that write and the secret are at `warn`; the token that is not said, the secret that is handed on and the one in an environment are at `not_known`, and the call of another workflow is a line beside the one that hands on;
 /// - the line says what is so and what it lets a branch do, and then what mends it.
 #[test]
 fn each_warning_is_told_at_its_level() {
-    let comment = Start::Outsiders(OutsiderStart::Comment);
     let token = |token: TokenRights| Workflow {
         token,
         ..quiet(PULL)
@@ -131,13 +261,10 @@ fn each_warning_is_told_at_its_level() {
         cache: CacheAccess::Filled,
         ..job("test")
     };
-    let (warn, not_known) = (LineLevel::Warn, LineLevel::NotKnown);
+    let (warn, not_known, ok) = (LineLevel::Warn, LineLevel::NotKnown, LineLevel::Ok);
     for (one, levels) in [
-        (
-            workflow(std::slice::from_ref(&comment), &[code]),
-            vec![warn],
-        ),
-        (workflow(&[comment], &[filling]), vec![warn]),
+        (workflow(&[comment()], &[code]), vec![warn, ok]),
+        (workflow(&[comment()], &[filling]), vec![warn, ok]),
         (token(TokenRights::WritesEverything), vec![warn]),
         (token(stated(&["packages"])), vec![warn]),
         (token(stated(&["contents", "packages"])), vec![warn]),
