@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# What the Job of each of the pool's sessions is made of, as one file, for the pool's runner. The rule
+# of `admission-jobs.yaml` reads the same, and the cluster refuses a Job that is made of anything else.
+{{- $sessions := dict "root" . "part" "sessions" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "firstorder-pool.name" $sessions }}
+  labels:
+    {{- include "firstorder-pool.labels" $sessions | nindent 4 }}
+data:
+  sessions.json: |-
+    {{- include "firstorder-pool.sessions.values" . | nindent 4 }}

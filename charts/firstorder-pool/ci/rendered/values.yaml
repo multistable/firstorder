@@ -223,6 +223,46 @@ metadata:
 automountServiceAccountToken: false
 
 ---
+# Source: firstorder-pool/templates/configmap-sessions.yaml
+# SPDX-License-Identifier: Apache-2.0
+# What the Job of each of the pool's sessions is made of, as one file, for the pool's runner. The rule
+# of `admission-jobs.yaml` reads the same, and the cluster refuses a Job that is made of anything else.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: firstorder-pool-sessions
+  labels:
+    app.kubernetes.io/name: firstorder-pool
+    app.kubernetes.io/instance: firstorder-pool
+    app.kubernetes.io/component: sessions
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-pool-0.0.0
+data:
+  sessions.json: |-
+    {
+      "annotations": {},
+      "image": "ghcr.io/multistable/firstorder@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "kinds": {
+        "build": {
+          "account": "firstorder-pool-build",
+          "cpu": "2",
+          "memory": "4Gi",
+          "scratch": "10Gi",
+          "secrets": []
+        },
+        "investigate": {
+          "account": "firstorder-pool-investigate",
+          "cpu": "2",
+          "memory": "4Gi",
+          "scratch": "10Gi",
+          "secrets": []
+        }
+      },
+      "node_selector": {},
+      "tolerations": []
+    }
+
+---
 # Source: firstorder-pool/templates/role-runner.yaml
 # SPDX-License-Identifier: Apache-2.0
 # What the pool's runner may do by the cluster's API: these verbs, in the sessions' namespace, and
@@ -320,6 +360,10 @@ spec:
       app.kubernetes.io/component: runner
   template:
     metadata:
+      # A change of the sessions' values changes the rule of admission with them, and starts no pod
+      # again by itself: by their digest here, it starts the pool's runner again.
+      annotations:
+        checksum/sessions: "24ebcf343874b4f5bd3dfc3ebd3bb75e8bee81c1612d263c1994b4d177027c65"
       labels:
         app.kubernetes.io/name: firstorder-pool
         app.kubernetes.io/instance: firstorder-pool
@@ -405,6 +449,9 @@ spec:
 # the schema of a Job at every version of Kubernetes that the repository keeps, but
 # `restartPolicyRules`, which is not in that of 1.33: there it reads as left out. A map or a list below
 # holds values of one type, since the cluster refuses an expression that mixes them.
+#
+# What the chart was given for a session is read here out of the file that the pool's runner makes its
+# Job of, which `configmap-sessions.yaml` holds, and from nowhere else.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -441,7 +488,7 @@ spec:
       expression: variables.pod.?serviceAccountName.orValue('')
     - name: images
       expression: >-
-        {"firstorder-pool-build":"sessions.invalid/build@sha256:0000000000000000000000000000000000000000000000000000000000000000","firstorder-pool-investigate":"sessions.invalid/investigate@sha256:0000000000000000000000000000000000000000000000000000000000000000"}
+        {"firstorder-pool-build":"ghcr.io/multistable/firstorder@sha256:0000000000000000000000000000000000000000000000000000000000000000","firstorder-pool-investigate":"ghcr.io/multistable/firstorder@sha256:0000000000000000000000000000000000000000000000000000000000000000"}
     - name: resources
       expression: >-
         {"firstorder-pool-build":{"cpu":"2","ephemeral-storage":"10Gi","memory":"4Gi"},"firstorder-pool-investigate":{"cpu":"2","ephemeral-storage":"10Gi","memory":"4Gi"}}[?variables.account].orValue({})
@@ -450,6 +497,9 @@ spec:
       expression: >-
         [object.metadata.name] +
         {"firstorder-pool-build":[],"firstorder-pool-investigate":[]}[?variables.account].orValue([])
+    - name: writableRoot
+      expression: >-
+        {"firstorder-pool-build":false,"firstorder-pool-investigate":false}[?variables.account].orValue(false)
     - name: annotations
       expression: >-
         {}
@@ -520,11 +570,11 @@ spec:
         The Job runs a container that is privileged, or that is given a capability: take `privileged`
         and `capabilities.add` out
     - expression: >-
-        variables.containers.all(c,
+        variables.writableRoot || variables.containers.all(c,
         c.?securityContext.?readOnlyRootFilesystem.orValue(false) == true)
       message: >-
-        The Job runs a container that can write its root: set `readOnlyRootFilesystem` to true in
-        each
+        The Job runs a container that can write its root, which the chart does not let its kind: set
+        `readOnlyRootFilesystem` to true in each
     # A probe or a hook may name a host, which the node then asks from its own network, past the
     # network policy of the sessions.
     - expression: >-

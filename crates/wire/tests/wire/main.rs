@@ -21,6 +21,7 @@ mod flow {
     mod order;
     mod pool;
     mod report;
+    mod sessions;
     mod why;
 }
 #[cfg(test)]
