@@ -7,7 +7,7 @@ use std::io::{BufRead, ErrorKind, Write};
 use client::{Stop, Transport};
 use serde::Serialize;
 use serde_json::{Map, Value};
-use wire::{Code, Envelope, NextAction, Refusal, Saying};
+use wire::{Code, Envelope, NextAction, Refusal, Saying, Time};
 
 use crate::card::Keys;
 use crate::cases::Rules;
@@ -56,12 +56,14 @@ pub struct Program<'a> {
     pub dev_replay: &'a dyn DevReplay,
     /// What the commands of organisations work on a database with.
     pub operate: &'a dyn Operate,
-    /// What carries the calls to the server, of the card commands, of those that read and of `smoke`.
+    /// What carries the calls to the server, of the card commands, of those that read, of `smoke` and of `doctor`.
     pub transport: &'a dyn Transport,
     /// What makes the keys of the card commands and of `smoke`.
     pub keys: &'a dyn Keys,
     /// What tells `smoke` the time between its calls, and that the program is asked to end.
     pub pace: &'a dyn Pace,
+    /// The clock by which `doctor` says when it looked.
+    pub now: fn() -> Time,
 }
 
 /// What a command answers a line with: the line to write, and the status to exit with.
@@ -253,7 +255,7 @@ fn unnamed(list: &[Command], words: &[OsString]) -> Envelope<()> {
     )
 }
 
-/// Returns the envelope of `command`, which read by a call of the server what the line that gave `given` asks for, as the server answered it: `result`, with what `next` makes of it to run next; or the refusal whole, as the server wrote it, with what [`offered`] offers, the same line among it. It prints the arguments of the line as [`Command::args`] gives them. It is the one ending of a leaf that reads and names no one card; a leaf that reads or writes one card ends by `called`, in `card.rs`, whose refusals may send the caller to the card.
+/// Returns the envelope of `command`, which read by a call of the server what the line that gave `given` asks for, as the server answered it: `result`, with what `next` makes of it to run next; or the refusal whole, as the server wrote it, with what [`offered`] offers, the same line among it. It prints the arguments of the line as [`Command::args`] gives them. It is the one ending of a leaf that reads and names no one card, but for `doctor`, which judges what more than one call found; a leaf that reads or writes one card ends by `called`, in `card.rs`, whose refusals may send the caller to the card.
 pub(crate) fn ended<R, N: IntoIterator<Item = NextAction>>(
     command: &Command,
     given: &Given<'_>,

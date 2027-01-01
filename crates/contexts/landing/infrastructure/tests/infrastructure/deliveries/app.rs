@@ -17,12 +17,13 @@ const PAGE: &str = include_str!("../../../../../../../packaging/app/README.md");
 const UNASKED: [&str; 2] = ["installation", "installation_repositories"];
 
 /// Each right that the app may ask for, with its level. Every team that installs the app approves the whole list, and is asked again for a right that is added or widened later.
-const RIGHTS: [&str; 8] = [
+const RIGHTS: [&str; 9] = [
     "actions: read",
     "checks: read",
     "contents: write",
     "deployments: read",
     "issues: read",
+    "members: read",
     "metadata: read",
     "pull_requests: write",
     "statuses: write",

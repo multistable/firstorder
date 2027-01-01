@@ -112,11 +112,11 @@ pub trait Store: Send + Sync {
         unit: Self::Unit,
     ) -> impl Future<Output = Result<(Self::Unit, Time), Failure>> + Send;
 
-    /// Returns the given facts that `wanted` names, read under the locks that the unit holds: a capped tag's count under its board's lock, and the cited words under their card's. It reads what the unit has written: called after [`Store::append`], a count holds the cards that the unit itself made, so a caller asks before it appends.
+    /// Returns the given facts that `wanted` names, read under the locks that the unit holds: a capped tag's count under its board's lock. It reads what the unit has written: called after [`Store::append`], a count holds the cards that the unit itself made, so a caller asks before it appends.
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] for a count of a board that the unit has not locked, for a comment on a card that it has not locked, or before the time was read; [`Failure::Unread`] where a line of a kind and a shape that this program knows, which the reporter or the cause is read from, does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] for a count of a board that the unit has not locked, or before the time was read; [`Failure::Unread`] where a line of a kind and a shape that this program knows, which the reporter is read from, does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn facts(
         &self,
         unit: Self::Unit,

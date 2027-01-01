@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# The issuer of a pool's cluster, and no `signIn`, whose `outside` is the front's one way out: the
+# front would find that issuer away at each call.
+# Helm says: at '/front': properties 'signIn' required, if 'poolIssuers' exists
+front:
+  poolIssuers:
+    - https://cluster.example

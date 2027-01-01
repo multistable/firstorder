@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, the machine that `up` runs on, what `serve`, `dev replay` and the commands of organisations open a database with, the transport of the card commands and their keys, and the clock of `smoke`, and hands them, its words and its input to the commands, and exits with the status that they answer. In two roles it is no command, and reads none: started under one other name, it is the supervisor of an attempt on this machine; and given one word, it is a scripted turn, the program that such an attempt runs.
+//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, the machine that `up` runs on, what `serve`, `dev replay` and the commands of organisations open a database with, the transport of the card commands and their keys, and the clocks of `smoke` and `doctor`, and hands them, its words and its input to the commands, and exits with the status that they answer. In two roles it is no command, and reads none: started under one other name, it is the supervisor of an attempt on this machine; and given one word, it is a scripted turn, the program that such an attempt runs.
 
 mod card;
 mod cases;
@@ -119,7 +119,11 @@ fn main() -> std::io::Result<ExitCode> {
     Ok(ExitCode::from(exit))
 }
 
-/// Returns the program, its parts made of `database`, `machine`, the machine's server, that server's forge and opener of a database, and `transport`, which the program's environment fills, and of its own rules, judgements, keys and clock. `main` and the tests of the composed program make it here alone, so that a part that enters `cli::Program` enters here.
+/// Returns the program, its parts made of `database`, `machine`, the machine's server, that server's forge and opener of a database, and `transport`, which the program's environment fills, and of its own rules, judgements, keys and clocks. `main` and the tests of the composed program make it here alone, so that a part that enters `cli::Program` enters here.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "this names the clock by which `doctor` says when it looked, for the host alone"
+)]
 pub(crate) fn program<'a>(
     database: &'a database::Reader,
     machine: &'a up::Machine<'a>,
@@ -138,5 +142,6 @@ pub(crate) fn program<'a>(
         transport,
         keys: &card::Fresh,
         pace: &machine::Clock,
+        now: || jiff::Timestamp::now().into(),
     }
 }

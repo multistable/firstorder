@@ -7,8 +7,8 @@ use std::sync::Mutex;
 
 use board_ports::Store as _;
 use flow_application::{
-    ClaimedAttempt, KeptPool, Pause, Pausing, Pool, Pools, Registering, Resuming, Retiring, Runner,
-    Slots, pause, register, resume, retire,
+    ClaimedAttempt, KeptPool, Pause, Pausing, Pool, Pools, Proof, Registering, Resuming, Retiring,
+    Runner, Slots, pause, register, resume, retire,
 };
 use flow_infrastructure::PostgresPools;
 use flow_ports::{ClaimedOrder, Failure};
@@ -56,6 +56,10 @@ impl Pools for Noted {
 
     async fn has_pool(&self, unit: Unit) -> Result<(Unit, bool), Failure> {
         self.real.has_pool(unit).await
+    }
+
+    async fn proof(&self, id: &Id) -> Result<(Option<Proof>, Time), Failure> {
+        self.real.proof(id).await
     }
 
     async fn lock_pool(&self, unit: Unit, id: &Id) -> Result<(Unit, Option<KeptPool>), Failure> {

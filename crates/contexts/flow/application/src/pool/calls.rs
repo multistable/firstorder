@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The four calls of a pool, each answered whole: in units of the board's store that begin and end here, with what each says of an attempt kept in the organisation's inbox in the unit that learned it, so that the answer and the arrival are kept or lost together. Whoever hands a call on sees first that the runner (of a pool) that makes it is the pool's own, by the pool that its request's token is of.
+//! The four calls of a pool, each answered whole: in units of the board's store that begin and end here, with what each says of an attempt kept in the organisation's inbox in the unit that learned it, so that the answer and the arrival are kept or lost together. Whoever hands a call on sees first that the runner (of a pool) that makes it is the pool's own, by the pool that its request's token is of, or by what a token of the pool's issuer proves.
 
 use std::future::Future;
 
-use access_application::{NoBearer, Token};
+use access_application::{NoBearer, Token, WorkloadIssuers};
 use board_application::{Arrival, Inbox, begin, finish, keep_arrivals};
 use flow_domain::{GoneAttempt, Runner};
 use flow_ports::Pools;
@@ -18,6 +18,7 @@ use wire::object::Id;
 
 use super::attempt_token::attempt_token;
 use super::bearer::pool_of;
+use super::proven::{Proving, proven};
 use super::{Registering, Retiring, register, retire};
 use crate::claim::{Claiming, Handed, Judged, Returning, claim, return_attempt};
 use crate::failure::Failure;
@@ -25,7 +26,7 @@ use crate::failure::Failure;
 /// The longest that a `claim` waits for an offer (of an attempt), in whole seconds, however long it asks to.
 pub const LONGEST_WAIT_SECONDS: u32 = 30;
 
-/// The four calls of one organisation's pools, and whose token a request for one shows, as one value that holds what they run on: an endpoint calls it, and knows no store. Each call names its pool by its id, and is answered none where the organisation has no pool of that id.
+/// The four calls of one organisation's pools, and whose token a request for one shows, or what it proves, as one value that holds what they run on: an endpoint calls it, and knows no store. Each call names its pool by its id, and is answered none where the organisation has no pool of that id.
 ///
 /// Each call fails with [`Failure::Board`] where the board's store or its inbox does, and with [`Failure::Flow`] where the flow's does. Nothing is kept then of the judging that failed, but where the store was lost as a unit was finished, which leaves it unknown; and what an earlier judging of the same call kept, of a `claim` that waited, stands, which harms nothing, since the inbox keeps one arrival of each kind for an attempt. So the same call may be made again.
 pub trait PoolCalls: Send + Sync {
@@ -38,6 +39,14 @@ pub trait PoolCalls: Send + Sync {
         &self,
         token: &Token,
     ) -> impl Future<Output = Result<Result<Id, NoBearer>, Failure>> + Send;
+
+    /// Returns what `shown`, a text of the form of a token that an issuer signs, proves of a call of the pool `id`: whether it is that pool's own, where the pool is kept with an issuer and a subject. It reads the pool in a unit of its own, which has ended before the pool's issuer is asked, and writes nothing but the one log line of a call that is not proven, the event `flow.pool_proof`, whose `code` says the case and nobody who calls is told.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Flow`] where the flow's store fails, or keeps an issuer or a subject that does not read.
+    fn proven(&self, id: &Id, shown: &str)
+    -> impl Future<Output = Result<Proving, Failure>> + Send;
 
     /// Takes `call`, a `register` of the pool `id`, as [`register`](crate::register) does.
     ///
@@ -104,8 +113,8 @@ pub trait Means: Send + Sync {
     fn drawn(&self) -> Option<[u8; 32]>;
 }
 
-/// What the calls of one organisation's pools, and the making of one, run on: its stores, each bound to it, what each of them takes of the program, and the keys that sign its attempt tokens. The program fills it.
-pub struct PoolParts<A, B, P, M, S> {
+/// What the calls of one organisation's pools, and the making of one, run on: its stores, each bound to it, what each of them takes of the program, the keys that sign its attempt tokens, and the issuers that may vouch for a pool's runner (of a pool). The program fills it.
+pub struct PoolParts<A, B, P, M, S, I> {
     /// The organisation, which a log line names.
     pub organisation: OrganisationId,
     /// Access's store, which says whose a token is and what its bearer is granted, and keeps a pool's token by its hash.
@@ -118,18 +127,25 @@ pub struct PoolParts<A, B, P, M, S> {
     pub means: M,
     /// The program's keys, which sign each attempt token that a `claim` hands.
     pub signatures: S,
+    /// The issuers of workloads that the cell names, one of which vouches for the runner (of a pool) of a pool that is kept with it.
+    pub issuers: I,
 }
 
-impl<A, B, P, M, S> PoolCalls for PoolParts<A, B, P, M, S>
+impl<A, B, P, M, S, I> PoolCalls for PoolParts<A, B, P, M, S, I>
 where
     A: access_application::Store,
     B: Inbox,
     P: Pools<Unit = B::Unit>,
     M: Means,
     S: Signatures,
+    I: WorkloadIssuers,
 {
     async fn pool_of(&self, token: &Token) -> Result<Result<Id, NoBearer>, Failure> {
         pool_of(&self.access, token).await
+    }
+
+    async fn proven(&self, id: &Id, shown: &str) -> Result<Proving, Failure> {
+        proven(&self.pools, &self.issuers, &self.organisation, id, shown).await
     }
 
     async fn register(&self, id: &Id, call: RegisterCall) -> Result<Option<Acknowledged>, Failure> {
@@ -207,13 +223,14 @@ where
     }
 }
 
-impl<A, B, P, M, S> PoolParts<A, B, P, M, S>
+impl<A, B, P, M, S, I> PoolParts<A, B, P, M, S, I>
 where
     A: Send + Sync,
     B: Inbox,
     P: Pools<Unit = B::Unit>,
     M: Means,
     S: Signatures,
+    I: Send + Sync,
 {
     /// Judges `call` once, in a unit of its own, keeps it with its arrivals, and returns its answer, each attempt token of which is signed once the unit is kept.
     async fn judged_once(&self, id: &Id, call: &ClaimCall) -> Result<Option<ClaimAnswer>, Failure> {

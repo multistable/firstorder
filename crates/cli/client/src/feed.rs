@@ -26,7 +26,11 @@ impl Client<'_> {
         card: Option<CardId>,
         limit: usize,
     ) -> Result<FeedPage<Read<Seq>, Read<FeedEnd>>, Box<Stop>> {
-        let Response { body, unread } = self.transport.call(&Call::Feed { after, card })?;
+        let Response {
+            status: _,
+            body,
+            unread,
+        } = self.transport.call(&Call::Feed { after, card })?;
         if let Ok(envelope) = serde_json::from_slice::<Envelope<Value>>(&body) {
             let stop = match envelope.into_result() {
                 Err((refusal, fix)) => Stop { refusal, fix },

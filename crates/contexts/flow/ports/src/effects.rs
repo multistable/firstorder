@@ -4,16 +4,15 @@
 use std::future::Future;
 use std::num::NonZeroU16;
 
-use flow_domain::{EffectId, EffectKind, KeptEffect};
+use flow_domain::{EffectId, EffectKey, KeptEffect};
 use wire::Time;
-use wire::board::CardId;
 
 use crate::Failure;
 
 /// The sentence of the [`Failure::Misused`] that every store gives for a unit of the effects' side that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
 pub const NOT_THE_EFFECTS_ORGANISATIONS: &str = "A unit came that is not bound to the store's organisation: a unit keeps and reads the effects of its own organisation alone.";
 
-/// The flow's store of the effects that one organisation owes outside: of a card, one of each kind at the most, from when it is owed until it is removed. It keeps of each its card, its kind, its tries and its times alone. It keeps and reads no other organisation's: one card's id may owe an effect in each of two.
+/// The flow's store of the effects that one organisation owes outside: of each key, one at the most, from when it is owed until it is removed. It keeps of each its key, its tries and its times alone. It keeps and reads no other organisation's: one card's id may owe an effect in each of two.
 ///
 /// Its caller writes in a unit of the board's store of the same organisation, which this store names as its own [`Effects::Unit`], as [`Store`](crate::Store) does. A call of a unit that is not bound to the store's organisation, bound to another or to none, fails with [`Failure::Misused`] of [`NOT_THE_EFFECTS_ORGANISATIONS`], whatever the call and before anything else is asked of the unit, and writes nothing.
 ///
@@ -35,7 +34,7 @@ pub trait Effects: Send + Sync {
         id: EffectId,
     ) -> impl Future<Output = Result<(Self::Unit, Option<KeptEffect>), Failure>> + Send;
 
-    /// Locks the effect of `kind` that `card` owes until the unit ends, and returns it. A unit that waited for the lock reads what the unit before it kept. None where the card owes none, and then nothing is locked: a caller that is to owe one holds the card's own lock, under which alone an effect of it is owed.
+    /// Locks the effect known by `key` until the unit ends, and returns it. A unit that waited for the lock reads what the unit before it kept. None where none is owed, and then nothing is locked: a caller that is to owe one holds the lock of the card that `key` names, under which alone an effect of it is owed.
     ///
     /// # Errors
     ///
@@ -43,20 +42,18 @@ pub trait Effects: Send + Sync {
     fn lock_effect(
         &self,
         unit: Self::Unit,
-        card: CardId,
-        kind: EffectKind,
+        key: EffectKey,
     ) -> impl Future<Output = Result<(Self::Unit, Option<KeptEffect>), Failure>> + Send;
 
-    /// Keeps that `card` owes an effect of `kind`, due at `at`, with no try, in a row of a new id.
+    /// Keeps that the effect known by `key` is owed, due at `at`, with no try, in a row of a new id.
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] where the unit has not locked the card's effect of that kind, where the card owes one already, or where `at` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] where the unit has not locked that effect, where one of that key is owed already, or where `at` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn owe(
         &self,
         unit: Self::Unit,
-        card: CardId,
-        kind: EffectKind,
+        key: EffectKey,
         at: Time,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 

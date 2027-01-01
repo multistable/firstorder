@@ -6,38 +6,43 @@ import type { Credentials } from "firstorder/send";
 
 import { actsOn, revisionOf, type Send } from "../../../shell/calls.ts";
 import type { Done } from "../../../shell/port.ts";
-import type { Acts } from "../port.ts";
+import type { Acts, PiecePort } from "../port.ts";
 import type { Lacking } from "./lacking.ts";
 import type { PieceRead } from "./read.ts";
-import { restsOn, waitsForYes } from "./standing.ts";
+import { pausedAs } from "./refused.ts";
+import { type Open, waitsForYes } from "./standing.ts";
 
-/** Returns the acts on a card as it was read, each sent by the page's one sender. */
+/** Returns the acts on a card as it was read for a page, and on the ask that the page draws, each sent by the page's one sender. */
 export function actsOf(
   credentials: Credentials,
-  org: string,
+  page: { readonly org: string; readonly ask: Open | undefined } & Pick<PiecePort, "now" | "zone">,
   read: PieceRead,
   send: Send,
   lacking: Lacking,
 ): Acts {
+  const { org, ask } = page;
   const { card } = read;
-  const to = { org, card: card.id };
-  const ask = restsOn(read, lacking.reader)?.ask ?? "";
+  const to = { org, card: card.id, revision: card.revision };
   const brief_revision = revisionOf(card);
   const { answer, accept, takeOver } = actsOn(credentials, to, send);
   const comment = (body: string): Done =>
-    send("comment", to, { body }, (at, sent) =>
+    send("comment", { ...to, revision: "any" }, { body }, (at, sent) =>
       cards.comment(credentials, at, { comment: at.key, ...sent }),
     );
   return {
-    answer: (option) => answer(ask, option),
+    answer: (option) => answer(ask?.ask ?? "", option),
     accept: () => accept(brief_revision),
     // no command asks for a brief to be changed: the words are a comment, which its agent reads
     askForChanges: comment,
-    pause: () => send("pause", to, {}, (at, sent) => cards.pause(credentials, at, sent)),
+    pause: async () =>
+      pausedAs(
+        await send("pause", to, {}, (at, sent) => cards.pause(credentials, at, sent)),
+        page,
+        lacking.name,
+      ),
     resume: () => send("resume", to, {}, (at, sent) => cards.resume(credentials, at, sent)),
     takeOver,
     handBack: () => send("hand back", to, {}, (at, sent) => cards.handBack(credentials, at, sent)),
-    clear: lacking.clear,
     close: (why) =>
       waitsForYes(card)
         ? send("decline", to, { brief_revision, reason: why }, (at, sent) =>

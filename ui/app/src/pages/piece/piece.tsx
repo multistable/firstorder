@@ -12,9 +12,9 @@ import type { PiecePort } from "./port.ts";
 /** The page of a piece. */
 export function PiecePage({ port }: { readonly port: PiecePort }): ReactElement {
   const fit = useFit();
-  const holding = useHolding<Held, ActPlace>(AT_FIRST);
+  const holding = useHolding<Held, ActPlace>(port, AT_FIRST);
   return (
-    <Frame port={port} fit={fit} at="projects" lit={waits(port.piece.standing)}>
+    <Frame port={port} fit={fit} at="projects" lit={waits(port.piece)}>
       <Body port={port} width={fit.width} holding={holding} />
     </Frame>
   );

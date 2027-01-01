@@ -2,8 +2,8 @@
 // Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; adapted (ORIGIN.md).
 // A mark: a state's shape in its tone, as the boards of a canvas draw it, in a box of 16 by 16. A
 // mark is hidden from assistive technology, since its word stands beside it on every node, chip
-// and row. What stands in a press is drawn as one too, and is the shape of no state: the tick of a
-// pressed side, and the chevron of what a press unfolds.
+// and row. What stands in a press or in its place is drawn as one too, and is the shape of no state: the
+// tick of a pressed side, the chevron of what a press unfolds, and the dots of an act on its way.
 import type { ReactElement } from "react";
 
 import type { Shape, Tone } from "./look.ts";
@@ -16,13 +16,21 @@ const SQUARE = <rect className="s" x="2" y="2" width="12" height="12" />;
 /** The diamond of what waits for a person. */
 const DIAMOND = <path className="d" d="M8 1.2 L14.8 8 L8 14.8 L1.2 8 Z" />;
 
-/** What a press holds, and is the shape of no state. */
-type InPress = "tick" | "chevron";
+/** What stands in a press, or in its place, and is the shape of no state. */
+type InPress = "tick" | "chevron" | "dots";
 
-/** The lines of each of them. */
+/** The lines and fills of each of them. */
 const HELD: Readonly<Record<InPress, ReactElement>> = {
   tick: <path className="s" d="M2.5 8.5 L6.2 12 L13.5 4" />,
   chevron: <path className="s" d="M6 4 L10 8 L6 12" />,
+  dots: (
+    <>
+      {SQUARE}
+      <rect className="n" x="4.5" y="7.2" width="1.6" height="1.6" />
+      <rect className="n" x="7.2" y="7.2" width="1.6" height="1.6" />
+      <rect className="n" x="9.9" y="7.2" width="1.6" height="1.6" />
+    </>
+  ),
 };
 
 /** The lines and fills of each shape. */
@@ -122,7 +130,7 @@ function classes(tone: Tone, size: MarkSize): string {
 /** Everything that a mark may draw. */
 const DRAWN: Readonly<Record<Shape | InPress, ReactElement>> = { ...HELD, ...GEOMETRY };
 
-/** A mark: a state's shape, or what a press holds, in its tone, at a size, hidden from assistive technology. */
+/** A mark: a state's shape, or what stands in a press or in its place, in its tone, at a size, hidden from assistive technology. */
 export function Mark({
   shape,
   tone,

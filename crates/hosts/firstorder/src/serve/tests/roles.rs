@@ -10,7 +10,8 @@ use flow_infrastructure::PostgresCell;
 use pg::{DatabaseRoles, TestDatabase};
 use tokio::sync::oneshot;
 
-use super::{SETTINGS, both, connected, fresh, heard};
+use super::{both, connected, fresh, heard};
+use crate::serve::SETTINGS;
 
 /// In a program that runs both parts, each part's statements run as its own database role: the front reads a token, which the callers' role alone may, and the engine claims the lease, which the platform's alone may, so that a part that ran as the other's role would do neither.
 ///

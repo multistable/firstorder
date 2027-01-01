@@ -90,10 +90,7 @@ async fn a_split_whose_piece_names_a_card_already_is_refused_duplicate() {
     sent(&store, card(2), &create(2, None), "create-2")
         .await
         .unwrap();
-    let working = Command::Move(Move {
-        to: Role::Working,
-        cites: None,
-    });
+    let working = Command::Move(Move { to: Role::Working });
     sent(&store, card(1), &working, "working").await.unwrap();
     let before = head(&store).await;
 
@@ -136,10 +133,7 @@ async fn a_split_that_expects_another_revision_is_refused_stale_before_a_pieces_
     sent(&store, card(2), &create(2, None), "create-2")
         .await
         .unwrap();
-    let working = Command::Move(Move {
-        to: Role::Working,
-        cites: None,
-    });
+    let working = Command::Move(Move { to: Role::Working });
     sent(&store, card(1), &working, "working").await.unwrap();
     let before = head(&store).await;
 
@@ -331,10 +325,7 @@ async fn two_people_who_pause_a_card_at_one_moment_are_both_kept() {
 async fn as_many_splits_at_once_as_the_store_has_connections_each_commit() {
     let empty = kept(&["main"]).await;
     let store = empty.store();
-    let working = Command::Move(Move {
-        to: Role::Working,
-        cites: None,
-    });
+    let working = Command::Move(Move { to: Role::Working });
     for n in 1..=SPLITS {
         sent(&store, card(n), &create(n, None), &format!("create-{n}"))
             .await

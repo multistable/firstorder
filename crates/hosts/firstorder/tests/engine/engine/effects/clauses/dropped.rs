@@ -7,7 +7,7 @@ use wire::board::CardId;
 use super::super::super::Both;
 use super::super::super::advance::elsewhere;
 use super::super::super::stalled::Stop;
-use super::super::FAR;
+use super::super::{FAR, card_of};
 use super::{Says, outside};
 use crate::policy::policy;
 
@@ -62,7 +62,7 @@ impl Both {
         ];
 
         let case = format!("{kind:?}, {drops:?}");
-        let owed = [(killed.card, killed.tries), (frozen.card, frozen.tries)];
+        let owed = [killed, frozen].map(|kept| (card_of(kept.key), kept.tries));
         assert_eq!(owed, [(first, 0), (second, 0)], "{case}");
         assert_eq!(outside.asked().len(), 0, "{case}");
         assert_eq!(outcomes, [[], []], "{case}");

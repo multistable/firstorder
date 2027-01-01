@@ -8,7 +8,7 @@ use access_infrastructure::PostgresStore as AccessStore;
 use access_ports::Store as _;
 use board_infrastructure::PostgresStore as BoardStore;
 use board_ports::{Arrival, ArrivalNumber, Inbox as _, Store as _};
-use flow_domain::EffectKind;
+use flow_domain::EffectKey;
 use flow_infrastructure::{
     PostgresAttempts, PostgresEffects, PostgresPools, PostgresStore as FlowStore,
 };
@@ -214,8 +214,8 @@ impl Stores {
             Call::LockTokens => self.access.lock_tokens(unit).await?,
             Call::Live => self.access.live(unit, &[]).await?.0,
             Call::LockEffect => {
-                let read = EffectKind::ReadPulls;
-                self.effects.lock_effect(unit, card(1), read).await?.0
+                let read = EffectKey::ReadPulls(card(1));
+                self.effects.lock_effect(unit, read).await?.0
             }
             Call::LockPool => {
                 self.pools

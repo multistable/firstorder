@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The suite that every store is held to, the same for each database: each clause is a function that a store's tests call with what [`Stores`] gives them, and that asserts for them. It drives no runtime and starts no thread: what runs two units at once, and what shows that a unit waits, are the store's tests' own.
 //!
-//! Beside it, the suite that every issuer is held to: the clauses that its tests call with what [`Issuers`] gives them.
+//! Beside it, the suite that every issuer is held to: the clauses that its tests call with what [`Issuers`] gives them; and the suite of the issuers of workloads, with what [`Vouching`] gives.
 
 mod actors;
 mod apart;
@@ -74,6 +74,11 @@ pub use installations::{
     a_route_that_stands_is_ours_or_anothers_and_never_whose, bound_by, consent, installed,
     of_two_organisations_that_bind_one_installation_at_once_one_has_it,
     of_two_units_that_lock_one_consent_at_once_the_second_finds_its_outcome,
+};
+pub use issuer::workload::{
+    Vouches, Vouching, an_issuer_away_and_a_workloads_token_not_believed_are_told_apart,
+    an_issuers_token_says_which_workload_shows_it, claimed,
+    nobody_is_asked_for_a_token_of_another_issuer_or_of_one_not_named,
 };
 pub use issuer::{
     Issuers, Scripts, a_browser_is_sent_with_what_the_issuer_is_to_have_alone,

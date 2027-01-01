@@ -10,6 +10,7 @@ use wire::{Class, Code, Envelope, Open, Refusal, Sample};
 /// Returns the transport that answers one call with `body`, with `unread` as what the client says where it is no envelope.
 fn answering(body: &[u8], unread: &Stop) -> Answering {
     Answering::new(vec![Ok(Response {
+        status: 200,
         body: body.to_vec(),
         unread: unread.clone(),
     })])
@@ -141,7 +142,7 @@ fn a_reader_keeps_what_it_does_not_know() {
     assert_eq!(serde_json::to_value(&card).unwrap(), view);
 }
 
-/// An answer that is no envelope is what the transport says of it, and so is a call that nothing answered: the client reads no status.
+/// An answer that is no envelope is what the transport says of it, and so is a call that nothing answered: the client reads no status of an envelope.
 ///
 /// Scenario: the client reads a page that is no JSON, an envelope that holds both a result and an error, one that holds neither, one whose `ok` says the other, and the answer of a command where a card was asked for; then a call that nothing answered.
 ///

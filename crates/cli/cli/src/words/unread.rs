@@ -32,7 +32,7 @@ pub(crate) enum Unread {
         /// Whether the flag stands alone, and takes no value.
         alone: bool,
     },
-    /// A flag is given twice.
+    /// A flag is given twice that a line gives once.
     Twice(&'static str),
     /// A flag that takes a value is the last word, with none after it.
     NoValue(&'static str),
@@ -146,7 +146,7 @@ impl Form {
     pub(super) fn held_apart(&self, given: &Given<'_>) -> Result<(), Unread> {
         let barred = |flag: &Flag| {
             let (other, value) = flag.barred?;
-            let both = given.value(flag.name).is_some() && given.value(other) == Some(value);
+            let both = given.gave(flag.name) && given.value(other) == Some(value);
             both.then_some(Unread::Barred {
                 flag: flag.name,
                 other,
@@ -202,7 +202,7 @@ impl Unread {
                 "This line gives `{flag}` a value in one word with it, and `{command}` takes it alone."
             ),
             Self::Twice(flag) => {
-                format!("This line gives `{flag}` twice, and `{command}` takes each flag once.")
+                format!("This line gives `{flag}` twice, and `{command}` takes it once.")
             }
             Self::NoValue(flag) => {
                 format!("This line gives `{flag}` no value, and `{command}` takes one after it.")

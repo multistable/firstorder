@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The pools' side of the store: an organisation's pools, each with its active runner (of a pool), the organisation's row, which keeps its pause, and the attempts that wait for a pool or that a pool claimed, in a unit of the board's store.
+//! The pools' side of the store: an organisation's pools, each with its active runner (of a pool), the organisation's row, which keeps its pause, and the attempts that wait for a pool or that a pool claimed, in a unit of the board's store; and, in none, whether a pool could claim, and how one proves itself.
 
 use std::future::Future;
 
-use flow_domain::{ClaimedAttempt, KeptPool, Pause, Pool, Runner, Slots};
+use flow_domain::{ClaimedAttempt, KeptPool, Pause, Pool, Proof, Runner, Slots};
 use wire::Time;
 use wire::flow::{AttemptRef, HandedOrder, RunnerId, SignedOrder};
 use wire::object::Id;
@@ -28,7 +28,7 @@ pub struct ClaimedOrder {
 ///
 /// A unit takes its locks in the order that the board's store states: a pool's row, each by ascending id; the attempts that a pool claimed and the offers (of an attempt) that wait for it; and then the organisation's row, all before the fleet's lock and the board's time. A call out of that order fails with [`Failure::Misused`]. No call here needs the fence, since none acts for the engine.
 ///
-/// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished. A time is kept as [`Store`](crate::Store) keeps one, and no call but [`Pools::keep_pool`] reads the unit's own time. One call alone, [`Pools::could_claim`], takes no unit.
+/// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished. A time is kept as [`Store`](crate::Store) keeps one, and of the calls of a unit [`Pools::keep_pool`] alone reads the unit's own time. Two calls, [`Pools::could_claim`] and [`Pools::proof`], take no unit: each reads in one of its own, which it ends.
 pub trait Pools: Send + Sync {
     /// A unit of the store, which is the board's store's own: dropped before it is finished, it writes nothing.
     type Unit: Send;
@@ -189,4 +189,12 @@ pub trait Pools: Send + Sync {
     ///
     /// [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn could_claim(&self, id: &Id) -> impl Future<Output = Result<bool, Failure>> + Send;
+
+    /// Returns how the pool `id` proves itself, none where the store keeps no pool of that id, with the store's time as it was read then, by which whoever proves the pool judges what its runner (of a pool) shows. It reads what the store's kept units left, in a read of its own that no unit holds, locks nothing, waits for no unit, and has ended once it answers: so its caller asks an issuer with nothing of the store's open.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Corrupt`] where what the pool proves itself by does not read, or the clock reads past what a time holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn proof(&self, id: &Id)
+    -> impl Future<Output = Result<(Option<Proof>, Time), Failure>> + Send;
 }

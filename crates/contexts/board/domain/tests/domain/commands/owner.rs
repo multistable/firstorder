@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Setting a card's owner: who may set it, whom it may name, and that it changes the owner alone.
 
-use firstorder_board_domain::{Author, Card, decide};
+use firstorder_board_domain::{Card, decide};
 use wire::Code;
 use wire::access::{Caller, Role as PersonRole};
 use wire::board::{ActorId, CardOwnerSet, Close, Closing, Command, SetOwner};
@@ -52,8 +52,7 @@ fn an_engineer_sets_a_cards_owner_and_changes_nothing_else_of_it() {
         (open, graces, steward()),
         (closed.unwrap(), engineer(), grace()),
     ] {
-        let by = Author::Person(PersonRole::Engineer);
-        let (written, after) = decided(&card, &set_owner(owner), &caller, by).unwrap();
+        let (written, after) = decided(&card, &set_owner(owner), &caller).unwrap();
 
         assert_eq!(written, [Event::CardOwnerSet(CardOwnerSet { owner })]);
         assert_eq!(

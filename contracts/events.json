@@ -368,7 +368,7 @@
       "description": "One new card that a split makes."
     },
     "Assignment": {
-      "description": "How a card got its engineer, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `round_robin`: By the round robin over the engineers that the policy lists. `mover`: As the engineer who moved the card. `person`: A person named the engineer.",
+      "description": "How a card got its engineer, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `round_robin`: By the round robin over the engineers that the policy lists, or to an admin of the organisation where it lists none who can act. `mover`: As the engineer who moved the card. `person`: A person named the engineer.",
       "type": "string",
       "examples": [
         "round_robin",
@@ -376,7 +376,7 @@
         "person"
       ],
       "x-known-values": {
-        "round_robin": "By the round robin over the engineers that the policy lists.",
+        "round_robin": "By the round robin over the engineers that the policy lists, or to an admin of the organisation where it lists none who can act.",
         "mover": "As the engineer who moved the card.",
         "person": "A person named the engineer."
       }
@@ -396,6 +396,24 @@
         "engineer": "The card's engineer.",
         "duplicate_reporters": "The reporters of the cards closed as duplicates of this one."
       }
+    },
+    "HeldFor": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "$ref": "#/$defs/Addressee",
+          "description": "Whom the agent meant the words for."
+        },
+        "private": {
+          "type": "boolean",
+          "description": "Whether the agent sent them as private."
+        }
+      },
+      "required": [
+        "to",
+        "private"
+      ],
+      "description": "Whom an agent meant held words for. They are kept private, for the card's engineer, because the agent may have read private data as it wrote them; this is what the agent asked for."
     },
     "TagId": {
       "type": "string",
@@ -463,19 +481,21 @@
       "description": "An ask's id."
     },
     "AskKind": {
-      "description": "What sort of question an ask is, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked.",
+      "description": "What sort of question an ask is, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked. `held`: Whether to pass on an agent's words, a comment that is held for the card's engineer: its question is that comment's words, and its id the comment's id. The board alone puts one, with the comment, and no answer settles it: the engineer who does not pass the words on withdraws it, with a reason.",
       "type": "string",
       "examples": [
         "question",
         "acceptance",
         "signoff",
-        "trial"
+        "trial",
+        "held"
       ],
       "x-known-values": {
         "question": "A plain question, which words answer.",
         "acceptance": "Whether to accept a card's brief.",
         "signoff": "Whether to sign a card's work off.",
-        "trial": "Whether what a person tried out does what they asked."
+        "trial": "Whether what a person tried out does what they asked.",
+        "held": "Whether to pass on an agent's words, a comment that is held for the card's engineer: its question is that comment's words, and its id the comment's id. The board alone puts one, with the comment, and no answer settles it: the engineer who does not pass the words on withdraws it, with a reason."
       }
     },
     "AskOption": {
@@ -1064,7 +1084,7 @@
         },
         "cites": {
           "$ref": "#/$defs/CommentId",
-          "description": "The person's words that allowed the move, which the mover cited. Absent from a move that cited none."
+          "description": "The person's words that allowed the move, which the mover cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent from a move that cited none."
         }
       },
       "required": [
@@ -1085,7 +1105,7 @@
         },
         "cites": {
           "$ref": "#/$defs/CommentId",
-          "description": "The person's words that accepted it, which an agent cited. Absent where the person accepted it themself."
+          "description": "The person's words that accepted it, which an agent cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent where the person accepted it themself."
         }
       },
       "description": "The payload of `card.accepted`: a person said yes to the card, and its work may begin."
@@ -1102,7 +1122,7 @@
         },
         "cites": {
           "$ref": "#/$defs/CommentId",
-          "description": "The person's words that declined it, which an agent cited. Absent where the person declined it themself."
+          "description": "The person's words that declined it, which an agent cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent where the person declined it themself."
         },
         "reason": {
           "type": "string",
@@ -1214,6 +1234,10 @@
           "type": "boolean",
           "description": "Whether it is private: its words are shown to whom it is for, to whoever wrote them and to whoever holds `private.read` on the card's board, and to nobody else."
         },
+        "held_for": {
+          "$ref": "#/$defs/HeldFor",
+          "description": "Whom its words were meant for, where they are held: the words of an agent that may have read private data, kept private for the card's engineer. Absent where they are not held."
+        },
         "body": {
           "type": "string",
           "description": "Its words."
@@ -1272,6 +1296,10 @@
         "text": {
           "type": "string",
           "description": "What the agent did, in words."
+        },
+        "private": {
+          "type": "boolean",
+          "description": "Whether it is private, since the agent may have read private data as it wrote it: it is shown to the card's engineer, to whoever wrote it and to whoever holds `private.read` on the card's board, and to nobody else. Absent where it is not."
         }
       },
       "required": [
@@ -1410,6 +1438,10 @@
         "private": {
           "type": "boolean",
           "description": "Whether it is private: it is shown as it was put to whom it is for, to whoever asked it and to whoever holds `private.read` on the card's board, and to nobody else."
+        },
+        "held_for": {
+          "$ref": "#/$defs/HeldFor",
+          "description": "Whom its words were meant for, where they are held: the words of an agent that may have read private data, kept private for the card's engineer. Absent where they are not held."
         },
         "question": {
           "type": "string",
@@ -1569,7 +1601,7 @@
         },
         "cites": {
           "$ref": "#/$defs/CommentId",
-          "description": "The person's words that waived it, which an agent cited. Absent where a person waived it themself."
+          "description": "The person's words that waived it, which an agent cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent where a person waived it themself."
         }
       },
       "required": [

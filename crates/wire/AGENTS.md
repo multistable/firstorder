@@ -20,7 +20,7 @@ The row `wire`: this crate, the package `firstorder-wire`.
 <!-- begin generated map -->
 - [`src/log/`](src/log/AGENTS.md): the log as it leaves the program: its entries, and the feed's lines and page.
 - [`src/object/`](src/object/AGENTS.md): the configured objects of the published language: the shape that every object has, whatever its collection, and a client's write of one.
-- [`src/serve/`](src/serve/AGENTS.md): what `serve`, `up`, `smoke` and `/readyz` say, the credentials file, and an attempt token's text.
+- [`src/serve/`](src/serve/AGENTS.md): what `serve`, `up`, `smoke`, `doctor` and `/readyz` say, the credentials file, and an attempt's token.
 <!-- end generated map -->
 - [`src/lib.rs`](src/lib.rs): its modules.
 
@@ -38,7 +38,7 @@ Owns:
 - **reason (of a refusal)**: a finer cause where the code groups several, and never one of its `details`.
 - **problem**: one thing wrong with what a judge refused: any `file`; its `location`: `whole`, `text` with a `line` and a `column`, or `value` with a `pointer`; a `message`; and its `code`, where its judge has one for each. `Problem`, `Location`; and `Problems`, the `problems` that one refusal says together, as its `details`.
 - **class (of a refusal)**: the group of codes that a caller treats alike, from a set that may grow, `Class`, which follows from the code; from it follow the exit and HTTP statuses and whether to retry.
-- **via**: the door an act came through, from a set that may grow.
+- **via**: the door of an act, from a set that may grow.
 - **open value**: a value of a set that may grow, as a reader keeps it: a case that the program knows, or a newer program's, as it came. `Open`, read as the set's `Grows` says.
 - **sample**: a value that a type gives through `Sample`: one or more for each case, which together leave out each optional field.
 - **case answer**: `dev cases`'s answer for each case, in the lines' order and the case's own keys: `rule`, and `ok` with the answer, or `raised` with its `error` and `message`.
@@ -46,7 +46,7 @@ Owns:
 - **next action**: a command to run next: `command`, a one-sentence `description`, and `params` where it has placeholders.
 - **placeholder**: a part of a next action's command the caller fills. `params` says what each takes: a `value` that the answer knows, a `default`, the only values, as `enum`, and a `description`. A `value` or `default` is a **scalar**: one word of a command line, a whole number or a text.
 - **description (of the program)**: `describe`'s answer, `Description`: `name`, `version`, `rows`, `contexts`, `layers`, any `command` asked.
-- **command (told whole)**: that `command`, `CommandWhole`: its `words`, what it `says`, what it takes, as the phrase `given`, `places`, `flags` and any `either`, its `effect`, `level`, `reversible`, `external` and `examples`. `CommandPlace`, `CommandFlag`: a `name`, whether `required`, any `valid` and `written`; a place's `what` and whether it is `repeated`, a flag's `takes_value`. `CommandEither`: `one` flag, the `other`, and the `name` that an answer prints either under.
+- **command (told whole)**: that `command`, `CommandWhole`: its `words`, what it `says`, what it takes, as the phrase `given`, `places`, `flags` and any `either`, its `effect`, `level`, `reversible`, `external` and `examples`. `CommandPlace`, `CommandFlag`: a `name`, whether `required`, any `valid` and `written`; a place's `what`, a flag's `takes_value`, and whether either is `repeated`. `CommandEither`: `one` flag, the `other`, and the `name` that an answer prints either under.
 - **listing (of commands)**: `Listing`: `listed`, each a `Listed` of `words`, `level`, and a command's `says` or a group's `commands`; and `more`, past its `MOST`. Flow's page owns **listed (of a claim)**.
 - **skill shown**: `skill show`'s answer, `SkillShown`: `name`, the stamp's `version`, and the page, `text`.
 - **skill installed**: `skill install`'s, `SkillInstalled`: `name`, `version`, the `file` written and any `replaced`, the version that stood there.
@@ -56,7 +56,7 @@ Owns:
 - **automation made**: `automation create`'s answer, `AutomationMade`: the `organisation`, the automation's `id` and its `actor`, and never its token.
 - **page (of a list)**: `Page`: its `items`, their `count`, the `total` there are, whether `truncated`, any `after` for the next, and, cut or empty, `guidance`.
 - **permission (published)**: `PublishedPermission`: a `permission`, and whether it is `personal`, of the `configuration` and given `by_relation`.
-- **policy (told whole)**: the policy in force as it was written, `PolicyWhole`: its `number`, and `files`, each policy file's text by its name.
+- **policy (told whole)**: the policy in force as it was written, `PolicyWhole`: its `number`, and `files`, each file's text by its name.
 - **signature (of a message)**: what a key made of it, `Signature`; **unsigned**, where none was made, `Unsigned`. The port `KnownKeys` checks by each key it knows, named by its **id (of a key)**, `KeyId`; `Signatures` signs too. It leaves as a field of a signed order, and within an attempt's token.
 
 Reads from others, each in its owner's sense: [`cli/cli/`](../cli/cli/AGENTS.md)'s hub, command, case, rule, flag, choice, written (of a word), either (of a form), group (of commands), and effect, level, reversible and external (of a command); its [`src/`](../cli/cli/src/AGENTS.md)'s, skill (of the program) and stamp (of a skill); [`board.md`](../../docs/spec/board.md), log, feed, event, command (to the board), endpoint, policy, policy file, problem (of a policy) and checked (policy); a context's page, its shapes' words and those of each policy file that it judges; [`access.md`](../../docs/spec/access.md), automation, caller, kind (of session), organisation, member (of an organisation), code (of an invitation), token and permission; [`flow.md`](../../docs/spec/flow.md), engine; [`crates/`](../AGENTS.md)'s hub, row and layer; and [`contexts.md`](../../docs/spec/contexts.md), context.
