@@ -99,3 +99,10 @@ header.line .k-tabs a.k-tab[aria-current="page"] {
 .k-chooser-option[aria-disabled="true"] {
   padding-block: var(--space-8);
 }
+/* and a field that is off looks as a button that is */
+.k-input:disabled {
+  color: var(--ink-muted);
+  background: transparent;
+  border: var(--line-regular) dashed var(--frame);
+  cursor: not-allowed;
+}

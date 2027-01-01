@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // An act that its reader may not take: off, in its place, with the reason beneath it (DS-KIT-002). A signed
-// board draws two buttons so; an act of a menu and a comment's Send, which none draws, take the same part.
+// board draws two buttons so. None draws an act of a menu, which takes the same part, nor a comment's box,
+// which says the reason in the place of its help.
 import { expect, test, vi } from "vitest";
 
 import { Button, MenuAct, Off } from "../src/action/index.ts";
@@ -101,36 +102,45 @@ test("an act of a menu that is off says why, and takes no press", () => {
 });
 
 /**
- * Where the reader may not comment, Send is off and says why, and the box is theirs to write in still.
+ * Whoever may not comment is not asked to write: the field is off as Send is, and the box says why.
  *
- * Scenario: a comment's box is drawn for a reader who may not comment, whose Send is the page's filled
- * button where they may.
+ * Scenario: a comment's box is drawn for a reader who may not comment, and for one who may, whose Send is the
+ * page's filled button.
  *
  * Expected behavior:
- * - Send is off, quiet, with the reason beneath it, and takes no press;
- * - the field still tells of each change, since another act may take its words.
+ * - the first is the second but that its field is off, and its Send, quiet and in its own place, and that the
+ *   reason stands where the second says when its words arrive;
+ * - its Send takes no press.
  */
-test("a comment's Send that is off says why, and its box is open", () => {
-  const box = (
+test("a comment that its reader may not write has its field off, and says why", () => {
+  const help = "Your words reach the agent when it starts.";
+  const [closed, open] = [WHY, undefined].map((off) => (
     <CommentBox
+      key={String(off)}
       piece="INS-12"
-      help=""
+      help={help}
       send="primary"
-      off={WHY}
+      off={off}
       size="small"
       value=""
       onChange={changed}
       onSend={press}
     />
-  );
-  const send = (
-    <Off why={WHY}>
-      <Button look="quiet" size="small" off onPress={press}>
+  ));
+  const [sendOff, send] = [true, false].map((off) =>
+    drawn(
+      <Button size="small" off={off} onPress={press}>
         Send
-      </Button>
-    </Off>
+      </Button>,
+    ),
   );
+  const name = 'aria-label="Comment on INS-12"';
 
-  expect(drawn(box)).toContain(drawn(send));
-  expect([wired(box, "onClick"), wired(box, "onChange")]).toEqual([[undefined], [changed]]);
+  expect(drawn(closed)).toBe(
+    drawn(open)
+      .replace(name, `${name} disabled=""`)
+      .replace(help, WHY)
+      .replace(String(send), String(sendOff)),
+  );
+  expect(wired(closed, "onClick")).toEqual([undefined]);
 });

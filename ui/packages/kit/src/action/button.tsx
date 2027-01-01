@@ -27,8 +27,8 @@ function classes(look: ButtonLook, size: Size, menu?: Unfolded): string {
 /**
  * A button. One that opens a menu under it says so, and stays down while the menu is open. One whose act
  * cannot be sent, since the server is `out` of reach, is quiet whatever its look, hatched, and takes no
- * press (DS-COND-001). One whose act its reader may not take is `off`, in an `Off`: quiet too, and pressed
- * by nobody, but not hatched, since the server would answer it.
+ * press (DS-COND-001). One whose act its reader may not take is `off`, with the reason beside it, which
+ * `Off` holds: quiet too, and pressed by nobody, but not hatched, since the server would answer it.
  */
 export function Button({
   look = "primary",

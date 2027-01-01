@@ -52,7 +52,6 @@ const ACTS = [
   ["restart", waiting, "desk", { menu: true }, ["Restart"], "restart"],
   ["close", waiting, "desk", { menu: true }, ["Close"], "close"],
   ["close", waiting, "desk", { closing: true }, ["Close"], "close"],
-  ["comment", waiting, "desk", {}, ["Send"], "comment"],
 ] as const;
 
 /**
@@ -118,6 +117,36 @@ test("acts that are off for one cause say it once", () => {
   expect(offIn(held, "phone", true)).toEqual([
     ["Pause", `${cause} pause.`],
     ["Take over", `${cause} take over.`],
+  ]);
+});
+
+/** Returns whether a comment's field and its Send are off, and the words of its box, of the box's lines. */
+function boxOf(lines: readonly string[]): { off: boolean[]; words: string[] } {
+  const controls = lines.filter((one) => /^(?:textarea|button) /u.test(one));
+  return {
+    off: controls.map((one) => / disabled=/u.test(one)),
+    words: lines.filter((one) => one.startsWith('"')).map((one) => one.slice(1, -1)),
+  };
+}
+
+/**
+ * Whoever may not comment is not asked to write one.
+ *
+ * Scenario: a piece that waits to start is drawn for a reader who may not comment, and for one who may, at a
+ * desk and on a phone.
+ *
+ * Expected behavior:
+ * - for the first the comment's field is off, and so is Send, which stands last in its row as ever;
+ * - the reason stands where the second reads when their words arrive, and nothing says that to the first.
+ */
+test.for(["desk", "phone"] as const)("a comment that may not be written, on a %s", (width) => {
+  const boxes = [waiting, without(waiting, "comment")].map((port) =>
+    boxOf(partsAs(Body({ port, width, holding: still() }), "k-comment-box").flat()),
+  );
+
+  expect(boxes).toEqual([
+    { off: [false, false], words: ["Your words reach the agent when it starts.", "Send"] },
+    { off: [true, true], words: ["Your role, member, does not hold comment.", "Send"] },
   ]);
 });
 
