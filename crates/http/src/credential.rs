@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The one credential by which a request says who calls: a token, or the sign-in of a person's browser. No endpoint reads either anywhere else, so that a request which shows both is refused at each before a store is asked of either, and so that none takes a request from a browser without a word of where it comes from.
+//! The one credential by which a request says who calls: a token, or the sign-in of a person's browser. No endpoint reads either anywhere else, so that a request which shows both is refused at each that a credential opens, before a store is asked of either, and so that none takes a request from a browser without a word of where it comes from.
 
 use axum::http::{HeaderMap, header};
 use wire::{Code, Refusal};

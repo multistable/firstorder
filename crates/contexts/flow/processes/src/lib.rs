@@ -11,8 +11,8 @@ mod run;
 mod ticks;
 
 pub use beat::{
-    Beat, CARDS_A_BEAT, FailedTaking, FailedTry, LINES_A_BEAT, NotAdvanced, NotWorked,
-    READS_A_BEAT, Tried, Worked, beat,
+    Beat, CARDS_A_BEAT, EFFECTS_A_BEAT, FailedTaking, FailedTry, LINES_A_BEAT, NotAdvanced,
+    NotWorked, Tried, Worked, beat,
 };
 pub use holding::Unrenewed;
 pub use looks::LOOKS_A_BEAT;

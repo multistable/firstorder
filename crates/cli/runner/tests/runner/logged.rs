@@ -14,9 +14,16 @@ use wire::Code;
 use crate::answers::holding_two;
 use crate::made::{attempt, claim, last_time, runner};
 
-/// What a logger wrote.
+/// What a logger wrote. Its clones are the same.
 #[derive(Clone, Default)]
-struct Kept(Arc<Mutex<Vec<u8>>>);
+pub(crate) struct Kept(Arc<Mutex<Vec<u8>>>);
+
+impl Kept {
+    /// Returns the text of it so far.
+    pub(crate) fn text(&self) -> String {
+        String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+    }
+}
 
 impl Write for Kept {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
@@ -75,8 +82,7 @@ fn lines_by(
         let _ = runner.run(program, launcher, last_time, rest);
     });
 
-    let written = String::from_utf8(kept.0.lock().unwrap().clone()).unwrap();
-    written
+    kept.text()
         .lines()
         .map(|line| {
             let mut line = serde_json::from_str::<Value>(line).unwrap();

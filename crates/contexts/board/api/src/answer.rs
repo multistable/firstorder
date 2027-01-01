@@ -59,7 +59,7 @@ pub(crate) const BAD_KEY: &str = "Send the command with a key of its own, of 1 t
 /// The fix of a refusal that only a person's own session may lift, which a browser that they signed in from has and no token is.
 pub(crate) const A_PERSON: &str = "Leave it to a person, who does it signed in from a browser, by an address of their own, where the program knows its public address: no token that this door reads is such a session, and a laptop's, the owner's own among them, is an agent's.";
 
-/// The fix of `no_comment`.
+/// The fix of `no_comment`, and of `not_on_card`, whose words are a comment.
 const NO_COMMENT: &str = "Name a comment that the card holds, by an id that its card view lists under `comments`, and send the command again under a new key.";
 
 /// The fix of `no_ask`.
@@ -90,6 +90,18 @@ const OVER_CAP: &str = "Under a new key, create the card without the tag that th
 const ALREADY_SETTLED: &str =
     "Send nothing: the ask is settled, as its card view shows under `asks`.";
 
+/// The fix of `already_paused`. A second pause is not kept, so it says who may resume the card all the same, and how a person has the pause stand as their own.
+const ALREADY_PAUSED: &str = "Send nothing: the card stands paused. Since when, by whom and why stand in the refusal's `details` and on the card itself. Whoever paused it, or an agent of theirs, may resume it: a person who wants the pause to stand in their own name resumes the card and pauses it again.";
+
+/// The fix of `not_paused`.
+const NOT_PAUSED: &str = "Send nothing: the card stands as the command would leave it.";
+
+/// The fix of `held`, which a split of a paused card meets.
+const HELD: &str = "Read the card, whose card view says under `paused` who paused it, and once it is resumed, send the command again under a new key.";
+
+/// The fix of `reserved_tag`.
+const RESERVED_TAG: &str = "Leave the tag out. An engineer, or an agent on their laptop, sends `pause` to a card to put it there and `resume` to take it off.";
+
 /// The fix of `duplicate`.
 const DUPLICATE: &str = "Send nothing where the card holds what was asked already, as its card view shows; where the command makes a thing of an id that exists, make a new id of your own for it, and where it names one thing twice, name it once, and send it again under a new key.";
 
@@ -116,9 +128,6 @@ const NOT_AN_ENGINEER: &str = "Name a person whom the policy in force lists as a
 
 /// The fix of `not_an_owner`.
 const NOT_AN_OWNER: &str = "Name a person whom the policy in force lists as an `owner`, an `engineer` or a `reporter`, or who holds `admin` at the organisation, and send the command again under a new key.";
-
-/// The fix of `not_on_card`.
-const NOT_ON_CARD: &str = "Cite a comment that stands on the card, by an id that its card view lists under `comments`, and send the command again under a new key.";
 
 /// The fix of `empty_words`.
 const EMPTY_WORDS: &str =
@@ -160,7 +169,7 @@ const BUSY: (&str, &str) = (
 /// The fix of `newer_card`.
 const NEWER_CARD: &str = "Read and act on the card with a newer program.";
 
-/// Returns what to do about a refusal of `code` that an endpoint of `method` answers, but where the endpoint gives a fix of its own, as the read of the whole policy does for `not_permitted`: each code's own fix, true for every caller that can meet it over this door, where whoever is signed in is a laptop's session, an automation or a person at a page, and whoever is not may hold a pool's token. A request that shows a browser's sign-in which signs nobody in there, or that shows nothing, is refused as it is read, with a fix that says what a person at a page does, so `not_signed_in` and `no_organisation` have here what is true of a token. What it says differs by what a request of that method does alone, since a command takes a key and a read takes none. A code that this program does not know is a newer program's, and is reported.
+/// Returns what to do about a refusal of `code` that an endpoint of `method` answers, but where the endpoint gives a fix of its own, as the read of the whole policy does for `not_permitted` and a resume does for `person_only`: each code's own fix, true for every caller that can meet it over this door, where whoever is signed in is a laptop's session, an automation or a person at a page, and whoever is not may hold a pool's token. A request that shows a browser's sign-in which signs nobody in there, or that shows nothing, is refused as it is read, with a fix that says what a person at a page does, so `not_signed_in` and `no_organisation` have here what is true of a token. What it says differs by what a request of that method does alone, since a command takes a key and a read takes none. A code that this program does not know is a newer program's, and is reported.
 #[must_use]
 pub fn fix(code: &Open<Code>, method: Method) -> &'static str {
     match code {
@@ -178,7 +187,7 @@ pub(crate) const fn doing(method: Method) -> Doing {
 }
 
 /// The fixes of each code that a request to an endpoint of the board's meets today, as [`of`] takes them: one that is told alike to a request that sends and to one that reads stands twice. A code without a row is met at none of them; which those are, the tests list, so that a code that is added is placed by somebody.
-const FIXES: [(Code, (&str, &str)); 34] = [
+const FIXES: [(Code, (&str, &str)); 38] = [
     (Code::NoCard, NO_CARD),
     (Code::NoComment, alike(NO_COMMENT)),
     (Code::NoAsk, alike(NO_ASK)),
@@ -191,6 +200,10 @@ const FIXES: [(Code, (&str, &str)); 34] = [
     (Code::NoOrganisation, alike(ELSEWHERE)),
     (Code::NoObject, alike(NO_OBJECT)),
     (Code::AlreadySettled, alike(ALREADY_SETTLED)),
+    (Code::AlreadyPaused, alike(ALREADY_PAUSED)),
+    (Code::NotPaused, alike(NOT_PAUSED)),
+    (Code::ReservedTag, alike(RESERVED_TAG)),
+    (Code::Held, alike(HELD)),
     (Code::Duplicate, alike(DUPLICATE)),
     (Code::PersonOnly, alike(A_PERSON)),
     (Code::BeforeAcceptance, alike(BEFORE_ACCEPTANCE)),
@@ -205,7 +218,7 @@ const FIXES: [(Code, (&str, &str)); 34] = [
     (Code::NeverWaivable, alike(NEVER_WAIVABLE)),
     (Code::NotAnEngineer, alike(NOT_AN_ENGINEER)),
     (Code::NotAnOwner, alike(NOT_AN_OWNER)),
-    (Code::NotOnCard, alike(NOT_ON_CARD)),
+    (Code::NotOnCard, alike(NO_COMMENT)),
     (Code::EmptyWords, alike(EMPTY_WORDS)),
     (Code::Leak, alike(LEAK)),
     (Code::BadRef, BAD_REF),

@@ -211,6 +211,7 @@ async fn each_organisation_is_judged_by_its_own_policy_and_moved_by_its_own_acto
     let tag = TagAdded {
         tag: TagId::try_from("paused".to_owned()).unwrap(),
         plain: false,
+        reason: None,
     };
     let mut numbers: Vec<PolicyNumber> = Vec::new();
     for (name, actor) in ["acme", "beta"].into_iter().zip(actors) {

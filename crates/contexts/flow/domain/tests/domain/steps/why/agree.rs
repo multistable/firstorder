@@ -177,6 +177,7 @@ const fn told_of(judged: &JudgedStep, turn: &Turn) -> &'static [StateCode] {
             Step::Stop {
                 turn: _,
                 attempt: _,
+                cause: _,
             } => &[StateCode::Stopping, StateCode::Offline],
             Step::End {
                 turn: _,

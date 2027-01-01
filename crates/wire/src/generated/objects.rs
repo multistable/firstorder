@@ -5,12 +5,12 @@ use schemars::JsonSchema;
 use serde_json::{Map, Value};
 
 use super::{Generated, KEPT, answered, pool, said, schema};
-use crate::object::{BoardSpec, Object, PoolSpec, SettingsSpec, Write, Written};
+use crate::object::{BoardSpec, Object, PoolSpec, RepositorySpec, SettingsSpec, Write, Written};
 use crate::policy::Tag;
 use crate::{Page, Refused};
 
-/// Returns the files of the configured objects, one for each collection: of one that is read alone, the object in the envelope; and of the boards and the tags, which are listed too, and of the pools, which are made and not read, as [`collection`] says.
-pub(super) fn objects() -> [Generated; 4] {
+/// Returns the files of the configured objects, one for each collection: of one that is read alone, the object in the envelope; and of the boards, the tags and the repositories, which are listed too, and of the pools, which are made and not read, as [`collection`] says.
+pub(super) fn objects() -> [Generated; 5] {
     [
         Generated::of(
             "contracts/boards.json",
@@ -23,6 +23,10 @@ pub(super) fn objects() -> [Generated; 4] {
         Generated::of(
             "contracts/tags.json",
             collection::<Tag>("Tags", Does::Reads),
+        ),
+        Generated::of(
+            "contracts/repositories.json",
+            collection::<RepositorySpec>("Repositories", Does::Reads),
         ),
         Generated::of(
             "contracts/pools.json",

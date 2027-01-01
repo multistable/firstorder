@@ -13,10 +13,8 @@ use crate::policy::naming;
 /// What one card's log and the forge give of a pull, beside the pull as found, so that whose it is of that card can be judged.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Footing {
-    /// The card's key, which a card line names.
+    /// The card's key, which a card line names, and from which the card's branch has its name.
     pub key: CardKey,
-    /// The card's branch in the pull's repository, by its name as the program names it, compared with the pull's branch byte for byte.
-    pub branch: BranchName,
     /// Whether the pull's author may write to the pull's repository, as the forge says of that login.
     pub may_write: bool,
     /// Whether a session of the kind `build` was at work on the card in the pull's repository when the pull was opened.
@@ -109,7 +107,7 @@ pub enum Whose {
 
 /// Returns whose `pull` is of the card whose footing is `footing`, where the program's own login is `program` and the policy names the repositories of `table`.
 ///
-/// The judgement takes its steps in this order, and the first that holds answers:
+/// The card's branch is the one that [`BranchName::of_card`] names from its key, compared with the pull's byte for byte. The judgement takes its steps in this order, and the first that holds answers:
 /// 1. a pull of a repository that `table` does not name, compared as written, is none;
 /// 2. a pull that a live link holds is the card's own where the link is this card's, by its way, and none where it is another's;
 /// 3. the program's pull is none where it comes from a fork or from another branch than the card's, and none where the push that made its latest commit set off a tripwire; and it is the card's own, whatever its state, where a session of the kind `build` was at work on the card in its repository at its opening and no engineer has settled it;
@@ -128,7 +126,7 @@ pub fn whose(pull: &PullFound, footing: &Footing, program: &Login, table: &Repos
         Linking::Elsewhere(card) => return Whose::None(Stray::Owned(card)),
         Linking::Unlinked | Linking::Never => {}
     }
-    let from_branch = !pull.fork && pull.branch == footing.branch;
+    let from_branch = !pull.fork && pull.branch == BranchName::of_card(&footing.key);
     let settled = settled(footing);
     if ours(&pull.author, program) {
         if !from_branch {

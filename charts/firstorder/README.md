@@ -88,7 +88,14 @@ The chart takes each key or secret that a part holds by reference, as one key of
 
 Where a part's file holds no such key, that part ends as it starts, and what it says gives the command that makes one.
 
-**The rights of the files.** Each part runs as the user 65532, and reads the key that it signs with from a file of root's only where root alone may write it, and nobody may read it but root and one group. So each part's pod asks for each file under `/etc/firstorder/secrets` with the rights `0440`, and names its own group, 65532, as the one that the files of its volumes are given to (`fsGroup`). That is what the chart renders. That a cluster gives the files so, no check here shows.
+**The rights of the files.** Each part runs as the user 65532, and reads the key that it signs with, and the front the secret that the forge's app signs its deliveries with too, each from a file of root's only where root alone may write it, and nobody may read it but root and one group. So each part's pod asks for each file under `/etc/firstorder/secrets` with the rights `0440`, and names its own group, 65532, as the one that the files of its volumes are given to (`fsGroup`). That is what the chart renders. That a cluster gives the files so, no check here shows.
+
+**When to give the front the app's secret.** A front that is given it keeps the forge's deliveries, and an engine of a program from before commit `e0a196984` does not know what they are: it takes neither a delivery nor anything that arrived after it for the same organisation. One upgrade changes both parts at once, and a former engine runs on until a new one is available. So:
+
+- **On the way there,** first bring every engine of the cell to a program that knows deliveries, with no `front.deliverySecret`; and give the value in a later upgrade, once no former engine runs.
+- **On the way back** to a program from before that commit, first take the value away, in an upgrade of its own; then wait until the engine has taken every delivery that was kept, which no command says yet; and only then change the program.
+
+Nothing in the chart or in the program holds this order: whoever deploys keeps it ([`flow.md`](../../docs/spec/flow.md#laws), law 78).
 
 The render fails where two of these values name one key of one Secret, so that no workload is given what another holds, and none one key for two things; a value that is not given names none. The keys that live in the cloud's key service, which each workload's role of the cloud may use and no Secret holds, are [to come](#what-it-assumes).
 
@@ -159,7 +166,8 @@ What the chart passes to the program, flag by flag, and whether the program of t
 | `--signing-key <file>`, to the front, always; `--checking-key <file>`, to the front, where `front.checkingKey` is given | yes: a front that is given no signing key does not start |
 | `--order-signing-key <file>`, to the engine, always | yes: an engine that is given none does not start |
 | `--issuer <name>`, `--client <id>` and `--public-address https://<host>`, to the front, where `front.signIn` is given | yes |
-| `--delivery-secret <file>`, to the front, where `front.deliverySecret` is given; `--client-secret <file>`, to the engine, where `engine.clientSecret` is | no |
+| `--delivery-secret <file>`, to the front, where `front.deliverySecret` is given | yes |
+| `--client-secret <file>`, to the engine, where `engine.clientSecret` is given | no |
 
 The keys that live in the cloud's key service are to come, each with the change to the program that first uses it, and the chart names none of them yet: the key that signs attempt tokens and gateway tokens, the front's, which today is the file of `front.signingKey`; the key that signs work orders, the engine's, which today is the file of `engine.orderSigningKey`; each of the two to be passed by its id once the program takes one; the forge's app's private key, the engine's; and, with the first desk, the desks' secrets and the key that seals what the engine keeps. So is the front's way out to the key service, which its policy does not name yet; and so is the way out at port 443 to the cloud's token service, which a login by `token` needs where the cloud gives the workload its role by web identity, and which the front's policy and the job's do not name yet.
 
@@ -169,7 +177,7 @@ What the program checks, and the schema cannot: `migrate` refuses two organisati
 
 A login by `token` is signed for the region that the database stands in. The chart gives it from `database.region`, as the variable `AWS_REGION`, which the program reads first, so that no login rests on whether a cluster names a region to its pods. Where the values name none, no such variable is rendered.
 
-Today's `serve` takes neither `--delivery-secret` nor `--client-secret`, which a part is passed where its secret is given, and a part that is passed one of the two does not start. It takes all else that either part is passed, `--metrics`, `--signing-key`, `--checking-key`, `--order-signing-key`, `--issuer`, `--client`, `--public-address` and `--database-login` among it. Today's `migrate` takes all that the chart passes it. What the chart's checks prove is what it renders: each manifest held to the strict schema of its kind, at each version of Kubernetes whose schemas are kept. That a pod starts, and that a policy binds, are proved only by a cluster: a cluster that enforces no network policy ignores them; a pod may start before its policy is in force; and, where the cloud hands a pod its role through the node's agent, at the address that each policy names, whether a login by `token` succeeds is the cluster's to say. A login by `token` whose role comes by web identity is no cluster's to show: it needs the way out to the token service that is [to come](#what-it-assumes).
+Today's `serve` takes no `--client-secret`, which the engine is passed where `engine.clientSecret` is given, and an engine that is passed it does not start. It takes all else that either part is passed, `--metrics`, `--signing-key`, `--checking-key`, `--delivery-secret`, `--order-signing-key`, `--issuer`, `--client`, `--public-address` and `--database-login` among it. Today's `migrate` takes all that the chart passes it. What the chart's checks prove is what it renders: each manifest held to the strict schema of its kind, at each version of Kubernetes whose schemas are kept. That a pod starts, and that a policy binds, are proved only by a cluster: a cluster that enforces no network policy ignores them; a pod may start before its policy is in force; and, where the cloud hands a pod its role through the node's agent, at the address that each policy names, whether a login by `token` succeeds is the cluster's to say. A login by `token` whose role comes by web identity is no cluster's to show: it needs the way out to the token service that is [to come](#what-it-assumes).
 
 ## What it does not render
 

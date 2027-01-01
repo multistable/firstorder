@@ -14,7 +14,9 @@ use wire::board::{
 };
 
 use super::super::{TABLE, card_for, command_for, given_for, marked};
-use crate::fixtures::{a_bug, ada, at, declared, given, grace, id, in_role, now, reporter};
+use crate::fixtures::{
+    a_bug, ada, at, declared, given, grace, id, in_role, now, pausable, paused, reporter,
+};
 
 /// Returns every case of the golden file.
 pub(super) fn every() -> Vec<Case> {
@@ -24,6 +26,7 @@ pub(super) fn every() -> Vec<Case> {
         moves(),
         citations(),
         guarded_tags(),
+        reserved_tag(),
         guests_words(),
         asks(),
         checks(),
@@ -94,6 +97,7 @@ pub(super) fn in_effect() -> TagAdded {
     TagAdded {
         tag: "urgent".parse().unwrap(),
         plain: false,
+        reason: None,
     }
 }
 
@@ -294,6 +298,36 @@ fn guarded_tags() -> Vec<Case> {
         ]
     })
     .collect()
+}
+
+/// Returns the create, the tag and the untag that name `paused`, which the policy declares, and says that the extension sets.
+fn reserved_tag() -> Vec<Case> {
+    let tag = || "paused".parse().unwrap();
+    let mut tags = pausable().tags;
+    for paused in tags.values_mut() {
+        paused.setters = vec![Setter::Actor(id(60))];
+    }
+    let create = Command::Create(Create {
+        tags: vec![tag()],
+        ..a_bug()
+    });
+    let marks = [
+        ("create, with the tag `paused`", None, create),
+        (
+            "tag, `paused`",
+            Some(marked()),
+            Command::Tag(Tag { tag: tag() }),
+        ),
+        (
+            "untag, `paused`",
+            Some(paused(marked())),
+            Command::Untag(Untag { tag: tag() }),
+        ),
+    ];
+    marks
+        .into_iter()
+        .map(|(name, card, command)| case(name, card, command, tags.clone()))
+        .collect()
 }
 
 /// Returns the edit and the withdrawal of a comment that the guest wrote, on the marked bug, which they neither reported nor own.

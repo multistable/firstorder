@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The commands of the marks on a card, `card tag`, `card untag` and `card unlink`: what each sends, and what each refuses before any call.
+//! The commands of the marks on a card, `card tag`, `card untag`, `card pause`, `card resume` and `card unlink`: what each sends, and what each refuses before any call.
 
 use serde_json::{Value, json};
 
@@ -13,7 +13,7 @@ const LINK: &str = "0190f7a0-1d2b-7c3d-8e4f-5a6b7c8d9e0f";
 
 /// Each command of the marks on a card sends, by one call, the board's command that its line says, with each argument that the line gives, and prints the line but for a card's words.
 ///
-/// Scenario: a tag and an untag of `area-log`, the first under the key `k2` and at the revision 3; and an unlink for the reason `Secret`, at the revision 4, each of the card `ABC-1`, run against a server that answers each with what a command committed. A line that gives no key makes `k1`.
+/// Scenario: a tag and an untag of `area-log`, the first under the key `k2` and at the revision 3; a pause that says nothing of why, and one for the reason `Secret`, at the revision 5; a resume that says nothing of why, and one for the reason `Secret`, under the key `k3`; and an unlink for the reason `Secret`, at the revision 4, each of the card `ABC-1`, run against a server that answers each with what a command committed. A line that gives no key makes `k1`.
 ///
 /// Expected behavior:
 /// - each makes one call: its card, the board's command with the arguments of its line and no other, its key, and the revision expected, or none;
@@ -33,6 +33,30 @@ fn a_command_of_the_marks_on_a_card_sends_what_its_line_says() {
             json!({"command": "untag", "args": {"tag": "area-log"}}),
             ("k1", Value::Null),
             json!({"card": "ABC-1", "tag": "area-log", "key": "k1"}),
+        ),
+        (
+            "card pause ABC-1".to_owned(),
+            json!({"command": "pause", "args": {}}),
+            ("k1", Value::Null),
+            json!({"card": "ABC-1", "key": "k1"}),
+        ),
+        (
+            "card pause ABC-1 --reason Secret --expect 5".to_owned(),
+            json!({"command": "pause", "args": {"reason": "Secret"}}),
+            ("k1", json!(5)),
+            json!({"card": "ABC-1", "expect": 5, "key": "k1"}),
+        ),
+        (
+            "card resume ABC-1".to_owned(),
+            json!({"command": "resume", "args": {}}),
+            ("k1", Value::Null),
+            json!({"card": "ABC-1", "key": "k1"}),
+        ),
+        (
+            "card resume --reason Secret ABC-1 --key k3".to_owned(),
+            json!({"command": "resume", "args": {"reason": "Secret"}}),
+            ("k3", Value::Null),
+            json!({"card": "ABC-1", "key": "k3"}),
         ),
         (
             format!("card unlink ABC-1 --link {LINK} --reason Secret --expect 4"),

@@ -8,7 +8,8 @@
 // A function takes the credentials, the endpoint's parameters as the fields of one object where it
 // lists any, and the body where it takes one, each of the type that its contract's module declares; it
 // answers the type of a result or that of a refusal, or, where the endpoint answers lines, gives
-// them one by one. `src/send.ts` carries it. What the document
+// them one by one. `src/send.ts` carries it. An endpoint whose `security` is an empty list takes
+// no token, since a forge alone calls it: it has no function. What else the document
 // says in a form that is not read here fails, and is never left out of a call in silence.
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -225,6 +226,12 @@ export function ${lowered(act)}(${["credentials: Credentials", ...at, ...given].
 }`;
 }
 
+/** Returns whether an endpoint takes a token of its caller: all do but one whose `security` is an empty list, which the document publishes so where a forge alone calls it and signs what it sends, by a secret that no caller of this client holds. */
+function takesToken(operation: unknown): boolean {
+  const security = within(operation, "security");
+  return !Array.isArray(security) || security.length > 0;
+}
+
 /** An endpoint of a collection: its act there, and its path, its method and what the document says of it. */
 type Endpoint = [string, [string, string, unknown]];
 
@@ -253,11 +260,11 @@ async function functions(
   return [heads.join("\n"), ...all];
 }
 
-/** Returns the endpoints of the document by their collection, each with its act there, as its name says them: `cards.edit`. */
+/** Returns the endpoints of the document that take a token, by their collection, each with its act there, as its name says them: `cards.edit`. */
 function grouped(document: unknown): Map<string, Endpoint[]> {
   const all = new Map<string, Endpoint[]>();
   for (const [path, methods] of entries(within(document, "paths"))) {
-    for (const [method, operation] of entries(methods)) {
+    for (const [method, operation] of entries(methods).filter(([, one]) => takesToken(one))) {
       const name = text(
         within(operation, "operationId"),
         `the name of \`${method.toUpperCase()} ${path}\``,

@@ -350,7 +350,7 @@ fn the_check_answers_every_command_as_the_golden_file_says() {
         let others: Vec<_> = others.map(|line| (line.0, name, line.2)).collect();
         lines.extend(others);
     }
-    assert_eq!(lines.len(), 135 * CALLERS.len());
+    assert_eq!(lines.len(), 140 * CALLERS.len());
     for (opening, name, [asked, own, answer, how]) in lines {
         let case = Case::read(opening);
         let expected = match asked {

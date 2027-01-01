@@ -5,8 +5,13 @@ use std::collections::BTreeSet;
 
 use ::pages::FILES;
 use access_api::{BACK, LOGIN, LOGOUT, PAGE};
+use access_infrastructure::PostgresRoutes;
 use axum::Router;
+use board_infrastructure::PostgresStore;
+use landing_application::ReceivingParts;
+use landing_infrastructure::deliveries::Secret;
 use pg::Database;
+use wire::access::OrganisationId;
 
 use super::mounts::{addresses, mounted, unasked};
 use crate::serve::signing::{Keys, Signer};
@@ -15,7 +20,10 @@ use crate::serve::{HEALTH, READY, SigningIn, router, sign_in};
 /// The app's own table of its addresses, whose rows each open with a pattern.
 const TABLE: &str = include_str!("../../../../../../ui/app/src/shell/addresses.ts");
 
-/// Returns the router that `serve` serves where its line names no issuer, whose stores and calls panic where they are asked for, since nothing here sends a request.
+/// What takes the deliveries of the forge's app in, of which no router here is given any.
+type Deliveries = ReceivingParts<Secret, PostgresRoutes, fn(&OrganisationId) -> PostgresStore>;
+
+/// Returns the router that `serve` serves where its line names no secret of the forge's app and no issuer, whose stores and calls panic where they are asked for, since nothing here sends a request.
 fn whole() -> Router<Database> {
     router(
         unasked,
@@ -23,10 +31,13 @@ fn whole() -> Router<Database> {
         Keys::drawn(Signer::Front).ok().unwrap(),
         |_| panic!("a router is made without what its turn hosts ask"),
         |_| panic!("a router is made without what the readers of its cards ask"),
-        sign_in::addresses(SigningIn::Nobody, |_| {
-            panic!("a router is made without its browsers")
-        }),
-        None,
+        None::<Deliveries>,
+        (
+            sign_in::addresses(SigningIn::Nobody, |_| {
+                panic!("a router is made without its browsers")
+            }),
+            None,
+        ),
     )
 }
 

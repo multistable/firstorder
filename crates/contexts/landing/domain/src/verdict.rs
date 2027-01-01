@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The verdict on a change, as laws 6, 8, 9, 10 and 16 of landing's page state: it may merge one pull, at the commit that was read; or it waits, on each thing that keeps it; or its landing ended, merged or out of time. Beside each, the named statuses that failed on its open pulls and that nothing requires.
+//! The verdict on a change, as laws 6, 8, 9, 10, 16 and 27 of landing's page state: it may merge one pull, at the commit that was read; or it waits, on each thing that keeps it; or its landing ended, merged or out of time. Beside each, the named statuses that failed on its open pulls and that nothing requires.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use wire::Time;
 use wire::board::{CheckName, SIGNOFF, Stage};
 use wire::landing::{Commit, Login, OpenPull, PullRead, PullRef, RepositoryName, StatusName};
-use wire::policy::{Repositories, Repository, Requirement};
+use wire::object::RepositorySpec;
+use wire::policy::{Repositories, Requirement};
 
 use crate::account::ours;
 use crate::flaws::{Flaw, flaws};
 use crate::order::{Apply, First, first};
-use crate::policy::naming;
+use crate::policy::{naming, requires_unknown};
 use crate::pulls::{Pulled, Pulls};
-use crate::statuses::{Standing, Status, kept, standing};
+use crate::statuses::{Standing, Status, standing, statuses};
 use crate::touches::{Touch, Touched, touches};
 use crate::who_acts::WhoActs;
 
@@ -200,7 +201,7 @@ pub fn verdict(
                 .collect(),
             Some(First::Open { repository, pull }) => {
                 let owed = owed(repository, &change.require);
-                let keeping: Vec<Kept> = kept(pull, &owed, repository.merge)
+                let keeping: Vec<Kept> = statuses(pull, &owed, repository.merges())
                     .into_iter()
                     .map(|status| Kept::Status {
                         pull: pull.pull.clone(),
@@ -287,11 +288,12 @@ fn open(pulled: Pulled<'_>) -> Option<&OpenPull> {
     }
 }
 
-/// Returns the named statuses that a pull of `repository` owes, in their order: the repository's own required ones, then each that a requirement of `require` names before `merge` of that repository.
-fn owed(repository: &Repository, require: &[Requirement]) -> Vec<StatusName> {
+/// Returns the named statuses that an open pull of `repository` owes, in their order: the repository's own required ones, which its entry says, since a change with an open pull where it does not has a flaw, and is judged by its flaws alone; then each that a requirement of `require` names before `merge` of that repository.
+fn owed(repository: &RepositorySpec, require: &[Requirement]) -> Vec<StatusName> {
     repository
         .required
         .iter()
+        .flatten()
         .cloned()
         .chain(tagged(&repository.name, require))
         .collect()
@@ -322,14 +324,15 @@ fn tagged<'a>(
         })
 }
 
-/// Returns, for each open pull of `pulls` in their order, each named status that failed on it and that nothing requires of it, neither its repository's entry in `table` nor a requirement of `require`, once, in the order of its first run.
+/// Returns, for each open pull of `pulls` in their order, each named status that failed on it and that nothing requires of it, neither its repository's entry in `table` nor a requirement of `require`, once, in the order of its first run. Of a pull whose repository's entry does not say what it requires it returns none, since the repository may require each.
 fn unrequired(pulls: &Pulls, table: &Repositories, require: &[Requirement]) -> Vec<Unrequired> {
     pulls
         .each()
         .filter_map(|(_, pulled)| open(pulled))
+        .filter(|open| !requires_unknown(table, &open.pull.repository))
         .flat_map(|open| {
             let required: BTreeSet<StatusName> = naming(table, &open.pull.repository)
-                .flat_map(|repository| repository.required.iter().cloned())
+                .flat_map(|repository| repository.required.iter().flatten().cloned())
                 .chain(tagged(&open.pull.repository, require))
                 .collect();
             let mut seen = BTreeSet::new();
