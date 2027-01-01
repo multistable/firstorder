@@ -49,13 +49,13 @@ pub struct GitHub {
     pub(crate) headers: HeaderMap,
 }
 
-/// Why GitHub's client could not be made.
+/// Why what asks GitHub could not be made: the forge, the tokens of the program's app, or the exchange (of a code).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unbuilt {
     /// The token holds a character that no header of HTTP may hold, as a control character, a line's end among them. The token is not kept, so that no error writes it.
     Token,
-    /// The client cannot be made of what it was given, as the sentence says: an address that may not be asked, or no roots of trust on this machine.
-    Client(String),
+    /// The address may not be asked: it is none of `https`, nor of `http` at a loopback address written as an address, or it names a user. The address is not kept, so that no error writes it.
+    Address,
 }
 
 impl Display for Unbuilt {
@@ -64,26 +64,27 @@ impl Display for Unbuilt {
             Self::Token => formatter.write_str(
                 "The token holds a character that no header of HTTP may hold, as a control character or a line's end",
             ),
-            Self::Client(said) => write!(formatter, "GitHub's client could not be made: {said}"),
+            Self::Address => formatter.write_str(
+                "GitHub's client could not be made: its address is none of https, nor of http at a loopback address, written as an address, or it names a user",
+            ),
         }
     }
 }
 
 impl GitHub {
-    /// Returns the forge at `address`, [`ADDRESS`] for GitHub itself, asked as the account whose token is `token`, or by no account where it is none.
+    /// Returns the forge at `address`, [`ADDRESS`] for GitHub itself, asked by `outward`, as the account whose token is `token`, or by no account where it is none.
     ///
     /// # Errors
     ///
-    /// [`Unbuilt::Token`] where `token` holds a character that no header may hold; [`Unbuilt::Client`] where `address` is none of `https`, nor of `http` at a loopback address written as an address, so that a token could be read on the way, where it names a user, or where this machine has no roots of trust.
-    pub fn new(address: &str, token: Option<String>) -> Result<Self, Unbuilt> {
+    /// [`Unbuilt::Token`] where `token` holds a character that no header may hold; [`Unbuilt::Address`] where `address` is none of `https`, nor of `http` at a loopback address written as an address, so that a token could be read on the way, or where it names a user.
+    pub fn new(outward: Outward, address: &str, token: Option<String>) -> Result<Self, Unbuilt> {
         let mut headers = headers();
         if let Some(token) = token {
             headers.insert(AUTHORIZATION, bearer(&token).ok_or(Unbuilt::Token)?);
         }
-        let address = asked_at(address)?;
         Ok(Self {
-            outward: Outward::new().map_err(|none| Unbuilt::Client(none.to_string()))?,
-            address,
+            outward,
+            address: asked_at(address)?,
             headers,
         })
     }
@@ -137,14 +138,12 @@ pub(crate) fn bearer(token: &str) -> Option<HeaderValue> {
 ///
 /// # Errors
 ///
-/// [`Unbuilt::Client`] where `address` may not be asked, as [`GitHub::new`] says.
+/// [`Unbuilt::Address`] where `address` may not be asked, as [`GitHub::new`] says.
 pub(crate) fn asked_at(address: &str) -> Result<String, Unbuilt> {
     if address.parse().is_ok_and(|address| may_be_asked(&address)) {
         Ok(address.trim_end_matches('/').to_owned())
     } else {
-        Err(Unbuilt::Client(
-            "its address is none of https, nor of http at a loopback address, written as an address, or it names a user".to_owned(),
-        ))
+        Err(Unbuilt::Address)
     }
 }
 
