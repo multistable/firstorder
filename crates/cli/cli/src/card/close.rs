@@ -37,9 +37,12 @@ pub(crate) const CARD_CLOSE: Command = Command {
 };
 
 /// How a card may be closed.
-const HOW: Choice = Choice {
-    valid: || names(&CLOSINGS),
-};
+const HOW: Choice = Choice { valid: closings };
+
+/// Returns each way to close a card, by its name.
+pub(crate) fn closings() -> Vec<String> {
+    names(&CLOSINGS)
+}
 
 /// Each way to close a card of the published language, in its order. The language gives no list of them, so a test holds this one to the ways that its contract publishes.
 const CLOSINGS: [Closing; 5] = [

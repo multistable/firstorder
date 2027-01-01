@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 use wire::endpoints::EXPECT;
 
-use super::{A_PERSON, code};
+use super::{A_PERSON, NOT_PAUSED, RESERVED_TAG, code};
 use crate::calls::{CARD, OTHER, by, create, ended_token, http, kept_token, pairs, served};
 use crate::policy::folder;
 use crate::serve::{LOCAL, fresh, local};
@@ -57,12 +57,14 @@ async fn each_refusal_that_a_request_meets_answers_its_own_fix() {
 /// A request that meets one refusal, with what it answers: its code, its method, path and body, and its fix.
 type Met = (&'static str, &'static str, String, String, &'static str);
 
-/// The requests that each meet one refusal, with the code and the fix that each answers: those of a token, an organisation, a read and a create, then those of a command sent to a card, one that names a tag by no slug and one that its caller may not send among them, and last one that expects a revision that the card has passed.
+/// The requests that each meet one refusal, with the code and the fix that each answers: those of a token, an organisation, a read and a create, then those of a command sent to a card, one that names a tag by no slug, those of the tag of a pause, one that resumes what nobody paused, one that holds a credential and one that its caller may not send among them, and last one that expects a revision that the card has passed.
 fn met() -> Vec<Met> {
     [
         read_and_create(),
         sent(),
         misnamed_tag(),
+        pausing(),
+        leak(),
         not_permitted(),
         unlisted_owner(),
         stale(),
@@ -135,6 +137,26 @@ fn read_and_create() -> Vec<Met> {
             json!({ "id": CARD, "title": "Again", "board": "fo", "tags": [] }).to_string(),
             "Send nothing where the card holds what was asked already, as its card view shows; where the command makes a thing of an id that exists, make a new id of your own for it, and where it names one thing twice, name it once, and send it again under a new key.",
         ),
+    ]
+}
+
+/// The requests that name the tag `paused`, of a create and of a mark of the card 1, and one that resumes that card, which nobody paused, each meeting one refusal.
+fn pausing() -> Vec<Met> {
+    let cards = "/v1/orgs/local/cards";
+    let to = |command: &str| format!("{cards}/{CARD}/{command}");
+    let create = json!({ "id": OTHER, "title": "Later", "board": "fo", "tags": ["paused"] });
+    let mark = json!({ "tag": "paused" }).to_string();
+    let none = json!({}).to_string();
+    vec![
+        (
+            "reserved_tag",
+            "POST",
+            cards.to_owned(),
+            create.to_string(),
+            RESERVED_TAG,
+        ),
+        ("reserved_tag", "POST", to("tag"), mark, RESERVED_TAG),
+        ("not_paused", "POST", to("resume"), none, NOT_PAUSED),
     ]
 }
 
@@ -228,6 +250,18 @@ fn misnamed_tag() -> Vec<Met> {
         format!("/v1/orgs/local/cards/{CARD}/tag"),
         json!({ "tag": "channel:night" }).to_string(),
         "Send the arguments of `tag` as JSON, as the contract `contracts/commands.json` states them.",
+    )]
+}
+
+/// The request of a comment to the card 1 whose body is a token of GitHub's, made up and put together here, so that this file holds no text of the form of a key; it meets `leak`.
+fn leak() -> Vec<Met> {
+    let token = ["gh", "p_", &"MadeUpForATest".repeat(3)].concat();
+    vec![(
+        "leak",
+        "POST",
+        format!("/v1/orgs/local/cards/{CARD}/comment"),
+        json!({ "comment": "00000000-0000-4000-8000-0000000000c1", "body": token }).to_string(),
+        "Write it again without it: say which credential it is and where it is kept, never its characters. An example is written as its beginning and `…`. If anybody else saw it, end the key where it was made. Then send the command again; the command's own key may be the same, unless the credential stands in that key.",
     )]
 }
 

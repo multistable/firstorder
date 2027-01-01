@@ -12,7 +12,8 @@ use wire::{Code, Open};
 
 use super::super::tests::{Folder, PUBLISHED, drawn};
 use super::super::{Keys, PUBLIC_HALF};
-use super::{Half, Signer, Unfit};
+use super::{Half, Signer};
+use crate::machine::private::Unfit;
 use crate::refused::parts;
 
 /// The command that makes a key's file, written out: it is run as it stands, so each of its words counts.
@@ -61,7 +62,7 @@ fn in_the_other_form(pkcs8: &[u8]) -> Vec<u8> {
 #[test]
 fn a_keys_file_is_read_only_where_it_is_its_owners_alone() {
     let judged = |half: Half, rights: &[u32], owner, user| {
-        let told = |mode: &u32| (*mode, half.unfit(0o100_000 | mode, owner, user));
+        let told = |mode: &u32| (*mode, half.others().unfit(0o100_000 | mode, owner, user));
         rights.iter().map(told).collect::<Vec<_>>()
     };
     let read = |half, rights: &[u32], owner, user| {
@@ -91,8 +92,8 @@ fn a_keys_file_is_read_only_where_it_is_its_owners_alone() {
             );
         }
     }
-    let shared =
-        [(USER, USER), (0, USER), (0, 0)].map(|(owner, user)| PRIVATE.unfit(0o604, owner, user));
+    let shared = [(USER, USER), (0, USER), (0, 0)]
+        .map(|(owner, user)| PRIVATE.others().unfit(0o604, owner, user));
     let [own, roots, own_of_root] = shared.map(Option::unwrap);
     assert_eq!(
         [own, roots, own_of_root],

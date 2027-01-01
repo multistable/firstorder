@@ -43,7 +43,7 @@ pub(crate) const OTHER: &str = "00000000-0000-4000-8000-000000000002";
 pub(crate) const BETA: &str = "beta";
 
 /// The fix of a path or a method that no endpoint holds: the address of each endpoint, every command on a card under one, and every command of a turn under another.
-pub(crate) const ENDPOINTS: &str = "Send one of the endpoints: `GET /v1/caller`, `GET /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/asks`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `GET /v1/orgs/{org}/boards`, `GET /v1/orgs/{org}/boards/{board}`, `GET /v1/orgs/{org}/tags`, `GET /v1/orgs/{org}/tags/{tag}`, `GET /v1/orgs/{org}/policy`, `PUT /v1/orgs/{org}/pools/{pool}`, `POST /v1/orgs/{org}/pools/{pool}/runner/register`, `POST /v1/orgs/{org}/pools/{pool}/runner/claim`, `POST /v1/orgs/{org}/pools/{pool}/runner/return`, `POST /v1/orgs/{org}/pools/{pool}/runner/retire`, `GET /v1/orgs/{org}/turns/{card}/{turn}/card`, `POST /v1/orgs/{org}/turns/{card}/{turn}/report`, `POST /v1/orgs/{org}/turns/{card}/{turn}/end` and `POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}`.";
+pub(crate) const ENDPOINTS: &str = "Send one of the endpoints: `GET /v1/caller`, `GET /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/cards/{card}/why`, `GET /v1/orgs/{org}/asks`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `GET /v1/orgs/{org}/boards`, `GET /v1/orgs/{org}/boards/{board}`, `GET /v1/orgs/{org}/tags`, `GET /v1/orgs/{org}/tags/{tag}`, `GET /v1/orgs/{org}/repositories`, `GET /v1/orgs/{org}/repositories/{repository}`, `GET /v1/orgs/{org}/policy`, `PUT /v1/orgs/{org}/pools/{pool}`, `POST /v1/orgs/{org}/pools/{pool}/runner/register`, `POST /v1/orgs/{org}/pools/{pool}/runner/claim`, `POST /v1/orgs/{org}/pools/{pool}/runner/return`, `POST /v1/orgs/{org}/pools/{pool}/runner/retire`, `GET /v1/orgs/{org}/turns/{card}/{turn}/card`, `POST /v1/orgs/{org}/turns/{card}/{turn}/report`, `POST /v1/orgs/{org}/turns/{card}/{turn}/end`, `POST /v1/deliveries/{app}` and `POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}`.";
 
 /// A program that serves, with where it listens and a token to call it by.
 pub(crate) struct Served {
@@ -135,7 +135,12 @@ pub(crate) async fn kept_token(bound: &Bound, org: &str, address: &str) -> Strin
 }
 
 /// Keeps a laptop's token as [`kept_token`] does, made of `bytes`, so that a test keeps two that differ.
-async fn kept_token_of(bound: &Bound, org: &str, address: &str, bytes: &[u8; 32]) -> String {
+pub(crate) async fn kept_token_of(
+    bound: &Bound,
+    org: &str,
+    address: &str,
+    bytes: &[u8; 32],
+) -> String {
     let organisation: OrganisationId = org.parse().unwrap();
     let store = access_infrastructure::PostgresStore::new(bound.clone());
     let address = Email::read(&policy::Email::from_str(address).unwrap());
@@ -207,6 +212,17 @@ pub(crate) fn boards_of(org: &str, listen: SocketAddr, token: &str, rest: &str) 
 /// Reads the tags of the organisation that `org` gives in the address, by `token`, at what `rest` adds to the address of their list, a tag or a query, and returns what it answers.
 pub(crate) fn tags_of(org: &str, listen: SocketAddr, token: &str, rest: &str) -> (u16, Value) {
     let path = format!("/v1/orgs/{org}/tags{rest}");
+    http(listen, "GET", &path, &pairs(&by(token, None)), "")
+}
+
+/// Reads the repositories of the organisation that `org` gives in the address, by `token`, at what `rest` adds to the address of their list, a repository or a query, and returns what it answers.
+pub(crate) fn repositories_of(
+    org: &str,
+    listen: SocketAddr,
+    token: &str,
+    rest: &str,
+) -> (u16, Value) {
+    let path = format!("/v1/orgs/{org}/repositories{rest}");
     http(listen, "GET", &path, &pairs(&by(token, None)), "")
 }
 
@@ -457,6 +473,12 @@ pub(crate) fn create(
 /// Reads the card of `local` that `card` names by `token`, and returns what it answers.
 pub(crate) fn read(listen: SocketAddr, token: &str, card: &str) -> (u16, Value) {
     read_in(LOCAL, listen, token, card)
+}
+
+/// Asks why the card of `local` waits that `card` names, by `token`, and returns what it answers.
+pub(crate) fn why(listen: SocketAddr, token: &str, card: &str) -> (u16, Value) {
+    let path = format!("{}/{card}/why", cards_of(LOCAL));
+    http(listen, "GET", &path, &pairs(&by(token, None)), "")
 }
 
 /// Reads the card that `card` names, of the organisation that `org` gives in the address, by `token`, and returns what it answers.

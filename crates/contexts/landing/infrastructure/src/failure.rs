@@ -76,6 +76,19 @@ pub(crate) fn succeeded(answer: Result<Answer, outward::Unanswered>) -> Result<A
     }
 }
 
+/// Returns the limit that GitHub's GraphQL API says in an answer of `headers` whose errors say `messages`, since it says one with a success and by no status of its own: where a header says it, or a message; none where neither does.
+pub(crate) fn limit_said<'a>(
+    headers: &HeaderMap,
+    mut messages: impl Iterator<Item = &'a str>,
+) -> Option<Unanswered> {
+    match limited(headers) {
+        Some(until) => Some(Unanswered::Limit(Some(until))),
+        None => messages
+            .any(says_a_limit)
+            .then(|| Unanswered::Limit(a_minute_after(headers))),
+    }
+}
+
 /// Returns why GitHub, which answered `status` with `headers` and `body`, did not give what it was asked.
 fn failure(status: StatusCode, headers: &HeaderMap, body: &[u8]) -> Unanswered {
     match status {
@@ -116,7 +129,12 @@ fn limited(headers: &HeaderMap) -> Option<Time> {
 
 /// Returns whether `body`'s message names a rate limit.
 fn names_a_limit(body: &[u8]) -> bool {
-    serde_json::from_slice::<Said>(body).is_ok_and(|said| said.message.contains("rate limit"))
+    serde_json::from_slice::<Said>(body).is_ok_and(|said| says_a_limit(&said.message))
+}
+
+/// Returns whether `message`, which GitHub wrote for a person, names a rate limit.
+fn says_a_limit(message: &str) -> bool {
+    message.contains("rate limit")
 }
 
 /// Returns the end of a limit that says no time of its own: a minute after the answer, or none where the answer says no time either.

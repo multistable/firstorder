@@ -32,6 +32,9 @@ const NOT_NOW: &str = "Read the turn's card, and send what its role allows now, 
 /// The fix of `taken`.
 const TAKEN: &str = "Send the card nothing more: a person holds it until they hand it back, and what runs the attempt is told to stop.";
 
+/// The fix of `held`, which a build meets that splits its card once somebody paused it.
+const HELD: &str = "Send it no more: the card stands paused until somebody resumes it, and what runs the attempt is told to stop.";
+
 /// The fix of `tag_conflict`.
 const TAG_CONFLICT: &str = "Keep one of the two tags that the refusal names: leave the other out, or take it off first where the turn may, and send the command again under a new key.";
 
@@ -47,6 +50,9 @@ const EMPTY_WORDS: &str =
 
 /// The fix of a command whose refusal says in its own sentence what to send in its place.
 const BAD_REQUEST: &str = "Send the command again as the refusal's sentence says, under a new key.";
+
+/// The fix of `leak`. It gives no bytes of the credential: they would be refused again.
+const LEAK: &str = "Write it again without it: say which credential it is and where it is kept, never its characters, and send the command again; its key may be the same, unless the credential stands in that key. Tell a person on the card which credential you have read, so that they can end it.";
 
 /// The fix of `newer_card`.
 const NEWER_CARD: &str = "Send it again once the server runs a program as new as the one that wrote what the refusal names.";
@@ -80,6 +86,7 @@ const fn known(code: Code) -> &'static str {
         | Code::NotYours
         | Code::NotPermitted
         | Code::ReopenWindow
+        | Code::ReservedTag
         | Code::NeverWaivable => NOT_THE_TURNS,
         Code::NotCitable => NOT_CITABLE,
         Code::NotOnCard
@@ -90,12 +97,14 @@ const fn known(code: Code) -> &'static str {
         Code::AlreadySettled | Code::Duplicate => THERE_ALREADY,
         Code::BeforeAcceptance | Code::BeforeBrief | Code::NoBrief | Code::NoSuchMove => NOT_NOW,
         Code::Taken => TAKEN,
+        Code::Held => HELD,
         Code::TagConflict => TAG_CONFLICT,
         Code::Stale => STALE,
         Code::KeyReused => KEY_REUSED,
         Code::BadKey => BAD_KEY,
         Code::EmptyWords => EMPTY_WORDS,
         Code::BadRequest | Code::OverCap => BAD_REQUEST,
+        Code::Leak => LEAK,
         Code::NewerCard => NEWER_CARD,
         Code::Busy => BUSY,
         Code::Bug
@@ -106,8 +115,10 @@ const fn known(code: Code) -> &'static str {
         | Code::NoPool
         | Code::NoTurn
         | Code::HoldsNul
+        | Code::NoRoute
         | Code::Away
-        | Code::Held
+        | Code::AlreadyPaused
+        | Code::NotPaused
         | Code::NotLive
         | Code::TooLong
         | Code::AddressTaken

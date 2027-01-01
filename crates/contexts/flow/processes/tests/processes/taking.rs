@@ -367,28 +367,29 @@ async fn the_loop_tells_an_arrival_set_aside_or_that_its_failure_was_not_kept() 
     }
 }
 
-/// A delivery that is dropped holds back no later arrival, and the loop tells how many were in each beat that took one, by why each was, after which it goes on to what was not taken: one count of those that name no pull, and one of those whose bodies could not be read, with each event's name once.
+/// A delivery that is dropped holds back no later arrival, and the loop tells how many were in each beat that took one, by why each was, after which it goes on to what was not taken: one count of those that name no pull, and one of those whose bodies could not be read, with each event's name and field at fault once.
 ///
-/// Scenario: an engine loops for three beats. The first takes a delivery that names no pull, an arrival, another delivery that names no pull, two of the event `push` and one of the event `issues` that could not be read, and then meets the store busy. The second takes an arrival alone, and the third one delivery that names no pull. No card is due.
+/// Scenario: an engine loops for three beats. The first takes a delivery that names no pull, an arrival, another delivery that names no pull, four that could not be read, two of the event `push` for its `ref`, one of the same for its `after` and one of the event `issues` for no field, and then meets the store busy. The second takes an arrival alone, and the third one delivery that names no pull. No card is due.
 ///
 /// Expected behavior:
-/// - of the first beat, the loop tells two deliveries that name no pull, then three that could not be read, of the events `issues` and `push`, and then the failed taking;
+/// - of the first beat, the loop tells two deliveries that name no pull, then four that could not be read, by `issues` alone and `push` with each of its two fields, and then the failed taking;
 /// - of the second it tells nothing, and of the third one delivery that names no pull, and nothing of one that could not be read; each with the organisation, and nothing more.
 #[tokio::test(start_paused = true)]
 async fn the_loop_counts_the_deliveries_dropped_once_a_beat_and_by_why() {
     let no_pull = || Ok(Taking::Dropped(Dropped::NoPull));
-    let unreadable = |event: &str| {
+    let unreadable = |event: &str, field| {
         let event = event.parse().unwrap();
-        Ok(Taking::Dropped(Dropped::Unreadable(event)))
+        Ok(Taking::Dropped(Dropped::Unreadable { event, field }))
     };
     let nothing = || Ok(Taking::Nothing);
     let takings = [
         no_pull(),
         Ok(taken(2)),
         no_pull(),
-        unreadable("push"),
-        unreadable("issues"),
-        unreadable("push"),
+        unreadable("push", Some("ref")),
+        unreadable("issues", None),
+        unreadable("push", Some("after")),
+        unreadable("push", Some("ref")),
         Err(BUSY),
         Ok(taken(7)),
         nothing(),
@@ -408,10 +409,14 @@ async fn the_loop_counts_the_deliveries_dropped_once_a_beat_and_by_why() {
     };
     let unread = Told::UnreadableDeliveries {
         organisation: acme(),
-        count: 3,
-        events: ["issues", "push"]
-            .map(|event| event.parse().unwrap())
-            .into(),
+        count: 4,
+        deliveries: [
+            ("issues", None),
+            ("push", Some("after")),
+            ("push", Some("ref")),
+        ]
+        .map(|(event, field)| (event.parse().unwrap(), field))
+        .into(),
     };
     let busy = Told::NotTaken {
         organisation: acme(),

@@ -77,7 +77,7 @@ async fn each_command_of_a_turn_is_handed_on_whole() {
 }
 
 /// A code by which the board refuses a command, for each thing that a turn may do about one, with the status of its answer and how the fix opens.
-const FIXES: [(Code, u16, &str); 19] = [
+const FIXES: [(Code, u16, &str); 21] = [
     (
         Code::NoComment,
         404,
@@ -117,6 +117,12 @@ const FIXES: [(Code, u16, &str); 19] = [
         Code::NoSuchMove,
         409,
         "Read the turn's card, and send what its role allows now",
+    ),
+    (Code::Held, 409, "Send it no more: the card stands paused"),
+    (
+        Code::ReservedTag,
+        422,
+        "Leave it: the same command from a turn of this kind",
     ),
     (
         Code::Stale,
@@ -168,7 +174,11 @@ const FIXES: [(Code, u16, &str); 19] = [
         409,
         "Send the command again as the refusal's sentence says",
     ),
-    (Code::Held, 409, "Report the refusal"),
+    (
+        Code::Leak,
+        422,
+        "Write it again without it: say which credential it is",
+    ),
 ];
 
 /// A refusal of a turn's command is told in the board's words, and says what the turn does about it, as one that acts for no person and on one card; and a turn whose attempt is not live is told that, by a command as by a read.

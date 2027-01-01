@@ -10,8 +10,10 @@ use board_application::{Collected, PageAsked, Store, access, list_objects, read_
 use firstorder_http::{Asked, answered};
 use wire::Page;
 use wire::access::OrganisationId;
-use wire::endpoints::{Address, BOARD_AT, BOARDS_AT, SETTINGS_AT, TAG_AT, TAGS_AT};
-use wire::object::{BoardSpec, Object, SettingsSpec};
+use wire::endpoints::{
+    Address, BOARD_AT, BOARDS_AT, REPOSITORIES_AT, REPOSITORY_AT, SETTINGS_AT, TAG_AT, TAGS_AT,
+};
+use wire::object::{BoardSpec, Object, RepositorySpec, SettingsSpec};
 use wire::policy::Tag;
 
 use crate::Stores;
@@ -26,7 +28,7 @@ where
     A: access::SignIns<Unit = S::Unit> + Send + Sync + 'static,
     M: Fn(&OrganisationId) -> Stores<S, A> + Clone + Send + Sync + 'static,
 {
-    let (settings, boards) = (parts.clone(), parts.clone());
+    let (settings, boards, tags) = (parts.clone(), parts.clone(), parts.clone());
     Router::new()
         .merge(mounted(
             SETTINGS_AT,
@@ -42,9 +44,14 @@ where
             (BOARD_AT, "board"),
         ))
         .merge(collection::<Tag, _, _, _>(
-            parts,
+            tags,
             (TAGS_AT, "tags"),
             (TAG_AT, "tag"),
+        ))
+        .merge(collection::<RepositorySpec, _, _, _>(
+            parts,
+            (REPOSITORIES_AT, "repositories"),
+            (REPOSITORY_AT, "repository"),
         ))
 }
 

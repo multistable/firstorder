@@ -62,7 +62,7 @@ async fn a_stop_of_an_offer_that_nobody_claimed_withdraws_it_and_ends_its_turn()
 /// Scenario: the turn of a card is begun and claimed, and the claim taken. A person adds a tag whose hold is of turns, the engine advances the card, and the person takes the tag off. The pool claims, naming the attempt, and the engine advances the card; the pool claims, naming none; the engine takes what arrived and advances the card; and the pool claims.
 ///
 /// Expected behavior:
-/// - the first advance leaves the turn stopping, and its attempt kept, leaving;
+/// - the first advance leaves the turn stopping, by a line whose cause is the line that added the tag, and its attempt kept, leaving;
 /// - the pool's next claim is told to remove the attempt, and is handed nothing; and the card waits until the turn's limit, though nothing holds its turns;
 /// - once a claim names the attempt no more, what arrived writes `turn.ended`, stopped, and no attempt is kept;
 /// - the turn 2 then begins, and its attempt 1 is handed.
@@ -78,27 +78,70 @@ async fn a_stop_of_a_claimed_attempt_ends_its_turn_once_the_attempt_is_gone() {
 
     program.tagged(card, "paused").await;
     let stopping = program.advances(card).await;
+    let lines = program.both.entries(card).await;
     let leaving = program.kept(card).await;
     program.untagged(card, "paused").await;
     let told = program.claims(&[one]).await;
     let waits = program.advances(card).await;
     let nothing = handed(&program.claims(&[]).await);
-    let wrote = program.takes(card).await;
+    let gone = program.takes(card).await;
     let kept = program.kept(card).await;
     let again = program.advances(card).await;
     let claimed = handed(&program.claims(&[]).await);
     program.both.remove().await;
 
     assert_eq!(stopping, Advanced::Turned(Turned::Stopping(one)));
+    let [.., tag, stop] = lines.as_slice() else {
+        panic!("a tag's line and a stop's: {lines:?}")
+    };
+    let wrote = [tag.event.clone(), stop.event.clone()];
+    assert_eq!(kinds(&wrote), ["tag.added", "turn.stopping"]);
+    assert_eq!((tag.cause, stop.cause), (None, Some(tag.seq)));
     let stands: Vec<_> = leaving.iter().map(|kept| (kept.attempt, kept.is)).collect();
     assert_eq!(stands, [(one, Attempt::Leaving)]);
     assert_eq!((handed(&told), told.stopped), (vec![], vec![one]));
     let until = Some(at(limit));
     assert_eq!(waits, Advanced::Waits { until });
     assert_eq!(nothing, []);
-    assert_eq!((wrote, kept), (vec![end(1, Ending::Stopped)], vec![]));
+    assert_eq!((gone, kept), (vec![end(1, Ending::Stopped)], vec![]));
     assert_eq!(again, Advanced::Turned(Turned::Began(second_turn())));
     assert_eq!(claimed, [second_turn()]);
+}
+
+/// A paused card's turn is stopped, and none begins on the card while the tag stands, whatever is said on it and however long it stands; once it is resumed, the next turn begins.
+///
+/// Scenario: the turn of a card is begun and claimed, and the claim taken. A person pauses the card, and the engine advances it; the pool claims, naming none, and the engine takes what arrived and advances the card. A person comments, four hours pass, and the engine advances the card. The person resumes it, and the engine advances it.
+///
+/// Expected behavior:
+/// - what arrived ends the turn 1, stopped;
+/// - the card waits, for no time, once its turn ended, and after the comment too;
+/// - resumed, it has the turn 2 begun, with its attempt 1.
+#[tokio::test]
+async fn a_paused_card_has_no_turn_until_it_is_resumed() {
+    let mut program = Program::begun().await;
+    let card = program.waiting().await;
+    program.advances(card).await;
+    program.claims(&[]).await;
+    program.takes(card).await;
+
+    program.tagged(card, "paused").await;
+    program.advances(card).await;
+    program.claims(&[]).await;
+    let ended = program.takes(card).await;
+    let paused = program.advances(card).await;
+    let mut comment = CommentAdded::samples().swap_remove(0);
+    comment.reply_to = None;
+    program.writes(Event::CommentAdded(comment), card).await;
+    program.waits_out_the_limit();
+    let still = program.advances(card).await;
+    program.untagged(card, "paused").await;
+    let resumed = program.advances(card).await;
+    program.both.remove().await;
+
+    assert_eq!(ended, [end(1, Ending::Stopped)]);
+    let waits = Advanced::Waits { until: None };
+    assert_eq!([paused, still], [waits.clone(), waits]);
+    assert_eq!(resumed, Advanced::Turned(Turned::Began(second_turn())));
 }
 
 /// A turn ends at its limit, counted from its first claim, whatever became of its attempts: a claimed one is asked to go, and one that is offered is withdrawn; an offer of a turn that no pool ever claimed has no limit. What is told of the attempt after writes nothing, and drops it, and its card is due then.

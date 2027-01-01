@@ -32,6 +32,10 @@ pub(crate) mod reopen;
 pub(crate) mod show;
 pub(crate) mod split;
 pub(crate) mod take;
+/// The command that says what a card waits for: `card why`, a leaf's file in `src/card/waiting/`.
+pub(crate) mod waiting {
+    pub(crate) mod why;
+}
 pub(crate) mod withdraw_comment;
 
 use std::collections::BTreeMap;
@@ -366,6 +370,7 @@ const LOOKS: &[Code] = &[
     Code::NoTag,
     Code::NotOnCard,
     Code::AlreadySettled,
+    Code::Held,
     Code::BeforeAcceptance,
     Code::NoSuchMove,
 ];

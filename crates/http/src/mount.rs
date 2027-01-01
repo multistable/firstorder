@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How an endpoint is mounted, the same for every one: its path is read, what was asked is named, and its work is run, to its own end or until its caller goes. The crate's page says where each of the two endings is right, and an endpoint's context says which one it takes.
+//! How an endpoint is mounted, the same for every one that a credential opens: its path is read, what was asked is named, and its work is run, to its own end or until its caller goes. The crate's page says where each of the two endings is right, and an endpoint's context says which one it takes.
 
 use std::future::Future;
 
@@ -44,7 +44,7 @@ where
     Router::new().route(at.path, on(filter(at.method), handler))
 }
 
-/// Runs `work`, which does what was `asked`, to its end, though its caller goes, and returns its answer, or, for work that did not end, the `bug` that [`unended`] says. The work is a task of its own, which a second task waits for: that one writes the answer, so that the log line of a request that failed, by a panic too, is written whether or not its caller is still there.
+/// Runs `work`, which does what was `asked`, to its end, though its caller goes, and returns its answer, or, for work that did not end, a `bug` that says whether it panicked or was cancelled. The work is a task of its own, which a second task waits for: that one writes the answer, so that the log line of a request that failed, by a panic too, is written whether or not its caller is still there.
 pub async fn whole<F>(asked: Asked, work: F) -> Response
 where
     F: Future<Output = Result<Response, Stop>> + Send + 'static,
@@ -59,7 +59,7 @@ where
     written.unwrap_or_else(|error| refused(&asked, unended(Some(&error))))
 }
 
-/// Runs `work`, which does what was `asked`, in a task of its own that ends where this is dropped, as it is once the caller has gone, and returns its answer. Work that did not end is a `bug`, as [`unended`] says.
+/// Runs `work`, which does what was `asked`, in a task of its own that ends where this is dropped, as it is once the caller has gone, and returns its answer. Work that did not end is a `bug`, as it is under [`whole`].
 pub async fn ended<F>(asked: Asked, work: F) -> Response
 where
     F: Future<Output = Result<Response, Stop>> + Send + 'static,

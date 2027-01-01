@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the board's endpoints refuse, as `serve` answers it: the status of each refusal's class, and the order in which a request's steps refuse it. Each refusal's own fix is in `fixes`.
+//! What the board's endpoints refuse, as `serve` answers it: the status of each refusal's class, and the order in which a request's steps refuse it. Each refusal's own fix is in `fixes`; and what a command is refused for since it holds a credential, held to what a transcript is redacted of, in `leaks`.
 
 mod fixes;
+mod leaks;
 
 use std::io::Write;
 use std::net::{SocketAddr, TcpStream};
@@ -16,6 +17,12 @@ use crate::policy::folder;
 use crate::running::WAIT;
 use crate::schema::admitted;
 use crate::serve::fresh;
+
+/// The fix of `reserved_tag`.
+pub(crate) const RESERVED_TAG: &str = "Leave the tag out. An engineer, or an agent on their laptop, sends `pause` to a card to put it there and `resume` to take it off.";
+
+/// The fix of `not_paused`.
+pub(crate) const NOT_PAUSED: &str = "Send nothing: the card stands as the command would leave it.";
 
 /// The fix of `person_only`, whichever act of a person's own meets it, but the answer of an ask: it leaves the act to a person, and says where they do it.
 pub(crate) const A_PERSON: &str = "Leave it to a person, who does it signed in from a browser, by an address of their own, where the program knows its public address: no token that this door reads is such a session, and a laptop's, the owner's own among them, is an agent's.";

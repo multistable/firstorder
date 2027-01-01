@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The table of the endpoints: one row for each that the program answers for an organisation, which its path names, but for the one that tells a caller who they are; with its method, its path, what a caller needs to call it, which credentials open it, and the shapes that it reads and answers.
+//! The table of the endpoints: one row for each that the program answers, for an organisation or to a forge that tells it something, which its path names, but for the one that tells a caller who they are; with its method, its path, what a caller needs to call it, which credentials open it, and the shapes that it reads and answers.
 //!
 //! What mounts an endpoint, publishes it or calls it reads its row, and declares nothing of it again. Each collection states its rows in a file beside this one, as [`CARDS`] are the cards', and [`declared`] joins them. A row holds texts, a permission and the names of contracts, so that no row brings a part's code here.
 
 use std::fmt::{self, Display, Formatter};
 
 use super::caller::{self, CALLER_AT};
-use super::cards::CARDS;
-use super::{asked, boards, feed, listed, policy, pools, runners, settings, tags, turns};
+use super::cards::{CARDS, listed};
+use super::deliveries::{self, DELIVERY_AT};
+use super::pools::{self, runners};
+use super::{asked, boards, feed, policy, repositories, settings, tags, turns};
 use crate::access::Permission;
 
 /// The rows of the table that stand written, by the collection that they are of; those of a turn's commands, which are worked out from the cards' own, come after them, as [`declared`] gives them. Who the caller is stands first, since a caller may ask it before they know anything else. The list of the cards stands before the rest of theirs, beside the create, the first of them, since the two share one path.
@@ -20,10 +22,12 @@ const TABLE: &[&[Endpoint]] = &[
     settings::ROWS,
     boards::ROWS,
     tags::ROWS,
+    repositories::ROWS,
     policy::ROWS,
     pools::ROWS,
     runners::ROWS,
     turns::ROWS,
+    deliveries::ROWS,
 ];
 
 /// Returns every endpoint of the table, each once, in the table's order.
@@ -34,15 +38,15 @@ pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
 /// One endpoint, as the table declares it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Endpoint {
-    /// The collection that it is of, as its path says it: `caller`, `cards`, `asks`, `feed`, `settings`, `boards`, `tags`, `policy`, `pools` or `turns`.
+    /// The collection that it is of, as its path says it: `caller`, `cards`, `asks`, `feed`, `settings`, `boards`, `tags`, `repositories`, `policy`, `pools`, `turns` or `deliveries`.
     pub collection: &'static str,
-    /// What it does there: a command's name, `read`, `list`, `make`, `runner-` and the name of a call that a pool's runner (of a pool) makes, or, of a turn host's, `card`, `report`, `end` or the name of a command that its turn sends. No two rows of a collection have one act.
+    /// What it does there: a command's name, `read`, `why`, `list`, `make`, `runner-` and the name of a call that a pool's runner (of a pool) makes, or, of a turn host's, `card`, `report`, `end` or the name of a command that its turn sends, or `receive`. No two rows of a collection have one act.
     pub act: &'static str,
     /// Where a router mounts it, which the endpoints of a card's commands share, and those of a turn's.
     pub address: Address,
     /// What a caller needs to call it.
     pub asks: Asks,
-    /// What opens it: each credential that it takes, and it refuses every other.
+    /// What opens it: each credential that it takes, and it refuses every other. Empty where a signature opens it, as [`Asks::Signature`] says: such an endpoint reads no credential, whatever its request shows.
     pub opened_by: &'static [Credential],
     /// The names that its query may hold, each at most once.
     pub query: &'static [Query],
@@ -70,10 +74,10 @@ impl Endpoint {
         self.address.path.replace("{command}", self.act)
     }
 
-    /// Returns whether its path names the organisation that it answers for, as `/v1/orgs/{org}`, to which the credential of each request is then held. Every row's does but one's: [`CALLER_AT`] answers for the organisation that the credential itself names. Whoever walks the table by an organisation asks this of each row, and nothing else leaves a row out of such a walk. A test holds that no path says otherwise, so a second row whose path names no organisation is written here too, by whoever has read what then holds its credential to one.
+    /// Returns whether its path names the organisation that it answers for, as `/v1/orgs/{org}`, to which the credential of each request is then held. Every row's does but two's: [`CALLER_AT`] answers for the organisation that the credential itself names, and no credential opens [`DELIVERY_AT`], which finds whose a delivery is by what the forge signed. Whoever walks the table by an organisation asks this of each row, and nothing else leaves a row out of such a walk. A test holds that no path says otherwise, so another row whose path names no organisation is written here too, by whoever has read what then holds its credential to one.
     #[must_use]
     pub fn names_its_organisation(&self) -> bool {
-        self.address != CALLER_AT
+        self.address != CALLER_AT && self.address != DELIVERY_AT
     }
 }
 
@@ -108,7 +112,7 @@ pub enum Method {
     Put,
 }
 
-/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it, or, for who they are themselves, nothing but a credential that opens it. One endpoint asks more than the one whatever its caller sends, the read of the whole policy: its row holds the first of [`POLICY_ASKS`](super::POLICY_ASKS), and its sentence names them all. Each command is judged by it, and so is each write of an object, and each read but a caller's of themselves, the feed's line by line: access's page says what else judges who may act. By which credentials a caller may show who they are is said beside it, as [`Endpoint::opened_by`].
+/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it, or, for who they are themselves, nothing but a credential that opens it. One endpoint asks more than the one whatever its caller sends, the read of the whole policy: its row holds the first of [`POLICY_ASKS`](super::POLICY_ASKS), and its sentence names them all. Each command is judged by it, and so is each write of an object, and each read but a caller's of themselves, the feed's line by line: access's page says what else judges who may act. By which credentials a caller may show who they are is said beside it, as [`Endpoint::opened_by`]; the one that a forge calls takes none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asks {
     /// The permission of the act that the command's name says. Where what a caller sends means another act, that act's permission is asked in its place, so that a caller may hold that one alone. A create asks others beside it, as its row says.
@@ -121,9 +125,11 @@ pub enum Asks {
     Attempt,
     /// No permission: whoever calls asks of themselves alone, and is told nothing of anybody else.
     Themselves,
+    /// No permission, and no credential opens it: a forge alone sends it, and signs it with the secret of the app that its path names. It is the one way in that nobody signs in to.
+    Signature,
 }
 
-/// What a request shows to say who calls: a token of one type, or the sign-in of a person's browser. A request shows one, and one that shows two is refused.
+/// What a request shows to say who calls: a token of one type, or the sign-in of a person's browser. A request shows one, and one that shows two is refused at each endpoint that one opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Credential {
     /// A laptop's token.
@@ -189,6 +195,8 @@ pub enum Takes {
     Call(Shape),
     /// The making of the object that its path names: its body, of [`LIMIT`](super::LIMIT) bytes at most, and [`ABSENT`] in the header [`IF_NONE_MATCH`]; with no key, since the object's id tells whether it was made, and with no query, any name of which is refused.
     Make(Shape),
+    /// A delivery of a forge: its body, of [`DELIVERY_LIMIT`](super::DELIVERY_LIMIT) bytes at most, in the forge's own form, so that no contract of the program's states its shape. The forge says in headers of its own which delivery it is, of what event, and how it signed it.
+    Delivery,
 }
 
 /// The header by which a request says that it makes an object, and replaces none.

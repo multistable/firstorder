@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Landing's rules, as `dev cases` answers them: each reads its case's arguments in landing's words, a pull as a pull as read writes it and a pull's text as a string, asks landing's rule, and writes its answer in the same words.
 //!
-//! A card is written as its key, as `"FO-12"`. A status is written as `{"status": …}`, a flaw as `{"flaw": …}`, an apply as `{"apply": …}` and a person's merge as `{"merges": "person"}`, each with what it says of beside it and who acts on it under `acts`; the sign-off as `{"sign_off": […]}`, with each thing that owes it, and a check as `{"check": …}`, both with no `acts`, since the board says who acts on each. A verdict is written as `{"verdict": …}`, with what it says and the named statuses that failed and that nothing requires, under `unrequired`. A case whose pull is not open, for `landing.statuses`, or that names one pull twice, for `landing.flaws` and `landing.verdict`, cannot be read, as one whose arguments are of another shape.
+//! A card is written as its key, as `"FO-12"`. A status is written as `{"status": …}`, a flaw as `{"flaw": …}`, an apply as `{"apply": …}` and a person's merge as `{"merges": "person"}`, each with what it says of beside it and who acts on it under `acts`; the sign-off as `{"sign_off": […]}`, with each thing that owes it, and a check as `{"check": …}`, both with no `acts`, since the board says who acts on each. A verdict is written as `{"verdict": …}`, with what it says and the named statuses that failed and that nothing requires, under `unrequired`. A case whose pull is not open, or whose repository does not say what it requires, for `landing.statuses`, or that names one pull twice, for `landing.flaws` and `landing.verdict`, cannot be read, as one whose arguments are of another shape.
 
 use cli::Ruled;
 use std::collections::BTreeMap;
@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use wire::Time;
 use wire::board::CheckName;
 use wire::landing::{Login, PullRead, PullRef};
-use wire::policy::{Repositories, Repository, Requirement};
+use wire::policy::{Repositories, RepositoryEntry, Requirement};
 
 use super::{answer, args, ruled};
 
@@ -33,8 +33,8 @@ struct Text {
 struct Statuses {
     /// The pull, as read, which must be open.
     read: PullRead,
-    /// Its repository's entry in `repositories.toml`.
-    repository: Repository,
+    /// Its repository's entry in `repositories.toml`, which must say what the repository requires.
+    repository: RepositoryEntry,
 }
 
 /// The arguments of `landing.flaws`.
@@ -46,7 +46,7 @@ struct Flaws {
     /// The card's pulls that the read did not reach.
     unread: Vec<PullRef>,
     /// The entries of `repositories.toml`, in their order.
-    repositories: Vec<Repository>,
+    repositories: Vec<RepositoryEntry>,
     /// The program's own login.
     program: Login,
 }
@@ -60,7 +60,7 @@ struct Judged {
     /// The card's pulls that the read did not reach.
     unread: Vec<PullRef>,
     /// The entries of `repositories.toml`, in their order.
-    repositories: Vec<Repository>,
+    repositories: Vec<RepositoryEntry>,
     /// The program's own login.
     program: Login,
     /// The requirements of the tags in effect on the card, as `tags.toml` writes them.
@@ -80,11 +80,24 @@ pub(super) fn cards(case: &Value) -> Ruled {
 
 /// What keeps an open pull from merging, of what the forge reports of it.
 pub(super) fn statuses(case: &Value) -> Ruled {
-    let kept = args::<Statuses>(case).and_then(|args| match &args.read {
-        PullRead::Open(open) => Ok(landing_domain::statuses(open, &args.repository)),
-        PullRead::Merged { pull, statuses: _ } | PullRead::Closed { pull } => Err(format!(
-            "gives a pull, {pull}, that is not open, and only an open pull is kept from merging."
-        )),
+    let kept = args::<Statuses>(case).and_then(|args| {
+        let repository = &args.repository.spec;
+        let required = repository.required.as_deref().ok_or_else(|| {
+            format!(
+                "gives an entry of {} that does not say what it requires, so that what keeps a pull there is not known.",
+                repository.name
+            )
+        })?;
+        match &args.read {
+            PullRead::Open(open) => Ok(landing_domain::statuses(
+                open,
+                required,
+                repository.merges(),
+            )),
+            PullRead::Merged { pull, statuses: _ } | PullRead::Closed { pull } => Err(format!(
+                "gives a pull, {pull}, that is not open, and only an open pull is kept from merging."
+            )),
+        }
     });
     ruled(kept.map(|kept| Value::Array(kept.iter().map(status).collect())))
 }
@@ -254,6 +267,9 @@ fn flaw(flaw: &Flaw) -> Value {
         Flaw::OtherBase(pull) => json!({"flaw": "other_base", "pull": pull, "acts": acts}),
         Flaw::Fork(pull) => json!({"flaw": "fork", "pull": pull, "acts": acts}),
         Flaw::OtherBot(pull) => json!({"flaw": "other_bot", "pull": pull, "acts": acts}),
+        Flaw::RequiredUnknown(pull) => {
+            json!({"flaw": "required_unknown", "pull": pull, "acts": acts})
+        }
         Flaw::Closed(pull) => json!({"flaw": "closed", "pull": pull, "acts": acts}),
         Flaw::Several { repository, pulls } => json!({
             "flaw": "several",

@@ -35,6 +35,11 @@ mod policy;
 mod read;
 mod refused;
 mod replay;
+/// The commands that read the repositories, whose leaves' files stand in `src/repository/`: `repository list`, a page of them, and `repository get`, one.
+mod repository {
+    pub(crate) mod get;
+    pub(crate) mod list;
+}
 mod serve;
 /// The commands that go on, beside `serve`: `up`, which serves, and `smoke`, which walks a card over a server that is up; the leaf's file of each stands in `src/serving/`.
 mod serving {

@@ -208,6 +208,7 @@ impl Transport for Server {
                 self.page(after.map_or(0, |seq| seq.get().get()))
             }
             Call::Read { card: _ }
+            | Call::Why { card: _ }
             | Call::List {
                 filter: _,
                 after: _,
@@ -219,6 +220,8 @@ impl Transport for Server {
                 limit: _,
             }
             | Call::Policy
+            | Call::Repositories { after: _, limit: _ }
+            | Call::Repository { repository: _ }
             | Call::Register { pool: _, call: _ }
             | Call::Claim { pool: _, call: _ }
             | Call::Return { pool: _, call: _ }

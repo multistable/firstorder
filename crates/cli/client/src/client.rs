@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The client, and the calls of the cards, the read of the policy, the calls of a pool's runner and those of what runs a turn, each answered with the type that it asks for or with the refusal whole.
+//! The client, and the calls of the cards, the reads of the policy and of the repositories, the calls of a pool's runner and those of what runs a turn, each answered with the type that it asks for or with the refusal whole.
 
 use std::fmt::{self, Debug, Formatter};
 use std::num::NonZeroU32;
@@ -7,16 +7,16 @@ use std::num::NonZeroU32;
 use serde::de::DeserializeOwned;
 use serde::{Serialize, Serializer};
 use serde_json::Value;
-use wire::Envelope;
 use wire::board::{
     AsksPage, CardFilter, CardId, CardView, CardsPage, Command, CommandKey, Committed, Create, Seq,
 };
 use wire::flow::{
-    Acknowledged, ClaimAnswer, ClaimCall, EndCall, RegisterCall, ReportAnswer, ReportCall,
+    Acknowledged, CardWhy, ClaimAnswer, ClaimCall, EndCall, RegisterCall, ReportAnswer, ReportCall,
     RetireCall, ReturnAnswer, ReturnCall, TurnNumber,
 };
-use wire::object::Id;
+use wire::object::{Id, Object};
 use wire::policy::PolicyWhole;
+use wire::{Envelope, Page};
 
 use crate::call::{Call, Response, Stop, Transport};
 
@@ -98,6 +98,15 @@ impl<'a> Client<'a> {
         self.called(&Call::Read { card })
     }
 
+    /// Returns why the card waits that `card` names, by its id or its key.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create).
+    pub fn why(&self, card: &str) -> Result<Read<CardWhy>, Box<Stop>> {
+        self.called(&Call::Why { card })
+    }
+
     /// Returns a page of the open cards that the caller reads, narrowed by `filter`, `limit` of them at the most: the newest first, from the one after that which the line `after` created, or from the newest where it is absent; and beside it the counts of the whole list.
     ///
     /// # Errors
@@ -137,6 +146,28 @@ impl<'a> Client<'a> {
     /// As [`create`](Self::create); among the server's refusals, `not_permitted` with the first of the permissions of the read that the caller lacks.
     pub fn policy(&self) -> Result<Read<PolicyWhole>, Box<Stop>> {
         self.called(&Call::Policy)
+    }
+
+    /// Returns a page of the repositories that the policy in force of the caller's organisation lists, each as an object, `limit` of them at the most: in the order of their ids, from the one after `after`, or from the first where it is absent. Each spec is read as it came, so that one of a newer server is read too.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create).
+    pub fn repositories(
+        &self,
+        after: Option<&Id>,
+        limit: usize,
+    ) -> Result<Read<Page<Object<Value>>>, Box<Stop>> {
+        self.called(&Call::Repositories { after, limit })
+    }
+
+    /// Returns the repository `repository`, as the policy in force of the caller's organisation says it, its spec read as it came, as [`repositories`](Self::repositories) reads each.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create); among the server's refusals, `no_object` where the policy lists none of that id.
+    pub fn repository(&self, repository: &Id) -> Result<Read<Object<Value>>, Box<Stop>> {
+        self.called(&Call::Repository { repository })
     }
 
     /// Makes the call `register` of `pool`, as `call` says, and returns that it was taken.

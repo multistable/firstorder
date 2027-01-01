@@ -21,6 +21,7 @@ mod flow {
     mod order;
     mod pool;
     mod report;
+    mod why;
 }
 #[cfg(test)]
 mod holders;
@@ -39,6 +40,7 @@ mod objects {
     mod board;
     mod fields;
     mod pool;
+    mod repository;
     mod settings;
     mod tag;
     mod write;

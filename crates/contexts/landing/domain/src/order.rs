@@ -2,7 +2,8 @@
 //! The order of a change's repositories, and when one has landed, as law 6 of landing's page states: the first repository in the table's order that has not landed is the one that a verdict judges.
 
 use wire::landing::{OpenPull, PullRead, PullRef, StatusBeginning, StatusName, StatusRun};
-use wire::policy::{Repositories, Repository};
+use wire::object::RepositorySpec;
+use wire::policy::Repositories;
 
 use crate::pulls::{Pulled, Pulls};
 use crate::statuses::{Standing, standing};
@@ -35,8 +36,8 @@ impl Apply {
 pub(crate) enum First<'a> {
     /// It holds an open pull, which the verdict judges.
     Open {
-        /// The repository's entry in the table.
-        repository: &'a Repository,
+        /// What the repository's entry in the table says of it.
+        repository: &'a RepositorySpec,
         /// The open pull.
         pull: &'a OpenPull,
     },
@@ -46,7 +47,8 @@ pub(crate) enum First<'a> {
 
 /// Returns the first repository of the change of `pulls`, in the order of `table`, that has not landed: where the repository names its apply, each merged pull whose apply has not passed, whatever is open beside it; else the open pull with the lowest number, a closed pull beside it being an earlier attempt. None where each repository of the change has landed. A repository that the table does not name is never in the order, and one whose pulls all closed, or one with a pull unread, is a flaw of the change, which the verdict judges first.
 pub(crate) fn first<'a>(pulls: &'a Pulls, table: &'a Repositories) -> Option<First<'a>> {
-    table.repository.iter().find_map(|repository| {
+    table.repository.iter().find_map(|entry| {
+        let repository = &entry.spec;
         let reads = pulls.each().filter_map(|(pull, pulled)| match pulled {
             Pulled::Read(read) if pull.repository == repository.name => Some(read),
             Pulled::Read(_) | Pulled::Unread => None,

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-landing-infrastructure"
-description = "Landing's adapters: the forge, read on GitHub, and its deliveries, told from anyone else's and read into what they say; and the forge tokens of the program's app, minted and revoked there."
+description = "Landing's adapters: the forge, read on GitHub, its deliveries, told from anyone else's and read into what they say, a repository's workflows, each read from its file, and the forge tokens of the program's app, minted and revoked there."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,6 +17,8 @@ workspace = true
 base64.workspace = true
 # A question's body, and an answer's.
 bytes = { version = "1.12.2", default-features = false, features = ["std"] }
+# The query of a question that asks for a branch's pulls, whose name may hold any character.
+form_urlencoded = { version = "1.2.3", default-features = false, features = ["alloc"] }
 # A question's address and headers, an answer's status and headers, and a delivery's headers.
 http = { version = "1.4.0", default-features = false, features = ["std"] }
 # The time in a response's `date` and `x-ratelimit-reset`, as a limit's end, and the seconds that a
@@ -33,6 +35,8 @@ octocrab = { version = "0.55.6", default-features = false }
 outward.workspace = true
 # GitHub's pull and its token, read into the fields that the adapter reads.
 serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
+# A workflow's file, which is YAML that anyone may have written.
+serde-saphyr.workspace = true
 serde_json.workspace = true
 wire.workspace = true
 
@@ -41,6 +45,8 @@ wire.workspace = true
 landing-ports = { workspace = true, features = ["suite"] }
 # The stand-in in memory for GitHub, by which the tests of a forge token ask.
 outward = { workspace = true, features = ["test-server"] }
+# The files that the reader of a workflow may not panic on.
+proptest.workspace = true
 # A test's runtime; a server that answers a body shorter than it said, or a byte at a time,
 # which the stand-in cannot; and `test-util`, a clock that moves by itself where every task
 # waits, so that no test waits out the longest wait.
