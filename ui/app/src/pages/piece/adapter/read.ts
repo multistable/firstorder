@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the piece's adapter reads of the server, before any of it is a fact of the page's: the card,
-// its lines of the feed and the organisation's settings.
+// its lines of the feed, and who reads them, with the name and the zone of their organisation.
+import * as callers from "firstorder/api/caller";
 import * as cards from "firstorder/api/cards";
-import * as settings from "firstorder/api/settings";
+import type { CallerView } from "firstorder/contracts/caller";
 import type { CardView } from "firstorder/contracts/card-view";
 import type { FeedItem } from "firstorder/contracts/feed";
-import type { SettingsSpec } from "firstorder/contracts/settings";
 import type { Credentials } from "firstorder/send";
 import type { RefusalDrawn } from "firstorder-kit/refusal";
 
@@ -16,7 +16,8 @@ export interface PieceRead {
   readonly card: CardView;
   /** Every line about the card that the caller may read, the oldest first. */
   readonly lines: readonly FeedItem[];
-  readonly settings: SettingsSpec;
+  /** Who reads the page, as the server knows them by what signed them in. */
+  readonly caller: CallerView;
 }
 
 /** Reads a piece by its key, or gives the refusal of what was refused first. It fails with the client's `Unanswered` where a call has no answer. */
@@ -29,14 +30,14 @@ export async function readPiece(
   if (!card.ok) {
     return written(card);
   }
-  const [set, lines] = await Promise.all([
-    settings.read(credentials, { org }),
+  const [caller, lines] = await Promise.all([
+    callers.read(credentials),
     linesOf(credentials, org, card.result.id),
   ]);
-  if (!set.ok) {
-    return written(set);
+  if (!caller.ok) {
+    return written(caller);
   }
-  return Array.isArray(lines) ? { card: card.result, lines, settings: set.result.spec } : lines;
+  return Array.isArray(lines) ? { card: card.result, lines, caller: caller.result } : lines;
 }
 
 /** Returns a text of a line's payload, or nothing where it holds none by that name. */

@@ -11,15 +11,23 @@ interface Written {
 /** The classes of a field of several lines. */
 const LINES = "k-input k-input--multi";
 
-/** A field whose name is not drawn, since what stands round it says what it is for. */
+/** A field whose name is not drawn, since what stands round it says what it is for. One that is `off` takes no words and no focus. */
 export function Lines({
   label,
+  off = false,
   value,
   onChange,
-}: Written & { readonly label: string }): ReactElement {
+}: Written & { readonly label: string; readonly off?: boolean }): ReactElement {
   return (
     <label className="k-field">
-      <textarea className={LINES} rows={2} aria-label={label} value={value} onChange={onChange} />
+      <textarea
+        className={LINES}
+        rows={2}
+        aria-label={label}
+        disabled={off}
+        value={value}
+        onChange={onChange}
+      />
     </label>
   );
 }

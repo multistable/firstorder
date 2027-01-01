@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // The area `comment` of the kit, held to the signed boards by its markup.
+import type { ReactElement } from "react";
 import { expect, test } from "vitest";
 
+import { Button, Sent } from "../src/action/index.ts";
 import { Comment, CommentBox } from "../src/comment/index.ts";
 import { boards, parts, changed, press, wired } from "./helpers/page.ts";
+import { drawn as markup } from "./helpers/signed.ts";
 
 /**
  * Every comment of the signed boards is the kit's.
@@ -109,6 +112,22 @@ test("every box of a comment is drawn as the signed boards draw it", () => {
   expect(drawn).toEqual(boards("k-comment-box"));
 });
 
+/** Returns a box that holds some words, which are on their way where they are called something. */
+function written(sending?: string): ReactElement {
+  return (
+    <CommentBox
+      piece="INS-12"
+      help=""
+      send="primary"
+      sending={sending}
+      size="small"
+      value="By the day"
+      onChange={changed}
+      onSend={press}
+    />
+  );
+}
+
 /**
  * A comment's box holds its words, and tells of a change and of Send apart.
  *
@@ -118,21 +137,34 @@ test("every box of a comment is drawn as the signed boards draw it", () => {
  * - its field holds the words and is given the first function, and its button the second.
  */
 test("a comment's box tells of a change and of Send", () => {
-  const box = (
-    <CommentBox
-      piece="INS-12"
-      help=""
-      send="primary"
-      size="small"
-      value="By the day"
-      onChange={changed}
-      onSend={press}
-    />
-  );
+  const box = written();
 
   expect([wired(box, "value"), wired(box, "onChange"), wired(box, "onClick")]).toEqual([
     ["By the day"],
     [changed],
     [press],
   ]);
+});
+
+/**
+ * While its words are on their way, a comment's box has the mark of that in Send's place.
+ *
+ * Scenario: the same box is drawn as its words are sent, and as they are not.
+ *
+ * Expected behavior:
+ * - the two are the same but for the button, in whose place stands the mark, and the first has no press;
+ * - its field is the reader's to write in still.
+ */
+test("a comment on its way has its mark in the place of Send", () => {
+  const sending = written("comment");
+  const send = (
+    <Button size="small" onPress={press}>
+      Send
+    </Button>
+  );
+
+  expect(markup(sending)).toBe(
+    markup(written()).replace(markup(send), markup(<Sent act="comment" />)),
+  );
+  expect([wired(sending, "onClick"), wired(sending, "onChange")]).toEqual([[], [changed]]);
 });

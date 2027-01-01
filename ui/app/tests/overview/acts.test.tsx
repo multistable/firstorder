@@ -5,11 +5,12 @@ import { expect, test, vi } from "vitest";
 import { Body } from "../../src/pages/overview/body.tsx";
 import { type ActPlace, AT_FIRST, type Held } from "../../src/pages/overview/drawn.ts";
 import { offline, today, unfolded } from "../../src/pages/overview/invented.ts";
+import { partsAs } from "../helpers/markup.ts";
 import { framed, still } from "../helpers/overview.tsx";
 import { kept, told } from "../helpers/page.tsx";
 import { focusedIn, press, pressesOf } from "../helpers/presses.ts";
 
-/** What a press did: the calls of the port, where each act was taken, and each change of what the page holds. */
+/** What a press did: the calls of the port, where each act was taken with what its mark calls it, and each change of what the page holds. */
 interface Did {
   readonly calls: unknown[][];
   readonly taken: unknown[];
@@ -21,7 +22,7 @@ function take(words: string, held: Held = AT_FIRST): Did {
   const { acts, calls } = kept(today.acts);
   const { holding, taken, changes } = told<Held, ActPlace>(held);
   press(Body({ port: { ...today, acts }, width: "desk", holding }), words);
-  return { calls, taken: taken.map(([at]) => at), changes };
+  return { calls, taken: taken.map(([at, named]) => [at, named]), changes };
 }
 
 /**
@@ -32,7 +33,8 @@ function take(words: string, held: Held = AT_FIRST): Did {
  *
  * Expected behavior:
  * - each makes one call, of the act that its word names, with the ask's id, and an option where it takes one;
- * - each is taken at its own ask, and changes nothing of what the page holds.
+ * - each is taken at its own ask, under the name that its mark is to call it, and changes nothing of what the
+ *   page holds.
  */
 test("each answer is its own call of the port, of its own ask", () => {
   const acts = [
@@ -58,24 +60,59 @@ test("each answer is its own call of the port, of its own ask", () => {
     [["answer", "limits-pull-request", "link"]],
     [["answer", "limits-pull-request", "other"]],
   ]);
-  expect(acts.map(({ taken }) => taken)).toEqual(acts.map(({ calls }) => [calls[0]?.[1]]));
+  expect(acts.flatMap(({ taken }) => taken)).toEqual([
+    ["limits-sign-off", "sign-off"],
+    ["postgres-revision-4", "accept"],
+    ["workers-budget", "raise"],
+    ["workers-budget", "take over"],
+    ["refunds-day", "answer"],
+    ["refunds-day", "answer"],
+    ["currency-reply", "pass on"],
+    ["limits-pull-request", "answer"],
+    ["limits-pull-request", "answer"],
+  ]);
   expect(acts.flatMap(({ changes }) => changes)).toEqual([]);
 });
 
-/** Returns whether each ask that the page draws takes the focus as it comes. */
+/**
+ * While the answer to an ask is sending, its mark stands in the place of that ask's answers alone.
+ *
+ * Scenario: the ordinary day is drawn, in which the raise of a budget, the third of its asks, is sending.
+ *
+ * Expected behavior:
+ * - the page has every press of the same day with nothing on its way, but that ask's two;
+ * - the third ask says that the raise is sending, and no other ask says so of anything.
+ */
+test("while an answer is sending, its mark takes the place of its own ask's presses", () => {
+  const sending = { at: "workers-budget", act: "raise" };
+  const day = Body({ port: today, width: "desk", holding: still() });
+  const page = Body({ port: today, width: "desk", holding: still(undefined, { sending }) });
+
+  const gone = pressesOf(day).filter((word) => !pressesOf(page).includes(word));
+  expect(gone).toEqual(["Raise to $250", "Take over"]);
+  expect(pressesOf(page)).toHaveLength(pressesOf(day).length - 2);
+  expect(partsAs(page, "k-item").map((lines) => lines.includes('"raise\u00A0· sending"'))).toEqual([
+    false,
+    false,
+    true,
+  ]);
+});
+
+/** Returns whether the words of each ask that the page draws take the focus as they come. */
 function focused(held: Held): boolean[] {
-  return focusedIn(Body({ port: today, width: "desk", holding: still(held) }), "k-item");
+  return focusedIn(Body({ port: today, width: "desk", holding: still(held) }), "k-item-body");
 }
 
 /**
- * The press under the asks brings in the rest, the first of which takes the focus, and puts them back.
+ * The press under the asks brings in the rest, and puts them back: the words of the first of them take the
+ * focus.
  *
  * Scenario: "and 3 more" is taken, then "Show fewer". The page is drawn as each leaves it, and as a state
  * of the check opens it, with every ask and nobody's press.
  *
  * Expected behavior:
  * - neither calls anything of the port;
- * - after the first, the fourth of the six asks takes the focus, and no other;
+ * - after the first, the words of the fourth of the six asks take the focus, and no other's;
  * - after the second, and where nobody pressed, none does.
  */
 test("the press under the asks brings in the rest, and puts them back", () => {
