@@ -116,7 +116,7 @@ impl<'a> Said<'a> {
     }
 }
 
-/// Returns whether `moved`, by `actor`, says a no, as the table of yes and no of `docs/spec/board.md` reads a move: an engineer's move into dropped of a card that they neither reported nor own, out of a role short of the gate, by the mover's own right. The move into dropped of the card's `reporter` or of its `owner`, their own or a turn's that cites them, withdraws the card, and the platform's moves follow a no and say none. A card whose reporter and owner the run does not know says none. Flow restates this reading from the board's table.
+/// Returns whether `moved`, by `actor`, says a no, as the table of yes and no of `docs/spec/board.md` reads a move: an engineer's move into dropped of a card that they neither reported nor own, out of a role short of the gate, by the mover's own right. The move into dropped of the card's `reporter` or of its `owner` withdraws the card, and so does a turn's that cites them, which only an old log holds; and the platform's moves follow a no and say none. A card whose reporter and owner the run does not know says none. Flow restates this reading from the board's table.
 pub(crate) fn declines(
     moved: &CardMoved,
     actor: &ActorId,

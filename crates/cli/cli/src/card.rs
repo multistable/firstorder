@@ -368,7 +368,6 @@ const LOOKS: &[Code] = &[
     Code::NoAsk,
     Code::NoLink,
     Code::NoTag,
-    Code::NotOnCard,
     Code::AlreadySettled,
     Code::Held,
     Code::BeforeAcceptance,

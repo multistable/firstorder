@@ -17,10 +17,7 @@ use super::stopped;
 #[test]
 fn a_pause_that_would_stop_nothing_is_told_how_to_halt_the_cards_work() {
     let pause = Command::Pause(Pause { reason: None });
-    let to_working = Command::Move(Move {
-        to: Role::Working,
-        cites: None,
-    });
+    let to_working = Command::Move(Move { to: Role::Working });
     let nothing = "The policy in force declares no tag `paused` with a hold of turns, so a pause would stop nothing.";
     let told = |command: &Command, message: &str| {
         let refusal = Refusal::new(Code::NoSuchMove, message);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a decision reads beside the card, the command and the caller: the policy as the board judges it, the board's channels, who may own a card, the people whom a new card takes from another, the number to give, today's count for each capped tag, the engineers in their order, the cited comment's author, and an attached file's facts.
+//! What a decision reads beside the card, the command and the caller: the policy as the board judges it, the board's channels, who may own a card, the people whom a new card takes from another, the number to give, today's count for each capped tag, the engineers in their order, and an attached file's facts.
 //!
 //! The store and the policy's reader build it in the transaction that decides, and speak ids throughout: a name that a person wrote in a policy file is translated at the policy's edge, never here.
 
@@ -31,8 +31,6 @@ pub struct Given {
     pub today: BTreeMap<TagId, u32>,
     /// The engineers, in the round robin's order.
     pub engineers: Vec<Engineer>,
-    /// Who wrote the comment that the command cites. Absent where it cites none, or names none on the card.
-    pub cited: Option<Author>,
     /// The file that an `attach` names, as the store holds it. Absent from any other command.
     pub file: Option<Stored>,
 }
@@ -107,19 +105,6 @@ pub enum Presence {
     Present,
     /// Not present: the round robin passes them, unless no engineer is present.
     Absent,
-}
-
-/// Who wrote a comment, by the sort of actor.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Author {
-    /// A person, with their role (of a person), whatever surface they wrote from.
-    Person(PersonRole),
-    /// An agent: a turn, or a person's laptop.
-    Agent,
-    /// An extension.
-    Extension,
-    /// The platform.
-    Platform,
 }
 
 /// Returns whether a person of `role` counts as an engineer, wherever the board judges a role: an engineer or an owner. The round robin's engineers are the policy's list, apart from this.

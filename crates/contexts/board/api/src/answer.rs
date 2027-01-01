@@ -59,7 +59,7 @@ pub(crate) const BAD_KEY: &str = "Send the command with a key of its own, of 1 t
 /// The fix of a refusal that only a person's own session may lift, which a browser that they signed in from has and no token is.
 pub(crate) const A_PERSON: &str = "Leave it to a person, who does it signed in from a browser, by an address of their own, where the program knows its public address: no token that this door reads is such a session, and a laptop's, the owner's own among them, is an agent's.";
 
-/// The fix of `no_comment`, and of `not_on_card`, whose words are a comment.
+/// The fix of `no_comment`.
 const NO_COMMENT: &str = "Name a comment that the card holds, by an id that its card view lists under `comments`, and send the command again under a new key.";
 
 /// The fix of `no_ask`.
@@ -124,7 +124,7 @@ const NOT_PERMITTED: (&str, &str) = (
 const NEVER_WAIVABLE: &str = "Send nothing: no one waives the check or says that it is not needed, and it settles as its own runs say.";
 
 /// The fix of `not_an_engineer`.
-const NOT_AN_ENGINEER: &str = "Name a person whom the policy in force lists as an `engineer`: assign the card to one, or cite words that one wrote, for which an `owner`'s serve too, and those of whoever holds `admin` at the organisation; and send the command again under a new key.";
+const NOT_AN_ENGINEER: &str = "Name a person whom the policy in force lists as an `engineer`, and send the command again under a new key.";
 
 /// The fix of `not_an_owner`.
 const NOT_AN_OWNER: &str = "Name a person whom the policy in force lists as an `owner`, an `engineer` or a `reporter`, or who holds `admin` at the organisation, and send the command again under a new key.";
@@ -187,7 +187,7 @@ pub(crate) const fn doing(method: Method) -> Doing {
 }
 
 /// The fixes of each code that a request to an endpoint of the board's meets today, as [`of`] takes them: one that is told alike to a request that sends and to one that reads stands twice. A code without a row is met at none of them; which those are, the tests list, so that a code that is added is placed by somebody.
-const FIXES: [(Code, (&str, &str)); 38] = [
+const FIXES: [(Code, (&str, &str)); 37] = [
     (Code::NoCard, NO_CARD),
     (Code::NoComment, alike(NO_COMMENT)),
     (Code::NoAsk, alike(NO_ASK)),
@@ -218,7 +218,6 @@ const FIXES: [(Code, (&str, &str)); 38] = [
     (Code::NeverWaivable, alike(NEVER_WAIVABLE)),
     (Code::NotAnEngineer, alike(NOT_AN_ENGINEER)),
     (Code::NotAnOwner, alike(NOT_AN_OWNER)),
-    (Code::NotOnCard, alike(NO_COMMENT)),
     (Code::EmptyWords, alike(EMPTY_WORDS)),
     (Code::Leak, alike(LEAK)),
     (Code::BadRef, BAD_REF),

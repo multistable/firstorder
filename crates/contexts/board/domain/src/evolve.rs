@@ -193,7 +193,7 @@ fn fold_decision(card: &mut Card, decision: Decision, entry: &Entry) {
     settle_by_act(card, AskKind::Acceptance, entry);
 }
 
-/// Folds a move: the card enters its role, closes where the role is done or dropped, and, by a person's or a turn's move, is accepted or declined where it leaves a role that waits for a yes for waiting to start or dropped, whatever was decided before: the last yes or no stands, and a yes on a card that is accepted already keeps its acceptance. Either settles the open asks of an acceptance, as [`fold_decision`] does. The move into dropped of the card's reporter, or of who owns it at that line, withdraws the card, and decides nothing: their own, or a turn's that cites their words. The platform's moves follow a decision, and make none.
+/// Folds a move: the card enters its role, closes where the role is done or dropped, and, by a person's or a turn's move, is accepted or declined where it leaves a role that waits for a yes for waiting to start or dropped, whatever was decided before: the last yes or no stands, and a yes on a card that is accepted already keeps its acceptance. Either settles the open asks of an acceptance, as [`fold_decision`] does. The move into dropped of the card's reporter, or of who owns it at that line, withdraws the card, and decides nothing: their own, or, in an old log, a turn's that cites their words. The platform's moves follow a decision, and make none.
 fn fold_move(card: &mut Card, moved: &CardMoved, entry: &Entry) {
     let from = card.known_role();
     card.role = moved.to.clone();

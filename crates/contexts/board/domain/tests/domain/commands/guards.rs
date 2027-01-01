@@ -27,10 +27,7 @@ fn a_turn_acts_on_its_own_card_alone_and_in_law_1s_order() {
         ..bug().0
     });
     let commands = [
-        Command::Move(Move {
-            to: Role::Working,
-            cites: None,
-        }),
+        Command::Move(Move { to: Role::Working }),
         Command::Comment(Comment {
             comment: id(30),
             body: "Picked it up.".to_owned(),

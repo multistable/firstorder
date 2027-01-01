@@ -893,7 +893,7 @@ export interface CardMoved {
    */
   why?: Why;
   /**
-   * The person's words that allowed the move, which the mover cited. Absent from a move that cited none.
+   * The person's words that allowed the move, which the mover cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent from a move that cited none.
    */
   cites?: CommentId;
 }
@@ -907,7 +907,7 @@ export interface CardAccepted {
    */
   brief_revision?: number;
   /**
-   * The person's words that accepted it, which an agent cited. Absent where the person accepted it themself.
+   * The person's words that accepted it, which an agent cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent where the person accepted it themself.
    */
   cites?: CommentId;
 }
@@ -921,7 +921,7 @@ export interface CardDeclined {
    */
   brief_revision?: number;
   /**
-   * The person's words that declined it, which an agent cited. Absent where the person declined it themself.
+   * The person's words that declined it, which an agent cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent where the person declined it themself.
    */
   cites?: CommentId;
   /**
@@ -1290,7 +1290,7 @@ export interface CheckWaived {
    */
   reason: string;
   /**
-   * The person's words that waived it, which an agent cited. Absent where a person waived it themself.
+   * The person's words that waived it, which an agent cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent where a person waived it themself.
    */
   cites?: CommentId;
 }

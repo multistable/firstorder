@@ -129,23 +129,23 @@ pub enum Code {
     NotPermitted,
     /// No one may waive this check: continuous integration, a sign-off or an approval.
     NeverWaivable,
-    /// The actor named, or the author of the cited words, is no engineer of the policy.
+    /// The actor named is no engineer of the policy.
     NotAnEngineer,
     /// The actor named as the card's owner may not own a card on its board.
     NotAnOwner,
-    /// The cited words are neither the reporter's nor the owner's of the card, and only theirs drop it.
+    /// The cited words are neither the reporter's nor the owner's of the card, and only theirs drop it. Nothing is refused with it any longer, since no command cites a person's words: it is kept because it was published.
     NotTheReporter,
     /// Another manager manages the object, and only it writes the object or hands it over; `details` names it.
     ManagedElsewhere,
     /// Commands of its own put the tag on a card and take it off, `pause` and `resume` for `paused`, so no other command names it.
     ReservedTag,
-    /// The move takes no citation.
+    /// The move takes no citation. Nothing is refused with it any longer, since no command cites a person's words: it is kept because it was published.
     NotCitable,
-    /// The cited words are not on the card.
+    /// The cited words are not on the card. Nothing is refused with it any longer, since no command cites a person's words: it is kept because it was published.
     NotOnCard,
-    /// The cited words are no person's.
+    /// The cited words are no person's. Nothing is refused with it any longer, since no command cites a person's words: it is kept because it was published.
     NotAPerson,
-    /// The cited words came before the brief that they would answer.
+    /// The cited words came before the brief that they would answer. Nothing is refused with it any longer, since no command cites a person's words: it is kept because it was published.
     BeforeBrief,
     /// The words are empty.
     EmptyWords,
@@ -218,7 +218,7 @@ pub enum Code {
 }
 
 impl Code {
-    /// Every code that this program knows, in the order of the cases, each once: a test holds the list to the codes that the published schema knows.
+    /// Every code that this program refuses with, in the order of the cases, each once: a test holds the list to the codes that the published schema knows, but for the five that nothing is refused with any longer.
     pub const ALL: &[Self] = &[
         Self::NoCard,
         Self::NoComment,
@@ -262,13 +262,8 @@ impl Code {
         Self::NeverWaivable,
         Self::NotAnEngineer,
         Self::NotAnOwner,
-        Self::NotTheReporter,
         Self::ManagedElsewhere,
         Self::ReservedTag,
-        Self::NotCitable,
-        Self::NotOnCard,
-        Self::NotAPerson,
-        Self::BeforeBrief,
         Self::EmptyWords,
         Self::TooLong,
         Self::BadRef,

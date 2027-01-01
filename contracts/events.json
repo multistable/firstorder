@@ -1064,7 +1064,7 @@
         },
         "cites": {
           "$ref": "#/$defs/CommentId",
-          "description": "The person's words that allowed the move, which the mover cited. Absent from a move that cited none."
+          "description": "The person's words that allowed the move, which the mover cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent from a move that cited none."
         }
       },
       "required": [
@@ -1085,7 +1085,7 @@
         },
         "cites": {
           "$ref": "#/$defs/CommentId",
-          "description": "The person's words that accepted it, which an agent cited. Absent where the person accepted it themself."
+          "description": "The person's words that accepted it, which an agent cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent where the person accepted it themself."
         }
       },
       "description": "The payload of `card.accepted`: a person said yes to the card, and its work may begin."
@@ -1102,7 +1102,7 @@
         },
         "cites": {
           "$ref": "#/$defs/CommentId",
-          "description": "The person's words that declined it, which an agent cited. Absent where the person declined it themself."
+          "description": "The person's words that declined it, which an agent cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent where the person declined it themself."
         },
         "reason": {
           "type": "string",
@@ -1569,7 +1569,7 @@
         },
         "cites": {
           "$ref": "#/$defs/CommentId",
-          "description": "The person's words that waived it, which an agent cited. Absent where a person waived it themself."
+          "description": "The person's words that waived it, which an agent cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent where a person waived it themself."
         }
       },
       "required": [

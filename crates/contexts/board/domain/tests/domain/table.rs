@@ -10,7 +10,7 @@ mod automations;
 
 use std::num::NonZeroU32;
 
-use firstorder_board_domain::{Attempt, Author, Card, Given, decide};
+use firstorder_board_domain::{Attempt, Card, Given, decide};
 use serde_json::json;
 use wire::access::{Caller, Connector, Kind, Role as PersonRole};
 use wire::board::{
@@ -177,15 +177,12 @@ fn card_command(name: &str) -> Option<Command> {
         }),
         "move" => Command::Move(wire::board::Move {
             to: wire::board::Role::Dropped,
-            cites: None,
         }),
         "accept" => Command::Accept(Accept {
             brief_revision: first,
-            cites: Some(id(30)),
         }),
         "decline" => Command::Decline(Decline {
             brief_revision: first,
-            cites: Some(id(32)),
             reason: "The reporter withdrew it.".to_owned(),
         }),
         "close" => Command::Close(Close {
@@ -270,7 +267,6 @@ fn mark_command(name: &str) -> Option<Command> {
             check: "lint".parse().unwrap(),
             subject: Subject::Card,
             reason: "It runs in the nightly job.".to_owned(),
-            cites: Some(id(30)),
         }),
         "proof" => Command::Proof(Proof::sample()),
         _ => return None,
@@ -386,15 +382,9 @@ fn card_for(name: &str) -> Option<Card> {
     }
 }
 
-/// Returns the facts that the row `name` is decided with: the cited words' author for an acceptance, a decline and a waiver, the stored file for an attach, the tag `paused` for a pause, else the given facts.
+/// Returns the facts that the row `name` is decided with: the stored file for an attach, the tag `paused` for a pause, else the given facts.
 pub(crate) fn given_for(name: &str) -> Given {
-    let cited = |role| Given {
-        cited: Some(Author::Person(role)),
-        ..given()
-    };
     match name {
-        "accept" | "waive" => cited(PersonRole::Engineer),
-        "decline" => cited(PersonRole::Reporter),
         "attach" => Given {
             file: Some(a_file()),
             ..given()
@@ -415,7 +405,7 @@ fn met_by_each(card: Option<&Card>, command: &Command, given: &Given) -> String 
 
 /// Each command is sent by the callers that its row of the command table names, and by no other.
 ///
-/// Scenario: the bug in intake carries ada's comment and the reporter's, a plain tag, a link, ada's ask to everyone and a check that a build's turn set. Each sort of caller sends each of the 30 commands to it, to no card for a create, to the bug that grace closed for a reopen, to the bug that grace holds for a hand back, to the bug in working for a split and to the bug paused for a resume, each citing the words that its act needs.
+/// Scenario: the bug in intake carries ada's comment and the reporter's, a plain tag, a link, ada's ask to everyone and a check that a build's turn set. Each sort of caller sends each of the 30 commands to it, to no card for a create, to the bug that grace closed for a reopen, to the bug that grace holds for a hand back, to the bug in working for a split and to the bug paused for a resume.
 ///
 /// Expected behavior:
 /// - each command meets, from each sort of caller, what its row of `TABLE` says: `ok` from the callers that its row of the page's command table names, and a refusal from every other;

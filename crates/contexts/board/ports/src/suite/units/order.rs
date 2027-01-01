@@ -9,8 +9,7 @@ use wire::object::Id;
 
 use crate::suite::Stores;
 use crate::suite::given::{
-    about_none, board, card, case, comment, created, kept_policy, linked_to, note, policy, sure,
-    written,
+    about_none, board, card, case, created, kept_policy, linked_to, note, policy, sure, written,
 };
 use crate::{Failure, KeptObject, Store, Wanted};
 
@@ -185,12 +184,11 @@ fn address() -> Target {
     Target::Address("https://example.com/one".to_owned())
 }
 
-/// Asserts that each ask of the facts out of order is `Misused`: before the time, for a count of a board that the unit did not lock, or for a comment on a card that it did not lock.
+/// Asserts that each ask of the facts out of order is `Misused`: before the time, or for a count of a board that the unit did not lock.
 async fn facts_out_of_order<S: Store>(store: &S, a: &BoardId) {
     let nothing = Wanted {
         capped: None,
         from: None,
-        cites: None,
     };
     let unit = sure(store.begin().await, "begin");
     let (unit, _) = sure(store.lock(unit, card(1)).await, "lock");
@@ -201,24 +199,12 @@ async fn facts_out_of_order<S: Store>(store: &S, a: &BoardId) {
     let (unit, _) = sure(store.now(unit).await, "now");
     let count = Wanted {
         capped: Some((a.clone(), Vec::new())),
-        ..nothing.clone()
+        ..nothing
     };
     let met = store.facts(unit, &count).await.err();
     assert_misused(
         met.as_ref(),
         "a count of a board that the unit did not lock",
-    );
-    let unit = sure(store.begin().await, "begin");
-    let (unit, _) = sure(store.lock(unit, card(1)).await, "lock");
-    let (unit, _) = sure(store.now(unit).await, "now");
-    let cited = Wanted {
-        cites: Some((card(2), comment(1))),
-        ..nothing
-    };
-    let met = store.facts(unit, &cited).await.err();
-    assert_misused(
-        met.as_ref(),
-        "a comment on a card that the unit did not lock",
     );
 }
 

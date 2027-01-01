@@ -142,7 +142,7 @@ fn card_edited_sets_what_it_names() {
 
 /// `card.accepted` records the yes, with the brief's revision that it answered.
 ///
-/// Scenario: an acceptance of the brief at revision 2, citing a comment, is folded into a card that awaits a decision.
+/// Scenario: an acceptance of the brief at revision 2 is folded into a card that awaits a decision.
 ///
 /// Expected behavior:
 /// - the card is accepted after the brief at revision 2, at revision 2, and nothing else changes.
@@ -150,7 +150,7 @@ fn card_edited_sets_what_it_names() {
 fn card_accepted_records_the_yes() {
     let accepted = Event::CardAccepted(CardAccepted {
         brief_revision: Some(revision(2)),
-        cites: Some(id(30)),
+        cites: None,
     });
 
     assert_eq!(
