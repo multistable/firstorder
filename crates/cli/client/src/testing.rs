@@ -7,6 +7,7 @@ use std::collections::VecDeque;
 use serde_json::{Value, json};
 use wire::Code;
 use wire::board::{CardFilter, Seq};
+use wire::flow::AttemptRef;
 
 use crate::{Call, Response, Stop, Transport};
 
@@ -50,6 +51,8 @@ pub struct Answering {
     calls: RefCell<Vec<Value>>,
     /// Its address, where a test gives it one; else it says that no server is named.
     address: Option<String>,
+    /// The attempt by whose token it is called, where a turn calls it.
+    attempt: Option<AttemptRef>,
 }
 
 impl Answering {
@@ -60,6 +63,16 @@ impl Answering {
             answers: RefCell::new(answers.into()),
             calls: RefCell::new(Vec::new()),
             address: None,
+            attempt: None,
+        }
+    }
+
+    /// Returns the server, called by the turn that `attempt` is of.
+    #[must_use]
+    pub fn called_by(self, attempt: AttemptRef) -> Self {
+        Self {
+            attempt: Some(attempt),
+            ..self
         }
     }
 
@@ -80,6 +93,10 @@ impl Answering {
 }
 
 impl Transport for Answering {
+    fn attempt(&self) -> Option<AttemptRef> {
+        self.attempt
+    }
+
     fn call(&self, call: &Call<'_>) -> Result<Response, Box<Stop>> {
         let written = match *call {
             Call::Create { create, key } => json!({"create": create, "key": key.as_str()}),

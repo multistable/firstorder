@@ -48,18 +48,41 @@ impl Keys {
     ///
     /// The [`Failure`] that says why the service gave none, [`Failure::Unreadable`] where it gave one that is not ECDSA's in DER of two numbers below 2²⁵⁶.
     pub async fn sign(&self, key: &Key, digest: &Digest) -> Result<Signature, Failure> {
+        let given = self
+            .signed(key, digest, SigningAlgorithmSpec::EcdsaSha256)
+            .await?;
+        Signature::read(given.as_ref()).map_err(|_| Failure::Unreadable)
+    }
+
+    /// Returns the signature of `digest` by `key`, RSASSA-PKCS1-v1_5's of a digest of SHA-256 (`RSASSA_PKCS1_V1_5_SHA_256`), in one call: the bytes that the service gave, which are the signature that a JSON web token signed with RS256 carries. The service refuses a key that is not of RSA.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] that says why the service gave none, [`Failure::Unreadable`] where its answer holds none.
+    pub async fn sign_rsa(&self, key: &Key, digest: &Digest) -> Result<Vec<u8>, Failure> {
+        self.signed(key, digest, SigningAlgorithmSpec::RsassaPkcs1V15Sha256)
+            .await
+            .map(Blob::into_inner)
+    }
+
+    /// Returns what `key` makes of `digest` by `algorithm`, as the service gave it, in one call.
+    async fn signed(
+        &self,
+        key: &Key,
+        digest: &Digest,
+        algorithm: SigningAlgorithmSpec,
+    ) -> Result<Blob, Failure> {
         let answer = self
             .client
             .sign()
             .key_id(key.as_str())
             .message(Blob::new(digest.as_bytes().as_slice()))
             .message_type(MessageType::Digest)
-            .signing_algorithm(SigningAlgorithmSpec::EcdsaSha256)
+            .signing_algorithm(algorithm)
             .send()
             .await
             .map_err(|error| Failure::of(&error))?;
-        let given = answer.signature.ok_or(Failure::Unreadable)?;
-        Signature::read(given.as_ref()).map_err(|_| Failure::Unreadable)
+        answer.signature.ok_or(Failure::Unreadable)
     }
 
     /// Returns the public key of `key`, in one call.

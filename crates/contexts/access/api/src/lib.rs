@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Where a person signs in from a browser, over HTTP: [`LOGIN`], where their browser begins, [`BACK`], where the issuer sends it back, and [`LOGOUT`], where it signs out. [`addresses`] mounts them for a program that is told of an issuer, and [`no_issuer`] for one that is told of none. And where whoever calls asks who they are, [`CALLER_AT`](wire::endpoints::CALLER_AT), which [`caller()`] mounts for both.
+//! Where a person signs in from a browser, over HTTP: [`LOGIN`], where their browser begins, [`BACK`], where the issuer sends it back, and [`LOGOUT`], where it signs out. [`addresses`] mounts them for a program that is told of an issuer, [`no_issuer`] for one that is told of none, and [`by_opening`] for `up`, which signs in the person who runs it, by the code that it said. And where whoever calls asks who they are, [`CALLER_AT`](wire::endpoints::CALLER_AT), which [`caller()`] mounts for each of the three.
 //!
 //! That one is an endpoint of `wire::endpoints`, which a client calls as a page of the app does, by the one credential that it shows. The four addresses of signing in are none: no client calls them, only a browser, which is known here by its cookies and by no token. A browser goes to two of them itself, and those send it on to another address: the issuer's, the program's first page, or [`PAGE`], the app's page of signing in, whose query says by a code why its person was not signed in, for that page to word. A page of the app calls the other two, and those answer the envelope that every command does.
 //!
-//! At those four nobody is told whether there is an organisation of the id that they gave, nor which judgement refused them: what a person is told is one of a few things, and the program's log says which case it was. No answer of theirs, no address and no log line holds the code of an invitation, a secret, a person's address or their subject, but for the cookies and what the issuer is sent; and the address at the issuer is answered to the browser that asked, and to nothing else. The endpoint tells a person their own address, and nobody else's, and no log line holds it.
+//! At those four nobody is told whether there is an organisation of the id that they gave, nor which judgement refused them: what a person is told is one of a few things, and the program's log says which case it was. At `up`, which has one person, whoever shows its code is told whether it was used, since somebody else may have used it. No answer of theirs, no address and no log line holds the code of an invitation or of an opening, a secret, a person's address or their subject, but for the cookies and what the issuer is sent; and the address at the issuer is answered to the browser that asked, and to nothing else. The endpoint tells a person their own address, and nobody else's, and no log line holds it.
 //!
 //! No answer of those four is kept by what stands between, and the browser names none of them to where it goes next, since the one that it comes back to holds the issuer's code.
 
@@ -11,6 +11,7 @@ mod back;
 mod caller;
 mod login;
 mod logout;
+mod opened;
 mod told;
 mod why;
 
@@ -28,6 +29,7 @@ use wire::access::OrganisationId;
 use wire::endpoints::{Address, Method};
 
 pub use caller::{CallersOwn, caller};
+pub use opened::Opens;
 
 /// The path where a person's browser begins to sign in: by `GET`, with the organisation's id as `org`, and by `POST`, with the code of an invitation too, which so stands in no address.
 pub const LOGIN: &str = "/v1/login";
@@ -62,7 +64,7 @@ const BEGIN_AT: At = At {
     words: "GET /v1/login",
 };
 
-/// Where a page of the app begins for a person who shows the code of an invitation.
+/// Where a page of the app begins for a person who shows the code of an invitation, or, at `up`, is signed in by that of its opening.
 const BEGIN_BY_CODE_AT: At = At {
     address: Address {
         method: Method::Post,
@@ -135,31 +137,63 @@ where
         .merge(mounted(BACK_AT, &parts, |parts, _, request| {
             back::came_back(parts, request)
         }))
-        .merge(mounted(LOGOUT_AT, &parts, logout::signed_out))
+        .merge(mounted(
+            LOGOUT_AT,
+            &parts,
+            |parts, asked, request| async move {
+                let public = &parts.signs_in.public;
+                logout::signed_out(public, &parts.browsers, asked, request).await
+            },
+        ))
 }
 
 /// Returns the same addresses for a program that is told of no issuer: each answers `bad_request`, with `fix`, which says how the program is told of one, and reads nothing of the request, its cookies as little as the rest.
 pub fn no_issuer(fix: &str) -> Router {
+    let message = "This program is told of no issuer, so nobody signs in to it from a browser.";
     ALL.into_iter().fold(Router::new(), |router, at| {
-        let stop = Stop::new(
-            Code::BadRequest,
-            "This program is told of no issuer, so nobody signs in to it from a browser.",
-            fix,
-        );
-        let work = |asked: Asked, (): (), _: Request| ready(unshared(refused(&asked, stop)));
-        router.merge(endpoint(at.address, move |(): &()| at.words, unread, work))
+        router.merge(refusing(at, message, fix))
     })
 }
 
-/// Returns the address `at` alone, which answers a request as `work` does on `parts`, and to its end though the browser goes: a page that signs out and is closed at once is signed out, and the log line of a request that failed is written whether or not the browser is still there.
-fn mounted<I, M, F>(
-    at: At,
-    parts: &Arc<Parts<I, M>>,
-    work: fn(Arc<Parts<I, M>>, Asked, Request) -> F,
-) -> Router
+/// Returns the same addresses for `up`, which is told of no issuer and signs in the person who runs it, as `opens` says: a page of the app shows there, once, the code that `up` said, and signs its browser out as at any other program. The two that a browser goes to itself answer `bad_request`, with what a person does to be signed in, and read nothing of the request. `browsers` and `draw` are as [`addresses`] takes them.
+pub fn by_opening<B, M>(opens: Opens, browsers: M, draw: Draw) -> Router
 where
-    I: Send + Sync + 'static,
-    M: Send + Sync + 'static,
+    B: Browsers + 'static,
+    M: Fn(&OrganisationId) -> B + Send + Sync + 'static,
+{
+    let parts = Arc::new(opened::Parts {
+        opens,
+        browsers,
+        draw,
+    });
+    let message = "`up` signs in the person who runs it by the address that it prints, and nobody at this one.";
+    let fix =
+        "Stop `up`, run `firstorder up` in your own terminal, and open the address that it prints.";
+    Router::new()
+        .merge(refusing(BEGIN_AT, message, fix))
+        .merge(mounted(BEGIN_BY_CODE_AT, &parts, opened::opened))
+        .merge(refusing(BACK_AT, message, fix))
+        .merge(mounted(
+            LOGOUT_AT,
+            &parts,
+            |parts, asked, request| async move {
+                let public = &parts.opens.public;
+                logout::signed_out(public, &parts.browsers, asked, request).await
+            },
+        ))
+}
+
+/// Returns the address `at` alone, which answers each request `bad_request`, by `message` and with `fix`, and reads nothing of it.
+fn refusing(at: At, message: &str, fix: &str) -> Router {
+    let stop = Stop::new(Code::BadRequest, message, fix);
+    let work = |asked: Asked, (): (), _: Request| ready(unshared(refused(&asked, stop)));
+    endpoint(at.address, move |(): &()| at.words, unread, work)
+}
+
+/// Returns the address `at` alone, which answers a request as `work` does on `parts`, and to its end though the browser goes: a page that signs out and is closed at once is signed out, and the log line of a request that failed is written whether or not the browser is still there.
+fn mounted<P, F>(at: At, parts: &Arc<P>, work: fn(Arc<P>, Asked, Request) -> F) -> Router
+where
+    P: Send + Sync + 'static,
     F: Future<Output = Result<Response, Stop>> + Send + 'static,
 {
     let parts = Arc::clone(parts);

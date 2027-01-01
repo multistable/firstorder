@@ -51,6 +51,7 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<CardWhy>> {
         },
     );
     called(
+        program,
         &CARD_WHY,
         card,
         why,

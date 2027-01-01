@@ -441,7 +441,7 @@ async fn a_pool_that_was_not_made_is_answered_by_why() {
         ),
         (
             (403, "not_permitted", false),
-            "Leave it to whoever holds `admin` at the organisation: their laptop's token makes its first pool, and no later one. A person makes each later pool signed in from a browser, and a program that is told of no issuer, as `up` is, makes none.",
+            "Leave it to whoever holds `admin` at the organisation: their laptop's token makes its first pool, and no later one. A person makes each later pool signed in from a browser: at a program that is told of an issuer, or at `up`, by the address that it says at their terminal.",
         ),
         (
             (503, "busy", true),

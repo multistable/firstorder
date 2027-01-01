@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a caller draws at random, 32 bytes at a time, written as 43 characters of the URL-safe alphabet: the characters of a token, each value of a request to sign in, an invitation's code and the secret of a browser's sign-in; and the digest that is kept in place of a text that only its holder should have.
+//! What a caller draws at random, 32 bytes at a time, written as 43 characters of the URL-safe alphabet: the characters of a token, each value of a request to sign in, an invitation's code, an opening's, and the secret of a browser's sign-in; and the digest that is kept in place of a text that only its holder should have.
 
 use std::fmt::{self, Debug, Formatter};
 
@@ -116,6 +116,6 @@ impl Digest {
     }
 }
 
-/// Why a text is not read as a state, a secret, a nonce, a verifier, an invitation's code or a sign-in's secret: it is not of the form that each is written in. It holds nothing of the text.
+/// Why a text is not read as a state, a secret, a nonce, a verifier, an invitation's code, an opening's or a sign-in's secret: it is not of the form that each is written in. It holds nothing of the text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotDrawn;

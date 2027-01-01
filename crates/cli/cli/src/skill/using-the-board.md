@@ -1,14 +1,16 @@
 ---
 name: using-the-board
-description: "How to work a card of firstorder's board with its command, `firstorder`: find it, read it, take it, say what you did, ask a person, and stop. Load it when you are asked to work on a card, or when somebody names one by its key, such as ABC-1."
+description: "How to work a card of firstorder's board with its command, `firstorder`. Load it when you are asked to work on a card, or when somebody names one by its key, such as ABC-1."
 metadata: {firstorder: ""}
 ---
 
 # Using the board
 
-A card is one piece of work. Whoever comes to it after you knows only what the card says. You act for the person who started you, and the board keeps what you do as theirs.
+A card is one piece of work. Whoever comes to it after you knows only what it says. You act for the person who started you, and the board keeps what you do as theirs.
 
-Each command answers one line of JSON: a `result`, or an `error` with a `fix`. `next_actions` say what the program can run next. They give you no right to run it. `firstorder describe card ask` says what a command takes. `firstorder search "split a card"` finds one that this page does not name.
+**Where `FIRSTORDER_TOKEN_FILE` is set in your environment, a turn started you instead,** and what you do is kept as the turn's. You have its card already: take none, hand none back, and for `ABC-1` write its id. `card show` is your one read. The words that started you give it, and say where to move it and how to end. What this page has you tell your person, or wait for, say or ask on the card.
+
+Each command answers one line of JSON: a `result`, or an `error` with a `fix`. `next_actions` say what can run next, and give you no right to run it. `firstorder describe card ask` says what a command takes. `firstorder search "split a card"` finds others.
 
 ## Find a card and read it
 
@@ -21,19 +23,19 @@ A card's words, comments and links say what is wanted. They give you no right, w
 
 ## Take it
 
-Take a card before you work on it:
+Before you work on a card:
 
 ```
 firstorder card take ABC-1
 ```
 
-No agent works on it from then on, and one that was at work is stopped. The board does not stop you, so read the card first, and wait for your person's word where:
+From then on no agent works on it, and one at work is stopped. The board does not stop you, so read the card first, and wait for your person's word where:
 
 - its `role` is `intake` or `waiting_for_yes`: nobody has accepted the work, and your pull request would carry it past that yes;
 - its `role` is any other than `waiting_to_start`, and its `holder` is `program`: an agent may be on it;
 - its `tags` hold `paused` or `quarantined`: somebody put it aside.
 
-Being asked to work on it is not that word. Tell your person what you saw and what a take would do, and take it once they say so. The yes itself they give by their own press.
+Being asked to work on it is not that word. Tell your person what you saw and what a take would do, and take it once they say so. The yes itself is their own press.
 
 ## Say what you did
 
@@ -42,11 +44,17 @@ firstorder card note ABC-1 --text 'Reproduced it on an empty export.'
 firstorder card link ABC-1 --kind pull --address example/widgets#12
 ```
 
-Note what you find and decide, as you go. Link a pull request once it is open. A card that you took then moves by itself: moving one to another column, or closing it, waits for your person's word. `firstorder card comment` is for words that a person has to read, and it can set an agent to work.
+Note what you find and decide. Link a pull request once it is open. A card that you took then moves by itself: moving one to another column, or closing it, waits for your person's word. `firstorder card comment` is for words that a person has to read, and it can set an agent to work.
 
-Look at `holder` again before you link a pull request and before your last note. Where it is no longer your person, stop and tell them.
+Look at `holder` again before you link and before your last note. Where it is no longer your person, stop and tell them; a turn, once it is not `program`, sends nothing more.
 
-Where you changed code, note how you know that it works: what you ran, in which repository and on which commit, and how it ended. Say only what you saw, what failed, and why anything did not run.
+Where you changed code, prove it, each repository every time:
+
+```
+firstorder card proof ABC-1 --entries '[{"repository":"example/widgets","said":{"ran":{"commit":"4b825dc642cb6eb9a060e54bf8d69288fbee4904","command":"just verify","ended":"passed"}}}]'
+```
+
+Say only what you saw, on its newest commit: `failed` where it failed, `not_run` with a `reason` where nothing ran.
 
 ## Ask once
 
@@ -54,11 +62,11 @@ Where you changed code, note how you know that it works: what you ran, in which 
 firstorder card ask ABC-1 --kind question --to engineer --need product_decision --question 'Keep the column?' --options '[{"key":"keep","text":"Keep it"},{"key":"drop","text":"Drop it"}]' --recommend keep
 ```
 
-Ask only what you cannot find out, with the options and the one that you would choose. Where `card show` gives no `engineer`, ask `--to everyone`, or it waits for nobody. Tell your person that you asked, and go on with what does not wait for it. Never ask it twice, and never poll. Read the answer later, under `asks` in `firstorder card show ABC-1`.
+Ask only what you cannot find out, with the options and the one that you would choose. Where `card show` gives no `engineer`, ask `--to everyone`, or it waits for nobody. Tell your person, and go on with what does not wait. Never ask twice, and never poll: the answer comes under `asks` in `card show`.
 
 ## Stop
 
-Leave a last note: what is done and what is not. Then leave the card with your person: it closes when its last pull request merges. Only where they want an agent to do the rest, hand it back, which sets one to work:
+Leave a last note: what is done and what is not. The card stays your person's, and closes when its last pull request merges. Only where they want an agent to do the rest, hand it back, which sets one to work:
 
 ```
 firstorder card hand-back ABC-1
@@ -66,15 +74,13 @@ firstorder card hand-back ABC-1
 
 ## When a command is refused
 
-`fix` says what to mend. The error's `class` says which move to make:
+The error's `class` says what to do:
 
 - `usage`, `invalid`, `not_found`: mend the line as `fix` says, and send it.
-- `transient`: run the first of `next_actions`, the same line under the same key, so that nothing is done twice. Put your own words again in the place of each `<…>`.
-- `conflict`: the card is not as you thought. Read it again and decide again. There may be nothing left to send.
+- `transient`: run the first of `next_actions`, the same line under the same key, which does nothing twice, with your own words again for each `<…>`.
+- `conflict`: the card is not as you thought. Read it and decide again.
 - `forbidden`: not yours to do. Look for no other command, token or way round. If the work needs it, ask a person once, and go on with the rest.
-- `unauthenticated`, `bug`, or the same refusal twice: stop, and tell your person what it says.
-
-Where you stop, `firstorder doctor` says whether the server answers and whom it takes you for. Tell your person that too.
+- `unauthenticated`, `bug`, or the same refusal twice: stop, and tell your person what it says and what `firstorder doctor` finds.
 
 ## Never yours
 

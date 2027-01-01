@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The transport over HTTP: each call made once to the endpoint that it names, of the organisation that the caller's token names, or to the address of the server's readiness, with that token and the command's key in their headers, a command under the token of a turn's attempt to that turn's own endpoint, and in its query the revision that a command expects, where a page of the feed or of the list of asks begins and of which card it is, what narrows a list of cards and which page of it is read, or which page of the repositories is, as `wire::endpoints` publishes them.
+//! The transport over HTTP: each call made once to the endpoint that it names, of the organisation that the caller's token names, or to the address of the server's readiness, with that token and the command's key in their headers, a command and the read of a card under the token of a turn's attempt to that turn's own endpoints, and in its query the revision that a command expects, where a page of the feed or of the list of asks begins and of which card it is, what narrows a list of cards and which page of it is read, or which page of the repositories is, as `wire::endpoints` publishes them.
 
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -13,9 +13,9 @@ use wire::endpoints::{
     AFTER, ASKS_AT, Address, CALLER_AT, CARD_AT, CARDS_AT, CLAIM_AT, COMMAND_AT, CREATE_AT, END_AT,
     EXPECT, FEED_AT, KEY, LONGEST_ANSWER, Method, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE,
     OF_TAG, OF_TYPE, PAGE_LIMIT, POLICY_AT, REGISTER_AT, REPORT_AT, REPOSITORIES_AT, REPOSITORY_AT,
-    RETIRE_AT, RETURN_AT, TOKEN, TURN_COMMAND_AT, WHY_AT, written_holder,
+    RETIRE_AT, RETURN_AT, TOKEN, TURN_CARD_AT, TURN_COMMAND_AT, WHY_AT, written_holder,
 };
-use wire::flow::TurnNumber;
+use wire::flow::{AttemptRef, TurnNumber};
 use wire::object::Id;
 use wire::{Code, Readiness, Refusal};
 
@@ -146,6 +146,10 @@ impl Transport for Http {
     fn server(&self) -> Result<&str, Box<Stop>> {
         self.server.as_ref().map(Server::url).map_err(Clone::clone)
     }
+
+    fn attempt(&self) -> Option<AttemptRef> {
+        self.server.as_ref().ok()?.attempt()
+    }
 }
 
 /// What a call sends: its method; its path, with its query after it; its key, where it is a command's; and its body, empty where it has none.
@@ -169,7 +173,7 @@ fn sent<'a>(server: &Server, call: &Call<'a>) -> Result<Sent<'a>, Box<Stop>> {
             let (method, path) = of_a_command(server, Some(card), &name);
             (method, format!("{path}{expect}"), Some(key), args)
         }
-        Call::Read { card } => of_a_card(server, CARD_AT, card),
+        Call::Read { card } => of_a_view(server, card),
         Call::Why { card } => of_a_card(server, WHY_AT, card),
         Call::List {
             filter,
@@ -196,9 +200,11 @@ fn sent<'a>(server: &Server, call: &Call<'a>) -> Result<Sent<'a>, Box<Stop>> {
         Call::Return { pool, call } => of_a_pool(server, RETURN_AT, pool, json(call)?),
         Call::Retire { pool, call } => of_a_pool(server, RETIRE_AT, pool, json(call)?),
         Call::Report { card, turn, call } => {
-            of_a_turn(server, REPORT_AT, (card, turn), json(call)?)
+            of_a_turn(server, REPORT_AT, (&card.to_string(), turn), json(call)?)
         }
-        Call::End { card, turn, call } => of_a_turn(server, END_AT, (card, turn), json(call)?),
+        Call::End { card, turn, call } => {
+            of_a_turn(server, END_AT, (&card.to_string(), turn), json(call)?)
+        }
     })
 }
 
@@ -228,6 +234,14 @@ fn of_a_command(server: &Server, card: Option<&str>, name: &str) -> (Method, Str
     }
 }
 
+/// Returns what the read of the card that `card` names sends: under the token of a turn's attempt, to what that turn is told of its own card, where `card` stands as the caller names it, so that the server refuses a turn that names another; and under any other token, to the card's view.
+fn of_a_view(server: &Server, card: &str) -> Sent<'static> {
+    match server.attempt() {
+        Some(own) => of_a_turn(server, TURN_CARD_AT, (card, own.turn), Vec::new()),
+        None => of_a_card(server, CARD_AT, card),
+    }
+}
+
 /// Returns what a read of one card sends, at `address`, that of its view or of why it waits: its method; its path, with its `{org}` filled in as [`of`] does, and its `{card}` with `card`; and no key and no body, since a read has neither.
 fn of_a_card(
     server: &Server,
@@ -244,15 +258,15 @@ fn of_a_pool(server: &Server, address: Address, pool: &Id, body: Vec<u8>) -> Sen
     (address.method, path, None, body)
 }
 
-/// Returns what a call of a turn sends, at `address`, that of its `report` or of its `end`: its method; its path, with its `{org}` filled in as [`of`] does, and its `{card}` and `{turn}` with `card` and `turn`; no key, since such a call has none; and `body`, what it says.
+/// Returns what a call of a turn sends, at `address`, that of its `report`, of its `end` or of what it is told of its card: its method; its path, with its `{org}` filled in as [`of`] does, and its `{card}` and `{turn}` with `card` and `turn`; no key, since such a call has none; and `body`, what it says, nothing for a read.
 fn of_a_turn(
     server: &Server,
     address: Address,
-    (card, turn): (CardId, TurnNumber),
+    (card, turn): (&str, TurnNumber),
     body: Vec<u8>,
 ) -> Sent<'static> {
     let path = of(server, address)
-        .replace("{card}", &segment(&card.to_string()))
+        .replace("{card}", &segment(card))
         .replace("{turn}", &segment(&turn.to_string()));
     (address.method, path, None, body)
 }

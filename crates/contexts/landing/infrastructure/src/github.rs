@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The forge on GitHub: one question to its REST API for each pull asked, none a second time, and none after GitHub itself failed one. Each question is the program's one call outward to the forge, and a span of its own.
+//! The forge on GitHub: one question to its REST API for each pull asked, none a second time, and none after GitHub itself failed one. Each question is one call outward, and a span of its own.
 
 use std::fmt::{self, Display, Formatter};
 use std::time::Duration;
@@ -30,7 +30,7 @@ const VERSION: HeaderValue = HeaderValue::from_static("2022-11-28");
 /// Who asks, which GitHub's REST API wants said, and refuses a question that does not say it.
 const ASKER: HeaderValue = HeaderValue::from_static("firstorder");
 
-/// How long GitHub has for one question, a pull's among them, from the first look for its server to the last byte of its answer, a redirect among it. It is well short of what the engine gives one asking for all of a card's pulls, so that a GitHub that does not answer is said to be what failed.
+/// How long GitHub has for one question, a pull's and a token's among them, from the first look for its server to the last byte of its answer, a redirect among it. It is well short of what the engine gives one asking for all of a card's pulls, so that a GitHub that does not answer is said to be what failed.
 pub(crate) const LONGEST: Duration = Duration::from_secs(30);
 
 /// How many bytes of an answer are read at the most: 1 MiB. A pull's answer is tens of thousands, with a text that GitHub keeps short; past this it is no pull's, nor what stands on one, which is asked for without a word that anybody wrote; and the program's memory is not its sender's to fill.
@@ -76,21 +76,14 @@ impl GitHub {
     ///
     /// [`Unbuilt::Token`] where `token` holds a character that no header may hold; [`Unbuilt::Client`] where `address` is none of `https`, nor of `http` at a loopback address written as an address, so that a token could be read on the way, where it names a user, or where this machine has no roots of trust.
     pub fn new(address: &str, token: Option<String>) -> Result<Self, Unbuilt> {
-        let mut headers = HeaderMap::from_iter([(VERSIONED, VERSION), (USER_AGENT, ASKER)]);
+        let mut headers = headers();
         if let Some(token) = token {
-            let mut bearer =
-                HeaderValue::try_from(format!("Bearer {token}")).map_err(|_| Unbuilt::Token)?;
-            bearer.set_sensitive(true);
-            headers.insert(AUTHORIZATION, bearer);
+            headers.insert(AUTHORIZATION, bearer(&token).ok_or(Unbuilt::Token)?);
         }
-        if !address.parse().is_ok_and(|address| may_be_asked(&address)) {
-            return Err(Unbuilt::Client(
-                "its address is none of https, nor of http at a loopback address, written as an address, or it names a user".to_owned(),
-            ));
-        }
+        let address = asked_at(address)?;
         Ok(Self {
             outward: Outward::new().map_err(|none| Unbuilt::Client(none.to_string()))?,
-            address: address.trim_end_matches('/').to_owned(),
+            address,
             headers,
         })
     }
@@ -125,6 +118,33 @@ impl GitHub {
             .all(|character| character.is_ascii_alphanumeric() || "-._/".contains(character));
         let address = format!("{}/repos/{repository}/{path}", self.address);
         named.then_some(address)?.parse().ok()
+    }
+}
+
+/// Returns the headers of every question to GitHub: the version of its REST API, and who asks.
+pub(crate) fn headers() -> HeaderMap {
+    HeaderMap::from_iter([(VERSIONED, VERSION), (USER_AGENT, ASKER)])
+}
+
+/// Returns what a question's `authorization` holds whose bearer's token is `token`, marked as a header that nothing writes; or none where `token` holds a character that no header may hold.
+pub(crate) fn bearer(token: &str) -> Option<HeaderValue> {
+    let mut bearer = HeaderValue::try_from(format!("Bearer {token}")).ok()?;
+    bearer.set_sensitive(true);
+    Some(bearer)
+}
+
+/// Returns `address`, that of a REST API, with no `/` at its end.
+///
+/// # Errors
+///
+/// [`Unbuilt::Client`] where `address` may not be asked, as [`GitHub::new`] says.
+pub(crate) fn asked_at(address: &str) -> Result<String, Unbuilt> {
+    if address.parse().is_ok_and(|address| may_be_asked(&address)) {
+        Ok(address.trim_end_matches('/').to_owned())
+    } else {
+        Err(Unbuilt::Client(
+            "its address is none of https, nor of http at a loopback address, written as an address, or it names a user".to_owned(),
+        ))
     }
 }
 

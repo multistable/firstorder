@@ -5,7 +5,7 @@ use std::num::NonZeroU32;
 
 use wire::board::{CardFilter, CardId, Command, CommandKey, Create, Seq};
 use wire::flow::{
-    ClaimCall, EndCall, RegisterCall, ReportCall, RetireCall, ReturnCall, TurnNumber,
+    AttemptRef, ClaimCall, EndCall, RegisterCall, ReportCall, RetireCall, ReturnCall, TurnNumber,
 };
 use wire::object::Id;
 use wire::{Code, Refusal};
@@ -31,7 +31,7 @@ pub enum Call<'a> {
         /// The revision of the card that the caller expects, where it gives one: the server refuses the command `stale` where the card is at another.
         expect: Option<NonZeroU32>,
     },
-    /// Reads the card that `card` names, by its id or its key.
+    /// Reads the card that `card` names, by its id or its key: as its caller sees it, or, where a turn calls, what that turn is told of its own, which it names by its id.
     Read {
         /// The card, by its id or its key.
         card: &'a str,
@@ -255,5 +255,10 @@ pub trait Transport {
         Err(Box::new(Stop::bug(
             "The transport says no address of the server that it calls.",
         )))
+    }
+
+    /// Returns the attempt whose token each call is made with, where a turn calls; none where anybody else does.
+    fn attempt(&self) -> Option<AttemptRef> {
+        None
     }
 }

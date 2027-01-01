@@ -110,6 +110,35 @@ fn a_request_that_shows_two_credentials_is_refused() {
     }
 }
 
+/// The cookie of a sign-in that is read is the one of the public address that the program is told of, and no other is, so that nothing reads past the name that the host gives.
+///
+/// Scenario: a program that one machine alone reaches, on the port 7171, is shown its own cookie of a sign-in; then the one of a program that is reached over TLS; then that of its neighbour on the port 7172; and a program that is reached over TLS is shown the first.
+///
+/// Expected behavior:
+/// - the first shows the sign-in, by the cookie's value;
+/// - each other shows nothing.
+#[test]
+fn the_cookie_that_is_read_is_the_public_addresss_own() {
+    let machines = PublicAddress::of_this_machine(([127, 0, 0, 1], 7171).into()).unwrap();
+    let over_tls = public();
+    let own = (COOKIE, b"firstorder-7171=local_one".as_slice());
+    let others = [
+        (COOKIE, b"__Host-firstorder=acme_one".as_slice()),
+        (COOKIE, b"firstorder-7172=local_two"),
+    ];
+
+    let read = sorted(&[own], Some(&machines));
+    assert_eq!(read, Ok(("sign-in", "local_one".to_owned())));
+    for (given, public) in [
+        (others[0], &machines),
+        (others[1], &machines),
+        (own, &over_tls),
+    ] {
+        let read = sorted(&[given], Some(public));
+        assert_eq!(read, Ok(("nothing", String::new())), "{given:?}");
+    }
+}
+
 /// Where nobody signs in to the program from a browser, no cookie is read: one alone is as nothing, and one beside a token refuses nothing.
 ///
 /// Scenario: a program that is told of no address at which browsers reach it is shown the cookie of a sign-in; and then that beside a token.
