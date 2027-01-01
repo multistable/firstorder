@@ -44,7 +44,7 @@ firstorder card note ABC-1 --text 'Reproduced it.'
 firstorder card link ABC-1 --kind pull --address example/widgets#12
 ```
 
-Note what you find and decide, as you go. Link a pull request once it is open. A card that you took then moves by itself: moving one to another column, or closing it, waits for your person's word. `firstorder card comment` is for words that a person must read, and can set an agent to work.
+Note what you find and decide. Link a pull request once it is open. A card that you took then moves by itself: moving one to another column, or closing it, waits for your person's word. `firstorder card comment` is for words that a person must read, and can set an agent to work.
 
 Look at `holder` again before you link and before your last note. Where it is not your person, stop and tell them; a turn, once it is not `program`, sends nothing more.
 
@@ -88,7 +88,7 @@ The error's `class` says what to do:
 - `transient`: run the first of `next_actions`, the same line under the same key, which does nothing twice, with your own words again for each `<…>`.
 - `conflict`: the card is not as you thought. Read it and decide again.
 - `forbidden`: not yours to do. Look for no other command, token or way round. If the work needs it, ask a person once, and go on with the rest.
-- `unauthenticated`, `bug`, or the same refusal twice: stop, and tell your person what it says.
+- `unauthenticated`, `bug`, or the same refusal twice: stop, and tell your person what it says and what `firstorder doctor` finds.
 
 ## Never yours
 

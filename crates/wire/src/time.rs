@@ -3,6 +3,7 @@
 
 use std::fmt::{self, Display, Formatter};
 
+use jiff::tz::Offset;
 use jiff::{SignedDuration, Timestamp};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,22 @@ impl Time {
     /// Returns an instant of 19 December 2026, for the samples.
     pub(crate) const fn sample() -> Self {
         Self(Timestamp::constant(1_797_667_200, 0))
+    }
+
+    /// Returns the day that holds this instant in UTC, as `2026-12-19`, so that a sentence says a day without naming jiff.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use firstorder_wire::Time;
+    /// use jiff::Timestamp;
+    ///
+    /// assert_eq!(Time::from(Timestamp::constant(1_797_724_799, 0)).day(), "2026-12-19");
+    /// assert_eq!(Time::from(Timestamp::constant(1_797_724_800, 0)).day(), "2026-12-20");
+    /// ```
+    #[must_use]
+    pub fn day(self) -> String {
+        Offset::UTC.to_datetime(self.0).date().to_string()
     }
 
     /// Returns the whole seconds from `earlier` to this instant, less than zero where `earlier` comes after it, so that a rule measures a wait without reading a clock or naming jiff.

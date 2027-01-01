@@ -13,6 +13,7 @@ use wire::{Code, Credentials, CredentialsFile, organisation_of};
 
 use crate::call::Stop;
 use crate::shell::quoted;
+use crate::source::Source;
 use crate::tls::BEFORE_IT;
 
 /// The variable of the program's environment that holds the server's address, as [`address`] reads one.
@@ -23,17 +24,6 @@ pub const TOKEN_VARIABLE: &str = "FIRSTORDER_TOKEN";
 
 /// The line that writes the credentials file, as a fix quotes it, and where it is run.
 const WRITES: &str = "`firstorder up` in a git repository";
-
-/// Where the server's address and the token were found.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Source {
-    /// In [`URL_VARIABLE`], and in [`TOKEN_VARIABLE`] or, of a turn's attempt, in the file that [`TOKEN_FILE_VARIABLE`](crate::TOKEN_FILE_VARIABLE) names.
-    Variables,
-    /// In the credentials file at this path.
-    File(String),
-    /// In neither: the caller gave both, and names here the place that it had them from, as a refusal says it after "that" or "Give".
-    Given(String),
-}
 
 /// The server that is called, the token that it is called with and the organisation that the token names, with where they were found.
 #[derive(Clone, PartialEq, Eq)]
