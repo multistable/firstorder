@@ -3,12 +3,12 @@
 //!
 //! The commands that a build's or an investigation's turn may send are the lists of those built-in kinds of session, held here until access reads the policy's list for each kind. The guards of a turn stay here.
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use wire::access::{Caller, Kind, Turn};
-use wire::board::{ActorId, Addressee, Via};
-use wire::{Code, Open, Refusal};
+use wire::board::{ActorId, Addressee};
+use wire::{Code, Refusal};
 
-use crate::card::Card;
+use crate::card::{Card, Stop, StoppedBy};
 use crate::given::counts_as_engineer;
 
 /// A caller, by the rights that the command table of `docs/spec/board.md` gives it.
@@ -122,54 +122,40 @@ pub(crate) fn may(who: Who, may: &[Who], command: &str) -> Result<(), Refused> {
     ))
 }
 
-/// Who stopped a card's work, as the line that stopped it says.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum StoppedBy {
-    /// The program, by itself.
-    Program,
-    /// Any other actor: a person, by an act of their own or by an agent on their laptop, or whoever else could.
-    Actor(ActorId),
-}
-
-impl StoppedBy {
-    /// Returns who wrote a line by `actor` that came through `via`.
-    pub(super) const fn of(actor: ActorId, via: &Open<Via>) -> Self {
-        match via {
-            Open::Known(Via::Engine) => Self::Program,
-            Open::Known(
-                Via::Page
-                | Via::Cli
-                | Via::Laptop
-                | Via::Turn
-                | Via::Linear
-                | Via::Slack
-                | Via::Extension
-                | Via::Automation,
-            )
-            | Open::Unknown(_) => Self::Actor(actor),
-        }
-    }
-}
-
-/// Judges whether `caller` lets a card's work go on that `by` stopped, whatever stopped it, which `stop` names for the refusal's sentence. A person who acts by themselves does, whoever stopped it. An agent does where its own person stopped it, by an act of theirs or by an agent of theirs, and nowhere else, since an agent works and stops things, and a person says yes.
+/// Judges whether `caller` lets a card's work go on that `stops` keep from it, every stop of one sort that stands on the card: its pauses, its take or its close, whose word is `what` in the refusal's sentence. A person who acts by themselves does, whoever stopped it. An agent does where its own person alone stopped it, by an act of theirs or by an agent of theirs, and nowhere else, since an agent works and stops things, and a person says yes.
 ///
 /// # Errors
 ///
-/// Returns `person_only` where an agent would let go on what somebody else stopped, or the program, by a sentence that says which.
-pub(super) fn lets_go_on(by: StoppedBy, caller: &Caller, stop: &str) -> Result<(), Refused> {
-    let whose = match by {
-        StoppedBy::Actor(by) if by == actor(caller) => return Ok(()),
-        StoppedBy::Actor(_) => "somebody else's",
-        StoppedBy::Program => "the program's",
-    };
-    if Who::of(caller).agent() {
-        Err(refuse(
-            Code::PersonOnly,
-            &format!("The {stop} is {whose}, and an agent ends only one that its own person made."),
-        ))
-    } else {
-        Ok(())
+/// Returns `person_only` where an agent would let go on what somebody else stopped, or the program, alone or beside its own person, by a sentence that says which, with what the line of the first such stop says as its `details`.
+pub(super) fn lets_go_on<'a>(
+    stops: impl IntoIterator<Item = &'a Stop>,
+    caller: &Caller,
+    what: &str,
+) -> Result<(), Refused> {
+    if !Who::of(caller).agent() {
+        return Ok(());
     }
+    for stop in stops {
+        let whose = match stop.whose() {
+            StoppedBy::Actor(by) if by == actor(caller) => continue,
+            StoppedBy::Actor(_) => "somebody else's",
+            StoppedBy::Program => "the program's",
+        };
+        let sentence =
+            format!("The {what} is {whose}, and an agent ends only one that its own person made.");
+        return Err(refuse(Code::PersonOnly, &sentence).with_details(told(stop)));
+    }
+    Ok(())
+}
+
+/// Returns what a refusal tells of `stop`, a stop that stands on a card, as its `details`: since when, by whom, and why, where its line says it.
+pub(super) fn told(stop: &Stop) -> Map<String, Value> {
+    let why = stop.reason.iter().map(|reason| ("reason", json!(reason)));
+    [("since", json!(stop.at)), ("by", json!(stop.by))]
+        .into_iter()
+        .chain(why)
+        .map(|(key, value)| (key.to_owned(), value))
+        .collect()
 }
 
 /// Refuses an automation, whatever it sends to a card: no row of the command table of `docs/spec/board.md` is an automation's, whatever the row says of every caller, as a comment's does, or of anyone, as a create's does. Every other caller passes, and is judged by its command's row.

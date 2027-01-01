@@ -80,7 +80,7 @@ async fn each_command_of_the_marks_on_a_card_changes_a_served_card() {
     }
 }
 
-/// A card is paused and resumed by its two commands, run on the laptop of an engineer: the card says who paused it for as long as it stands so, a second pause is told to send nothing and who may resume the card, a second resume is told to send nothing, and a split of the paused card is refused until it is resumed.
+/// A card is paused and resumed by its two commands, run on the laptop of an engineer: the card says who paused it for as long as it stands so, a second pause of theirs is told to send nothing, since the first stands, a second resume is told to send nothing, and a split of the paused card is refused until it is resumed.
 ///
 /// Scenario: the program serves the organisation `local`, made on an empty test database with its first admin's first token, a laptop's; `card create` makes a card, which `card close` and `card reopen` bring to working; `card pause` pauses it, for a reason, twice; `card split` splits it; and `card resume` resumes it, twice. `card show` reads the card after the pause and after the resume.
 ///
@@ -128,7 +128,7 @@ async fn a_card_is_paused_and_resumed_by_its_two_commands() {
         json!([resumed.1["paused"], resumed.1["tags"]]),
         json!([null, []])
     );
-    let stands = "Send nothing: the card stands paused. Since when, by whom and why stand in the refusal's `details` and on the card itself. Whoever paused it, or an agent of theirs, may resume it: a person who wants the pause to stand in their own name resumes the card and pauses it again.";
+    let stands = "Send nothing: the card stands paused in your name already, by you or by an agent of yours, whoever else paused it. Since when and why stand in the refusal's `details` and on the card itself.";
     let held = "Read the card, whose card view says under `paused` who paused it, and once it is resumed, send the command again under a new key.";
     let expected = [
         ("already_paused", stands),

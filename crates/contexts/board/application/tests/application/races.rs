@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Cards of one id: a create that another unit beat to a card of the same id runs once more, and finds what the other kept; a split's piece that names a card already, and what comes before that; a split whose card is kept between its read and its lock; a turn's create that waits for a take of the turn's own card; and as many splits at once as the store has connections.
+//! Cards of one id: a create that another unit beat to a card of the same id runs once more, and finds what the other kept; a split's piece that names a card already, and what comes before that; a split whose card is kept between its read and its lock; a turn's create that waits for a take of the turn's own card; two people who pause one card; and as many splits at once as the store has connections.
 
 use std::num::NonZeroU32;
 use std::sync::Mutex;
@@ -8,9 +8,10 @@ use tokio::task::JoinSet;
 
 use board_ports::Line;
 use firstorder_board_application::Store;
-use wire::access::{Caller, Kind, Turn};
+use wire::access::{Caller, Kind, Role as PersonRole, Turn};
 use wire::board::{
-    ActorId, CardCreated, CardTaken, Command, Holder, Move, Piece, Role, Split, Via,
+    ActorId, CardCreated, CardTaken, Command, Holder, Move, Pause, Piece, Resume, Role, Split,
+    TagAdded, Via,
 };
 use wire::flow::TurnNumber;
 use wire::log::Event;
@@ -18,7 +19,8 @@ use wire::{Code, Open, Sample};
 
 use crate::commit::code;
 use crate::given::{
-    board, caller, card, commit, create, head, judging, kept, key, person, sent, untaken,
+    board, caller, card, commit, create, head, judging, kept, key, paused_tag, person, sent,
+    untaken,
 };
 use crate::twisted::{Twist, Twisted};
 
@@ -251,6 +253,65 @@ async fn a_turns_create_that_waits_for_a_take_is_refused_once_the_take_is_kept()
     finished.unwrap();
     assert_eq!(code(&refused), Some(Code::Taken));
     assert_eq!(second, Ok(None));
+}
+
+/// Two people who pause one card at one moment are judged one after the other, under the card's lock, and the card keeps both pauses, so that no agent of either resumes it.
+///
+/// Scenario: a person creates the card 1; a unit locks it, writes that another engineer paused it, and holds before it finishes. The person pauses the card, and their unit comes to wait for the first's; the first finishes. Then the person's laptop resumes the card.
+///
+/// Expected behavior:
+/// - the person's pause commits, and the card keeps the other engineer's pause and then theirs;
+/// - the laptop's resume is refused `person_only`.
+#[tokio::test]
+async fn two_people_who_pause_a_card_at_one_moment_are_both_kept() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let mut main = judging(&["main"]);
+    main.tags = [paused_tag()].into();
+    sent(&store, card(1), &untaken(1), "create-1")
+        .await
+        .unwrap();
+    let other = ActorId::numbered(0xe015);
+    let unit = store.begin().await.unwrap();
+    let (unit, _) = store.lock(unit, card(1)).await.unwrap();
+    let (unit, _) = store.now(unit).await.unwrap();
+    let paused = Line {
+        event: Event::TagAdded(TagAdded {
+            tag: "paused".parse().unwrap(),
+            plain: false,
+            reason: None,
+        }),
+        actor: other,
+        ..created(1, "main", NonZeroU32::MIN)
+    };
+    let (holding, _) = store.append(unit, &[paused]).await.unwrap();
+    let pause = Command::Pause(Pause { reason: None });
+    let resume = Command::Resume(Resume { reason: None });
+    let themselves = caller();
+    let laptop = Caller::Laptop {
+        actor: person(),
+        role: PersonRole::Engineer,
+    };
+    let sends = async |by: &Caller, command: &Command, text: &str| {
+        commit(&store, &main, card(1), command, by, &key(text), None).await
+    };
+
+    let (second, finished) = tokio::join!(sends(&themselves, &pause, "second"), async {
+        empty.waiter().await.unwrap();
+        store.finish(holding).await
+    });
+    let stands = store.read_card(card(1)).await.unwrap();
+    let refused = sends(&laptop, &resume, "resume").await;
+    empty.remove().await.unwrap();
+
+    finished.unwrap();
+    assert!(second.is_ok(), "{second:?}");
+    let Some(firstorder_board_application::Read::Card(stands)) = stands else {
+        panic!("the card 1, which this program reads: {stands:?}")
+    };
+    let by: Vec<ActorId> = stands.pauses.iter().map(|pause| pause.by).collect();
+    assert_eq!(by, [other, person()]);
+    assert_eq!(code(&refused), Some(Code::PersonOnly));
 }
 
 /// As many splits as the store has connections, sent at once, each commit: no unit of theirs asks the store for a second connection while it holds its first, which would leave every unit waiting for one.

@@ -90,8 +90,8 @@ const OVER_CAP: &str = "Under a new key, create the card without the tag that th
 const ALREADY_SETTLED: &str =
     "Send nothing: the ask is settled, as its card view shows under `asks`.";
 
-/// The fix of `already_paused`. A second pause is not kept, so it says who may resume the card all the same, and how a person has the pause stand as their own.
-const ALREADY_PAUSED: &str = "Send nothing: the card stands paused. Since when, by whom and why stand in the refusal's `details` and on the card itself. Whoever paused it, or an agent of theirs, may resume it: a person who wants the pause to stand in their own name resumes the card and pauses it again.";
+/// The fix of `already_paused`, which a person meets whose own pause stands, or an agent of theirs.
+const ALREADY_PAUSED: &str = "Send nothing: the card stands paused in your name already, by you or by an agent of yours, whoever else paused it. Since when and why stand in the refusal's `details` and on the card itself.";
 
 /// The fix of `not_paused`.
 const NOT_PAUSED: &str = "Send nothing: the card stands as the command would leave it.";

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What whoever pauses a card is told to do where the pause would stop nothing. No request could show it: a policy whose `paused` holds no turns is one that an earlier program kept.
+//! What a caller is told to do about a card's stop: whoever pauses a card where the pause would stop nothing, which no request could show, since a policy whose `paused` holds no turns is one that an earlier program kept; and an agent that would end a stop that is not its own person's.
 
-use wire::board::{Command, Move, Pause, Role};
+use wire::board::{Command, HandBack, Move, Pause, Reopen, Resume, Role};
 use wire::endpoints::Method;
 use wire::{Code, Refusal};
 
@@ -44,4 +44,45 @@ fn a_pause_that_would_stop_nothing_is_told_how_to_halt_the_cards_work() {
             "Send a move or a command that the card's role allows, as its card view shows under `role`, under a new key."
         )
     );
+}
+
+/// An agent that would let go on what somebody else stopped is told to leave it to a person, signed in as themselves, whatever the stop was and by whichever command it would end it.
+///
+/// Scenario: a resume, a hand back, a reopen and a move of a card are each refused `person_only`.
+///
+/// Expected behavior:
+/// - each is answered with a fix that opens by leaving it to a person, and that says that they do it signed in from a browser.
+#[test]
+fn whoever_lets_go_on_what_somebody_else_stopped_is_told_to_leave_it_to_a_person() {
+    let commands = [
+        Command::Resume(Resume { reason: None }),
+        Command::HandBack(HandBack {}),
+        Command::Reopen(Reopen {
+            reason: "It came back.".to_owned(),
+        }),
+        Command::Move(Move {
+            to: Role::Working,
+            cites: None,
+        }),
+    ];
+
+    for command in commands {
+        let refusal = Refusal::new(Code::PersonOnly, "The close is somebody else's.");
+        let told = stopped(&command, Box::new(refusal.clone())).fixed(Method::Post);
+
+        let resumes = matches!(command, Command::Resume(_));
+        let does = if resumes {
+            "resumes the card,"
+        } else {
+            "does it"
+        };
+        let fix = format!(
+            "Leave it to a person, who {does} signed in from a browser, by an address of their own, where the program knows its public address: no token that this door reads is such a session, and a laptop's, the owner's own among them, is an agent's."
+        );
+        assert_eq!(
+            told,
+            firstorder_http::Stop::of(refusal, &fix),
+            "{command:?}"
+        );
+    }
 }
