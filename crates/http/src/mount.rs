@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How an endpoint is mounted, the same for every one that a credential opens: its path is read, what was asked is named, and its work is run, to its own end or until its caller goes. The crate's page says where each of the two endings is right, and an endpoint's context says which one it takes.
+//! How an endpoint is mounted, the same for every one that a credential opens: its row of the table is found by its address, its path is read, what was asked is named by the word of the row, and its work is run, to its own end or until its caller goes. The crate's page says where each of the two endings is right, and an endpoint's context says which one it takes.
 
+use std::borrow::Cow;
 use std::future::Future;
 
 use axum::Router;
@@ -14,30 +15,49 @@ use serde::de::DeserializeOwned;
 use tokio::task::JoinSet;
 use wire::endpoints::Address;
 
-use crate::answer::{Asked, Stop, refused, unended, unstored};
+use crate::answer::{Asked, Stop, part, refused, unended, unstored};
 use crate::read::filter;
 
-/// Returns the endpoint at `at` alone, with no answer of its own to any other path or method. `unread` answers a request a part of whose path is no text, by the method and the address of that request, and nothing more is done of it. Of any other, `name` says which command it asks for, by what its path names, before any of that is judged; and `work` is given what was asked, what the path names, a text for each of its parts in braces, and the request, and answers it by one of the two endings, [`whole`] or [`ended`]. An answer to a request that shows a cookie, whichever it is, is never stored, as [`unstored`] says, so that no endpoint has to say so of its own.
-pub fn endpoint<P, N, F, W>(
+/// The part of an address that says which of the commands that share it a request asks for.
+const COMMAND: &str = "{command}";
+
+/// Returns the endpoint at `at` alone, as [`address_as`] does, whose answers name what was asked by the word of its row of the table, or, where the address is one that commands share, by the command that the request's path names, before that is judged. An address that has no row is mounted nowhere: a request there is answered as one to any other path that no endpoint holds.
+pub fn endpoint<P, F, W>(at: Address, unread: fn(&Method, &Uri) -> Response, work: W) -> Router
+where
+    P: DeserializeOwned + Send + 'static,
+    F: Future<Output = Response> + Send + 'static,
+    W: FnOnce(Asked, P, Request) -> F + Clone + Send + Sync + 'static,
+{
+    at.row().map_or_else(Router::new, |row| {
+        address_as(at, row.answers_as, unread, work)
+    })
+}
+
+/// Returns the address `at` alone, with no answer of its own to any other path or method, whose answers name what was asked as `answers_as`. It is for an address that is no endpoint of the table, as those of signing in are, and every other is mounted by [`endpoint`]. `unread` answers a request a part of whose path is no text, by the method and the address of that request, and nothing more is done of it. Of any other, `work` is given what was asked, what the path names, a text for each of its parts in braces, and the request, and answers it by one of the two endings, [`whole`] or [`ended`]. An answer to a request that shows a cookie, whichever it is, is never stored, as [`unstored`] says, so that no endpoint has to say so of its own.
+pub fn address_as<P, F, W>(
     at: Address,
-    name: N,
+    answers_as: &'static str,
     unread: fn(&Method, &Uri) -> Response,
     work: W,
 ) -> Router
 where
     P: DeserializeOwned + Send + 'static,
-    N: Fn(&P) -> &str + Clone + Send + Sync + 'static,
     F: Future<Output = Response> + Send + 'static,
     W: FnOnce(Asked, P, Request) -> F + Clone + Send + Sync + 'static,
 {
     let handler = move |path: Result<Path<P>, PathRejection>, request: Request| async move {
         let by_cookie = request.headers().contains_key(COOKIE);
-        let answer = match path {
-            Ok(Path(named)) => {
-                let asked = Asked::new(name(&named), at, request.uri());
+        let command = if at.path.contains(COMMAND) {
+            part(at, COMMAND, request.uri())
+        } else {
+            Some(Cow::Borrowed(answers_as))
+        };
+        let answer = match (path, command) {
+            (Ok(Path(named)), Some(command)) => {
+                let asked = Asked::new(&command, at, request.uri());
                 work(asked, named, request).await
             }
-            Err(_) => unread(request.method(), request.uri()),
+            (Err(_), _) | (Ok(_), None) => unread(request.method(), request.uri()),
         };
         if by_cookie { unstored(answer) } else { answer }
     };

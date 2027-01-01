@@ -2,7 +2,6 @@
 //! What each kind of session declares, and what of it is given on its card's board, pinned against the whole list of permissions by one golden file, whose lines are what board's table of commands gives each kind's turns.
 
 use firstorder_access_domain::check::check;
-use firstorder_access_domain::declares;
 use serde_json::json;
 use wire::access::{Kind, Permission};
 
@@ -24,7 +23,7 @@ fn each_kind_declares_what_the_golden_file_says() {
         .collect();
     let mut declared = Vec::new();
     for kind in [Kind::Build, Kind::Investigate] {
-        let holds = declares(kind);
+        let holds = kind.declares();
         for permission in Permission::ALL
             .iter()
             .filter(|permission| holds.contains(permission))

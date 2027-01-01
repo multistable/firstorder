@@ -68,7 +68,7 @@ fn no_organisation() -> (u16, Value, Value) {
 
 /// The status, the error and the fix of a request that shows no token that is kept, to an endpoint that a laptop's token opens and that asks `asks` of its caller: one that a laptop's alone opens, the making of a pool, has a fix of its own.
 fn not_signed_in(asks: Asks) -> (u16, Value, Value) {
-    let fix = if asks == Asks::Permission(Permission::PoolManage) {
+    let fix = if asks.permissions() == [Permission::PoolManage] {
         "Send the request with a live laptop's token of the organisation, whose text begins with `fo_laptop_`: a pool's token makes no pool, and nor does an automation's."
     } else {
         "Call with a live token of a type that this endpoint takes, a laptop's or an automation's: on this machine's own server, for the organisation `local`, the laptop's that `up` writes to the credentials file of whoever runs it, with the server's address; for an organisation that was made with a first token, that one, its first admin's, in the file that it was written to as the organisation was made; any other is a person's to give: ask whoever runs the server for a token."
