@@ -9,7 +9,7 @@ mod secrets;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use firstorder_landing_infrastructure::{App, AppKey, GitHubTokens};
+use firstorder_landing_infrastructure::{App, AppClient, AppKey, GitHubTokens};
 use landing_domain::{ForgeRights, ForgeToken, InstallationId, RepositoryId, TokenRepositories};
 use landing_ports::{ForgeTokens as _, Unminted};
 use outward::{Does, TestServer};
@@ -160,9 +160,14 @@ fn answers(status: &str, headers: &str, body: &str) -> Does {
 /// Returns a stand-in for GitHub that does each of `does`, and the tokens that are asked of it, by an app whose key is `key`, or by none.
 fn asked_of(does: Vec<Does>, key: Option<MadeUpKey>) -> (TestServer, GitHubTokens<MadeUpKey>) {
     let (server, outward) = TestServer::start(does, None).unwrap();
-    let app = key.map(|key| App::new(CLIENT.to_owned(), key));
+    let app = key.map(app);
     let tokens = GitHubTokens::new(outward, GITHUB, app);
     (server, tokens.ok().unwrap())
+}
+
+/// Returns the tests' app, whose key is `key`.
+fn app(key: MadeUpKey) -> App<MadeUpKey> {
+    App::new(AppClient::read(CLIENT).unwrap(), key)
 }
 
 /// Returns a key that signs.

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The forge's answers that give no token, or that revoke none, each read as what whoever asked can do next, as law 30 of `docs/spec/landing.md` states them.
 
-use firstorder_landing_infrastructure::{ADDRESS, App, GitHubTokens};
+use firstorder_landing_infrastructure::{ADDRESS, GitHubTokens};
 use jiff::Timestamp;
 use landing_domain::ForgeRights;
 use landing_ports::{Failed, ForgeTokens as _, Unminted};
 use outward::{Does, TestServer};
 use serde_json::{Value, json};
 
-use super::{CLIENT, answers, asked_of, body, key, made_up, mint, reading, token};
+use super::{answers, app, asked_of, body, key, made_up, mint, reading, token};
 
 /// The header of the planted answers' time: 31 December 2026, 12:00:01 UTC.
 const DATE: &str = "date: Thu, 31 Dec 2026 12:00:01 GMT\r\n";
@@ -116,8 +116,7 @@ async fn each_answer_that_gives_no_token_is_its_failure() {
 async fn tokens_are_asked_for_at_no_address_where_one_could_be_read_on_the_way() {
     let made_at = |address: &str| {
         let (_server, outward) = TestServer::start(vec![], None).unwrap();
-        let app = App::new(CLIENT.to_owned(), key());
-        GitHubTokens::new(outward, address, Some(app)).err()
+        GitHubTokens::new(outward, address, Some(app(key()))).err()
     };
 
     assert_eq!(

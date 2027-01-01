@@ -15,5 +15,5 @@ mod pull;
 mod tokens;
 
 pub use github::{ADDRESS, GitHub, Unbuilt};
-pub use proof::{App, AppKey};
+pub use proof::{App, AppClient, AppKey};
 pub use tokens::GitHubTokens;

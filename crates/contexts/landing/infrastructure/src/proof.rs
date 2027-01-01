@@ -26,10 +26,23 @@ pub trait AppKey: Send + Sync {
     fn sign(&self, message: &[u8]) -> impl Future<Output = Result<Vec<u8>, Unsigned>> + Send;
 }
 
-/// The program's app at the forge: the client id that the forge gave it, which is no secret, and its key.
+/// The client id that the forge gave the program's app, by which a proof names it. It is no secret.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppClient(String);
+
+impl AppClient {
+    /// Returns the client id that `text` is, or none where it is empty or holds anything but the visible characters of ASCII, a space and a line's end among it, as a file that it was read from may end with: the forge would refuse every proof that holds one.
+    #[must_use]
+    pub fn read(text: &str) -> Option<Self> {
+        let visible = !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_graphic());
+        visible.then(|| Self(text.to_owned()))
+    }
+}
+
+/// The program's app at the forge: the client id that the forge gave it, and its key.
 pub struct App<K> {
     /// The client id.
-    client: String,
+    client: AppClient,
     /// The key.
     key: K,
 }
@@ -37,7 +50,7 @@ pub struct App<K> {
 impl<K: AppKey> App<K> {
     /// Returns the app whose client id is `client`, and which `key` signs for.
     #[must_use]
-    pub const fn new(client: String, key: K) -> Self {
+    pub const fn new(client: AppClient, key: K) -> Self {
         Self { client, key }
     }
 
@@ -48,7 +61,7 @@ impl<K: AppKey> App<K> {
         let claims = json!({
             "iat": second(at.minus_seconds(BACK_SECONDS)),
             "exp": second(at.plus_seconds(ON_SECONDS)),
-            "iss": self.client,
+            "iss": self.client.0,
         });
         let message = format!(
             "{}.{}",

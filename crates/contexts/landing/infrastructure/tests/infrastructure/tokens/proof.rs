@@ -3,6 +3,7 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use firstorder_landing_infrastructure::AppClient;
 use landing_domain::ForgeRights;
 use landing_ports::{ForgeTokens as _, Unminted};
 use serde_json::{Value, json};
@@ -47,6 +48,20 @@ async fn a_proof_names_the_app_and_holds_from_a_minute_back_for_five_minutes_on(
         let handed = key.handed.lock().unwrap();
         assert_eq!(handed.len(), n);
         assert!(handed[n - 1] == message, "the key signed another message");
+    }
+}
+
+/// An app's client id is a text of the visible characters of ASCII, one at the least, so that no proof names the app by another.
+///
+/// Scenario: a client id is read of a made-up one; then of the empty text, and of the made-up one with a line's end, a space or a letter that is not of ASCII.
+///
+/// Expected behavior:
+/// - the made-up one is a client id, and each other text is none.
+#[test]
+fn a_client_id_is_visible_ascii_alone() {
+    assert!(AppClient::read(CLIENT).is_some());
+    for text in ["", "made-up\n", "made-up\r\n", "made up", "madé-up"] {
+        assert_eq!(AppClient::read(text), None, "{text:?}");
     }
 }
 
