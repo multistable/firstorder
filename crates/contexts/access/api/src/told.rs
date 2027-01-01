@@ -133,7 +133,7 @@ pub(crate) fn sent_to(address: &str) -> Result<Response, Stop> {
 }
 
 /// Writes the one log line of a person who was not signed in: which case it was, and at which organisation, where the request named one that reads as an id. It says nothing else of who they are, and nothing that the browser or the issuer sent. It is an error where it stays so until somebody mends it.
-fn logged(case: Case, organisation: Option<&OrganisationId>) {
+pub(crate) fn logged(case: Case, organisation: Option<&OrganisationId>) {
     let Case { word, told } = case;
     let org = organisation.map(tracing::field::display);
     match told {

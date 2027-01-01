@@ -1619,11 +1619,13 @@ dependencies = [
 name = "firstorder-landing-infrastructure"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "base64 0.23.1",
  "bytes",
  "firstorder-landing-domain",
  "firstorder-landing-ports",
  "firstorder-outward",
  "firstorder-wire",
+ "form_urlencoded",
  "http",
  "jiff 1.1.0",
  "octocrab",
