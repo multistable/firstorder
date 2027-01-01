@@ -381,11 +381,11 @@ fn a_type_that_the_policy_does_not_know_is_not_named_as_what_asks_the_yes() {
 
 /// What no sentence says is told as such, by name, and never as another state.
 ///
-/// Scenario: a card is held by no one, and by a holder that a newer program wrote; it is in a role that a newer program wrote, with nothing new; it is open in done; its open ask is for someone whom a newer program wrote; its organisation is paused, while it owes a turn, while its turn is offered, and while its next attempt is; its log says that its turn is claimed, and the store keeps no attempt; and it is claimed in a paused organisation.
+/// Scenario: a card is held by no one, and by a holder that a newer program wrote; it is in a role that a newer program wrote, with nothing new; it is open in done; its open ask is for someone whom a newer program wrote; its organisation is paused, while it owes a turn; its log says that its turn is claimed, and the store keeps no attempt; and its organisation is paused, while its turn is offered, while its next attempt is, and while it is claimed.
 ///
 /// Expected behavior:
-/// - each but the last answers no state, and says which of these is so;
-/// - the claimed one is at work, since a pause stops no turn that runs.
+/// - each but the last three answers no state, and says which of these is so;
+/// - each of the last three has to stop, since the line that paused the organisation, since a pause stops each turn that runs.
 #[test]
 fn what_no_sentence_says_is_named_and_not_guessed() {
     let done = || Card::new(over(Kind::Build, Ending::Completed), Role::Working);
@@ -397,10 +397,6 @@ fn what_no_sentence_says_is_named_and_not_guessed() {
     let newer = || json!("newer");
     let mut asks = done();
     asks.detail.asks = vec![(AskId::numbered(21), Open::Unknown(newer()))];
-    let paused = |mut card: Card| {
-        card.unlogged.paused_since = Some(at(50));
-        card
-    };
     let lost_one = building().by(Via::Engine, 50, lost(1, 1, Loss::Crashed));
     let at_work = Card::new(building(), Role::Working);
 
@@ -423,18 +419,22 @@ fn what_no_sentence_says_is_named_and_not_guessed() {
         ),
         (asks, Unsaid::Newer),
         (
-            paused(Card::new(new(), Role::Intake)),
-            Unsaid::OrganisationPaused,
-        ),
-        (paused(waiting()), Unsaid::OrganisationPaused),
-        (
-            paused(Card::new(lost_one, Role::Working)),
+            Card::new(new(), Role::Intake).in_a_paused_organisation(),
             Unsaid::OrganisationPaused,
         ),
         (at_work.clone(), Unsaid::AtOdds),
     ] {
         assert_eq!(card.why().unwrap_err(), unsaid);
     }
-    let claimed = paused(at_work.keeping(heard(NOW - 10))).why().unwrap();
-    assert_eq!(claimed.state.code(), StateCode::AtWork);
+    for card in [
+        waiting(),
+        Card::new(lost_one, Role::Working),
+        at_work.keeping(heard(NOW - 10)),
+    ] {
+        let why = card.in_a_paused_organisation().why().unwrap();
+        assert_eq!(
+            (why.state.code(), why.since),
+            (StateCode::Stopping, line(50, 9))
+        );
+    }
 }

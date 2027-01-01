@@ -138,8 +138,10 @@ fn told(
     unlogged: &Unlogged,
     now: Time,
 ) -> Result<CardWhy, Box<Refusal>> {
+    let paused = unlogged.paused_since.and_then(|since| since.line);
+    let read = (Logged::of(lines), situation(card, judging, paused));
     // Neither is missing of a card that was opened: it has a line, and its board is stated.
-    let (Some(logged), Some(situation)) = (Logged::of(lines), situation(card, judging)) else {
+    let (Some(logged), Some(situation)) = read else {
         return Err(Box::new(Refusal::new(
             Code::Bug,
             &format!(

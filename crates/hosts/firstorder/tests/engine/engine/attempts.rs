@@ -7,7 +7,7 @@ use flow_application::{Attempt, Attempts, KeptAttempt, LeaseNumber, OfferTo, Sto
 use flow_infrastructure::PostgresAttempts;
 use flow_ports::{Failure, KeptOffer};
 use wire::Time;
-use wire::board::CardId;
+use wire::board::{CardId, Seq};
 use wire::flow::{AttemptRef, SignedOrder, TurnNumber, WorkOrder};
 
 use super::{Both, at, card, offered, order, stopped};
@@ -36,6 +36,10 @@ impl Attempts for Noted {
 
     async fn offer_to(&self, unit: Unit) -> Result<(Unit, OfferTo), Failure> {
         self.real.offer_to(unit).await
+    }
+
+    async fn pause_line(&self, unit: Unit) -> Result<(Unit, Option<Seq>), Failure> {
+        self.real.pause_line(unit).await
     }
 
     async fn keep_offer(

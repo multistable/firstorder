@@ -23,6 +23,10 @@ pub use apart::{
     one_cards_id_is_due_in_each_of_two_organisations_at_its_own_time,
     the_engine_has_a_place_of_its_own_in_each_organisation,
 };
+pub use attempts::marked::{
+    a_mark_out_of_its_organisation_or_of_the_units_order_is_misused,
+    an_attempt_marked_as_stopped_stays_stopped_since_the_first_mark,
+};
 pub use attempts::reported::{
     a_report_is_kept_in_its_own_organisation_alone,
     a_report_is_kept_on_its_attempt_beside_those_before_it,
@@ -64,6 +68,7 @@ pub use claims::{
 pub use due::{
     a_call_of_the_effects_out_of_order_is_misused,
     a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_with_it,
+    a_card_that_a_pause_kept_back_is_made_due_once_and_no_other_is,
     a_card_that_found_no_pool_is_due_once_its_organisation_has_one,
     a_consents_effect_is_due_while_the_forge_rests,
     a_consents_effect_is_kept_apart_from_a_cards_of_the_same_id,
@@ -71,6 +76,7 @@ pub use due::{
     a_second_unit_waits_for_an_effect_and_reads_what_the_first_kept,
     a_unit_that_is_not_the_effects_organisations_is_misused,
     an_effect_is_kept_as_its_tries_leave_it_until_it_is_removed,
+    each_card_that_has_an_attempt_is_made_due_and_no_other_is,
     one_card_owes_an_effect_in_each_of_two_organisations_apart,
     the_cards_due_by_a_time_are_read_earliest_first_within_the_limit,
     the_cells_side_finds_an_organisation_that_owes_an_effect_alone,

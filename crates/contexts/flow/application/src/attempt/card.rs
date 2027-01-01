@@ -28,8 +28,8 @@ pub enum Untold {
 /// # Errors
 ///
 /// As it fails.
-pub(super) async fn card<A, B, T, S>(
-    parts: &TurnParts<A, B, T, S>,
+pub(super) async fn card<A, B, P, T, S>(
+    parts: &TurnParts<A, B, P, T, S>,
     bearer: &AttemptBearer,
 ) -> Result<Result<TurnCard, Untold>, Failure>
 where
@@ -54,8 +54,8 @@ where
 /// # Errors
 ///
 /// As [`caller`] fails.
-async fn read<A, B, T, S>(
-    parts: &TurnParts<A, B, T, S>,
+async fn read<A, B, P, T, S>(
+    parts: &TurnParts<A, B, P, T, S>,
     bearer: &AttemptBearer,
 ) -> Result<Result<TurnCard, Box<Refusal>>, Failure>
 where

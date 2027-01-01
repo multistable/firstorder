@@ -139,6 +139,34 @@ async fn a_report_out_of_the_units_order_is_misused() {
     empty.remove().await.unwrap();
 }
 
+/// An attempt that a report marks as stopped is leaving since the first mark, whether that is a report's or the engine's.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the turn hosts' side run as the callers' database role, and what it reads kept as the platform's.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn an_attempt_marked_as_stopped_stays_stopped_since_the_first_mark() {
+    let empty = Empty::create().await.unwrap();
+    suite::an_attempt_marked_as_stopped_stays_stopped_since_the_first_mark(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A mark that an attempt is stopped is kept in its own organisation, in the unit's order alone, by the row rule, and by the store's own filters and refusals where none binds.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the turn hosts' side run as the callers' database role, and what it reads kept as the platform's; and again on another, with every side of the store run as the migrations' database role, which no row rule binds.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists, on both.
+#[tokio::test]
+async fn a_mark_out_of_its_organisation_or_of_the_units_order_is_misused() {
+    for role in [DatabaseRole::Platform, DatabaseRole::Migrations] {
+        let empty = Empty::create_as(role).await.unwrap();
+        suite::a_mark_out_of_its_organisation_or_of_the_units_order_is_misused(&empty).await;
+        empty.remove().await.unwrap();
+    }
+}
+
 /// An attempt's row says what its turn does now, and when a report last said so, what the attempt has spent, and when it reported first: a report that does not say what the turn does leaves that as it stands, with its time.
 ///
 /// Scenario: as the migrations' database role, one claimed attempt of the card 1 is made by hand. It reports three times, each in a unit of the callers' database role: at 2 s that it spent nothing, with nothing of what it does; at 3 s and 7 µs that it reads the order and spent 5; and at 4 s that it spent 9, with nothing of what it does. The row is read by hand after each.

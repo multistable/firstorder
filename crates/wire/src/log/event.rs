@@ -20,8 +20,8 @@ use crate::board::{
     TagAdded, TagRemoved,
 };
 use crate::flow::{
-    AttemptClaimed, AttemptLost, AttemptStarted, CardHandedOn, EffectFailed, PullClosed,
-    PullMerged, PullOpened, TurnEnded, TurnStarted, TurnStopping,
+    AttemptClaimed, AttemptLost, AttemptStarted, CardHandedOn, EffectFailed, OrgPaused, OrgResumed,
+    PullClosed, PullMerged, PullOpened, TurnEnded, TurnStarted, TurnStopping,
 };
 use crate::policy::PolicyChanged;
 use crate::sample::Sample;
@@ -177,6 +177,12 @@ pub enum Event {
     /// An installation of the program's app was bound to the organisation, by a member's consent.
     #[serde(rename = "installation.bound")]
     InstallationBound(InstallationBound),
+    /// A person paused the organisation: no turn of it begins, and each that runs is stopped, until it is resumed.
+    #[serde(rename = "org.paused")]
+    OrgPaused(OrgPaused),
+    /// A person resumed an organisation that was paused.
+    #[serde(rename = "org.resumed")]
+    OrgResumed(OrgResumed),
 }
 
 impl Event {
@@ -231,6 +237,8 @@ impl Event {
         ("consult.asked", NonZeroU16::MIN),
         ("consult.unanswered", NonZeroU16::MIN),
         ("installation.bound", NonZeroU16::MIN),
+        ("org.paused", NonZeroU16::MIN),
+        ("org.resumed", NonZeroU16::MIN),
     ];
 
     /// Returns the event's kind, as it is written.
@@ -297,6 +305,8 @@ impl Event {
             Self::ConsultAsked(_) => Self::at::<46>(),
             Self::ConsultUnanswered(_) => Self::at::<47>(),
             Self::InstallationBound(_) => Self::at::<48>(),
+            Self::OrgPaused(_) => Self::at::<49>(),
+            Self::OrgResumed(_) => Self::at::<50>(),
         }
     }
 
@@ -410,6 +420,13 @@ impl Sample for Event {
                 .into_iter()
                 .map(Self::InstallationBound),
         );
+        all.extend(samples_of_a_pause());
         all
     }
+}
+
+/// Returns the samples of the two kinds that pause an organisation and resume it, in the order of the kinds.
+fn samples_of_a_pause() -> impl Iterator<Item = Event> {
+    let paused = OrgPaused::samples().into_iter().map(Event::OrgPaused);
+    paused.chain(OrgResumed::samples().into_iter().map(Event::OrgResumed))
 }
