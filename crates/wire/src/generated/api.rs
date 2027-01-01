@@ -93,7 +93,7 @@ fn asked(endpoint: &Endpoint) -> (Value, String) {
         Asks::Themselves => (
             SCHEME,
             json!([]),
-            Some("Whoever calls asks of themselves alone"),
+            Some("Whoever calls asks of themselves alone, and it asks no permission."),
         ),
     };
     let says = calls.map_or_else(
