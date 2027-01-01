@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 
 use access_application::{Email, admins, roles};
 use board_domain::policy::address;
-use board_domain::{Acceptance, Declared, Engineer, Presence, Required, Route, Setter, TagType};
+use board_domain::{
+    Acceptance, Declared, Engineer, MayRead, Presence, Required, Route, Setter, TagType,
+};
 use board_ports::{Busy, Failure, Store};
 use wire::access::Role as PersonRole;
 use wire::board::{ActorId, PolicyNumber, TagId};
@@ -70,6 +72,8 @@ fn judging_of(
         boards: policy.boards.in_force(default_board()),
         tags: declared(policy, actors),
         engineers: engineers(&policy.people, actors, first_owner),
+        // No key of the policy says what a kind may read yet: one that does is read here, and nowhere else.
+        may_read: MayRead::OF_THE_PROGRAM,
         listed: roles(&policy.people, actors),
         roles: roles_with(&policy.people, actors, admins),
         first_owner,

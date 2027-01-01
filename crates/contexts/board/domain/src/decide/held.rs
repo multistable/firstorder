@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: Apache-2.0
+//! An agent's words that are held: what a turn writes, while its kind may read private data, is kept private for the card's engineer, and refused where it has no private form to be kept in. The card's own rules judge a command first, as they judge any other turn's.
+
+use wire::access::Caller;
+use wire::board::{
+    Addressee, AskId, AskKind, AskPut, AskWithdrawn, Assignment, CardAssigned, Command,
+    CommentAdded, CommentId, HeldFor, LinkKind, Need,
+};
+use wire::log::Event;
+use wire::{Code, Open};
+
+use super::who::{Refused, refuse, turn};
+use crate::card::Card;
+use crate::given::{Data, Given};
+use crate::round_robin::pick;
+
+/// How the words of a command are kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Keeping {
+    /// As they were sent.
+    AsSent,
+    /// Held: private, for the card's engineer.
+    Held,
+}
+
+impl Keeping {
+    /// Returns how the words of `caller` are kept: held, where they are a turn whose kind may read private data.
+    pub(super) fn of(caller: &Caller, given: &Given) -> Self {
+        match turn(caller).map(|turn| given.may_read.of(turn.kind)) {
+            Some(Data::Private) => Self::Held,
+            Some(Data::Internal) | None => Self::AsSent,
+        }
+    }
+}
+
+/// Returns what a held comment writes: `added`, kept private for the card's engineer, with whom it was meant for; the engineer, by the round robin, where the card has none; and the ask of the kind `held` that waits for them. The ask holds the comment's words, and takes its id, since the command brings no other.
+///
+/// # Errors
+///
+/// Returns `duplicate` where the card has an ask of the comment's id.
+pub(super) fn comment(
+    card: &Card,
+    added: CommentAdded,
+    given: &Given,
+) -> Result<Vec<Event>, Refused> {
+    let ask = waiting(added.comment);
+    if card.asks.contains_key(&ask) {
+        return Err(refuse(
+            Code::Duplicate,
+            "The card has an ask of this id already, and a held comment waits as an ask of its own id: give the comment another.",
+        ));
+    }
+    let held_for = HeldFor {
+        to: added.to,
+        private: added.private,
+    };
+    let put = AskPut {
+        ask,
+        kind: Open::Known(AskKind::Held),
+        to: Open::Known(Addressee::Engineer),
+        private: true,
+        held_for: Some(held_for.clone()),
+        question: added.body.clone(),
+        options: Vec::new(),
+        recommend: None,
+        default: None,
+        reversible: false,
+        blocking: false,
+        need: Open::Known(Need::Governance),
+    };
+    let added = Event::CommentAdded(CommentAdded {
+        to: Open::Known(Addressee::Engineer),
+        private: true,
+        held_for: Some(held_for),
+        ..added
+    });
+    Ok([added]
+        .into_iter()
+        .chain(engineer(card, given))
+        .chain([Event::AskPut(put)])
+        .collect())
+}
+
+/// Returns what a held ask writes: the engineer, by the round robin, where the card has none; and `put`, kept private for them, with whom it was meant for. It waits for them itself, so nothing else does.
+pub(super) fn ask(card: &Card, put: AskPut, given: &Given) -> Vec<Event> {
+    let held = Event::AskPut(AskPut {
+        to: Open::Known(Addressee::Engineer),
+        private: true,
+        held_for: Some(HeldFor {
+            to: put.to,
+            private: put.private,
+        }),
+        ..put
+    });
+    engineer(card, given).into_iter().chain([held]).collect()
+}
+
+/// Returns the line that gives `card` its engineer by the round robin, where it has none, so that what is held for its engineer waits for somebody.
+fn engineer(card: &Card, given: &Given) -> Option<Event> {
+    if card.engineer.is_some() {
+        return None;
+    }
+    pick(&given.engineers, card.number).map(|engineer| {
+        Event::CardAssigned(CardAssigned {
+            engineer,
+            how: Open::Known(Assignment::RoundRobin),
+        })
+    })
+}
+
+/// Returns the withdrawal of the ask by which the comment `id` of `card` is held, where one still waits: nobody is asked to pass on a comment that its author withdrew.
+pub(super) fn withdrawn(card: &Card, id: CommentId) -> Option<Event> {
+    let ask = card.asks.get(&waiting(id))?;
+    let waits = ask.settled.is_none() && ask.put.kind == Open::Known(AskKind::Held);
+    waits.then(|| {
+        Event::AskWithdrawn(AskWithdrawn {
+            ask: ask.put.ask,
+            reason: "The comment was withdrawn.".to_owned(),
+        })
+    })
+}
+
+/// Returns the id of the ask by which the comment `id` is held.
+const fn waiting(id: CommentId) -> AskId {
+    AskId::from_uuid(id.as_uuid())
+}
+
+/// Refuses `command`, which `caller` sends to `card`, where their words are held and it holds words that have no private form. It is asked once the card takes the command, so that whatever else refuses it is said first.
+///
+/// # Errors
+///
+/// Returns `bad_request`, which says where to write them.
+pub(super) fn formed(
+    card: Option<&Card>,
+    command: &Command,
+    caller: &Caller,
+    given: &Given,
+) -> Result<(), Refused> {
+    match Keeping::of(caller, given) {
+        Keeping::AsSent => return Ok(()),
+        Keeping::Held => {}
+    }
+    formless(card, command, given).map_or(Ok(()), |what| {
+        Err(refuse(
+            Code::BadRequest,
+            &format!(
+                "This turn's words are held for the card's engineer, and {what} has no private form to hold them in: write it in a comment, which is held."
+            ),
+        ))
+    })
+}
+
+/// Returns what `command` would write in words of its caller's that have no private form; none where it holds no such words, or keeps them private. Each command is named, so that a new one is not taken from a turn whose words are held until it is said here what becomes of its words.
+fn formless(card: Option<&Card>, command: &Command, given: &Given) -> Option<&'static str> {
+    match command {
+        Command::Comment(_)
+        | Command::Ask(_)
+        | Command::Note(_)
+        | Command::WithdrawComment(_)
+        | Command::Move(_)
+        | Command::Accept(_)
+        | Command::Untag(_)
+        | Command::Take(_)
+        | Command::HandBack(_)
+        | Command::Assign(_)
+        | Command::SetOwner(_)
+        | Command::ConfirmShown(_) => None,
+        Command::Tag(tag) => {
+            let declared = given.tags.contains_key(&tag.tag);
+            (!declared).then_some("a tag that the policy does not declare")
+        }
+        Command::Link(link) => {
+            let duplicate = link.kind == LinkKind::duplicate();
+            (!duplicate).then_some("a link of any kind but `duplicate`")
+        }
+        Command::WithdrawAsk(withdraw) => {
+            let ask = card.and_then(|card| card.asks.get(&withdraw.ask));
+            let private = ask.is_some_and(|ask| ask.put.private);
+            (!private).then_some("why an ask that everyone reads is withdrawn")
+        }
+        Command::Create(_) => Some("a new card"),
+        Command::Split(_) => Some("a piece"),
+        Command::Edit(_) => Some("a card's title or body"),
+        Command::EditComment(_) => Some("a comment's new writing"),
+        Command::Unlink(_) => Some("why a link is taken away"),
+        Command::Attach(_) => Some("a file"),
+        Command::Answer(_) => Some("an answer"),
+        Command::Decline(_) | Command::Close(_) | Command::Reopen(_) | Command::Waive(_) => {
+            Some("why it is done")
+        }
+        Command::Check(_) => Some("a check"),
+        Command::Proof(_) => Some("a proof"),
+    }
+}

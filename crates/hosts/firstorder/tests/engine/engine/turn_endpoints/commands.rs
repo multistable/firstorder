@@ -276,37 +276,45 @@ async fn each_thing_that_an_investigation_writes_on_its_card_is_answered_as_the_
     assert_eq!(answered, golden);
 }
 
-/// A build is told no private word that an investigation wrote on its card, and an investigation is told its own kind's: each kind's turns are an actor of their own.
+/// A build is told none of the words that an investigation wrote on its card, which are held, since by the policy in force an investigation may read private data; an investigation is told its own kind's, as each kind's turns are an actor of their own; and it is answered that they are held, and no more.
 ///
-/// Scenario: a pool claims the attempt of a card's build. An investigation of the card, whose token is that attempt's but for its kind, comments privately for the card's reporter; and the card is asked for by the build's token and by the investigation's.
+/// Scenario: a pool claims the attempt of a card's build. An investigation of the card, whose token is that attempt's but for its kind, comments for everyone; and the card is asked for by the build's token and by the investigation's.
 ///
 /// Expected behavior:
-/// - the comment is taken;
-/// - the build is told that the comment is there, private and for the reporter, and none of its words;
-/// - the investigation is told its words.
+/// - the comment is taken, and answered that it is held, in the sentence that this test writes out, beside the card, its revision and its lines;
+/// - the build is told that the comment is there, private and for the engineer, and none of its words, nor that it is held;
+/// - the investigation is told its words, and that they were meant for everyone.
 #[tokio::test]
 async fn a_build_is_told_no_private_word_that_an_investigation_wrote() {
     let (mut program, _, _, claim) = claimed().await;
     let build = token_of(&claim);
     let investigation = of_kind(&build, "investigate");
-    let args = json!({ "comment": id(1), "to": "reporter", "private": true, "body": "Swordfish." });
 
-    let private = vec![("comment", "comment-1".to_owned(), args)];
-    let sent = program.sends(&claim, &investigation, private).await;
+    let words = vec![commented(1, "comment-1", "Swordfish.")];
+    let sent = program.sends(&claim, &investigation, words).await;
     let to_the_build = program.asks(&claim, build, "card").await;
     let to_its_own = program.asks(&claim, investigation, "card").await;
     program.both.remove().await;
 
     assert_eq!(sent[0].0, 200, "{sent:?}");
+    let result = sent[0].1["result"].as_object().unwrap();
+    assert_eq!(
+        result["held"],
+        "Kept, and held for the card's engineer, who decides whether to pass it on: this is no refusal, so do not write it again."
+    );
+    let fields: Vec<&str> = result.keys().map(String::as_str).collect();
+    assert_eq!(fields, ["card", "revision", "seqs", "held"]);
     let told = |(status, answer): &(u16, Value)| {
         let comment = &answer["result"]["card"]["comments"][0];
-        let said = ["to", "private", "body"].map(|field| comment[field].clone());
+        let said = ["to", "private", "body", "held_for"].map(|field| comment[field].clone());
         (*status, said)
     };
-    let written = |body: Value| (200, [json!("reporter"), json!(true), body]);
-    assert_eq!(told(&to_the_build), written(Value::Null));
-    assert!(!to_the_build.1.to_string().contains("Swordfish"));
-    assert_eq!(told(&to_its_own), written(json!("Swordfish.")));
+    let written = |body, meant| (200, [json!("engineer"), json!(true), body, meant]);
+    assert_eq!(told(&to_the_build), written(Value::Null, Value::Null));
+    let build = to_the_build.1.to_string();
+    assert!(!build.contains("Swordfish") && !build.contains("held"));
+    let meant = json!({ "to": "everyone", "private": false });
+    assert_eq!(told(&to_its_own), written(json!("Swordfish."), meant));
 }
 
 /// A command that is sent once its attempt was stopped writes nothing, an investigation's create no card, and nor does one that was kept before, sent again: each is told that the attempt was stopped.
@@ -408,7 +416,7 @@ async fn a_refusal_of_the_board_says_back_no_hidden_character_to_a_turn() {
 ///
 /// Expected behavior:
 /// - the first two are answered alike: the card, its revision and the one line that was written; the third is 409 `key_reused`; and the last is taken;
-/// - the card holds two lines more, each a comment through the door of a turn, whose cause is the card's `turn.started`; and their actors are two, neither of them Grace, who wrote the card's other lines, or the platform, which began the turn.
+/// - the card holds three lines more, the two comments and the ask by which the investigation's, which is held, waits, each through the door of a turn, whose cause is the card's `turn.started`; the last two are of one actor and the first of another, neither of them Grace, who wrote the card's other lines, or the platform, which began the turn.
 #[tokio::test]
 async fn a_turns_command_is_kept_once_and_its_line_names_its_kinds_actor_and_its_turn() {
     let (mut program, _, card, claim) = claimed().await;
@@ -439,10 +447,12 @@ async fn a_turns_command_is_kept_once_and_its_line_names_its_kinds_actor_and_its
         .iter()
         .map(|line| (line.event.kind(), line.via.clone(), line.cause))
         .collect();
-    let of_the_turn = ("comment.added", Open::Known(Via::Turn), Some(started.seq));
-    assert_eq!(written, [of_the_turn.clone(), of_the_turn]);
+    let of_the_turn = |kind| (kind, Open::Known(Via::Turn), Some(started.seq));
+    let kinds = ["comment.added", "comment.added", "ask.put"];
+    assert_eq!(written, kinds.map(of_the_turn));
     let actors = [lines[0].actor, lines[1].actor];
     assert_ne!(actors[0], actors[1]);
+    assert_eq!(lines[2].actor, actors[1]);
     let others = [ActorId::numbered(GRACE), started.actor];
     assert!(actors.iter().all(|actor| !others.contains(actor)));
 }

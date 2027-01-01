@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The acts that a move means, through `decide`: a drag into done closes, a drag into waiting to start accepts and a drag into dropped declines, each judged as its act; a drop of a card by its reporter or its owner withdraws it; and a tag's word on a card's gate.
+//! The acts that a move means, through `decide`: a drag into done closes, a drag into waiting to start accepts and a drag into dropped declines, each judged as its act; a drop of a card by its reporter or its owner withdraws it; and a tag's word on a card's gate. In `held`, what an agent's words become while they are held.
 
+#[cfg(test)]
+mod held;
 #[cfg(test)]
 mod owners;
 

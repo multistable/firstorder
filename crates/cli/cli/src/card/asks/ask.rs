@@ -58,7 +58,7 @@ const KIND: Choice = Choice {
     valid: || names(&KINDS),
 };
 
-/// Each kind of ask of the published language, which gives no list of them, so that a test holds this one to the kinds that its contract publishes.
+/// Each kind of ask of the published language that a caller puts, which is every one but `held`, which the board puts itself. The language gives no list of them, so that a test holds this one to the kinds that its contract publishes.
 const KINDS: [AskKind; 4] = [
     AskKind::Question,
     AskKind::Acceptance,

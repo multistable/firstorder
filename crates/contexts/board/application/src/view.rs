@@ -356,9 +356,10 @@ impl<'a> Said<'a> {
     }
 }
 
-/// Returns the view of the comment `id`, `comment`, with its words, and whether they hide something, where `words` says so.
+/// Returns the view of the comment `id`, `comment`, with its words, whether they hide something, and whom they were meant for where they are held, where `words` says so.
 fn comment_view(id: CommentId, comment: Comment, words: Words) -> published::CommentView {
-    let body = (words == Words::Shown).then_some(comment.body);
+    let shown = words == Words::Shown;
+    let body = shown.then_some(comment.body);
     published::CommentView {
         comment: id,
         author: comment.author,
@@ -367,6 +368,7 @@ fn comment_view(id: CommentId, comment: Comment, words: Words) -> published::Com
         reply_to: comment.reply_to,
         to: comment.to,
         private: comment.private,
+        held_for: comment.held_for.filter(|_| shown),
         body_hides: body.as_deref().is_some_and(hides),
         body,
         revision: comment.revision,

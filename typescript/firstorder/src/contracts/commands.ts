@@ -177,7 +177,7 @@ export type FileId = string;
 export type AskId = string;
 
 /**
- * What sort of question an ask is, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked.
+ * What sort of question an ask is, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked. `held`: Whether to pass on an agent's words, a comment that is held for the card's engineer: its question is that comment's words, and its id the comment's id. The board alone puts one, with the comment, and no answer settles it: the engineer who does not pass the words on withdraws it, with a reason.
  */
 export type AskKind = string;
 
@@ -189,6 +189,7 @@ export const ASK_KIND_VALUES = [
   "acceptance",
   "signoff",
   "trial",
+  "held",
 ] as const;
 
 /**

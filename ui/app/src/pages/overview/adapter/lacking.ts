@@ -22,7 +22,7 @@ export interface Lacking {
   readonly pieceAt: (key: string) => string;
   /** No command raises a budget, and no ask says that one was spent. */
   readonly raise: Acts["raise"];
-  /** No command passes on an agent's words that are held, and no ask says that some are. */
+  /** No command passes on an agent's words that are held. An ask of the kind `held` says which are, and a day on which one waits is undrawn until one does. */
   readonly passOn: Acts["passOn"];
   /**
    * Which projects the reader has, with the name of each and the address of its page: no endpoint lists the

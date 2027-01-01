@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Words on a card: comments, whom they are for, and an agent's notes.
+//! Words on a card: comments, whom they are for and were meant for, and an agent's notes.
 
 use std::num::NonZeroU32;
 
@@ -27,6 +27,15 @@ pub enum Addressee {
 
 impl Grows for Addressee {}
 
+/// Whom an agent meant held words for. They are kept private, for the card's engineer, because the agent may have read private data as it wrote them; this is what the agent asked for.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HeldFor {
+    /// Whom the agent meant the words for.
+    pub to: Open<Addressee>,
+    /// Whether the agent sent them as private.
+    pub private: bool,
+}
+
 /// The payload of `comment.added`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CommentAdded {
@@ -39,6 +48,9 @@ pub struct CommentAdded {
     pub to: Open<Addressee>,
     /// Whether it is private: its words are shown to whom it is for, to whoever wrote them and to whoever holds `private.read` on the card's board, and to nobody else.
     pub private: bool,
+    /// Whom its words were meant for, where they are held: the words of an agent that may have read private data, kept private for the card's engineer. Absent where they are not held.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held_for: Option<HeldFor>,
     /// Its words.
     pub body: String,
 }
@@ -66,6 +78,9 @@ pub struct CommentWithdrawn {
 pub struct NoteAdded {
     /// What the agent did, in words.
     pub text: String,
+    /// Whether it is private, since the agent may have read private data as it wrote it: it is shown to the card's engineer, to whoever wrote it and to whoever holds `private.read` on the card's board, and to nobody else. Absent where it is not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub private: bool,
 }
 
 /// What `comment` takes.
@@ -110,7 +125,7 @@ pub struct Note {
 }
 
 impl Sample for CommentAdded {
-    /// Returns a private reply, and words for everyone that reply to none.
+    /// Returns a private reply, words for everyone that reply to none, and words that were meant for the reporter and are held for the card's engineer.
     fn samples() -> Vec<Self> {
         vec![
             Self {
@@ -118,6 +133,7 @@ impl Sample for CommentAdded {
                 reply_to: Some(CommentId::numbered(21)),
                 to: Addressee::Reporter.into(),
                 private: true,
+                held_for: None,
                 body: "Which columns does the export need?".to_owned(),
             },
             Self {
@@ -125,9 +141,27 @@ impl Sample for CommentAdded {
                 reply_to: None,
                 to: Addressee::Everyone.into(),
                 private: false,
+                held_for: None,
                 body: "The export runs each night.".to_owned(),
             },
+            Self {
+                comment: CommentId::numbered(25),
+                reply_to: None,
+                to: Addressee::Engineer.into(),
+                private: true,
+                held_for: HeldFor::samples().into_iter().next(),
+                body: "The export is empty where a customer has no policy.".to_owned(),
+            },
         ]
+    }
+}
+
+impl Sample for HeldFor {
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            to: Addressee::Reporter.into(),
+            private: false,
+        }]
     }
 }
 
@@ -150,10 +184,18 @@ impl Sample for CommentWithdrawn {
 }
 
 impl Sample for NoteAdded {
+    /// Returns a note that every reader of the card is shown, and a private one.
     fn samples() -> Vec<Self> {
-        vec![Self {
-            text: "Read the log's table, and its indexes.".to_owned(),
-        }]
+        vec![
+            Self {
+                text: "Read the log's table, and its indexes.".to_owned(),
+                private: false,
+            },
+            Self {
+                text: "Read the customer's last export.".to_owned(),
+                private: true,
+            },
+        ]
     }
 }
 

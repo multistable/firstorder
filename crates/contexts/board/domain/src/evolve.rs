@@ -278,6 +278,7 @@ fn comment(added: &CommentAdded, entry: &Entry) -> Comment {
         reply_to: added.reply_to,
         to: added.to.clone(),
         private: added.private,
+        held_for: added.held_for.clone(),
         body: added.body.clone(),
         revision: NonZeroU32::MIN,
         standing: Standing::Stands,

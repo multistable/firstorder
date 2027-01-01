@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a command is judged by that its caller holds: the policy's number, what the policy states of the boards, the tags and the engineers, and each person's role and name, as ids, with the first owner, who may be the first admin; and, not by id, the policy's people as it lists them.
+//! What a command is judged by that its caller holds: the policy's number, what the policy states of the boards, the tags and the engineers, what the turns of each kind of session may read, and each person's role and name, as ids, with the first owner, who may be the first admin; and, not by id, the policy's people as it lists them.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use board_domain::{Author, Card, Channel, Declared, Engineer, Gate, Given, may_own};
+use board_domain::{Author, Card, Channel, Declared, Engineer, Gate, Given, MayRead, may_own};
 use board_ports::Facts;
 use wire::Open;
 use wire::access::Role as PersonRole;
@@ -26,6 +26,8 @@ pub struct Judging {
     pub tags: BTreeMap<TagId, Declared>,
     /// The round robin's engineers, in its order, each with whether present now: the policy's, or the first owner alone where no engineer of the policy has an actor.
     pub engineers: Vec<Engineer>,
+    /// What the turns of each kind of session may read.
+    pub may_read: MayRead,
     /// The role (of a person) of each person of the policy, and of nobody else: what the check (of a permission) of a command reads of the policy, beside the grants that the command's unit reads. Whoever holds `admin` by a grant alone is not here, but in [`Judging::roles`], as the grants stood before that unit.
     pub listed: BTreeMap<ActorId, PersonRole>,
     /// The role (of a person) of each person of the policy, and of whoever holds `admin` at the organisation, an owner's.
@@ -58,6 +60,7 @@ impl Judging {
             number,
             today: facts.today,
             engineers: self.engineers.clone(),
+            may_read: self.may_read,
             cited,
             file: None,
         }

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the policy in force gives: a declared tag's hold, as the policy writes it, each person's role with an owner's for each admin, and as the policy alone gives it, their name, the first owner, and the round robin's engineers. Held here since a caller reads the policy in force through `judging`, which needs access's store beside the board's, and this crate's tests can make no store of access's.
+//! What the policy in force gives: a declared tag's hold, as the policy writes it, each person's role with an owner's for each admin, and as the policy alone gives it, their name, the first owner, the round robin's engineers, and what each kind of a turn may read. Held here since a caller reads the policy in force through `judging`, which needs access's store beside the board's, and this crate's tests can make no store of access's.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use access_application::Email;
-use board_domain::{Engineer, Presence};
+use board_domain::{Data, Engineer, MayRead, Presence};
 use wire::Sample;
-use wire::access::Role;
+use wire::access::{Kind, Role};
 use wire::board::{ActorId, PolicyNumber};
 use wire::policy::{Hold, People, Person, Policy, Stops, Tag};
 
@@ -278,4 +278,24 @@ fn an_admin_stands_in_the_round_robin_where_no_engineer_has_an_actor() {
             Vec::new()
         ]
     );
+}
+
+/// In every policy, an investigation may read private data, and so has its words held, and a build internal data alone: a team says nothing for it, since no file of the policy says it yet.
+///
+/// Scenario: a policy of no person, in an organisation with no admin, is taken in force.
+///
+/// Expected behavior:
+/// - a build reads internal data;
+/// - an investigation reads private data.
+#[test]
+fn an_investigation_reads_private_data_in_every_policy_and_a_build_none() {
+    let judging = judged_by(people(Vec::new()), &BTreeMap::new(), &[]);
+
+    let may_read = MayRead {
+        build: Data::Internal,
+        investigate: Data::Private,
+    };
+    assert_eq!(judging.may_read, may_read);
+    let of_each = [Kind::Build, Kind::Investigate].map(|kind| judging.may_read.of(kind));
+    assert_eq!(of_each, [Data::Internal, Data::Private]);
 }

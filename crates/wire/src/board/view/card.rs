@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::{
     ActorId, Addressee, AskId, AskPut, BoardId, CardCreated, CardId, CardKey, CardType, ChannelId,
-    CheckSet, Closing, CommentId, FileAttached, Holder, LinkAdded, OptionKey, Prefix, Priority,
-    ProofGiven, Role, Seq, TagAdded, Via,
+    CheckSet, Closing, CommentId, FileAttached, HeldFor, Holder, LinkAdded, OptionKey, Prefix,
+    Priority, ProofGiven, Role, Seq, TagAdded, Via,
 };
 use crate::sample::Sample;
 use crate::{Grows, Open, Time};
@@ -135,6 +135,9 @@ pub struct CommentView {
     pub to: Open<Addressee>,
     /// Whether it is private: its words are shown to whom it is for, to whoever wrote them and to whoever holds `private.read` on the card's board, and to nobody else.
     pub private: bool,
+    /// Whom its words were meant for, where they are held for the card's engineer. Absent where they are not held, and where its words are left out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held_for: Option<HeldFor>,
     /// Its words, as last written. Absent where they are private, and the reader neither wrote them, nor is whom they are for, nor holds `private.read` on the card's board.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
@@ -384,8 +387,30 @@ impl Sample for CardView {
     }
 }
 
-/// Returns the samples' comments: one for everyone, with its words, and one private, without them.
+/// Returns the samples' comments: one for everyone, with its words, one private, without them, and one held, with them.
 fn comments() -> Vec<CommentView> {
+    let private = CommentView {
+        comment: CommentId::numbered(31),
+        author: ActorId::numbered(4),
+        via: Via::Cli.into(),
+        at: Time::sample(),
+        reply_to: None,
+        to: Addressee::Reporter.into(),
+        private: true,
+        held_for: None,
+        body: None,
+        body_hides: false,
+        revision: NonZeroU32::MIN,
+        standing: Standing::Stands.into(),
+    };
+    let held = CommentView {
+        comment: CommentId::numbered(32),
+        via: Via::Turn.into(),
+        to: Addressee::Engineer.into(),
+        held_for: HeldFor::samples().into_iter().next(),
+        body: Some("The export is empty where a customer has no policy.".to_owned()),
+        ..private.clone()
+    };
     vec![
         CommentView {
             comment: CommentId::numbered(30),
@@ -395,24 +420,14 @@ fn comments() -> Vec<CommentView> {
             reply_to: Some(CommentId::numbered(29)),
             to: Addressee::Everyone.into(),
             private: false,
+            held_for: None,
             body: Some("The export writes every line.\u{e0041}".to_owned()),
             body_hides: true,
             revision: NonZeroU32::MIN,
             standing: Standing::Stands.into(),
         },
-        CommentView {
-            comment: CommentId::numbered(31),
-            author: ActorId::numbered(4),
-            via: Via::Cli.into(),
-            at: Time::sample(),
-            reply_to: None,
-            to: Addressee::Reporter.into(),
-            private: true,
-            body: None,
-            body_hides: false,
-            revision: NonZeroU32::MIN,
-            standing: Standing::Stands.into(),
-        },
+        private,
+        held,
     ]
 }
 

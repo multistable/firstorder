@@ -28,6 +28,7 @@ pub(super) fn comment(n: u128, to: Option<Addressee>, body: &str) -> Event {
         comment: CommentId::numbered(n),
         reply_to: None,
         private: to.is_some(),
+        held_for: None,
         to: to.unwrap_or(Addressee::Everyone).into(),
         body: body.to_owned(),
     })

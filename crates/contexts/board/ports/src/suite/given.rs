@@ -153,6 +153,7 @@ pub(super) fn commented(card: CardId, comment: CommentId) -> Line {
             reply_to: None,
             to: Open::Known(Addressee::Everyone),
             private: false,
+            held_for: None,
             body: "Go ahead.".to_owned(),
         }),
     )
@@ -197,6 +198,7 @@ pub(super) fn note(card: CardId, text: &str) -> Line {
         card,
         Event::NoteAdded(NoteAdded {
             text: text.to_owned(),
+            private: false,
         }),
     )
 }

@@ -131,6 +131,7 @@ fn the_reporters_move_into_dropped_withdraws_the_card_whoever_brings_it() {
         reply_to: None,
         to: Open::Known(Addressee::Everyone),
         private: false,
+        held_for: None,
         body: "Drop it.".to_owned(),
         revision: revision(1),
         standing: Standing::Stands,

@@ -40,7 +40,8 @@ pub use act::permitted::unpermitted;
 pub use act::{Act, Acted, TurnLine, act};
 pub use board_domain::chain::{Broken, How};
 pub use board_domain::{
-    Card, Decision, Declared, Engineer, Gate, Presence, etag, in_effect, platform_moves_open,
+    Card, Data, Decision, Declared, Engineer, Gate, MayRead, Presence, etag, in_effect,
+    platform_moves_open,
 };
 pub use board_ports::{
     Arrival, ArrivalKind, ArrivalNumber, Busy, Cell, Failure, Fed, Followed, Inbox, KeptArrival,

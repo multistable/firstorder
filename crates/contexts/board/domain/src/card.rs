@@ -9,8 +9,8 @@ use std::num::NonZeroU32;
 use wire::access::Caller;
 use wire::board::{
     ActorId, Addressee, AskId, AskPut, BoardId, CardId, CardType, ChannelId, CheckSet, Closing,
-    CommentId, FileAttached, FileId, Holder, LinkAdded, LinkId, OptionKey, Priority, ProofGiven,
-    Role, Seq, TagAdded, TagId, Via,
+    CommentId, FileAttached, FileId, HeldFor, Holder, LinkAdded, LinkId, OptionKey, Priority,
+    ProofGiven, Role, Seq, TagAdded, TagId, Via,
 };
 use wire::flow::TurnNumber;
 use wire::{Open, Time};
@@ -117,6 +117,8 @@ pub struct Comment {
     pub to: Open<Addressee>,
     /// Whether it is private: its words are shown to whom it is for, to whoever wrote them and to whoever holds `private.read` on the card's board, and to nobody else.
     pub private: bool,
+    /// Whom its words were meant for, where they are held for the card's engineer. Absent where they are not held.
+    pub held_for: Option<HeldFor>,
     /// Its words, as last written.
     pub body: String,
     /// How many times it was written, from 1.

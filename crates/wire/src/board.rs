@@ -80,7 +80,7 @@ pub use card::{
 pub use check::{Check, CheckSet, CheckState, CheckWaived, SIGNOFF, Stage, Subject, Waive};
 pub use command::{Command, PlatformCommand};
 pub use comment::{
-    Addressee, Comment, CommentAdded, CommentEdited, CommentWithdrawn, EditComment, Note,
+    Addressee, Comment, CommentAdded, CommentEdited, CommentWithdrawn, EditComment, HeldFor, Note,
     NoteAdded, WithdrawComment,
 };
 pub use file::{Attach, Bytes, FileAttached};

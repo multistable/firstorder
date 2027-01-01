@@ -19,6 +19,14 @@ pub struct Committed {
     pub revision: NonZeroU32,
     /// The `seq` of each line that the command wrote, in their order.
     pub seqs: Vec<Seq>,
+    /// That the words of the command are held, in a sentence for the agent that sent them: they are kept private, for the card's engineer, and the command is done. Absent where they are kept as they were sent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held: Option<String>,
+}
+
+impl Committed {
+    /// What [`Committed::held`] says to an agent whose words are held. It says no more than that, not who the engineer is, nor what stands on the card.
+    pub const HELD: &str = "Kept, and held for the card's engineer, who decides whether to pass it on: this is no refusal, so do not write it again.";
 }
 
 /// What a command was answered: committed, or refused by a refusal that the same command meets again, and nothing else, so that no newer program adds a case. A refusal that is worth trying again is never a receipt, so that the command sent again after it is judged anew.
@@ -83,13 +91,22 @@ impl TryFrom<Answer> for Receipt {
 }
 
 impl Sample for Committed {
-    /// Returns a command that wrote two lines, at the card's revision 3.
+    /// Returns a command that wrote two lines, at the card's revision 3; and one that wrote two more, whose words are held.
     fn samples() -> Vec<Self> {
-        vec![Self {
-            card: CardId::numbered(1),
-            revision: NonZeroU32::MIN.saturating_add(2),
-            seqs: [7, 8].into_iter().filter_map(Seq::new).collect(),
-        }]
+        vec![
+            Self {
+                card: CardId::numbered(1),
+                revision: NonZeroU32::MIN.saturating_add(2),
+                seqs: [7, 8].into_iter().filter_map(Seq::new).collect(),
+                held: None,
+            },
+            Self {
+                card: CardId::numbered(1),
+                revision: NonZeroU32::MIN.saturating_add(4),
+                seqs: [9, 10].into_iter().filter_map(Seq::new).collect(),
+                held: Some(Self::HELD.to_owned()),
+            },
+        ]
     }
 }
 

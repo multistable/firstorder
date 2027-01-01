@@ -1,0 +1,361 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What becomes of a turn's words while its kind may read private data: what a held comment and a held ask write, how the ask of a held comment is settled, and what a refusal says; and what a turn whose words are not held writes, to the letter. In `commands`, each command of the board.
+
+#[cfg(test)]
+mod commands;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use firstorder_board_domain::{
+    Attempt, Card, Data, Given, MayRead, Setter, decide, evolve, waits_for,
+};
+use serde_json::json;
+use wire::access::{Caller, Kind, Role as PersonRole};
+use wire::board::{
+    Addressee, Answer, Ask, AskId, AskKind, AskPut, AskWithdrawn, Assignment, CardAssigned,
+    Command, Comment, CommentAdded, CommentId, CommentWithdrawn, HeldFor, Need, WithdrawAsk,
+    WithdrawComment,
+};
+use wire::log::Event;
+use wire::{Code, Open};
+
+use crate::fixtures::{
+    INTERNAL_ALONE, ada, code_of, declared, engineer, entry, given, grace, id, now, person,
+    reporter, turn,
+};
+use crate::table::{command_for, marked};
+
+/// What the turns of a team may read whose policy lets an investigation read private data.
+const PRIVATE_TOO: MayRead = MayRead {
+    build: Data::Internal,
+    investigate: Data::Private,
+};
+
+/// Returns an investigation's turn on the card of the tests.
+fn investigation() -> Caller {
+    turn(Kind::Investigate, Attempt::Live)
+}
+
+/// Returns the given facts of a team whose turns may read `may_read`, and whose policy declares the tag `found`, which an investigation sets.
+fn team(may_read: MayRead) -> Given {
+    let mut found = declared();
+    found.setters = vec![Setter::Kind(Kind::Investigate)];
+    Given {
+        may_read,
+        tags: BTreeMap::from([("found".parse().unwrap(), found)]),
+        ..given()
+    }
+}
+
+/// Returns the comment `n` for `to`, private or not as `private` says.
+fn comment(n: u128, to: Option<Addressee>, private: Option<bool>) -> Command {
+    Command::Comment(Comment {
+        comment: id(n),
+        body: "The customer has no policy.".to_owned(),
+        to,
+        private,
+        reply_to: None,
+    })
+}
+
+/// Returns the ask `n` of the kind `kind`, for the reporter.
+fn ask(n: u128, kind: AskKind) -> Command {
+    Command::Ask(asked(n, kind))
+}
+
+/// Returns what the command of [`ask`] asks.
+fn asked(n: u128, kind: AskKind) -> Ask {
+    Ask {
+        ask: id(n),
+        kind,
+        to: Addressee::Reporter,
+        private: None,
+        question: "Which customer is it?".to_owned(),
+        options: Vec::new(),
+        recommend: None,
+        default: None,
+        reversible: None,
+        blocking: Some(true),
+        need: Need::MissingContext,
+    }
+}
+
+/// Returns the withdrawal of the ask `n`.
+fn withdrawing(n: u128) -> Command {
+    Command::WithdrawAsk(WithdrawAsk {
+        ask: id(n),
+        reason: "Nobody need know.".to_owned(),
+    })
+}
+
+/// Returns what `caller`'s `command` to `card` writes under `given`; or the code of its refusal.
+fn met(
+    card: Option<&Card>,
+    command: &Command,
+    caller: &Caller,
+    given: &Given,
+) -> Result<Vec<Event>, Code> {
+    match decide(card, command, caller, given, now()) {
+        Ok(written) => Ok(written.into_iter().map(|line| line.event).collect()),
+        Err(refusal) => Err(code_of(&refusal)),
+    }
+}
+
+/// What is refused for its words says where to write them, and is refused only where the card takes it otherwise: a turn whose attempt has ended is told that, and nothing of its words.
+///
+/// Scenario: an investigation that may read private data creates a card; another whose attempt has ended creates one too; and the first takes away a link that the card does not hold.
+///
+/// Expected behavior:
+/// - the first is refused `bad_request`, in the sentence that this test writes out;
+/// - the second is refused `not_live`, and the third `no_link`.
+#[test]
+fn a_refusal_of_held_words_says_where_to_write_them() {
+    let given = team(PRIVATE_TOO);
+    let create = command_for("create");
+
+    let refused = decide(None, &create, &investigation(), &given, now()).unwrap_err();
+    let ended = turn(Kind::Investigate, Attempt::Ended);
+    let mut bare = marked();
+    bare.links.clear();
+
+    assert_eq!(code_of(&refused), Code::BadRequest);
+    assert_eq!(
+        json!(refused)["message"],
+        "This turn's words are held for the card's engineer, and a new card has no private form to hold them in: write it in a comment, which is held."
+    );
+    assert_eq!(met(None, &create, &ended, &given), Err(Code::NotLive));
+    let unlink = command_for("unlink");
+    assert_eq!(
+        met(Some(&bare), &unlink, &investigation(), &given),
+        Err(Code::NoLink)
+    );
+}
+
+/// Returns the line of the held comment 63, and that of the ask that waits on it, both meant as `meant` says.
+fn held(meant: HeldFor) -> [Event; 2] {
+    let held_for = Some(meant);
+    let words = "The customer has no policy.";
+    [
+        Event::CommentAdded(CommentAdded {
+            comment: id(63),
+            reply_to: None,
+            to: Addressee::Engineer.into(),
+            private: true,
+            held_for: held_for.clone(),
+            body: words.to_owned(),
+        }),
+        Event::AskPut(AskPut {
+            ask: id(63),
+            kind: AskKind::Held.into(),
+            to: Addressee::Engineer.into(),
+            private: true,
+            held_for,
+            question: words.to_owned(),
+            options: Vec::new(),
+            recommend: None,
+            default: None,
+            reversible: false,
+            blocking: false,
+            need: Need::Governance.into(),
+        }),
+    ]
+}
+
+/// Returns the line that gives a card the engineer `engineer` by the round robin.
+fn assigned(engineer: wire::board::ActorId) -> Event {
+    Event::CardAssigned(CardAssigned {
+        engineer,
+        how: Open::Known(Assignment::RoundRobin),
+    })
+}
+
+/// Returns `card` with `events` folded onto it, each an investigation's.
+fn folded(card: Card, events: &[Event]) -> Card {
+    let card = events
+        .iter()
+        .zip(60..)
+        .try_fold(card, |card, (event, seq)| {
+            evolve(Some(card), &entry(seq, &investigation(), now(), event))
+        });
+    card.unwrap()
+}
+
+/// A held comment is kept private for the card's engineer, with whom it was meant for, and waits for them as an ask that holds its words and takes its id; a card with no engineer is given one, and one that has an engineer keeps them.
+///
+/// Scenario: an investigation that may read private data comments, for everyone, on a card with no engineer; then privately, for the reporter, on that card once grace is its engineer; and for everyone on the first where nobody is in the round robin. Last, a comment takes the id of an ask that stands on the card.
+///
+/// Expected behavior:
+/// - the first writes the comment, then ada as the card's engineer by the round robin, then the ask, which then waits for ada alone; and the card's comment says whom it was meant for;
+/// - the second writes the comment and the ask, and no engineer;
+/// - the third writes the same two, and the ask waits for nobody;
+/// - the last is refused `duplicate`.
+#[test]
+fn a_held_comment_waits_for_the_cards_engineer_as_an_ask_of_its_words() {
+    let bare = marked();
+    let graces = Card {
+        engineer: Some(grace()),
+        ..marked()
+    };
+    let team = team(PRIVATE_TOO);
+    let nobodys = Given {
+        engineers: Vec::new(),
+        ..team.clone()
+    };
+    let by = investigation();
+    let open = comment(63, None, None);
+    let private = comment(63, Some(Addressee::Reporter), Some(true));
+
+    let first = met(Some(&bare), &open, &by, &team).unwrap();
+    let second = met(Some(&graces), &private, &by, &team).unwrap();
+    let third = met(Some(&bare), &open, &by, &nobodys).unwrap();
+
+    let [comment_of_all, ask_of_all] = held(HeldFor {
+        to: Addressee::Everyone.into(),
+        private: false,
+    });
+    assert_eq!(
+        first,
+        [comment_of_all.clone(), assigned(ada()), ask_of_all.clone()]
+    );
+    let for_the_reporter = HeldFor {
+        to: Addressee::Reporter.into(),
+        private: true,
+    };
+    assert_eq!(second, held(for_the_reporter));
+    assert_eq!(third, [comment_of_all, ask_of_all]);
+    let waits = |card: &Card| waits_for(card, &card.asks[&id::<AskId>(63)]);
+    let (first, third) = (folded(bare.clone(), &first), folded(bare, &third));
+    assert_eq!(waits(&first), BTreeSet::from([ada()]));
+    assert_eq!(waits(&third), BTreeSet::new());
+    let kept = first.comments[&id::<CommentId>(63)].held_for.clone();
+    assert_eq!(kept.map(|held| held.to), Some(Addressee::Everyone.into()));
+    let taken = comment(50, None, None);
+    assert_eq!(met(Some(&graces), &taken, &by, &team), Err(Code::Duplicate));
+}
+
+/// A held ask is put to the card's engineer in place of whom it was meant for, private, and as it was asked otherwise; and no other ask waits beside it.
+///
+/// Scenario: an investigation that may read private data asks the reporter a plain question that holds its card up, on a card with no engineer.
+///
+/// Expected behavior:
+/// - it writes ada as the card's engineer, and the ask: of its own kind, private, for the engineer, meant for the reporter and open, with its question, and blocking.
+#[test]
+fn a_held_ask_is_put_to_the_cards_engineer_instead() {
+    let asked = ask(64, AskKind::Question);
+
+    let written = met(
+        Some(&marked()),
+        &asked,
+        &investigation(),
+        &team(PRIVATE_TOO),
+    );
+
+    let put = Event::AskPut(AskPut {
+        ask: id(64),
+        kind: AskKind::Question.into(),
+        to: Addressee::Engineer.into(),
+        private: true,
+        held_for: Some(HeldFor {
+            to: Addressee::Reporter.into(),
+            private: false,
+        }),
+        question: "Which customer is it?".to_owned(),
+        options: Vec::new(),
+        recommend: None,
+        default: None,
+        reversible: false,
+        blocking: true,
+        need: Need::MissingContext.into(),
+    });
+    assert_eq!(written, Ok(vec![assigned(ada()), put]));
+}
+
+/// The ask of a held comment is the board's alone to put, and no answer settles it: the engineer withdraws it, and so does the withdrawal of its comment; and whoever it is not for is told that alone.
+///
+/// Scenario: ada and a build each put an ask of the kind `held`. An investigation's comment is held on a card that is then ada's, and ada and the reporter each answer the ask that waits on it; ada withdraws it; and the investigation withdraws the comment, while the ask waits and once ada withdrew it.
+///
+/// Expected behavior:
+/// - both asks are refused `bad_request`;
+/// - ada's answer is refused `bad_request`, and the reporter's `not_yours`;
+/// - ada's withdrawal writes `ask.withdrawn`, with her reason;
+/// - the comment's writes `comment.withdrawn`, and the withdrawal of the ask after it, for a reason that holds none of its words; and once the ask is settled, `comment.withdrawn` alone.
+#[test]
+fn the_ask_of_a_held_comment_is_settled_by_a_withdrawal_alone() {
+    let team = team(PRIVATE_TOO);
+    let asks = ask(65, AskKind::Held);
+    let by = investigation();
+    let written = met(Some(&marked()), &comment(63, None, None), &by, &team).unwrap();
+    let card = folded(marked(), &written);
+    let answer = Command::Answer(Answer {
+        ask: id(63),
+        option: None,
+        words: Some("Send it.".to_owned()),
+    });
+    let the_reporter = person(reporter(), PersonRole::Reporter);
+    let comments = Command::WithdrawComment(WithdrawComment { comment: id(63) });
+
+    for caller in [engineer(), turn(Kind::Build, Attempt::Live)] {
+        assert_eq!(
+            met(Some(&card), &asks, &caller, &team),
+            Err(Code::BadRequest)
+        );
+    }
+    let answered = [engineer(), the_reporter].map(|by| met(Some(&card), &answer, &by, &team));
+    assert_eq!(answered, [Err(Code::BadRequest), Err(Code::NotYours)]);
+    let hers = met(Some(&card), &withdrawing(63), &engineer(), &team).unwrap();
+    let withdrawn = |reason: &str| {
+        Event::AskWithdrawn(AskWithdrawn {
+            ask: id(63),
+            reason: reason.to_owned(),
+        })
+    };
+    assert_eq!(hers, [withdrawn("Nobody need know.")]);
+    let gone = Event::CommentWithdrawn(CommentWithdrawn { comment: id(63) });
+    assert_eq!(
+        met(Some(&card), &comments, &by, &team),
+        Ok(vec![gone.clone(), withdrawn("The comment was withdrawn.")])
+    );
+    let settled = folded(card, &hers);
+    assert_eq!(met(Some(&settled), &comments, &by, &team), Ok(vec![gone]));
+}
+
+/// Where an investigation reads internal data alone, its words are kept as it wrote them, and so is every line of theirs, to the letter: nothing says that any are held, no ask is put beside a comment, and the card is given no engineer.
+///
+/// Scenario: on a card with no engineer, an investigation whose kind reads internal data alone comments for everyone, puts a question to the reporter, and writes a note.
+///
+/// Expected behavior:
+/// - each writes one line, whose payload is what this test writes out.
+#[test]
+fn words_that_are_not_held_are_written_to_the_letter_as_they_were() {
+    let commands = [
+        comment(63, None, None),
+        ask(64, AskKind::Question),
+        command_for("note"),
+    ];
+
+    let written = commands.map(|command| {
+        let met = met(
+            Some(&marked()),
+            &command,
+            &investigation(),
+            &team(INTERNAL_ALONE),
+        );
+        let payloads = met.unwrap().into_iter();
+        payloads
+            .map(|event| json!(event)["payload"].to_string())
+            .collect::<Vec<_>>()
+    });
+
+    assert_eq!(
+        written,
+        [
+            [
+                r#"{"comment":"00000000-0000-0000-0000-00000000003f","to":"everyone","private":false,"body":"The customer has no policy."}"#
+            ],
+            [
+                r#"{"ask":"00000000-0000-0000-0000-000000000040","kind":"question","to":"reporter","private":false,"question":"Which customer is it?","options":[],"reversible":false,"blocking":true,"need":"missing_context"}"#
+            ],
+            [r#"{"text":"Ran the export on the sample file."}"#],
+        ]
+    );
+}

@@ -27,8 +27,8 @@ pub use decide::{
 pub use etag::etag;
 pub use evolve::{Listed, WaitingAsk, closing_role, evolve, listed, replay, waiting, waits_for};
 pub use given::{
-    Acceptance, Author, Channel, Declared, Engineer, Given, OwnedBy, Presence, Required, Route,
-    Setter, Stored, TagType, TurnsCard, may_own,
+    Acceptance, Author, Channel, Data, Declared, Engineer, Given, MayRead, OwnedBy, Presence,
+    Required, Route, Setter, Stored, TagType, TurnsCard, may_own,
 };
 pub use moves::{
     AGENT_MOVES, AgentFacts, AgentRow, Attempt, Citing, Condition, Gate, Held, PLATFORM_MOVES,

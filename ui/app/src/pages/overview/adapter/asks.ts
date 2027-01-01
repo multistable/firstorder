@@ -15,7 +15,8 @@ import type { DayRead } from "./read.ts";
 /**
  * Returns what an ask wants of the reader, or nothing where no signed board of the page draws it: a trial;
  * a kind that the contract does not know; an ask whose words are left out, and its kind with them; and a
- * question that offers no answer, which words of the reader's own would answer.
+ * question that offers no answer, which words of the reader's own would answer. An agent's words that
+ * are held want nothing either, though a board draws them, since no command passes them on.
  */
 function wantsOf(ask: ListedAsk): Wants | undefined {
   switch (ASK_KIND_VALUES.find((known) => known === ask.kind)) {
@@ -26,6 +27,7 @@ function wantsOf(ask: ListedAsk): Wants | undefined {
     case "signoff":
       return { kind: "sign-off" };
     case "trial":
+    case "held":
     case undefined:
       return undefined;
   }

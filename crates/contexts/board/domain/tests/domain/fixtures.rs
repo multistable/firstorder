@@ -6,8 +6,8 @@ use std::num::NonZeroU32;
 use std::str::FromStr;
 
 use firstorder_board_domain::{
-    Attempt, Author, Card, Channel, Declared, Engineer, Given, Presence, Stored, Written, decide,
-    decide_platform, evolve,
+    Attempt, Author, Card, Channel, Data, Declared, Engineer, Given, MayRead, Presence, Stored,
+    Written, decide, decide_platform, evolve,
 };
 use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole, Surface, Turn};
@@ -51,6 +51,12 @@ pub(crate) fn reporter() -> ActorId {
     id(3)
 }
 
+/// What the turns of a team may read whose policy lets an investigation read internal data alone, as a build does: none of its words is held. The facts that [`given`] gives say so.
+pub(crate) const INTERNAL_ALONE: MayRead = MayRead {
+    build: Data::Internal,
+    investigate: Data::Internal,
+};
+
 /// The owner of the board's channel `direct`, who is no engineer.
 pub(crate) fn steward() -> ActorId {
     id(40)
@@ -61,7 +67,7 @@ pub(crate) fn card_id() -> CardId {
     id(100)
 }
 
-/// Returns the given facts: a board whose bugs wait for a yes and whose questions do not, with a reopen window of 14 days; its channel `direct`, the steward's, whose rule gives a card to its reporter; both engineers, the reporter and the steward as those who may own a card; two engineers, the first present; the number 7.
+/// Returns the given facts: a board whose bugs wait for a yes and whose questions do not, with a reopen window of 14 days; its channel `direct`, the steward's, whose rule gives a card to its reporter; both engineers, the reporter and the steward as those who may own a card; two engineers, the first present; every turn one that reads internal data alone; the number 7.
 pub(crate) fn given() -> Given {
     let board = serde_json::from_value(json!({
         "id": "fo",
@@ -90,6 +96,7 @@ pub(crate) fn given() -> Given {
                 presence: Presence::Absent,
             },
         ],
+        may_read: INTERNAL_ALONE,
         cited: None,
         file: None,
     }

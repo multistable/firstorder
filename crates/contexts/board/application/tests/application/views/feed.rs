@@ -130,6 +130,7 @@ pub(super) async fn log(store: &PostgresStore) -> Vec<Value> {
 fn note(text: &str) -> Event {
     Event::NoteAdded(NoteAdded {
         text: text.to_owned(),
+        private: false,
     })
 }
 
@@ -193,6 +194,7 @@ fn words() -> Vec<Event> {
             reply_to: None,
             to: to.into(),
             private,
+            held_for: None,
             body: format!("The secret {n}"),
         })
     };

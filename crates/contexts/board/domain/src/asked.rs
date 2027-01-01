@@ -157,7 +157,8 @@ fn by_answer(command: &Answer, card: Option<&Card>) -> Option<Permission> {
         return Some(Permission::CardAnswer);
     };
     match &ask.put.kind {
-        Open::Known(AskKind::Question) => Some(Permission::CardAnswer),
+        // An ask of the kind `held` takes no answer, which the board says to whom it is for.
+        Open::Known(AskKind::Question | AskKind::Held) => Some(Permission::CardAnswer),
         Open::Known(AskKind::Acceptance) => Some(Permission::CardAccept),
         Open::Known(AskKind::Signoff) => Some(Permission::CardSignoff),
         Open::Known(AskKind::Trial) => Some(Permission::CardVerdict),
