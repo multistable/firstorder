@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use firstorder_wire::access::{
-    AutomationMade, CallerView, Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations,
-    Permission, PublishedPermission,
+    AutomationMade, CallerView, ConsentArrival, Migrated, OrgCreated, OrgInvited, OrganisationId,
+    Organisations, Permission, PublishedPermission,
 };
 use firstorder_wire::board::plan::Plan;
 use firstorder_wire::board::{
@@ -314,6 +314,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         .filter_map(ReplayFound::refusal)
         .collect();
     let details = Map::from_iter([("closest".to_owned(), json!(["describe"]))]);
+    let organisation: OrganisationId = "organisation".parse().unwrap();
     vec![
         (
             "contracts/describe.json",
@@ -355,10 +356,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         plain::<OrgInvited>("contracts/org-invite.json"),
         plain::<Organisations>("contracts/org-list.json"),
         plain::<AutomationMade>("contracts/automation-create.json"),
-        (
-            "contracts/organisation-id.json",
-            json_of(["organisation".parse::<OrganisationId>().unwrap()]),
-        ),
+        ("contracts/organisation-id.json", json_of([organisation])),
         plain::<CallerView>("contracts/caller.json"),
         ("contracts/permissions.json", json_of(Permission::ALL)),
         plain::<Page<PublishedPermission>>("contracts/permission-list.json"),
@@ -380,6 +378,10 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         (
             "contracts/delivery-arrival.json",
             json_of(DeliveryArrival::samples()),
+        ),
+        (
+            "contracts/consent-arrival.json",
+            json_of(ConsentArrival::samples()),
         ),
         plain::<DeliveryAnswer>("contracts/deliveries.json"),
         (

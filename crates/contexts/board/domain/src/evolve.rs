@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How each line of the log folds into the card. A fold reads nothing but the card and the line, so that replaying a card's lines in order gives the card again; in `listed`, what a list of cards tells of it; and, in `waits`, whom each of its asks waits for.
+//! How each line of the log folds into the card. A fold reads nothing but the card and the line, so that replaying a card's lines in order gives the card again; in `consults`, how its consults fold; in `listed`, what a list of cards tells of it; and, in `waits`, whom each of its asks waits for.
 
+mod consults;
 mod listed;
 mod waits;
 
@@ -8,13 +9,16 @@ use std::num::NonZeroU32;
 
 use wire::Open;
 use wire::board::{
-    AskId, AskKind, CardClosed, CardCreated, CardEdited, CardMoved, ChannelId, CheckSet,
-    CheckState, Closing, CommentAdded, Grounds, Holder, Role, SIGNOFF, Subject, TagAdded, TagId,
+    AskId, AskKind, AskPut, CardClosed, CardCreated, CardEdited, CardMoved, ChannelId, CheckSet,
+    CheckState, CheckWaived, Closing, CommentAdded, Grounds, Holder, Role, SIGNOFF, Subject,
+    TagAdded, TagId,
 };
+use wire::flow::TurnStarted;
 use wire::log::{Entry, Event};
 use wire::policy::PAUSED;
 
 use crate::card::{Ask, Card, Check, Closed, Comment, Decision, Settled, Settling, Standing, Stop};
+use crate::given::MayRead;
 use crate::moves::awaits_yes;
 
 pub use listed::{Listed, listed};
@@ -74,10 +78,12 @@ fn created(created: &CardCreated, entry: &Entry) -> Card {
         comments: std::collections::BTreeMap::new(),
         files: std::collections::BTreeMap::new(),
         asks: std::collections::BTreeMap::new(),
+        consults: std::collections::BTreeMap::new(),
         checks: Vec::new(),
         proof: None,
         brief: None,
         turns: std::collections::BTreeMap::new(),
+        began_under: MayRead::OF_NO_TURN,
     }
 }
 
@@ -101,10 +107,10 @@ fn fold(card: &mut Card, entry: &Entry) {
         | Event::OrgCreated(_)
         | Event::PolicyChanged(_)
         | Event::IdentityBound(_)
-        | Event::IdentityUnbound(_) => {}
-        Event::TurnStarted(started) => {
-            card.turns.insert(started.turn, entry.seq);
-        }
+        | Event::IdentityUnbound(_)
+        | Event::TokenEnded(_)
+        | Event::InstallationBound(_) => {}
+        Event::TurnStarted(started) => fold_start(card, started, entry),
         Event::CardEdited(edited) => fold_edit(card, edited),
         Event::CardMoved(moved) => fold_move(card, moved, entry),
         Event::CardAccepted(accepted) => {
@@ -146,15 +152,10 @@ fn fold(card: &mut Card, entry: &Entry) {
             card.files.insert(file.file, file.clone());
         }
         Event::CheckSet(set) => fold_check(card, set, entry),
-        Event::CheckWaived(waived) => {
-            let check = card.checks.iter_mut().find(|check| {
-                check.set.check == waived.check && check.set.subject == waived.subject
-            });
-            if let Some(check) = check {
-                check.set.state = Open::Known(CheckState::Waived);
-            }
-        }
+        Event::CheckWaived(waived) => fold_waived(card, waived),
         Event::ProofGiven(given) => card.proof = Some(given.clone()),
+        Event::ConsultAsked(asked) => consults::asked(card, asked, entry),
+        Event::ConsultUnanswered(unanswered) => consults::unanswered(card, unanswered, entry),
         Event::CommentAdded(_)
         | Event::CommentEdited(_)
         | Event::CommentWithdrawn(_)
@@ -163,6 +164,23 @@ fn fold(card: &mut Card, entry: &Entry) {
         | Event::AskAnswered(_)
         | Event::AskWithdrawn(_) => fold_words(card, entry),
     }
+}
+
+/// Folds that a check of the card was waived, where the card holds it.
+fn fold_waived(card: &mut Card, waived: &CheckWaived) {
+    let check = card
+        .checks
+        .iter_mut()
+        .find(|check| check.set.check == waived.check && check.set.subject == waived.subject);
+    if let Some(check) = check {
+        check.set.state = Open::Known(CheckState::Waived);
+    }
+}
+
+/// Folds the start of a turn: the line that it began by, and what the policy let its kind read as it began.
+fn fold_start(card: &mut Card, started: &TurnStarted, entry: &Entry) {
+    card.turns.insert(started.turn, entry.seq);
+    card.began_under = card.began_under.with(started);
 }
 
 /// Returns the stop that `entry` makes, for the `reason` that it gives, if it gives one.
@@ -224,7 +242,7 @@ fn fold_decision(card: &mut Card, decision: Decision, entry: &Entry) {
     settle_by_act(card, AskKind::Acceptance, entry);
 }
 
-/// Folds a move: the card enters its role, closes where the role is done or dropped, and, by a person's or a turn's move, is accepted or declined where it leaves a role that waits for a yes for waiting to start or dropped, whatever was decided before: the last yes or no stands, and a yes on a card that is accepted already keeps its acceptance. Either settles the open asks of an acceptance, as [`fold_decision`] does. The move into dropped of the card's reporter, or of who owns it at that line, withdraws the card, and decides nothing: their own, or, in an old log, a turn's that cites their words. The platform's moves follow a decision, and make none.
+/// Folds a move: the card enters its role, closes where the role is done or dropped, which settles the consult that stands on it, and, by a person's or a turn's move, is accepted or declined where it leaves a role that waits for a yes for waiting to start or dropped, whatever was decided before: the last yes or no stands, and a yes on a card that is accepted already keeps its acceptance. Either settles the open asks of an acceptance, as [`fold_decision`] does. The move into dropped of the card's reporter, or of who owns it at that line, withdraws the card, and decides nothing: their own, or, in an old log, a turn's that cites their words. The platform's moves follow a decision, and make none.
 fn fold_move(card: &mut Card, moved: &CardMoved, entry: &Entry) {
     let from = card.known_role();
     card.role = moved.to.clone();
@@ -234,6 +252,7 @@ fn fold_move(card: &mut Card, moved: &CardMoved, entry: &Entry) {
                 stop: stop(entry, None),
                 how: None,
             });
+            consults::card_closed(card, entry);
         }
         Open::Known(
             Role::Intake
@@ -275,7 +294,7 @@ fn fold_move(card: &mut Card, moved: &CardMoved, entry: &Entry) {
     }
 }
 
-/// Folds a close: the card enters the role that its `how` names, done or dropped.
+/// Folds a close: the card enters the role that its `how` names, done or dropped, and the consult that stands on it is settled.
 fn fold_close(card: &mut Card, closed: &CardClosed, entry: &Entry) {
     if let Open::Known(how) = closed.how {
         card.role = Open::Known(closing_role(how));
@@ -284,6 +303,7 @@ fn fold_close(card: &mut Card, closed: &CardClosed, entry: &Entry) {
         stop: stop(entry, closed.words.as_ref()),
         how: Some(closed.how.clone()),
     });
+    consults::card_closed(card, entry);
 }
 
 /// Returns the role that a card closed so enters: done for work merged, done to data or answered; dropped for a duplicate or work not planned.
@@ -334,6 +354,16 @@ fn comment(added: &CommentAdded, entry: &Entry) -> Comment {
     }
 }
 
+/// Returns the ask that `put`, the payload of `entry`, puts.
+fn ask(put: &AskPut, entry: &Entry) -> Ask {
+    Ask {
+        put: put.clone(),
+        asker: entry.actor,
+        shown: None,
+        settled: None,
+    }
+}
+
 /// Settles the ask `id` of `card` as `how` says, by the actor of `entry`, at its time; a card that holds no such ask stays as it is.
 fn settle(card: &mut Card, id: AskId, entry: &Entry, how: Settling) {
     if let Some(ask) = card.asks.get_mut(&id) {
@@ -380,13 +410,7 @@ fn fold_words(card: &mut Card, entry: &Entry) {
             }
         }
         Event::AskPut(put) => {
-            let ask = Ask {
-                put: put.clone(),
-                asker: entry.actor,
-                shown: None,
-                settled: None,
-            };
-            card.asks.insert(put.ask, ask);
+            card.asks.insert(put.ask, ask(put, entry));
         }
         Event::AskShown(shown) => {
             if let Some(ask) = card.asks.get_mut(&shown.ask) {
@@ -425,6 +449,8 @@ fn fold_words(card: &mut Card, entry: &Entry) {
         | Event::CheckSet(_)
         | Event::CheckWaived(_)
         | Event::ProofGiven(_)
+        | Event::ConsultAsked(_)
+        | Event::ConsultUnanswered(_)
         | Event::TurnStarted(_)
         | Event::AttemptLost(_)
         | Event::TurnStopping(_)
@@ -441,6 +467,8 @@ fn fold_words(card: &mut Card, entry: &Entry) {
         | Event::OrgCreated(_)
         | Event::PolicyChanged(_)
         | Event::IdentityBound(_)
-        | Event::IdentityUnbound(_) => {}
+        | Event::IdentityUnbound(_)
+        | Event::TokenEnded(_)
+        | Event::InstallationBound(_) => {}
     }
 }

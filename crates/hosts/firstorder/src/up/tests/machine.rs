@@ -13,6 +13,7 @@ use cli::{Refused, Start as _};
 use flow_application::{LeaseNumber, hold_lease};
 use flow_infrastructure::PostgresCell;
 use nix::sys::signal::{Signal, raise};
+use outward::Outward;
 use pg::TestDatabase;
 use postgres_server::{Folders, NotStarted, TestFolders};
 use serde_json::{Value, json};
@@ -79,6 +80,7 @@ impl Place {
             forge: OnGitHub {
                 address: "http://127.0.0.1:1",
                 token: None,
+                outward: &Outward::new,
             },
             opener: opener(),
             settings: SETTINGS,
@@ -251,7 +253,7 @@ async fn a_hangup_stops_it_and_ends_its_postgres() {
 ///
 /// Expected behavior:
 /// - it says no line, and its Postgres ends;
-/// - it is refused `away`, exit 7, with no finer cause and no details, and with the stop's own fix, which says to run `up` again and that it goes on from what this run made.
+/// - it is refused `away`, exit 7, for the reason `stopped` and with no details, and with the stop's own fix, which says to run `up` again and that it goes on from what this run made.
 #[tokio::test]
 async fn a_stop_while_the_tables_are_made_ends_its_postgres() {
     let test = empty().await;
@@ -274,7 +276,10 @@ async fn a_stop_while_the_tables_are_made_ends_its_postgres() {
         fix,
         "Run `up` again, which goes on from what this run made."
     );
-    assert_eq!((details, reason(&refused)), (Value::Null, Value::Null));
+    assert_eq!(
+        (details, reason(&refused)),
+        (Value::Null, Value::from("stopped"))
+    );
     assert_eq!(run.said.recv().await, None);
 }
 
@@ -402,6 +407,7 @@ fn no_postgres_starts_where_one_is_named_or_the_run_is_refused_first() {
         forge: OnGitHub {
             address: "http://127.0.0.1:1",
             token: Some(OsString::from_vec(vec![0xff])),
+            outward: &Outward::new,
         },
         opener: opener(),
         settings: SETTINGS,

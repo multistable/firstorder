@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-flow-processes"
-description = "The engine's loop: each beat it holds its lease, takes what arrived, follows the log, advances the cards that are due and performs the effects owed outside that are due, until it is stopped."
+description = "The engine's loop: each beat it holds its lease, takes what arrived, follows the log, advances the cards that are due and hands the effects owed outside that are due to calls beside it, until it is stopped."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,15 +14,17 @@ workspace = true
 
 [dependencies]
 flow-application.workspace = true
+# The failure that the keeping of a failed beginning is told as where it is cut: the
+# flow's store lost.
+flow-ports.workspace = true
 # The ticks of the runtime's interval, which the loop waits on between two beats, and its
-# clock, by which a beat that runs long knows when to renew its lease, and cuts a try of
-# an effect once its time has gone.
+# clock, by which a beat that runs long knows when to renew its lease, a call cuts a try of
+# an effect, and the unit that keeps why none began, once its time has gone, and what runs at
+# a stop is ended; and the tasks of the calls beside it.
 tokio = { workspace = true, features = ["time"] }
 wire.workspace = true
 
 [dev-dependencies]
-# The stand-in's scripted failure is the flow's store's.
-flow-ports.workspace = true
 # The tests read the stand-in's lease's end from its JSON form, as the flow's do.
 serde_json.workspace = true
 # The ticks' test runs on the runtime's paused clock.

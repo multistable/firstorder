@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Since when a card waits, where its line (of the log) is not the one that its state (of a card) alone gives, at which station it is while an agent has it, and which of several states that hold is told.
 
-use firstorder_flow_domain::{Attempt, KeptAttempt};
+use firstorder_flow_domain::{Attempt, Gate, KeptAttempt};
 use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
-use wire::board::{PlatformCommand, Role, Via, Why as Code};
+use wire::board::{ConsultId, Grounds, PlatformCommand, Role, Via, Why as Code};
 use wire::flow::{Ending, Loss, Occasion, Since, StateCode, Station, WaitsOn};
 
 use super::{Card, NOW, building, going, heard, line, new, offered, over, time, took};
 use crate::fixtures::{
-    Log, at, begun, declined, ended, into, kept, lost, platform, pull, sample, stopping,
+    Log, at, begun, declined, ended, into, kept, lost, moved, platform, pull, sample, stopping,
 };
 
 /// Returns a card in `role` with the log `log`, on which the board offers `offer`.
@@ -42,8 +42,24 @@ fn owed() -> Vec<(Card, u32, (StateCode, Since))> {
         .person(60, sample("comment.added"))
         .person(65, sample("comment.added"));
     let step = StateCode::NextStepOwed;
+    let yes_in_place =
+        |log: Log, s| Card::new(log.person(s, sample("card.accepted")), Role::Working);
+    let works = || new().person(50, moved(Role::Intake, Role::Working, Grounds::Own));
+    let mut ungated = yes_in_place(works(), 70);
+    ungated.situation.gate = Gate::Ungated;
     vec![
         (past, 14_440, (step, time(14_440))),
+        (
+            yes_in_place(works(), 70),
+            NOW,
+            (StateCode::Calling, line(70, 3)),
+        ),
+        (
+            yes_in_place(again.clone(), 90),
+            NOW,
+            (StateCode::Calling, line(90, 6)),
+        ),
+        (ungated, NOW, (StateCode::Calling, line(50, 2))),
         (
             offering(accepted, Role::Intake, yes),
             NOW,
@@ -73,6 +89,40 @@ fn owed() -> Vec<(Card, u32, (StateCode, Since))> {
             Card::new(comments, Role::Intake),
             NOW,
             (StateCode::Calling, line(60, 4)),
+        ),
+    ]
+}
+
+/// Returns the cards on which a build asked an investigation a question, each with what it is told an hour after noon.
+fn consulted() -> Vec<(Card, (StateCode, Since))> {
+    let asked = going(Kind::Build)
+        .by(Via::Turn, 25, sample("consult.asked"))
+        .by(Via::Engine, 30, ended(1, 1, Ending::Completed));
+    let answered = asked
+        .clone()
+        .by(
+            Via::Engine,
+            40,
+            begun(2, 2, Kind::Investigate, Occasion::Consulted),
+        )
+        .by(Via::Engine, 50, ended(2, 1, Ending::Completed));
+    let settled = answered
+        .clone()
+        .by(Via::Engine, 51, sample("consult.unanswered"));
+    let standing = |log| {
+        let mut card = Card::new(log, Role::Working);
+        card.situation.consult = Some(ConsultId::numbered(70));
+        card
+    };
+    let mut no_slot = standing(asked.clone());
+    no_slot.unlogged.pool.as_mut().unwrap().slots.investigate = 0;
+    vec![
+        (standing(asked), (StateCode::Calling, line(30, 4))),
+        (no_slot, (StateCode::NextStepOwed, line(30, 4))),
+        (standing(answered), (StateCode::NextStepOwed, line(50, 6))),
+        (
+            Card::new(settled, Role::Working),
+            (StateCode::Calling, line(51, 7)),
         ),
     ]
 }
@@ -154,20 +204,77 @@ fn waiting() -> Vec<(Card, (StateCode, Since))> {
 
 /// Since when a card waits is the line (of the log) that makes it so, the nearest one, or a time that the program alone keeps where no line says it.
 ///
-/// Scenario: an hour after noon, but for the first. Steps owed: a build claimed at 40 seconds past its limit, asked about as it reaches it; an accepted card; one accepted before its pull opened; a claimed card that waits to start; an investigation that a stop ended; a card opened again; a card with two comments. Turns that run: one asked to stop, one that the store alone knows to be stopped, one whose claim lapsed and is known to have; one that ended at its limit, whose attempt was heard of no more; one offered on a card that was closed, and one claimed on a card that a person took; one offered to a pool with no runner (of a pool); a claim that the log does not have yet, of a first attempt and of a second after the first was claimed and lost. Persons': a card asked about where no engine ever had the lease (of the engine); one that was looked at, carries no yes and never moved; and one that its creator took as they created it.
+/// Scenario: an hour after noon, but for the first. Steps owed: a build claimed at 40 seconds past its limit, asked about as it reaches it; an accepted card; one accepted before its pull opened; a claimed card that waits to start; an investigation that a stop ended; a card opened again; a card with two comments; and, accepted where it stands in working, with no move after, a card that was moved there with no yes, one that was opened again there, and one whose type asks no yes. A build that asked an investigation a question: its consult stands, where the pool has a slot for one and where it has none; the turn that answers it ended; and it went unanswered. Turns that run: one asked to stop, one that the store alone knows to be stopped, one whose claim lapsed and is known to have; one that ended at its limit, whose attempt was heard of no more; one offered on a card that was closed, and one claimed on a card that a person took; one offered to a pool with no runner (of a pool); a claim that the log does not have yet, of a first attempt and of a second after the first was claimed and lost. Persons': a card asked about where no engine ever had the lease (of the engine); one that was looked at, carries no yes and never moved; and one that its creator took as they created it.
 ///
 /// Expected behavior:
 /// - each is told since the line, or the time, that is written beside it;
 /// - a time that no line says comes with no line;
-/// - what came with the card's creation is since its first line.
+/// - what came with the card's creation is since its first line;
+/// - the turn of a card that was accepted where it stands is owed since that yes, and where its type asks none, since the move before it.
 #[test]
 fn since_when_is_the_nearest_line_that_makes_it_so() {
     for (card, now, expected) in owed() {
         assert_eq!(told(&card, now), expected);
     }
-    for (card, expected) in waiting() {
+    for (card, expected) in waiting().into_iter().chain(consulted()) {
         assert_eq!(told(&card, NOW), expected);
     }
+}
+
+/// A card that a person holds, and that a last merge still owes its end, is told as waiting for its sign-off, and for what comes after, where the board does not offer its end: it is open still, and nothing but an open sign-off keeps that end back. Any other is told as taken.
+///
+/// Scenario: a person took a card in working 70 seconds after noon, whose pull is found open at 75, and merged at 80, and who moved it into awaiting sign-off at 90. It is asked about in both roles, and where the board offers the move for `last_merged`; so is a card whose pull merged at 65, before they took it; one whose pull is found open alone; and the first again in a role that a newer program wrote.
+///
+/// Expected behavior:
+/// - in working and in awaiting sign-off, it waits for a sign-off, on an engineer, since the merge, at the station of its column, in the sentence that this test writes out;
+/// - offered its end, its next step is owed, since the merge;
+/// - the card that was taken after its merge waits for its sign-off since it was taken;
+/// - the card whose pull is open, and the one in a role that the program does not know, are taken, since they were.
+#[test]
+fn a_held_card_that_merged_is_told_to_wait_for_its_sign_off() {
+    let found = |log: Log, s, kind| log.by(Via::Engine, s, pull(kind, 1));
+    let opened = || found(took(new()), 75, "pull.opened");
+    let merged = || found(opened(), 80, "pull.merged");
+    let moves = moved(Role::Working, Role::AwaitingSignoff, Grounds::Own);
+    let held = |log, role| Card::new(log, role).taken();
+    let first = || held(merged(), Role::Working);
+    let stands = [
+        first(),
+        held(merged().person(90, moves), Role::AwaitingSignoff),
+    ]
+    .map(|card| {
+        let why = card.why().unwrap();
+        let (code, whom) = (why.state.code(), why.state.waits_on());
+        (code, why.state.says(), whom, why.station, why.since)
+    });
+    let before = took(found(found(new(), 60, "pull.opened"), 65, "pull.merged"));
+    let mut ends = first();
+    ends.situation.offered = vec![into(Role::Done, Code::LastMerged)];
+    let mut newer = first();
+    newer.situation.role = Open::Unknown(json!("newer"));
+
+    let says = "The card's work has merged, and the card waits for a person's sign-off. An engineer signs it off, and the program then closes it.";
+    let waits = |station| {
+        let whom = Some(WaitsOn::Engineer);
+        let code = StateCode::AwaitsSignoff;
+        (code, says.to_owned(), whom, Some(station), line(80, 4))
+    };
+    assert_eq!(stands, [waits(Station::Build), waits(Station::Verify)]);
+    let others = [
+        ends,
+        held(before, Role::Working),
+        held(opened(), Role::Working),
+        newer,
+    ];
+    assert_eq!(
+        others.map(|card| told(&card, NOW)),
+        [
+            (StateCode::NextStepOwed, line(80, 4)),
+            (StateCode::AwaitsSignoff, line(70, 4)),
+            (StateCode::Taken, line(70, 2)),
+            (StateCode::Taken, line(70, 2)),
+        ]
+    );
 }
 
 /// A closed card is told as closed whatever the program does; a program that stands still is told before one that is late, and both before whatever the card waits for.
@@ -250,11 +357,12 @@ fn a_closed_card_that_a_person_holds_with_its_no_untold_is_told_as_taken() {
 
 /// A card is at the station of its agent while one has it, and else at the station of its column.
 ///
-/// Scenario: a card in intake whose investigation is offered, claimed, and asked to go; one that needs a person after an investigation, and after a build; and one, taken by a person, in a role that a newer program wrote.
+/// Scenario: a card in intake whose investigation is offered, claimed, and asked to go; one that needs a person after an investigation, and after a build; one in working after a build whose question an investigation of its own was begun for, and ended; and one, taken by a person, in a role that a newer program wrote.
 ///
 /// Expected behavior:
 /// - offered, it is at intake; claimed or leaving, at the investigation;
 /// - the ones that need a person are where their last session was;
+/// - the one in working is at the build, since the investigation worked on the question and not on the card;
 /// - the one in a role that the program does not know is at no station, and is told that a person has it.
 #[test]
 fn a_card_is_at_the_station_of_its_agent_while_one_has_it() {
@@ -267,6 +375,11 @@ fn a_card_is_at_the_station_of_its_agent_while_one_has_it() {
         Card::new(going(Kind::Investigate), Role::Intake).keeping(one)
     };
     let put = |kind| Card::new(over(kind, Ending::Completed), Role::NeedsPerson);
+    let answering = begun(2, 2, Kind::Investigate, Occasion::Consulted);
+    let answered = over(Kind::Build, Ending::Completed)
+        .by(Via::Engine, 40, answering)
+        .by(Via::Engine, 50, ended(2, 1, Ending::Completed))
+        .by(Via::Engine, 50, sample("consult.unanswered"));
     let mut newer = Card::new(took(new()), Role::Intake).taken();
     newer.situation.role = Open::Unknown(json!("newer"));
 
@@ -281,6 +394,10 @@ fn a_card_is_at_the_station_of_its_agent_while_one_has_it() {
     );
     assert_eq!(station(put(Kind::Investigate)), Some(Station::Investigate));
     assert_eq!(station(put(Kind::Build)), Some(Station::Build));
+    assert_eq!(
+        station(Card::new(answered, Role::Working)),
+        Some(Station::Build)
+    );
     let why = newer.why().unwrap();
     assert_eq!((why.state.code(), why.station), (StateCode::Taken, None));
 }

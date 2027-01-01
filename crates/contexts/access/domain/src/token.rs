@@ -5,6 +5,7 @@ use std::fmt::{self, Debug, Formatter};
 
 use wire::access::OrganisationId;
 use wire::board::ActorId;
+use wire::endpoints::Credential;
 use wire::object::Id;
 
 use crate::drawn::{CHARACTERS, Digest, Drawn, url_safe};
@@ -41,6 +42,16 @@ impl TokenType {
     #[must_use]
     pub fn read(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|each| each.word() == word)
+    }
+
+    /// Returns the credential that a token of the type is, as a row of the table of the endpoints names it.
+    #[must_use]
+    pub const fn credential(self) -> Credential {
+        match self {
+            Self::Laptop => Credential::Laptop,
+            Self::Pool => Credential::Pool,
+            Self::Automation => Credential::Automation,
+        }
     }
 
     /// Returns how many seconds a token of the type lasts from when it is made: a laptop's, 30 days, and a pool's and an automation's, 90.

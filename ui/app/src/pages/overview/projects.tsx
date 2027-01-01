@@ -7,7 +7,7 @@ import type { ReactElement } from "react";
 import type { Project, Today } from "./port.ts";
 import { counted, HEADS } from "./words.ts";
 
-/** Returns how many asks of a project wait for the reader. */
+/** Returns how many asks of a project wait for the reader, of those that the page has the words of. */
 function yours({ asks }: Today, { project }: Project): number {
   return asks.filter((asked) => asked.project === project).length;
 }
@@ -33,6 +33,7 @@ function inOrder(today: Today): readonly Project[] {
 /** Returns the row of each project, in their order. A count of pieces that need a person is in amber where the project has an ask for the reader. */
 function rows(today: Today): readonly WorkRow[] {
   return inOrder(today).map((project) => ({
+    id: project.project,
     name: project.name,
     href: project.href,
     counts: counted(project, yours(today, project) > 0),

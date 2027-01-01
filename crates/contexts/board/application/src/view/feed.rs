@@ -418,7 +418,9 @@ const fn sort(event: &Event) -> Sort {
         | Event::GrantRevoked(_)
         | Event::PolicyChanged(_)
         | Event::IdentityBound(_)
-        | Event::IdentityUnbound(_) => Sort::Administrators,
+        | Event::IdentityUnbound(_)
+        | Event::TokenEnded(_)
+        | Event::InstallationBound(_) => Sort::Administrators,
         Event::OrgCreated(_) => Sort::Members,
         Event::CardCreated(_)
         | Event::CardEdited(_)
@@ -445,6 +447,8 @@ const fn sort(event: &Event) -> Sort {
         | Event::CheckSet(_)
         | Event::CheckWaived(_)
         | Event::ProofGiven(_)
+        | Event::ConsultAsked(_)
+        | Event::ConsultUnanswered(_)
         | Event::TurnStarted(_)
         | Event::AttemptLost(_)
         | Event::TurnStopping(_)

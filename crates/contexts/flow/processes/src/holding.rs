@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use flow_application::{Engine, Failure, Lease, LeaseNumber, RENEW_SECONDS};
+use flow_application::{Engine, Failure, LEASE_SECONDS, Lease, LeaseNumber, RENEW_SECONDS};
 use tokio::time::Instant;
 
 /// Why a beat could not renew its lease, or found it another's as it looked in an organisation, which ends the beat: the lease may be another engine's by then.
@@ -53,6 +53,11 @@ impl Holding {
             unrenewed: None,
             asked,
         }))
+    }
+
+    /// Returns until when the lease stands at least, by the runtime's clock, where nothing renews it: its whole length after it was last asked for.
+    pub(crate) fn ends(&self) -> Instant {
+        self.asked + Duration::from_secs(LEASE_SECONDS.into())
     }
 
     /// Returns whether the beat may take up more work for its lease: it renews the lease first where [`RENEW_SECONDS`] have gone since it was last asked for, and may take up nothing more, now or later, once it could not.

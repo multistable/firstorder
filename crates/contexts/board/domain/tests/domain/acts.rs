@@ -20,8 +20,8 @@ use wire::log::{Entry, Event};
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    ada, apply, bug, code_of, create_bug, decided, declared, engineer, given, id, in_role, now,
-    person, platform_decided, refused, reporter, turn,
+    accepted, ada, apply, bug, code_of, create_bug, decided, declared, engineer, given, id,
+    in_role, now, person, platform_decided, refused, reporter, turn,
 };
 
 /// Returns a move into `to`.
@@ -41,7 +41,7 @@ fn written(lines: Vec<Written>) -> Vec<Event> {
 
 /// A drag writes `card.moved`, and `card.assigned` beside it where it gives the card an engineer, but never its act's own event; it is judged as the act that it means: a drag into done closes the card by its role, a drag into waiting to start accepts it, and a laptop never accepts or declines.
 ///
-/// Scenario: an engineer drags the bug from working into done; the engineer drags the bug, which has no engineer, from intake into waiting to start; the reporter drags it from working into done; an engineer's laptop drags it from intake into waiting to start, and into dropped.
+/// Scenario: an engineer drags the bug, accepted, from working into done; the engineer drags the bug, which has no engineer, from intake into waiting to start; the reporter drags it from working into done; an engineer's laptop drags it from intake into waiting to start, and into dropped.
 ///
 /// Expected behavior:
 /// - the drag into done writes `card.moved` from working into done on their own grounds, and nothing else, and the card is then closed, with no `how`;
@@ -50,7 +50,7 @@ fn written(lines: Vec<Written>) -> Vec<Event> {
 /// - the laptop is refused `person_only` both times.
 #[test]
 fn a_drag_writes_its_move_and_any_assignment_and_is_judged_as_its_act() {
-    let working = in_role(&bug().0, Role::Working);
+    let working = in_role(&accepted(bug().0), Role::Working);
     let laptop = Caller::Laptop {
         actor: ada(),
         role: PersonRole::Engineer,

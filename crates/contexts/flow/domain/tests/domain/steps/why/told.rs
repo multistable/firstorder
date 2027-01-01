@@ -163,7 +163,7 @@ pub(super) const TOLD: [Told; CODES] = [
     ),
     (
         StateCode::PutToAPerson,
-        "The card waits for a person, and no comment brings an agent. An engineer moves it on.",
+        "The card waits for a person, and no comment brings an agent. An engineer moves it on once it has its yes, where it needs one.",
         Some(WaitsOn::Engineer),
         Some(Station::Build),
         None,
@@ -195,7 +195,7 @@ pub(super) const TOLD: [Told; CODES] = [
     ),
     (
         StateCode::AwaitsSignoff,
-        "The card waits for a person's sign-off, and no comment brings an agent. An engineer moves it on.",
+        "The card waits for a person's sign-off, and no comment brings an agent. An engineer signs it off, and then moves it on.",
         Some(WaitsOn::Engineer),
         Some(Station::Verify),
         None,

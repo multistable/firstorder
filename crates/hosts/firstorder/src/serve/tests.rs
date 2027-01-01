@@ -32,6 +32,7 @@ use board_application::{Busy, Failure};
 use cli::{ListenFlag, Part, Refused, Serving};
 use landing_application::Landing;
 use landing_infrastructure::GitHub;
+use outward::TestServer;
 use pg::{Address, DatabaseRoles, TestDatabase, Timeouts};
 use serde_json::json;
 use tokio::sync::oneshot;
@@ -53,9 +54,10 @@ const QUICK: Settings = Settings {
     stop: Duration::from_millis(300),
 };
 
-/// Returns landing over GitHub at an address where nothing listens, by no account: these tests' boards hold no pull, so the engine never asks it.
+/// Returns landing over a stand-in for GitHub that is not there, by no account: these tests' boards hold no pull, so the engine never asks it.
 fn nowhere() -> Landing {
-    Landing::new(GitHub::new("http://127.0.0.1:1", None).unwrap())
+    let (_, outward) = TestServer::start(Vec::new(), None).unwrap();
+    Landing::new(GitHub::new(outward, "http://127.0.0.1", None).unwrap())
 }
 
 /// Makes a test database of its own, brought to the program's tables, which holds no organisation, and which the tests' two database roles reach.

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What an earlier program wrote: before a card named its channel and its owner, a line of the log, a command that a key keeps, and a card view; before a card view said which of its texts hide something, a card view; and before an ask's view said who settled it, when and in what words, an ask's view; each read and written back as it came.
+//! What an earlier program wrote: before a card named its channel and its owner, a line of the log, a command that a key keeps, and a card view; before a card view said which of its texts hide something, a card view; before an ask's view said who settled it, when and in what words, an ask's view; and before a turn's start said what its kind may read, its line; each read and written back as it came.
 
 use firstorder_wire::Sample;
 use firstorder_wire::board::{AskView, CardView, Command, Create};
-use firstorder_wire::log::Entry;
+use firstorder_wire::log::{Entry, Event};
 use serde_json::{Value, json};
 
 use crate::contracts::{ASK_VIEW, CARD_VIEW, EVENTS, admits, definition, schema};
@@ -48,6 +48,39 @@ fn a_created_line_with_no_channel_and_no_owner_is_written_back_as_it_came() {
 
     assert!(admits(&root, &line), "{line}");
     assert!(admits(&definition(&root, "card.created"), &line["payload"]));
+    assert_eq!(serde_json::to_value(&read).unwrap(), line);
+}
+
+/// The line of a turn's start that says nothing of what its kind may read, as an earlier program wrote each, is read, and written back as it came: nothing is made up of it.
+///
+/// Scenario: the start of an investigation's turn, as an earlier program wrote it, is held to the committed schemas, read as an entry, and written again.
+///
+/// Expected behavior:
+/// - the schema of an entry admits it, and the definition of `turn.started` its payload;
+/// - what is read says nothing of what the turn's kind may read;
+/// - it is written as it was read, field for field.
+#[test]
+fn an_old_start_of_a_turn_says_nothing_of_what_its_kind_may_read() {
+    let root = schema(EVENTS);
+    let line = json!({
+        "seq": 8,
+        "at": "2026-12-28T10:00:00Z",
+        "actor": "00000000-0000-0000-0000-000000000001",
+        "via": "engine",
+        "policy": 1,
+        "card": "00000000-0000-0000-0000-00000000000b",
+        "revision": 2,
+        "kind": "turn.started",
+        "payload": {"turn": 1, "session": 1, "kind": "investigate", "occasion": "first"}
+    });
+    let read: Entry = serde_json::from_value(line.clone()).unwrap();
+
+    assert!(admits(&root, &line), "{line}");
+    assert!(admits(&definition(&root, "turn.started"), &line["payload"]));
+    assert!(
+        matches!(&read.event, Event::TurnStarted(started) if started.may_read.is_none()),
+        "{read:?}"
+    );
     assert_eq!(serde_json::to_value(&read).unwrap(), line);
 }
 

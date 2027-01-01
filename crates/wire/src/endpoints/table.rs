@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The table of the endpoints: one row for each that the program answers, for an organisation or to a forge that tells it something, which its path names, but for the one that tells a caller who they are; with its method, its path, what a caller needs to call it, which credentials open it, and the shapes that it reads and answers.
+//! The table of the endpoints: one row for each that the program answers, for an organisation or to a forge that tells it something, which its path names, but for the one that tells a caller who they are; with its method, its path, what a caller needs to call it, which credentials open it, the word that its answer goes by, and the shapes that it reads and answers.
 //!
-//! What mounts an endpoint, publishes it or calls it reads its row, and declares nothing of it again. Each collection states its rows in a file beside this one, as [`CARDS`] are the cards', and [`declared`] joins them. A row holds texts, a permission and the names of contracts, so that no row brings a part's code here.
+//! What mounts an endpoint, judges who calls it, publishes it or calls it reads its row, and declares nothing of it again. Each collection states its rows in a file beside this one, as [`CARDS`] are the cards', and [`declared`] joins them. A row holds texts, permissions, credentials and the names of contracts, so that no row brings a part's code here.
 
 use std::fmt::{self, Display, Formatter};
 
@@ -44,9 +44,11 @@ pub struct Endpoint {
     pub act: &'static str,
     /// Where a router mounts it, which the endpoints of a card's commands share, and those of a turn's.
     pub address: Address,
+    /// The word by which the envelope of its answer says what was asked, its `command`.
+    pub answers_as: &'static str,
     /// What a caller needs to call it.
     pub asks: Asks,
-    /// What opens it: each credential that it takes, and it refuses every other. Empty where a signature opens it, as [`Asks::Signature`] says: such an endpoint reads no credential, whatever its request shows.
+    /// What opens it: each credential that it takes, and it refuses every other. Whoever reads a token that the program keeps holds its type to this list. A browser's sign-in and an attempt's token are each read by code of its own, which the tests that ask every endpoint hold to it. Empty where a signature opens it, as [`Asks::Signature`] says: such an endpoint reads no credential, whatever its request shows.
     pub opened_by: &'static [Credential],
     /// The names that its query may hold, each at most once.
     pub query: &'static [Query],
@@ -56,6 +58,8 @@ pub struct Endpoint {
     pub answers: Answers,
     /// What it does, in sentences that its contract publishes.
     pub says: &'static str,
+    /// Who sends it, and who is refused it, where the permission does not say the whole of that: sentences that its contract publishes after [`says`](Self::says). None where the permission says all.
+    pub sent_by: Option<&'static str>,
 }
 
 /// The name under which each contract that an endpoint answers by defines its answer where it did not do what was asked.
@@ -90,6 +94,14 @@ pub struct Address {
     pub path: &'static str,
 }
 
+impl Address {
+    /// Returns the row that the address is of: the first of them where several share it, as the commands to a card do, which one list of credentials opens, as a test holds. None where the table has no endpoint at the address.
+    #[must_use]
+    pub fn row(self) -> Option<&'static Endpoint> {
+        declared().find(|endpoint| endpoint.address == self)
+    }
+}
+
 impl Display for Address {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         let method = match self.method {
@@ -112,11 +124,16 @@ pub enum Method {
     Put,
 }
 
-/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it, or, for who they are themselves, nothing but a credential that opens it. One endpoint asks more than the one whatever its caller sends, the read of the whole policy: its row holds the first of [`POLICY_ASKS`](super::POLICY_ASKS), and its sentence names them all. Each command is judged by it, and so is each write of an object, and each read but a caller's of themselves, the feed's line by line: access's page says what else judges who may act. By which credentials a caller may show who they are is said beside it, as [`Endpoint::opened_by`]; the one that a forge calls takes none.
+/// What a caller needs to call an endpoint: each permission that it asks whatever its caller sends, or to be the one sort of caller that sends it, or, for who they are themselves, nothing but a credential that opens it. Each command is judged by it, and so is each write of an object, and each read but a caller's of themselves, the feed's line by line: access's page says what else judges who may act. By which credentials a caller may show who they are is said beside it, as [`Endpoint::opened_by`]; the one that a forge calls takes none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asks {
-    /// The permission of the act that the command's name says. Where what a caller sends means another act, that act's permission is asked in its place, so that a caller may hold that one alone. A create asks others beside it, as its row says.
-    Permission(Permission),
+    /// Permissions, in the order in which they are asked. A caller that lacks one is refused by it, but where the row says that another is asked in its place, or that a person who lacks one is answered with what they may read. An endpoint that sends a command asks the one of the act that the command's name says. Where what a caller sends means another act, that act's permission is asked in its place, so that a caller may hold that one alone, and a create asks others beside it, as the row of each says.
+    Permissions {
+        /// The one that is asked first. It stands apart so that no row asks nothing by mistake.
+        first: Permission,
+        /// Those that are asked after it.
+        also: &'static [Permission],
+    },
     /// No permission: a connector alone sends it, for the person whom it reached, or the platform.
     Connector,
     /// No permission: a pool's runner (of a pool) alone sends it, and shows the token of the pool that its path names.
@@ -127,6 +144,29 @@ pub enum Asks {
     Themselves,
     /// No permission, and no credential opens it: a forge alone sends it, and signs it with the secret of the app that its path names. It is the one way in that nobody signs in to.
     Signature,
+}
+
+impl Asks {
+    /// Returns what an endpoint asks that asks `permission` and no other.
+    pub(super) const fn one(permission: Permission) -> Self {
+        Self::Permissions {
+            first: permission,
+            also: &[],
+        }
+    }
+
+    /// Returns the permissions that are asked, in the order in which they are; none where who calls is known by something else.
+    #[must_use]
+    pub fn permissions(self) -> Vec<Permission> {
+        match self {
+            Self::Permissions { first, also } => {
+                [first].into_iter().chain(also.iter().copied()).collect()
+            }
+            Self::Connector | Self::Pool | Self::Attempt | Self::Themselves | Self::Signature => {
+                Vec::new()
+            }
+        }
+    }
 }
 
 /// What a request shows to say who calls: a token of one type, or the sign-in of a person's browser. A request shows one, and one that shows two is refused at each endpoint that one opens.
@@ -143,6 +183,12 @@ pub enum Credential {
     /// The sign-in (of a browser) of a person, by the cookie that their browser holds. A request by it is taken from a page of the program's own alone.
     SignIn,
 }
+
+/// The name of the cookie by which a browser shows its sign-in, at every address at which people's browsers reach the program but one machine's own. By its opening a browser keeps it for the host that gave it alone.
+pub const SIGN_IN_COOKIE: &str = "__Host-firstorder";
+
+/// What the name of that cookie is in place of it where the program listens at its own machine's address alone, as `up` does: this, and then the number of the port.
+pub const SIGN_IN_COOKIE_HERE: &str = "firstorder-";
 
 /// What opens an endpoint that a person calls, from their laptop or from a page, and an automation too.
 pub(super) const PEOPLE_AND_AUTOMATIONS: &[Credential] = &[

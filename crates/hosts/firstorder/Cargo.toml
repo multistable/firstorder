@@ -58,6 +58,9 @@ landing-domain.workspace = true
 landing-infrastructure.workspace = true
 # `user`: who runs the program, whom a file whose rights matter has to be of, as a key's has.
 nix = { version = "0.32.0", default-features = false, features = ["user"] }
+# What makes the program's calls outward: one client, which the program hands to what asks the
+# forge.
+outward.workspace = true
 # The built files of the program's pages, which `serve` answers.
 pages.workspace = true
 pg.workspace = true
@@ -90,7 +93,8 @@ tracing-subscriber.workspace = true
 # The scripted turn, which `main` plays where the program's first word asks for that role.
 turn.workspace = true
 # Each id drawn at random: the platform's actor's, the engine's among them, and those of an
-# organisation that a command makes, its first admin's and its first grant's.
+# organisation that a command makes, its first admin's and its first grant's; and the id of an
+# effect's row, as a log line writes it.
 uuid = { version = "1.29.3", default-features = false }
 wire.workspace = true
 
@@ -137,6 +141,8 @@ postgres-server = { package = "firstorder-postgres-server", path = "../../utils/
 # The tests hold each answer to its committed schema. It fetches nothing, since
 # every feature is off.
 jsonschema = { version = "0.64.1", default-features = false }
+# The stand-in in memory for the forge, which answers as each test writes.
+outward = { workspace = true, features = ["test-server"] }
 # The file of the authority whose certificate a test's server over TLS shows, as the database's
 # own tests write one.
 pg = { workspace = true, features = ["test-server"] }

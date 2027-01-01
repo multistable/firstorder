@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use firstorder_wire::board::{CardType, Role};
 use firstorder_wire::object::{BoardSpec, SettingsSpec};
 use firstorder_wire::policy::{
-    Board, BoardEntry, Boards, Column, Hold, Limits, PAUSED, People, Policy, Repositories, Stops,
-    Tag, Tags, Type, default_board, default_policy,
+    Board, BoardEntry, Boards, Column, Hold, Kinds, Limits, PAUSED, People, Policy, Repositories,
+    Stops, Tag, Tags, Type, default_board, default_policy,
 };
 
 /// Returns the columns that the default policy's board states: Triage to Canceled, one for each role in the roles' order.
@@ -46,7 +46,7 @@ fn types() -> BTreeMap<CardType, Type> {
 /// Scenario: the default policy's files are listed by name, and read as the policy.
 ///
 /// Expected behavior:
-/// - they are `board.toml`, `people.toml` and `tags.toml`, and no other file: no repository, no limit and no setting;
+/// - they are `board.toml`, `people.toml` and `tags.toml`, and no other file: no repository, no limit, no setting and nothing of a kind of session;
 /// - they read as a policy, with no problem of their reading.
 #[test]
 fn the_default_policy_is_three_files_of_the_policy_that_read() {
@@ -65,7 +65,7 @@ fn the_default_policy_is_three_files_of_the_policy_that_read() {
 /// - one board, `main`, whose entry gives the prefix `FO`, the columns Triage to Canceled, one for each role in the roles' order, the types `change`, gated, and `question`, not, and a reopen window of 14 days, and leaves out a name, whether it is hidden and whether it is open;
 /// - no person;
 /// - the tag `paused`, with its meaning and a hold of turns, no setter and no other effect, and no other tag;
-/// - no repository, each limit its default, and no setting, so that each is the program's own.
+/// - no repository, each limit its default, and no setting and nothing of a kind of session, so that each is the program's own.
 #[test]
 fn the_default_policy_holds_one_board_no_person_and_paused() {
     let board = BoardEntry {
@@ -107,6 +107,7 @@ fn the_default_policy_holds_one_board_no_person_and_paused() {
             repositories: Repositories::default(),
             limits: Limits::default(),
             settings: SettingsSpec::default(),
+            kinds: Kinds::default(),
         }
     );
 }

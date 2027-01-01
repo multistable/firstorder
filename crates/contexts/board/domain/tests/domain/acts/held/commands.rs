@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use firstorder_board_domain::{Attempt, Card, Given};
+use firstorder_board_domain::{Attempt, Card, Given, MayRead};
 use serde_json::json;
 use wire::Code;
 use wire::access::{Caller, Kind};
@@ -27,7 +27,7 @@ fn linking(kind: &str, target: Target) -> Command {
 }
 
 /// Returns the card that the table of commands marks, worked on, with what an investigation wrote on it while its kind read internal data alone: the comment 60, for everyone; the asks 61, which everyone reads, 62, private for the engineer, and 66, private for the reporter; and 67, private for everyone, which an older release took.
-fn worked() -> Card {
+pub(super) fn worked() -> Card {
     let mut seq = 40;
     let private = |n, to| {
         Command::Ask(Ask {
@@ -56,7 +56,7 @@ fn worked() -> Card {
 }
 
 /// Returns what a command met in a few words: the kind of each line that it wrote, `privately` where its words are private; or the code of its refusal.
-fn told(met: Result<Vec<Event>, Code>) -> String {
+pub(super) fn told(met: Result<Vec<Event>, Code>) -> String {
     let kind = |event: Event| {
         let private = json!(event)["payload"]["private"] == json!(true);
         let kind = event.kind().to_owned();
@@ -73,7 +73,7 @@ fn told(met: Result<Vec<Event>, Code>) -> String {
 }
 
 /// Returns each command that an investigation may send, as it holds words in one way, with what it writes where its kind reads internal data alone, and where it may read private data.
-fn rows() -> Vec<(Command, &'static str, &'static str)> {
+pub(super) fn rows() -> Vec<(Command, &'static str, &'static str)> {
     let address = || Target::Address("https://example.com/1".to_owned());
     let tag = |tag: &str| {
         Command::Tag(Tag {
@@ -130,6 +130,19 @@ fn rows() -> Vec<(Command, &'static str, &'static str)> {
     ]
 }
 
+/// Returns the name of `command`, as it is written.
+pub(super) fn named(command: &Command) -> String {
+    json!(command)["command"].as_str().unwrap().to_owned()
+}
+
+/// Returns the given facts of `command` in a team whose turns may read `may_read`, with the file that it names, where it names one.
+pub(super) fn facts(command: &Command, may_read: MayRead) -> Given {
+    Given {
+        file: given_for(&named(command).replace('-', "_")).file,
+        ..team(may_read)
+    }
+}
+
 /// Each command of an investigation keeps its words as the page's table says: where its kind may read private data, a comment, an ask and a note are kept private, what holds words of its own and has no private form is refused, and what holds none is taken as ever; and of a build, whose kind reads internal data at the most, nothing changes.
 ///
 /// Scenario: on a card that is worked on and has no engineer stand a comment and four asks of an investigation: one that everyone reads, and one private for each of the card's engineer, its reporter and everyone. An investigation sends each command that it may, in each way that it may hold words, and then every other command of the board; and a build sends them all: first where the policy lets an investigation read internal data alone, and then where it may read private data too.
@@ -142,24 +155,10 @@ fn rows() -> Vec<(Command, &'static str, &'static str)> {
 #[test]
 fn each_command_of_a_turn_keeps_its_words_as_its_kind_may_read() {
     let card = worked();
-    let named = |command: &Command| json!(command)["command"].as_str().unwrap().to_owned();
-    let cases = |may_read| {
-        let given = team(may_read);
-        let cases = rows().into_iter().map(move |(command, open, held)| {
-            let facts = given_for(&named(&command).replace('-', "_"));
-            let given = Given {
-                file: facts.file,
-                ..given.clone()
-            };
-            (command, given, open, held)
-        });
-        cases.collect::<Vec<_>>()
-    };
     let to = |command: &Command| (named(command) != "create").then_some(&card);
     let answered = |may_read, caller: &Caller| {
-        let cases = cases(may_read).into_iter();
-        cases
-            .map(|(command, given, ..)| met(to(&command), &command, caller, &given))
+        let rows = rows().into_iter();
+        rows.map(|(command, ..)| met(to(&command), &command, caller, &facts(&command, may_read)))
             .collect::<Vec<_>>()
     };
 

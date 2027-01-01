@@ -44,7 +44,11 @@ impl From<Failure> for Stop {
             | Failure::Lost
             | Failure::Misused(_)
             | Failure::Unread(_)
-            | Failure::Corrupt(_) => Self::Answer(Box::new(before_finish(failure))),
+            | Failure::Corrupt(_)
+            | Failure::AnotherStore {
+                code: _,
+                sentence: _,
+            } => Self::Answer(Box::new(before_finish(failure))),
         }
     }
 }

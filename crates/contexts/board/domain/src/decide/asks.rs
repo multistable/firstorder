@@ -67,7 +67,7 @@ pub(super) fn ask(
         blocking: command.blocking.unwrap_or(false),
         need: Open::Known(command.need),
     };
-    Ok(match Keeping::of(caller, given) {
+    Ok(match Keeping::of(Some(card), caller, given) {
         Keeping::AsSent => vec![Event::AskPut(put)],
         Keeping::Held => held::ask(card, put, given),
     })

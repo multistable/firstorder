@@ -2,7 +2,9 @@
 //! What an endpoint of the board's says to do about a refusal: what the step that refused the request says, or else what the refusal's code gives at that endpoint. How an answer is written is `firstorder_http`'s, alike at every endpoint.
 
 use board_application::Doing;
-use firstorder_http::{BAD_KEY, ELSEWHERE, NOT_SIGNED_IN, REPORT, TOKEN_ENDED, judged};
+use firstorder_http::{
+    BAD_KEY, BAD_REQUEST, ELSEWHERE, EMPTY_WORDS, NOT_SIGNED_IN, REPORT, TOKEN_ENDED, judged,
+};
 use wire::endpoints::Method;
 use wire::{Code, Open, Refusal};
 
@@ -91,8 +93,11 @@ const RESERVED_TAG: &str = "Leave the tag out. An engineer, or an agent on their
 /// The fix of `duplicate`.
 const DUPLICATE: &str = "Send nothing where the card holds what was asked already, as its card view shows; where the command makes a thing of an id that exists, make a new id of your own for it, and where it names one thing twice, name it once, and send it again under a new key.";
 
-/// The fix of `before_acceptance`.
-const BEFORE_ACCEPTANCE: &str = "Send what the card's role allows now, as its card view shows under `role`, under a new key, or wait until a person accepts the card.";
+/// The fix of `before_acceptance`, whose yes is a person's own act, as [`A_PERSON`] says of each.
+const BEFORE_ACCEPTANCE: &str = "Where the card is to go on, leave its yes to an engineer, who accepts it signed in from a browser, by an address of their own, where the program knows its public address: no token that this door reads is such a session, and a laptop's, the owner's own among them, is an agent's. A card that went on with no yes is moved back into waiting for a yes, where its page asks for one, and whoever takes the card works on it without one. Until then, and where the command was for something else, send only what the card takes as it stands, as its card view shows under `role`, under a new key.";
+
+/// The fix of `person_signoff`, whose sign-off is a person's own act, as [`A_PERSON`] says of each.
+const PERSON_SIGNOFF: &str = "Leave it to the card's engineer or an owner, who signs its work off signed in from a browser, by an address of their own, where the program knows its public address: no token that this door reads is such a session, and a laptop's, the owner's own among them, is an agent's. Once the card's check `signoff` has passed, send the command again under a new key.";
 
 /// The fix of `no_such_move`.
 const NO_SUCH_MOVE: &str = "Send a move or a command that the card's role allows, as its card view shows under `role`, under a new key.";
@@ -115,10 +120,6 @@ const NOT_AN_ENGINEER: &str = "Name a person whom the policy in force lists as a
 /// The fix of `not_an_owner`.
 const NOT_AN_OWNER: &str = "Name a person whom the policy in force lists as an `owner`, an `engineer` or a `reporter`, or who holds `admin` at the organisation, and send the command again under a new key.";
 
-/// The fix of `empty_words`.
-const EMPTY_WORDS: &str =
-    "Give the words that the refusal names, and send the command again under a new key.";
-
 /// The fix of `leak`, for a person who wrote the words and for a program that sends them.
 const LEAK: &str = "Write it again without it: say which credential it is and where it is kept, never its characters. An example is written as its beginning and `…`. If anybody else saw it, end the key where it was made. Then send the command again; the command's own key may be the same, unless the credential stands in that key.";
 
@@ -140,11 +141,8 @@ const BAD_REF: (&str, &str) = (
     "Read the card by its id or by its key, as its card view gives both.",
 );
 
-/// The fixes of `bad_request`: where a command is sent, and where anything is read.
-const BAD_REQUEST: (&str, &str) = (
-    "Send the command again as the refusal's sentence says, under a new key.",
-    "Ask again as the refusal's sentence says.",
-);
+/// The fix of `bad_request` where anything is read. Where a command is sent it is the one that whoever sends one is given.
+const ASK_AGAIN: &str = "Ask again as the refusal's sentence says.";
 
 /// The fixes of `busy`: where a command is sent, and where anything is read.
 const BUSY: (&str, &str) = (
@@ -176,7 +174,6 @@ pub(crate) const fn doing(method: Method) -> Doing {
 macro_rules! unmet {
     () => {
         Code::Taken
-            | Code::PersonSignoff
             | Code::ReopenWindow
             | Code::PersonColumn
             | Code::PlatformColumn
@@ -248,6 +245,7 @@ const fn known(code: Code, doing: Doing) -> &'static str {
         Code::Duplicate => DUPLICATE,
         Code::PersonOnly => A_PERSON,
         Code::BeforeAcceptance => BEFORE_ACCEPTANCE,
+        Code::PersonSignoff => PERSON_SIGNOFF,
         Code::NoSuchMove => NO_SUCH_MOVE,
         Code::Stale => STALE,
         Code::KeyReused => KEY_REUSED,
@@ -262,7 +260,7 @@ const fn known(code: Code, doing: Doing) -> &'static str {
         Code::EmptyWords => EMPTY_WORDS,
         Code::Leak => LEAK,
         Code::BadRef => of(doing, BAD_REF),
-        Code::BadRequest => of(doing, BAD_REQUEST),
+        Code::BadRequest => of(doing, (BAD_REQUEST, ASK_AGAIN)),
         Code::BadKey => BAD_KEY,
         Code::Busy => of(doing, BUSY),
         Code::Bug => REPORT,

@@ -41,7 +41,7 @@ pub(super) type Parts<B> =
     EngineParts<B, FlowStore, PostgresAttempts, PostgresEffects, AccessStore, EngineKey>;
 
 impl Both {
-    /// Returns the engine's parts in the organisation, over `board`, the board's store as the test gives it, as the platform's actor, which signs its work orders by [`EngineKey`]; landing reads no forge.
+    /// Returns the engine's parts in the organisation, over `board`, the board's store as the test gives it, as the platform's actor, which signs its work orders by [`EngineKey`]; landing reads no forge, and no code is exchanged there.
     pub(super) fn parts<B>(&self, board: B) -> Parts<B> {
         EngineParts {
             board,
@@ -50,6 +50,7 @@ impl Both {
             effects: self.effects(),
             access: self.access(),
             landing: Landing::new(Scripted::default()).into(),
+            exchange: None,
             signatures: EngineKey::held(),
             organisation: self.organisation.clone(),
             actor: platform(),
@@ -136,6 +137,7 @@ pub(super) fn investigation(card: CardId, how: impl Into<Open<Ending>>) -> [Line
                 session: SessionNumber::FIRST,
                 kind: Open::Known(Kind::Investigate),
                 occasion: Open::Known(Occasion::First),
+                may_read: None,
             }),
         ),
         engine_line(
@@ -297,6 +299,7 @@ async fn a_turn_is_due_at_its_limit_and_is_ended_there() {
             session: SessionNumber::FIRST,
             kind: Open::Known(Kind::Investigate),
             occasion: Open::Known(Occasion::First),
+            may_read: None,
         }),
     );
     both.written(6, &[started]).await;

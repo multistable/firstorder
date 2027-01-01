@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use access_domain::check::{self, CallerGrants, Denied, Grant, Missing, Permit, Resource, Step};
-use access_domain::{DefaultRole, automations_grant, declares, role};
+use access_domain::{DefaultRole, automations_grant, role};
 use access_ports::{Failure, Grants};
 use wire::access::{At, Caller, OrganisationId, Permission, Role, To, Turn};
 use wire::board::{ActorId, BoardId};
@@ -127,7 +127,7 @@ pub async fn permitted<Unit, G: Grants<Unit>>(
             card: _,
             number: _,
             live: _,
-        }) => (None, declares(*kind)),
+        }) => (None, kind.declares()),
         Caller::Extension { actor: _ }
         | Caller::Automation { actor: _ }
         | Caller::Platform { actor: _ } => (None, BTreeSet::new()),

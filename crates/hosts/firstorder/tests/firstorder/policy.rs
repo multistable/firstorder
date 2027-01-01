@@ -343,7 +343,7 @@ fn a_people_file_of_the_older_shape_is_refused_one_table_at_a_check() {
 }
 
 /// The policy's reading's sentence of a name that is none of the policy's files.
-const NONE_OF_THEM: &str = "No file of the policy has this name: its files are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml`, `limits.toml` and `settings.toml`.";
+const NONE_OF_THEM: &str = "No file of the policy has this name: its files are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml`, `limits.toml`, `settings.toml` and `kinds.toml`.";
 
 /// An entry whose name is none of the policy's files is told by its name, whatever it holds, and a name that begins with a dot is one such name.
 ///
@@ -443,7 +443,7 @@ fn a_policy_file_that_is_no_text_is_told_as_that() {
 ///
 /// Expected behavior:
 /// - it exits 6 with the refusal `bad_policy`, which the committed schema admits;
-/// - its problems are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml`, `limits.toml` and `settings.toml`, each as a whole, in that order, the three that may be absent too;
+/// - its problems are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml`, `limits.toml`, `settings.toml` and `kinds.toml`, each as a whole, in that order, the four that may be absent too;
 /// - each says that the file cannot be read since that folder cannot be read, and so does the refusal's message, of the first.
 #[test]
 fn a_folder_that_cannot_be_read_says_so_in_each_problem() {
@@ -467,7 +467,8 @@ fn a_folder_that_cannot_be_read_says_so_in_each_problem() {
             "tags.toml",
             "repositories.toml",
             "limits.toml",
-            "settings.toml"
+            "settings.toml",
+            "kinds.toml"
         ]
     );
     assert!(
@@ -478,7 +479,7 @@ fn a_folder_that_cannot_be_read_says_so_in_each_problem() {
     let message = answer["error"]["message"].as_str().unwrap();
     assert!(
         message.starts_with(&format!(
-            "The policy has 6 problems, each in `details`; the first is at `board.toml`: {since}"
+            "The policy has 7 problems, each in `details`; the first is at `board.toml`: {since}"
         )),
         "{message}"
     );

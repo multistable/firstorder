@@ -4,33 +4,50 @@
 // and parts planted in a small board is refused at its line, by its design rule, CSS that a parser
 // cannot read is refused at its line, and the program says each fault and how it exits. The values
 // that a board's CSS gives are `values.test.ts`'s.
+import { basename } from "node:path";
+
 import { expect, test } from "vitest";
 
 import { ADDITION, boardFaults, MENDS } from "../src/boards.ts";
-import { boards, CANVAS, GENERATED, signedWith, TABLE_FILE } from "../src/files.ts";
+import { boards, CANVAS, GENERATED, isSigned, TABLE_FILE } from "../src/files.ts";
 import { board, faultsOf, SMALL, SYSTEM, where } from "./helpers/board.ts";
 import { committed, holding, ROOT, run, taking } from "./helpers/repository.ts";
 
+/** The committed boards, but those of a canvas of signed screens, which `screens/signed.test.ts` judges by the sheet that was signed off with them. */
+const COMMITTED = boards(ROOT)
+  .filter(({ path }) => !isSigned(ROOT, path))
+  .map(({ path, text }) => ({ path, text, name: basename(path) }));
+
 /**
- * Every board of the design system's own canvases is drawn on the system.
+ * The canvas of the additions has each of its boards, so that none is lost from what is judged.
  *
- * Scenario: the check `boards` reads each committed board against the canvas's stylesheet and the
- * type scale, but those of a canvas of signed screens, which `screens/signed.test.ts` judges by the
- * sheet that was signed off with them.
+ * Scenario: the committed boards are read, but those of a canvas of signed screens.
  *
  * Expected behavior:
- * - the canvas `additions` has its 24 boards;
- * - no board has a fault.
+ * - the canvas `additions` has its 24 boards.
  */
-test("every committed board is drawn on the system", () => {
-  const found = boards(ROOT).filter(({ path }) => signedWith(ROOT, path, SYSTEM) === undefined);
-
-  const faults = found.flatMap(({ path, text }) =>
-    boardFaults(text, SYSTEM).map(({ title, line, says }) => `${path}:${line}: [${title}] ${says}`),
-  );
+test("the canvas of the additions has its boards", () => {
+  const additions = COMMITTED.filter(({ path }) => path.startsWith(`${CANVAS}/`));
 
   // 18, 20 and 21 draw the frame, a short form and what is in force; 19 draws what is set aside
-  expect(found.filter(({ path }) => path.startsWith(`${CANVAS}/`))).toHaveLength(24);
+  expect(additions).toHaveLength(24);
+});
+
+/**
+ * Every board of the design system's own canvases is drawn on the system. Each is a test of its own,
+ * so that no number of boards outgrows the time that one test has.
+ *
+ * Scenario: the check `boards` reads each committed board against the canvas's stylesheet and the
+ * type scale.
+ *
+ * Expected behavior:
+ * - the board has no fault.
+ */
+test.each(COMMITTED)("the committed board $name is drawn on the system", ({ path, text }) => {
+  const faults = boardFaults(text, SYSTEM).map(
+    ({ title, line, says }) => `${path}:${line}: [${title}] ${says}`,
+  );
+
   expect(faults).toEqual([]);
 });
 

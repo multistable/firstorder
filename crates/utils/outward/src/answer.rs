@@ -38,7 +38,9 @@ pub enum Unanswered {
     Address,
     /// The whole answer did not come within the question's `longest`. What was asked may have been heard.
     Late,
-    /// Nobody was reached; or what was reached spoke no TLS or no HTTP that this crate reads, sent a head past the library's own bounds, or broke the connection before the whole answer came. What was asked may have been heard.
+    /// No connection was made: the name led nowhere, nobody took the connection, or no TLS was agreed on over it. Nothing of the question was sent there, though a first address that led it on has heard it.
+    Unconnected,
+    /// A connection was made, and the whole answer never came by it: what was reached spoke no HTTP that this crate reads, sent a head past the library's own bounds, or broke the connection first. What was asked may have been heard.
     Unreachable,
     /// What answered over TLS showed a certificate that this machine does not believe for the name that was asked: nothing was sent to it, though a first address that led the question on to it has heard the question, and the same question meets the same until a person mends it.
     Unbelieved,
@@ -56,6 +58,7 @@ impl Debug for Unanswered {
         match self {
             Self::Address => formatter.write_str("Address"),
             Self::Late => formatter.write_str("Late"),
+            Self::Unconnected => formatter.write_str("Unconnected"),
             Self::Unreachable => formatter.write_str("Unreachable"),
             Self::Unbelieved => formatter.write_str("Unbelieved"),
             Self::TooLong { status, headers: _ } => formatter

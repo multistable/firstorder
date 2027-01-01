@@ -5,7 +5,7 @@ use std::str::FromStr;
 
 use access_domain::{Bearer, Token, TokenType};
 use access_infrastructure::PostgresStore as AccessStore;
-use access_ports::Store as _;
+use access_ports::{Installations as _, Store as _};
 use board_infrastructure::PostgresStore as BoardStore;
 use board_ports::{Arrival, ArrivalNumber, Inbox as _, Store as _};
 use flow_domain::EffectKey;
@@ -15,6 +15,7 @@ use flow_infrastructure::{
 use flow_ports::{Attempts as _, Effects as _, Pools as _, Store as _, TurnHosts as _};
 use pg::Transaction;
 use wire::Sample;
+use wire::access::ConsentId;
 use wire::board::{ActorId, Command, CommandKey, Receipt};
 use wire::flow::{AttemptArrival, AttemptNumber, AttemptRef, StartedArrival, TurnNumber};
 
@@ -33,6 +34,8 @@ enum Call {
     Lock,
     /// Access's: locks the grants.
     LockGrants,
+    /// Access's: locks a consent.
+    LockConsent,
     /// Access's: locks the tokens.
     LockTokens,
     /// Access's: locks the tokens, and asks whether an owner holds a live one.
@@ -83,12 +86,13 @@ const fn step(call: Call, name: &'static str, needs: &'static [Call]) -> Step {
 }
 
 /// One call for each step, in the order that the board's port states. Four steps have another call: a card's, the board's `lock_if_free`, which the board's suite holds; the tokens', access's [`LIVE`], and one attempt's, the flow's [`ALONE`], each of which the test below holds to the same place; and that of what a pool claimed, the flow's `lock_offers`, which the flow's suite holds.
-const ORDER: [Step; 19] = [
+const ORDER: [Step; 20] = [
     step(Call::LockPolicy, "lock_policy", &[]),
     step(Call::Receipt, "receipt", &[]),
     step(Call::LockBoard, "lock_board", &[]),
     step(Call::Lock, "lock", &[]),
     step(Call::LockGrants, "lock_grants", &[]),
+    step(Call::LockConsent, "lock_consent", &[]),
     step(Call::LockTokens, "lock_tokens", &[]),
     step(Call::LockEffect, "lock_effect", &[]),
     step(Call::LockPool, "lock_pool", &[]),
@@ -180,12 +184,16 @@ struct Stores {
     effects: PostgresEffects,
     /// The lease that a unit is fenced for.
     lease: LeaseNumber,
+    /// The consent that the units here lock.
+    consent: ConsentId,
 }
 
 impl Stores {
-    /// Returns the stores on `both`'s database, whose units are each at 1 s, once a lease is claimed at 0 s and the arrival 1 is kept, which the units here take. No unit before a test's own takes two steps, so that steps out of order are met by a call that the test names.
+    /// Returns the stores on `both`'s database, whose units are each at 1 s, once a lease is claimed at 0 s, a member brought a consent back, whose arrival is the first, which the units here take, and an arrival of an attempt's is kept. No unit before a test's own takes two locks, so that locks out of order are met by a call that the test names.
     async fn of(both: &Both) -> Self {
         let lease = both.hold(0, None).await.unwrap().number;
+        both.admits(1).await;
+        let consent = both.brings(1, 1, 42).await;
         let board = both.board(1);
         let unit = board.begin().await.unwrap();
         let unit = board.keep_arrivals(unit, &[arrival()]).await.unwrap();
@@ -198,6 +206,7 @@ impl Stores {
             attempts: both.attempts(),
             effects: PostgresEffects::new(both.bound()),
             lease,
+            consent,
         }
     }
 
@@ -211,6 +220,7 @@ impl Stores {
             Call::LockBoard => self.board.lock_board(unit, &fo()).await?.0,
             Call::Lock => self.board.lock(unit, card(1)).await?.0,
             Call::LockGrants => self.access.lock_grants(unit).await?,
+            Call::LockConsent => self.access.lock_consent(unit, self.consent).await?.0,
             Call::LockTokens => self.access.lock_tokens(unit).await?,
             Call::Live => self.access.live(unit, &[]).await?.0,
             Call::LockEffect => {
@@ -312,7 +322,7 @@ fn arrival() -> Arrival {
 
 /// The three stores take a unit's locks and its other steps in one order: of two calls that stand side by side in it, the earlier is `Misused` after the later, and a unit that makes every call in it is kept. A fault names two calls.
 ///
-/// Scenario: a policy names the board `fo`, a lease is claimed and an arrival is kept. For each two calls side by side in the order, a unit makes the calls that either needs, then the later of the two, then the earlier. Another unit locks the card 1's effect, which comes after the tokens, and then asks whether an owner holds a live token; one locks the organisation's row, and then the card's first attempt alone; and one locks that attempt alone, and then all of the card's. Last, one unit locks the policy, a command's key, the board, the card 1, the grants, the tokens, the card's effect, a pool, what the pool claimed, the card's attempts, the first of them again, shared, and the organisation's row, alone and then shared, is fenced for the lease under the fleet's lock, reads the time, keeps the arrival again, takes it, creates the card under the head's, and keeps the key's receipt.
+/// Scenario: a policy names the board `fo`, a lease is claimed, a member brought a consent back, and an arrival is kept. For each two calls side by side in the order, a unit makes the calls that either needs, then the later of the two, then the earlier. Another unit locks the card 1's effect, which comes after the tokens, and then asks whether an owner holds a live token; one locks the organisation's row, and then the card's first attempt alone; and one locks that attempt alone, and then all of the card's. Last, one unit locks the policy, a command's key, the board, the card 1, the grants, a consent, the tokens, the card's effect, a pool, what the pool claimed, the card's attempts, the first of them again, shared, and the organisation's row, alone and then shared, is fenced for the lease under the fleet's lock, reads the time, keeps the arrival again, takes it, creates the card under the head's, and keeps the key's receipt.
 ///
 /// Expected behavior:
 /// - each earlier call made after the later is `Misused`, and no call before the two is;

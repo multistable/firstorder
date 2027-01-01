@@ -70,6 +70,7 @@ pub(crate) fn succeeded(answer: Result<Answer, outward::Unanswered>) -> Result<A
         Err(
             outward::Unanswered::Address
             | outward::Unanswered::Late
+            | outward::Unanswered::Unconnected
             | outward::Unanswered::Unreachable
             | outward::Unanswered::Unbelieved,
         ) => Err(Unanswered::Failed(ForgeFailure::Unreachable)),

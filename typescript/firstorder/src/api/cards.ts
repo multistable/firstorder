@@ -64,3 +64,4 @@ export function why(
 
 /** Each command of the collection. */
 export * from "./cards-commands.ts";
+export * from "./cards-commands-2.ts";

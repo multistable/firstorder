@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of signing in: a member is found by the identity that they are bound to and by their address, in an organisation that stands, and in the store's own alone; what is kept of them is an invitation or a binding, the last one in place of the one before; an identity is one member's; and each is read and kept under the tokens' lock. The clauses of who may have either are in a file of their own.
+//! The clauses of signing in: an organisation is there until it is removed; a member is found by the identity that they are bound to and by their address, in an organisation that is there, and in the store's own alone; what is kept of them is an invitation or a binding, the last one in place of the one before; an identity is one member's; and each is read and kept under the tokens' lock. The clauses of who may have either are in a file of their own.
 
 mod persons;
 
@@ -471,4 +471,30 @@ pub async fn a_unit_says_its_one_time<S: Stores>(stores: &S) {
     let (_, after) = sure(store.now(unit).await, "now");
 
     assert_eq!([before, after], [at(3, 5); 2]);
+}
+
+/// An organisation is there once the store keeps it and until it is removed, as a unit that has locked nothing reads it.
+///
+/// Scenario: `acme` is asked for, each time in a unit of its own, before the store keeps it, once it is kept, and once it is marked removed.
+///
+/// Expected behavior:
+/// - it is there the second time alone.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn an_organisation_is_there_until_it_is_removed<S: Stores>(stores: &S) {
+    let (acme, store) = (organisation(ORGANISATION), stores.store());
+    let asked = async || {
+        let unit = stores.begin(at(0, 0)).await;
+        sure(store.organisation_is_there(unit).await, "is there").1
+    };
+
+    let before = asked().await;
+    stores.members_in(&acme, &[]).await;
+    let kept = asked().await;
+    stores.removed(&acme).await;
+    let removed = asked().await;
+
+    assert_eq!([before, kept, removed], [false, true, false]);
 }

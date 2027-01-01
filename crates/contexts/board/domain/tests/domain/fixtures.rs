@@ -6,11 +6,11 @@ use std::num::NonZeroU32;
 use std::str::FromStr;
 
 use firstorder_board_domain::{
-    Attempt, Card, Channel, Data, Declared, Engineer, Given, MayRead, Presence, Stop, Stored,
+    Attempt, Card, Channel, Decision, Declared, Engineer, Given, MayRead, Presence, Stop, Stored,
     Written, decide, decide_platform, evolve,
 };
 use serde_json::json;
-use wire::access::{Caller, Kind, Role as PersonRole, Surface, Turn};
+use wire::access::{Caller, Classification, Kind, Role as PersonRole, Surface, Turn};
 use wire::board::{
     Accept, ActorId, Bytes, CardId, Command, Create, Move, Pause, PlatformCommand, PolicyNumber,
     Reopen, Seq, Why,
@@ -54,8 +54,8 @@ pub(crate) fn reporter() -> ActorId {
 
 /// What the turns of a team may read whose policy lets an investigation read internal data alone, as a build does: none of its words is held. The facts that [`given`] gives say so.
 pub(crate) const INTERNAL_ALONE: MayRead = MayRead {
-    build: Data::Internal,
-    investigate: Data::Internal,
+    build: Classification::Internal,
+    investigate: Classification::Internal,
 };
 
 /// The owner of the board's channel `direct`, who is no engineer.
@@ -255,6 +255,16 @@ pub(crate) fn in_role(card: &Card, role: wire::board::Role) -> Card {
     }
 }
 
+/// Returns `card` with an engineer's yes, as `accept` leaves a card that has no brief.
+pub(crate) fn accepted(card: Card) -> Card {
+    Card {
+        decision: Decision::Accepted {
+            brief_revision: None,
+        },
+        ..card
+    }
+}
+
 /// Returns the code of `refusal`, which the domain made, so that it is a code that this program knows.
 pub(crate) fn code_of(refusal: &Refusal) -> Code {
     match refusal.code() {
@@ -323,7 +333,7 @@ pub(crate) fn decided(
 }
 
 /// Returns the events of `lines`, which `caller` wrote about `card`, and the card that they fold into, their entries numbered from 20.
-fn folded(card: &Card, caller: &Caller, lines: Vec<Written>) -> (Vec<Event>, Card) {
+pub(crate) fn folded(card: &Card, caller: &Caller, lines: Vec<Written>) -> (Vec<Event>, Card) {
     let events: Vec<Event> = lines.into_iter().map(|line| line.event).collect();
     let card = events
         .iter()

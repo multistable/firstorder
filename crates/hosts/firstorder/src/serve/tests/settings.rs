@@ -3,6 +3,8 @@
 
 use std::time::Duration;
 
+use flow_processes::STOP_SECONDS;
+
 use crate::serve::metrics::LIMIT;
 use crate::serve::{SETTINGS, Settings};
 
@@ -12,12 +14,14 @@ use crate::serve::{SETTINGS, Settings};
 ///
 /// Expected behavior:
 /// - a stop waits 10 s at most, and not zero, which a stop would read as no bound at all;
+/// - the engine's loop ends what runs 8 s after its stop, so that two of the ten are left for the lines that tell it and for the give-back of the lease;
 /// - the read of a scrape takes 5 s at most.
 #[test]
 fn the_programs_settings_are_its_own_numbers() {
     let stop = Duration::from_secs(10);
 
     assert_eq!(SETTINGS, Settings { stop });
+    assert_eq!(STOP_SECONDS, 8);
     assert_eq!(LIMIT, Duration::from_secs(5));
 }
 
@@ -27,7 +31,7 @@ fn the_programs_settings_are_its_own_numbers() {
 ///
 /// Expected behavior:
 /// - it names one wait by its seconds, whole, which is the stop of the program's own settings;
-/// - it says one wait that is as long again: for the engine's beat in flight and the give-back of its lease.
+/// - it says one wait that is as long again: for the engine's beat and calls in flight and the give-back of its lease.
 #[test]
 fn serves_sentence_names_the_seconds_that_its_stop_waits() {
     let said: Vec<Duration> = cli::SERVE
@@ -48,6 +52,6 @@ fn serves_sentence_names_the_seconds_that_its_stop_waits() {
     assert_eq!(said, [SETTINGS.stop]);
     assert_eq!(
         again,
-        ["the engine's beat in flight and the give-back of its lease"]
+        ["the engine's beat and calls in flight and the give-back of its lease"]
     );
 }

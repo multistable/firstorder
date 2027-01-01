@@ -57,7 +57,7 @@ pub mod landing {
     };
 }
 
-/// The endpoints that `serve` answers: the table that declares each once, with its method, its path, what a caller needs to call it, which credentials open it, and the shapes that it reads and answers; and, of the cards', where a router mounts each, the headers that it reads, the name that a command's query may hold, and the most bytes of body that it reads, with the commands that it takes, read from the one list of them; where a router mounts the read by which a caller is told who they are, the one path that a credential opens and that names no organisation; where a router mounts the list of the open cards, the names that its query may hold, and how a holder is written there; where a router mounts the list of the asks that wait for a person; where a router mounts the read of the feed, the names that its query may hold and the media type of its lines; where a router mounts the read of an organisation's settings; where one mounts the two reads of its boards, a page of them and one, the two of its tags and the two of its repositories; where one mounts the read of its whole policy, with the permissions that it asks; where one mounts the making of a pool, with the header by which a request says that it makes an object, and the one value that it takes; what each read that lists a collection shares, the name of the query that says how many objects a page holds and the most bytes of an answer; where one mounts each of the four calls of a pool's runner (of a pool), with the longest id that a runner may give itself; where one mounts each endpoint of a turn host; and where one mounts the endpoint that a forge sends its deliveries to, with the most bytes of one's body. Their files stand in `src/endpoints/`, and it has no file of its own, as the log has none.
+/// The endpoints that `serve` answers: the table that declares each once, with its method, its path, what a caller needs to call it, which credentials open it, the word that its answer goes by, and the shapes that it reads and answers, and the name of the cookie by which a browser shows its sign-in; and, of the cards', where a router mounts each, the headers that it reads, the name that a command's query may hold, and the most bytes of body that it reads, with the commands that it takes, read from the one list of them; where a router mounts the read by which a caller is told who they are, the one path that a credential opens and that names no organisation; where a router mounts the list of the open cards, the names that its query may hold, and how a holder is written there; where a router mounts the list of the asks that wait for a person; where a router mounts the read of the feed, the names that its query may hold and the media type of its lines; where a router mounts the read of an organisation's settings; where one mounts the two reads of its boards, a page of them and one, the two of its tags and the two of its repositories; where one mounts the read of its whole policy, with its row, whose permissions the board asks each by itself; where one mounts the making of a pool, with the header by which a request says that it makes an object, and the one value that it takes; what each read that lists a collection shares, the name of the query that says how many objects a page holds and the most bytes of an answer; where one mounts each of the four calls of a pool's runner (of a pool), with the longest id that a runner may give itself; where one mounts each endpoint of a turn host; and where one mounts the endpoint that a forge sends its deliveries to, with its row and the most bytes of one's body. Their files stand in `src/endpoints/`, and it has no file of its own, as the log has none.
 pub mod endpoints {
     mod asked;
     mod boards;
@@ -82,19 +82,19 @@ pub mod endpoints {
     };
     pub use cards::{
         CARD, CARD_AT, COMMAND, COMMAND_AT, CREATE, CREATE_AT, EXPECT, KEY, LIMIT, TOKEN, WHY,
-        WHY_AT, commands, create, read, revision,
+        WHY_AT, commands, read, revision,
     };
-    pub use deliveries::{DELIVERY_AT, DELIVERY_LIMIT};
+    pub use deliveries::{DELIVERY, DELIVERY_AT, DELIVERY_LIMIT};
     pub use feed::{AFTER, FEED, FEED_AT, OF_CARD, after};
     pub use pages::{LONGEST_ANSWER, PAGE_LIMIT, number, page_limit};
-    pub use policy::{POLICY_ASKS, POLICY_AT};
+    pub use policy::{POLICY_AT, WHOLE_POLICY};
     pub use pools::POOL_AT;
     pub use pools::runners::{CLAIM_AT, LONGEST_RUNNER, REGISTER_AT, RETIRE_AT, RETURN_AT};
     pub use repositories::{REPOSITORIES_AT, REPOSITORY_AT};
     pub use settings::{SETTINGS, SETTINGS_AT};
     pub use table::{
         ABSENT, Address, Answers, Asks, Credential, Endpoint, IF_NONE_MATCH, LINES, Method, Query,
-        REFUSED, Shape, Takes, declared,
+        REFUSED, SIGN_IN_COOKIE, SIGN_IN_COOKIE_HERE, Shape, Takes, declared,
     };
     pub use tags::{TAG_AT, TAGS_AT};
     pub use turns::{END_AT, REPORT_AT, TURN_CARD_AT, TURN_COMMAND_AT};
@@ -181,7 +181,7 @@ pub use map::{Context, Layer, Row};
 pub use next::{NextAction, Param, Scalar};
 pub use open::{Grows, Open};
 pub use problem::{Location, Problem, Problems, capital};
-pub use refusal::{Class, Code, Refusal};
+pub use refusal::{CONSULT_STANDS, Class, Code, Refusal};
 pub use sample::Sample;
 pub use serve::{
     AttemptText, Credentials, CredentialsFile, Doctor, DoctorCheck, DoctorLine, LineLevel, OpenAt,

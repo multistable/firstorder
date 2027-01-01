@@ -199,7 +199,7 @@ fn an_organisations_id_is_refused_alike_by_its_type_and_its_contract() {
 /// Scenario: every permission of the list is named, and the committed contract's known values are read.
 ///
 /// Expected behavior:
-/// - there are 72 names, no two alike;
+/// - no two names are alike;
 /// - each is lower-case letters or `_`, a dot, then lower-case letters or `_`, each side begun by a letter;
 /// - the contract's known values are those names, in the list's order, so that the list holds every case of the type.
 #[test]
@@ -217,8 +217,7 @@ fn each_permission_is_a_noun_and_a_verb_named_once_and_published() {
     let mut once = names.clone();
     once.sort();
     once.dedup();
-    assert_eq!(once.len(), 72);
-    assert_eq!(names.len(), 72);
+    assert_eq!(once.len(), names.len());
     for name in &names {
         let (noun, verb) = name.split_once('.').unwrap();
         assert!(part(noun) && part(verb), "{name}");
@@ -237,7 +236,7 @@ fn each_permission_is_a_noun_and_a_verb_named_once_and_published() {
 /// Scenario: what the committed contract publishes of each permission is read, and those of four permissions written out: one of each sort the list holds but a plain one, and a plain one.
 ///
 /// Expected behavior:
-/// - the contract says of each of the 72 permissions whether it is personal, of the configuration and given by a relation, as the type does, and nothing else;
+/// - the contract says of each permission, once, whether it is personal, of the configuration and given by a relation, as the type does, and nothing else;
 /// - `card.read` is given by a relation alone of the three; `card.signoff` is personal and given by a relation; `card.accept` is personal alone; `grant.give` is of the configuration alone; `card.edit` is none of them.
 #[test]
 fn the_published_list_says_what_each_permission_is() {
@@ -245,7 +244,7 @@ fn the_published_list_says_what_each_permission_is() {
     let published = contract["x-permissions"].as_object().unwrap();
     let three = |personal: bool, configuration: bool, by_relation: bool| json!({ "personal": personal, "configuration": configuration, "by_relation": by_relation });
 
-    assert_eq!(published.len(), 72);
+    assert_eq!(published.len(), Permission::ALL.len());
     for permission in Permission::ALL {
         assert_eq!(
             published[&permission.to_string()],

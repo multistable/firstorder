@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The values that the loop's tests script the stand-in with and read of a beat: the ids of organisations and cards, the lease, the tests' instants, an effect and what performing one answers, and what the engine did in each organisation.
+//! The values that the loop's tests script the stand-in with and read of a beat: the ids of organisations and cards, the lease, the tests' instants, an effect and what performing one answers, and what the engine did in each organisation and handed out to its calls.
 
 use std::num::NonZeroU64;
 
-use firstorder_flow_processes::{Beat, NotAdvanced, NotWorked, Tried, Unrenewed, Worked};
+use firstorder_flow_processes::{
+    Beat, Calls, HandedOut, NotAdvanced, NotWorked, Tried, Unrenewed, Worked,
+};
 use flow_application::{
     Advanced, EffectId, EffectKey, Failing, Failure, KeptEffect, Lease, LeaseNumber, Performed,
 };
@@ -59,11 +61,33 @@ pub(crate) fn worked(beaten: Result<Beat, Failure>) -> Worked {
     did.unwrap()
 }
 
-/// Returns what became of each effect that the engine performed in the beat that answered `beaten`, in order, whatever its organisation.
-pub(crate) fn performed(beaten: Result<Beat, Failure>) -> Vec<Tried> {
+/// Returns the card that owes the effect known by `key`: a script has a card owe each.
+pub(crate) fn owes(key: EffectKey) -> CardId {
+    match key {
+        EffectKey::ReadPulls(card) => card,
+        EffectKey::BindInstallation(consent) => panic!("no script has a consent owe: {consent}"),
+    }
+}
+
+/// Returns the cards whose effects the beat that answered `beaten` handed out, in order, whatever their organisation.
+pub(crate) fn handed(beaten: Result<Beat, Failure>) -> Vec<CardId> {
     let each = each(beaten).into_iter();
-    each.flat_map(|(_, did)| did.unwrap().performed.unwrap())
-        .collect()
+    each.flat_map(|(_, did)| match did.unwrap().handed {
+        HandedOut::To(effects) => effects,
+        HandedOut::NoRoom => Vec::new(),
+        HandedOut::NotRead(failure) => panic!("the effects due were not read: {failure:?}"),
+    })
+    .map(owes)
+    .collect()
+}
+
+/// Returns what became of each effect that `calls` performed, in the order that they came back, once none is in flight.
+pub(crate) async fn back(calls: &mut Calls) -> Vec<Tried> {
+    let mut tried = Vec::new();
+    while let Some(back) = calls.back().await {
+        tried.push(back.tried);
+    }
+    tried
 }
 
 /// Returns why a card was not advanced, `failure`, kept as failing since the tests' first instant, as the stand-in keeps it where a test scripts nothing else.
@@ -101,7 +125,7 @@ pub(crate) fn effect(n: u32) -> KeptEffect {
     }
 }
 
-/// Returns what a beat answers of the effect of card `n` where its try settled it.
+/// Returns what a call brings back of the effect of card `n` where its try settled it.
 pub(crate) fn settled(n: u32) -> Tried {
     Tried {
         effect: effect(n).key,

@@ -32,7 +32,7 @@ use crate::serve::{LOCAL, LOOPBACK};
 const WORDS: &str = "Tapirwords";
 
 /// The word by which each endpoint of the table names itself in its answers, beside the endpoint's name. It is written by hand, from no row and no answer, so that an endpoint that is added fails the walk until its word stands here.
-const NAMED: [(&str, &str); 83] = [
+const NAMED: [(&str, &str); 85] = [
     ("caller.read", "caller"),
     ("cards.list", "cards"),
     ("cards.create", "create"),
@@ -65,6 +65,7 @@ const NAMED: [(&str, &str); 83] = [
     ("cards.check", "check"),
     ("cards.waive", "waive"),
     ("cards.proof", "proof"),
+    ("cards.consult", "consult"),
     ("cards.read", "card"),
     ("cards.why", "why"),
     ("asks.list", "asks"),
@@ -116,6 +117,7 @@ const NAMED: [(&str, &str); 83] = [
     ("turns.check", "check"),
     ("turns.waive", "waive"),
     ("turns.proof", "proof"),
+    ("turns.consult", "consult"),
 ];
 
 /// What a pool's calls take of a program, and its keys, of which there is none, since no call is ever made.
@@ -219,9 +221,10 @@ pub(super) fn endpoints_over(made: impl Fn() -> ! + Clone + Send + Sync + 'stati
 /// Sends `request` at `listen`, by a token of `local` of the type that its endpoint takes, which none keeps, or by a laptop's to the one that takes none, and returns the whole of what it answers, its head too.
 fn answered(listen: SocketAddr, request: &Asked) -> String {
     let token = match request.asks {
-        Asks::Permission(_) | Asks::Connector | Asks::Themselves | Asks::Signature => {
-            made_up(LOCAL)
-        }
+        Asks::Permissions { first: _, also: _ }
+        | Asks::Connector
+        | Asks::Themselves
+        | Asks::Signature => made_up(LOCAL),
         Asks::Pool => made_up_of(TokenType::Pool, LOCAL),
         Asks::Attempt => signed(LOCAL, CARD, FAR),
     };

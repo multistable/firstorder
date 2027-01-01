@@ -25,7 +25,7 @@ where
     flow.due(at, limit).await.map_err(Failure::Flow)
 }
 
-/// Returns at most `limit` of the effects of the organisation of `parts` whose next try may begin by the store's time now, the earliest first, or none where the forge rests until `rest` and that is after now, since every effect asks it. The time is read as [`cards_due`] reads it, and the effects outside any unit.
+/// Returns at most `limit` of the effects of the organisation of `parts` whose next try may begin by the store's time now, the earliest first, but for those that wait where the forge rests until `rest` and that is after now, as [`Effects::due_effects`] leaves them out. The time is read as [`cards_due`] reads it, and the effects outside any unit.
 ///
 /// # Errors
 ///
@@ -40,10 +40,7 @@ where
     E: Effects<Unit = B::Unit>,
 {
     let at = time(&parts.board).await?;
-    if rest.is_some_and(|ends| at < ends) {
-        return Ok(Vec::new());
-    }
-    let due = parts.effects.due_effects(at, limit).await;
+    let due = parts.effects.due_effects(at, rest, limit).await;
     due.map_err(Failure::Flow)
 }
 

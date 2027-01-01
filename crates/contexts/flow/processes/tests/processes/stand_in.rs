@@ -17,8 +17,8 @@ use wire::board::CardId;
 
 pub(crate) use self::call::Call;
 pub(crate) use self::values::{
-    acme, advanced, at, card, each, effect, held, lease, not_advanced, organisation, performed,
-    settled, worked,
+    acme, advanced, at, back, card, each, effect, handed, held, lease, not_advanced, organisation,
+    owes, settled, worked,
 };
 use self::within::Within;
 
@@ -52,6 +52,8 @@ pub(crate) enum Part {
     Advance,
     /// `perform`, of the card's effect.
     Perform,
+    /// `keep_untried`, of the card's effect.
+    Untried,
 }
 
 /// An effect that a script has an organisation owe, due from the start and again after each try.
@@ -120,10 +122,10 @@ struct Script {
     panicking: Option<(Part, CardId)>,
     /// The effects owed, in the order that they are due.
     owing: Vec<Owing>,
-    /// The card whose effect's every try begins a rest of the forge, if one does, and the rest.
-    resting: Option<(CardId, Rest)>,
-    /// What keeping that an effect failed answers.
-    untried: Result<(), Failure>,
+    /// The cards whose effects' every try begins a rest of the forge, each with the rest.
+    resting: Vec<(CardId, Rest)>,
+    /// What keeping that an effect failed answers, or none where it never comes back.
+    untried: Option<Result<(), Failure>>,
     /// The store's time, by which the forge rests or does not.
     at: Mutex<Time>,
 }
@@ -155,8 +157,8 @@ impl StandIn {
             failed_beats: Mutex::default(),
             panicking: None,
             owing: Vec::new(),
-            resting: None,
-            untried: Ok(()),
+            resting: Vec::new(),
+            untried: Some(Ok(())),
             at: Mutex::new(at(0)),
         };
         Self {
@@ -265,12 +267,12 @@ impl StandIn {
 
     /// Returns the stand-in in which every try of card `n`'s effect begins `rest`, before it ends, fails, panics or is cut.
     pub(crate) fn resting(self, n: u32, rest: Rest) -> Self {
-        self.scripted(|script| script.resting = Some((card(n), rest)))
+        self.scripted(|script| script.resting.push((card(n), rest)))
     }
 
     /// Returns the stand-in that answers `kept` where it is to keep that an effect failed.
     pub(crate) fn untried(self, kept: Result<(), Failure>) -> Self {
-        self.scripted(|script| script.untried = kept)
+        self.scripted(|script| script.untried = Some(kept))
     }
 
     /// Sets the store's time to `seconds` after the tests' first instant.

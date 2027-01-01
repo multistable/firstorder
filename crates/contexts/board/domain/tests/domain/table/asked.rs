@@ -18,7 +18,7 @@ mod cases;
 use cases::{Case, carrying, guarded, in_effect, moving, untag};
 
 /// The callers' names in the golden file, in the order of [`senders`].
-const NAMES: [&str; 13] = [
+pub(crate) const NAMES: [&str; 13] = [
     "engineer",
     "owner",
     "reporter",
@@ -41,7 +41,7 @@ const LIKE: [(&str, &str); 2] = [
 ];
 
 /// Returns the callers of the golden file: those of [`callers`], with each person of them at their command line; the engineer again, at a page; and an automation.
-fn senders() -> Vec<Caller> {
+pub(crate) fn senders() -> Vec<Caller> {
     let people = [
         (ada(), PersonRole::Engineer),
         (id(5), PersonRole::Owner),
@@ -130,7 +130,7 @@ fn written(asked: &Asked) -> String {
 ///
 /// Expected behavior:
 /// - what each asks and the board's answer are the second and the third column of `asked.txt`, for its case, whose facts are its card's, and for its caller;
-/// - the file holds no other line: 130 cases, each with every caller once, two of them as [`LIKE`] says.
+/// - the file holds no other line: 131 cases, each with every caller once, two of them as [`LIKE`] says.
 #[test]
 fn every_command_asks_and_is_answered_as_the_golden_file_says() {
     let mut golden = Vec::new();
@@ -168,7 +168,7 @@ fn every_command_asks_and_is_answered_as_the_golden_file_says() {
         }
     }
 
-    assert_eq!(golden.len(), 130 * NAMES.len());
+    assert_eq!(golden.len(), 131 * NAMES.len());
     let golden = golden.into_iter();
     let golden: BTreeSet<String> = golden
         .map(|(case, caller, answer)| format!("{case} {caller} | {answer}"))
@@ -183,7 +183,7 @@ fn every_command_asks_and_is_answered_as_the_golden_file_says() {
 /// Scenario: each row of the command table is sent by an engineer, a move from working into needing a person in the place of its own, which declines, and is read beside the row of its endpoint.
 ///
 /// Expected behavior:
-/// - the first permission that it asks is its endpoint's, for each of the 29 commands whose endpoint names one;
+/// - the first permission that it asks is its endpoint's, for each of the 30 commands whose endpoint names one;
 /// - `confirm-shown` asks a connector alone, as its endpoint does.
 #[test]
 fn a_command_that_means_no_other_act_asks_its_endpoints_permission_first() {
@@ -203,12 +203,10 @@ fn a_command_that_means_no_other_act_asks_its_endpoints_permission_first() {
         let asks = asked(&command, card.as_ref(), &engineer(), &BTreeMap::new());
 
         match endpoint.asks {
-            Asks::Permission(permission) => {
+            Asks::Permissions { first, also } => {
                 permissions += 1;
-                let expected = Asked::Permissions {
-                    first: permission,
-                    also: BTreeSet::new(),
-                };
+                let also = also.iter().copied().collect();
+                let expected = Asked::Permissions { first, also };
                 assert_eq!(asks, expected, "{name}");
             }
             Asks::Connector => assert_eq!((*name, asks), ("confirm_shown", Asked::Connector)),
@@ -219,7 +217,7 @@ fn a_command_that_means_no_other_act_asks_its_endpoints_permission_first() {
             Asks::Themselves => panic!("`{name}`: a command's endpoint asks nothing of its caller"),
         }
     }
-    assert_eq!(permissions, 29);
+    assert_eq!(permissions, 30);
 }
 
 /// Removing a tag asks by the tag as the card carries it, and by its declaration where the card carries none.

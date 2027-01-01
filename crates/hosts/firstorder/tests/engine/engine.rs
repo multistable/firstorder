@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's use cases but an organisation's making, the engine's holding the lease and following the log here, advancing a card in `advance`, performing what it owes outside in `effects` and working in every organisation in `organisations`, those of an organisation's pools and its pause in `pools`, those of a turn's attempt in `attempts`, those of a pool's claims and returns in `claims`, what arrived for an attempt taken in `arrivals`, a turn's lines written and read back in `turns`, what a turn host asks, over HTTP, in `turn_endpoints`, and the hostile cases that it plays there in `hostile`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all. Beside them, `locks` holds the one order in which a unit takes the three stores' locks.
+//! The flow's use cases but an organisation's making, the engine's holding the lease and following the log here, advancing a card in `advance`, performing what it owes outside in `effects` and working in every organisation in `organisations`, those of an organisation's pools and its pause in `pools`, those of a turn's attempt in `attempts`, those of a pool's claims and returns in `claims`, what arrived for an attempt taken in `arrivals`, a turn's lines written and read back in `turns`, what a turn host asks, over HTTP, in `turn_endpoints`, and the hostile cases that it plays there in `hostile`, and a consent that binds an installation (of the forge's app) in `forge`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all. Beside them, `locks` holds the one order in which a unit takes the three stores' locks, and `tokens` the board's use case that ends a token over two of them.
 
 mod advance;
 mod arrivals;
 mod attempts;
 mod claims;
 mod effects;
+mod forge;
 mod hostile;
 mod locks;
 mod offers;
 mod organisations;
 mod pools;
 mod stalled;
+mod tokens;
 mod turn_endpoints;
 mod turns;
 
@@ -29,7 +31,7 @@ use flow_application::{
 use flow_infrastructure::{
     PostgresAttempts, PostgresCell as FlowCell, PostgresPools, PostgresStore as FlowStore,
 };
-use flow_processes::{Beat, Worked};
+use flow_processes::{Beat, Calls, Tried, Worked};
 use landing_application::testing::Scripted;
 use offers::{POOL, offered, order, stopped};
 use pg::{Bound, TestDatabase, Timeouts, Transaction};
@@ -237,6 +239,15 @@ fn each(beaten: Result<Beat, Failure>) -> Vec<(OrganisationId, Worked)> {
             .collect(),
         Beat::StandsBy => panic!("the engine stood by"),
     }
+}
+
+/// Waits for each of `calls` that is in flight, and returns what each brought back, in the order that they came.
+async fn back(calls: &mut Calls) -> Vec<Tried> {
+    let mut tried = Vec::new();
+    while let Some(back) = calls.back().await {
+        tried.push(back.tried);
+    }
+    tried
 }
 
 /// Returns the instant `seconds` after the tests' epoch, in microseconds since the Unix epoch, as a database's clock is fixed at it.

@@ -150,7 +150,8 @@ pub async fn the_effects_due_by_a_time_are_read_as_their_next_try_may_begin<S: S
         (at(20, 0), 10),
     ] {
         let limit = sure(NonZeroU16::new(limit).ok_or("zero"), "a limit");
-        read.push(sure(effects.due_effects(by, limit).await, "due_effects"));
+        let due = effects.due_effects(by, None, limit).await;
+        read.push(sure(due, "due_effects"));
     }
 
     let all: Vec<_> = first.into_iter().chain(later).collect();
@@ -233,7 +234,8 @@ pub async fn one_card_owes_an_effect_in_each_of_two_organisations_apart<S: Store
     let unit = stores.begin_in(acme.clone(), at(3, 0)).await;
     let (_, by_id) = sure(effects.effect(unit, theirs.id).await, "effect");
     let ten = sure(NonZeroU16::new(10).ok_or("zero"), "a limit");
-    let due = sure(effects.due_effects(at(20, 0), ten).await, "due_effects");
+    let due = effects.due_effects(at(20, 0), None, ten).await;
+    let due = sure(due, "due_effects");
     let unit = locked(stores, &acme, key(1)).await;
     let unit = effects.remove_effect(unit, &ours).await;
     stores.finish(sure(unit, "remove_effect")).await;
@@ -353,7 +355,7 @@ fn key(n: u8) -> EffectKey {
 }
 
 /// Begins a unit of the organisation `id` that locks the effect known by `key`.
-async fn locked<S: Stores>(
+pub(super) async fn locked<S: Stores>(
     stores: &S,
     id: &OrganisationId,
     key: EffectKey,
@@ -364,7 +366,12 @@ async fn locked<S: Stores>(
 }
 
 /// Keeps that the organisation `id` owes the effect known by `key`, due at `due`, and returns it as the store keeps it.
-async fn owed<S: Stores>(stores: &S, id: &OrganisationId, key: EffectKey, due: Time) -> KeptEffect {
+pub(super) async fn owed<S: Stores>(
+    stores: &S,
+    id: &OrganisationId,
+    key: EffectKey,
+    due: Time,
+) -> KeptEffect {
     let unit = locked(stores, id, key).await;
     let unit = stores.effects_of(id).owe(unit, key, due).await;
     stores.finish(sure(unit, "owe")).await;
@@ -386,7 +393,7 @@ async fn of_key<S: Stores>(stores: &S, id: &OrganisationId, key: EffectKey) -> O
 }
 
 /// Returns `effect` of the organisation `id` as the store keeps it now, read by its id, and then by its key.
-async fn both_ways<S: Stores>(
+pub(super) async fn both_ways<S: Stores>(
     stores: &S,
     id: &OrganisationId,
     effect: &KeptEffect,
@@ -400,7 +407,11 @@ async fn both_ways<S: Stores>(
 }
 
 /// Returns which organisations the cell's side finds due at `at`, with the forge resting until `rest`, where it rests.
-async fn due<S: Stores>(stores: &S, at: Time, rest: Option<Time>) -> Vec<OrganisationId> {
+pub(super) async fn due<S: Stores>(
+    stores: &S,
+    at: Time,
+    rest: Option<Time>,
+) -> Vec<OrganisationId> {
     let read = stores.cell(at).organisations_due(rest).await;
     sure(read, "organisations_due")
 }

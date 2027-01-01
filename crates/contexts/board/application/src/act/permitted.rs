@@ -52,11 +52,12 @@ impl<'a> Permitted<'a> {
         cards.find_map(|card| card.began(self.caller))
     }
 
-    /// Returns the people of the own card of the turn that creates a card, who pass to it.
+    /// Returns what a create reads of the own card of the turn that sends it: its people, who pass to the new card, and what its turns began under.
     pub(crate) fn turns_card(self) -> Option<TurnsCard> {
         self.own.map(|own| TurnsCard {
             reporter: own.reporter,
             owner: own.owner,
+            began_under: own.began_under,
         })
     }
 }
