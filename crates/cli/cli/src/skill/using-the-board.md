@@ -33,7 +33,7 @@ No agent then works on it, and one at work is stopped. The board does not stop y
 
 - its `role` is `intake` or `waiting_for_yes`: nobody has accepted it, and your pull request would carry it past that yes;
 - its `role` is any but `waiting_to_start`, and its `holder` is `program`: an agent may be on it;
-- its `tags` hold `paused`: somebody paused it.
+- a tag stops its turns, as `paused` does.
 
 Being asked to work on it is not that word. Tell them what you saw and what a take would do, and take it once they say so.
 

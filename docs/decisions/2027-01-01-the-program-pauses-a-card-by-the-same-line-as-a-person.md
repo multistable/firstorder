@@ -5,7 +5,7 @@ Status: accepted
 ## Context
 
 - **A card could be stopped by two tags with one hold.** By law 18 of the board's page, as it was until this record, every policy declared `paused` and `quarantined`, and each stopped a card's turns alike. The second was for a card whose work looks wrong, and [`2026-12-31-an-agent-lets-go-on-what-its-person-stopped.md`](2026-12-31-an-agent-lets-go-on-what-its-person-stopped.md) left it a person's own act both ways.
-- **No part of the program put the second on a card.** It is the program that is to find that something looks wrong, and the tag was an engineer's alone to set, by an act of their own, as law 15 of the board's page had it until this record.
+- **No part of the program put the second on a card.** It is the program that is to find that something looks wrong, and the tag was an engineer's alone to set, by an act of their own, since it named no setter: law 18 of the board's page, as it was until this record.
 - **The log says already who stopped a card,** through which door and why: [`docs/spec/board.md`](../spec/board.md#laws), law 80.
 - **An agent can be talked round** by the words that it reads, and those words stay in its session's conversation.
 
