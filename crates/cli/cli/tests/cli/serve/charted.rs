@@ -125,7 +125,7 @@ fn the_program_takes_the_line_that_gives_its_front_the_secret_of_the_forges_app(
 ///
 /// Expected behavior:
 /// - the program takes all three lines of each;
-/// - the engine's line, and no other, gives `--client-secret` with the file that the chart mounts, `/etc/firstorder/secrets/client-secret`, and `--app-client` with the client id of the cell's values: `Iv1.0123456789abcdef` of the first, and `1` of the second, which YAML would read as a number;
+/// - the engine's line, and no other, gives `--client-secret` with the file that the chart mounts, `/etc/firstorder/secrets/client-secret`, and `--app-client` with the client id of the cell's values: `made-up-client-id` of the first, and `1` of the second, which YAML would read as a number;
 /// - the program takes no engine's line that lacks either flag, or that gives either by another name;
 /// - no line of the first gives one of the issuer's three flags, and of the second the front's alone gives each.
 #[test]
