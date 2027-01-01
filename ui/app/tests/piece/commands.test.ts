@@ -7,6 +7,7 @@ import { sender } from "../../src/shell/calls.ts";
 import {
   ask,
   BUSY,
+  CALLER,
   CARD,
   comment,
   CREATED,
@@ -173,7 +174,9 @@ function detailed(code: string, details: object): object {
  *   an instant and an id among them too, since there they say something of another sort.
  */
 test("a refusal's facts are given in one line each", async () => {
-  const { port } = await read(CARD, [CREATED], { spec: { zone: "Asia/Tokyo" } });
+  const { port } = await read(CARD, [CREATED], {
+    caller: { ...CALLER, organisation: { id: "quillmoor", zone: "Asia/Tokyo" } },
+  });
   const at = "2026-12-10T09:12:00Z";
   serve(
     inTurn(

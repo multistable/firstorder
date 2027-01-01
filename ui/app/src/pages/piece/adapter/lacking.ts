@@ -28,8 +28,6 @@ import type { FramePort } from "../../../shell/port.ts";
 
 /** What the adapter is given, since it does not get it from the server yet. */
 export interface Lacking {
-  /** The actor that reads the page: `GET /v1/caller` says it, and the adapter does not ask it yet. */
-  readonly reader: string;
   /** A person's name, by their actor's id: no endpoint reads the organisation's people. */
   readonly name: (actor: string) => string;
   /** What holds the piece: a card names its board by id, whose name `GET /v1/orgs/{org}/boards/{board}` says, and the adapter does not ask it yet; and no field of a card names its plan. */

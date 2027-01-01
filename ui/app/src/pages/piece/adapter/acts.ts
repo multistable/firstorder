@@ -23,7 +23,7 @@ export function actsOf(
   const { org } = page;
   const { card } = read;
   const to = { org, card: card.id, revision: card.revision };
-  const ask = restsOn(read, lacking.reader)?.ask ?? "";
+  const ask = restsOn(read)?.ask ?? "";
   const brief_revision = revisionOf(card);
   const { answer, accept, takeOver } = actsOn(credentials, to, send);
   const comment = (body: string): Done =>

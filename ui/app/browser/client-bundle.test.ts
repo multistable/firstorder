@@ -95,7 +95,7 @@ async function drawn({ width = 1440, theme = "light", lines = [CREATED] }: Opene
   context.on("weberror", (thrown) => {
     wrong.push(thrown.error().message);
   });
-  const answers = reading(CARD, lines, { spec: { name: "Quillmoor" } });
+  const answers = reading(CARD, lines);
   await context.route(`${ORIGIN}/v1/**`, async (route) => {
     const request = route.request();
     const { pathname, search } = new URL(request.url());
@@ -137,7 +137,7 @@ async function focus(page: Page): Promise<string> {
  * writes a comment and sends it, which is done, then takes the piece over, which is refused.
  *
  * Expected behavior:
- * - the page reads the card, the settings and the feed, then sends each command with a key and its
+ * - the page reads the card, who its reader is and the feed, then sends each command with a key and its
  *   body, once;
  * - the comment's box is empty once the comment was sent, and no alert stands;
  * - the refusal stands as an alert, whose words are the server's alone;
@@ -158,7 +158,7 @@ test("the page reads an answer and a refusal through the client", async () => {
   const key = asked[3]?.key;
   expect(asked.map(({ to, body }) => [to, body])).toEqual([
     [`GET ${card}/PLT-28`, null],
-    ["GET /v1/orgs/quillmoor/settings", null],
+    ["GET /v1/caller", null],
     ["GET /v1/orgs/quillmoor/feed?card=c-28", null],
     [`POST ${card}/c-28/comment`, { comment: key, body: "Mind the lag" }],
     [`POST ${card}/c-28/take`, {}],

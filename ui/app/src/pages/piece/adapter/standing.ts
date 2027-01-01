@@ -43,13 +43,13 @@ interface Open extends AskPut {
 }
 
 /** Returns the open asks of a kind that wait for the reader. */
-function openAsks({ card, lines }: PieceRead, kind: KnownAskKind, reader: string): readonly Open[] {
+function openAsks({ card, lines, caller }: PieceRead, kind: KnownAskKind): readonly Open[] {
   return card.asks.flatMap(({ ask, put, settled, to }) => {
     const line = lastLine(lines, "ask.put", "ask", ask);
     const waits =
       settled === undefined &&
       put?.kind === kind &&
-      (to === ("everyone" satisfies KnownAddressee) || addressee(card, to) === reader);
+      (to === ("everyone" satisfies KnownAddressee) || addressee(card, to) === caller.actor);
     return waits && line?.at !== undefined ? [{ ...put, asked: line.at, seq: line.seq }] : [];
   });
 }
@@ -59,8 +59,8 @@ function openAsks({ card, lines }: PieceRead, kind: KnownAskKind, reader: string
  * none. It waits for the reader and offers options, and it is one that the card waits on: as the ask
  * itself says, or else the first, where the card's role is to wait on a person.
  */
-export function restsOn(read: PieceRead, reader: string): Open | undefined {
-  const open = openAsks(read, "question", reader).filter(({ options }) => options.length > 0);
+export function restsOn(read: PieceRead): Open | undefined {
+  const open = openAsks(read, "question").filter(({ options }) => options.length > 0);
   return (
     open.find(({ blocking }) => blocking) ??
     (standsIn(read.card, "needs_person") ? open[0] : undefined)
@@ -89,20 +89,20 @@ function closedAs({ card, lines }: PieceRead, lacking: Lacking): Standing | unde
 }
 
 /** Returns where a piece stands that was put aside or paused, by the line that tagged it so. */
-function held({ card, lines }: PieceRead, { name, reader }: Lacking): Standing | undefined {
+function held({ card, lines, caller }: PieceRead, { name }: Lacking): Standing | undefined {
   const hold = HOLDS.find((tag) => tagged(card, tag));
   const line = hold === undefined ? undefined : lastLine(lines, "tag.added", "tag", hold);
   if (hold === undefined || line?.at === undefined || line.actor === undefined) {
     return undefined;
   }
   const { at, actor } = line;
-  return { kind: hold, by: { name: name(actor), you: actor === reader }, at };
+  return { kind: hold, by: { name: name(actor), you: actor === caller.actor }, at };
 }
 
 /** Returns where a piece stands whose brief waits for the reader's yes, which no line gave since it was asked for. */
-function briefed(read: PieceRead, reader: string): Standing | undefined {
+function briefed(read: PieceRead): Standing | undefined {
   const { card, lines } = read;
-  const [ask] = openAsks(read, "acceptance", reader);
+  const [ask] = openAsks(read, "acceptance");
   if (ask === undefined || card.brief === undefined || !waitsForYes(card)) {
     return undefined;
   }
@@ -111,10 +111,10 @@ function briefed(read: PieceRead, reader: string): Standing | undefined {
 }
 
 /** Returns where a piece stands that waits for the reader's answer or acceptance. */
-function asking(read: PieceRead, { reader }: Lacking): Standing | undefined {
-  const ask = restsOn(read, reader);
+function asking(read: PieceRead): Standing | undefined {
+  const ask = restsOn(read);
   return ask === undefined
-    ? briefed(read, reader)
+    ? briefed(read)
     : {
         kind: "question",
         asked: ask.asked,
@@ -137,10 +137,8 @@ export function standingOf(read: PieceRead, lacking: Lacking): Standing | undefi
     return held(read, lacking);
   }
   if (card.holder.who === "person") {
-    const mine = "actor" in card.holder && card.holder.actor === lacking.reader;
+    const mine = "actor" in card.holder && card.holder.actor === read.caller.actor;
     return mine ? { kind: "taken-over" } : undefined;
   }
-  return (
-    asking(read, lacking) ?? (standsIn(card, "waiting_to_start") ? { kind: "waiting" } : undefined)
-  );
+  return asking(read) ?? (standsIn(card, "waiting_to_start") ? { kind: "waiting" } : undefined);
 }

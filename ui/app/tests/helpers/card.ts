@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // A card as the server answers it, its lines, and what the piece's adapter lacks, all invented: for the
 // tests of the adapter, with a browser and without.
+import type { CallerView } from "firstorder/contracts/caller";
 import type { AskPut, AskView, CardView, CommentView } from "firstorder/contracts/card-view";
 import type { FeedItem } from "firstorder/contracts/feed";
-import type { SettingsSpec } from "firstorder/contracts/settings";
 
 import type { Lacking } from "../../src/pages/piece/adapter/lacking.ts";
 
@@ -120,10 +120,19 @@ export function ask(
   };
 }
 
-/** What the adapter lacks, invented, for a page that Jun Hale reads. */
+/** Who the server says that reads the page: Jun Hale, signed in from a browser. */
+export const CALLER: CallerView = {
+  organisation: { id: "quillmoor", name: "Quillmoor", zone: "UTC" },
+  sort: "page",
+  actor: PEOPLE.jun,
+  name: "Jun Hale",
+  address: "jun@quillmoor.example",
+  ends: "2026-12-17T14:20:00Z",
+};
+
+/** What the adapter lacks, invented. */
 export function lacking(): Lacking {
   return {
-    reader: PEOPLE.jun,
     name: (actor) => NAMES[actor] ?? actor,
     within: [{ name: "Platform", href: "#platform" }],
     spend: 110,
@@ -180,11 +189,11 @@ export function inTurn(...answers: readonly ReturnType<Answers>[]): Answers {
   return () => left.shift() ?? "nothing";
 }
 
-/** Returns what answers a reading of a card with its lines, `most` to a page of the feed, in an organisation whose settings are `spec`, and every command as done. */
+/** Returns what answers a reading of a card with its lines, `most` to a page of the feed, for a `caller`, who is `CALLER` where none is given, and every command as done. */
 export function reading(
   card: CardView,
   lines: readonly FeedItem[],
-  { most = 500, spec = {} }: { readonly most?: number; readonly spec?: SettingsSpec } = {},
+  { most = 500, caller = CALLER }: { readonly most?: number; readonly caller?: CallerView } = {},
 ): Answers {
   return ({ to }) => {
     if (to.startsWith("GET /v1/orgs/quillmoor/feed")) {
@@ -193,8 +202,7 @@ export function reading(
       const why = after + most < lines.length ? "limit" : "closed";
       return [...page.map((item) => ({ item })), { end: { why, after: after + page.length } }];
     }
-    const settings = to === "GET /v1/orgs/quillmoor/settings";
-    const result = settings ? { spec } : card;
+    const result = to === "GET /v1/caller" ? caller : card;
     return { ok: true, command: "read", result, next_actions: [] };
   };
 }

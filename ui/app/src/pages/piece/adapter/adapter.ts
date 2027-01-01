@@ -71,10 +71,11 @@ export async function pieceOf(
   if (standing === undefined) {
     return { kind: "undrawn" };
   }
-  const zone = read.settings.zone ?? "UTC";
+  const { organisation, actor, name = lacking.name(actor) } = read.caller;
+  const { zone } = organisation;
   const port: PiecePort = {
-    organisation: read.settings.name ?? org,
-    reader: lacking.name(lacking.reader),
+    organisation: organisation.name ?? org,
+    reader: name,
     zone,
     now,
     search: lacking.search,

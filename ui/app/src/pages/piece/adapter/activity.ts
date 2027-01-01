@@ -62,7 +62,7 @@ function asked({ read, standing, lacking }: From, told: Told): Entry | undefined
     return undefined;
   }
   const to = addressee(card, ask.to);
-  return standing.kind === "question" && restsOn(read, lacking.reader)?.ask === ask.ask
+  return standing.kind === "question" && restsOn(read)?.ask === ask.ask
     ? undefined
     : {
         kind: "asked",
