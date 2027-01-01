@@ -292,9 +292,8 @@ fn assigned_to(judging: &Judging, n: u128) -> Option<Open<Code>> {
     let facts = Facts {
         today: BTreeMap::new(),
         from_reporter: None,
-        cause: None,
     };
-    let given = judging.given(&judging.boards[0], NonZeroU32::MIN, facts, None);
+    let given = judging.given(&judging.boards[0], NonZeroU32::MIN, facts);
     let admin = Caller::Person {
         actor: ActorId::numbered(5),
         role: Role::Owner,
