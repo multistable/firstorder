@@ -146,6 +146,7 @@ async fn the_program_exits_6_where_a_chain_is_broken_and_says_none_of_the_lines_
     let bound = access_infrastructure::bound(empty.database().clone(), &beta);
     let noted = Event::NoteAdded(NoteAdded {
         text: "swordfish".to_owned(),
+        private: false,
     });
     let store = PostgresStore::new(bound);
     created_on(&store, &board("main"), card(2), 2, &[noted]).await;

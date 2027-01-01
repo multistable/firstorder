@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of the endpoints call: a program that serves the organisation `local`, with that organisation's first token, a token that has ended, a pool's token, an automation's, a second organisation on the program's database, and a request over HTTP, written byte by byte, with its answer. A request that an endpoint reads, made from its row of the table, is in `table`, and an attempt whose turn host calls, with its token, in `attempts`.
+//! What the tests of the endpoints call: a program that serves the organisation `local`, with that organisation's first token, a token that has ended, a pool's token, an automation's, a second organisation on the program's database, and a request over HTTP, written byte by byte, with its answer. A request that an endpoint reads, made from its row of the table, is in `table`, an attempt whose turn host calls, with its token, in `attempts`, and the time by which what an issuer signed is judged in `clock`.
 
 pub(crate) mod attempts;
+pub(crate) mod clock;
 pub(crate) mod table;
 
 use std::fs;

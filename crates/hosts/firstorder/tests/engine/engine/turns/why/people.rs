@@ -8,8 +8,8 @@ use flow_application::{Advanced, Turned};
 use wire::Sample;
 use wire::access::Kind;
 use wire::board::{
-    AskPut, CardClosed, CardHandedBack, CardId, CardMoved, CardReopened, CardTaken, Closing,
-    Grounds, PolicyNumber, Role, Via, Why,
+    Addressee, AskPut, CardClosed, CardHandedBack, CardId, CardMoved, CardReopened, CardTaken,
+    Closing, CommentAdded, Grounds, HeldFor, PolicyNumber, Role, Via, Why,
 };
 use wire::flow::{
     AttemptRef, CardHandedOn, Ending, Occasion, PolicyRow, StateCode, TurnNumber, WaitsOn,
@@ -108,7 +108,7 @@ type Scene = (
 );
 
 /// Each state of a card that only a person's act, or anyone's words, takes it out of.
-const SCENES: [Scene; 15] = [
+const SCENES: [Scene; 16] = [
     (
         Taken,
         |card| {
@@ -182,6 +182,16 @@ const SCENES: [Scene; 15] = [
     (
         NothingNew,
         |card| {
+            let begins = moved(card, Role::Intake, Role::Working);
+            let puts = moved(card, Role::Working, Role::NeedsPerson);
+            looked_at(card, [begins, puts])
+        },
+        WaitsOn::Anyone,
+        None,
+    ),
+    (
+        NothingNew,
+        |card| {
             let closed = Event::CardClosed(CardClosed {
                 how: Closing::NotPlanned.into(),
                 words: None,
@@ -220,7 +230,7 @@ const SCENES: [Scene; 15] = [
 
 /// A card that waits for people is told so where the engine's next step of it is to wait for a line (of the log), and is told whom it waits on by their role, and by which row of the policy where one decides it.
 ///
-/// Scenario: a card is brought to each state of [`SCENES`] by its lines: taken; held by the tags `paused`, `quarantined` and `night`; looked at, with no yes; barred by the tag `frozen`; moved into working with no yes; put to a person; asking its reporter; handed on; built; accepted, closed as not planned, opened again and looked at, and accepted, moved back to wait for a yes and looked at, each with the yes that the board keeps; and built and moved to await a sign-off, and to land. Grace asks why each waits, and the engine advances it.
+/// Scenario: a card is brought to each state of [`SCENES`] by its lines: taken; held by the tags `paused`, `quarantined` and `night`; looked at, with no yes; barred by the tag `frozen`; moved into working with no yes; put to a person; asking its reporter; handed on; built; looked at, and put to a person by the agent that did; accepted, closed as not planned, opened again and looked at, and accepted, moved back to wait for a yes and looked at, each with the yes that the board keeps; and built and moved to await a sign-off, and to land. Grace asks why each waits, and the engine advances it.
 ///
 /// Expected behavior:
 /// - each is told by the code, the role and the policy's id that stand beside its lines, the id with the number of the policy in force, the second;
@@ -247,6 +257,61 @@ async fn a_card_that_waits_for_people_is_told_so_and_the_engine_waits_for_a_line
         });
         (code, Some(whom), policy, Advanced::Waits { until: None })
     });
+    assert_eq!(seen, expected);
+}
+
+/// Returns `lines`, a card's, with `said` by its agent before the last of its turns ends, as one says it at its work.
+fn said_at_work(mut lines: Vec<Line>, card: CardId, said: impl Into<Vec<Event>>) -> Vec<Line> {
+    let ends = |line: &Line| line.event.kind() == "turn.ended";
+    let end = lines.iter().rposition(ends).unwrap();
+    let said = said.into().into_iter().map(|event| Line {
+        actor: platform(),
+        via: Via::Turn,
+        ..line(card, event)
+    });
+    lines.splice(end..end, said);
+    lines
+}
+
+/// A comment of an agent's that is held waits for its engineer as an open ask, and no agent waits for what becomes of it, so a card is never told to wait for that one: it is told by what is so of it beside. A question whose words are held is one that an agent waits for, and is told as any.
+///
+/// Scenario: a card is brought to each state of [`SCENES`] that is `awaits_yes`, `handed_on` or `nothing_new`, and its agent comments as it works, in words that are held, with the ask of the kind `held` that waits on them, so that one of these is a card that its agent then put to a person, for its engineer to find the comment there; on one more, which waits for its yes, the agent asks its reporter a question that is held. Grace asks why each waits, and the engine advances it.
+///
+/// Expected behavior:
+/// - each of the first is told by the code and the role that stand beside its lines in [`SCENES`], as where nothing is held;
+/// - the last is told as asking, and waits on an engineer;
+/// - each then waits, for no time.
+#[tokio::test]
+async fn a_card_is_never_told_to_wait_for_what_becomes_of_a_held_comment() {
+    let (both, lease) = begun(2).await;
+    let mut program = both.read_by_grace(lease, 1).await;
+    let comment = Event::CommentAdded(CommentAdded::samples().swap_remove(2));
+    let held = [comment, Event::AskPut(AskPut::samples().swap_remove(2))];
+    let question = AskPut {
+        to: Addressee::Engineer.into(),
+        private: true,
+        held_for: HeldFor::samples().into_iter().next(),
+        ..AskPut::samples().swap_remove(0)
+    };
+    let waits = Advanced::Waits { until: None };
+
+    let (mut seen, mut expected) = (Vec::new(), Vec::new());
+    for (code, lines, whom, _) in SCENES {
+        if [AwaitsYes, HandedOn, NothingNew].contains(&code) {
+            let held = held.clone();
+            let card = program.card_of(|card| said_at_work(lines(card), card, held));
+            let card = card.await;
+            seen.push(program.told_then_advanced(card).await);
+            expected.push((code, Some(whom), waits.clone()));
+        }
+    }
+    let asks = [Event::AskPut(question)];
+    let card = program.card_of(|card| said_at_work(looked_at(card, []), card, asks));
+    let card = card.await;
+    seen.push(program.told_then_advanced(card).await);
+    expected.push((Asked, AN_ENGINEER, waits));
+    program.both.remove().await;
+
     assert_eq!(seen, expected);
 }
 

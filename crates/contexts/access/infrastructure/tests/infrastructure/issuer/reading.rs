@@ -7,7 +7,7 @@ use access_ports::suite::asked;
 use access_ports::{Away, Issuer as _, Untrusted};
 use firstorder_access_infrastructure::OpenIdIssuer;
 use firstorder_access_infrastructure::testing::issuer::{
-    self as stand_in, DESCRIPTION, KEYS, Signer, StandIn, part,
+    self as stand_in, DESCRIPTION, KEYS, Signer, StandIn, answer, part,
 };
 use serde_json::{Value, json};
 use tokio::time::Instant;
@@ -15,7 +15,7 @@ use wiremock::ResponseTemplate;
 
 use super::gate::{Gate, Question, exchange, later};
 
-/// A key that the issuer has published since its keys were read is found by one more read, whose keys stand in the place of those that were held; and the description is never read again.
+/// A key that the issuer has published since its keys were read is found by one more read, whose keys stand in the place of those that were held; and the description is not read again for it.
 ///
 /// Scenario: a stand-in gives a token of its one key, then publishes a second key in its place and gives two tokens of that one, and then one more of the key that went.
 ///
@@ -249,6 +249,37 @@ async fn an_answer_that_is_no_set_of_keys_takes_no_key_away() {
 
     assert_eq!(unknown, Err(Away::Unreadable.into()));
     assert!(known.is_ok(), "{known:?}");
+}
+
+/// What was held of an issuer serves nobody once its hour is over: whoever needs it then waits for a reading, as whoever came first did, and where that fails the issuer is away.
+///
+/// Scenario: two stand-ins each give a token once, and then cannot answer, one for its description and one for its keys. An hour later each gives the same token again, and once more as soon as it can answer again.
+///
+/// Expected behavior:
+/// - at the hour, the issuer is unreachable, by a second question;
+/// - once it can answer again, the token gives its claims, by a third.
+#[tokio::test]
+async fn what_was_held_of_an_issuer_serves_nobody_once_its_hour_is_over() {
+    for silent in [DESCRIPTION, KEYS] {
+        let signer = Signer::new("one");
+        let stand_in = StandIn::publishing(&[signer.published()]).await;
+        let issuer = stand_in.issuer();
+        stand_in.gives(&signer.token(&stand_in.claims()));
+        exchange(&issuer).await.unwrap();
+        stand_in.answers(silent, ResponseTemplate::new(503));
+        later(3600).await;
+
+        let over = exchange(&issuer).await;
+        let second = stand_in.times(silent).await;
+        stand_in.publishes(&[signer.published()]);
+        stand_in.answers(DESCRIPTION, answer(200, &stand_in.described()));
+        let back = exchange(&issuer).await;
+        let third = stand_in.times(silent).await;
+
+        assert_eq!(over, Err(Away::Unreachable.into()), "{silent}");
+        assert!(back.is_ok(), "{silent}: {back:?}");
+        assert_eq!([second, third], [2, 3], "{silent}");
+    }
 }
 
 /// Returns a stand-in that has its codes and its keys asked for at a gate, that gate, and the issuer under test, which holds the key of `signer` by one reading.

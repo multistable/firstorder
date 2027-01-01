@@ -98,6 +98,7 @@ fn asked(role: Role, decision: Decision) -> Card {
         reply_to: None,
         to: Open::Known(Addressee::Everyone),
         private: false,
+        held_for: None,
         body: "As you say.".to_owned(),
         revision: revision(1),
         standing: Standing::Stands,

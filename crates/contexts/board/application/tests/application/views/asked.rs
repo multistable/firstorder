@@ -31,6 +31,7 @@ fn ask(n: u128, to: Addressee) -> AskPut {
         kind: AskKind::Question.into(),
         to: to.into(),
         private: false,
+        held_for: None,
         question: QUESTION.to_owned(),
         options: vec![option("keep", "Keep it."), option("drop", "Drop it.")],
         recommend: Some("keep".parse().unwrap()),
