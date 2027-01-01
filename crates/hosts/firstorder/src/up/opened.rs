@@ -10,14 +10,14 @@ use access_application::{Email, Once, OpeningCode, Store as _, opening};
 use board_application::Store as _;
 use cli::{Asked, Refused};
 use firstorder_http::PublicAddress;
-use pg::{Address, Database};
+use pg::{Address, Bound};
 use wire::{OpenAt, Saying};
 
 use crate::machine::random;
 use crate::refusals::{unkept, unstored};
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 /// What reads the lines that the program says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,13 +54,13 @@ impl Opened {
     }
 }
 
-/// Returns how browsers are signed in at the `up` that listens at `listened`, on `database`, which `address` names, for `command`; and, where `output` is a terminal, the line that says the address at which the person whom `asked` names, a member of its organisation by then, signs in once. Where it is not, no code is drawn: nobody is signed in there anew, a browser that signed in at an earlier `up` on the same port still is, and it can sign out.
+/// Returns how browsers are signed in at the `up` that listens at `listened`, on `bound`, its organisation's database, which `address` names, for `command`; and, where `output` is a terminal, the line that says the address at which the person whom `asked` names, a member of its organisation by then, signs in once. Where it is not, no code is drawn: nobody is signed in there anew, a browser that signed in at an earlier `up` on the same port still is, and it can sign out.
 ///
 /// # Errors
 ///
 /// `bug` where `listened` is no loopback address, before anything is drawn, and where the system gives no random bytes; and `busy`, `away` or `bug` where the store does not answer.
 pub(super) async fn opened(
-    database: &Database,
+    bound: Bound,
     asked: &Asked,
     listened: SocketAddr,
     output: Output,
@@ -73,7 +73,7 @@ pub(super) async fn opened(
     let (once, saying) = match output {
         Output::Elsewhere => (None, None),
         Output::Terminal => {
-            let (once, code) = made(database, asked, address, command).await?;
+            let (once, code) = made(bound, asked, address, command).await?;
             let at = format!("{PAGE}?org={}#{}", asked.id, code.written());
             let saying = Saying::Opens(OpenAt {
                 address: public.of(&at),
@@ -85,20 +85,19 @@ pub(super) async fn opened(
     Ok((Opened(Opens { public, once }), saying))
 }
 
-/// Makes the opening of the person whom `asked` names, by the time of `database`, and returns it with its code.
+/// Makes the opening of the person whom `asked` names, by the time of `bound`, and returns it with its code.
 ///
 /// # Errors
 ///
 /// As [`opened`] says of the system's random bytes and of the store.
 async fn made(
-    database: &Database,
+    bound: Bound,
     asked: &Asked,
     address: &Address,
     command: &str,
 ) -> Result<(Once, OpeningCode), Box<Refused>> {
     let doing = "The opening of the pages";
     let unread = |failure| unkept(failure, address, doing, command);
-    let bound = crate::database::local(database)?;
     let access = access_infrastructure::PostgresStore::new(bound.clone());
     let board = board_infrastructure::PostgresStore::new(bound);
     let person = Email::read(&asked.admin);

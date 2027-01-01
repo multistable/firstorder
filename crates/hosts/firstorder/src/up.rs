@@ -186,8 +186,9 @@ impl Steps<'_> {
         let engine = part(ENGINE, roles.platform, &platform).await?;
         administered(&database, &asked, address, command).await?;
         let (socket, listened) = reachable(&database, &asked, file, address, command).await?;
+        let bound = crate::database::local(&database)?;
         let (opened, opens) =
-            opened::opened(&database, &asked, listened, output, address, command).await?;
+            opened::opened(bound, &asked, listened, output, address, command).await?;
         let listened = listened.to_string();
         let Asked { id, admin } = asked;
         let ready = Ready {

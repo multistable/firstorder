@@ -43,6 +43,22 @@ async fn now(test: &TestDatabase) -> Time {
     access.now(unit).await.unwrap().1
 }
 
+/// Returns what `saying`, a line of an `up`, says of where its person signs in, and fails the test where it says another thing.
+pub(in crate::up) fn opens(saying: &Saying) -> &OpenAt {
+    match saying {
+        Saying::Opens(at) => at,
+        Saying::Listening {
+            address: _,
+            whom: _,
+        }
+        | Saying::Beating
+        | Saying::StandingBy
+        | Saying::Step(_) => {
+            panic!("the line says another thing than where its person signs in: {saying:?}")
+        }
+    }
+}
+
 /// An address that another machine may reach makes no opening, though a terminal reads what the program says: its code, and the cookie that it gives, would cross a network in the clear.
 ///
 /// Scenario: the opening of an `up` is asked for at a terminal, at every address of the machine, at one of a private network and at the same by IPv6; and then at the loopback, by each of its two addresses.
@@ -63,8 +79,8 @@ async fn an_up_that_another_machine_may_reach_makes_no_opening() {
         "[::1]:54321",
     ] {
         let listened: SocketAddr = listened.parse().unwrap();
-        let (database, terminal) = (test.database(), Output::Terminal);
-        let answer = opened(database, &asked, listened, terminal, &shown, "up").await;
+        let bound = local(test.database()).ok().unwrap();
+        let answer = opened(bound, &asked, listened, Output::Terminal, &shown, "up").await;
         answers.push(
             answer
                 .map(|(_, saying)| saying)
@@ -83,10 +99,8 @@ async fn an_up_that_another_machine_may_reach_makes_no_opening() {
         (four, "http://127.0.0.1:54321/"),
         (six, "http://[::1]:54321/"),
     ] {
-        let Ok(Some(Saying::Opens(OpenAt { address, ends: _ }))) = answer else {
-            panic!("it says where to sign in: {answer:?}");
-        };
-        assert!(address.starts_with(at), "at {at}");
+        let saying = answer.as_ref().unwrap().as_ref().unwrap();
+        assert!(opens(saying).address.starts_with(at), "at {at}");
     }
 }
 
@@ -103,19 +117,18 @@ async fn an_opening_is_made_where_a_terminal_reads_alone() {
     let (test, asked) = made().await;
     let shown = Address::read(SHOWN).unwrap();
     let listened: SocketAddr = "127.0.0.1:54321".parse().unwrap();
-    let database = test.database();
+    let bound = local(test.database()).ok().unwrap();
+    let apart = bound.clone();
 
     let before = now(&test).await;
-    let read = opened(database, &asked, listened, Output::Terminal, &shown, "up").await;
+    let read = opened(bound, &asked, listened, Output::Terminal, &shown, "up").await;
     let after = now(&test).await;
-    let unread = opened(database, &asked, listened, Output::Elsewhere, &shown, "up").await;
+    let unread = opened(apart, &asked, listened, Output::Elsewhere, &shown, "up").await;
     test.remove().await.unwrap();
 
     let own = PublicAddress::of_this_machine(listened).unwrap();
     let (read, saying) = read.ok().unwrap();
-    let Some(Saying::Opens(OpenAt { address: _, ends })) = saying else {
-        panic!("it says where to sign in: {saying:?}");
-    };
+    let ends = opens(&saying.unwrap()).ends;
     let minute = SignedDuration::from_secs(60);
     let [first, last] = [before, after].map(|at| jiff::Timestamp::from(at) + minute);
     let at = jiff::Timestamp::from(ends);

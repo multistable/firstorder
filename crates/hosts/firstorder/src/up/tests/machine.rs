@@ -20,6 +20,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::spawn_blocking;
 use wire::{Code, Open, Saying, Up};
 
+use super::super::opened::tests::opens;
 use super::super::own::{self, Postgres, Starts};
 use super::super::{Homes, Machine, Output, ROLES};
 use crate::database::tests::opener;
@@ -333,7 +334,7 @@ async fn an_up_whose_address_did_not_go_out_ends_before_it_serves() {
         let mut said = Vec::new();
         let mut saying = |line: &Saying| {
             said.push(line.clone());
-            !matches!(line, Saying::Opens(_))
+            said.len() == 1
         };
         let answer = place.machine("ada", &starts, |machine| {
             let machine = Machine {
@@ -348,10 +349,16 @@ async fn an_up_whose_address_did_not_go_out_ends_before_it_serves() {
     .unwrap();
     test.remove().await.unwrap();
 
-    let [Saying::Listening { address, whom: _ }, Saying::Opens(_)] = said.as_slice() else {
+    let [first, second] = said.as_slice() else {
         panic!("it says where it listens, and where she signs in: {said:?}");
     };
-    let listened: SocketAddr = address.parse().unwrap();
+    let listened: SocketAddr = match first {
+        Saying::Listening { address, whom: _ } => address.parse().unwrap(),
+        Saying::Beating | Saying::StandingBy | Saying::Step(_) | Saying::Opens(_) => {
+            panic!("it says another thing than where it listens: {first:?}")
+        }
+    };
+    opens(second);
     assert_eq!(code, Code::Bug);
     assert!(TcpListener::bind(listened).is_ok(), "{listened} is held");
 }
