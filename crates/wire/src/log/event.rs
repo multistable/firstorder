@@ -9,7 +9,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::access::{
-    GrantGiven, GrantRevoked, IdentityBound, IdentityUnbound, OrgCreated, TokenEnded,
+    GrantGiven, GrantRevoked, IdentityBound, IdentityUnbound, InstallationBound, OrgCreated,
+    TokenEnded,
 };
 use crate::board::{
     AskAnswered, AskPut, AskShown, AskWithdrawn, CardAccepted, CardAssigned, CardClosed,
@@ -173,6 +174,9 @@ pub enum Event {
     /// The program said that no investigation answers a consult, and why.
     #[serde(rename = "consult.unanswered")]
     ConsultUnanswered(ConsultUnanswered),
+    /// An installation of the program's app was bound to the organisation, by a member's consent.
+    #[serde(rename = "installation.bound")]
+    InstallationBound(InstallationBound),
 }
 
 impl Event {
@@ -226,6 +230,7 @@ impl Event {
         ("token.ended", NonZeroU16::MIN),
         ("consult.asked", NonZeroU16::MIN),
         ("consult.unanswered", NonZeroU16::MIN),
+        ("installation.bound", NonZeroU16::MIN),
     ];
 
     /// Returns the event's kind, as it is written.
@@ -291,6 +296,7 @@ impl Event {
             Self::TokenEnded(_) => Self::at::<45>(),
             Self::ConsultAsked(_) => Self::at::<46>(),
             Self::ConsultUnanswered(_) => Self::at::<47>(),
+            Self::InstallationBound(_) => Self::at::<48>(),
         }
     }
 
@@ -398,6 +404,11 @@ impl Sample for Event {
             ConsultUnanswered::samples()
                 .into_iter()
                 .map(Self::ConsultUnanswered),
+        );
+        all.extend(
+            InstallationBound::samples()
+                .into_iter()
+                .map(Self::InstallationBound),
         );
         all
     }

@@ -7,15 +7,15 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use flow_application::{
-    Advanced, ArrivalNumber, EffectId, EffectKey, Failing, Failure, Following, InOrganisation,
-    KeptEffect, LeaseNumber, Looking, Performed, Rest, Taking,
+    Advanced, ArrivalNumber, EffectId, Failing, Failure, Following, InOrganisation, KeptEffect,
+    LeaseNumber, Looking, Performed, Rest, Taking,
 };
 use tokio::time;
 use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::CardId;
 
-use super::{BUSY, Call, Part, Script, StandIn, Step, after};
+use super::{BUSY, Call, Part, Script, StandIn, Step, after, owes};
 
 /// The stand-in in one organisation.
 pub(crate) struct Within {
@@ -161,7 +161,7 @@ impl InOrganisation for Within {
     ) -> impl Future<Output = Result<Performed, Failure>> + Send {
         let mut owing = self.script.owing.iter();
         let owing = owing.find(|owing| owing.effect.id == effect).unwrap();
-        let EffectKey::ReadPulls(card) = owing.effect.key;
+        let card = owes(owing.effect.key);
         self.script
             .called(Some(&self.organisation), Call::Perform(effect, card));
         let resting = self.script.resting.iter();
@@ -181,7 +181,7 @@ impl InOrganisation for Within {
             .called(Some(&self.organisation), Call::Untried(effect));
         let mut owing = self.script.owing.iter();
         let owing = owing.find(|owing| owing.effect.id == effect).unwrap();
-        let EffectKey::ReadPulls(card) = owing.effect.key;
+        let card = owes(owing.effect.key);
         async move {
             self.script.panics(Part::Untried, card);
             match self.script.untried.clone() {

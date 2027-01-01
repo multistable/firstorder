@@ -157,14 +157,15 @@ async fn the_list_is_read_to_its_end_and_no_further_than_five_pages() {
     assert_eq!(questions, 7);
 }
 
-/// GitHub has 10 seconds for the whole of each answer, which is read up to 1 MiB and no byte further.
+/// GitHub has 10 seconds for the whole of each answer, which is read up to 1 MiB and no byte further; and one that is given up, or a success that is not read whole, may have taken the code, whichever question it is to.
 ///
-/// Scenario: a code is exchanged for an installation on an organisation's account; each of the three questions in its turn is one that GitHub never answers, while the test's clock moves by itself, and then one whose good answer, with spaces after it, is 1 MiB, and then a byte longer.
+/// Scenario: a code is exchanged for an installation on an organisation's account; each of the three questions in its turn is one that GitHub never answers, while the test's clock moves by itself, and then one whose good answer, with spaces after it, is 1 MiB, and then a byte longer; and last the first question is one that GitHub answers with 503 and a byte more than 1 MiB.
 ///
 /// Expected behavior:
-/// - the GitHub that never answers did not answer, and was given up after 10 seconds, whichever question it was;
+/// - the GitHub that never answers did not answer, and was given up after 10 seconds, whichever question it was, and the code is spent;
 /// - the answer of 1 MiB is read, and the installation is the person's;
-/// - the one that is a byte longer is one that the program cannot read, and nothing is asked after it.
+/// - the one that is a byte longer is one that the program cannot read, the code is spent, and nothing is asked after it;
+/// - the one of 503 is told by its status: GitHub did not answer, and the code is not spent.
 #[tokio::test(start_paused = true)]
 async fn each_question_has_ten_seconds_and_a_mebibyte() {
     let good = [
@@ -180,7 +181,7 @@ async fn each_question_has_ten_seconds_and_a_mebibyte() {
     for (place, body) in good.iter().enumerate() {
         let begun = Instant::now();
         let (whose, questions) = of_answers(with(place, Does::KeepsSilent)).await;
-        assert_eq!(whose, Err(Unowned::Failed(Failed::Unreachable)), "{place}");
+        assert_eq!(whose, Err(Unowned::Spent(Failed::Unreachable)), "{place}");
         assert_eq!(begun.elapsed().as_secs(), 10, "{place}");
         assert_eq!(questions, place + 1);
 
@@ -188,11 +189,7 @@ async fn each_question_has_ten_seconds_and_a_mebibyte() {
         let most = 1024 * 1024;
         for (bytes, expected, asked) in [
             (most, Ok(owned_by_the_organisation()), 3),
-            (
-                most + 1,
-                Err(Unowned::Failed(Failed::Unreadable)),
-                place + 1,
-            ),
+            (most + 1, Err(Unowned::Spent(Failed::Unreadable)), place + 1),
         ] {
             let long = format!("{body}{}", " ".repeat(bytes - body.len()));
             let (whose, questions) = of_answers(with(place, replies("200 OK", "", &long))).await;
@@ -200,4 +197,8 @@ async fn each_question_has_ten_seconds_and_a_mebibyte() {
             assert_eq!(questions, asked, "{place}, {bytes} bytes");
         }
     }
+    let long = " ".repeat(1024 * 1024 + 1);
+    let away = with(0, replies("503 Service Unavailable", "", &long));
+    let (whose, _) = of_answers(away).await;
+    assert_eq!(whose, Err(Unowned::Failed(Failed::Unreachable)));
 }

@@ -5,19 +5,19 @@ use firstorder_outward::{Does, TestServer, Unanswered, called, may_be_asked};
 
 use crate::given::{PLAIN, SECRET, answering, authority, proof, question, written};
 
-/// A question that nobody takes, or whose connection breaks, has no answer, and is asked no second time, since whether to ask again is its caller's.
+/// A question that nobody takes, or whose connection breaks, has no answer, and is told as the one or the other, since only the second may have been heard; and it is asked no second time, since whether to ask again is its caller's.
 ///
 /// Scenario: a question is asked where nobody is; then of a server that hears it and ends the connection with no word, and that would answer a second one well; and then of one that ends the connection three bytes into a body of sixteen, and that would answer a second one well too.
 ///
 /// Expected behavior:
-/// - each is `Unreachable`;
+/// - the first is `Unconnected`, and each of the others `Unreachable`;
 /// - each of the two servers heard the question once.
 #[tokio::test(start_paused = true)]
 async fn a_question_that_nobody_answers_is_asked_once() {
     let (_nobody, outward) = TestServer::start(Vec::new(), None).unwrap();
     assert_eq!(
         outward.ask(question(PLAIN)).await,
-        Err(Unanswered::Unreachable)
+        Err(Unanswered::Unconnected)
     );
 
     for broken in [Vec::new(), written("200 OK\ncontent-length: 16", "abc")] {
@@ -120,7 +120,7 @@ async fn a_question_by_connect_is_refused() {
 
 /// What a caller could write into a log line of an answer, or of why there is none, holds no header, no part of a body and no word of a library's.
 ///
-/// Scenario: a question whose address holds a word is answered 200, and then 200 with a body that is too long, each with a header that holds a secret; it is asked where nobody is, and of a server that is not believed; and each outcome is written by its `Debug`.
+/// Scenario: a question whose address holds a word is answered 200, and then 200 with a body that is too long, each with a header that holds a secret; it is asked where nobody is, of a server that ends the connection with no word, of one that is silent, at an address that may not be asked, and of a server that is not believed; and each outcome is written by its `Debug`.
 ///
 /// Expected behavior:
 /// - each is exactly its case, with the status where there is one, and the count of the body's bytes where it came whole.
@@ -152,6 +152,12 @@ async fn an_outcome_is_written_in_the_crate_s_own_words() {
         ),
         (
             Vec::new(),
+            None,
+            "http://127.0.0.1/?secret",
+            "Err(Unconnected)",
+        ),
+        (
+            vec![Does::Answers(Vec::new())],
             None,
             "http://127.0.0.1/?secret",
             "Err(Unreachable)",

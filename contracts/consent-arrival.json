@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "consent": {
+      "$ref": "#/$defs/ConsentId",
+      "description": "The consent, by its id."
+    }
+  },
+  "required": [
+    "consent"
+  ],
+  "description": "The body of an arrival of the kind `consent`: a member came back with a consent, which waits for the engine. It names the consent and says nothing of it, since an arrival that is never taken is kept with its body: what the consent is, its code among it, stands where the consent is kept, in the same organisation, and is read there alone.",
+  "title": "ConsentArrival",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ConsentId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "A consent's id, which whatever keeps the consent makes at random, and by which whatever acts on it names it: so the code that came with the consent is never what names it."
+    }
+  }
+}

@@ -12,11 +12,11 @@ pub enum ConsentOutcome {
     NoRight,
     /// The service does not say that the installation's account is the person's, or one that they own.
     NotTheirs,
-    /// The service did not let the program's app read who the account's members are, so that nobody can say whether the person owns it: an owner of the account has to let it.
+    /// The service did not let the program's app read who the account's members are, for the person who came back, so that nobody can say whether they own it: an owner of the account has to let it, or, where the account's organisation signs its people in by itself, the person has to do that at the service first.
     MembersUnread,
     /// The service gives nothing for the code until the person has shown it that their email address is theirs.
     Unverified,
-    /// The code was worth nothing when it was used, or was never used in time.
+    /// The code was worth nothing when it was used, or was used and nothing came of it, or was never used in time: the person begins again.
     Lost,
 }
 
