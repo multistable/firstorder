@@ -6,7 +6,7 @@ import type { ReactElement, ReactNode } from "react";
 import { LinkTo } from "../action/index.ts";
 import { type RefusalDrawn, RefusalLine } from "../refusal/index.ts";
 import { Mark } from "../state/index.ts";
-import { brought, Fact, Facts, Paragraph, PieceKey, styled, type Width } from "../text/index.ts";
+import { Fact, Facts, givenFocus, Paragraph, PieceKey, styled, type Width } from "../text/index.ts";
 
 /** What waits for the reader, a list. It holds each `Ask`. An `id` is what a link to it names. */
 export function Asks({
@@ -23,22 +23,22 @@ export function Asks({
   );
 }
 
-/** What an ask is about, with the address of its page: a piece, or a plan as it was revised. */
+/** What an ask is about, with the address of its page where it has one to lead to: a piece, or a plan as it was revised. */
 export type Thing =
   | {
       readonly kind: "piece";
       readonly key: string;
       readonly title: string;
-      readonly href: string;
+      readonly href?: string | undefined;
     }
   | {
       readonly kind: "plan";
       readonly title: string;
       readonly revision: number;
-      readonly href: string;
+      readonly href?: string | undefined;
     };
 
-/** The thing that an ask is about, in bold: a piece by its key, or a plan by its title, which is the link. */
+/** The thing that an ask is about, in bold: a piece by its key, or a plan by its title, which is the link where it has a page to lead to. */
 function Named({ thing }: { readonly thing: Thing }): ReactElement {
   switch (thing.kind) {
     case "piece":
@@ -67,11 +67,12 @@ type About =
 
 /**
  * One that waits: what it is about, what it wants, how long it has waited, its question or its reason, then
- * a `Button` for each answer. Where its answer was `refused`, that stands beneath its question, whose
- * answers are to be given still; of one that is `over`, which takes none of them any more, it stands in the
- * question's place (DS-KIT-003). Its wait is hatched where the server is `out` of reach (DS-COND-001). One
- * that a press brings in, or that the page was opened at, is `broughtIn`: its words take the focus as it
- * comes, and none of its answers does.
+ * a `Button` for each answer, or `null` where it takes none here. Where its answer was `refused`, that stands
+ * beneath its question, whose answers are to be given still; of one that is `over`, which takes none of them
+ * any more, it stands in the question's place (DS-KIT-003). Its wait is hatched where the server is `out` of
+ * reach (DS-COND-001). One that a press brings in, or that the page was opened at, is `broughtIn`: its words
+ * take the focus as it comes, and none of its answers does. One that `follows` an ask which the reader's own
+ * answer took away takes the focus where that had it.
  */
 export function Ask({
   thing,
@@ -83,6 +84,7 @@ export function Ask({
   refused,
   over = false,
   broughtIn = false,
+  follows = false,
   children,
 }: About & {
   readonly wants: string;
@@ -92,12 +94,13 @@ export function Ask({
   readonly refused?: RefusalDrawn | undefined;
   readonly over?: boolean;
   readonly broughtIn?: boolean;
+  readonly follows?: boolean;
   readonly children: ReactNode;
 }): ReactElement {
   return (
     <li className="k-item">
       <Mark shape="diamond" tone="person" />
-      <div className="k-item-body" ref={broughtIn ? brought : undefined}>
+      <div className="k-item-body" ref={givenFocus({ broughtIn, follows })}>
         {width === "phone" ? (
           <Paragraph>
             <Named thing={thing} />
@@ -121,7 +124,7 @@ export function Ask({
         {over ? null : <Paragraph textStyle="s">{says}</Paragraph>}
         {refused === undefined ? null : <RefusalLine refused={refused} />}
       </div>
-      <div className="k-item-acts">{children}</div>
+      {children === null ? null : <div className="k-item-acts">{children}</div>}
     </li>
   );
 }

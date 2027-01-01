@@ -143,6 +143,40 @@ test("an act on its way keeps the focus where its press stood", () => {
 });
 
 /**
+ * What follows an ask that the reader's own answer took away takes up the focus that the ask had.
+ *
+ * Scenario: an ask, and a paragraph, each of which follows what is gone, are drawn three times: as nothing has
+ * the focus, as the page as a whole has it, and as it is in a box beyond, in which the reader writes on.
+ *
+ * Expected behavior:
+ * - the focus is on the words that follow, though the tab key passes over them and the page is not moved;
+ * - it stays in the box.
+ */
+test("what follows an answered ask takes up the focus, and takes it from nothing", () => {
+  const follows = [
+    <Ask key="ask" wants="Your answer" waited="8 min" says="Is it this piece's?" follows>
+      Link it
+    </Ask>,
+    <Paragraph key="none" follows>
+      Nothing needs you.
+    </Paragraph>,
+  ];
+  const stood = follows.map((part) => {
+    const page: Page = { activeElement: null, moved: [] };
+    const [words, box] = [new Stand(page), new Stand(page)];
+    page.body = new Stand(page, words, box);
+    const taken = [null, page.body, box].map((last) => {
+      page.activeElement = last;
+      comes(part, words);
+      return page.activeElement === words;
+    });
+    return [taken, page.activeElement === box, words.tabIndex, page.moved];
+  });
+
+  expect(stood).toEqual(follows.map(() => [[true, true, false], true, -1, []]));
+});
+
+/**
  * What a press brings in takes the focus, and the page stays where it is.
  *
  * Scenario: a paragraph, an ask, and a trace of one line, are drawn as a press brings them in, and as a
