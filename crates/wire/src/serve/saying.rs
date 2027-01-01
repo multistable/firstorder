@@ -19,7 +19,7 @@ pub struct Whom {
     pub person: Email,
 }
 
-/// Where the person who runs `up` signs in from a browser, once. Whoever reads the address can sign in as them until it ends, so its `Debug` never writes it.
+/// Where the person who runs `up` signs in from a browser, once. Whoever reads the address can sign in as them until it ends, so no other line or answer holds it.
 #[derive(Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct OpenAt {
     /// The address, for that person to open in a browser of this machine: the program's own page of signing in, with the code that signs them in after its `#`, which no browser sends to a server or writes in its log. It works once.

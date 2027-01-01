@@ -97,6 +97,7 @@ fn main() -> std::io::Result<ExitCode> {
         credentials: card::place(&homes),
         homes,
         starts: &up::start,
+        output: up::Output::of(&std::io::stdout()),
     };
     let called = client::Http::new(
         client::found(

@@ -3,6 +3,7 @@
 
 use firstorder_wire::board::Role;
 use firstorder_wire::{Code, OpenAt, Sample, Saying, Time, Walked, generated};
+use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use crate::contracts::{EVENTS, SERVE_SAYINGS, admits, definition, schema};
@@ -335,7 +336,7 @@ fn the_line_that_says_where_up_opens_shows_its_address_in_the_line_alone() {
     let root = schema(SERVE_SAYINGS);
     let case = definition(&root, "Saying.opens");
     let address = "http://127.0.0.1:54321/sign-in?org=local#a-code";
-    let ends = Time::sample();
+    let ends = Time::from(Timestamp::constant(1_797_667_200, 0));
     let fields = json!({"address": address, "ends": ends});
 
     let saying = Saying::Opens(OpenAt {

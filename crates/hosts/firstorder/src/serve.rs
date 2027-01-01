@@ -43,6 +43,7 @@ use crate::refusals::{OpenedBy, unasked, unserved};
 use crate::tables;
 
 use looped::{beside, looped};
+pub(crate) use sign_in::SigningIn;
 use signing::{Keys, Signer};
 
 /// The path at which the server answers that it runs, which the chart's probes of a start and of a life ask, as a test of the charts' checks holds.
@@ -124,7 +125,7 @@ where
             issuer,
         } => {
             let keys = Keys::read(&signing_key, checking_key.as_deref())?;
-            let people = issuer.as_ref().map(sign_in::read).transpose()?;
+            let signing_in = SigningIn::read(issuer.as_ref())?;
             let (socket, listened) = bound(listen, ListenFlag::REQUESTS).await?;
             let scraped = match metrics {
                 Some(metrics) => Some(bound(metrics, ListenFlag::METRICS).await?.0),
@@ -135,7 +136,7 @@ where
             let fleet = PostgresFleet::new(database.clone());
             let router = metrics::router(fleet, metrics::LIMIT);
             let answers = |stop| {
-                let front = answering(socket, database, keys, people, stop, settings.stop);
+                let front = answering(socket, database, keys, signing_in, stop, settings.stop);
                 metrics::beside(scraped, router, front)
             };
             part::front(&line, answers, stops, saying).await?;
@@ -224,6 +225,10 @@ pub(crate) struct Ready {
     pub(crate) socket: TcpListener,
     /// The line that it says once it serves, which says where it listens.
     pub(crate) line: Saying,
+    /// The line that it says right after, which says where the person who runs it signs in from a browser; none where it signs nobody in so.
+    pub(crate) opens: Option<Saying>,
+    /// How people sign in to its front from a browser.
+    pub(crate) signing_in: SigningIn,
     /// The front's database, as [`opened`] opened it.
     pub(crate) front: Database,
     /// The engine's, of the same tables and as another database role, as [`opened`] opened it.
@@ -234,13 +239,13 @@ pub(crate) struct Ready {
     pub(crate) settings: Settings,
 }
 
-/// Serves what `ready` holds on the front's database, and runs the engine's loop beside on the engine's, until what `stops` gives ends, and says to `saying` the line of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. Its front signs by a key that it draws as it starts, by [`Keys::drawn`], and its engine by another, so that one machine needs none; and its front is told of no issuer. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once, and sooner where work waits; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells, and each card that it passed over, is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most; one that is still being answered then goes on until the program ends. Then, or once the requests are answered, where that comes first, it tells the engine's loop to stop, as [`beside`] says, waits for it as long again at most, and ends. Where the loop ends before it is told to stop, this ends at once, with the loop.
+/// Serves what `ready` holds on the front's database, and runs the engine's loop beside on the engine's, until what `stops` gives ends, and says to `saying` the lines of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. Its front signs by a key that it draws as it starts, by [`Keys::drawn`], and its engine by another, so that one machine needs none; and it signs people in as `ready` says. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once, and sooner where work waits; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells, and each card that it passed over, is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most; one that is still being answered then goes on until the program ends. Then, or once the requests are answered, where that comes first, it tells the engine's loop to stop, as [`beside`] says, waits for it as long again at most, and ends. Where the loop ends before it is told to stop, this ends at once, with the loop.
 ///
-/// It calls `stops` only once it serves. For `up` on a database that is named, as for a part that `serve` runs alone, the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on; `up` on a Postgres of its own took them as soon as that ran, so that one that comes while the tables are made ends that Postgres too, and `stops` gives the stop that it holds. It says its line only after that, so that a refusal is its one line, and a stop sent on seeing the line is taken. Where that line did not go out, it ends at once, before it serves, since nobody would know where.
+/// It calls `stops` only once it serves. For `up` on a database that is named, as for a part that `serve` runs alone, the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on; `up` on a Postgres of its own took them as soon as that ran, so that one that comes while the tables are made ends that Postgres too, and `stops` gives the stop that it holds. It says its lines only after that, so that a refusal is its one line, and a stop sent on seeing the first is taken. Where one of them did not go out, it ends at once, before it serves, since nobody would know where.
 ///
 /// # Errors
 ///
-/// What [`Keys::drawn`] and `stops` refuse; and `bug` where the line did not go out, the server stopped of itself, or the engine's loop ended otherwise than by its stop.
+/// What [`Keys::drawn`] and `stops` refuse; and `bug` where a line did not go out, the server stopped of itself, or the engine's loop ended otherwise than by its stop.
 pub(crate) async fn run<S, F>(
     ready: Ready,
     stops: S,
@@ -253,6 +258,8 @@ where
     let Ready {
         socket,
         line,
+        opens,
+        signing_in,
         front,
         engine,
         landing,
@@ -262,8 +269,11 @@ where
     let keys = Keys::drawn(Signer::Front)?;
     let stop = stops()?;
     listens(&line, saying)?;
+    if let Some(opens) = &opens {
+        listens(opens, saying)?;
+    }
     beside(
-        answering(socket, front, keys, None, stop, settings.stop),
+        answering(socket, front, keys, signing_in, stop, settings.stop),
         |halted, standing| looped(engine, halted, standing),
         saying,
         settings.stop,
@@ -271,7 +281,7 @@ where
     .await
 }
 
-/// Says to `saying` the line `line`, which says where the server listens.
+/// Says to `saying` the line `line`, which says where the server is reached: where it listens, or where its person signs in.
 ///
 /// # Errors
 ///
@@ -281,11 +291,11 @@ fn listens(line: &Saying, saying: &mut dyn FnMut(&Saying) -> bool) -> Result<(),
         return Ok(());
     }
     Err(Refused::bug(
-        "The line that says where the server listens did not go out, so it does not serve.",
+        "A line that says where the server is reached did not go out, so it does not serve.",
     ))
 }
 
-/// Answers the requests that come to `socket`, on the stores that [`stores`], [`pools::each`] and [`turns::each`] make of `database` for each, its attempt tokens signed, and known, by `keys`, and its people signed in from a browser by `people`, whose public address each endpoint is told, until `stop` ends, and then the requests that it is answering, for `bound` at most, as [`ended`] says. A `claim` that waits is told of the stop as it begins, and is answered at once.
+/// Answers the requests that come to `socket`, on the stores that [`stores`], [`pools::each`] and [`turns::each`] make of `database` for each, its attempt tokens signed, and known, by `keys`, and its people signed in from a browser as `signing_in` says, whose public address each endpoint is told, until `stop` ends, and then the requests that it is answering, for `bound` at most, as [`ended`] says. A `claim` that waits is told of the stop as it begins, and is answered at once.
 ///
 /// # Errors
 ///
@@ -294,7 +304,7 @@ async fn answering(
     socket: TcpListener,
     database: Database,
     keys: Keys,
-    people: Option<sign_in::People>,
+    signing_in: SigningIn,
     stop: impl Future<Output = ()> + Send + 'static,
     bound: Duration,
 ) -> Result<(), Box<Refused>> {
@@ -302,8 +312,8 @@ async fn answering(
     let bind = binding(database.clone());
     let calls = pools::each(bind.clone(), keys.clone(), waits);
     let hosts = turns::each(bind.clone(), keys.clone());
-    let public = people.as_ref().map(|people| people.public.clone());
-    let signing_in = sign_in::addresses(people, bind.clone());
+    let public = signing_in.public().cloned();
+    let signing_in = sign_in::addresses(signing_in, bind.clone());
     let endpoints = router(stores(bind), calls, keys, hosts, signing_in, public);
     let endpoints = endpoints.with_state(database);
     let (stopping, begun) = oneshot::channel();

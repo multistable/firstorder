@@ -21,7 +21,7 @@ use tokio::task::spawn_blocking;
 use wire::{Code, Open, Saying, Up};
 
 use super::super::own::{self, Postgres, Starts};
-use super::super::{Homes, Machine, ROLES};
+use super::super::{Homes, Machine, Output, ROLES};
 use crate::database::tests::opener;
 use crate::handed::address;
 use crate::read::OnGitHub;
@@ -89,6 +89,7 @@ impl Place {
             credentials: Some(self.0.join("settings/credentials.toml")),
             homes: self.homes(),
             starts,
+            output: Output::Elsewhere,
         })
     }
 }
@@ -310,6 +311,49 @@ async fn data_that_holds_anothers_organisation_is_named_in_the_fix() {
         "{fix}"
     );
     assert!(fix.ends_with("set `USER` to that name."), "{fix}");
+}
+
+/// An `up` whose address to sign in at did not go out ends at once, before it serves, as one does whose first line did not: its code is lost, and whoever ran it could not sign in.
+///
+/// Scenario: `ada` runs `up` at a terminal, on a database that is named, under a stop that never comes; the line that says where it listens goes out, and the next does not.
+///
+/// Expected behavior:
+/// - it says two lines, where it listens and then where she signs in;
+/// - it is refused `bug`, and nothing is served at the address that it said.
+#[tokio::test]
+async fn an_up_whose_address_did_not_go_out_ends_before_it_serves() {
+    let test = empty().await;
+    let place = Place::new("unsaid");
+    let named = address(&test);
+
+    let (said, code) = spawn_blocking(move || {
+        let starts = |_: &Folders| -> Result<Box<dyn Postgres>, NotStarted> {
+            panic!("a database is named")
+        };
+        let mut said = Vec::new();
+        let mut saying = |line: &Saying| {
+            said.push(line.clone());
+            !matches!(line, Saying::Opens(_))
+        };
+        let answer = place.machine("ada", &starts, |machine| {
+            let machine = Machine {
+                output: Output::Terminal,
+                ..machine
+            };
+            machine.brought_up(Some(&named), || Ok(pending()), &mut saying)
+        });
+        (said, answer.err().unwrap().refusal.code())
+    })
+    .await
+    .unwrap();
+    test.remove().await.unwrap();
+
+    let [Saying::Listening { address, whom: _ }, Saying::Opens(_)] = said.as_slice() else {
+        panic!("it says where it listens, and where she signs in: {said:?}");
+    };
+    let listened: SocketAddr = address.parse().unwrap();
+    assert_eq!(code, Code::Bug);
+    assert!(TcpListener::bind(listened).is_ok(), "{listened} is held");
 }
 
 /// `up` starts no Postgres where a database is named, and none where the machine alone gives reason to refuse it.

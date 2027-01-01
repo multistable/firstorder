@@ -225,6 +225,7 @@ fn a_refusal_that_carries_its_pulls_is_one_that_the_contract_admits() {
         credentials: None,
         homes: crate::up::Homes::default(),
         starts: &crate::up::start,
+        output: crate::up::Output::Elsewhere,
     };
     let program = crate::program(&database, &machine, &transport);
     let words = ["dev", "read", "multistable/firstorder#1"].map(OsString::from);

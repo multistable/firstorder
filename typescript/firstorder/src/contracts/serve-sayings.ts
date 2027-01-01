@@ -63,7 +63,7 @@ export interface Walked {
 export type Time = string;
 
 /**
- * Where the person who runs `up` signs in from a browser, once. Whoever reads the address can sign in as them until it ends, so its `Debug` never writes it.
+ * Where the person who runs `up` signs in from a browser, once. Whoever reads the address can sign in as them until it ends, so no other line or answer holds it.
  */
 export interface OpenAt {
   /**
