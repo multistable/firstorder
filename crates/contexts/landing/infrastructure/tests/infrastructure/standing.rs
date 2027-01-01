@@ -4,7 +4,6 @@
 mod asked;
 mod bounds;
 
-use firstorder_landing_infrastructure::GitHub;
 use landing_domain::{Conflict, OnPull, Reviewed, Runs, Word, WordNumber, Wrote};
 use landing_ports::Forge;
 use serde_json::{Value, json};
@@ -13,7 +12,7 @@ use wire::{Open, Time};
 use wiremock::matchers::{body_partial_json, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use crate::stand_in::{answer, pull};
+use crate::stand_in::{answer, forge_at, pull};
 
 /// The latest commit of each pull of these tests.
 const COMMIT: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
@@ -136,7 +135,7 @@ async fn stands(answers: Vec<ResponseTemplate>) -> Vec<Result<OnPull, ForgeFailu
             .await;
         asked.push(pull(n));
     }
-    let forge = GitHub::new(&server.uri(), None).unwrap();
+    let forge = forge_at(&server);
     let mut stands = Vec::new();
     for pull in &asked {
         stands.push(forge.on(pull).await);
