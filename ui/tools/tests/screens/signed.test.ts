@@ -26,6 +26,11 @@ const COMMITTED = boards(ROOT)
 /** What each of them is judged by, which is one for them all: the sheet beside them is read once. It is nothing where their canvas has no record. */
 const BESIDE = signedWith(ROOT, `${CANVAS}/sign-off.md`, SYSTEM);
 
+/** Returns each fault of a committed signed screen, with its line, or nothing where there is no sheet to judge it by. */
+function faultsBeside(text: string): string[] | undefined {
+  return BESIDE && signedFaults(text, BESIDE).map(({ line, says }) => `${line}: ${says}`);
+}
+
 /**
  * Every file of the signed screens is the one that was signed off, and each has its line in the
  * record.
@@ -103,9 +108,7 @@ test("a signed screen needs no post-it, and is refused for all else", () => {
  * - there is a sheet that it was signed off with, and by that sheet the board has no fault.
  */
 test.each(COMMITTED)("the signed screen $name is drawn on its sheet", ({ text }) => {
-  const faults = BESIDE && signedFaults(text, BESIDE).map(({ line, says }) => `${line}: ${says}`);
-
-  expect(faults).toEqual([]);
+  expect(faultsBeside(text)).toEqual([]);
 });
 
 /**
