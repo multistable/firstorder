@@ -3,6 +3,8 @@
 
 use std::collections::BTreeSet;
 use std::fs;
+use std::mem::replace;
+use std::net::SocketAddr;
 
 use board_application::{Addressed, Doing, Sender, Sent, commit, judging};
 use cli::Program;
@@ -15,7 +17,7 @@ use wire::access::{Caller, Role, Surface};
 use wire::board::Command;
 use wire::flow::{CardWhy, StateCode};
 
-use crate::calls::{CARD, Served, create, kept_token, read, served};
+use crate::calls::{CARD, create, kept_token, read, served};
 use crate::cards::served::commanded;
 use crate::policy::folder;
 use crate::serve::{LOCAL, fresh, local};
@@ -42,7 +44,7 @@ fn offered(code: StateCode) -> Vec<String> {
     actions.iter().flat_map(filled).collect()
 }
 
-/// Returns the commands, each with its arguments, that bring a new card to where `code` says that one stands: into a column of its role, into the hands or under the tag that holds it, or to what it asks. None of a state for which nothing is offered, so that one which comes to be offered a line is asked about on a new card. It names each code, so that one that is added stops the build here.
+/// Returns the commands, each with its arguments, that bring a new card as far as people can to where `code` says that one stands: into a column of its role, into the hands or under the tag that holds it, or to what it asks. No agent works on it, and it is of no type and has no yes, so that the program would tell some of them otherwise. None of a state for which nothing is offered, so that one which comes to be offered a line is asked about on a new card. It names each code, so that one that is added stops the build here.
 fn brought(code: StateCode) -> Vec<(&'static str, Value)> {
     let into = |role: &str| ("move", json!({ "to": role }));
     match code {
@@ -63,7 +65,10 @@ fn brought(code: StateCode) -> Vec<(&'static str, Value)> {
         StateCode::Taken => vec![("take", json!({}))],
         StateCode::Paused => vec![("pause", json!({}))],
         StateCode::HeldByTag => vec![("tag", json!({ "tag": "frozen" }))],
-        StateCode::AwaitsYes | StateCode::NobodyAccepts => vec![into("waiting_for_yes")],
+        StateCode::AwaitsYes => vec![into("waiting_for_yes")],
+        StateCode::NobodyAccepts => {
+            vec![("tag", json!({ "tag": "barred" })), into("waiting_for_yes")]
+        }
         StateCode::AtWork | StateCode::NoYes | StateCode::HandedOn | StateCode::NothingNew => {
             vec![into("working")]
         }
@@ -88,16 +93,15 @@ fn brought(code: StateCode) -> Vec<(&'static str, Value)> {
     }
 }
 
-/// Creates the card `card` of `local`, of no type, by the token of `server`, and brings it to where `code` says that it stands: each command is its reporter's, an engineer at the page, and is done on the database that `bound` is bound on as the program's own commands are, since a laptop's token puts no tag on a card that the policy declares.
-async fn stands(server: &Served, bound: &Bound, card: &str, code: StateCode) {
-    let (listen, token) = (server.listen, &server.token);
+/// Creates the card `card` of `local`, of no type, by `token`, asked of `listen`, and brings it to where `code` says that it stands, as [`brought`] does: each command is its reporter's, the organisation's first admin at a page, so that whoever's laptop runs an offered line afterwards made none of the card's stops; and it is done on the database that `bound` is bound on as the program's own commands are, since a laptop's token puts no tag on a card that the policy declares.
+async fn stands(listen: SocketAddr, token: &str, bound: &Bound, card: &str, code: StateCode) {
     let key = format!("create-{card}");
     let (status, answer) = create(listen, token, &key, card, "fo", "Export the log");
     assert_eq!(status, 200, "{answer}");
     let (_, view) = read(listen, token, card);
     let caller = Caller::Person {
         actor: serde_json::from_value(view["result"]["reporter"].clone()).unwrap(),
-        role: Role::Engineer,
+        role: Role::Owner,
         surface: Surface::Page,
     };
     let sender = Sender {
@@ -121,9 +125,9 @@ async fn stands(server: &Served, bound: &Bound, card: &str, code: StateCode) {
     }
 }
 
-/// The board takes each line that `card why` offers, as it stands once its placeholder is filled by any value that it lists, of the laptop of an engineer, on a card that stands where its state says: so whoever runs what is offered is never refused for it.
+/// The board takes each line that `card why` offers, as it stands once its placeholder is filled by any value that it lists, of the laptop of an engineer who made none of the card's stops, on a card that stands in the column, in the hands or under the tag that its state names: so whoever runs what is offered is not refused for it.
 ///
-/// Scenario: the program's front serves the organisation `local`, made on an empty test database with a policy that lists Alan as an engineer. For each code that the contract publishes, `card why` is answered with it by a stand-in server; for each line that it offers then, by each value that the line's placeholder takes, a card of its own is created, and brought by Alan at a page to where the code says that it stands; and the line is run on that card by the built program, by the token of Alan's laptop.
+/// Scenario: the program's front serves the organisation `local`, made on an empty test database with a policy that lists Alan as an engineer, and in which a tag says that nobody accepts its card. Grace is its first admin. For each code that the contract publishes, `card why` is answered with it by a stand-in server; for each line that it offers then, by each value that the line's placeholder takes, a card of its own is created, and brought by Grace at a page to where the code says that it stands; and the line is run on that card by the built program, by the token of Alan's laptop.
 ///
 /// Expected behavior:
 /// - each line is done, and none is refused;
@@ -135,10 +139,15 @@ async fn each_line_that_is_offered_is_one_that_the_board_takes_of_an_engineers_l
     let people = policy.join("people.toml");
     let listed = fs::read_to_string(&people).unwrap();
     fs::write(&people, listed.replace("reporter", "engineer")).unwrap();
-    let server = served(&test, &policy, "offers why", &[]);
+    let tags = policy.join("tags.toml");
+    let barred =
+        "\n[tag.barred]\nmeans = \"Waits for the next year.\"\naccept = { by = \"nobody\" }\n";
+    let declared = fs::read_to_string(&tags).unwrap();
+    fs::write(&tags, declared + barred).unwrap();
+    let mut server = served(&test, &policy, "offers why", &[]);
     let bound = local(&test);
-    let token = kept_token(&bound, LOCAL, "alan@example.com").await;
-    let server = Served { token, ..server };
+    let laptop = kept_token(&bound, LOCAL, "alan@example.com").await;
+    let admin = replace(&mut server.token, laptop);
     let contract: Value = serde_json::from_str(CARD_WHY).unwrap();
     let codes = contract["$defs"]["StateCode"]["examples"].clone();
     let codes: Vec<StateCode> = serde_json::from_value(codes).unwrap();
@@ -149,7 +158,7 @@ async fn each_line_that_is_offered_is_one_that_the_board_takes_of_an_engineers_l
         .flat_map(|code| offered(code).into_iter().map(move |line| (code, line)));
     for (n, (code, line)) in lines.enumerate() {
         let card = format!("00000000-0000-4000-8000-{n:012}");
-        stands(&server, &bound, &card, code).await;
+        stands(server.listen, &admin, &bound, &card, code).await;
         let line = line.replace(CARD, &card);
         let words: Vec<&str> = line.split(' ').skip(1).collect();
         let (exit, said) = commanded(&server, &words);

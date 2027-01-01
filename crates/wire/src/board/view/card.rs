@@ -121,7 +121,7 @@ pub struct ClosedView {
     /// How it was closed. Absent where a move closed it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub how: Option<Open<Closing>>,
-    /// Who closed it: the person, where an agent on their laptop did. An agent on a laptop opens the card again where this is its own person, and is refused otherwise; a person opens it, whoever closed it. Absent from the answer of an earlier program, which did not say.
+    /// Who closed it: the person, where an agent on their laptop did. An agent on an engineer's laptop opens the card again where this is that engineer, and is refused otherwise; an engineer opens it, whoever closed it. Absent from the answer of an earlier program, which did not say.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by: Option<ActorId>,
     /// The door that they came through: `engine` where the program closed the card by itself. Absent from the answer of an earlier program, which did not say.
