@@ -29,7 +29,7 @@ pub(crate) enum Said<'a> {
     Declined,
     /// A link of the kind `duplicate` was added: the platform's `duplicate` follows, while such a link stands on the card.
     Duplicate,
-    /// The card moved, so that nothing before it is left to follow; a move may say a no, as `declines` reads it.
+    /// The card moved, so that nothing before it is left to follow, but a last merge through a move on, from an open role into awaiting sign-off or landing; a move may say a no, as `declines` reads it.
     Moved(&'a CardMoved),
     /// The card closed, so that nothing before it is left to follow.
     Closed,
@@ -112,7 +112,8 @@ impl<'a> Said<'a> {
             | Event::OrgCreated(_)
             | Event::PolicyChanged(_)
             | Event::IdentityBound(_)
-            | Event::IdentityUnbound(_) => Self::Nothing,
+            | Event::IdentityUnbound(_)
+            | Event::TokenEnded(_) => Self::Nothing,
         }
     }
 }

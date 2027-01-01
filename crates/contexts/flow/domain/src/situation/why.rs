@@ -11,12 +11,13 @@ use wire::{Open, Time};
 
 use super::marks::Marked;
 use super::{
-    AgentState, AskedOf, CardState, Decided, Detail, Gate, HandedOnFor, Logged, PoolHeard, Reason,
-    Situation, Unlogged,
+    AfterSignoff, AgentState, AskedOf, CardState, Decided, Detail, Gate, HandedOnFor, Logged,
+    PoolHeard, Reason, Situation, Unlogged, of_an_open_card,
 };
 use crate::attempt::{Attempt, KeptAttempt};
 use crate::begin::untold;
 use crate::pool::lapses_at;
+use crate::run::Follow;
 use crate::step::{JudgedStep, Judgement, Step, judge, judge_step};
 use crate::turn::{Running, Turn};
 
@@ -184,7 +185,7 @@ impl<'a> Known<'a> {
             Reason::NothingNew => return self.settled(since),
             Reason::TurnStopping => return Ok(self.stopping(since)),
             Reason::NewsGathers => CardState::Agent(AgentState::Gathering),
-            Reason::HeldByAPerson => CardState::Taken,
+            Reason::HeldByAPerson => return Ok(self.in_a_persons_hands(since)),
             Reason::HeldByNobody => {
                 return Err(match &self.situation.holder {
                     Open::Known(_) => Unsaid::NoOneHolds,
@@ -204,7 +205,7 @@ impl<'a> Known<'a> {
             },
             Reason::NoYes => CardState::NoYes,
             Reason::NeedsAPerson => CardState::PutToAPerson,
-            Reason::AwaitsSignoff => CardState::AwaitsSignoff,
+            Reason::AwaitsSignoff => CardState::AwaitsSignoff(AfterSignoff::Move),
             // Each of these comes with a step of its own, which is no wait.
             Reason::LimitReached
             | Reason::Closed
@@ -214,6 +215,19 @@ impl<'a> Known<'a> {
             | Reason::TurnOwed => CardState::NextStepOwed,
         };
         Ok((state, since))
+    }
+
+    /// Returns the state (of a card) of one that a person holds: that they took it over, and `since`; or that it awaits its sign-off, where it is open and a last merge still owes it its end, since that merge, or its taking where that came later. Such a card is told here only where the board does not offer the move that the merge owes, and nothing but an open sign-off keeps that move back from a card that a person holds, which needs no yes: flow restates this from board's laws 4 and 5.
+    fn in_a_persons_hands(&self, since: Since) -> (CardState, Since) {
+        let merged = self.logged.run.follows.pulled() == Some(Follow::LastMerged);
+        let open = !self.situation.closed && of_an_open_card(&self.situation.role);
+        if merged && open {
+            let marks = &self.logged.marks;
+            let merge = marks.since(&[Marked::Pulled, Marked::Taken]);
+            (CardState::AwaitsSignoff(AfterSignoff::Done), merge.into())
+        } else {
+            (CardState::Taken, since)
+        }
     }
 
     /// Returns the tag that is told of those that hold the card's turns: `paused` first, whose sentence says until when no agent works on the card and stays true while another tag holds it too; and else the first by its id, whose sentence says that one can work on it again once that tag is off.
@@ -445,7 +459,7 @@ impl<'a> Known<'a> {
             | CardState::Asked(_)
             | CardState::HandedOn(_)
             | CardState::NothingNew
-            | CardState::AwaitsSignoff
+            | CardState::AwaitsSignoff(_)
             | CardState::Landing
             | CardState::Late
             | CardState::StoodStill

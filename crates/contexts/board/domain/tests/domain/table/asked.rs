@@ -18,7 +18,7 @@ mod cases;
 use cases::{Case, carrying, guarded, in_effect, moving, untag};
 
 /// The callers' names in the golden file, in the order of [`senders`].
-const NAMES: [&str; 13] = [
+pub(crate) const NAMES: [&str; 13] = [
     "engineer",
     "owner",
     "reporter",
@@ -41,7 +41,7 @@ const LIKE: [(&str, &str); 2] = [
 ];
 
 /// Returns the callers of the golden file: those of [`callers`], with each person of them at their command line; the engineer again, at a page; and an automation.
-fn senders() -> Vec<Caller> {
+pub(crate) fn senders() -> Vec<Caller> {
     let people = [
         (ada(), PersonRole::Engineer),
         (id(5), PersonRole::Owner),

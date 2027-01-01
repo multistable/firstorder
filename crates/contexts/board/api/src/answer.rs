@@ -93,8 +93,11 @@ const RESERVED_TAG: &str = "Leave the tag out. An engineer, or an agent on their
 /// The fix of `duplicate`.
 const DUPLICATE: &str = "Send nothing where the card holds what was asked already, as its card view shows; where the command makes a thing of an id that exists, make a new id of your own for it, and where it names one thing twice, name it once, and send it again under a new key.";
 
-/// The fix of `before_acceptance`.
-const BEFORE_ACCEPTANCE: &str = "Send what the card's role allows now, as its card view shows under `role`, under a new key, or wait until a person accepts the card.";
+/// The fix of `before_acceptance`, whose yes is a person's own act, as [`A_PERSON`] says of each.
+const BEFORE_ACCEPTANCE: &str = "Where the card is to go on, leave its yes to an engineer, who accepts it signed in from a browser, by an address of their own, where the program knows its public address: no token that this door reads is such a session, and a laptop's, the owner's own among them, is an agent's. A card that went on with no yes is moved back into waiting for a yes, where its page asks for one, and whoever takes the card works on it without one. Until then, and where the command was for something else, send only what the card takes as it stands, as its card view shows under `role`, under a new key.";
+
+/// The fix of `person_signoff`, whose sign-off is a person's own act, as [`A_PERSON`] says of each.
+const PERSON_SIGNOFF: &str = "Leave it to the card's engineer or an owner, who signs its work off signed in from a browser, by an address of their own, where the program knows its public address: no token that this door reads is such a session, and a laptop's, the owner's own among them, is an agent's. Once the card's check `signoff` has passed, send the command again under a new key.";
 
 /// The fix of `no_such_move`.
 const NO_SUCH_MOVE: &str = "Send a move or a command that the card's role allows, as its card view shows under `role`, under a new key.";
@@ -171,7 +174,6 @@ pub(crate) const fn doing(method: Method) -> Doing {
 macro_rules! unmet {
     () => {
         Code::Taken
-            | Code::PersonSignoff
             | Code::ReopenWindow
             | Code::PersonColumn
             | Code::PlatformColumn
@@ -242,6 +244,7 @@ const fn known(code: Code, doing: Doing) -> &'static str {
         Code::Duplicate => DUPLICATE,
         Code::PersonOnly => A_PERSON,
         Code::BeforeAcceptance => BEFORE_ACCEPTANCE,
+        Code::PersonSignoff => PERSON_SIGNOFF,
         Code::NoSuchMove => NO_SUCH_MOVE,
         Code::Stale => STALE,
         Code::KeyReused => KEY_REUSED,

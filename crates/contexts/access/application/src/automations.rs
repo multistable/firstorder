@@ -44,7 +44,7 @@ pub async fn make_automation<S: Automations>(
         Automation::NoOrganisation => return Ok(Err(Unmakeable::NoOrganisation)),
     }
     let token = Token::made(TokenType::Automation, organisation, random);
-    let unit = store
+    let (unit, _) = store
         .keep_token(unit, &token.hash(), &Bearer::Automation(actor))
         .await?;
     Ok(Ok((unit, token)))

@@ -44,7 +44,7 @@ firstorder card note ABC-1 --text 'Reproduced it.'
 firstorder card link ABC-1 --kind pull --address example/widgets#12
 ```
 
-Note what you find and decide. Link a pull request once it is open. A card that you took then moves by itself: moving one to another column, or closing it, waits for your person's word. `firstorder card comment` is for words that a person must read, and can set an agent to work.
+Note what you find and decide. Link a pull request once open. A card you took then moves by itself, past no open sign-off: moving one to another column, or closing it, waits for your person's word. `firstorder card comment` is for words a person must read, and can set an agent to work.
 
 Look at `holder` again before you link and before your last note. Where it is not your person, stop and tell them; a turn, once it is not `program`, sends nothing more.
 
@@ -66,7 +66,7 @@ Ask only what you cannot find out, with the options and the one that you would c
 
 ## Stop
 
-Leave a last note: what is done and what is not. The card stays your person's, and closes when its last pull request merges. Only where they want an agent to do the rest, hand it back, and one begins:
+Leave a last note: what is done and what is not. The card stays your person's, and closes at its last merge, once any sign-off has passed. Only where they want an agent to finish it, hand it back, and one begins:
 
 ```
 firstorder card hand-back ABC-1

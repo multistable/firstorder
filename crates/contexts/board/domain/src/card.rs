@@ -244,7 +244,7 @@ pub enum Settling {
 /// A check on a card: its latest state, and its setter.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Check {
-    /// The actor that first set it on the card, who runs it: its setter, who alone sets its state after.
+    /// The actor that first set it on the card, who runs it: its setter, who alone sets its state after, but for the check `signoff`, which whoever may sign off sets.
     pub setter: ActorId,
     /// Its latest state, with its stages, as the last `check.set` or `check.waived` left it.
     pub set: CheckSet,

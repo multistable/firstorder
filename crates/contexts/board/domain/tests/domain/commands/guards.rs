@@ -12,8 +12,8 @@ use wire::log::{Entry, Event};
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    a_bug, ada, apply, bug, code_of, engineer, entry, given, grace, id, in_role, now, person,
-    platform_decided, turn,
+    a_bug, accepted, ada, apply, bug, code_of, engineer, entry, given, grace, id, in_role, now,
+    person, platform_decided, turn,
 };
 
 /// A turn acts on its own card alone, and on it is refused `not_live` once its attempt has ended, then `taken` while a person holds the card.
@@ -299,7 +299,7 @@ fn an_agent_hands_back_what_its_own_person_holds_and_a_person_every_card() {
 
 /// An agent on an engineer's laptop opens again a card that its own person closed, by an act of theirs or by an agent of theirs, and no other, whether it reopens the card or moves it out of the role that closed it; a person opens every closed card again.
 ///
-/// Scenario: ada closes the bug, which is landing, as answered, and so do her laptop, grace, who says why, and grace's laptop; the program moves it into done, since all its changes merged; and a build's turn moves a question, which is ungated, from working into done. Ada's laptop reopens each and moves each into working, and so does ada by an act of her own.
+/// Scenario: ada closes the bug, which is accepted and landing, as answered, and so do her laptop, grace, who says why, and grace's laptop; the program moves it into done, since all its changes merged; and a build's turn moves a question, which is ungated, from working into done. Ada's laptop reopens each and moves each into working, and so does ada by an act of her own.
 ///
 /// Expected behavior:
 /// - what ada or her laptop closed, the laptop's reopening writes `card.reopened` of, and its move `card.moved`;
@@ -311,7 +311,7 @@ fn an_agent_opens_again_what_its_own_person_closed_and_a_person_every_card() {
         reason: "It came back.".to_owned(),
     });
     let back = Command::Move(Move { to: Role::Working });
-    let landing = in_role(&bug().0, Role::Landing);
+    let landing = in_role(&accepted(bug().0), Role::Landing);
     let closed = |caller: Caller, words: Option<&str>| {
         let close = Command::Close(Close {
             how: Closing::Answer,

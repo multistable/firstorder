@@ -8,7 +8,9 @@ use std::num::NonZeroU16;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::access::{GrantGiven, GrantRevoked, IdentityBound, IdentityUnbound, OrgCreated};
+use crate::access::{
+    GrantGiven, GrantRevoked, IdentityBound, IdentityUnbound, OrgCreated, TokenEnded,
+};
 use crate::board::{
     AskAnswered, AskPut, AskShown, AskWithdrawn, CardAccepted, CardAssigned, CardClosed,
     CardCreated, CardDeclined, CardEdited, CardHandedBack, CardMoved, CardOwnerSet, CardReopened,
@@ -161,6 +163,9 @@ pub enum Event {
     /// A card's proof was given: what whoever gave it says ran on the card's change, one entry for each repository that it names.
     #[serde(rename = "proof.given")]
     ProofGiven(ProofGiven),
+    /// A token was ended before its time, by its id.
+    #[serde(rename = "token.ended")]
+    TokenEnded(TokenEnded),
 }
 
 impl Event {
@@ -211,6 +216,7 @@ impl Event {
         ("identity.unbound", NonZeroU16::MIN),
         ("effect.failed", NonZeroU16::MIN),
         ("proof.given", NonZeroU16::MIN),
+        ("token.ended", NonZeroU16::MIN),
     ];
 
     /// Returns the event's kind, as it is written.
@@ -273,6 +279,7 @@ impl Event {
             Self::IdentityUnbound(_) => Self::at::<42>(),
             Self::EffectFailed(_) => Self::at::<43>(),
             Self::ProofGiven(_) => Self::at::<44>(),
+            Self::TokenEnded(_) => Self::at::<45>(),
         }
     }
 
@@ -368,6 +375,7 @@ impl Sample for Event {
         );
         all.extend(EffectFailed::samples().into_iter().map(Self::EffectFailed));
         all.extend(ProofGiven::samples().into_iter().map(Self::ProofGiven));
+        all.extend(TokenEnded::samples().into_iter().map(Self::TokenEnded));
         all
     }
 }
