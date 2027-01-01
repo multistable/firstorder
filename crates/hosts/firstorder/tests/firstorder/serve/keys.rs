@@ -58,8 +58,18 @@ pub(crate) fn engine() -> Command {
 
 /// Returns the key in [`SIGNING_KEY`], the front's, so that a test signs what every test's front takes as signed by itself. No engine signs by it, and no front knows the engine's.
 pub(crate) fn signing_key() -> EcdsaKeyPair {
+    key_in(SIGNING_KEY)
+}
+
+/// Returns the key in [`ORDER_SIGNING_KEY`], the engine's, so that a test checks by it what every test's engine signs.
+pub(crate) fn order_signing_key() -> EcdsaKeyPair {
+    key_in(ORDER_SIGNING_KEY)
+}
+
+/// Returns the key in the file `named`, one of the two parts'.
+fn key_in(named: &str) -> EcdsaKeyPair {
     MADE.call_once(made);
-    let text = fs::read_to_string(SIGNING_KEY).unwrap();
+    let text = fs::read_to_string(named).unwrap();
     let body: String = text.lines().filter(|line| !line.starts_with('-')).collect();
     let der = STANDARD.decode(body).unwrap();
     let method = &ECDSA_P256_SHA256_FIXED_SIGNING;
