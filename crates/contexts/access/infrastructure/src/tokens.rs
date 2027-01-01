@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The statements of the tokens, which the store runs in a unit that it has seen is its organisation's: the tokens' lock, alone or with whether an owner holds a live one, a token kept for its bearer, an actor or a pool, and one found and ended by its id; and a token's row, which it reads outside any unit.
+//! The statements of the tokens, which the store runs in a unit that it has seen is its organisation's: the tokens' lock, alone or with whether an owner holds a live one, a token kept for its bearer, an actor or a pool, one found and ended by its id, and the live ones listed; and a token's row, which it reads outside any unit.
 
 use access_domain::token::{lasts, type_of, word};
 use access_domain::{Bearer, Email, Hash, TokenType};
@@ -142,6 +142,32 @@ impl Tokens for PostgresStore {
         })?;
         let ended = row.kept(now)?;
         Ok((unit, ended))
+    }
+
+    async fn live_tokens(
+        &self,
+        mut unit: Transaction,
+        whose: Option<ActorId>,
+    ) -> Result<(Transaction, Vec<KeptToken>), Failure> {
+        let key = self.ours(&unit)?;
+        let now = unit.time().await.map_err(read)?;
+        let rows = sqlx::query_as!(
+            KeptRow,
+            r#"SELECT id, actor, pool, kind,
+                (extract(epoch FROM made) * 1000000)::bigint AS "made!",
+                (extract(epoch FROM ends) * 1000000)::bigint AS "ends!"
+            FROM tokens WHERE org = $1::text
+            AND ends > timestamptz 'epoch' + $2::bigint * interval '1 microsecond'
+            AND ($3::uuid IS NULL OR actor = $3) ORDER BY id"#,
+            key,
+            now,
+            whose.map(ActorId::as_uuid)
+        )
+        .fetch_all(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        let live = rows.into_iter().map(|row| row.kept(now));
+        Ok((unit, live.collect::<Result<_, _>>()?))
     }
 }
 

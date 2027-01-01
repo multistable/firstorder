@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres, held to each clause of a token's end before its time, each on an empty database of access's shape, as the callers' database role; and the clause that keeps organisations apart a second time as the migrations' database role, which no row rule binds. Then a database that the release before shaped, each of whose tokens is given an id.
+//! The store on Postgres, held to each clause of a token's end before its time and to that of the list of the live ones, each on an empty database of access's shape, as the callers' database role; and the clause that keeps organisations apart a second time as the migrations' database role, which no row rule binds. Then a database that the release before shaped, each of whose tokens is given an id.
 
 use access_domain::Bearer;
 use access_ports::suite::{self, actor, token};
@@ -22,6 +22,19 @@ use crate::apart::{id, migrated_before};
 async fn a_token_is_ended_by_its_id_and_no_other_is() {
     let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
     suite::a_token_is_ended_by_its_id_and_no_other_is(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// The tokens that are listed are the organisation's own that have not ended by the unit's time, and, of one actor, theirs alone.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' database role, which no row rule binds, so that it is the store's own statement that leaves out another organisation's.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn the_live_tokens_are_listed_and_an_actors_own_where_one_is_named() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::the_live_tokens_are_listed_and_an_actors_own_where_one_is_named(&empty).await;
     empty.remove().await.unwrap();
 }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a request of the board's shows besides what every endpoint reads alike: what the query of a read holds, the page of the feed, of a collection, of the list of cards or of the list of asks that is asked for, each read before the board is touched, and none printed. A command is read by [`firstorder_http::command`].
+//! What a request of the board's shows besides what every endpoint reads alike: what the query of a read holds, the page of the feed, of the list of cards or of the list of asks that is asked for, each read before the board is touched, and none printed. That of a collection is read by [`firstorder_http::listed`], and a command by [`firstorder_http::command`].
 //!
 //! Each query is read by the one reader of a query, [`firstorder_http::query`]: what stands here is which names each holds, and what each is told that holds another.
 
@@ -12,7 +12,7 @@ use wire::endpoints::{
     AFTER, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG, OF_TYPE, PAGE_LIMIT, after,
     holder, page_limit,
 };
-use wire::object::Id;
+
 use wire::{Code, Page};
 
 /// Returns what `query`, the feed's, asks for: the line after which the page begins, as `after=<seq>`, and the one card whose lines it holds, as `card=<id>`; none of each that it leaves out.
@@ -39,38 +39,6 @@ pub(crate) fn page(query: Option<&str>) -> Result<(Option<Seq>, Option<CardId>),
     ];
     firstorder_http::query(query, names, refused)?;
     Ok((line, card))
-}
-
-/// Returns what `query`, that of a read that lists a collection, asks for: the id after which the page begins, as `after=<id>`, and the most objects that it holds, as `limit=<number>`; none of each that it leaves out.
-///
-/// # Errors
-///
-/// `bad_request` where the query holds any other name, holds one of the two more than once, or gives `after` a value that is no object's id, or `limit` one that is no whole number from 1 to [`Page::MOST`], written in decimal digits alone.
-pub(crate) fn listed(query: Option<&str>) -> Result<(Option<Id>, Option<usize>), Stop> {
-    let most = Page::<()>::MOST;
-    let refused = |what: &str| {
-        Stop::new(
-            Code::BadRequest,
-            &format!(
-                "The list's query {what}: it holds `{AFTER}`, with an object's id, and `{PAGE_LIMIT}`, with a whole number from 1 to {most}, each at most once, and nothing else."
-            ),
-            &format!(
-                "Ask for the first page with no query; for the next, with `?{AFTER}=<id>`, the `after` of the last; and for a page of fewer than {most}, with `{PAGE_LIMIT}=<number>`."
-            ),
-        )
-    };
-    let (mut last, mut limit) = (None, None);
-    let names = [
-        Named::new(AFTER, "object's id", as_it_stands, &mut last),
-        Named::new(
-            PAGE_LIMIT,
-            "number of objects that a page holds",
-            page_limit,
-            &mut limit,
-        ),
-    ];
-    firstorder_http::query(query, names, refused)?;
-    Ok((last, limit))
 }
 
 /// Returns what `query`, that of the list of cards, asks for: what narrows it, as `board=<id>`, `role=<role>`, `owner=<actor's id>`, `holder=<holder>`, `tag=<id>` and `type=<name>`; the card after which the page begins, as `after=<seq>`, the number of the line that created it; and the most cards that the page holds, as `limit=<number>`; none of each that it leaves out.

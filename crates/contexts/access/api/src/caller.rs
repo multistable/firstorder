@@ -67,14 +67,14 @@ async fn told<S: Callers, N: Names>(
         |(organisation, secret)| async move {
             let CallersOwn { access, names } = own(&organisation);
             let told = caller_by_sign_in(&access, &names, &organisation, &secret).await;
-            told.map_err(|failure| not_told(&failure))
+            told.map_err(|failure| not_told(&failure, not_looked_up(WHO)))
         },
         NoSignIn::refusal,
         |text| async move {
             let token = own_token(Some(text), asked.opened_by()).map_err(no_bearer)?;
             let CallersOwn { access, names } = own(token.organisation());
             let told = caller_by_token(&access, &names, &token).await;
-            let told = told.map_err(|failure| not_told(&failure))?;
+            let told = told.map_err(|failure| not_told(&failure, not_looked_up(WHO)))?;
             told.map_err(no_bearer)
         },
         (NoBearer::Unknown.refusal(), NOT_SIGNED_IN),
@@ -83,8 +83,11 @@ async fn told<S: Callers, N: Names>(
     answered(asked, caller)
 }
 
+/// What a store that did not answer had to say of a credential.
+pub(crate) const WHO: &str = "who calls";
+
 /// Returns the refusal of a token that signs nobody in, for the reason `why`, with what every endpoint that takes the same types of token says to do about it.
-fn no_bearer(why: NoBearer) -> Stop {
+pub(crate) fn no_bearer(why: NoBearer) -> Stop {
     let fix = match why {
         NoBearer::Unknown => NOT_SIGNED_IN,
         NoBearer::Elsewhere => ELSEWHERE,
@@ -93,11 +96,11 @@ fn no_bearer(why: NoBearer) -> Stop {
     Stop::of(why.refusal(), fix)
 }
 
-/// Returns the refusal of a request that a store failed as `failure`, access's or the one that keeps the policy: the same request may be made again where the failure may pass, and any other is told by its word alone.
-fn not_told(failure: &Failure) -> Stop {
+/// Returns the refusal of a request that a store failed as `failure`, access's or the one that keeps the policy: `busy` where the failure may pass, and any other is told by its word alone.
+pub(crate) fn not_told(failure: &Failure, busy: Stop) -> Stop {
     let case = store(failure);
     match case.told {
-        Told::Busy => not_looked_up("who calls"),
+        Told::Busy => busy,
         Told::NotSignedIn | Told::Away | Told::AwayUntilMended | Told::Bug => bug(case.word),
     }
 }

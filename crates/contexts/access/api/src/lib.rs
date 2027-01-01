@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Where a person signs in from a browser, over HTTP: [`LOGIN`], where their browser begins, [`BACK`], where the issuer sends it back, and [`LOGOUT`], where it signs out. [`addresses`] mounts them for a program that is told of an issuer, [`no_issuer`] for one that is told of none, and [`by_opening`] for `up`, which signs in the person who runs it, by the code that it said. And where whoever calls asks who they are, [`CALLER_AT`](wire::endpoints::CALLER_AT), which [`caller()`] mounts for each of the three.
+//! Where a person signs in from a browser, over HTTP: [`LOGIN`], where their browser begins, [`BACK`], where the issuer sends it back, and [`LOGOUT`], where it signs out. [`addresses`] mounts them for a program that is told of an issuer, [`no_issuer`] for one that is told of none, and [`by_opening`] for `up`, which signs in the person who runs it, by the code that it said. And where whoever calls asks who they are, [`CALLER_AT`](wire::endpoints::CALLER_AT), which [`caller()`] mounts for each of the three, and where they list the organisation's tokens and end one, which [`tokens()`] does.
 //!
-//! That one is an endpoint of `wire::endpoints`, which a client calls as a page of the app does, by the one credential that it shows. The four addresses of signing in are none: no client calls them, only a browser, which is known here by its cookies and by no token. A browser goes to two of them itself, and those send it on to another address: the issuer's, the program's first page, or [`PAGE`], the app's page of signing in, whose query says by a code why its person was not signed in, for that page to word. A page of the app calls the other two, and those answer the envelope that every command does.
+//! Those are endpoints of `wire::endpoints`, which a client calls as a page of the app does, by the one credential that it shows. The four addresses of signing in are none: no client calls them, only a browser, which is known here by its cookies and by no token. A browser goes to two of them itself, and those send it on to another address: the issuer's, the program's first page, or [`PAGE`], the app's page of signing in, whose query says by a code why its person was not signed in, for that page to word. A page of the app calls the other two, and those answer the envelope that every command does.
 //!
-//! At those four nobody is told whether there is an organisation of the id that they gave, nor which judgement refused them: what a person is told is one of a few things, and the program's log says which case it was. At `up`, which has one person, whoever shows its code is told whether it was used, since somebody else may have used it. No answer of theirs, no address and no log line holds the code of an invitation or of an opening, a secret, a person's address or their subject, but for the cookies and what the issuer is sent; and the address at the issuer is answered to the browser that asked, and to nothing else. The endpoint tells a person their own address, and nobody else's, and no log line holds it.
+//! At those four nobody is told whether there is an organisation of the id that they gave, nor which judgement refused them: what a person is told is one of a few things, and the program's log says which case it was. At `up`, which has one person, whoever shows its code is told whether it was used, since somebody else may have used it. No answer of theirs, no address and no log line holds the code of an invitation or of an opening, a secret, a person's address or their subject, but for the cookies and what the issuer is sent; and the address at the issuer is answered to the browser that asked, and to nothing else. The endpoint that tells who calls tells a person their own address, and nobody else's, and no log line holds it.
 //!
 //! No answer of those four is kept by what stands between, and the browser names none of them to where it goes next, since the one that it comes back to holds the issuer's code.
 
@@ -12,6 +12,7 @@ mod caller;
 mod login;
 mod logout;
 mod opened;
+mod tokens;
 mod told;
 mod why;
 
@@ -30,6 +31,7 @@ use wire::endpoints::{Address, Method};
 
 pub use caller::{CallersOwn, caller};
 pub use opened::Opens;
+pub use tokens::tokens;
 
 /// The path where a person's browser begins to sign in: by `GET`, with the organisation's id as `org`, and by `POST`, with the code of an invitation too, which so stands in no address.
 pub const LOGIN: &str = "/v1/login";

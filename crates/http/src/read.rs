@@ -3,6 +3,7 @@
 
 use std::future::poll_fn;
 use std::pin::Pin;
+use std::str::FromStr;
 use std::time::Duration;
 
 use axum::body::{Body, Bytes, HttpBody as _};
@@ -11,8 +12,8 @@ use axum::routing::MethodFilter;
 use percent_encoding::percent_decode_str;
 use tokio::task::yield_now;
 use tokio::time::timeout;
-use wire::Code;
-use wire::endpoints::{ABSENT, IF_NONE_MATCH, Method};
+use wire::endpoints::{ABSENT, AFTER, IF_NONE_MATCH, Method, PAGE_LIMIT, page_limit};
+use wire::{Code, Page};
 
 use crate::answer::Stop;
 
@@ -23,6 +24,7 @@ pub const fn filter(method: Method) -> MethodFilter {
         Method::Get => MethodFilter::GET,
         Method::Post => MethodFilter::POST,
         Method::Put => MethodFilter::PUT,
+        Method::Delete => MethodFilter::DELETE,
     }
 }
 
@@ -101,6 +103,34 @@ pub fn query_among<const N: usize, E>(
     refused: impl Fn(&str) -> E,
 ) -> Result<(), E> {
     given(query, names, Others::PassedOver, refused)
+}
+
+/// Returns what `asked`, the query of a read that lists a collection, asks for: the id after which the page begins, as `after=<id>`, which is a slug or a UUID and so holds only what a query writes as itself, and the most objects that it holds, as `limit=<number>`; none of each that it leaves out.
+///
+/// # Errors
+///
+/// `bad_request` where the query holds any other name, holds one of the two more than once, or gives `after` a value that is no id of `T`'s, or `limit` one that is no whole number from 1 to [`Page::MOST`], written in decimal digits alone.
+pub fn listed<T: FromStr>(asked: Option<&str>) -> Result<(Option<T>, Option<usize>), Stop> {
+    let most = Page::<()>::MOST;
+    let refused = |what: &str| {
+        Stop::new(
+            Code::BadRequest,
+            &format!(
+                "The list's query {what}: it holds `{AFTER}`, with an object's id, and `{PAGE_LIMIT}`, with a whole number from 1 to {most}, each at most once, and nothing else."
+            ),
+            &format!(
+                "Ask for the first page with no query; for the next, with `?{AFTER}=<id>`, the `after` of the last; and for a page of fewer than {most}, with `{PAGE_LIMIT}=<number>`."
+            ),
+        )
+    };
+    let (mut last, mut limit) = (None, None);
+    let most_of = "number of objects that a page holds";
+    let names = [
+        Named::new(AFTER, "object's id", |id| id.parse().ok(), &mut last),
+        Named::new(PAGE_LIMIT, most_of, page_limit, &mut limit),
+    ];
+    query(asked, names, refused)?;
+    Ok((last, limit))
 }
 
 /// What becomes of a name that whoever reads a query does not read.

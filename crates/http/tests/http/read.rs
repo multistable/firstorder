@@ -134,17 +134,22 @@ fn holding(name: header::HeaderName, value: &[u8]) -> HeaderMap {
 
 /// Each method of the published language is matched by the router's own filter of that method, and by no other.
 ///
-/// Scenario: the filter of each of the three methods is asked for.
+/// Scenario: the filter of each of the four methods is asked for.
 ///
 /// Expected behavior:
-/// - they are the router's `GET`, `POST` and `PUT`, in the order of the methods.
+/// - they are the router's `GET`, `POST`, `PUT` and `DELETE`, in the order of the methods.
 #[test]
 fn each_method_is_matched_by_its_own_filter() {
-    let filters = [Method::Get, Method::Post, Method::Put].map(filter);
+    let methods = [Method::Get, Method::Post, Method::Put, Method::Delete];
 
     assert_eq!(
-        filters,
-        [MethodFilter::GET, MethodFilter::POST, MethodFilter::PUT]
+        methods.map(filter),
+        [
+            MethodFilter::GET,
+            MethodFilter::POST,
+            MethodFilter::PUT,
+            MethodFilter::DELETE,
+        ]
     );
 }
 

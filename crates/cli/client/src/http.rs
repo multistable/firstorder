@@ -122,6 +122,7 @@ impl Transport for Http {
                 .header("content-type", "application/json")
                 .header(TOKEN, &token)
                 .send(&body[..]),
+            Method::Delete => agent.delete(&url).header(TOKEN, &token).call(),
         };
         let bound = self.bound().unwrap_or_default();
         let response = answered.map_err(|error| Box::new(unheard(&error, call, server, bound)))?;

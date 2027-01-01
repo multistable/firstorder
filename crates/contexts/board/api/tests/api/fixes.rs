@@ -68,7 +68,7 @@ const READ: &[Code] = &[
 ];
 
 /// Each method of an endpoint, by which alone a code's fix differs from one endpoint to another.
-const METHODS: [Method; 3] = [Method::Get, Method::Post, Method::Put];
+const METHODS: [Method; 4] = [Method::Get, Method::Post, Method::Put, Method::Delete];
 
 /// A code that none of the board's endpoints refuses with today says so, at each endpoint, and no other code's fix does: each has its own.
 ///

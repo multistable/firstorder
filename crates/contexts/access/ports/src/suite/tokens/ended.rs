@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of a token's end before its time: it is found by its id and ended by it, under the tokens' lock, once, and by its own organisation's store alone.
+//! The clauses of a token's end before its time: it is found by its id and ended by it, under the tokens' lock, once, and by its own organisation's store alone; and that of the list of those that have not ended.
 
 use access_domain::token::lasts;
 use access_domain::{Bearer, TokenType};
 use wire::Time;
 use wire::access::TokenId;
+use wire::board::ActorId;
 
 use crate::suite::Stores;
 use crate::suite::given::{
@@ -33,6 +34,18 @@ async fn found<S: Stores>(stores: &S, org: &str, seconds: i64, id: TokenId) -> O
     let unit = stores.begin_in(organisation(org), at(seconds, 0)).await;
     let unit = sure(store.lock_tokens(unit).await, "lock_tokens");
     sure(store.kept_token(unit, id).await, "kept_token").1
+}
+
+/// Returns the tokens that the store of the organisation `org` lists in a unit of it at `seconds`, each of them, or those of the actor `whose` where it names one.
+async fn listed<S: Stores>(
+    stores: &S,
+    org: &str,
+    seconds: i64,
+    whose: Option<ActorId>,
+) -> Vec<KeptToken> {
+    let store = stores.store_of(&organisation(org));
+    let unit = stores.begin_in(organisation(org), at(seconds, 0)).await;
+    sure(store.live_tokens(unit, whose).await, "live_tokens").1
 }
 
 /// Ends the token `id` by the store of the organisation `org`, in a unit of it at `seconds` that locks the tokens and is kept where the store ended the token; returns what it failed with.
@@ -120,6 +133,54 @@ pub async fn a_token_is_ended_by_its_id_and_no_other_is<S: Stores>(stores: &S) {
         .collect();
     assert_eq!([one, two], *ended);
     assert_eq!(read, [Found::Ended, Found::Ended, Found::Live(main)]);
+}
+
+/// The tokens that are listed are the organisation's own that have not ended by the unit's time, whoever they are given to, in the order of their ids; and, of one actor, theirs alone.
+///
+/// Scenario: Grace's tokens 1 and 2, by her laptop, and the token 3 of the pool `main` are kept in `acme` at 0 s, and the token 1 is ended at 10 s. The tokens of `acme` are listed at 5 s, at 20 s, and at the instant at which a laptop's has lasted; those of Grace, and of an actor who has none, at 20 s; and those of `beta` at 20 s. No unit of a list locks the tokens.
+///
+/// Expected behavior:
+/// - at 5 s the three are listed, in the order of their ids, each as it was made; at 20 s the tokens 2 and 3; and at that instant the token 3 alone;
+/// - of Grace, the token 2 is listed alone, and of the other actor none;
+/// - `beta` lists none.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn the_live_tokens_are_listed_and_an_actors_own_where_one_is_named<S: Stores>(
+    stores: &S,
+) {
+    let grace = email("grace@example.com");
+    let unit = stores.begin(at(0, 0)).await;
+    let (unit, person) = sure(stores.store().actor(unit, &grace, actor(1)).await, "actor");
+    stores.finish(unit).await;
+    let (laptop, main) = (Bearer::Laptop(person), Bearer::Pool(pool("main")));
+    let zero = async || stores.begin(at(0, 0)).await;
+    let ended_first = made(stores, zero().await, 1, &laptop).await;
+    let second = made(stores, zero().await, 2, &laptop).await;
+    let second = standing(second, &laptop, at(0, 0));
+    let third = made(stores, zero().await, 3, &main).await;
+    let third = standing(third, &main, at(0, 0));
+    let first = standing(ended_first, &laptop, at(0, 0));
+    let mut all = vec![first, second.clone(), third.clone()];
+
+    let before = listed(stores, ORGANISATION, 5, None).await;
+    let end = ended(stores, ORGANISATION, 10, ended_first).await;
+    let after = listed(stores, ORGANISATION, 20, None).await;
+    let lasted = i64::from(lasts(TokenType::Laptop));
+    let later = listed(stores, ORGANISATION, lasted, None).await;
+    let own = listed(stores, ORGANISATION, 20, Some(person)).await;
+    let nobodys = listed(stores, ORGANISATION, 20, Some(actor(9))).await;
+    let theirs = listed(stores, OTHER, 20, None).await;
+
+    assert_eq!(case(end.as_ref()), None);
+    all.sort_by_key(|kept| kept.id);
+    assert_eq!(before, all);
+    all.retain(|kept| kept.id != ended_first);
+    assert_eq!(after, all);
+    assert_eq!(later, [third]);
+    assert_eq!(own, [second]);
+    assert_eq!([nobodys, theirs], [const { Vec::new() }; 2]);
 }
 
 /// A token is ended once, and one that ran out, or that the organisation does not keep, is not ended: each such end is `Corrupt`, and leaves when the token ended as it was.

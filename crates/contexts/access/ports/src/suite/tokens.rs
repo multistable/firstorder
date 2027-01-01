@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the tokens: read by their hash and the database's clock, and not kept once their organisation was removed, live by a unit's time until their type has lasted and for any owner asked, kept only under the tokens' lock, once, for an actor kept, of the kind that its type is for, or for a pool, and one unit after another; and, in `ended`, ended by their id before their time.
+//! The clauses of the tokens: read by their hash and the database's clock, and not kept once their organisation was removed, live by a unit's time until their type has lasted and for any owner asked, kept only under the tokens' lock, once, for an actor kept, of the kind that its type is for, or for a pool, and one unit after another; and, in `ended`, ended by their id before their time, and listed until they have ended.
 
 mod ended;
 
@@ -20,6 +20,7 @@ pub use ended::{
     a_token_is_ended_by_its_id_and_no_other_is,
     a_token_is_neither_found_nor_ended_by_another_organisation,
     a_token_that_has_ended_is_not_ended_again,
+    the_live_tokens_are_listed_and_an_actors_own_where_one_is_named,
 };
 
 /// Returns how many seconds a laptop's token lasts.

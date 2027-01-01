@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use firstorder_wire::access::{
     AutomationMade, CallerView, Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations,
-    Permission, PublishedPermission,
+    Permission, PublishedPermission, TokenView,
 };
 use firstorder_wire::board::plan::Plan;
 use firstorder_wire::board::{
@@ -277,6 +277,15 @@ where
     .concat()
 }
 
+/// Returns each sample of what the two endpoints of the tokens answer: a page of them, beside a refusal, and one that was ended.
+fn tokens() -> Vec<Value> {
+    [
+        envelopes(Page::<TokenView>::samples(), vec![usage()]),
+        envelopes(TokenView::samples(), Vec::new()),
+    ]
+    .concat()
+}
+
 /// Returns each sample of what a write of a pool takes, and of its whole answer.
 fn pools() -> Vec<Value> {
     [
@@ -376,6 +385,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             "contracts/pool-sessions.json",
             json_of(PoolSessions::samples()),
         ),
+        ("contracts/tokens.json", tokens()),
         (
             "contracts/delivery-arrival.json",
             json_of(DeliveryArrival::samples()),

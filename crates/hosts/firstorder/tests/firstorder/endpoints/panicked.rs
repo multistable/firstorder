@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What each endpoint of the table answers a request whose work panics, by which word it names itself there, and what is logged of it, asked over HTTP of the router of access's endpoint, of the board's, of flow's and of landing's, served in the test's own process over stores whose making panics. The built program is not run, since no request is known to make it panic, and no database is asked.
+//! What each endpoint of the table answers a request whose work panics, by which word it names itself there, and what is logged of it, asked over HTTP of the router of access's endpoints, of the board's, of flow's and of landing's, served in the test's own process over stores whose making panics. The built program is not run, since no request is known to make it panic, and no database is asked.
 
 use std::future::{Future, ready};
 use std::net::SocketAddr;
@@ -10,7 +10,7 @@ use access_infrastructure::{ClusterIssuers, PostgresStore as AccessStore};
 use axum::Router;
 use axum::http::HeaderMap;
 use board_api::Stores;
-use board_application::PolicyNames;
+use board_application::{PolicyNames, TokenParts};
 use board_infrastructure::PostgresStore as BoardStore;
 use flow_application::{CardParts, Means, PoolParts, TurnParts, Waited};
 use flow_infrastructure::{PostgresAttempts, PostgresPools};
@@ -93,11 +93,13 @@ impl<M: Fn() -> ! + Send + Sync> Receiving for Unreceived<M> {
     }
 }
 
-/// Returns access's endpoint, the board's, flow's and landing's over stores that each request asks of `made`, which never gives any.
+/// Returns access's endpoints, the board's, flow's and landing's over stores that each request asks of `made`, which never gives any.
 pub(super) fn endpoints_over(made: impl Fn() -> ! + Clone + Send + Sync + 'static) -> Router {
     let (unmade, unreceived) = (made.clone(), Unreceived(made.clone()));
     let own =
         move |_: &OrganisationId| -> CallersOwn<AccessStore, PolicyNames<BoardStore>> { unmade() };
+    let unmade = made.clone();
+    let tokens = move |_: &OrganisationId| -> TokenParts<BoardStore, AccessStore> { unmade() };
     let unmade = made.clone();
     let stores = move |_: &OrganisationId| -> Stores<BoardStore, AccessStore> { unmade() };
     let unmade = made.clone();
@@ -120,6 +122,7 @@ pub(super) fn endpoints_over(made: impl Fn() -> ! + Clone + Send + Sync + 'stati
         ClusterIssuers,
     > { made() };
     access_api::caller(own, None)
+        .merge(access_api::tokens(tokens, None))
         .merge(board_api::endpoints(stores, None))
         .merge(flow_api::making(parts.clone(), None))
         .merge(flow_api::endpoints(parts, None))
@@ -132,6 +135,7 @@ pub(super) fn endpoints_over(made: impl Fn() -> ! + Clone + Send + Sync + 'stati
 fn answered(listen: SocketAddr, request: &Asked) -> String {
     let token = match request.asks {
         Asks::Permissions { first: _, also: _ }
+        | Asks::OwnOr(_)
         | Asks::Connector
         | Asks::Themselves
         | Asks::Signature => made_up(LOCAL),
@@ -143,7 +147,7 @@ fn answered(listen: SocketAddr, request: &Asked) -> String {
 
 /// A request whose work panics is answered as the program's own failure, at each endpoint, and nothing of the panic's words, which may hold a value from outside, reaches its caller; and the answer and the log line each name the endpoint that was asked, and no other.
 ///
-/// Scenario: access's endpoint, the board's, flow's and landing's are served over stores whose making panics with marked words; for each row of the table of the endpoints, one request that the endpoint reads is made from the row, and is sent by a token of the type that the endpoint takes and of the organisation that its address names, so that the work of each comes to ask for its stores.
+/// Scenario: access's endpoints, the board's, flow's and landing's are served over stores whose making panics with marked words; for each row of the table of the endpoints, one request that the endpoint reads is made from the row, and is sent by a token of the type that the endpoint takes and of the organisation that its address names, so that the work of each comes to ask for its stores.
 ///
 /// Expected behavior:
 /// - a request is made for every row of the table, and there is one row at least;

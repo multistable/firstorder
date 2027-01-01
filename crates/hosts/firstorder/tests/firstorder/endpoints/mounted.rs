@@ -45,9 +45,9 @@ fn a_routers_print_names_each_endpoint_that_it_mounts() {
     );
 }
 
-/// The board's router mounts what the table declares of it and nothing else, so that no path of the board's is answered that no row declares, and no row but a pool's, a turn host's, that of why a card waits, the one that tells a caller who they are or the one of the forge's deliveries declares one that the board does not answer.
+/// The board's router mounts what the table declares of it and nothing else, so that no path of the board's is answered that no row declares, and no row but a pool's, a turn host's, that of why a card waits, the one that tells a caller who they are, those of the tokens or the one of the forge's deliveries declares one that the board does not answer.
 ///
-/// Scenario: what the board's router mounts is read beside the address of each row of the table, but those of the collections `pools` and `turns` and the one that says why a card waits, which are flow's, the caller's, which is access's, and that of `deliveries`, which is landing's.
+/// Scenario: what the board's router mounts is read beside the address of each row of the table, but those of the collections `pools` and `turns` and the one that says why a card waits, which are flow's, the caller's and those of the tokens, which are access's, and that of `deliveries`, which is landing's.
 ///
 /// Expected behavior:
 /// - each of those addresses is mounted, by its method and its path, and each that is mounted is the address of a row.
@@ -61,6 +61,7 @@ fn the_router_mounts_each_address_of_the_table_and_no_other() {
                 "/turns/",
                 "/{card}/why",
                 CALLER_AT.path,
+                "/tokens",
                 "/deliveries/",
             ];
             !others.iter().any(|part| address.contains(part))

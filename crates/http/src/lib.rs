@@ -7,7 +7,7 @@
 //! 2. the one credential that it shows, which [`shown`] returns, a token or a browser's sign-in, by its text: of a browser's, that the request comes from a page of the program's own; that the credential is one of ours, of a type that the endpoint takes, as [`Asked::opened_by`] gives them from the endpoint's row of the table; and then that it is of the organisation that the path names, but at the one endpoint that takes a credential and whose path names none, which answers for the credential's own;
 //! 3. a part of its path that decides whether the credential opens the endpoint, as the id of a pool does, which the making of that pool reads here too, and as the card and the turn of a turn host's request do;
 //! 4. whose the credential is, or, of a token that nothing keeps, whether it has ended, which is the first thing that a store is asked: where it did not say, a context whose caller is told what to send again refuses in its own words, and [`not_looked_up`] is the refusal of a context that has none of its own there;
-//! 5. what the request asks: that it makes an object, by [`makes`], and what its query holds, by [`query`], which takes each name that the endpoint reads, a [`Named`], once at the most, and no other; of a command, its name, its key and the revision that it expects;
+//! 5. what the request asks: that it makes an object, by [`makes`], and what its query holds, by [`query`], which takes each name that the endpoint reads, a [`Named`], once at the most, and no other, and, of a read that lists a collection, by [`listed`]; of a command, its name, its key and the revision that it expects;
 //! 6. its body, by [`body`], which refuses unread one that states a length past the endpoint's own limit, and reads any other up to that limit, as its bytes came, for [`BODY_SECONDS`] at most, so that what opened the request is never held open by a body that does not come; and then as what the endpoint takes, by [`json`], which says in one sentence each that a body is no JSON and that it is none of that endpoint's, as [`misshapen`] does for a context that reads the value further itself, and holds no text that was sent where none is taken; an endpoint whose body may hold a secret has it withhold, by [`Why`], whatever else the reader says.
 //!
 //! A command is read through the last two by [`command`], at each address whose path names one, and by [`creation`] at the one that makes a card.
@@ -44,4 +44,4 @@ pub use command::{BAD_KEY, CommandSent, command, creation};
 pub use credential::{Browser, Shown, shown, whose};
 pub use json::{Why, json, misshapen};
 pub use mount::{address_as, ended, endpoint, whole};
-pub use read::{BODY_SECONDS, Named, body, decoded, filter, makes, query, query_among};
+pub use read::{BODY_SECONDS, Named, body, decoded, filter, listed, makes, query, query_among};

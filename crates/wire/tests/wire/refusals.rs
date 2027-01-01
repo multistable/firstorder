@@ -494,6 +494,7 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/pools.json",
             "contracts/pool-runner.json",
             "contracts/turn-host.json",
+            "contracts/tokens.json",
             "contracts/deliveries.json",
         ]
     );
