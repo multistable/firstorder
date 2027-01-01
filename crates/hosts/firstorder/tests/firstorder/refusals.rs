@@ -231,7 +231,7 @@ const FIRST_STEPS: [(&str, &str); 14] = [
     ("bad_key", NO_KEY),
     ("bad_key", NO_KEY),
     ("bad_request", "The command's query gives `expect` a value"),
-    ("bad_request", "The body is not the arguments of `comment`"),
+    ("bad_request", "The body is not what `comment` takes: "),
 ];
 
 /// The message of a request that shows no token of ours.

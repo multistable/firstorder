@@ -4,6 +4,7 @@
 import type { ReactElement, ReactNode } from "react";
 
 import { LinkTo } from "../action/index.ts";
+import { type RefusalDrawn, RefusalLine } from "../refusal/index.ts";
 import { Mark } from "../state/index.ts";
 import { brought, Fact, Facts, Paragraph, PieceKey, styled, type Width } from "../text/index.ts";
 
@@ -66,8 +67,11 @@ type About =
 
 /**
  * One that waits: what it is about, what it wants, how long it has waited, its question or its reason, then
- * a `Button` for each answer. Its wait is hatched where the server is `out` of reach (DS-COND-001). One that
- * a press brings in is `broughtIn`, and takes the focus as it comes.
+ * a `Button` for each answer. Where its answer was `refused`, that stands beneath its question, whose
+ * answers are to be given still; of one that is `over`, which takes none of them any more, it stands in the
+ * question's place (DS-KIT-003). Its wait is hatched where the server is `out` of reach (DS-COND-001). One
+ * that a press brings in, or that the page was opened at, is `broughtIn`: its words take the focus as it
+ * comes, and none of its answers does.
  */
 export function Ask({
   thing,
@@ -76,6 +80,8 @@ export function Ask({
   waited,
   out = false,
   says,
+  refused,
+  over = false,
   broughtIn = false,
   children,
 }: About & {
@@ -83,13 +89,15 @@ export function Ask({
   readonly waited: string;
   readonly out?: boolean;
   readonly says: string;
+  readonly refused?: RefusalDrawn | undefined;
+  readonly over?: boolean;
   readonly broughtIn?: boolean;
   readonly children: ReactNode;
 }): ReactElement {
   return (
-    <li className="k-item" ref={broughtIn ? brought : undefined}>
+    <li className="k-item">
       <Mark shape="diamond" tone="person" />
-      <div className="k-item-body">
+      <div className="k-item-body" ref={broughtIn ? brought : undefined}>
         {width === "phone" ? (
           <Paragraph>
             <Named thing={thing} />
@@ -110,7 +118,8 @@ export function Ask({
             </Fact>
           </Facts>
         </div>
-        <Paragraph textStyle="s">{says}</Paragraph>
+        {over ? null : <Paragraph textStyle="s">{says}</Paragraph>}
+        {refused === undefined ? null : <RefusalLine refused={refused} />}
       </div>
       <div className="k-item-acts">{children}</div>
     </li>

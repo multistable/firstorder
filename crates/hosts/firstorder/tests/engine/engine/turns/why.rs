@@ -97,7 +97,8 @@ impl Program {
             readers: self.both.attempts(),
         };
         let grace = SignedIn::Laptop(ActorId::numbered(GRACE));
-        parts.why(grace, &card.to_string()).await.unwrap()
+        let why = parts.why(grace, &card.to_string()).await;
+        why.unwrap().unwrap()
     }
 
     /// Returns the code of why `card` waits.

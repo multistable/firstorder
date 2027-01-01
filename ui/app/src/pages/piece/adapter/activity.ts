@@ -6,7 +6,7 @@ import type { FeedItem } from "firstorder/contracts/feed";
 import type { Lacking } from "./lacking.ts";
 import type { Author, Entry, Piece, Standing } from "../port.ts";
 import { type PieceRead, textOf } from "./read.ts";
-import { addressee, restsOn } from "./standing.ts";
+import { addressee, HOLDS, type Open } from "./standing.ts";
 
 /** How many of the last entries are drawn: as many as the longest of the signed boards. */
 const DRAWN = 6;
@@ -15,6 +15,8 @@ const DRAWN = 6;
 interface From {
   readonly read: PieceRead;
   readonly standing: Standing;
+  /** The ask that the page draws by itself, which is not told among what happened. */
+  readonly ask: Open | undefined;
   readonly lacking: Lacking;
 }
 
@@ -53,8 +55,8 @@ function reachOf(by: Author, words: string, lacking: Lacking): { readonly reache
   return reached === undefined ? {} : { reached };
 }
 
-/** Returns the entry of a question, settled or open, but for the one that stands at the head of the page. */
-function asked({ read, standing, lacking }: From, told: Told): Entry | undefined {
+/** Returns the entry of a question, settled or open, but for the one that the page draws by itself. */
+function asked({ read, ask: drawn, lacking }: From, told: Told): Entry | undefined {
   const { card } = read;
   const ask = card.asks.find((one) => one.ask === textOf(told.line, "ask"));
   const by = authorOf(told, lacking);
@@ -62,7 +64,7 @@ function asked({ read, standing, lacking }: From, told: Told): Entry | undefined
     return undefined;
   }
   const to = addressee(card, ask.to);
-  return standing.kind === "question" && restsOn(read, lacking.reader)?.ask === ask.ask
+  return drawn?.ask === ask.ask
     ? undefined
     : {
         kind: "asked",
@@ -129,11 +131,10 @@ function entry(from: From, line: FeedItem): Entry | undefined {
       return note(from, told);
     case "card.taken":
       return { kind: "taken-over", at, by: name(actor) };
-    case "tag.added":
-      if (textOf(line, "tag") === "paused") {
-        return { kind: "paused", at, by: name(actor) };
-      }
-      return textOf(line, "tag") === "quarantined" ? { kind: "quarantined", at } : undefined;
+    case "tag.added": {
+      const hold = HOLDS.find((tag) => tag === textOf(line, "tag"));
+      return hold === undefined ? undefined : { kind: hold, at, by: name(actor) };
+    }
     case "ask.put":
       return asked(from, told);
     case "ask.answered":
