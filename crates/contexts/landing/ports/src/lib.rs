@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Landing's ports: the forge, which landing reads through [`Forge`], each pull as found, or the failure (of the forge) that says why it was not found, in the published language's shapes, and what a delivery that the forge sent says, or by [`Unreadable`] why its body did not read; and [`Failed`], the failure that ends an asking, which [`Failed::of`] alone sorts from a missing pull.
+//! Landing's ports: the forge, which landing reads through [`Forge`], each pull as found, or the failure (of the forge) that says why it was not found, in the published language's shapes, the pulls of a branch, what stands on a pull and whether a person may write to a repository, and what a delivery that the forge sent says, or by [`Unreadable`] why its body did not read; and [`Failed`], the failure that ends an asking, which [`Failed::of`] alone sorts from a missing pull.
 //!
 //! Nothing here knows a forge: an `infrastructure` meets the port, and landing's application calls it. Under the feature `suite`, `suite` holds the clauses that every forge, a stand-in among them, is held to.
 

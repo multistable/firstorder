@@ -7,13 +7,15 @@ use std::time::Duration;
 use bytes::Bytes;
 use http::header::{AUTHORIZATION, USER_AGENT};
 use http::{HeaderMap, HeaderName, HeaderValue, Uri};
-use landing_domain::Said;
+use landing_domain::{OnPull, Said};
 use landing_ports::{Failed, Forge, Unreadable};
 use outward::{Outward, Question, Redirects, called, may_be_asked};
-use wire::landing::{EventName, ForgeFailure, PullFound, PullRef};
+use wire::landing::{
+    BranchName, EventName, ForgeFailure, Login, PullFound, PullRef, RepositoryName,
+};
 
 use crate::deliveries::said;
-use crate::failure::{Unanswered, failure};
+use crate::failure::{Unanswered, succeeded};
 use crate::pull::found;
 
 /// The address of GitHub's REST API.
@@ -28,11 +30,11 @@ const VERSION: HeaderValue = HeaderValue::from_static("2022-11-28");
 /// Who asks, which GitHub's REST API wants said, and refuses a question that does not say it.
 const ASKER: HeaderValue = HeaderValue::from_static("firstorder");
 
-/// How long GitHub has for one pull, from the first look for its server to the last byte of its answer, a redirect among it. It is well short of what the engine gives one asking for all of a card's pulls, so that a GitHub that does not answer is said to be what failed.
-const LONGEST: Duration = Duration::from_secs(30);
+/// How long GitHub has for one question, a pull's among them, from the first look for its server to the last byte of its answer, a redirect among it. It is well short of what the engine gives one asking for all of a card's pulls, so that a GitHub that does not answer is said to be what failed.
+pub(crate) const LONGEST: Duration = Duration::from_secs(30);
 
-/// How many bytes of an answer are read at the most: 1 MiB. A pull's answer is tens of thousands, with a text that GitHub keeps short; past this it is no pull's, and the program's memory is not its sender's to fill.
-const GREATEST: usize = 1024 * 1024;
+/// How many bytes of an answer are read at the most: 1 MiB. A pull's answer is tens of thousands, with a text that GitHub keeps short; past this it is no pull's, nor what stands on one, which is asked for without a word that anybody wrote; and the program's memory is not its sender's to fill.
+pub(crate) const GREATEST: usize = 1024 * 1024;
 
 /// The forge, read on GitHub, as one account sees it.
 ///
@@ -40,11 +42,11 @@ const GREATEST: usize = 1024 * 1024;
 #[derive(Clone, Debug)]
 pub struct GitHub {
     /// What asks.
-    outward: Outward,
+    pub(crate) outward: Outward,
     /// The address of the REST API, with no `/` at its end.
-    address: String,
+    pub(crate) address: String,
     /// The headers of each question, the account's token among them where there is one.
-    headers: HeaderMap,
+    pub(crate) headers: HeaderMap,
 }
 
 /// Why GitHub's client could not be made.
@@ -94,10 +96,9 @@ impl GitHub {
     }
 
     /// Returns what GitHub holds of `pull`, asked once, or why it gave none, a limit kept apart. Where GitHub is asked, the asking is in a span of its own, named by its path's template, which names no pull and no account.
-    ///
-    /// An answer that did not come whole in time is one of a forge that did not answer; and one that is too long is read by its status, as GitHub may say with a long page that it cannot answer, and else is one that the adapter cannot read.
     async fn one(&self, pull: &PullRef) -> Result<PullFound, Unanswered> {
-        let Some(address) = self.address(pull) else {
+        let Some(address) = self.address(&pull.repository, &format!("pulls/{}", pull.number))
+        else {
             return Err(Unanswered::Failed(ForgeFailure::Missing));
         };
         let answer = self
@@ -113,38 +114,16 @@ impl GitHub {
                 redirects: Redirects::OnceOnTheSameServer,
             })
             .await;
-        match answer {
-            Ok(answer) if answer.status.is_success() => {
-                found(pull, &answer.body).map_err(Unanswered::Failed)
-            }
-            Ok(answer) => Err(failure(answer.status, &answer.headers, &answer.body)),
-            Err(outward::Unanswered::TooLong { status, headers }) if !status.is_success() => {
-                Err(failure(status, &headers, &[]))
-            }
-            Err(outward::Unanswered::TooLong {
-                status: _,
-                headers: _,
-            }) => Err(Unanswered::Failed(ForgeFailure::Unreadable)),
-            Err(
-                outward::Unanswered::Address
-                | outward::Unanswered::Late
-                | outward::Unanswered::Unreachable
-                | outward::Unanswered::Unbelieved,
-            ) => Err(Unanswered::Failed(ForgeFailure::Unreachable)),
-        }
+        found(pull, &succeeded(answer)?.body).map_err(Unanswered::Failed)
     }
 
-    /// Returns the address of `pull` on GitHub's REST API, or none where its repository's name holds a character that no name on GitHub holds, so that GitHub can hold no such pull.
-    fn address(&self, pull: &PullRef) -> Option<Uri> {
-        let named = pull
-            .repository
+    /// Returns the address of `path` under `repository` on GitHub's REST API, or none where the repository's name holds a character that no name on GitHub holds, so that GitHub can hold no such repository.
+    pub(crate) fn address(&self, repository: &RepositoryName, path: &str) -> Option<Uri> {
+        let named = repository
             .as_str()
             .chars()
             .all(|character| character.is_ascii_alphanumeric() || "-._/".contains(character));
-        let address = format!(
-            "{}/repos/{}/pulls/{}",
-            self.address, pull.repository, pull.number
-        );
+        let address = format!("{}/repos/{repository}/{path}", self.address);
         named.then_some(address)?.parse().ok()
     }
 }
@@ -170,6 +149,29 @@ impl Forge for GitHub {
             found.push(answer);
         }
         found
+    }
+
+    async fn of_branch(
+        &self,
+        repository: &RepositoryName,
+        branch: &BranchName,
+    ) -> Result<Vec<PullFound>, ForgeFailure> {
+        let pulls = self.pulls_from(repository, branch).await;
+        pulls.map_err(|unanswered| unanswered.failure())
+    }
+
+    async fn on(&self, pull: &PullRef) -> Result<OnPull, ForgeFailure> {
+        let stands = self.stands_on(pull).await;
+        stands.map_err(|unanswered| unanswered.failure())
+    }
+
+    async fn may_write(
+        &self,
+        repository: &RepositoryName,
+        person: &Login,
+    ) -> Result<bool, ForgeFailure> {
+        let writes = self.writes(repository, person).await;
+        writes.map_err(|unanswered| unanswered.failure())
     }
 
     fn told(&self, event: &EventName, body: &str) -> Result<Said, Unreadable> {

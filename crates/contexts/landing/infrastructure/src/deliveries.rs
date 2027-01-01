@@ -7,7 +7,7 @@
 
 mod events;
 mod fields;
-mod states;
+pub(crate) mod states;
 
 use std::fmt::{self, Debug, Display, Formatter};
 

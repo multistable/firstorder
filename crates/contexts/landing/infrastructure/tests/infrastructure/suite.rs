@@ -3,14 +3,37 @@
 
 use firstorder_landing_infrastructure::GitHub;
 use jiff::Timestamp;
-use landing_domain::Said;
+use landing_domain::{OnPull, Said};
 use landing_ports::suite::{self, Forges, Scripts};
 use landing_ports::{Forge, Unreadable};
+use serde_json::{Value, json};
 use wire::Time;
-use wire::landing::{EventName, ForgeFailure, PullFound, PullRef};
-use wiremock::{MockServer, ResponseTemplate};
+use wire::landing::{
+    BranchName, EventName, ForgeFailure, Login, PullFound, PullRef, RepositoryName,
+};
+use wiremock::matchers::{method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::stand_in::{answer, answering, open_body};
+use crate::standing::everything;
+
+/// Returns what GitHub answers a question that is scripted as `scripts` says: `holds`, or the answer that its documentation gives for the failure.
+fn given(scripts: &Scripts, holds: &Value) -> ResponseTemplate {
+    let empty = json!({"message": "planted"});
+    match scripts {
+        Scripts::Found => answer(200, holds),
+        Scripts::Fails(ForgeFailure::Missing) => answer(404, &empty),
+        Scripts::Fails(ForgeFailure::Refused) => answer(401, &empty),
+        Scripts::Fails(ForgeFailure::Limited { until }) => answer(403, &empty)
+            .insert_header("x-ratelimit-remaining", "0")
+            .insert_header(
+                "x-ratelimit-reset",
+                Timestamp::from(*until).as_second().to_string(),
+            ),
+        Scripts::Fails(ForgeFailure::Unreachable) => answer(503, &empty),
+        Scripts::Fails(ForgeFailure::Unreadable) => answer(422, &empty),
+    }
+}
 
 /// The forge on GitHub, with the stand-in for GitHub that it asks, which lives as long as it.
 struct Served {
@@ -20,12 +43,43 @@ struct Served {
     forge: GitHub,
 }
 
+impl Served {
+    /// Returns the forge that asks `server`.
+    fn by(server: MockServer) -> Self {
+        let forge = GitHub::new(&server.uri(), None).unwrap();
+        Self {
+            _server: server,
+            forge,
+        }
+    }
+}
+
 impl Forge for Served {
     fn read(
         &self,
         pulls: &[PullRef],
     ) -> impl Future<Output = Vec<Result<PullFound, ForgeFailure>>> + Send {
         self.forge.read(pulls)
+    }
+
+    async fn of_branch(
+        &self,
+        repository: &RepositoryName,
+        branch: &BranchName,
+    ) -> Result<Vec<PullFound>, ForgeFailure> {
+        self.forge.of_branch(repository, branch).await
+    }
+
+    async fn on(&self, pull: &PullRef) -> Result<OnPull, ForgeFailure> {
+        self.forge.on(pull).await
+    }
+
+    async fn may_write(
+        &self,
+        repository: &RepositoryName,
+        person: &Login,
+    ) -> Result<bool, ForgeFailure> {
+        self.forge.may_write(repository, person).await
     }
 
     fn told(&self, event: &EventName, body: &str) -> Result<Said, Unreadable> {
@@ -40,35 +94,40 @@ impl Forges for OnGitHub {
     type Forge = Served;
 
     async fn scripted(&self, script: &[(PullRef, Scripts)]) -> Served {
-        let empty = serde_json::json!({"message": "planted"});
         let answers = script
             .iter()
             .map(|(pull, holds)| {
-                let given: ResponseTemplate = match holds {
-                    Scripts::Found => answer(200, &open_body()),
-                    Scripts::Fails(ForgeFailure::Missing) => answer(404, &empty),
-                    Scripts::Fails(ForgeFailure::Refused) => answer(401, &empty),
-                    Scripts::Fails(ForgeFailure::Limited { until }) => answer(403, &empty)
-                        .insert_header("x-ratelimit-remaining", "0")
-                        .insert_header(
-                            "x-ratelimit-reset",
-                            Timestamp::from(*until).as_second().to_string(),
-                        ),
-                    Scripts::Fails(ForgeFailure::Unreachable) => answer(503, &empty),
-                    Scripts::Fails(ForgeFailure::Unreadable) => answer(422, &empty),
-                };
                 (
                     format!("/repos/{}/pulls/{}", pull.repository, pull.number),
-                    given,
+                    given(holds, &open_body()),
                 )
             })
             .collect();
-        let server = answering(answers).await;
-        let forge = GitHub::new(&server.uri(), None).unwrap();
-        Served {
-            _server: server,
-            forge,
-        }
+        Served::by(answering(answers).await)
+    }
+
+    async fn standing(&self, scripts: &Scripts) -> Served {
+        let mut listed = open_body();
+        listed["number"] = json!(1);
+        listed["head"]["ref"] = json!("reminder");
+        let repository = "/repos/multistable/firstorder";
+        let server = answering(vec![
+            (
+                format!("{repository}/pulls"),
+                given(scripts, &json!([listed])),
+            ),
+            (
+                format!("{repository}/collaborators/ada/permission"),
+                given(scripts, &json!({"permission": "write"})),
+            ),
+        ])
+        .await;
+        Mock::given(method("POST"))
+            .and(path("/graphql"))
+            .respond_with(given(scripts, &everything()))
+            .mount(&server)
+            .await;
+        Served::by(server)
     }
 }
 
@@ -97,4 +156,16 @@ async fn after_the_forges_own_failure_each_later_pull_is_answered_as_the_failed_
         &OnGitHub, until,
     )
     .await;
+}
+
+/// What stands on a pull is answered, or is the forge's failure.
+///
+/// Scenario: the suite's clause of that name, on GitHub's stand-in, which lists the recorded open pull under the number 1 and the branch `reminder`, and answers 401, 403 with no question remaining and the reset at `1797869381`, 503 and 422 for the four failures, limited until that reset.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn what_stands_on_a_pull_is_answered_or_is_the_forges_failure() {
+    let until = Time::from(Timestamp::from_second(1_797_869_381).unwrap());
+    suite::what_stands_on_a_pull_is_answered_or_is_the_forges_failure(&OnGitHub, until).await;
 }
