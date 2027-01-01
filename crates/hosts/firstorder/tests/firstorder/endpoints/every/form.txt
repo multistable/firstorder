@@ -321,7 +321,7 @@ GET /v1/orgs/{org}/cards
 GET /v1/orgs/{org}/cards
 
 [no body]
-422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The body is not the arguments of `WORD`: it is no JSON: EOF while parsing a value at line 1 column 0.","retryable":false},"fix":"Send the arguments of `WORD` as JSON, as the contract `contracts/commands.json` states them.","next_actions":[]}
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The body of the `WORD` is no JSON: EOF while parsing a value at line 1 column 0.","retryable":false},"fix":"Send the arguments of `WORD` as JSON, as the contract `contracts/commands.json` states them.","next_actions":[]}
 POST /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards/{card}/{command}
 POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}
@@ -369,7 +369,7 @@ POST /v1/orgs/{org}/turns/{card}/{turn}/end
 POST /v1/deliveries/{app}
 
 [a body that is no JSON]
-100 Continue, 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The body is not the arguments of `WORD`: it is no JSON: expected ident at line 1 column 2.","retryable":false},"fix":"Send the arguments of `WORD` as JSON, as the contract `contracts/commands.json` states them.","next_actions":[]}
+100 Continue, 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The body of the `WORD` is no JSON: expected ident at line 1 column 2.","retryable":false},"fix":"Send the arguments of `WORD` as JSON, as the contract `contracts/commands.json` states them.","next_actions":[]}
 POST /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards/{card}/{command}
 POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}
