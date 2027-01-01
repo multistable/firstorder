@@ -86,7 +86,7 @@ const OPTIONS: ListOf = ListOf {
     flag: "--options",
     what: "the options of an ask",
     least: 0,
-    fix: "Give `card ask` `--options` a JSON list with an object for each option, its `key`, which is not empty, and its `text`, as `[{\"key\":\"keep\",\"text\":\"Keep it\"}]`, in one word of the line; or leave `--options` out, so that words answer the ask.",
+    fix: "Give `card ask` `--options` a JSON list with an object for each option, which holds its `key`, which is not empty, its `text` and nothing else, as `[{\"key\":\"keep\",\"text\":\"Keep it\"}]`, in one word of the line; or leave `--options` out, so that words answer the ask.",
 };
 
 /// A wait in seconds, as a word of a line, which [`seconds`] reads.

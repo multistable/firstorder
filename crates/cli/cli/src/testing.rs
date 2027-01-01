@@ -11,8 +11,9 @@ use wire::access::{Migrated, OrgCreated, OrgInvited, OrganisationId, Organisatio
 use wire::board::{CommandKey, ReplayFound};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::policy::Policy;
-use wire::{Code, Problem, Refusal, Saying, Served, Up};
+use wire::{Code, Problem, Refusal, Saying, Served, Step, Up};
 
+use crate::serving::smoke::waits::of;
 use crate::{
     AddressRead, Addresses, Asked, DatabaseGiven, DevRead, DevReplay, Granted, Inviting,
     Judgements, KeptWith, Keys, Operate, Pace, Program, Refused, Rested, Ruled, Rules, Serve,
@@ -312,6 +313,12 @@ pub fn next_lines(said: &Value) -> Vec<&str> {
             line.unwrap_or_default()
         })
         .collect()
+}
+
+/// Returns how long `smoke` waits for `step` at the most, from when the step before it came. The program's tests hold it to the times of the flow, which the command line cannot read.
+#[must_use]
+pub const fn longest_wait(step: Step) -> Duration {
+    of(step).longest
 }
 
 /// Returns `describe` as an answer offers it to run next, whole: its line and its sentence. Both are written here by hand, and never read from the command's entry, so that a test which expects them fails where the entry says another.

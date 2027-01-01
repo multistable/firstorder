@@ -18,7 +18,7 @@ pub(super) const PLAYED: [Step; 5] = [
 /// The two waits of the close, each as long as [`of`] says: for the server to answer it, and for its line.
 const CLOSING: [Step; 2] = [Step::Closed; 2];
 
-/// How long the engine may take to begin a card's turn: an engine that stopped keeps its lease for 45 seconds, and the next one looks for work every 10.
+/// How long the engine may take to begin a card's turn: an engine that stopped keeps its lease for 45 seconds, and the next one looks for work every 10. That it is longer than the two together is held by a test of the host's, `a_walk_outwaits_the_engines_lease_and_ends_before_a_claim_lapses`, which reads both of flow.
 const BEGUN: Duration = Duration::from_mins(1);
 
 /// How long a pool may take to claim the turn's attempt. The author's judgement, and no measure: another walk may hold the pool's one slot, or a runner of it may be starting again. The first walks of a real pool correct it.
@@ -34,17 +34,17 @@ const ENDED: Duration = Duration::from_mins(2);
 const CLOSED: Duration = Duration::from_secs(10);
 
 /// What the walk knows of one step before it comes.
-pub(super) struct Wait {
+pub(crate) struct Wait {
     /// How long it waits for the step at the most, from when the step before it came.
-    pub(super) longest: Duration,
+    pub(crate) longest: Duration,
     /// Why such a step does not come, each likely cause, as the message says it after a colon.
     pub(super) because: &'static str,
     /// What to do about it.
     pub(super) fix: &'static str,
 }
 
-/// Returns what the walk knows of `step`. The six longest waits come to less than 14 minutes, and a claim lapses after 15 in which nothing is heard, so that no walk waits for an attempt that is given up. The engine alone writes the lines of a turn and of its attempt, so an engine that stopped keeps back each of the four.
-pub(super) const fn of(step: Step) -> Wait {
+/// Returns what the walk knows of `step`. The six longest waits come to less than 14 minutes, and a claim lapses after 15 in which nothing is heard, so that no walk waits for an attempt that is given up, as the same test of the host holds. The engine alone writes the lines of a turn and of its attempt, so an engine that stopped keeps back each of the four.
+pub(crate) const fn of(step: Step) -> Wait {
     match step {
         Step::Created => Wait {
             longest: CALL,

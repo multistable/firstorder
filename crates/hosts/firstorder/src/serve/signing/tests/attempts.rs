@@ -2,13 +2,11 @@
 //! An attempt token signed by the keys that a front has, as flow's check judges it: the attempt that it says, each reason for which a text says none, and a token of the key that was replaced.
 
 use access_application::{Token, TokenType};
-use base64::Engine;
 use base64::alphabet::URL_SAFE;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use flow_application::{AttemptBearer, NoAttempt, NoBearer, attempt_of};
 use serde_json::{Value, json};
-use wire::access::Signatures;
-use wire::{Code, Open, Time};
+use wire::access::{Signature, Signatures};
+use wire::{AttemptText, Code, Open, Time};
 
 use super::{Folder, Keys};
 
@@ -22,10 +20,13 @@ fn time(text: &str) -> Time {
 
 /// Returns the token of the organisation `org` that says `says`, whose text names the key of `named` and which the key of `keys` signed.
 async fn token(org: &str, says: &str, named: &Keys, keys: &Keys) -> String {
-    let (key, body) = (named.signing_key().as_str(), URL_SAFE_NO_PAD.encode(says));
-    let signed = format!("fo_attempt_{org}_{key}.{body}");
-    let signature = keys.sign(signed.as_bytes()).await.unwrap();
-    format!("{signed}.{}", URL_SAFE_NO_PAD.encode(signature.bytes()))
+    let text = AttemptText {
+        organisation: org.parse().unwrap(),
+        key: named.signing_key().clone(),
+        says: says.into(),
+    };
+    let signature = keys.sign(text.covered().as_bytes()).await.unwrap();
+    text.signed(&signature)
 }
 
 /// Returns `shown` with its last character moved by one in the alphabet: of its six bits the last two are of no byte, and one of them is then set.
@@ -64,8 +65,9 @@ async fn a_token_says_its_attempt_or_the_first_reason_why_not() {
 
     let judged = |org, shown: &str, at| judged_at(org, shown, at, &own);
     let bearer = json!(judged("acme", &good, before).unwrap());
-    let changed = URL_SAFE_NO_PAD.encode(SAYS.replace("\"attempt\":2", "\"attempt\":3"));
-    let changed = good.replace(&URL_SAFE_NO_PAD.encode(SAYS), &changed);
+    let (mut changed, signature) = AttemptText::read(&good).unwrap();
+    changed.says = SAYS.replace("\"attempt\":2", "\"attempt\":3").into();
+    let changed = changed.signed(&signature);
     let forged = token("acme", SAYS, &own, &other).await;
     let unknown = token("acme", SAYS, &other, &other).await;
     let unsigned = good.rsplit_once('.').unwrap().0;
@@ -123,7 +125,7 @@ async fn a_token_that_says_that_it_needs_no_signature_is_refused() {
 
     let by_another = token("acme", &says, &own, &other).await;
     let signed = by_another.rsplit_once('.').unwrap().0;
-    let zeros = format!("{signed}.{}", URL_SAFE_NO_PAD.encode([0; 64]));
+    let zeros = format!("{signed}.{}", Signature::new([0; 64]).written());
 
     assert_eq!(judged(&zeros, &own), Err(NoAttempt::NotSigned));
     assert_eq!(judged(&by_another, &own), Err(NoAttempt::NotSigned));

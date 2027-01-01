@@ -1418,7 +1418,6 @@ dependencies = [
 name = "firstorder-client"
 version = "0.1.0-alpha.1"
 dependencies = [
- "base64 0.23.1",
  "firstorder-client",
  "firstorder-wire",
  "rustls",
@@ -1456,7 +1455,6 @@ dependencies = [
 name = "firstorder-flow-application"
 version = "0.1.0-alpha.1"
 dependencies = [
- "base64 0.23.1",
  "firstorder-access-application",
  "firstorder-board-application",
  "firstorder-flow-domain",
@@ -1581,6 +1579,7 @@ dependencies = [
 name = "firstorder-landing-infrastructure"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "base64 0.23.1",
  "bytes",
  "firstorder-landing-domain",
  "firstorder-landing-ports",
