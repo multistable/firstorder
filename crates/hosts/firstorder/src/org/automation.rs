@@ -102,7 +102,7 @@ fn taken(automating: &Automating, address: &Address) -> Box<Refused> {
             said(automating)
         ),
         &format!(
-            "Where an earlier run that was to make it was refused `answer_lost`, or was cut short, that run may have made it: call the server with the token in the file that it wrote, which is `{}` where it was this same line. Where it wrote none, or the server does not know that token, another run made the automation, and the file of that one holds its token. Where you have no file that holds its token, make the automation under another id.",
+            "Where an earlier run that was to make it was refused `answer_lost`, or was cut short, that run may have made it: call the server with the token in the file that it wrote, which is `{}` where it was this same line. Where it wrote none, or the server does not know that token, another run made the automation, and the file of that one holds its token. Where you have no file that holds its token, or that token has ended, make the automation under another id: no command gives it another token.",
             automating.first_token.file.display()
         ),
     );
