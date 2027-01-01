@@ -322,7 +322,7 @@ fn cards_wait() -> Vec<Case> {
 }
 
 /// How many reasons there are: one for each arm of [`number`]. A reason that is added owes this count, a number there, and a case above that reaches it, since the build stops for the number alone.
-const REASONS: usize = 18;
+const REASONS: usize = 19;
 
 /// Returns the number of `reason`, from 0. It names each, so that one that is added stops the build here until it has a number, and a case that reaches it.
 const fn number(reason: Reason) -> usize {
