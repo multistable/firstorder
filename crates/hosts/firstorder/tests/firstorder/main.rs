@@ -58,6 +58,8 @@ mod served_engine;
 #[path = "../shared/shaped.rs"]
 mod shaped;
 #[cfg(test)]
+mod skill;
+#[cfg(test)]
 #[path = "../shared/unreached.rs"]
 mod unreached;
 #[cfg(test)]
@@ -121,8 +123,8 @@ fn describe_says_what_the_program_is() {
 ///
 /// Expected behavior:
 /// - each exits 0 with one line, which the committed schema of a listing admits;
-/// - the first lists `describe`, `search`, `up` and the groups `card` and `ask`, each of level 0, then `feed`, of level 2, and says that seven more there are;
-/// - the second lists those, and then what those who run the program meet, each of level 3, `serve` and the group `policy` among them, and says that there are no more;
+/// - the first lists `describe`, `search`, `up` and the groups `card` and `ask`, each of level 0, then the group `skill`, of level 1, and `feed`, of level 2, and says that eight more there are;
+/// - the second lists those, and then what those who run the program meet, each of level 3, `serve`, `smoke` and the group `policy` among them, and says that there are no more;
 /// - the group's lists `card create`, with its sentence.
 #[test]
 fn the_program_with_no_word_lists_its_groups() {
@@ -148,6 +150,7 @@ fn the_program_with_no_word_lists_its_groups() {
         json!(["up", 0]),
         json!(["card", 0]),
         json!(["ask", 0]),
+        json!(["skill", 1]),
         json!(["feed", 2]),
     ];
     let rest = [
@@ -158,8 +161,9 @@ fn the_program_with_no_word_lists_its_groups() {
         json!(["permission", 3]),
         json!(["policy", 3]),
         json!(["serve", 3]),
+        json!(["smoke", 3]),
     ];
-    assert_eq!(said(&short), (first.to_vec(), json!(7)));
+    assert_eq!(said(&short), (first.to_vec(), json!(8)));
     assert_eq!(said(&full), ([&first[..], &rest].concat(), json!(0)));
     assert_eq!(card["result"]["listed"][0]["words"], json!("card create"));
     assert!(card["result"]["listed"][0]["says"].is_string());

@@ -36,7 +36,7 @@ pub(crate) use keys::{engine, front, signing_key};
 /// The schema of `serve`, as the repository holds it.
 pub(crate) const SCHEMA: &str = include_str!("../../../../../contracts/serve.json");
 
-/// The schema of a line that `serve` or `up` says before its answer, as the repository holds it.
+/// The schema of a line that `serve`, `up` or `smoke` says before its answer, as the repository holds it.
 pub(crate) const SAYINGS: &str = include_str!("../../../../../contracts/serve-sayings.json");
 
 /// The address that a test tells the program to listen on: a port of the loopback that the system chooses, which the program says.

@@ -130,31 +130,35 @@ mod problem {
     pub use sentence::capital;
 }
 
-/// What `serve` and `up` say before their answer, what each answers, what `/readyz` answers of the program, and the credentials file that `up` and `org create` each write a token to, with the organisation that a token names. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
+/// What `serve`, `up` and `smoke` say before their answer, what each answers, what `/readyz` answers of the program, and the credentials file that `up` and `org create` each write a token to, with the organisation that a token names. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
 mod serve {
     mod credentials;
     mod ready;
     mod saying;
     mod served;
+    mod smoke;
     mod up;
 
     pub use credentials::{Credentials, CredentialsFile, organisation_of};
     pub use ready::Readiness;
     pub use saying::{Saying, Whom};
     pub use served::Served;
+    pub use smoke::{Smoke, Step, Unfinished, Walked};
     pub use up::Up;
 }
 
-/// How the command line tells its commands: a command's effect and its level, one command whole, and the listing that the bare program, a group (of commands) alone and a search answer. Their files stand in `src/tree/`, and it has no file of its own, as the log has none.
+/// How the command line tells its commands: a command's effect and its level, one command whole, and the listing that the bare program, a group (of commands) alone and a search answer; and what is answered of a skill, the page by which the program teaches them to an agent, shown and installed. Their files stand in `src/tree/`, and it has no file of its own, as the log has none.
 mod tree {
     mod effect;
     mod level;
     mod listing;
+    mod skill;
     mod whole;
 
     pub use effect::Effect;
     pub use level::Level;
     pub use listing::{Listed, Listing};
+    pub use skill::{SkillInstalled, SkillShown};
     pub use whole::{CommandEither, CommandFlag, CommandPlace, CommandWhole};
 }
 
@@ -170,9 +174,11 @@ pub use problem::{Location, Problem, Problems, capital};
 pub use refusal::{Class, Code, Refusal};
 pub use sample::Sample;
 pub use serve::{
-    Credentials, CredentialsFile, Readiness, Saying, Served, Up, Whom, organisation_of,
+    Credentials, CredentialsFile, Readiness, Saying, Served, Smoke, Step, Unfinished, Up, Walked,
+    Whom, organisation_of,
 };
 pub use time::Time;
 pub use tree::{
     CommandEither, CommandFlag, CommandPlace, CommandWhole, Effect, Level, Listed, Listing,
+    SkillInstalled, SkillShown,
 };

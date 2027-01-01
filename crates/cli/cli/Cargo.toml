@@ -19,9 +19,13 @@ testing = []
 
 [dependencies]
 client.workspace = true
+# The digest of a skill's stamp, written as text. Left out: `std`, which the crate does not need.
+hex = { version = "0.4.3", default-features = false, features = ["alloc"] }
 # Each command's answer, written as JSON whatever its result's type, and an entry of `migrate`'s file, read.
 serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
 serde_json.workspace = true
+# The digest of a skill's page, by which `skill install` tells a page that a program wrote from one that somebody changed.
+sha2 = { version = "0.11.3", default-features = false }
 # How close a word of a wrong line is to a command or a flag, for the closest that a usage refusal gives.
 strsim = { version = "0.11.1", default-features = false }
 wire.workspace = true
