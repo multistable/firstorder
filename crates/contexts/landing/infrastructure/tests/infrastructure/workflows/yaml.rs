@@ -23,7 +23,7 @@ fn given(text: &str) -> Vec<(String, BTreeSet<Secret>)> {
 
 /// A file that is not one map of YAML is not read.
 ///
-/// Scenario: a text that is no YAML, a list, a word, two documents, tags that are not YAML's own, on a value and on a key, and bytes that are no text.
+/// Scenario: a text that holds nothing, one that holds a remark alone, one that is no YAML, a list, a word, two documents, tags that are not YAML's own, on a value and on a key, and bytes that are no text.
 ///
 /// Expected behavior:
 /// - each is refused as no map.
@@ -32,6 +32,8 @@ fn a_file_that_is_not_one_map_is_not_read() {
     let whole = "on: push\njobs: {test: {}}\n";
     assert!(read_text(whole).is_ok());
     for text in [
+        String::new(),
+        "# on: push\n".to_owned(),
         "on: [push".to_owned(),
         "- on: push".to_owned(),
         "push".to_owned(),
@@ -47,10 +49,10 @@ fn a_file_that_is_not_one_map_is_not_read() {
 
 /// A key that a map gives twice leaves the file unread, whatever the case of its letters.
 ///
-/// Scenario: a file that gives a key twice at its top, in a job, in a job's variables and in a step's, as a job's name, and by an alias; and one that gives a key of a job's variables, a job's name and a right in two cases of letters.
+/// Scenario: a file that gives a key twice at its top, in a job, in a job's variables and in a step's, as a job's name, and by an alias; and one that gives a key of a job's variables, a job's name and a right in two cases of letters. Then one that gives a key of a job's variables as a number and as text, and one that gives it as text and as base 64.
 ///
 /// Expected behavior:
-/// - each is refused as no map, so that neither of the two is picked.
+/// - each is refused as no map, so that neither of the two is picked, and no secret that one of them reads goes unsaid.
 #[test]
 fn a_key_given_twice_leaves_the_file_unread() {
     for text in [
@@ -63,6 +65,8 @@ fn a_key_given_twice_leaves_the_file_unread() {
         "on: push\njobs: {test: {env: {KEY: a, key: b}}}\n",
         "on: push\njobs: {test: {}, Test: {}}\n",
         "on: push\njobs: {test: {permissions: {contents: read, Contents: write}}}\n",
+        "on: push\njobs: {test: {env: {7: '${{ secrets.KEY }}', '7': a}}}\n",
+        "on: push\njobs: {test: {env: {KEY: '${{ secrets.KEY }}', !!binary S0VZ: a}}}\n",
     ] {
         assert_eq!(read_text(text), Err(Unreadable::NoMap), "{text}");
     }

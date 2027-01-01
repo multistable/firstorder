@@ -9,13 +9,12 @@ mod expressions;
 mod jobs;
 mod starts;
 mod steps;
+mod yaml;
 
-use std::collections::BTreeSet;
 use std::fmt::{self, Display, Formatter};
 
 use landing_domain::workflows::Workflow;
 use serde_json::{Map, Value};
-use serde_saphyr::options::{MergeKeyPolicy, Options};
 use wire::landing::FilePath;
 
 /// The most bytes that a workflow's file may have.
@@ -94,11 +93,7 @@ pub fn read(path: FilePath, text: &[u8]) -> Result<Workflow, Unreadable> {
     if text.len() > LONGEST {
         return Err(Unreadable::TooLong);
     }
-    let fields: Map<String, Value> =
-        serde_saphyr::from_slice_with_options(text, options()).map_err(|_| Unreadable::NoMap)?;
-    if gives_twice(&fields) {
-        return Err(Unreadable::NoMap);
-    }
+    let fields = yaml::read(text)?;
     if !each_of(&fields, &KEYS) {
         return Err(Unreadable::UnknownKey);
     }
@@ -117,46 +112,4 @@ pub fn read(path: FilePath, text: &[u8]) -> Result<Workflow, Unreadable> {
 /// Returns whether each key of `fields` is one of `keys`.
 fn each_of(fields: &Map<String, Value>, keys: &[&str]) -> bool {
     fields.keys().all(|key| keys.contains(&key.as_str()))
-}
-
-/// Returns whether `fields`, or a map anywhere in it, gives one key twice in two cases of its letters. GitHub refuses that as it refuses the same letters twice, which the reader of YAML has refused already.
-fn gives_twice(fields: &Map<String, Value>) -> bool {
-    let keys: BTreeSet<String> = fields.keys().map(|key| key.to_lowercase()).collect();
-    keys.len() < fields.len() || fields.values().any(holds_twice)
-}
-
-/// Returns whether a map anywhere in `said` gives one key twice, as [`gives_twice`] says.
-fn holds_twice(said: &Value) -> bool {
-    match said {
-        Value::Object(fields) => gives_twice(fields),
-        Value::Array(several) => several.iter().any(holds_twice),
-        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => false,
-    }
-}
-
-/// Returns how the YAML is read: within the bounds above, with no map merged into another, no tag but YAML's own, and no word such as `on` or `yes` taken for a truth value. Its errors, which nothing passes on, quote no text either.
-///
-/// The bounds above are the ones that a file meets. A file within [`MOST_VALUES`] has no more aliases and anchors than values, and at most three events for each: its beginning, its end and an alias that names it. The reader's own guess at too many aliases for each anchor is off, since what they repeat is counted.
-fn options() -> Options {
-    let most_events = 3 * MOST_VALUES + 4;
-    serde_saphyr::options! {
-        budget: serde_saphyr::budget! {
-            max_nodes: MOST_VALUES,
-            max_total_scalar_bytes: MOST_TEXT,
-            max_depth: DEEPEST,
-            max_recorded_anchor_events: MOST_KEPT,
-            max_recorded_anchor_bytes: MOST_TEXT,
-            max_events: most_events,
-            max_aliases: MOST_VALUES,
-            max_anchors: MOST_VALUES,
-            enforce_alias_anchor_ratio: false,
-        },
-        alias_limits: serde_saphyr::alias_limits! {
-            max_total_replayed_events: most_events,
-        },
-        merge_keys: MergeKeyPolicy::Error,
-        strict_booleans: true,
-        reject_unsupported_tags: true,
-        with_snippet: false,
-    }
 }

@@ -84,7 +84,7 @@ jobs:
 
 /// What the program does not know at the top of a workflow is never passed over.
 ///
-/// Scenario: a workflow with a key that no workflow has, and one with a known key in capitals; a file that holds nothing, and one that holds a remark alone; a workflow with no start, one with no job, and one whose jobs are an empty map, a list, a job of a name that no job has, and a job that says nothing.
+/// Scenario: a workflow with a key that no workflow has, and one with a known key in capitals; one with no start, one with no job, and one whose jobs are an empty map, a list, a job of a name that no job has, and a job that says nothing.
 ///
 /// Expected behavior:
 /// - each is refused, by its place where it has one.
@@ -99,8 +99,6 @@ fn what_is_not_known_at_the_top_is_not_passed_over() {
             "on: push\nPermissions: write-all\njobs: {test: {}}",
             Unreadable::UnknownKey,
         ),
-        ("", Unreadable::Missing("on")),
-        ("# on: push\n", Unreadable::Missing("on")),
         ("jobs: {test: {}}", Unreadable::Missing("on")),
         ("on: push", Unreadable::Missing("jobs")),
         ("on: push\njobs: {}", Unreadable::Misshapen("jobs")),
