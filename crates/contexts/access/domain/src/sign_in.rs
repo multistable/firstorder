@@ -12,6 +12,7 @@ mod request;
 pub use crate::drawn::{Digest, NotDrawn};
 pub use binding::{Admitted, Binding, Member, NotAdmitted, NotBound, Unbound, admit, unbind};
 pub use browser::{SignIn, SignInSecret};
+pub(crate) use claims::AHEAD;
 pub use claims::{
     ClaimedAddress, Claims, Client, Expected, Identity, Issuer, NotAClient, NotASubject,
     NotAnIssuer, NotProven, Proven, Required, Subject, judge,

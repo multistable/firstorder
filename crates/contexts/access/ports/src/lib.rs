@@ -3,7 +3,7 @@
 //!
 //! A database meets [`Store`], and its parts [`SignIns`] and [`Automations`], in an `infrastructure`; the application above calls them: a check, which needs a member's grants alone, names [`Grants`], what signs a member in names [`SignIns`], and what makes an automation names [`Automations`]. The same database, bound to no organisation, meets [`Routes`]. Nothing here knows a database, and the suite that every store is held to is the feature `suite`.
 //!
-//! Beside these stands a third port, [`Issuer`]: whom a cell trusts to say who a person is, asked where to send a person's browser, and for what an identity token says. An `infrastructure` meets it too, and the suite holds each issuer.
+//! Beside these stands a third port, [`Issuer`]: whom a cell trusts to say who a person is, asked where to send a person's browser, and for what an identity token says. An `infrastructure` meets it too, and the suite holds each issuer. A fourth, [`WorkloadIssuers`], is those that a cell trusts to say which workload a program is, asked for what a workload's identity token says.
 
 mod automations;
 mod failure;
@@ -13,6 +13,7 @@ mod sign_in;
 mod store;
 #[cfg(feature = "suite")]
 pub mod suite;
+mod workload;
 
 pub use automations::{Automation, Automations};
 pub use failure::Failure;
@@ -24,3 +25,4 @@ pub use sign_in::{SignIns, Taken};
 pub use store::{
     Found, FoundGrant, Grants, NOT_ITS_ORGANISATIONS, NewOrganisation, Organisation, Store,
 };
+pub use workload::{Unvouched, WorkloadIssuers};

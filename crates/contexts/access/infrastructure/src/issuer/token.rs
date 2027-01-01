@@ -6,6 +6,7 @@ use std::fmt::{self, Formatter};
 
 use access_domain::Email;
 use access_domain::sign_in::{self, ClaimedAddress, Claims, Client, Nonce, Subject};
+use access_domain::workload::WorkloadClaims;
 use access_ports::Untrusted;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -17,7 +18,7 @@ use wire::{Time, policy};
 
 use super::keys::{Keys, Method};
 
-/// An identity token whose header is read, and whose signature is not checked yet: nothing of its claims is read before that.
+/// An identity token whose header is read, and whose signature is not checked yet: nothing of its claims is read before that, but for whose token it says that it is, by [`Token::says`], for which nothing is believed.
 pub(super) struct Token<'text> {
     /// Its first two parts, as they are written, which its signature signs.
     signed: &'text str,
@@ -60,25 +61,27 @@ impl<'text> Token<'text> {
         })
     }
 
-    /// Returns what the token says, where its key is one of `keys` and signed it, and it is an identity token.
+    /// Whether the token says that `issuer` gave it. Nobody vouches for that yet: it says whom to ask, or that nobody is to be asked, and is no more than the word of whoever shows the token.
     ///
     /// # Errors
     ///
-    /// Where [`Keys::of`] finds it no key, what that says; [`Untrusted::Signature`] where the key did not sign it, before anything of its claims is read; [`Untrusted::NotIdentity`] where it names a use that is not to say who a person is; and [`Untrusted::Unread`] where its claims are no JSON object or write a member twice, one that each identity token has is missing or is of another type, or the nonce or the authorised party that they name is no text.
-    pub(super) fn claims(&self, keys: &Keys) -> Result<Claims, Untrusted> {
+    /// [`Untrusted::Unread`] where its claims are no JSON object or write a member twice, or name no issuer.
+    pub(super) fn says(&self, issuer: &sign_in::Issuer) -> Result<bool, Untrusted> {
+        let said = Members::read(&self.claims)?.text("iss")?;
+        Ok(said.ok_or(Untrusted::Unread)? == issuer.as_str())
+    }
+
+    /// Returns the members of what the token says, where its key is one of `keys` and signed it.
+    ///
+    /// # Errors
+    ///
+    /// Where [`Keys::of`] finds it no key, what that says; [`Untrusted::Signature`] where the key did not sign it, before anything of its claims is read; and [`Untrusted::Unread`] where its claims are no JSON object or write a member twice.
+    pub(super) fn signed_by(&self, keys: &Keys) -> Result<Members, Untrusted> {
         let key = keys.of(self.key.as_deref(), self.method)?;
         if !key.signed(self.signed.as_bytes(), &self.signature) {
             return Err(Untrusted::Signature);
         }
-        let mut members = Members::read(&self.claims)?;
-        // An issuer that gives several tokens of one form says in this claim which one each is.
-        if members
-            .take("token_use")
-            .is_some_and(|named| named.as_str() != Some("id"))
-        {
-            return Err(Untrusted::NotIdentity);
-        }
-        claims(members)
+        Members::read(&self.claims)
     }
 
     /// Whether the token may be taken by the keys that the issuer publishes later than those by which it was refused for `why`: none of these is known to be its own. It names one that is not among them; or it names none, and none serves, several could, or the one that serves did not sign it. An issuer that names no key may show two for a while as it changes them, and one alone after. A token that names a key which is among them is refused by that key, and by no later one.
@@ -97,34 +100,6 @@ impl<'text> Token<'text> {
 /// Returns the bytes of `text`, one part of a token.
 fn part(text: &str) -> Result<Vec<u8>, Untrusted> {
     URL_SAFE_NO_PAD.decode(text).map_err(|_| Untrusted::Unread)
-}
-
-/// Returns the claims that `members` hold, each taken into its type and out of the members, so that what is left is what the issuer states beside.
-fn claims(mut members: Members) -> Result<Claims, Untrusted> {
-    let client = |id: String| Client::read(&id).map_err(|_| Untrusted::Unread);
-    let issuer = members.text("iss")?.ok_or(Untrusted::Unread)?;
-    let subject = members.text("sub")?.ok_or(Untrusted::Unread)?;
-    let audiences = members
-        .take("aud")
-        .as_ref()
-        .and_then(texts)
-        .ok_or(Untrusted::Unread)?;
-    Ok(Claims {
-        issuer: sign_in::Issuer::read(&issuer).map_err(|_| Untrusted::Unread)?,
-        subject: Subject::read(&subject).map_err(|_| Untrusted::Unread)?,
-        audiences: audiences
-            .into_iter()
-            .map(client)
-            .collect::<Result<_, _>>()?,
-        authorised_party: members.text("azp")?.map(client).transpose()?,
-        issued: members.time("iat")?,
-        ends: members.time("exp")?,
-        nonce: members
-            .text("nonce")?
-            .and_then(|nonce| Nonce::read(&nonce).ok()),
-        address: address(members.take("email"), members.take("email_verified")),
-        stated: members.stated(),
-    })
 }
 
 /// Returns what a token claims of its person's address: `email`, the address, and `verified`, whether the issuer verified it, a JSON boolean by the standard and a text of one from some issuers.
@@ -153,9 +128,71 @@ fn texts(value: &Value) -> Option<BTreeSet<String>> {
 }
 
 /// The members of a JSON object, of which no two have one name: two readers of an object that writes a name twice may each take another of the two. It sees its own members' names alone, and not those of an object inside it, of which the program reads none.
-struct Members(Map<String, Value>);
+pub(super) struct Members(Map<String, Value>);
 
 impl Members {
+    /// Returns what a person's identity token claims, each claim taken into its type and out of the members, so that what is left is what the issuer states beside.
+    ///
+    /// # Errors
+    ///
+    /// [`Untrusted::NotIdentity`] where the token names a use that is not to say who a person is; and [`Untrusted::Unread`] where a claim that each identity token has is missing or is of another type, or the nonce or the authorised party that it names is no text.
+    pub(super) fn claims(mut self) -> Result<Claims, Untrusted> {
+        // An issuer that gives several tokens of one form says in this claim which one each is.
+        if self
+            .take("token_use")
+            .is_some_and(|named| named.as_str() != Some("id"))
+        {
+            return Err(Untrusted::NotIdentity);
+        }
+        let client = |id: String| Client::read(&id).map_err(|_| Untrusted::Unread);
+        let issuer = self.text("iss")?.ok_or(Untrusted::Unread)?;
+        Ok(Claims {
+            issuer: sign_in::Issuer::read(&issuer).map_err(|_| Untrusted::Unread)?,
+            subject: self.subject()?,
+            audiences: self
+                .audiences()?
+                .into_iter()
+                .map(client)
+                .collect::<Result<_, _>>()?,
+            authorised_party: self.text("azp")?.map(client).transpose()?,
+            issued: self.time("iat")?,
+            ends: self.time("exp")?,
+            nonce: self
+                .text("nonce")?
+                .and_then(|nonce| Nonce::read(&nonce).ok()),
+            address: address(self.take("email"), self.take("email_verified")),
+            stated: self.stated(),
+        })
+    }
+
+    /// Returns what a workload's identity token claims.
+    ///
+    /// # Errors
+    ///
+    /// [`Untrusted::Unread`] where one of its claims is missing or is of another type, but the time that it begins, which it may leave out.
+    pub(super) fn workload(mut self) -> Result<WorkloadClaims, Untrusted> {
+        let says_when = self.0.contains_key("nbf");
+        Ok(WorkloadClaims {
+            subject: self.subject()?,
+            audiences: self.audiences()?,
+            begins: says_when.then(|| self.time("nbf")).transpose()?,
+            issued: self.time("iat")?,
+            ends: self.time("exp")?,
+        })
+    }
+
+    /// Takes out whom the token is said of.
+    fn subject(&mut self) -> Result<Subject, Untrusted> {
+        let subject = self.text("sub")?.ok_or(Untrusted::Unread)?;
+        Subject::read(&subject).map_err(|_| Untrusted::Unread)
+    }
+
+    /// Takes out whom the token is for.
+    fn audiences(&mut self) -> Result<BTreeSet<String>, Untrusted> {
+        let audiences = self.take("aud");
+        audiences.as_ref().and_then(texts).ok_or(Untrusted::Unread)
+    }
+
     /// Reads `bytes`, one part of a token.
     fn read(bytes: &[u8]) -> Result<Self, Untrusted> {
         serde_json::from_slice(bytes).map_err(|_| Untrusted::Unread)
