@@ -39,7 +39,21 @@ pub(super) fn turns_held_by(
     declared: &BTreeMap<TagId, Declared>,
 ) -> Vec<TagId> {
     in_effect(tags.values(), declared)
-        .filter(|(_, declared)| declared.hold.is_some_and(|hold| hold.what == Stops::Turns))
+        .filter(|(_, declared)| stops_turns(declared))
         .map(|(tag, _)| tag.clone())
         .collect()
+}
+
+/// Returns the ids of the tags among `declared`, the policy's, whose hold stops the turns of a card that they are in effect on, in the order of their ids.
+pub(super) fn turns_stopped_by(declared: &BTreeMap<TagId, Declared>) -> Vec<TagId> {
+    declared
+        .iter()
+        .filter(|(_, declared)| stops_turns(declared))
+        .map(|(tag, _)| tag.clone())
+        .collect()
+}
+
+/// Returns whether the hold of a tag that is declared as `declared` stops turns.
+fn stops_turns(declared: &Declared) -> bool {
+    declared.hold.is_some_and(|hold| hold.what == Stops::Turns)
 }

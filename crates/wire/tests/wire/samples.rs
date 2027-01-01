@@ -13,9 +13,9 @@ use firstorder_wire::board::{
     TurnCard,
 };
 use firstorder_wire::flow::{
-    Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndCall, EndedArrival, GoneArrival,
-    RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer, ReturnArrival, ReturnCall,
-    StartedArrival, WorkOrder,
+    Acknowledged, CardWhy, ClaimAnswer, ClaimCall, ClaimedArrival, EndCall, EndedArrival,
+    GoneArrival, RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer, ReturnArrival,
+    ReturnCall, StartedArrival, WorkOrder,
 };
 use firstorder_wire::landing::{DeliveryArrival, ForgeAnswers};
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
@@ -326,6 +326,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/smoke.json", smoked()),
         ("contracts/ready.json", json_of(Readiness::samples())),
         plain::<CardView>("contracts/card-view.json"),
+        plain::<CardWhy>("contracts/card-why.json"),
         plain::<CardsPage>("contracts/cards-page.json"),
         plain::<AsksPage>("contracts/asks-page.json"),
         plain::<AskView>("contracts/ask-view.json"),

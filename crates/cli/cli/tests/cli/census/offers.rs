@@ -6,6 +6,7 @@ use client::{Call, Response, Stop, Transport};
 use firstorder_cli::{COMMANDS, Program, takes};
 use serde_json::{Value, json};
 use wire::board::{AsksPage, CardView, CardsPage, Committed};
+use wire::flow::CardWhy;
 use wire::log::FeedLine;
 use wire::policy::PolicyWhole;
 use wire::{Code, Envelope, Refusal, Sample};
@@ -15,7 +16,7 @@ use firstorder_cli::testing::{answered_json, program, shell_words};
 /// What fills a placeholder that says no closed set of what it takes: a text that each such placeholder of the commands takes.
 const FILLED: &str = "example/widgets#12";
 
-/// The server that answers every call: a read with a card, a list of the cards or of the asks with a page that more follow, a read of the feed with lines of it, the read of the policy with one, and any other with what a command committed, where it holds no code; else each with a refusal of its code.
+/// The server that answers every call: a read with a card, one of why a card waits with why one does, a list of the cards or of the asks with a page that more follow, a read of the feed with lines of it, the read of the policy with one, and any other with what a command committed, where it holds no code; else each with a refusal of its code.
 struct Server(Option<Code>);
 
 impl Server {
@@ -30,6 +31,10 @@ impl Server {
             Call::Read { card: _ } => {
                 let card = CardView::samples().remove(0);
                 serde_json::to_vec(&Envelope::answered("card", card, Vec::new()))
+            }
+            Call::Why { card: _ } => {
+                let why = CardWhy::samples().remove(0);
+                serde_json::to_vec(&Envelope::answered("why", why, Vec::new()))
             }
             Call::List {
                 filter: _,
