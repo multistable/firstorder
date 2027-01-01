@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# What each command that a turn sends to its own card is answered, by the turn's kind: `ok`, or the code of the refusal.
+#
+# Nothing at the endpoint says who may send what. `not_permitted` is access's: the kind's table does not hold the act. `not_yours`, `no_such_move` and `bad_ref` are the board's: only a connector says that an ask was shown; a card that is being worked on waits for no yes; and no file is stored that could be attached. A command that is added stands here once somebody says what a turn of each kind is answered to it.
+#
+# The tests `each_act_of_a_build_on_a_card_is_answered_as_the_golden_file_says` and `each_act_of_an_investigation_on_a_card_is_answered_as_the_golden_file_says` send those before `comment`, in this order but for the move, which comes last; `each_thing_that_a_build_writes_on_its_card_is_answered_as_the_golden_file_says` and `each_thing_that_an_investigation_writes_on_its_card_is_answered_as_the_golden_file_says` send `comment` and those after it. The file `commands.rs` says what each holds.
+
+# command | build | investigation
+create | not_permitted | ok
+edit | not_permitted | not_permitted
+move | ok | ok
+accept | no_such_move | ok
+decline | not_permitted | not_permitted
+close | not_permitted | not_permitted
+reopen | not_permitted | not_permitted
+split | ok | not_permitted
+take | not_permitted | not_permitted
+hand-back | not_permitted | not_permitted
+assign | not_permitted | not_permitted
+set-owner | not_permitted | not_permitted
+comment | ok | ok
+edit-comment | ok | ok
+withdraw-comment | ok | ok
+note | ok | ok
+tag | ok | ok
+untag | ok | ok
+link | ok | ok
+unlink | ok | ok
+attach | bad_ref | bad_ref
+ask | ok | ok
+answer | not_permitted | not_permitted
+withdraw-ask | ok | ok
+confirm-shown | not_yours | not_yours
+check | ok | not_permitted
+waive | ok | not_permitted
+proof | ok | not_permitted

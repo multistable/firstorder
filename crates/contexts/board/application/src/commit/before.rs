@@ -22,7 +22,7 @@ pub(super) struct Before<'a> {
     pub(super) command: Cow<'a, Command>,
     /// What its unit locks before its cards.
     pub(super) first: First,
-    /// A turn's own card, where the turn sent the command to another, or creates one.
+    /// A turn's own card, where the turn sent the command to another, or creates one: for its board, which a create that names none goes to. The unit of a create locks that card, and reads it again.
     pub(super) own: Option<Read>,
     /// The card that a create says it grows out of.
     pub(super) from: Option<Read>,
@@ -143,28 +143,9 @@ async fn own_card<S: Store>(
     caller: &Caller,
     sent: &Sent<'_>,
 ) -> Result<Option<Read>, Failure> {
-    let creates = match named::makes(sent.command) {
-        Makes::Card(_) => true,
-        Makes::Pieces(_) | Makes::Nothing => false,
-    };
-    match caller {
-        Caller::Turn(turn) if creates || turn.card != sent.card.id() => {
-            store.read_card(turn.card).await
-        }
-        Caller::Turn(_)
-        | Caller::Person {
-            actor: _,
-            role: _,
-            surface: _,
-        }
-        | Caller::Laptop { actor: _, role: _ }
-        | Caller::Connector {
-            connector: _,
-            actor: _,
-            role: _,
-        }
-        | Caller::Extension { actor: _ }
-        | Caller::Automation { actor: _ }
-        | Caller::Platform { actor: _ } => Ok(None),
+    let another = named::of_turn(caller).filter(|own| *own != sent.card.id());
+    match named::creators_card(caller, sent.command).or(another) {
+        Some(own) => store.read_card(own).await,
+        None => Ok(None),
     }
 }

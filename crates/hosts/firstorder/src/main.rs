@@ -99,10 +99,13 @@ fn main() -> std::io::Result<ExitCode> {
         starts: &up::start,
     };
     let called = client::Http::new(
-        client::found(
-            std::env::var_os(client::URL_VARIABLE),
-            std::env::var_os(client::TOKEN_VARIABLE),
-            || card::filed(machine.credentials.as_deref()),
+        card::server(
+            card::Variables {
+                url: std::env::var_os(client::URL_VARIABLE),
+                token: std::env::var_os(client::TOKEN_VARIABLE),
+                token_file: std::env::var_os(client::TOKEN_FILE_VARIABLE),
+            },
+            machine.credentials.as_deref(),
         ),
         client::CALL,
     );

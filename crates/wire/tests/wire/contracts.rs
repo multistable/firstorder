@@ -91,6 +91,9 @@ pub(crate) const FEED_PAGE: &str = include_str!("../../../../contracts/feed-page
 /// The schema of an organisation's id, as the repository holds it.
 pub(crate) const ORGANISATION_ID: &str = include_str!("../../../../contracts/organisation-id.json");
 
+/// The schema of what `GET /v1/caller` answers, as the repository holds it.
+pub(crate) const CALLER: &str = include_str!("../../../../contracts/caller.json");
+
 /// The schema of a permission, with what each known one is, as the repository holds it.
 pub(crate) const PERMISSIONS: &str = include_str!("../../../../contracts/permissions.json");
 

@@ -195,6 +195,39 @@ test("a call for lines gives them one by one", async () => {
 });
 
 /**
+ * A call of an endpoint that lists no parameter takes the credentials alone, and its module imports no parameters.
+ *
+ * Scenario: the calls of a document of one endpoint are written, whose path has no part to fill, and which lists no parameter and takes no body.
+ *
+ * Expected behavior:
+ * - the function takes the credentials and nothing else, and says that nothing fills its path;
+ * - the module does not name the parameters' own.
+ */
+test("a call of an endpoint that lists no parameter takes the credentials alone", async () => {
+  const { operationId, description, security, responses } = EDIT;
+  const get = { operationId, description, security, responses };
+  const place = await placed({
+    "seen.json": SIGHTING,
+    "api.json": { ...document(EDIT), paths: { "/deal": { get } } },
+  });
+
+  const [, deals] = await called(place);
+
+  expect(deals).toEqual([
+    "calls/deals.ts",
+    `${header("api.json")}
+import type * as seen from "../contracts/seen.ts";
+import { type Credentials, send } from "../send.ts";
+
+/** Hands a deal back. It asks the permission \`deal.hand-back\`. */
+export function handBack(credentials: Credentials): Promise<seen.Seen> {
+  return send(credentials, { method: "GET", path: "/deal", parts: {} });
+}
+`,
+  ]);
+});
+
+/**
  * The call of an endpoint that a pool's token opens says what the document says of it, and no permission, since it asks none.
  *
  * Scenario: the calls of a document of one endpoint are written, which names the scheme of a pool's token, with an empty list.

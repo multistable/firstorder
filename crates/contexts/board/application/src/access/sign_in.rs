@@ -102,8 +102,8 @@ async fn append<S: Store>(
     Ok(unit)
 }
 
-/// Returns what `failure`, of the board's store, is to whoever signs in, as access's case of the same meaning: a unit that another raced may be begun again, as one that was given no lock.
-fn board_failed(failure: Failure) -> access_application::Failure {
+/// Returns what `failure`, of the board's store, is to whoever signs in, or asks who they are, as access's case of the same meaning: a unit that another raced may be begun again, as one that was given no lock.
+pub(super) fn board_failed(failure: Failure) -> access_application::Failure {
     match failure {
         Failure::Busy(_) | Failure::Raced => access_application::Failure::Busy,
         Failure::Lost => access_application::Failure::Lost,
