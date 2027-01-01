@@ -6,8 +6,8 @@ use serde_json::{Map, Value};
 
 use super::{Unreadable, each_of, expressions};
 
-/// The action that checks a repository's code out.
-const CHECKOUT: &str = "actions/checkout";
+/// The action that checks a repository's code out: its owner, and its name there.
+const CHECKOUT: [&str; 2] = ["actions", "checkout"];
 
 /// The inputs of the checkout that say which code it takes, in capitals, since GitHub hands an input to its action so.
 const CODE: [&str; 2] = ["REF", "REPOSITORY"];
@@ -65,13 +65,24 @@ fn step(said: &Value) -> Result<Checkout, Unreadable> {
         None => None,
         Some(inputs) => Some(inputs.as_object().ok_or(MISSHAPEN)?),
     };
-    let checks_out = action
-        .and_then(|action| action.split_once('@'))
-        .is_some_and(|(name, _)| name.eq_ignore_ascii_case(CHECKOUT));
     match inputs {
-        Some(inputs) if checks_out => Ok(weightier(at_once, named(inputs)?)),
+        Some(inputs) if action.is_some_and(checks_out) => Ok(weightier(at_once, named(inputs)?)),
         Some(_) | None => Ok(at_once),
     }
+}
+
+/// Returns whether `action` names the checkout, as GitHub's runner reads an action's name: one `@` stands before its version, and of what stands before that, parted by `/` or by `\`, the first two parts that are not empty name the action, in any case of their letters. Whatever follows them is a folder in it.
+fn checks_out(action: &str) -> bool {
+    let Some((name, version)) = action.split_once('@') else {
+        return false;
+    };
+    let mut parts = name.split(['/', '\\']).filter(|part| !part.is_empty());
+    !version.contains('@')
+        && CHECKOUT.iter().all(|own| {
+            parts
+                .next()
+                .is_some_and(|part| part.eq_ignore_ascii_case(own))
+        })
 }
 
 /// Returns whose code a checkout takes whose inputs are `inputs`. One of a name that an expression gives may be any input.

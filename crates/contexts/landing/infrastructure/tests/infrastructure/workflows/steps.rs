@@ -18,7 +18,7 @@ fn given(input: &str) -> String {
 
 /// A checkout of a pull request's code is seen, however the file names that code.
 ///
-/// Scenario: a job that checks out by an input: the pull request's commit, its merge, its branch and its repository, each as the forge's documentation names them, one by an index, one in other capitals and one as one of two; the same of the run before; and each checkout again among steps that run at once, by the action's name in other capitals.
+/// Scenario: a job that checks out by an input: the pull request's commit, its merge, its branch and its repository, each as the forge's documentation names them, one by an index, one in other capitals and one as one of two; the same of the run before; and each checkout again among steps that run at once, by the action's name in other capitals. Then the pull request's branch, given to that action by each other text that the forge's runner takes for its name: with a `/` at its head, at its end and twice, with a `\`, and with a folder after it.
 ///
 /// Expected behavior:
 /// - each job takes the pull request's code.
@@ -44,11 +44,21 @@ fn a_checkout_of_a_pull_requests_code_is_seen() {
         assert_eq!(checkout(&alone), Ok(Checkout::Pull), "{alone}");
         assert_eq!(checkout(&at_once), Ok(Checkout::Pull), "{at_once}");
     }
+    for name in [
+        "actions/checkout/",
+        "actions//checkout",
+        "/actions/checkout",
+        "actions\\checkout",
+        "actions/checkout/.",
+    ] {
+        let step = format!("{{uses: {name}@v6, with: {{ref: '${{{{ github.head_ref }}}}'}}}}");
+        assert_eq!(checkout(&step), Ok(Checkout::Pull), "{step}");
+    }
 }
 
 /// A checkout of the repository's own code, or of none, is not taken for a pull request's.
 ///
-/// Scenario: a job with no step; one that checks out with no input, with one that names no code, by a tag, and by each of what the forge's documentation gives as the repository's own: the commit, the branch and its name that the workflow runs, the branch and the commit that the pull request goes to, the default branch, the repository and its owner; one that gives the pull request's branch as an input that names no code; and one whose step gives it to another action.
+/// Scenario: a job with no step; one that checks out with no input, with one that names no code, by a tag, and by each of what the forge's documentation gives as the repository's own: the commit, the branch and its name that the workflow runs, the branch and the commit that the pull request goes to, the default branch, the repository and its owner; one that gives the pull request's branch as an input that names no code; and one whose step gives it to another action: one of another name, one whose name opens as the checkout's does, one of another owner, one in a folder of the repository, and a name of two versions, which the forge runs as none.
 ///
 /// Expected behavior:
 /// - no job takes a pull request's code, nor code that is worked out.
@@ -74,6 +84,10 @@ fn a_checkout_of_the_repositorys_own_code_is_not_a_pull_requests() {
         given("repository: '${{ github.repository_owner }}/tools'"),
         given("path: '${{ github.head_ref }}'"),
         "{uses: some/action@v1, with: {ref: '${{ github.head_ref }}'}}".to_owned(),
+        "{uses: actions/checkout-all@v1, with: {ref: '${{ github.head_ref }}'}}".to_owned(),
+        "{uses: some/checkout@v1, with: {ref: '${{ github.head_ref }}'}}".to_owned(),
+        "{uses: ./actions/checkout, with: {ref: '${{ github.head_ref }}'}}".to_owned(),
+        "{uses: actions/checkout@v6@v5, with: {ref: '${{ github.head_ref }}'}}".to_owned(),
     ] {
         assert_eq!(checkout(&step), Ok(Checkout::NotPull), "{step}");
     }
