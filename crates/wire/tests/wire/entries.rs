@@ -17,6 +17,8 @@ mod older;
 mod policy_changed;
 #[cfg(test)]
 mod proofs;
+#[cfg(test)]
+mod token_ended;
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
@@ -76,6 +78,7 @@ const KINDS: &[&str] = &[
     "identity.unbound",
     "effect.failed",
     "proof.given",
+    "token.ended",
 ];
 
 /// Returns each sample entry as it is written.

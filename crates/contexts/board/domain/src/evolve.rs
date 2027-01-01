@@ -9,7 +9,8 @@ use std::num::NonZeroU32;
 use wire::Open;
 use wire::board::{
     AskId, AskKind, CardClosed, CardCreated, CardEdited, CardMoved, ChannelId, CheckSet,
-    CheckState, Closing, CommentAdded, Grounds, Holder, Role, SIGNOFF, Subject, TagAdded, TagId,
+    CheckState, CheckWaived, Closing, CommentAdded, Grounds, Holder, Role, SIGNOFF, Subject,
+    TagAdded, TagId,
 };
 use wire::log::{Entry, Event};
 use wire::policy::PAUSED;
@@ -101,7 +102,8 @@ fn fold(card: &mut Card, entry: &Entry) {
         | Event::OrgCreated(_)
         | Event::PolicyChanged(_)
         | Event::IdentityBound(_)
-        | Event::IdentityUnbound(_) => {}
+        | Event::IdentityUnbound(_)
+        | Event::TokenEnded(_) => {}
         Event::TurnStarted(started) => {
             card.turns.insert(started.turn, entry.seq);
         }
@@ -146,14 +148,7 @@ fn fold(card: &mut Card, entry: &Entry) {
             card.files.insert(file.file, file.clone());
         }
         Event::CheckSet(set) => fold_check(card, set, entry),
-        Event::CheckWaived(waived) => {
-            let check = card.checks.iter_mut().find(|check| {
-                check.set.check == waived.check && check.set.subject == waived.subject
-            });
-            if let Some(check) = check {
-                check.set.state = Open::Known(CheckState::Waived);
-            }
-        }
+        Event::CheckWaived(waived) => fold_waiver(card, waived),
         Event::ProofGiven(given) => card.proof = Some(given.clone()),
         Event::CommentAdded(_)
         | Event::CommentEdited(_)
@@ -318,6 +313,17 @@ fn fold_check(card: &mut Card, set: &CheckSet, entry: &Entry) {
     }
 }
 
+/// Folds a waiver: the check of its subject and name, where the card has one, is waived.
+fn fold_waiver(card: &mut Card, waived: &CheckWaived) {
+    let check = card
+        .checks
+        .iter_mut()
+        .find(|check| check.set.check == waived.check && check.set.subject == waived.subject);
+    if let Some(check) = check {
+        check.set.state = Open::Known(CheckState::Waived);
+    }
+}
+
 /// Returns the comment that `added`, the payload of `entry`, writes, as first written.
 fn comment(added: &CommentAdded, entry: &Entry) -> Comment {
     Comment {
@@ -441,6 +447,7 @@ fn fold_words(card: &mut Card, entry: &Entry) {
         | Event::OrgCreated(_)
         | Event::PolicyChanged(_)
         | Event::IdentityBound(_)
-        | Event::IdentityUnbound(_) => {}
+        | Event::IdentityUnbound(_)
+        | Event::TokenEnded(_) => {}
     }
 }
