@@ -20,7 +20,8 @@ use crate::log::{Entry, FeedAnswer, FeedPage};
 use crate::open::{FIELD_KEPT, KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::{Checked, PolicyWhole};
 use crate::{
-    CaseAnswers, Description, Envelope, Listing, Page, Problems, Readiness, Saying, Served, Up,
+    CaseAnswers, Description, Envelope, Listing, Page, Problems, Readiness, Saying, Served,
+    SkillInstalled, SkillShown, Smoke, Unfinished, Up,
 };
 
 mod api;
@@ -69,14 +70,13 @@ pub fn generated() -> Vec<Generated> {
             text: written(said(schema::<Envelope<Description>>(), KEPT)),
         },
         Generated::of("contracts/listing.json", answered::<Listing>()),
+        Generated::of("contracts/skill-show.json", answered::<SkillShown>()),
+        Generated::of("contracts/skill-install.json", answered::<SkillInstalled>()),
         Generated {
             path: "contracts/dev-cases.json",
             text: written(said(schema::<Envelope<CaseAnswers>>(), KEPT)),
         },
-        Generated {
-            path: "contracts/dev-read.json",
-            text: written(found()),
-        },
+        Generated::of("contracts/dev-read.json", found()),
         Generated {
             path: "contracts/events.json",
             text: written(entries()),
@@ -96,6 +96,7 @@ pub fn generated() -> Vec<Generated> {
         },
         Generated::of("contracts/serve-sayings.json", sayings()),
         Generated::of("contracts/up.json", answered::<Up>()),
+        Generated::of("contracts/smoke.json", smoked()),
         Generated::of("contracts/ready.json", schema::<Readiness>()),
         Generated::of("contracts/card-view.json", answered::<CardView>()),
         Generated::of("contracts/cards-page.json", answered::<CardsPage>()),
@@ -239,7 +240,16 @@ fn served() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the schema of a line that `serve` or `up` says before its answer, a sum that may grow published open at the root: its `said` any text, and each case's other fields the definition named for the case.
+/// Returns the schema of what `smoke` answers, with the `details` of its refusal `smoke_failed` stated as `Unfinished`, and every definition bounded but the envelope's scalar, as [`own_bounded`] says.
+fn smoked() -> Map<String, Value> {
+    let mut root = schema::<Envelope<Smoke>>();
+    let failed = coded("smoke_failed");
+    detailed(&mut root, &failed, "Unfinished", schema::<Unfinished>());
+    own_bounded(&mut root);
+    said(root, KEPT)
+}
+
+/// Returns the schema of a line that `serve`, `up` or `smoke` says before its answer, a sum that may grow published open at the root: its `said` any text, and each case's other fields the definition named for the case, every whole number bounded.
 fn sayings() -> Map<String, Value> {
     let mut root = schema::<Saying>();
     let cases = root.shift_remove("oneOf").unwrap_or_default();
@@ -251,6 +261,7 @@ fn sayings() -> Map<String, Value> {
     }
     open_inside(&mut root, "Saying", "said");
     root.insert("$ref".to_owned(), "#/$defs/Saying".into());
+    root.values_mut().for_each(bounded);
     said(root, KEPT)
 }
 
@@ -283,7 +294,7 @@ fn checked() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the schema of what `dev replay` answers, with the `details` of its refusal `drifted`, and of the `bug` that names the lines that do not read, stated as `ReplayFound`, which a `drifted` owes its cards, and every definition bounded but the envelope's scalar, as [`own_bounded`] says. Another `bug` of the command's names no line, and its `details` are not stated.
+/// Returns the schema of what `dev replay` answers, with the `details` of its refusal `drifted`, and of the `bug` that names the lines that do not read, stated as `ReplayFound`, which a `drifted` owes its cards or its logs, and every definition bounded but the envelope's scalar, as [`own_bounded`] says. Another `bug` of the command's names no line, and its `details` are not stated.
 fn replayed() -> Map<String, Value> {
     let mut root = schema::<Envelope<Replayed>>();
     let unread =
@@ -294,9 +305,10 @@ fn replayed() -> Map<String, Value> {
         .get_mut("$defs")
         .and_then(|definitions| definitions.pointer_mut("/Refusal/then"))
     {
-        let cards = json!({"properties": {"details": {"required": ["drifted"]}}});
+        let either = json!([{"required": ["drifted"]}, {"required": ["broken"]}]);
+        let named = json!({"properties": {"details": {"anyOf": either}}});
         then.insert("if".to_owned(), coded("drifted"));
-        then.insert("then".to_owned(), cards);
+        then.insert("then".to_owned(), named);
     }
     own_bounded(&mut root);
     said(root, KEPT)

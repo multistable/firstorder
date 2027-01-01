@@ -158,14 +158,12 @@ async fn stood<T: Send + 'static>(
     asking: impl FnOnce(SocketAddr) -> T + Send + 'static,
 ) -> (T, Vec<Value>) {
     let (asked, said): (_, Receiver<Value>) = channel();
-    let endpoints = turn_endpoints(Known::new(), move |organisation: &OrganisationId| {
-        Standing {
-            organisation: organisation.clone(),
-            does: does.clone(),
-            asked: asked.clone(),
-        }
-    });
-    let answered = served(endpoints, asking).await;
+    let hosts = move |organisation: &OrganisationId| Standing {
+        organisation: organisation.clone(),
+        does: does.clone(),
+        asked: asked.clone(),
+    };
+    let answered = served(turn_endpoints(Known::new(), hosts, None), asking).await;
     (answered, said.try_iter().collect())
 }
 

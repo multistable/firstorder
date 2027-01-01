@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# An issuer's name with a fragment, which no issuer's has, and which the program refuses as it
+# starts.
+# Helm says: at '/front/signIn/issuer': 'https://id.example/one#two' does not match pattern
+front:
+  signIn:
+    issuer: "https://id.example/one#two"
+    client: cell
+    outside:
+      - cidr: 203.0.113.0/28

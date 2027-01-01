@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// The presses of a part of a page, by the words on each, so that a test takes one with no browser; and
-// the keys of a list. The part is walked as React's elements, so it and all that it holds may use no hook.
+// The presses of a part of a page, by the words on each, so that a test takes one with no browser; its
+// field and its form, in the same way; and the keys of a list. The part is walked as React's elements, so
+// it and all that it holds may use no hook.
 import { isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 /** What an element is given. */
 type Given = Readonly<Record<string, unknown>> & { readonly children?: ReactNode };
 
-/** A part has not the press that a test takes. */
+/** A part has not the press that a test takes, or not the one field or form. */
 class NoPress extends Error {}
 
 /** The event of a press on an element that stands in no document. */
@@ -54,6 +55,34 @@ export function pressesOf(part: ReactNode): string[] {
   return drawn(part)
     .filter(({ props }) => typeof props["onClick"] === "function")
     .map(({ props }) => textOf(props.children));
+}
+
+/** Writes in the one field of a part. */
+export function write(part: ReactNode, words: string): void {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- what is given a value and `onChange` is a field, which takes its event
+  (only(part, "onChange") as (event: object) => void)({ target: { value: words } });
+}
+
+/** Sends the one form of a part, as Enter does in its field. Returns whether the browser was kept from sending it itself. */
+export function enter(part: ReactNode): boolean {
+  let kept = false;
+  const event = {
+    preventDefault: (): void => {
+      kept = true;
+    },
+  };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- what is given `onSubmit` is a form, which takes its event
+  (only(part, "onSubmit") as (event: object) => void)(event);
+  return kept;
+}
+
+/** Returns what the one element of a part that is given something under a name is given there. */
+function only(part: ReactNode, name: string): unknown {
+  const [first, ...more] = drawn(part).filter(({ props }) => typeof props[name] === "function");
+  if (first === undefined || more.length > 0) {
+    throw new NoPress(name);
+  }
+  return first.props[name];
 }
 
 /** Returns the text of what an element holds. */

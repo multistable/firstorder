@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The endpoint that lists what waits for its caller: where a router mounts it, and its row of the table.
 
-use super::table::{Address, Answers, Asks, Endpoint, Method, Query, Shape, Takes};
+use super::table::{
+    Address, Answers, Asks, Endpoint, Method, PEOPLE_AND_AUTOMATIONS, Query, Shape, Takes,
+};
 use crate::access::Permission;
 
 /// Where a router mounts the read that lists the asks that wait for its caller in the organisation that `{org}` names, a page at a time, with no body. Its query may hold [`OF_CARD`](super::OF_CARD), [`PAGE_LIMIT`](super::PAGE_LIMIT) and [`AFTER`](super::AFTER).
@@ -16,6 +18,7 @@ pub(super) const ROWS: &[Endpoint] = &[Endpoint {
     act: "list",
     address: ASKS_AT,
     asks: Asks::Permission(Permission::CardRead),
+    opened_by: PEOPLE_AND_AUTOMATIONS,
     query: &[Query::AsksOfCard, Query::Limit, Query::AfterAsk],
     takes: Takes::Nothing,
     answers: Answers::Envelope(Shape {

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# A public address for the front, which is no value: the chart makes it of `host`, so that a
+# browser is sent back to the host that the way in answers at, and to no other.
+# Helm says: at '/front/signIn': additional properties 'publicAddress' not allowed
+front:
+  signIn:
+    issuer: https://id.example
+    client: cell
+    publicAddress: https://cells.example
+    outside:
+      - cidr: 203.0.113.0/28

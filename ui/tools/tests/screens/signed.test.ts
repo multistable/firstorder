@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The canvas of signed screens as the repository holds it: each file the one that was signed off,
-// and its boards judged by the sheet beside them, with no post-it asked of them.
+// its boards judged by the sheet beside them, with no post-it asked of them, and which of them a state
+// of a page is held to.
 import { readdirSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 
@@ -8,7 +9,7 @@ import { expect, test } from "vitest";
 
 import { boardFaults, SHEET, signedFaults, type System } from "../../src/boards.ts";
 import { boards, DESIGN, signedWith } from "../../src/files.ts";
-import { CANVAS } from "../../src/screens/signed.ts";
+import { boardsOf, CANVAS } from "../../src/screens/signed.ts";
 import { board, SYSTEM } from "../helpers/board.ts";
 import { holding, recorded, ROOT, rooted, sha256 } from "../helpers/repository.ts";
 
@@ -25,7 +26,7 @@ function judge(root: URL, path: string): System {
  * the digest of each file as it stands.
  *
  * Expected behavior:
- * - the record lists every board of the folder and the sheet, 36 boards in all, and no other;
+ * - the record lists every board of the folder and the sheet, 50 boards in all, and no other;
  * - each file's digest is the record's.
  */
 test("a signed screen is kept byte for byte", () => {
@@ -39,7 +40,7 @@ test("a signed screen is kept byte for byte", () => {
     sha256(readFileSync(new URL(`${CANVAS}/${file}`, ROOT))),
   ]);
 
-  expect(drawn).toHaveLength(36);
+  expect(drawn).toHaveLength(50);
   expect(held.map(([file]) => file).toSorted()).toEqual([...drawn, SHEET].toSorted());
   expect(digests).toEqual(held);
 });
@@ -91,4 +92,39 @@ test("a signed screen needs no post-it, and is refused for all else", () => {
     "board-part",
   ]);
   expect(committed).toEqual([]);
+});
+
+/**
+ * A state is held in dark to the board that was signed in dark, at each width that one was signed at in
+ * light too, and one that was signed in dark alone is told, not passed over in silence.
+ *
+ * Scenario: a canvas holds five boards of three states: one signed at both widths, in dark at a desk
+ * alone; one signed at a desk alone, in light; and one signed in dark alone, on a phone.
+ *
+ * Expected behavior:
+ * - the first gives its light board and its dark one at a desk, and its light one alone on a phone;
+ * - the second gives its one board;
+ * - the third gives none to hold a page to, and names the board that no page is held to.
+ */
+test("a state is held in dark to the board that was signed in dark", () => {
+  const files = [
+    "in-1440-light",
+    "in-1440-dark",
+    "in-390-light",
+    "desk-1440-light",
+    "night-390-dark",
+  ].map((name) => [`${CANVAS}/${name}.dc.html`, ""] as const);
+  const root = rooted(holding(Object.fromEntries(files)));
+
+  expect(["in", "desk", "night"].map((state) => boardsOf(root, state))).toEqual([
+    {
+      held: [
+        { light: "in-1440-light.dc.html", dark: "in-1440-dark.dc.html" },
+        { light: "in-390-light.dc.html" },
+      ],
+      passed: [],
+    },
+    { held: [{ light: "desk-1440-light.dc.html" }], passed: [] },
+    { held: [], passed: ["night-390-dark.dc.html"] },
+  ]);
 });

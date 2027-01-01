@@ -85,7 +85,7 @@ pub enum Code {
     AlreadyExists,
     /// The making of an organisation with a first token, or of an automation, was sent, and its answer was lost: it may have been made and its token kept, or nothing was kept, and which it was is not known. The token's file is left, and the same line again makes nothing while that file is there: the fix says how to see which it was.
     AnswerLost,
-    /// The request shows no token of ours that its endpoint takes and the program keeps: none, one that does not read as a token, one of another type than the endpoint takes, or one that the program does not know. Or a person who signs in from a browser was not signed in: their browser did not come back from the issuer as the one that asked, or what the issuer gave does not say who they are, or there is no such organisation, or it has nobody whom they could be signed in as, or their invitation's code is wrong or missing. Which of these it was is never said: they start again, see that the organisation's id is right, and, if it goes on, ask an admin of it.
+    /// The request shows no token of ours that its endpoint takes and the program keeps: none, one that does not read as a token, one of another type than the endpoint takes, or one that the program does not know. Or a person who signs in from a browser was not signed in: their browser did not come back from the issuer as the one that asked, or what the issuer gave does not say who they are, or there is no such organisation, or it has nobody whom they could be signed in as, or their invitation's code is wrong or missing. Which of these it was is never said: they start again, see that the organisation's id is right, and, if it goes on, ask an admin of it. Or the request shows a browser's sign-in that has ended, or never was one, which its message says: its person signs in again.
     NotSignedIn,
     /// The token that the request shows has ended.
     TokenEnded,
@@ -119,7 +119,7 @@ pub enum Code {
     TooLong,
     /// A reference is malformed, or names something of the wrong sort.
     BadRef,
-    /// The request is one that the program cannot take as it is written, where a command line would have been refused before any request left: a `check` that says `waived`, a `split` with no piece, or, in the order that an endpoint reads a request, a path or a method that no endpoint holds, a command that the program does not know, a body past its endpoint's limit, or a body that is not the command's. Or it is a write of a person's browser that does not say that it comes from a page of the program's own, or a sign-in from a browser at a program that is told of no issuer. The message says which, and what to send instead.
+    /// The request is one that the program cannot take as it is written, where a command line would have been refused before any request left: a `check` that says `waived`, a `split` with no piece, or, in the order that an endpoint reads a request, a path or a method that no endpoint holds, a command that the program does not know, a body past its endpoint's limit, or a body that is not the command's. Or it shows two credentials, a token and a browser's sign-in or two tokens; or it is a request by the sign-in of a person's browser, or one by which a page signs its person in or out, that does not say that it comes from a page of the program's own, or a sign-in from a browser at a program that is told of no issuer. The message says which, and what to send instead.
     BadRequest,
     /// A text of the request's body holds a NUL character, which the program's store keeps in no text.
     HoldsNul,
@@ -131,8 +131,10 @@ pub enum Code {
     UnknownRule,
     /// The policy does not hold: a file of it is missing, is none of its files or cannot be read as a file of text, or a file holds what its shape or the context that judges it refuses; `details` lists its problems.
     BadPolicy,
-    /// A card as kept differs from the fold of its lines, so what the store keeps of it is not what its log says; `details` names each such card by its organisation and its id, beside the replay's counts.
+    /// A card as kept differs from the fold of its lines, so what the store keeps of it is not what its log says; or the chain of a log is broken, so the log is not as it was written. `details` names each such card by its organisation and its id, and each such log by its organisation, the first line where its chain is broken and how, beside the replay's counts.
     Drifted,
+    /// The walk of the card that `smoke` created is not whole. `reason` says why: the step whose line did not come in its time, `created`, `begun`, `claimed`, `started`, `ended` or `closed`; or `other_pool`, where another pool claimed the attempt, `lost`, where the attempt was lost, `ended_otherwise`, where the turn ended and not completed, `spent`, where it spent something, or `interrupted`, where a signal stopped the command. `details` says how far the walk came, and by which line the card was closed.
+    SmokeFailed,
     /// The text does not read as a plan: it holds a key that a plan does not hold, a card's headline or acceptance block among them, a value of the wrong form, or a shape of a brief other than the second; or the plan names one id twice. `details` says where.
     PlanShape,
     /// The plan says no aim: what will be true when its project is done.
@@ -236,6 +238,7 @@ impl Code {
         Self::UnknownRule,
         Self::BadPolicy,
         Self::Drifted,
+        Self::SmokeFailed,
         Self::PlanShape,
         Self::PlanWithoutAim,
         Self::PlanWithoutProof,
@@ -321,6 +324,7 @@ impl Code {
             | Self::UnknownRule
             | Self::BadPolicy
             | Self::Drifted
+            | Self::SmokeFailed
             | Self::PlanShape
             | Self::PlanWithoutAim
             | Self::PlanWithoutProof
@@ -355,16 +359,6 @@ impl Code {
 }
 
 impl Grows for Code {}
-
-/// A code read where this program knows it equals that code, and one that a newer program wrote equals none.
-impl PartialEq<Code> for Open<Code> {
-    fn eq(&self, code: &Code) -> bool {
-        match self {
-            Self::Known(known) => known == code,
-            Self::Unknown(_) => false,
-        }
-    }
-}
 
 /// One failure. Its class and whether to retry follow from its code, and are never said apart from it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]

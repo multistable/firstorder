@@ -57,7 +57,7 @@ pub mod landing {
     };
 }
 
-/// The endpoints that `serve` answers: the table that declares each once, with its method, its path, what a caller needs to call it, and the shapes that it reads and answers; and, of the cards', where a router mounts each, the headers that it reads, the name that a command's query may hold, and the most bytes of body that it reads, with the commands that it takes, read from the one list of them; where a router mounts the list of the open cards, the names that its query may hold, and how a holder is written there; where a router mounts the list of the asks that wait for a person; where a router mounts the read of the feed, the names that its query may hold and the media type of its lines; where a router mounts the read of an organisation's settings; where one mounts the two reads of its boards, a page of them and one, and the two of its tags; where one mounts the read of its whole policy, with the permissions that it asks; where one mounts the making of a pool, with the header by which a request says that it makes an object, and the one value that it takes; what each read that lists a collection shares, the name of the query that says how many objects a page holds and the most bytes of an answer; where one mounts each of the four calls of a pool's runner (of a pool), with the longest id that a runner may give itself; and where one mounts each of the three endpoints of a turn host. Their files stand in `src/endpoints/`, and it has no file of its own, as the log has none.
+/// The endpoints that `serve` answers: the table that declares each once, with its method, its path, what a caller needs to call it, which credentials open it, and the shapes that it reads and answers; and, of the cards', where a router mounts each, the headers that it reads, the name that a command's query may hold, and the most bytes of body that it reads, with the commands that it takes, read from the one list of them; where a router mounts the list of the open cards, the names that its query may hold, and how a holder is written there; where a router mounts the list of the asks that wait for a person; where a router mounts the read of the feed, the names that its query may hold and the media type of its lines; where a router mounts the read of an organisation's settings; where one mounts the two reads of its boards, a page of them and one, and the two of its tags; where one mounts the read of its whole policy, with the permissions that it asks; where one mounts the making of a pool, with the header by which a request says that it makes an object, and the one value that it takes; what each read that lists a collection shares, the name of the query that says how many objects a page holds and the most bytes of an answer; where one mounts each of the four calls of a pool's runner (of a pool), with the longest id that a runner may give itself; and where one mounts each of the three endpoints of a turn host. Their files stand in `src/endpoints/`, and it has no file of its own, as the log has none.
 pub mod endpoints {
     mod asked;
     mod boards;
@@ -89,8 +89,8 @@ pub mod endpoints {
     pub use runners::{CLAIM_AT, LONGEST_RUNNER, REGISTER_AT, RETIRE_AT, RETURN_AT};
     pub use settings::{SETTINGS, SETTINGS_AT};
     pub use table::{
-        ABSENT, Address, Answers, Asks, Endpoint, IF_NONE_MATCH, LINES, Method, Query, REFUSED,
-        Shape, Takes, declared,
+        ABSENT, Address, Answers, Asks, Credential, Endpoint, IF_NONE_MATCH, LINES, Method, Query,
+        REFUSED, Shape, Takes, declared,
     };
     pub use tags::{TAG_AT, TAGS_AT};
     pub use turns::{END_AT, REPORT_AT, TURN_CARD_AT};
@@ -130,31 +130,35 @@ mod problem {
     pub use sentence::capital;
 }
 
-/// What `serve` and `up` say before their answer, what each answers, what `/readyz` answers of the program, and the credentials file that `up` and `org create` each write a token to, with the organisation that a token names. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
+/// What `serve`, `up` and `smoke` say before their answer, what each answers, what `/readyz` answers of the program, and the credentials file that `up` and `org create` each write a token to, with the organisation that a token names. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
 mod serve {
     mod credentials;
     mod ready;
     mod saying;
     mod served;
+    mod smoke;
     mod up;
 
     pub use credentials::{Credentials, CredentialsFile, organisation_of};
     pub use ready::Readiness;
     pub use saying::{Saying, Whom};
     pub use served::Served;
+    pub use smoke::{Smoke, Step, Unfinished, Walked};
     pub use up::Up;
 }
 
-/// How the command line tells its commands: a command's effect and its level, one command whole, and the listing that the bare program, a group (of commands) alone and a search answer. Their files stand in `src/tree/`, and it has no file of its own, as the log has none.
+/// How the command line tells its commands: a command's effect and its level, one command whole, and the listing that the bare program, a group (of commands) alone and a search answer; and what is answered of a skill, the page by which the program teaches them to an agent, shown and installed. Their files stand in `src/tree/`, and it has no file of its own, as the log has none.
 mod tree {
     mod effect;
     mod level;
     mod listing;
+    mod skill;
     mod whole;
 
     pub use effect::Effect;
     pub use level::Level;
     pub use listing::{Listed, Listing};
+    pub use skill::{SkillInstalled, SkillShown};
     pub use whole::{CommandEither, CommandFlag, CommandPlace, CommandWhole};
 }
 
@@ -170,9 +174,11 @@ pub use problem::{Location, Problem, Problems, capital};
 pub use refusal::{Class, Code, Refusal};
 pub use sample::Sample;
 pub use serve::{
-    Credentials, CredentialsFile, Readiness, Saying, Served, Up, Whom, organisation_of,
+    Credentials, CredentialsFile, Readiness, Saying, Served, Smoke, Step, Unfinished, Up, Walked,
+    Whom, organisation_of,
 };
 pub use time::Time;
 pub use tree::{
     CommandEither, CommandFlag, CommandPlace, CommandWhole, Effect, Level, Listed, Listing,
+    SkillInstalled, SkillShown,
 };

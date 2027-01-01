@@ -18,11 +18,12 @@ use crate::org::{create::ORG_CREATE, invite::ORG_INVITE, list::ORG_LIST, migrate
 use crate::permission::PERMISSION_LIST;
 use crate::policy::show::POLICY_SHOW;
 use crate::serve::ListenFlag;
-use crate::serving::up::UP;
+use crate::serving::{smoke::SMOKE, up::UP};
+use crate::skill::{install::SKILL_INSTALL, show::SKILL_SHOW};
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
 use crate::{card, cases, describe, policy, read, replay, serve};
 
-/// How a command is run: with the parts of the program, what its form read of the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only a command that serves says before it answers; the sayer answers whether the line went out.
+/// How a command is run: with the parts of the program, what its form read of the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only a command that goes on, `serve`, `up` or `smoke`, says before it answers; the sayer answers whether the line went out.
 pub(crate) type Run = fn(
     &Program<'_>,
     &Given<'_>,
@@ -186,8 +187,11 @@ pub const COMMANDS: &[Command] = &[
     PERMISSION_LIST,
     POLICY_CHECK,
     POLICY_SHOW,
+    SKILL_SHOW,
+    SKILL_INSTALL,
     SERVE,
     UP,
+    SMOKE,
     FEED,
     card::create::CARD_CREATE,
     card::show::CARD_SHOW,
@@ -305,10 +309,10 @@ pub(crate) const DEV_READ: Command = Command {
     run: |program, given, _, _| Answer::of(&read::answer(program.dev_read, given)),
 };
 
-/// The log of each organisation replayed, and each card's fold compared with the card as kept. The host's replay names it by its words.
+/// The log of each organisation replayed and held to its chain, and each card's fold compared with the card as kept. The host's replay names it by its words.
 pub const DEV_REPLAY: Command = Command {
     words: "dev replay",
-    says: "Fold every card of every organisation from its lines, on the database that `--database` or `FIRSTORDER_DATABASE` names, and compare each with the card as kept, writing nothing; say how many organisations and lines it read, how many cards it folded and how many hold a line of a newer program, or refuse naming, with its organisation, each card as kept that differs and each line that does not read. With `--database-login token` it logs in there by a token in the place of a password, which it signs with the identity that the cloud gives its workload.",
+    says: "Fold every card of every organisation from its lines, on the database that `--database` or `FIRSTORDER_DATABASE` names, and compare each with the card as kept, and hold each organisation's log to its chain, each line to its own digest and to the line before it, writing nothing; say how many organisations and lines it read, how many cards it folded and how many hold a line of a newer program, or refuse naming, with its organisation, each card as kept that differs, each log whose chain is broken, by the first line where it is, and each line that does not read. It holds the log's head to the number of its last line too, and does not find a log that was written again from some line on, nor an end that was taken away with the head moved. With `--database-login token` it logs in there by a token in the place of a password, which it signs with the identity that the cloud gives its workload.",
     effect: Effect::Reads,
     reversible: true,
     external: true,

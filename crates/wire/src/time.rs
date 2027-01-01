@@ -38,6 +38,26 @@ impl Time {
         self.0.duration_since(earlier.0).as_secs()
     }
 
+    /// Returns the whole milliseconds from `earlier` to this instant: 0 where `earlier` comes after it, and the greatest number of 32 bits, 49 days, where more passed, so that an answer says how long a step took in a number that every reader holds.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use firstorder_wire::Time;
+    /// use jiff::Timestamp;
+    ///
+    /// let created = Time::from(Timestamp::constant(1_797_667_200, 0));
+    /// let begun = Time::from(Timestamp::constant(1_797_667_201, 250_999_999));
+    /// assert_eq!(begun.milliseconds_since(created), 1_250);
+    /// assert_eq!(created.milliseconds_since(begun), 0);
+    /// assert_eq!(Time::from(Timestamp::MAX).milliseconds_since(created), u32::MAX);
+    /// ```
+    #[must_use]
+    pub fn milliseconds_since(self, earlier: Self) -> u32 {
+        let passed = self.0.duration_since(earlier.0).as_millis().max(0);
+        u32::try_from(passed).unwrap_or(u32::MAX)
+    }
+
     /// Returns the instant `seconds` whole seconds after this one, or the greatest instant that jiff holds where that one is past it, so that a rule names a time ahead without naming jiff.
     ///
     /// # Examples

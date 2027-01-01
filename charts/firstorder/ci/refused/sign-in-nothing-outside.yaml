@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# No range in which the front reaches the issuer, which a policy would render as a rule that names
+# nothing to reach, and so reaches every address at port 443, in the cluster too.
+# Helm says: at '/front/signIn/outside': minItems: got 0, want 1
+front:
+  signIn:
+    issuer: https://id.example
+    client: cell
+    outside: []

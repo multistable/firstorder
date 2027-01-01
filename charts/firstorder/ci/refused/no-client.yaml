@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# A client's id that is empty, which no issuer gives, and which the program refuses as it starts.
+# Helm says: at '/front/signIn/client': minLength: got 0, want 1
+front:
+  signIn:
+    issuer: https://id.example
+    client: ""
+    outside:
+      - cidr: 203.0.113.0/28
