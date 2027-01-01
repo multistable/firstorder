@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The area `ask` of the kit, held to the signed boards by its markup.
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { expect, test } from "vitest";
 
 import { Button, Sent } from "../src/action/index.ts";
@@ -237,6 +237,39 @@ test.for(OF_AN_ANSWER)(
     );
   },
 );
+
+/** Returns an ask about a thing, as it is drawn on a phone, with what it holds for its answers. */
+function about(thing: Thing, answers: ReactNode = "Link it"): string {
+  return parts([
+    <Ask key="ask" thing={thing} width="phone" wants="your answer" waited="8 min" says="Is it?">
+      {answers}
+    </Ask>,
+  ]).join("");
+}
+
+/**
+ * An ask about a thing with no page to lead to, and one that takes no answer here, are drawn without either.
+ *
+ * Scenario: an ask about a piece and one about a plan are drawn with an address and with none; and the first
+ * with a press, and with nothing to press.
+ *
+ * Expected behavior:
+ * - with no address each is as it was with one, but that the piece's key, or the plan's title, is no link;
+ * - with nothing to press it is as it was, but that no room is kept for a press.
+ */
+test("an ask has no link where its thing has no page, and no room for a press where it takes none", () => {
+  const limits = { kind: "piece", key: "PLT-29", title: "Read the pool's limits" } as const;
+  const postgres = { kind: "plan", title: "Move to Postgres 17", revision: 4 } as const;
+
+  expect([about(limits), about(postgres)]).toEqual(
+    [limits, postgres].map((thing) =>
+      about({ ...thing, href: "#there" }).replaceAll(/<a [^>]*>|<\/a>/gu, ""),
+    ),
+  );
+  expect(about(limits, null)).toBe(
+    about(limits).replace('<div class="k-item-acts">Link it</div>', ""),
+  );
+});
 
 /** The refusal of an answer that came too late. */
 const LATE = { message: "The ask is settled already.", code: "already_settled" };

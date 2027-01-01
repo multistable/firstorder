@@ -10,7 +10,7 @@ The app's web pages, built into a bundle that the program embeds and serves.
 - **A page is built in its own folder, and writes in no other page's:** its `page.ts` says how it is drawn, and its `states.tsx` in which states it is held to a board. The table names every page already, so that building one leaves the table as it is. Held by review.
 - **A colour is read from a design token, never written raw,** in a stylesheet, a `style`, a `<style>`, an attribute or `index.html`, so that dark follows. Held by the same command, but for a system colour, as `CanvasText`, and a stylesheet that the app takes from a package outside `src/`: `tests/layout.test.ts` holds the kit's to what the boards say, and a reader any other.
 - **The app imports another package by its name, never by a path that leaves `ui/app/`.** It has no `rootDir`, since the kit and the TypeScript client publish their sources, which `rootDir` would refuse. Held by oxlint's `no-restricted-imports`, shown by the planted faults of `tools/xtask/planted/ui/app/`. A reader holds what it does not see: an import made while the app runs, `import(…)`, and a path that goes into a folder of the app and climbs back out of it.
-- **No link of a page leads to a page that is not built, and a page is not built while its adapter lacks a fact or an act that it cannot stand without,** so that no reader stands before a blank or a made-up value. Held by the compiler: `addressOf` of [`link.ts`](src/shell/link.ts) takes the pattern of a built page alone, and no adapter is called without what the `lacking.ts` beside it names, as the examples of `tests/link.test.ts` show. Which of those a page stands without is held by review. The bar leads to its three addresses from every page. That a page's link is written by `addressOf` is held by review.
+- **No link of a page leads to a page that is not built, and a page is not built while its adapter lacks a fact or an act that it cannot stand without,** so that no reader stands before a blank or a made-up value. Held by the compiler: `addressOf` of [`link.ts`](src/shell/link.ts) takes the pattern of a built page alone, and no adapter is called without what the `lacking.ts` beside it names, as the examples of `tests/link.test.ts` show. Which of those a page stands without is held by review. The bar leads to each place whose page is built: `LEADS` of its frame. That a page's link is written by `addressOf` is held by review.
 - **A state's invented data never enters the bundle:** `index.html` starts the pages, `states.html` the states, and only the first is built into it. Held by review.
 
 ## Map
@@ -20,7 +20,7 @@ The app's web pages, built into a bundle that the program embeds and serves.
 
 - `src/shell/addresses.ts`: the table of addresses. `src/shell/page.ts`: what a page gives it. `src/shell/layout.css`: the layout that the pages share: the kit's, which it imports, then what the signed boards styled round its parts. `src/shell/window.css`: the one rule that the app's document has and the check's has not, the height of a page's ground. The rest of `src/shell/` is what a page is made with, from its frame to how it says an instant.
 - `src/pages/piece/`: the page to copy, by [`a-page-and-its-port.md`](../../.agents/patterns/a-page-and-its-port.md), which says how each of its files is written.
-- `src/pages/overview/`: what waits for the reader over every project, and how many pieces of each stand where. Its [`lacking.ts`](src/pages/overview/adapter/lacking.ts) says what it does not get yet.
+- `src/pages/overview/`: what waits for the reader over every project, and how many pieces of each stand where. [`mounted.tsx`](src/pages/overview/adapter/mounted.tsx) keeps it right while it stands open.
 - `src/pages/sign-in/`: where whoever is not signed in begins. It has no bar, and stands on the kit's `Ground`. How it stands is read from its address, once, by [`came.ts`](src/pages/sign-in/adapter/came.ts), which takes an invitation's code out of it before anything else.
 - `src/states/`: the start of `states.html`, which draws one state of one page, for the check alone.
 - `tests/`: what needs no browser. `browser/`: the built bundle in the pinned browser, which `screens` runs and `verify` does not; and the pages as the built program serves them, which CI alone runs.
@@ -37,7 +37,7 @@ Owns:
 - **act (of a page)**: one of the calls that a page's port has, which ends as done or as the server's refusal.
 - **adapter (of a page)**: what gives a page's port by the TypeScript client's calls. Another sense than a context's.
 - **sender (of a page)**: what sends a page's commands, one for as long as the page lives: it makes the key of each, and keeps that of one that may have been written though no answer says so. Another sense than board's, and than a delivery's.
-- **sending**: said of an act from its press until the server answers it.
+- **sending**: said of an act from its press until it ends.
 - **signed board**: a board of `ui/design-system/canvases/screens/`, which the maintainer signed off as a screen. Its record is `sign-off.md` beside it.
 - **departure (from a board)**: markup that a page draws otherwise than its board, since a rule asks for it, and that is drawn alike.
 - **bundle**: `ui/bundle/files/`, the built app, which git does not hold.

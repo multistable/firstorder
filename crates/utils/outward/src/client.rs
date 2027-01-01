@@ -80,7 +80,7 @@ impl Outward {
 
     /// Asks `question`, once, and returns its answer, whatever its status.
     ///
-    /// The call's span records the server's name and port, the answer's status, and as the failure's type the status where it is no success, and else `address`, `timeout`, `unreachable`, `unbelieved` or `too_long`, for the cases of [`Unanswered`] in their order. It records nothing else: not the address, nor a header, nor any of a body, nor a word of a library's.
+    /// The call's span records the server's name and port, the answer's status, and as the failure's type the status where it is no success, and else `address`, `timeout`, `unconnected`, `unreachable`, `unbelieved` or `too_long`, for the cases of [`Unanswered`] in their order. It records nothing else: not the address, nor a header, nor any of a body, nor a word of a library's.
     ///
     /// # Errors
     ///
@@ -174,7 +174,7 @@ async fn read(
     })
 }
 
-/// Returns why a question that ended in `error` has no answer: what answered was not believed, or nobody did.
+/// Returns why a question that ended in `error` has no answer: what answered was not believed, no connection was made, or one was and broke. The library's error in connecting is one that came before the connection was whole, with TLS agreed on over it where the address asks for that, so that nothing of the question was sent.
 fn unanswered(error: &legacy::Error) -> Unanswered {
     let mut under: Option<&(dyn Error + 'static)> = Some(error);
     while let Some(error) = under {
@@ -190,7 +190,11 @@ fn unanswered(error: &legacy::Error) -> Unanswered {
             None => error.source(),
         };
     }
-    Unanswered::Unreachable
+    if error.is_connect() {
+        Unanswered::Unconnected
+    } else {
+        Unanswered::Unreachable
+    }
 }
 
 /// Returns the failure's type that the span of a call answered `answer` records, or none where the call did not fail.
@@ -200,6 +204,7 @@ fn failed(answer: &Result<Answer, Unanswered>) -> Option<&str> {
         Err(Unanswered::TooLong { status, headers: _ }) => (status, Some("too_long")),
         Err(Unanswered::Address) => return Some("address"),
         Err(Unanswered::Late) => return Some("timeout"),
+        Err(Unanswered::Unconnected) => return Some("unconnected"),
         Err(Unanswered::Unreachable) => return Some("unreachable"),
         Err(Unanswered::Unbelieved) => return Some("unbelieved"),
     };

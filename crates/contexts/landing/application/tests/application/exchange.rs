@@ -1,34 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The exchange (of a code), as a context above asks for it, against law 36 of `docs/spec/landing.md`. Every code here is made up, and no failed assertion writes one.
 
-use std::future::ready;
-use std::sync::{Arc, Mutex};
-
+use firstorder_landing_application::testing::ScriptedExchange;
 use firstorder_landing_application::{
     AccountId, AccountSort, AppExchange, Covers, ForgeCode, InstallationAccount, InstallationId,
     Owned, Unowned,
 };
-use landing_ports::Exchange;
-
-/// A stand-in for the forge that says that the first installation that it is asked about is the person's, and then that the code is spent, and keeps each question.
-#[derive(Clone, Default)]
-struct Once(Arc<Mutex<Vec<(ForgeCode, InstallationId)>>>);
-
-impl Exchange for Once {
-    fn exchange(
-        &self,
-        code: &ForgeCode,
-        installation: InstallationId,
-    ) -> impl Future<Output = Result<Owned, Unowned>> + Send {
-        let mut asked = self.0.lock().unwrap();
-        asked.push((code.clone(), installation));
-        ready(if asked.len() == 1 {
-            Ok(theirs())
-        } else {
-            Err(Unowned::Lost)
-        })
-    }
-}
 
 /// Returns what the stand-in says of the installation that is the person's.
 fn theirs() -> Owned {
@@ -51,7 +28,8 @@ fn theirs() -> Owned {
 /// - the forge was asked twice, each time with that code and that installation.
 #[tokio::test]
 async fn whose_an_installation_is_is_what_the_forge_answers() {
-    let forge = Once::default();
+    let forge = ScriptedExchange::default();
+    forge.script("made-up-code", [Ok(theirs())]);
     let exchange = AppExchange::new(forge.clone());
     let code = ForgeCode::read("made-up-code").unwrap();
     let installation = InstallationId::numbered(7);
@@ -61,7 +39,7 @@ async fn whose_an_installation_is_is_what_the_forge_answers() {
 
     assert_eq!(first, Ok(theirs()));
     assert_eq!(second, Err(Unowned::Lost));
-    let asked = forge.0.lock().unwrap();
+    let asked = forge.asked();
     assert_eq!(asked.len(), 2);
     let as_they_came = asked.iter().all(|one| *one == (code.clone(), installation));
     assert!(as_they_came, "another code or installation was asked about");

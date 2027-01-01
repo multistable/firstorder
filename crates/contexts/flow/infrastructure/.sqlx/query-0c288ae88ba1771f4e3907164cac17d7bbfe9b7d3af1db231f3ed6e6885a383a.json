@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, card, kind, tries,\n                (extract(epoch FROM due_at) * 1000000)::bigint AS \"due!\",\n                (extract(epoch FROM try_ends_at) * 1000000)::bigint AS ends,\n                (extract(epoch FROM failing_since) * 1000000)::bigint AS failing_since\n            FROM effects WHERE org = $1 AND id = $2",
+  "query": "SELECT id, card, consent, kind, tries,\n                (extract(epoch FROM due_at) * 1000000)::bigint AS \"due!\",\n                (extract(epoch FROM try_ends_at) * 1000000)::bigint AS ends,\n                (extract(epoch FROM failing_since) * 1000000)::bigint AS failing_since\n            FROM effects\n            WHERE org = $1 AND (card = $2 OR consent = $3) AND kind = $4 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "consent",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "effects",
+            "name": "consent"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "kind",
         "type_info": "Int2",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "tries",
         "type_info": "Int4",
         "origin": {
@@ -48,19 +59,19 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "due!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "ends",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "failing_since",
         "type_info": "Int8",
         "origin": "Expression"
@@ -69,12 +80,15 @@
     "parameters": {
       "Left": [
         "Text",
-        "Uuid"
+        "Uuid",
+        "Uuid",
+        "Int2"
       ]
     },
     "nullable": [
       false,
-      false,
+      true,
+      true,
       false,
       false,
       null,
@@ -82,5 +96,5 @@
       null
     ]
   },
-  "hash": "1a31c7c82924dd67d8b056fa0a75f5611d7ea45edf3c35aa2a1d6aa735e08542"
+  "hash": "0c288ae88ba1771f4e3907164cac17d7bbfe9b7d3af1db231f3ed6e6885a383a"
 }

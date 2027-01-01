@@ -96,6 +96,7 @@ fn cases() -> Vec<Case> {
     let (ok, missing, down) = ("200 OK", "404 Not Found", "503 Service Unavailable");
     let head = written("200 OK\nset-cookie: secret\ncontent-length: 16", "");
     let slowly = vec![Does::Trickles(head, b"a secret answer.".to_vec())];
+    let silent = vec![Does::Answers(Vec::new())];
     let (secret, clear) = (
         "https://forge.example:8080/things/secret",
         "http://forge.example:8080/things/secret",
@@ -107,7 +108,8 @@ fn cases() -> Vec<Case> {
         (answers(down, 17), plain, Some("503"), Some("503")),
         (slowly, plain, Some("200"), Some("timeout")),
         (answers(ok, 16), plain, Some("200"), Some("unreachable")),
-        (Vec::new(), plain, None, Some("unreachable")),
+        (silent, plain, None, Some("unreachable")),
+        (Vec::new(), plain, None, Some("unconnected")),
         (vec![Does::KeepsSilent], secret, None, Some("unbelieved")),
         (Vec::new(), clear, None, Some("address")),
     ]
@@ -115,11 +117,11 @@ fn cases() -> Vec<Case> {
 
 /// The span of a call is its caller's, named by the method and the template of the path, and records what an operator asks of a call and nothing of what was asked or answered.
 ///
-/// Scenario: a question whose address, header and body each hold the word `secret` is answered 200; 404; 200 with a body that is too long; 503 with one; 200 and then a byte a second, for longer than the longest wait; and 200 with a body that is cut short, each with a header and a body that hold the word. Then it is asked where nobody is, of a server that is not believed, and at an address that may not be asked.
+/// Scenario: a question whose address, header and body each hold the word `secret` is answered 200; 404; 200 with a body that is too long; 503 with one; 200 and then a byte a second, for longer than the longest wait; and 200 with a body that is cut short, each with a header and a body that hold the word. Then it is asked of a server that ends the connection with no word, where nobody is, of a server that is not believed, and at an address that may not be asked.
 ///
 /// Expected behavior:
 /// - each time one span is opened, at `debug`, named `GET /things/{thing}`, whose target is the caller's own module;
-/// - each records the method, the template, the server's name and its port, then the status where an answer began, and then the failure's type: none for the 200 that came whole, and then `404`, `too_long`, `503`, `timeout`, `unreachable`, `unreachable`, `unbelieved` and `address`;
+/// - each records the method, the template, the server's name and its port, then the status where an answer began, and then the failure's type: none for the 200 that came whole, and then `404`, `too_long`, `503`, `timeout`, `unreachable`, `unreachable`, `unconnected`, `unbelieved` and `address`;
 /// - each records nothing else, and none of it a second time;
 /// - the question is asked inside it: it is last left once the status is recorded, where an answer began, and before the failure's type is, and the one whose address may not be asked is never entered.
 #[tokio::test(start_paused = true)]

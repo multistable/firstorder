@@ -77,11 +77,16 @@ const CARDS: [Case; 10] = [
     ),
 ];
 
-/// An effect of `acme`'s card in each way that its row can stand. The engine leaves none whose try ends after the effect is due, since a try leaves its effect due again some time after the try's own end: the two that stand so show that the later of the two times counts.
-const EFFECTS: [Case; 6] = [
+/// An effect of `acme`'s in each way that its row can stand, each a card's but the second. The engine leaves none whose try ends after the effect is due, since a try leaves its effect due again some time after the try's own end: the two that stand so show that the later of the two times counts.
+const EFFECTS: [Case; 7] = [
     (
         "due at that very time",
         "INSERT INTO effects (org, card, kind, due_at) VALUES ('acme', '00000000-0000-0000-0000-000000000001', 1, '2026-12-20 10:00:10+00')",
+        Some(1_797_760_810),
+    ),
+    (
+        A_CONSENTS,
+        "INSERT INTO effects (org, consent, kind, due_at) VALUES ('acme', '00000000-0000-0000-0000-000000000001', 2, '2026-12-20 10:00:10+00')",
         Some(1_797_760_810),
     ),
     (
@@ -110,6 +115,9 @@ const EFFECTS: [Case; 6] = [
         None,
     ),
 ];
+
+/// The effect that a consent owes, among [`EFFECTS`], which alone does not wait while the forge rests.
+const A_CONSENTS: &str = "owed by a consent, and due at that very time";
 
 /// Claims the lease by the cell's side at 0 s, and returns the lease's number.
 async fn claimed(empty: &Empty) -> LeaseNumber {
@@ -263,14 +271,14 @@ async fn a_card_that_waited_for_a_pool_is_due_since_that_pool_was_made() {
     assert_eq!(second, first);
 }
 
-/// What a renewal writes as the oldest effect due is a time exactly where the engine itself reads an effect as due, while the forge rests too, though the engine performs none then; and never one of a kind that this program does not know, which it leaves to a newer one.
+/// What a renewal writes as the oldest effect due is a time exactly where the engine itself reads an effect as due, while the forge rests too, though the engine performs none of a card's then; and never one of a kind that this program does not know, which it leaves to a newer one.
 ///
-/// Scenario: on an empty database of the flow's shape, the cell's side claims a lease at 0 s. For each way in which its row can stand, an effect of `acme`'s card is kept so by hand: due at 10 s; put off until a microsecond after; due at 0 s, with a try that ends a microsecond after 10 s, and with one that ended at 5 s, neither of which the engine leaves so; due again at 15 s, with a try that ended at 5 s and that nothing settled, as the engine leaves one; and of the kind 9, due at 0 s. At 10 s, while the forge rests until a microsecond after, the cell's side reads which organisations owe any, and the lease is renewed; since when the oldest effect is due is read as the callers' database role; and the store of `acme`'s effects reads those due, and the cell's side which organisations owe any where the forge does not rest. The row is then removed.
+/// Scenario: on an empty database of the flow's shape, the cell's side claims a lease at 0 s. For each way in which its row can stand, an effect of `acme`'s is kept so by hand, each a card's but one: due at 10 s; owed by a consent, and due at 10 s; put off until a microsecond after; due at 0 s, with a try that ends a microsecond after 10 s, and with one that ended at 5 s, neither of which the engine leaves so; due again at 15 s, with a try that ended at 5 s and that nothing settled, as the engine leaves one; and of the kind 9, due at 0 s. At 10 s, while the forge rests until a microsecond after, the cell's side reads which organisations owe any, and the lease is renewed; since when the oldest effect is due is read as the callers' database role; and the store of `acme`'s effects reads those due, and the cell's side which organisations owe any where the forge does not rest. The row is then removed.
 ///
 /// Expected behavior:
 /// - the effect that is due has the time from which it is, and the one due before its try ended the end of that try, and no other has one;
 /// - the store finds an effect, and the cell's side an organisation, exactly where there is a time;
-/// - while the forge rests, the cell's side finds no organisation for any.
+/// - while the forge rests, the cell's side finds the organisation for the consent's alone.
 #[tokio::test]
 async fn the_oldest_effect_has_a_time_exactly_where_the_engine_reads_an_effect_as_due() {
     let empty = Empty::create().await.unwrap();
@@ -281,10 +289,11 @@ async fn the_oldest_effect_has_a_time_exactly_where_the_engine_reads_an_effect_a
     let mut resting = Vec::new();
     for (case, keeping, _) in EFFECTS {
         empty.kept(keeping).await.unwrap();
-        resting.extend(cell.organisations_due(Some(at(10, 1))).await.unwrap());
+        let owing = cell.organisations_due(Some(at(10, 1))).await.unwrap();
+        resting.extend(owing.into_iter().map(|id| (case, id)));
         cell.renew(number, 0).await.unwrap();
         let (_, since) = oldest(&fleet).await;
-        let due = effects.due_effects(at(10, 0), NonZeroU16::MIN).await;
+        let due = effects.due_effects(at(10, 0), None, NonZeroU16::MIN).await;
         let holding = cell.organisations_due(None).await.unwrap();
         found.push((case, since, !due.unwrap().is_empty(), !holding.is_empty()));
         empty.kept("DELETE FROM effects").await.unwrap();
@@ -293,7 +302,7 @@ async fn the_oldest_effect_has_a_time_exactly_where_the_engine_reads_an_effect_a
 
     let expected = EFFECTS.map(|(case, _, since)| (case, since, since.is_some(), since.is_some()));
     assert_eq!(found, expected);
-    assert_eq!(resting, []);
+    assert_eq!(resting, [(A_CONSENTS, ORGANISATION.parse().unwrap())]);
 }
 
 /// A claim and a give-back leave since when the oldest work is due as the last renewal found it, and so does an engine whose lease ran out or is another's; the next engine's own renewal writes it again.

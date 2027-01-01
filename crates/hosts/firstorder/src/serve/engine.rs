@@ -51,6 +51,8 @@ impl flow_application::Organisations for Organisations {
             effects: flow_infrastructure::PostgresEffects::new(bound),
             access,
             landing: Arc::clone(&self.landing),
+            // No line of the program names its app at the forge yet, and no endpoint keeps a consent.
+            exchange: None,
             signatures: self.signatures.clone(),
             organisation: organisation.clone(),
             actor,

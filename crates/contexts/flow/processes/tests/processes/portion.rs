@@ -231,7 +231,7 @@ async fn a_beats_calls_are_divided_and_those_that_had_none_come_first_in_the_nex
     assert_eq!(second, [1, 2, 3, 4, 9, 10, 11, 12].map(card));
 }
 
-/// The forge's rest is the cell's: a beat hands out no effect of any organisation's from when a call that came back while it works began a rest, until that ends.
+/// The forge's rest is the cell's: a beat hands out no reading of any organisation's from when a call that came back while it works began a rest, until that ends.
 ///
 /// Scenario: organisations 1 and 2 have work, each a card due and an effect; the forge fails the first's, unreachable, and rests until 60 s after the tests' first instant; an engine beats once, and that call comes back as the card of organisation 2 is advanced, which takes a second.
 ///
@@ -264,16 +264,16 @@ async fn a_forge_that_fails_one_organisations_effect_rests_for_every_other() {
     assert_eq!(advances.count(), 2);
 }
 
-/// While the forge rests, an organisation that owes effects alone has no work, and takes no part of a beat from those that have: its effects would wait in it for the rest's end.
+/// While the forge rests, an organisation that owes readings alone has no work, and takes no part of a beat from those that have: its readings would wait in it for the rest's end.
 ///
-/// Scenario: organisation 1 has 60 cards due, and organisation 2 owes an effect and has no card due; the forge fails that effect's try, and rests until 60 s after the tests' first instant. An engine beats at that instant, then a second after it, and then 60 s after it, and each call comes back before the next.
+/// Scenario: organisation 1 has 60 cards due, and organisation 2 owes the reading of a card's pulls and has no card due; the forge fails that reading, and rests until 60 s after the tests' first instant. An engine beats at that instant, then a second after it, and then 60 s after it, and each call comes back before the next.
 ///
 /// Expected behavior:
-/// - the first beat works in both, hands out the effect, and advances 25 cards of organisation 1;
+/// - the first beat works in both, hands out the reading, and advances 25 cards of organisation 1;
 /// - the second works in organisation 1 alone, and advances 50 of its cards, as many as a beat has;
-/// - the third works in both, first in organisation 2, which had a portion longer ago, hands out the effect again, and advances 25 cards of organisation 1.
+/// - the third works in both, first in organisation 2, which had a portion longer ago, hands out the reading again, and advances 25 cards of organisation 1.
 #[tokio::test]
-async fn an_organisation_that_owes_effects_alone_has_no_work_while_the_forge_rests() {
+async fn an_organisation_that_owes_readings_alone_has_no_work_while_the_forge_rests() {
     let rest = Rest {
         failed: Failed::Unreachable,
         until: at(60),

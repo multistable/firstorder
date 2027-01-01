@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// What a page holds of its own between two ports, and how it takes an act of its port: one at a time. From
-// its press to the server's answer the act is sending, which a mark says in the place of its presses; what
-// follows goes by that answer and never before it, and a refusal stands where the act was taken, in the
-// server's own words.
+// What a page holds of its own between two ports, and how it takes an act of its port: one at a time of each
+// card. From its press to the server's answer the act is sending, which a mark says in the place of its
+// presses; what follows goes by that answer and never before it, and a refusal stands where the act was taken,
+// in the server's own words. No press is taken for a moment after the rows of the page moved.
 import type { KnownClass } from "firstorder/contracts/refusal";
 import { Button, Off as WhyOff, Sent, type Size } from "firstorder-kit/action";
 import { Refusal, type RefusalDrawn } from "firstorder-kit/refusal";
-import { type ChangeEventHandler, type ReactNode, useRef, useState } from "react";
+import { type ChangeEventHandler, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
 import type { Answer, Done, FramePort, Off } from "./port.ts";
 
@@ -17,15 +17,24 @@ export interface Act<Held> {
   readonly send: () => Done;
   /** What the page holds once the act is done, in place of what the act used up. */
   readonly spent?: Partial<Held>;
+  /** Gives what the page holds once the act is done, whatever changed since it was taken, as what has the focus then. It is called once for each act that is done. */
+  readonly leaves?: () => Partial<Held>;
+  /** The card that it is about, by its id. A page of one card leaves it out. */
+  readonly of?: string;
 }
 
-/** What a page holds, the act that is sending, the last refusal, and what changes each. `ActPlace` names where on the page an act is taken. */
+/** The card that an act is about, or nothing on a page of one card. */
+type Of = string | undefined;
+
+/** What a page holds, the acts that are sending, the refusals that stand, and what changes each. `ActPlace` names where on the page an act is taken. */
 export interface Holding<Held, ActPlace extends string> {
   readonly held: Held;
-  /** The act that is sending, and where it was taken: from its press until its answer. */
-  readonly sending: { readonly at: ActPlace; readonly act: string } | undefined;
-  /** The refusal of the last act, where it was refused, and where that act was taken. It is of the port that the page has, and goes as the page is given the next. */
-  readonly refusal: { readonly at: ActPlace; readonly refused: RefusalDrawn } | undefined;
+  /** The act that is sending at each place where one is: from its press until its answer. */
+  readonly sending: ReadonlyMap<ActPlace, { readonly act: string; readonly of: Of }>;
+  /** The refusal at each place where one stands. It stands until its reader takes another act on its card, or what stood there is gone, whatever port the page is given meanwhile. */
+  readonly refusal: ReadonlyMap<ActPlace, { readonly refused: RefusalDrawn; readonly of: Of }>;
+  /** Does what a press is for; and nothing where the rows of the page moved a moment ago, since the press was meant for what stood there before. What a reader writes is no press. */
+  readonly press: (what: () => void) => void;
   /**
    * Changes part of what the page holds. One that opens or shuts a step says at which place the step
    * takes its act: a refusal that stands there goes with it, and while that act is sending the step
@@ -33,8 +42,9 @@ export interface Holding<Held, ActPlace extends string> {
    */
   readonly change: (part: Partial<Held>, step?: ActPlace) => void;
   /**
-   * Takes an act at a place, with what the page holds now. The refusal of the last act goes. Once this
-   * one is done, what it `spent` goes too, but for a value that changed since it was taken, which stays.
+   * Takes an act at a place, with what the page holds now, where no other on its card is under way. The
+   * refusals of that card's acts go. Once this one is done, what it `spent` goes too, but for a value that
+   * changed since it was taken, which stays.
    */
   readonly take: (at: ActPlace, act: Act<Held>) => void;
 }
@@ -50,77 +60,127 @@ function used<Held extends object>(now: Held, sent: Held, spent: Partial<Held>):
   return after;
 }
 
+/** How long the rows of a page stand still before it takes a press again, in milliseconds: more than the gap between the two clicks of one that is meant once, and than it takes to see that another row stands there. */
+export const STILL = 500;
+
 /**
- * Holds what a page starts with, and takes its acts. While one is sending another is not taken. A refusal
- * is of the reading that its reader pressed on, so it goes as the page is given its next `port`. An act that
- * is on its way then stays where it was taken, and so does the refusal that it may end as.
+ * Returns what says whether the rows of a page stand still: not for a moment after one went, came or moved. A
+ * page that has no rows to answer gives none, and its presses are always taken.
+ */
+function useStill(rows: string | undefined): () => boolean {
+  const stood = useRef<string>(undefined);
+  const moved = useRef(Number.NEGATIVE_INFINITY);
+  useLayoutEffect(() => {
+    if (stood.current !== rows) {
+      stood.current = rows;
+      moved.current = performance.now();
+    }
+  });
+  return () => performance.now() - moved.current >= STILL;
+}
+
+/** Returns what stands at each place, but for what is gone. */
+function without<Place, One>(
+  all: ReadonlyMap<Place, One>,
+  isGone: (one: One, at: Place) => boolean,
+): ReadonlyMap<Place, One> {
+  return new Map([...all].filter(([at, one]) => !isGone(one, at)));
+}
+
+/**
+ * Holds what a page starts with, and takes its acts: while one is sending, no other on its card. The port that
+ * the page is given next changes nothing of it: a page that is read again by itself would else take a refusal
+ * away while it is read.
+ *
+ * A page whose rows the reader answers gives the name of each that it draws, in their order, and of whatever
+ * else moves them as it comes and goes, as the line under the bar. A mark and a refusal change how high their
+ * row is, and so move those beneath it too. No press is taken for a moment after any of these, since a click is
+ * at a point, and another row may stand there by now.
  */
 export function useHolding<Held extends object, ActPlace extends string>(
-  port: object,
   start: Held,
+  rows?: (held: Held) => readonly string[],
 ): Holding<Held, ActPlace> {
   const [held, setHeld] = useState(start);
-  const [sending, setSending] = useState<Holding<Held, ActPlace>["sending"]>();
-  const [refusal, setRefusal] = useState<Holding<Held, ActPlace>["refusal"]>();
-  const [last, setLast] = useState(port);
-  if (last !== port) {
-    setLast(port);
-    setRefusal(undefined);
-  }
-  /** The place of the act that is sending, which a second press reads before the page is drawn again. */
-  const busy = useRef<ActPlace>(undefined);
+  const [sending, setSending] = useState<Holding<Held, ActPlace>["sending"]>(new Map());
+  const [refusal, setRefusal] = useState<Holding<Held, ActPlace>["refusal"]>(new Map());
+  /** The place of the act that is sending on each card, which a second press reads before the page is drawn again. */
+  const [busy] = useState(() => new Map<Of, ActPlace>());
+  const isStill = useStill(
+    rows && JSON.stringify([rows(held), [...sending.keys()], [...refusal.keys()]]),
+  );
+  const press = (what: () => void): void => {
+    if (isStill()) {
+      what();
+    }
+  };
   const change = (part: Partial<Held>, step?: ActPlace): void => {
     if (step !== undefined) {
-      if (busy.current === step) {
+      if ([...busy.values()].includes(step)) {
         return;
       }
-      setRefusal((before) => (before?.at === step ? undefined : before));
+      setRefusal((before) => without(before, (_refused, at) => at === step));
     }
     setHeld((before) => ({ ...before, ...part }));
   };
-  const end = async (at: ActPlace, { send, spent = {} }: Act<Held>): Promise<void> => {
+  const end = async (at: ActPlace, act: Act<Held>): Promise<void> => {
     try {
-      const ended = await send();
+      const ended = await act.send();
       if (ended === "done") {
-        setHeld((now) => used(now, held, spent));
+        const left = act.leaves?.();
+        setHeld((now) => ({ ...used(now, held, act.spent ?? {}), ...left }));
       } else {
-        setRefusal({ at, refused: ended });
+        setRefusal((before) => new Map([...before, [at, { refused: ended, of: act.of }]]));
       }
     } finally {
-      busy.current = undefined;
-      setSending(undefined);
+      busy.delete(act.of);
+      setSending((before) => without(before, (_act, place) => place === at));
     }
   };
   const take = (at: ActPlace, act: Act<Held>): void => {
-    if (busy.current === undefined) {
-      busy.current = at;
-      setSending({ at, act: act.named });
-      setRefusal(undefined);
+    if (!busy.has(act.of)) {
+      busy.set(act.of, at);
+      setSending((before) => new Map([...before, [at, { act: act.named, of: act.of }]]));
+      setRefusal((before) => without(before, ({ of }) => of === act.of));
       void end(at, act);
     }
   };
-  return { held, sending, refusal, change, take };
+  return { held, sending, refusal, press, change, take };
+}
+
+/** Returns the press that does something which is no act, and changes nothing of what the page holds. */
+export function does(
+  { press }: Pick<Holding<unknown, never>, "press">,
+  what: () => void,
+): () => void {
+  return () => {
+    press(what);
+  };
 }
 
 /** Returns the press that changes part of what a page holds: of a step, with the place where it takes its act. */
 export function turns<Held, ActPlace extends string>(
-  { change }: Pick<Holding<Held, ActPlace>, "change">,
+  { press, change }: Pick<Holding<Held, ActPlace>, "press" | "change">,
   part: Partial<Held>,
   step?: ActPlace,
 ): () => void {
   return () => {
-    change(part, step);
+    press(() => {
+      change(part, step);
+    });
   };
 }
 
 /** Returns the press that takes an act at a place. */
 export function takes<Held, ActPlace extends string>(
-  { take }: Pick<Holding<Held, ActPlace>, "take">,
+  { press, take }: Pick<Holding<Held, ActPlace>, "press" | "take">,
   at: ActPlace,
   act: Act<Held>,
 ): () => void {
   return () => {
-    take(at, act);
+    press(() => {
+      take(at, act);
+    });
   };
 }
 
@@ -144,7 +204,8 @@ export function Presses<ActPlace extends string>({
   readonly sending: Holding<unknown, ActPlace>["sending"];
   readonly children: ReactNode;
 }): ReactNode {
-  return sending?.at === at ? <Sent act={sending.act} /> : children;
+  const own = sending.get(at);
+  return own === undefined ? children : <Sent act={own.act} />;
 }
 
 /** Writes words as `pause or take over`. */
@@ -205,7 +266,7 @@ export function refusedAt<ActPlace extends string>(
   { refusal }: Pick<Holding<unknown, ActPlace>, "refusal">,
   at: ActPlace,
 ): RefusalDrawn | undefined {
-  return refusal?.at === at ? refusal.refused : undefined;
+  return refusal.get(at)?.refused;
 }
 
 /** The classes of a refusal that another reading can help: what was asked does not fit what stands now, or is there no more. */
@@ -223,38 +284,60 @@ export function isOver<ActPlace extends string>(
 
 /** Returns the one press that stands in the place of an ask's answers: it reads the page again, and the refusal goes with it. */
 function reads<ActPlace extends string>(
-  { change }: Pick<Holding<unknown, ActPlace>, "change">,
+  { press, change }: Pick<Holding<unknown, ActPlace>, "press" | "change">,
   at: ActPlace,
   { readAgain }: Pick<FramePort, "readAgain">,
 ): readonly Answer[] {
-  const press = (): void => {
+  const again = does({ press }, () => {
     change({}, at);
-    readAgain?.();
-  };
-  return [{ word: "Read it again", look: "quiet", press }];
+    readAgain?.(at);
+  });
+  return [{ word: "Read it again", look: "quiet", press: again }];
+}
+
+/** Why no answer can be given to one ask of a card while the answer to another is on its way. */
+const ON_ITS_WAY: Off = {
+  cause: "Another act on this piece is on its way. Once it has ended you can",
+  act: "answer",
+};
+
+/** Returns the answers of an ask as they can be given now: off while another act on its card is on its way. */
+function givable<ActPlace extends string>(
+  answers: readonly Answer[],
+  { sending }: Pick<Holding<unknown, ActPlace>, "sending">,
+  card: Of,
+): readonly Answer[] {
+  const isHeldUp = card !== undefined && [...sending.values()].some(({ of }) => of === card);
+  return isHeldUp
+    ? answers.map((answer) => ({ ...answer, off: answer.off ?? ON_ITS_WAY }))
+    : answers;
 }
 
 /**
  * The answers of an ask, each a button; the mark of one while it is sending; and, once the ask is over, the
- * one press that reads the page again. The place of an ask's answers is its own, by the ask's id.
+ * one press that reads the page again. The place of an ask's answers is its own, by the ask's id. A page whose
+ * asks are of several cards says which one's it is, `of`: its answers are off while another act on that card is
+ * on its way, and those of the other cards are not.
  */
 export function Answers<ActPlace extends string>({
   at,
+  of,
   answers,
   holding,
   port,
   size,
 }: {
   readonly at: ActPlace;
+  readonly of?: string;
   readonly answers: readonly Answer[];
-  readonly holding: Pick<Holding<unknown, ActPlace>, "sending" | "refusal" | "change">;
+  readonly holding: Pick<Holding<unknown, ActPlace>, "sending" | "refusal" | "press" | "change">;
   readonly port: Pick<FramePort, "inForce" | "readAgain">;
   readonly size: Size;
 }): ReactNode {
   return (
     <Presses at={at} sending={holding.sending}>
       <Buttons
-        acts={isOver(holding, at, port) ? reads(holding, at, port) : answers}
+        acts={isOver(holding, at, port) ? reads(holding, at, port) : givable(answers, holding, of)}
         size={size}
         out={port.inForce?.kind === "out-of-reach"}
       />

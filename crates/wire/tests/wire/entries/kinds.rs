@@ -79,5 +79,6 @@ const fn placed(event: &Event) -> usize {
         Event::TokenEnded(_) => 45,
         Event::ConsultAsked(_) => 46,
         Event::ConsultUnanswered(_) => 47,
+        Event::InstallationBound(_) => 48,
     }
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine takes the next arrival of an organisation's inbox: here what arrived for an attempt, in one unit with the lines that it owes the card's log; a delivery (of the forge) in `delivery`.
+//! The engine takes the next arrival of an organisation's inbox: here what arrived for an attempt, in one unit with the lines that it owes the card's log; a delivery (of the forge) in `delivery`, and what tells of a consent in `consent`.
 
+use access_application::Installations;
 use board_application::{
     ArrivalNumber, Card, Inbox, Judging, KeptArrival, TurnLine, access, begin, finish, lines,
     next_arrival, now, take_arrival,
@@ -15,7 +16,7 @@ use wire::board::{ActorId, CardId, PlatformCommand, Seq, Why};
 use wire::flow::{Arrived, AttemptArrival, AttemptClaimed, AttemptRef, AttemptStarted};
 
 use super::stepping::{moved, told as line_told};
-use super::{Dropped, Locked, delivery, free, judged, locked, situation};
+use super::{Dropped, Locked, consent, delivery, free, judged, locked, situation};
 use crate::{EngineParts, Failure};
 
 /// What one taking did.
@@ -23,7 +24,7 @@ use crate::{EngineParts, Failure};
 pub enum Taking {
     /// The inbox holds no arrival that is not taken.
     Nothing,
-    /// The arrival of this number was taken, and what it owes is kept, or it owes nothing: what is told of an attempt owes the card's log, and a delivery that names a pull the reading of the pulls of each card that holds a link to it, of whatever kind.
+    /// The arrival of this number was taken, and what it owes is kept, or it owes nothing: what is told of an attempt owes the card's log, a delivery that names a pull the reading of the pulls of each card that holds a link to it, of whatever kind, and what tells of a consent that waits the binding of its installation.
     Taken(Taken),
     /// The next arrival was a delivery that brings no reading forward, for the reason given. It was taken, so that no other waits behind it.
     Dropped(Dropped),
@@ -35,11 +36,11 @@ pub enum Taking {
     Newer(ArrivalNumber),
     /// The lease is no longer the engine's: a later one was claimed. Nothing of the unit was kept.
     Superseded,
-    /// What the taking read before its unit was no longer so in it, so it acted by none of it: a policy was kept after each of its two reads of the policy in force; or it looked at a delivery, and the next arrival was another; or it looked at what is told of an attempt, and the next arrival was a delivery. Nothing was kept, and the arrival waits for a later look.
+    /// What the taking read before its unit was no longer so in it, so it acted by none of it: a policy was kept after each of its two reads of the policy in force; or it looked at a delivery, or at what tells of a consent, and the next arrival was another; or it looked at what is told of an attempt, and the next arrival was of neither. Nothing was kept, and the arrival waits for a later look.
     Overtaken,
 }
 
-/// Takes the next arrival of the organisation's inbox, past the last that the engine took, for the engine whose lease is numbered `lease`, on `parts`, those of the organisation, as its platform's actor. A delivery (of the forge) brings forward the reading of the pulls of each card that holds a link, of whatever kind, to the pull that it names, in one unit fenced for that lease, by no policy and with no line. What is told of an attempt is taken so: in one unit, fenced for that lease, it locks the arrival's card and the card's attempts, writes the line that the arrival owes the card's log, where it owes one, marks the arrival taken, and moves on what the engine has taken: all of it is kept, or none.
+/// Takes the next arrival of the organisation's inbox, past the last that the engine took, for the engine whose lease is numbered `lease`, on `parts`, those of the organisation, as its platform's actor. A delivery (of the forge) brings forward the reading of the pulls of each card that holds a link, of whatever kind, to the pull that it names, in one unit fenced for that lease, by no policy and with no line. What tells of a consent that waits leaves it owing the binding of its installation, in such a unit, by no policy and with no line too. What is told of an attempt is taken so: in one unit, fenced for that lease, it locks the arrival's card and the card's attempts, writes the line that the arrival owes the card's log, where it owes one, marks the arrival taken, and moves on what the engine has taken: all of it is kept, or none.
 ///
 /// A claim writes its line once. Where the line leaves the platform's move for `begun` as the card's next step, as a turn's first claim does, the card makes that move in the same unit. An attempt that was heard to run writes that once, as [`heard_line`] judges. An attempt that is gone writes its loss or its turn's end, as [`lost_line`] and [`gone_line`] judge, and [`ended_line`] where what ran it says that it has ended, or nothing where the log says already that it is gone; and only then is it removed from the attempts, so that its turn's next can be offered; where one is removed and nothing is written, no line makes the card due, so the card is due at once, since its next turn may have waited for the attempt to go, and has failed since when it had. What it had spent is what its last report said, which the store keeps on it, or more where its end says more: so a loss that its pool or its runner (of a pool) told, neither of which says it, names that too, and a turn's end counts it. An attempt that never reported and says no end names none. The line that an end says that its session read is held here against the last that the program knows the attempt was given, where the card is locked and its lines are read.
 ///
@@ -49,7 +50,7 @@ pub enum Taking {
 ///
 /// # Errors
 ///
-/// [`Failure::Board`] where the board's store fails, or access's, by access's own code, in a unit of the board's, or the store keeps no policy, or one that does not read, or where the arrival's body does not read; [`Failure::HeadBusy`] where another unit holds the head of the organisation's log for longer than the lock is waited for; [`Failure::Flow`] where the flow's store fails, but for a later lease, which answers [`Taking::Superseded`]; [`Failure::NoSuchCard`] where the board holds no card that the arrival names; and [`Failure::Refused`] where the board refuses the line, or the move that it offered, and it refuses neither. Nothing of the unit is kept then, but where the connection went while the unit finished, which leaves it unknown whether the unit was kept.
+/// [`Failure::Board`] where the board's store fails, or access's, by access's own code, in a unit of the board's, or the store keeps no policy, or one that does not read, or where the arrival's body does not read; [`Failure::Access`] where access's store fails as a consent is read, or keeps none that the arrival names; [`Failure::HeadBusy`] where another unit holds the head of the organisation's log for longer than the lock is waited for; [`Failure::Flow`] where the flow's store fails, but for a later lease, which answers [`Taking::Superseded`]; [`Failure::NoSuchCard`] where the board holds no card that the arrival names; and [`Failure::Refused`] where the board refuses the line, or the move that it offered, and it refuses neither. Nothing of the unit is kept then, but where the connection went while the unit finished, which leaves it unknown whether the unit was kept.
 pub async fn take_once<B, F, T, E, A, S>(
     parts: &EngineParts<B, F, T, E, A, S>,
     lease: LeaseNumber,
@@ -59,7 +60,7 @@ where
     F: flow_ports::Store<Unit = B::Unit>,
     T: Attempts<Unit = B::Unit>,
     E: Effects<Unit = B::Unit>,
-    A: access::Store,
+    A: Installations<Unit = B::Unit>,
 {
     let board = &parts.board;
     let unit = begin(board).await.map_err(Failure::Board)?;
@@ -75,6 +76,9 @@ where
     match arrived {
         Arrived::Delivery(delivery) => {
             Box::pin(delivery::taken(parts, lease, next.number, &delivery)).await
+        }
+        Arrived::Consent(told) => {
+            Box::pin(consent::taken(parts, lease, next.number, told.consent)).await
         }
         Arrived::Attempt(_) => Box::pin(attempt_taken(parts, lease)).await,
     }
@@ -125,7 +129,7 @@ where
     let (arrival, last) = (next.number, Taken::new(next.number.get()));
     let told = match read(&next)? {
         Some(Arrived::Attempt(told)) => told,
-        Some(Arrived::Delivery(_)) => return Ok(Taking::Overtaken),
+        Some(Arrived::Delivery(_) | Arrived::Consent(_)) => return Ok(Taking::Overtaken),
         None => return Ok(Taking::Unknown(arrival)),
     };
     let attempt = told.attempt_ref();
