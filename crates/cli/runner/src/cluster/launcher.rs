@@ -278,7 +278,7 @@ impl Launcher for ClusterLauncher {
     }
 }
 
-/// Returns the order that `claim` starts from, and the files of its attempt's Secret. The order is the one that its engine signed, in the text that it signed: what runs the attempt checks that again, by a key that the Secret does not hold.
+/// Returns the order that `claim` starts from, and the files of its attempt's Secret. The order is the one that its engine signed, in the text that it signed, so that what runs the attempt can check that again, by a key that the Secret does not hold.
 ///
 /// # Errors
 ///

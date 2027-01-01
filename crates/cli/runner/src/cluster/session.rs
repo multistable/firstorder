@@ -33,7 +33,7 @@ const SCRATCH_FOLDER: &str = "/work";
 /// The folder that holds a folder for each Secret of the session's kind, by the Secret's name.
 const SECRETS_FOLDER: &str = "/run/secrets";
 
-/// The variable that holds the public half of the engine's key, by which the session checks its order again.
+/// The variable that holds the public half of the engine's key, by which a session can check its order again. A scripted turn does not read it.
 const ORDER_KEY_VARIABLE: &str = "FIRSTORDER_ORDER_KEY";
 
 /// The variable that names the attempt: its card, its turn and its number, with a `/` between them.
