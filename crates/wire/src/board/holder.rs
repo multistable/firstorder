@@ -50,7 +50,7 @@ impl Grows for Holder {
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
 pub enum Assignment {
-    /// By the round robin over the engineers that the policy lists.
+    /// By the round robin over the engineers that the policy lists, or to an admin of the organisation where it lists none who can act.
     RoundRobin,
     /// As the engineer who moved the card.
     Mover,

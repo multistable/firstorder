@@ -59,6 +59,7 @@ async fn cards_of(empty: &Empty, organisation: &OrganisationId, cards: &[(u8, us
     keep_main(&store).await.unwrap();
     let noted = Event::NoteAdded(NoteAdded {
         text: "noted".to_owned(),
+        private: false,
     });
     for (number, (id, notes)) in (1..).zip(cards) {
         let after = vec![noted.clone(); *notes];

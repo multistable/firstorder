@@ -184,7 +184,7 @@ async fn a_page_of_another_site_signs_nobody_out_and_begins_nothing() {
 }
 
 /// Keeps Alan as a second member of `acme`, whom Grace's issuer knows too, and who signed in before.
-const ALAN: &str = "INSERT INTO actors (org, id, kind, email) VALUES
+pub(super) const ALAN: &str = "INSERT INTO actors (org, id, kind, email) VALUES
         ('acme', '00000000-0000-0000-0000-000000000001', 'person', 'alan@example.com');
     INSERT INTO members (org, actor) VALUES ('acme', '00000000-0000-0000-0000-000000000001');
     INSERT INTO member_bindings (org, member, issuer, subject, since)

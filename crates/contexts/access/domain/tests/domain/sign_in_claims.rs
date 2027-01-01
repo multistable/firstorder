@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What an identity token claims, judged for one request to sign in: what it proves where all is right, what it is refused for, in order, and each bound of its times.
+//! What an identity token claims, judged for one request to sign in: what it proves where all is right, what it is refused for, in order, and each bound of its times; and, in `workload`, what one that names no person claims.
+
+#[cfg(test)]
+mod workload;
 
 use std::collections::{BTreeMap, BTreeSet};
 
