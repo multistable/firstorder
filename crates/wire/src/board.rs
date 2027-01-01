@@ -60,13 +60,14 @@ mod view {
     mod asked;
     mod card;
     mod listed;
+    mod turn;
 
     pub use asked::{AskedCard, AsksPage, ListedAsk, UnreadableAsk, UnreadableWhy, Waiting};
     pub use card::{
-        AskView, BriefView, CardView, CheckView, ClosedView, CommentView, Gate, OnCard, Part,
-        Settling, Standing, TurnCard,
+        AskView, BriefView, CardView, CheckView, ClosedView, CommentView, Gate, Settling, Standing,
     };
     pub use listed::{CardFilter, CardsPage, ColumnCount, ListedCard};
+    pub use turn::{OnCard, Part, TurnCard};
 }
 
 pub use ask::{
