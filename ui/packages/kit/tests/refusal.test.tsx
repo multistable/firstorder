@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// The area `refusal` of the kit, held by its markup to the board of the design system that draws one:
-// no signed screen draws a refusal.
+// The area `refusal` of the kit, held by its markup to the board of the design system that draws one. A
+// signed screen draws one in a list alone, to which the test of an ask holds it.
 import { expect, test } from "vitest";
 
 import { Refusal, type RefusalDrawn, RefusalLine } from "../src/refusal/index.ts";

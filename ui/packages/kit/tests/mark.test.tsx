@@ -9,9 +9,9 @@ import { drawn, signed } from "./helpers/signed.ts";
 /** The elements that a person presses. */
 const PRESSES = new Set(["a", "button"]);
 
-/** Every mark that the kit draws, as React writes it. */
+/** Every mark of a state that the kit draws, and that of an act on its way, as React writes it. */
 const MARKS = new Set(
-  SHAPES.flatMap((shape) =>
+  ([...SHAPES, "dots"] as const).flatMap((shape) =>
     TONES.flatMap((tone) =>
       (["regular", "small", "tiny"] as const).map((size) =>
         drawn(<Mark shape={shape} tone={tone} size={size} />),
@@ -27,13 +27,13 @@ const MARKS = new Set(
  * which are the marks of a press and not of a state.
  *
  * Expected behavior:
- * - the boards draw two marks of a state;
+ * - the boards draw three marks of a state, one of them that of an act on its way;
  * - the kit draws each of them with the same markup.
  */
 test("the mark of a state is drawn as the signed boards draw it", () => {
   const marks = signed("k-mark").filter(({ within }) => !PRESSES.has(within));
 
-  expect(marks).toHaveLength(2);
+  expect(marks).toHaveLength(3);
   expect(marks.filter(({ markup }) => !MARKS.has(markup))).toEqual([]);
 });
 

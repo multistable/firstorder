@@ -31,8 +31,9 @@ const STATES = [
 /**
  * Each state of Overview is drawn as its signed board draws it, at both widths.
  *
- * Scenario: each of the six states that were signed at a desk and on a phone is drawn from the data of
- * its board, at both widths. The projects are given in another order than their rows.
+ * Scenario: each of the six states that were signed at a desk and on a phone, and that the page draws whole,
+ * is drawn from the data of its board, at both widths. The projects are given in another order than their
+ * rows.
  *
  * Expected behavior:
  * - the page has every element and every text of the board, in its order, and no other.
@@ -183,6 +184,62 @@ test("the line under the bar says the day where it is not today", () => {
 
   expect(words[0]).toContain('"Paused since 9\u00A0Dec\u00A015:06 by Mira Okafor"');
   expect(words[1]).toContain('"showing 9\u00A0Dec\u00A015:06"');
+});
+
+/** The words of an answer's mark as its signed board writes them, and as the page does: with a space that does not break before the dot, as on the design system's own board of that mark. */
+const ON_ITS_WAY = ['"sign-off · sending"', '"sign-off\u00A0· sending"'] as const;
+
+/**
+ * An answer on its way is drawn as its signed board draws it, but for a space that does not break.
+ *
+ * Scenario: the page is drawn at both widths while the sign-off, the first of its asks, is sending.
+ *
+ * Expected behavior:
+ * - the page has every element and every text of the board, in its order, and no other, but that the dot of
+ *   the mark's words never opens a line.
+ */
+test("an answer on its way is drawn as its signed board draws it, but for a space that does not break", () => {
+  const sending = still(undefined, { sending: { at: "limits-sign-off", act: "sign-off" } });
+  const [signed, built] = ON_ITS_WAY;
+  const boards = ([1440, 390] as const).map((width) => {
+    const board = boardAt("overview-40-sending", width);
+    return board.with(board.indexOf(signed), built);
+  });
+
+  expect([pageAs(framed(today, "desk", sending)), pageAs(framed(today, "phone", sending))]).toEqual(
+    boards,
+  );
+});
+
+/** The board of an answer that came too late, and the one sentence of it that no page draws: what to do next, which the server writes for a program. */
+const TOO_LATE = ["overview-42-refused", '"Its question has changed."'] as const;
+
+/**
+ * An answer that came too late is drawn as its signed board draws it, but for one sentence.
+ *
+ * Scenario: the page is drawn at both widths where the sign-off, the first of its asks, was refused since the
+ * piece moved on, and where it can be read again.
+ *
+ * Expected behavior:
+ * - the page has every element and every text of the board, in its order, and no other, but for the sentence
+ *   of what to do next, which it leaves out, and but that the refusal is read out as it comes.
+ */
+test("an answer that came too late is drawn as its signed board draws it, but for what to do next", () => {
+  const refused = {
+    message: "The piece moved on before your answer arrived.",
+    code: "stale",
+    class: "conflict",
+  };
+  const port: OverviewPort = { ...today, readAgain: vi.fn<() => void>() };
+  const late = still(undefined, { refusal: { at: "limits-sign-off", refused } });
+  const [name, next] = TOO_LATE;
+  const boards = ([1440, 390] as const).map((width) => {
+    const board = boardAt(name, width);
+    const at = board.indexOf(next);
+    return board.toSpliced(at, 1).with(at - 3, "p .k-text-s .now role=alert");
+  });
+
+  expect([pageAs(framed(port, "desk", late)), pageAs(framed(port, "phone", late))]).toEqual(boards);
 });
 
 /**

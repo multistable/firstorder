@@ -3,9 +3,9 @@
 import type { ReactElement } from "react";
 import { expect, test } from "vitest";
 
-import { Button } from "../src/action/index.ts";
+import { Button, Sent } from "../src/action/index.ts";
 import { Ask, Asks, type Thing } from "../src/ask/index.ts";
-import { RefusalLine } from "../src/refusal/index.ts";
+import { type RefusalDrawn, RefusalLine } from "../src/refusal/index.ts";
 import type { Width } from "../src/text/index.ts";
 import { boards, parts, press } from "./helpers/page.ts";
 
@@ -112,10 +112,23 @@ const OF_OVERVIEW = [
 /** How long each of the first three has waited where the server is out of reach. */
 const OUT = ["2\u00A0h\u00A011\u00A0min", "46\u00A0min", "31\u00A0min"] as const;
 
-/** Returns the first asks of Overview at a width, as many as are told, out of reach where the waits of that board are given. */
-function needsYou(width: Width, many: number, out: readonly string[] = []): ReactElement {
+/** The refusal of the first of them where its answer came too late. */
+const TOO_LATE: RefusalDrawn = {
+  message: "The piece moved on before your answer arrived.",
+  code: "stale",
+};
+
+/** How the board draws the asks that differs from the ordinary day: how long each has waited where the server is `out` of reach; that the answer to the first is on its way; or that it was refused, as it came too late. */
+interface Otherwise {
+  readonly out?: readonly string[];
+  readonly first?: "sending" | "late";
+}
+
+/** Returns the first asks of Overview at a width, as many as are told, as the ordinary day has them or otherwise. */
+function needsYou(width: Width, many: number, { out = [], first }: Otherwise = {}): ReactElement {
+  const late = first === "late";
   return (
-    <Asks key={`${width} ${String(many)} ${String(out.length)}`} id="needs-you">
+    <Asks key={`${width} ${String(many)} ${String(out.length)} ${String(first)}`} id="needs-you">
       {OF_OVERVIEW.slice(0, many).map(([thing, wants, waited, says, answers], at) => (
         <Ask
           key={says}
@@ -125,18 +138,26 @@ function needsYou(width: Width, many: number, out: readonly string[] = []): Reac
           waited={out[at] ?? waited}
           out={out.length > 0}
           says={says}
+          refused={late && at === 0 ? TOO_LATE : undefined}
+          over={late && at === 0}
         >
-          {answers.map(([look, word]) => (
-            <Button
-              key={word}
-              look={look}
-              size={width === "desk" ? "small" : "regular"}
-              out={out.length > 0}
-              onPress={press}
-            >
-              {word}
-            </Button>
-          ))}
+          {first === "sending" && at === 0 ? (
+            <Sent act="sign-off" />
+          ) : (
+            (late && at === 0 ? ([["quiet", "Read it again"]] as const) : answers).map(
+              ([look, word]) => (
+                <Button
+                  key={word}
+                  look={look}
+                  size={width === "desk" ? "small" : "regular"}
+                  out={out.length > 0}
+                  onPress={press}
+                >
+                  {word}
+                </Button>
+              ),
+            )
+          )}
         </Ask>
       ))}
     </Asks>
@@ -144,12 +165,23 @@ function needsYou(width: Width, many: number, out: readonly string[] = []): Reac
 }
 
 /**
+ * The two boards of an answer, each with the one text that no page draws so, and with what the kit draws in its
+ * place: the words of a mark, with a space that does not break before their dot, as on the design system's own
+ * board of it; and nothing for what to do next, which the server writes for a program.
+ */
+const OF_AN_ANSWER = [
+  ["on its way", "sending", "sign-off · sending", "sign-off&nbsp;· sending"],
+  ["refused", "late", " Its question has changed.", ""],
+] as const;
+
+/**
  * Every item of the signed boards that waits for a person is the kit's.
  *
  * Scenario: the question, the acceptance and the word that a piece's boards ask of their reader are drawn,
  * each with its two answers, small as at a desk and regular as on a phone. Then the asks of Overview's
  * reader are drawn at both widths, each with the thing that it is about: the first three, all six, and
- * the first three where the server is out of reach.
+ * the first three where the server is out of reach. Those where an answer is on its way or was refused are
+ * the next test's.
  *
  * Expected behavior:
  * - the kit's twelve lists and the boards' are the same, and neither has one that the other lacks.
@@ -172,13 +204,38 @@ test("every ask is drawn as the signed boards draw it", () => {
     ...(["desk", "phone"] as const).flatMap((width) => [
       needsYou(width, 3),
       needsYou(width, 6),
-      needsYou(width, 3, OUT),
+      needsYou(width, 3, { out: OUT }),
     ]),
   ]);
 
   expect(drawn).toHaveLength(12);
-  expect(drawn).toEqual(boards("k-items"));
+  expect(drawn).toEqual(
+    boards("k-items", new RegExp(OF_AN_ANSWER.map(([, , signed]) => signed).join("|"), "u")),
+  );
 });
+
+/**
+ * An ask whose answer is on its way, or was refused, is drawn as the signed boards draw it, but for one text.
+ *
+ * Scenario: the first three asks of Overview's reader are drawn at both widths, where the answer to the first
+ * is sending; and where it was refused and the ask is over, with the press that reads it again.
+ *
+ * Expected behavior:
+ * - the kit's two lists are the two boards' of that answer, but for the text that the page draws otherwise, and
+ *   but that a refusal is an alert, so that a screen reader says it as it comes.
+ */
+test.for(OF_AN_ANSWER)(
+  "an ask whose answer is %s is drawn as the signed boards draw it, but for one text",
+  ([, first, signed, built]) => {
+    const drawn = parts([needsYou("desk", 3, { first }), needsYou("phone", 3, { first })]);
+    const both = boards("k-items").filter((markup) => markup.includes(signed));
+
+    expect(drawn).toHaveLength(2);
+    expect(drawn.map((markup) => markup.replace(' role="alert"', ""))).toEqual(
+      both.map((markup) => markup.replace(signed, built)),
+    );
+  },
+);
 
 /** The refusal of an answer that came too late. */
 const LATE = { message: "The ask is settled already.", code: "already_settled" };
