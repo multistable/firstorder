@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The log lines of what the engine's loop tells: each failure is one, by its `event`, its organisation and its card where it has one, and its code, with since when the card has failed where that was kept, or, where a card's failure, an arrival's or an effect's was not kept, the code of why it was not, and never by what a store or the forge said; an arrival of a kind that the program does not know, or whose card holds a newer program's line, is one, by its number, and neither kind is ever written; so is one that the engine set aside; the deliveries (of the forge) that the engine took in a beat and that bring nothing forward are one, by how many of an organisation there were, and where their bodies could not be read by the names of their events and the paths of the fields at fault, and never by a word of a body or by a repository; so is an unread line of an organisation's log that the engine went past, by its number and the card that it names, and never by its kind or a word of it; and each card passed over, and each effect (an act owed outside) whose try was late, is one, by its `event`, its organisation and its card, with no code.
+//! The log lines of what the engine's loop tells: each failure is one, by its `event`, its organisation and its card where it has one, and its code, with since when the card has failed where that was kept, or, where keeping a card's failure, an arrival's or an effect's failed, the code of that second failure, and never by what a store or the forge said; an arrival of a kind that the program does not know, or whose card holds a newer program's line, is one, by its number, and neither kind is ever written; so is one that the engine set aside; the deliveries (of the forge) that the engine took in a beat and that bring nothing forward are one, by how many of an organisation there were, and where their bodies could not be read by the names of their events and the paths of the fields at fault, and never by a word of a body or by a repository; so is an unread line of an organisation's log that the engine went past, by its number and the card that it names, and never by its kind or a word of it; and each card passed over, and each effect (an act owed outside) whose try was late, is one, by its `event`, its organisation and its card, with no code.
 
 use std::collections::BTreeSet;
 
@@ -149,7 +149,7 @@ fn not_performed(organisation: &OrganisationId, card: CardId, why: &NotPerformed
     }
 }
 
-/// Writes the log line, at `warn`, of the next arrival of `organisation` that the engine did not take, for `why`. A failed taking that was not kept is one line too, which holds the code of that second failure as `unkept`.
+/// Writes the log line, at `warn`, of the next arrival of `organisation` that the engine did not take, for `why`. A taking whose failure could not be kept is one line too, which holds the code of that second failure as `unkept`; a failure that may pass, as a busy store's, is never kept, and its line has none.
 fn not_taken(organisation: &OrganisationId, why: &NotTaken) {
     match why {
         NotTaken::Failed(failed) => tracing::warn!(
