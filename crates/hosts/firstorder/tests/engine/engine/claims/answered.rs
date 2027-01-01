@@ -13,8 +13,6 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
 use access_infrastructure::PostgresStore as AccessStore;
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use board_infrastructure::PostgresStore as BoardStore;
 use board_ports::{ArrivalKind, Store as _};
 use flow_application::{
@@ -22,7 +20,6 @@ use flow_application::{
 };
 use flow_infrastructure::PostgresPools;
 use serde_json::{Value, json};
-use wire::Open;
 use wire::access::{KeyId, KnownKeys, Signature, Signatures, Unsigned};
 use wire::board::Seconds;
 use wire::flow::{
@@ -30,6 +27,7 @@ use wire::flow::{
     HandedClaim, Loss, NotActive, RegisterCall, RetireCall, ReturnAnswer, ReturnArrival,
     ReturnCall, ReturnedLoss, RunnerId, WorkOrder,
 };
+use wire::{AttemptText, Open};
 
 use super::super::offers::signed_order;
 use super::{Both, LAPSE, POOL, begun, begun_with, offered, order, registered, runner, stopped};
@@ -259,9 +257,12 @@ fn handing_at(order: &WorkOrder, n: u8, seconds: u32) -> HandedClaim {
         "ends": format!("2027-01-01T00:30:{seconds:02}Z"),
     });
     let claimed = json!(format!("2027-01-01T00:00:{seconds:02}Z"));
-    let [says, signature] =
-        [says.to_string().as_bytes(), &[n; 64]].map(|part| URL_SAFE_NO_PAD.encode(part));
-    let token = format!("fo_attempt_local_{KEY}.{says}.{signature}");
+    let text = AttemptText {
+        organisation: "local".parse().unwrap(),
+        key: KeyId::read(KEY).unwrap(),
+        says: says.to_string().into_bytes(),
+    };
+    let token = text.signed(&Signature::new([n; 64]));
     HandedClaim {
         card: order.card,
         turn: order.turn,

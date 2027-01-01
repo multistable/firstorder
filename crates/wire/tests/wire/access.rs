@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The credentials that a laptop calls with, an organisation's id, the permissions, and a grant's two lines; and in `callers`, each sort of caller and the door that an entry writes of it.
+//! The credentials that a laptop calls with, the text of an attempt's token, an organisation's id, the permissions, and a grant's two lines; and in `callers`, each sort of caller and the door that an entry writes of it.
 
 #[cfg(test)]
 mod callers;
 
 use firstorder_wire::access::{
-    GrantGiven, GrantRevoked, KeptOrganisation, OrganisationId, Organisations, Permission, RoleId,
+    GrantGiven, GrantRevoked, KeptOrganisation, KeyId, OrganisationId, Organisations, Permission,
+    RoleId, Signature,
 };
 use firstorder_wire::board::ActorId;
-use firstorder_wire::{Code, Credentials, CredentialsFile, Open, Sample};
+use firstorder_wire::{AttemptText, Code, Credentials, CredentialsFile, Open, Sample};
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
@@ -48,6 +49,50 @@ fn the_debug_of_credentials_writes_the_address_alone() {
         assert!(text.contains("http://127.0.0.1:7171"), "{text}");
         assert!(!text.contains(secret), "{text}");
         assert!(!text.contains("fo_laptop_"), "{text}");
+    }
+}
+
+/// The text of an attempt's token is read and written in one way alone, so that whoever reads one finds what its writer said, and what its signature covers.
+///
+/// Scenario: a token of `acme` that says `{"turn":2}`, whose key's id is 43 times `k` and whose signature is 64 zeros, is put together here from its text's parts, written by its one writer and read, alone and with a word after it. Then these are read: another type's, one of an organisation that is no id, one whose key's id is a character short, one with no signature, one whose signature is a character short, one that `=` fills up, one with a bit set that is of no byte, and the token with a word after it as a whole.
+///
+/// Expected behavior:
+/// - the text written is the one put together, and its signature covers all of it before the last `.`;
+/// - it is read as it was said, and with a word after it too, as long as it is alone;
+/// - none of the others is read.
+#[test]
+fn an_attempts_token_is_read_as_its_one_writer_wrote_it() {
+    let says = "eyJ0dXJuIjoyfQ";
+    let (key, zeros, short) = ("k".repeat(43), "A".repeat(86), "A".repeat(85));
+    let put =
+        |opening: &str, key: &str, signature: &str| format!("{opening}{key}.{says}.{signature}");
+    let token = put("fo_attempt_acme_", &key, &zeros);
+    let text = AttemptText {
+        organisation: "acme".parse().unwrap(),
+        key: KeyId::read(&key).unwrap(),
+        says: br#"{"turn":2}"#.to_vec(),
+    };
+    let signature = Signature::new([0; 64]);
+    let followed = format!("{token} and more");
+
+    assert_eq!(text.signed(&signature), token);
+    assert_eq!(format!("{}.{zeros}", text.covered()), token);
+    assert_eq!(AttemptText::read(&token), Some((text.clone(), signature)));
+    assert_eq!(
+        AttemptText::at_the_start(&followed),
+        Some((text, signature, token.len()))
+    );
+    for none in [
+        put("fo_laptop_acme_", &key, &zeros),
+        put("fo_attempt_Acme_", &key, &zeros),
+        put("fo_attempt_acme_", &"k".repeat(42), &zeros),
+        put("fo_attempt_acme_", &key, ""),
+        put("fo_attempt_acme_", &key, &short),
+        put("fo_attempt_acme_", &key, &format!("{zeros}==")),
+        put("fo_attempt_acme_", &key, &format!("{short}B")),
+        followed,
+    ] {
+        assert_eq!(AttemptText::read(&none), None, "{none}");
     }
 }
 

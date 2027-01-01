@@ -15,8 +15,6 @@ workspace = true
 [dependencies]
 # Whose token a pool's request shows, judged by access.
 access-application.workspace = true
-# What an attempt token says and its signature, as its text writes them.
-base64.workspace = true
 board-application.workspace = true
 flow-domain.workspace = true
 flow-ports.workspace = true

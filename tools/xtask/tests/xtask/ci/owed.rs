@@ -121,7 +121,7 @@ fn a_crate_s_manifest_owes_every_crate() {
 /// Scenario: the members are the repository's own, the tool's crate stands in the workspace beside the others, and the manifest of `a`, which the door does not hold, gains a description.
 ///
 /// Expected behavior:
-/// - it owes every crate, the tool among them, with `crates`, and with `terraform`, whose check `cases` runs the tool's tests that `crates` leaves out.
+/// - it owes every crate, the tool among them, with `crates`, and with the two members that run the tool's tests, which `crates` leaves out: `tools`, and `terraform`, whose check `cases` runs those of the modules' checks.
 #[test]
 fn the_tool_s_tests_owe_each_member_that_runs_a_part_of_them() {
     let tree = repository("owed-tool");
@@ -144,7 +144,7 @@ fn the_tool_s_tests_owe_each_member_that_runs_a_part_of_them() {
     assert_eq!(said.exit, Some(0), "{}", said.err);
     assert_eq!(
         said.out,
-        "whole=no\nmembers=crates terraform\ncrates=a b lone xtask\n"
+        "whole=no\nmembers=crates terraform tools\ncrates=a b lone xtask\n"
     );
 }
 

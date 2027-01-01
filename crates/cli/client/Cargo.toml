@@ -18,8 +18,6 @@ workspace = true
 testing = []
 
 [dependencies]
-# What an attempt's token says of its card and its turn, in the alphabet of URLs.
-base64.workspace = true
 # `ring`: the one crypto library of the build, which `ureq` is handed. The name that a server's
 # certificate is held to, and why one is refused, are read by it too. Left out: `aws_lc_rs`, a
 # second one, whose build compiles C.
