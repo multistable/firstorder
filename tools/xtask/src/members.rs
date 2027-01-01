@@ -10,7 +10,7 @@ use toml::Table;
 use crate::reports::Report;
 
 use crate::finding::Failure;
-use crate::tool::{CORRECT, malformed, unreadable};
+use crate::tool::{CORRECT, at_once, malformed, unreadable};
 
 /// The file's name.
 pub(crate) const FILE: &str = "members.toml";
@@ -20,7 +20,7 @@ pub(crate) const FILE: &str = "members.toml";
 #[serde(deny_unknown_fields)]
 struct Members {
     /// Each member by its name, in the file's order.
-    #[serde(deserialize_with = "ordered")]
+    #[serde(deserialize_with = "members")]
     member: Vec<(String, Member)>,
     /// The checks that read the whole repository.
     #[serde(default)]
@@ -55,6 +55,9 @@ pub(crate) struct Member {
     /// The members that it reads.
     #[serde(default)]
     pub(crate) reads: Vec<String>,
+    /// The member above it in the file whose tests end before this one's begin, in a run of both. In a run without that one's, this one's begin with the others'.
+    #[serde(default)]
+    pub(crate) after: Option<String>,
     /// Each check by its name, in the order in which they run. A member may owe none yet.
     #[serde(default, deserialize_with = "ordered")]
     pub(crate) check: Vec<(String, Check)>,
@@ -145,18 +148,48 @@ pub(crate) fn all(root: &Path) -> Result<Vec<(String, Member)>, Failure> {
     read(root).map(|read| read.member)
 }
 
-/// Returns the member of `all` that is named `one`, alone, or why it is refused: no member has the name.
+/// Returns the members of `all` that `names` name, in the file's order, or why they are refused: no member has one of the names, or there is none, as where a list of members was lost on its way.
 pub(crate) fn only(
     mut all: Vec<(String, Member)>,
-    one: &str,
+    names: &[String],
 ) -> Result<Vec<(String, Member)>, String> {
-    let names: Vec<String> = all.iter().map(|(name, _)| format!("`{name}`")).collect();
-    all.retain(|(name, _)| name == one);
-    if all.is_empty() {
-        let names = names.join(", ");
-        return Err(format!("`{one}` is no member: the members are {names}"));
+    let listed: Vec<String> = all.iter().map(|(name, _)| format!("`{name}`")).collect();
+    let listed = listed.join(", ");
+    let is_none = |one: &&String| all.iter().all(|(name, _)| name != *one);
+    if let Some(stray) = names.iter().find(is_none) {
+        return Err(format!("`{stray}` is no member: the members are {listed}"));
     }
+    if names.is_empty() {
+        return Err(format!(
+            "`--member` names no member, so nothing would be checked: the members are {listed}"
+        ));
+    }
+    all.retain(|(name, _)| names.contains(name));
     Ok(all)
+}
+
+/// Does `work` for the checks of each kind of each of `members`, and returns what all came to, in that order: first those that run no test, of every member at once; and once all of these are done, those that run tests, at once too, but for a member whose `after` names another of them, whose tests are begun once that one's are done. So a test shares the machine with other tests alone.
+pub(crate) fn in_turn<R: Send>(
+    members: &[(String, Member)],
+    work: impl Fn(&(String, Member), Kind) -> Vec<R> + Sync,
+) -> Vec<R> {
+    let lints = at_once(members, |one| work(one, Kind::Lint));
+    // The tests of one turn are done one after another, and the turns at once.
+    let mut turns: Vec<Vec<&(String, Member)>> = Vec::new();
+    for one in members {
+        let (_, of) = one;
+        let before = |(name, _): &&(String, Member)| Some(name) == of.after.as_ref();
+        match turns.iter_mut().find(|turn| turn.iter().any(before)) {
+            Some(turn) => turn.push(one),
+            None => turns.push(vec![one]),
+        }
+    }
+    let run = |turn: &Vec<&(String, Member)>| -> Vec<R> {
+        let tests = turn.iter().flat_map(|one| work(one, Kind::Test));
+        tests.collect()
+    };
+    let tests = at_once(&turns, run);
+    lints.into_iter().chain(tests).flatten().collect()
 }
 
 /// Returns the repository's checks, as a group named [`REPOSITORY`], or none where the file lists none.
@@ -167,9 +200,24 @@ pub(crate) fn repository(root: &Path) -> Result<Option<(String, Member)>, Failur
         holds: String::new(),
         publishes: Vec::new(),
         reads: Vec::new(),
+        after: None,
         check,
     };
     Ok((!group.check.is_empty()).then(|| (REPOSITORY.to_owned(), group)))
+}
+
+/// Reads the members, in the file's order. An `after` that names no member above its own is refused, since its tests would begin with the others', and nothing would say so.
+fn members<'de, D: Deserializer<'de>>(input: D) -> Result<Vec<(String, Member)>, D::Error> {
+    let all: Vec<(String, Member)> = ordered(input)?;
+    for (at, (name, member)) in all.iter().enumerate() {
+        let above = |one: &String| all.iter().take(at).any(|(above, _)| above == one);
+        if let Some(stray) = member.after.as_ref().filter(|one| !above(one)) {
+            return Err(D::Error::custom(format!(
+                "`{name}`: `after` names `{stray}`, which is no member above it"
+            )));
+        }
+    }
+    Ok(all)
 }
 
 /// Reads a table as the list of its entries, in the file's order.
