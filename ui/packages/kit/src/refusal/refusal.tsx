@@ -52,18 +52,17 @@ export function Refusal({ refused }: { readonly refused: RefusalDrawn }): ReactE
 }
 
 /**
- * A refusal in a list, a line of its item and with no box: its message, then its details and its code in
- * small mono. A screen reader says it as it comes.
+ * A refusal in a list, a line of its item and with no box: its message, then its code in small mono. Its
+ * details are for where a refusal stands whole (DS-KIT-003). A screen reader says it as it comes.
  */
 export function RefusalLine({ refused }: { readonly refused: RefusalDrawn }): ReactElement {
-  const said = [...detailed(refused), ...(refused.code === undefined ? [] : [refused.code])];
   return (
     <p className={`${styled("s")} now`} role="alert">
       <b>{refused.message}</b>
-      {said.length === 0 ? null : (
+      {refused.code === undefined ? null : (
         <>
           {" "}
-          <span className="k-mono-s note">{said.join(" · ")}</span>
+          <span className="k-mono-s note">{refused.code}</span>
         </>
       )}
     </p>

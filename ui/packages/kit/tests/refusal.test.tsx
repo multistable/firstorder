@@ -88,17 +88,17 @@ test("a refusal says its details beneath", () => {
 });
 
 /**
- * A refusal in a list is one line, with no box: the message, and the details and the code in small mono.
+ * A refusal in a list is one line, with no box: the message, and the code in small mono.
  *
- * Scenario: three refusals are drawn so: one with its details, one with a code alone, and one of whoever
- * asked, where nothing answered.
+ * Scenario: three refusals are drawn so: one with details, one with a code alone, and one of whoever asked,
+ * where nothing answered.
  *
  * Expected behavior:
  * - each is a paragraph in the style of an item's own line, whose first words are the message, in bold;
- * - after it stand the details and then the code, as far as it has them, and nothing of the page's own;
+ * - after it stands the code, where it has one, and nothing of its details nor of the page's own;
  * - each is an alert, so that a screen reader says it as it comes.
  */
-test("a refusal in a list is a line in the place of the item's own", () => {
+test("a refusal in a list is one line, of its message and its code", () => {
   const said = [
     DETAILED,
     { message: "It is taken.", code: "taken" },
@@ -107,7 +107,7 @@ test("a refusal in a list is a line in the place of the item's own", () => {
 
   const line = '<p class="k-text-s now" role="alert">';
   expect(said).toEqual([
-    `${line}<b>It is paused already.</b> <span class="k-mono-s note">since: 11:34 · by: Jun Hale · reason: The window is shut · already_paused</span></p>`,
+    `${line}<b>It is paused already.</b> <span class="k-mono-s note">already_paused</span></p>`,
     `${line}<b>It is taken.</b> <span class="k-mono-s note">taken</span></p>`,
     `${line}<b>No answer.</b></p>`,
   ]);

@@ -342,7 +342,12 @@ function readAgain(): void {
 }
 
 /** Two more refusals of an answer: the ask is there no more, and the answer itself does not hold. */
-const GONE = { message: "No ask has this id.", code: "no_ask", class: "not_found" };
+const GONE = {
+  message: "No ask has this id.",
+  code: "no_ask",
+  class: "not_found",
+  details: { ask: "refunds-day" },
+};
 const EMPTY = { message: "The words are empty.", code: "empty_words", class: "invalid" };
 
 /** Returns the code of a refusal as the ask's line says it. */
@@ -390,7 +395,7 @@ const REFUSALS = [
  *
  * Expected behavior:
  * - the ask is as it was before the answer, but for a line that says the refusal's message in bold, with its
- *   code where it has one, and that is read out;
+ *   code where it has one and none of its details, and that is read out;
  * - where another reading can help, and the page can be read again, that line stands in the place of the
  *   question, and one press in the place of the answers, which reads the page again;
  * - else the question stands with the line beneath it, and its answers, to be pressed again.
