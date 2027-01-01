@@ -17,8 +17,6 @@ pub(super) const CREDENTIAL: Check = Check {
 
 /// Asks the server whom it takes the caller for, and returns what was found. Where a turn calls, it asks for that turn's own card instead, the one read that its token opens: the server would tell it no caller, and refuse a token that is live. That the server does not take the credential is a fault, in its own words and with its own fix; any other refusal, and no answer, say nothing of the credential, and leave it unread.
 fn looks(program: &Program<'_>) -> Result<Vec<Found>, Box<Stop>> {
-    // Where no server is called, the refusal is the client's own, and no server's word of the credential.
-    program.transport.server()?;
     let client = Client::new(program.transport);
     let asked = match program.transport.attempt() {
         None => client.caller().map(|caller| {

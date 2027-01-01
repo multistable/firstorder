@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `doctor`: whether the server is there, and whom it takes its caller for, asked by somebody whose command failed.
 //!
-//! It asks the server whether it is ready, and who its caller is, or, where a turn runs it, for that turn's card, since a turn's token opens no other read; and nothing else. [`CHECKS`] is the one list of what it looks at. A check is one entry of it, in a file of its own, which says what it found, or why it could read nothing. Here alone the lines are put together and the answer is judged by them, so that no check knows of another, and none hides another's lines.
+//! It asks the server whether it is ready, and who its caller is, or, where a turn runs it, for that turn's card, since a turn's token opens no other read; and nothing else. [`CHECKS`] is the one list of what it looks at. A check is one entry of it, in a file of its own, which says what it found, or why it could read nothing. Here alone the lines are put together and the answer is judged by them, so that no check knows of another, and none hides another's lines. Where there is no server to call, no check is made, and the answer is that of any command that calls one.
 
 mod credential;
 mod server;
@@ -12,7 +12,7 @@ use wire::{
     capital,
 };
 
-use crate::answers::{Answer, Program};
+use crate::answers::{Answer, Program, ended};
 use crate::commands::Command;
 use crate::describe::offered;
 use crate::refused::Refused;
@@ -21,7 +21,7 @@ use crate::words::{Choice, Flag, Form, Given, Places};
 /// The server and the caller's credential looked at, each thing that was found a line.
 pub(crate) const DOCTOR: Command = Command {
     words: "doctor",
-    says: "Find out why another command failed: ask the server whether it answers and reaches its database, and whom it takes your credential for, and say each thing that was found as a line, with the command that mends it where there is one. `--check` makes one check alone. A line stands at `ok`, `warn`, `fail` or `not_known`, and the last, said where nothing could be read, is no sign that all is well. A check that finds a fault hides no other's lines: the line is then refused `not_well`, whose details hold them all, or `away` where no check found a fault and one could read nothing. Run by a turn, it asks for that turn's card in place of whom your credential is taken for, since a turn's token opens no other read. It writes nothing, and never says the credential, nor a part of it.",
+    says: "Find out why another command failed: ask the server whether it answers and reaches its database, and whom it takes your credential for, and say each thing that was found as a line, with the command that mends it where there is one. `--check` makes one check alone. A line stands at `ok`, `warn`, `fail` or `not_known`, and the last, said where nothing could be read, is no sign that all is well. A check that finds a fault hides no other's lines: the line is then refused `not_well`, whose details hold them all, or `away` where no check found a fault and one could read nothing. Run by a turn, it asks for that turn's card in place of whom your credential is taken for, since a turn's token opens no other read. Where no server is named, it is refused as any command that calls one is, with no line. It writes nothing, and never says the credential, nor a part of it.",
     effect: Effect::Reads,
     reversible: true,
     external: false,
@@ -51,7 +51,7 @@ const READ_THEM: &str = "Read each line in the refusal's details, and mend what 
 struct Check {
     /// Its name, which the flag takes and under which its lines are told.
     name: &'static str,
-    /// What looks, with the parts of the program: it returns each thing that it found, one at least, or why it could read nothing.
+    /// What looks, with the parts of the program, whose transport calls a server: it returns each thing that it found, one at least, or why it could read nothing.
     looks: fn(&Program<'_>) -> Result<Vec<Found>, Box<Stop>>,
 }
 
@@ -96,8 +96,11 @@ impl Found {
     }
 }
 
-/// Answers `doctor` with what its form read of the words after its own: makes each check, or the one that the flag names, whatever another found, and gives what they found, or the refusal that [`refusal`] makes of it. A refusal's fix is what to do about each line, and it offers the command that mends each, or, where none has one, what [`offered`] offers.
+/// Answers `doctor` with what its form read of the words after its own: where there is no server to call, by the client's refusal, which says why, before any check; else it makes each check, or the one that the flag names, whatever another found, and gives what they found, or the refusal that [`refusal`] makes of it. A refusal's fix is what to do about each line, and it offers the command that mends each, or, where none has one, what [`offered`] offers.
 fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Doctor> {
+    if let Err(stop) = program.transport.server() {
+        return ended(&DOCTOR, given, Err(stop), |_| None);
+    }
     let named = given.value("--check");
     let at = (program.now)();
     let (mut checks, mut fixes, mut next) = (Vec::new(), Vec::new(), Vec::new());

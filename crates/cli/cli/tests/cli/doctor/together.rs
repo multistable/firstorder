@@ -104,37 +104,34 @@ fn a_refusal_says_what_to_do_about_each_line() {
     assert_eq!(next_lines(&said), ["firstorder up"]);
 }
 
-/// Where no server is named, no check reads anything, no call is made, and the credential is not taken for one that a server refused.
+/// Where no server is named, `doctor` answers as any command does, by the client's own refusal: it tells no line, and does not say to try again what would be refused again.
 ///
-/// Scenario: `doctor` runs where the client finds no server to call, and refuses `not_signed_in` itself.
+/// Scenario: `doctor`, and then `doctor --check credential`, runs where the client finds no server to call, and refuses `not_signed_in` itself.
 ///
 /// Expected behavior:
-/// - it exits 7 `away`, both checks at `not_known`, and makes no call;
-/// - the client's fix is said once, and the same line is offered again, and then `describe`.
+/// - each exits 5 by that refusal, whole, with its sentence and its fix, and no details;
+/// - each offers `describe` alone, and makes no call.
 #[test]
-fn where_no_server_is_named_nothing_is_read() {
-    let server = Answering::new(Vec::new());
+fn where_no_server_is_named_the_clients_refusal_is_the_answer() {
+    for line in ["doctor", "doctor --check credential"] {
+        let server = Answering::new(Vec::new());
 
-    let (exit, said) = answered("doctor", &server);
+        let (exit, said) = answered(line, &server);
 
-    assert_eq!((exit, &said["error"]["code"]), (7, &json!("away")));
-    assert_eq!(
-        said["error"]["message"],
-        json!("No fault was found, and nothing could be read of `server`, `credential`.")
-    );
-    assert_eq!(
-        told(&said),
-        [
-            json!(["server", ["not_known"]]),
-            json!(["credential", ["not_known"]])
-        ]
-    );
-    assert_eq!(said["fix"], json!("Name a server."));
-    assert_eq!(
-        next_lines(&said),
-        ["firstorder doctor", "firstorder describe"]
-    );
-    assert_eq!(server.calls(), Vec::<Value>::new());
+        assert_eq!(exit, 5, "{said}");
+        assert_eq!(
+            said["error"],
+            json!({
+                "code": "not_signed_in",
+                "class": "unauthenticated",
+                "message": "No server is named.",
+                "retryable": false,
+            })
+        );
+        assert_eq!(said["fix"], json!("Name a server."));
+        assert_eq!(next_lines(&said), ["firstorder describe"]);
+        assert_eq!(server.calls(), Vec::<Value>::new());
+    }
 }
 
 /// A check that `doctor` does not make is refused before anything is asked, with the names of those that it does.
