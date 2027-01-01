@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE consents SET code = NULL, outcome = $3,\n                ended = timestamptz 'epoch' + $4::bigint * interval '1 microsecond'\n            WHERE org = $1::text AND id = $2 AND outcome IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8af7a8bd8be8af8eef477f63908e7a7ece7a3a7d7745a7a1dbf8c18d085cf2e2"
+}
