@@ -10,7 +10,7 @@ use wire::log::Event;
 use wire::{Code, Open};
 
 use super::who::{Refused, refuse, turn};
-use crate::card::{self, Card};
+use crate::card::{Ask, Card};
 use crate::given::{Given, MayRead};
 use crate::round_robin::pick;
 
@@ -119,7 +119,7 @@ fn engineer(card: &Card, given: &Given) -> Option<Event> {
 /// Returns the withdrawal of the ask by which the comment `id` of `card` is held, where one still waits: nobody is asked to pass on a comment that its author withdrew.
 pub(super) fn withdrawn(card: &Card, id: CommentId) -> Option<Event> {
     let ask = card.asks.get(&waiting(id))?;
-    waits(ask).then(|| {
+    ask.holds_a_comment().then(|| {
         Event::AskWithdrawn(AskWithdrawn {
             ask: ask.put.ask,
             reason: "The comment was withdrawn.".to_owned(),
@@ -133,18 +133,13 @@ pub(super) fn withdrawn(card: &Card, id: CommentId) -> Option<Event> {
 ///
 /// Returns `no_such_move`, which says where the engineer finds the comment.
 pub(super) fn unfinished(card: &Card, to: Role, caller: &Caller) -> Result<(), Refused> {
-    if to == Role::Done && turn(caller).is_some() && card.asks.values().any(waits) {
+    if to == Role::Done && turn(caller).is_some() && card.asks.values().any(Ask::holds_a_comment) {
         return Err(refuse(
             Code::NoSuchMove,
             "A comment on the card is held for its engineer, who has still to decide on it, so no agent moves the card into done: move it into needs a person, or leave it there, where its engineer finds the comment.",
         ));
     }
     Ok(())
-}
-
-/// Returns whether `ask` is one by which a comment is held, and still waits.
-fn waits(ask: &card::Ask) -> bool {
-    ask.settled.is_none() && ask.put.kind == Open::Known(AskKind::Held)
 }
 
 /// Returns the id of the ask by which the comment `id` is held.
