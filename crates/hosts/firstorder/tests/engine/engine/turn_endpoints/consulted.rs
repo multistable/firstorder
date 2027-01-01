@@ -13,7 +13,7 @@ use wire::log::Event;
 
 use super::super::pools::{made, pool, registered};
 use super::super::turns::{Program, kinds};
-use super::{claimed, end, token_of};
+use super::{claimed, end, refusal, token_of};
 use crate::engine::{Both, POOL, card};
 
 /// The question that the build asks.
@@ -152,6 +152,42 @@ async fn a_consult_begins_an_investigation_and_then_the_build_once() {
         .filter(|kind| *kind == "turn.started");
     assert_eq!(of_turns.count(), 3);
     assert_eq!(read, starts);
+}
+
+/// A build's second question, while its first stands, is refused in words that lead its turn out: they tell it to end, and never to send anything again.
+///
+/// Scenario: the engine begins the build of a card that waits to start, and the pool claims it. The build asks an investigation a question, by the consult 1; then another question, by the consult 2; and then the first once more, by the consult 1 and under another key.
+///
+/// Expected behavior:
+/// - the second and the third are each 409 `duplicate`, for the reason `consult_stands`, with the fix that this test writes out: to end the turn, since the investigation begins then;
+/// - the fix speaks of no new id, no new key and no sending again;
+/// - the card holds the one consult.
+#[tokio::test]
+async fn a_second_question_is_told_to_end_the_turn_and_never_to_ask_again() {
+    let (mut program, _, card, build) = claimed().await;
+    program.takes(card).await;
+
+    program.consults(&build).await;
+    let asks = [(2, "How many of them are there?"), (1, QUESTION)];
+    let sent = asks.map(|(n, question)| {
+        let args = json!({ "consult": ConsultId::numbered(n), "question": question });
+        ("consult", format!("another-{n}"), args)
+    });
+    let answers = program
+        .sends(&build, &token_of(&build), sent.to_vec())
+        .await;
+    let held = program.both.read(card).await.consults.len();
+    program.both.remove().await;
+
+    let fix = "Read the turn's card: a consult stands on it already, and a card has one at a time. Ask no more of an investigation now, and end this turn: the investigation begins once it has ended, and a build of the card goes on after.";
+    for answer in &answers {
+        assert_eq!(refusal(answer), (409, "duplicate", "consult_stands"));
+        assert_eq!(answer.1["fix"], fix);
+    }
+    for round in ["new id", "new key", "again", "once more"] {
+        assert!(!fix.contains(round), "{round}");
+    }
+    assert_eq!((answers.len(), held), (2, 1));
 }
 
 /// Where the pool that the card's turns go to has no slot for an investigation, a consult goes unanswered as its turn would begin, and the build begins again: no offer is made that nothing would ever claim.

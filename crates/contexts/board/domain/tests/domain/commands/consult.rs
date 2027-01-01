@@ -7,7 +7,7 @@ use wire::board::{
     Close, Closing, Command, Consult, ConsultAsked, ConsultUnanswered, Reopen, Role, UnansweredWhy,
 };
 use wire::log::Event;
-use wire::{Code, Open};
+use wire::{CONSULT_STANDS, Code, Open};
 
 use crate::fixtures::{bug, code_of, engineer, entry, given, id, in_role, now, turn};
 
@@ -35,6 +35,13 @@ fn met_under(card: &Card, command: &Command, given: &Given) -> Result<Vec<Event>
         .map_err(|refusal| (code_of(&refusal), refusal.to_string()))
 }
 
+/// Returns the finer cause of the refusal that `command`, sent by a build's live turn to `card`, meets, where it gives one.
+fn finer_cause(card: &Card, command: &Command) -> Option<String> {
+    let build = turn(Kind::Build, Attempt::Live);
+    let refusal = decide(Some(card), command, &build, &given(), now()).unwrap_err();
+    refusal.reason().map(str::to_owned)
+}
+
 /// Returns `card` once `event`, by `caller`, is folded into it.
 fn after(card: Card, caller: &Caller, event: &Event) -> Card {
     evolve(Some(card), &entry(30, caller, now(), event)).unwrap()
@@ -54,8 +61,8 @@ fn asked(n: u128) -> Event {
 ///
 /// Expected behavior:
 /// - the first writes one line, `consult.asked`, with its id and its question as it was sent;
-/// - while it stands, each other is refused `duplicate`, and the refusal of 71 names the consult that stands;
-/// - once it is settled, 71 is written, and 70 is refused `duplicate` still.
+/// - while it stands, 71 and 70 alike are refused `duplicate`, for the reason `consult_stands`, in the sentence that names the consult that stands;
+/// - once it is settled, 71 is written, and 70 is refused `duplicate` still, since the card has a consult of its id, for no reason beside.
 #[test]
 fn a_build_asks_its_card_one_question_at_a_time() {
     let build = turn(Kind::Build, Attempt::Live);
@@ -69,26 +76,25 @@ fn a_build_asks_its_card_one_question_at_a_time() {
     let taken = met(&working, &first);
     let standing = after(working, &build, &asked(70));
     let while_it_stands = [met(&standing, &second), met(&standing, &first)];
+    let stands = [&second, &first].map(|command| finer_cause(&standing, command));
     let program = Caller::Platform { actor: id(70) };
     let settled = after(standing, &program, &unanswered);
     let once_settled = [met(&settled, &second), met(&settled, &first)];
 
-    let known = || {
-        let sentence = "The card has a consult of this id already.";
-        Err((Code::Duplicate, sentence.to_owned()))
-    };
+    let duplicate = |sentence: &str| Err((Code::Duplicate, sentence.to_owned()));
+    let another = "The consult `00000000-0000-0000-0000-000000000046` stands on the card, and a card has one at a time: an investigation begins on it once this turn has ended.";
+    let known = "The card has a consult of this id already.";
     assert_eq!(taken, Ok(vec![asked(70)]));
+    assert_eq!(while_it_stands, [duplicate(another), duplicate(another)]);
     assert_eq!(
-        while_it_stands,
+        stands,
         [
-            Err((
-                Code::Duplicate,
-                "The consult `00000000-0000-0000-0000-000000000046` stands on the card, and a card has one at a time: an investigation begins on it once this turn has ended.".to_owned()
-            )),
-            known(),
+            Some(CONSULT_STANDS.to_owned()),
+            Some(CONSULT_STANDS.to_owned())
         ]
     );
-    assert_eq!(once_settled, [Ok(vec![asked(71)]), known()]);
+    assert_eq!(once_settled, [Ok(vec![asked(71)]), duplicate(known)]);
+    assert_eq!(finer_cause(&settled, &first), None);
 }
 
 /// A consult is asked on an open card, in words: on a closed card, on which no investigation begins, and in none, it is refused.
