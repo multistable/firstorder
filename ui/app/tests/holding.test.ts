@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// What a page holds between two ports, and how it takes an act: `useHolding`, as React runs it.
+// What a page holds between two ports, and how it takes an act: `useHolding`, as React runs it; and the acts
+// that stand together as buttons, in their places.
 import { afterEach, expect, test, vi } from "vitest";
 
-import { type Holding, useHolding } from "../src/shell/holding.tsx";
-import type { Done } from "../src/shell/port.ts";
+import { Buttons, type Holding, useHolding } from "../src/shell/holding.tsx";
+import type { Answer, Done } from "../src/shell/port.ts";
 import { does, running } from "./helpers/hook.ts";
+import { partsAs, wordsOf } from "./helpers/markup.ts";
 
 /** A page that holds the words of a box, and a step that opens on it with a reason of its own. */
 interface Held {
@@ -250,4 +252,35 @@ test("a step is not shut while its act is under way", async () => {
     [open, { at: "step", refused: REFUSED }],
     [{ ...open, step: false }, undefined],
   ]);
+});
+
+/** Returns an act as a page draws it, off for a reason where one is given. */
+function offer(word: string, off?: string): Answer {
+  return { word, look: "quiet", press: vi.fn<() => void>(), off };
+}
+
+/**
+ * Acts that stand together keep their places, whichever of them the reader may not take.
+ *
+ * Scenario: three acts are drawn of which the middle one is off; then three of which the first and the last
+ * are off for one reason; then three of which the last two are.
+ *
+ * Expected behavior:
+ * - each time the three stand in the order that they were given in;
+ * - each that is off has the reason right after it, and two that stand side by side have it once, after both.
+ */
+test("acts keep their places where one of them is off", () => {
+  const why = "It is not yours.";
+  const rows = [
+    [offer("Pause"), offer("Take over", why), offer("Restart")],
+    [offer("Pause", why), offer("Take over"), offer("Restart", why)],
+    [offer("Pause"), offer("Take over", why), offer("Restart", why)],
+  ].map((acts) => Buttons({ acts, size: "small" }));
+
+  expect(rows.map((row) => wordsOf(row))).toEqual([
+    `Pause Take over ${why} Restart`,
+    `Pause ${why} Take over Restart ${why}`,
+    `Pause Take over Restart ${why}`,
+  ]);
+  expect(rows.map((row) => partsAs(row, "k-off").length)).toEqual([1, 2, 1]);
 });

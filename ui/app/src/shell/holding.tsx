@@ -147,7 +147,21 @@ export function Presses<ActPlace extends string>({
   return sending?.at === at ? <Sent act={sending.act} /> : children;
 }
 
-/** Acts that stand together, each a button. Those that the reader may not take are off, in their place, and a reason that several have stands beneath them once. */
+/** Returns acts in their order, those together that stand side by side and are off for one reason, or are not off. */
+function together(acts: readonly Answer[]): readonly (readonly Answer[])[] {
+  const all: Answer[][] = [];
+  for (const act of acts) {
+    const beside = all.at(-1);
+    if (beside !== undefined && beside[0]?.off === act.off) {
+      beside.push(act);
+    } else {
+      all.push([act]);
+    }
+  }
+  return all;
+}
+
+/** Acts that stand together, each a button, in the order given. One that the reader may not take is off, in its place, and a reason that several side by side have stands beneath them once. */
 export function Buttons({
   acts,
   size,
@@ -157,26 +171,18 @@ export function Buttons({
   readonly size: Size;
   readonly out?: boolean;
 }): ReactNode {
-  const reasons = [...new Set(acts.map(({ off }) => off))];
-  return reasons.map((why) => {
-    const buttons = acts
-      .filter(({ off }) => off === why)
-      .map(({ word, look, press }) => (
-        <Button
-          key={word}
-          look={look}
-          size={size}
-          out={out}
-          off={why !== undefined}
-          onPress={press}
-        >
-          {word}
-        </Button>
-      ));
+  return together(acts).map((beside) => {
+    const [first] = beside;
+    const why = first?.off;
+    const buttons = beside.map(({ word, look, press }) => (
+      <Button key={word} look={look} size={size} out={out} off={why !== undefined} onPress={press}>
+        {word}
+      </Button>
+    ));
     return why === undefined ? (
       buttons
     ) : (
-      <Off key={why} why={why}>
+      <Off key={first?.word} why={why}>
         {buttons}
       </Off>
     );
