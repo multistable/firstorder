@@ -11,7 +11,7 @@ mod people;
 mod relation;
 mod role;
 pub mod sign_in;
-mod token;
+pub mod token;
 pub mod workload;
 
 pub use automation::{automation_holds, automations_grant};

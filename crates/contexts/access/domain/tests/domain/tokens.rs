@@ -3,6 +3,7 @@
 
 use std::fmt::Write;
 
+use firstorder_access_domain::token::{TYPES, lasts, type_of, word};
 use firstorder_access_domain::{Bearer, NotAToken, Token, TokenType};
 use sessions::Rules;
 use wire::access::OrganisationId;
@@ -117,7 +118,7 @@ fn a_redaction_leaves_nothing_of_a_token() {
     let longest = "a2345678901234567890123456789012345678-";
     let mut left: Vec<String> = Vec::new();
 
-    for r#type in TokenType::ALL {
+    for r#type in TYPES {
         for id in ["a1", "local", longest] {
             for random in [counted(), [239; 32]] {
                 let token = Token::made(r#type, &organisation(id), &random);
@@ -126,7 +127,7 @@ fn a_redaction_leaves_nothing_of_a_token() {
                 for text in [whole, cut] {
                     let redacted = rules.redact(&format!("before {text} after")).into_owned();
                     if redacted != "before [redacted:firstorder-token] after" {
-                        left.push(format!("{} of {id}: {redacted}", r#type.word()));
+                        left.push(format!("{} of {id}: {redacted}", word(r#type)));
                     }
                 }
             }
@@ -148,10 +149,10 @@ fn a_redaction_leaves_nothing_of_a_token() {
 /// - `phone` is no type.
 #[test]
 fn a_laptops_token_lasts_30_days() {
-    assert_eq!(TokenType::Laptop.word(), "laptop");
-    assert_eq!(TokenType::read("laptop"), Some(TokenType::Laptop));
-    assert_eq!(TokenType::Laptop.lasts(), 2_592_000);
-    assert_eq!(TokenType::read("phone"), None);
+    assert_eq!(word(TokenType::Laptop), "laptop");
+    assert_eq!(type_of("laptop"), Some(TokenType::Laptop));
+    assert_eq!(lasts(TokenType::Laptop), 2_592_000);
+    assert_eq!(type_of("phone"), None);
 }
 
 /// A pool's token lasts 90 days, says its type in its text, and each bearer shows a token of its own type.
@@ -167,9 +168,9 @@ fn a_pools_token_lasts_90_days_and_says_its_type() {
     let token = Token::made(TokenType::Pool, &organisation("acme"), &counted());
     let read = Token::read(token.written());
 
-    assert_eq!(TokenType::Pool.word(), "pool");
-    assert_eq!(TokenType::read("pool"), Some(TokenType::Pool));
-    assert_eq!(TokenType::Pool.lasts(), 7_776_000);
+    assert_eq!(word(TokenType::Pool), "pool");
+    assert_eq!(type_of("pool"), Some(TokenType::Pool));
+    assert_eq!(lasts(TokenType::Pool), 7_776_000);
     assert_eq!(
         token.written(),
         "fo_pool_acme_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8cDWH9w"
@@ -199,9 +200,9 @@ fn an_automations_token_lasts_90_days_and_says_its_type() {
     let read = Token::read(token.written());
     let bearer = Bearer::Automation(ActorId::numbered(1));
 
-    assert_eq!(TokenType::Automation.word(), "auto");
-    assert_eq!(TokenType::read("auto"), Some(TokenType::Automation));
-    assert_eq!(TokenType::Automation.lasts(), 7_776_000);
+    assert_eq!(word(TokenType::Automation), "auto");
+    assert_eq!(type_of("auto"), Some(TokenType::Automation));
+    assert_eq!(lasts(TokenType::Automation), 7_776_000);
     assert_eq!(
         token.written(),
         "fo_auto_acme_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8UE40CA"

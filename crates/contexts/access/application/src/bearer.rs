@@ -3,6 +3,7 @@
 
 pub(crate) mod tokens;
 
+use access_domain::token::credential;
 use access_domain::{Bearer, Token, TokenType};
 use access_ports::{Failure, Found, Store};
 use wire::board::ActorId;
@@ -44,7 +45,7 @@ impl NoBearer {
 pub fn own_token(shown: Option<&str>, opened_by: &[Credential]) -> Result<Token, NoBearer> {
     shown
         .and_then(|text| Token::read(text).ok())
-        .filter(|token| opened_by.contains(&token.r#type().credential()))
+        .filter(|token| opened_by.contains(&credential(token.r#type())))
         .ok_or(NoBearer::Unknown)
 }
 

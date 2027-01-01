@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An attempt token signed by the keys that a front has, as flow's check judges it: the attempt that it says, each reason for which a text says none, and a token of the key that was replaced.
 
-use access_application::{Token, TokenType};
+use access_application::Token;
+use access_domain::token::TYPES;
 use base64::alphabet::URL_SAFE;
 use flow_application::{AttemptBearer, NoAttempt, NoBearer, attempt_of};
 use serde_json::{Value, json};
@@ -148,7 +149,7 @@ async fn a_token_of_one_type_is_never_taken_for_another() {
 
     assert!(Token::read(&attempt).is_err());
     for org in ["acme", "beta"] {
-        for r#type in TokenType::ALL {
+        for r#type in TYPES {
             let shown = Token::made(r#type, &org.parse().unwrap(), &[7; 32]);
             assert_eq!(judged(shown.written(), &keys), Err(NoAttempt::AnotherType));
         }

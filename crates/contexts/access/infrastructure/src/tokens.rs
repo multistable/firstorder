@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The statements of the tokens, which the store runs in a unit that it has seen is its organisation's: the tokens' lock, alone or with whether an owner holds a live one, a token kept for its bearer, an actor or a pool, and one found and ended by its id; and a token's row, which it reads outside any unit.
 
+use access_domain::token::{lasts, type_of, word};
 use access_domain::{Bearer, Email, Hash, TokenType};
 use access_ports::{Failure, Found, KeptToken, Tokens};
 use jiff::Timestamp;
@@ -193,9 +194,9 @@ pub(crate) async fn keep(
         &hash.bytes()[..],
         actor,
         pool,
-        r#type.word(),
+        word(r#type),
         made,
-        i64::from(r#type.lasts())
+        i64::from(lasts(r#type))
     )
     .fetch_one(unit.connection())
     .await
@@ -285,9 +286,9 @@ impl Row {
 /// # Errors
 ///
 /// [`Failure::Corrupt`] where the word is no type's, the pool's id does not read, or the row is not of its type's bearer alone, which the table's checks keep out.
-fn bearer(word: &str, actor: Option<Uuid>, pool: Option<String>) -> Result<Bearer, Failure> {
-    let r#type = TokenType::read(word)
-        .ok_or_else(|| Failure::Corrupt(format!("A token's type, `{word}`, is no type's word.")))?;
+fn bearer(kind: &str, actor: Option<Uuid>, pool: Option<String>) -> Result<Bearer, Failure> {
+    let r#type = type_of(kind)
+        .ok_or_else(|| Failure::Corrupt(format!("A token's type, `{kind}`, is no type's word.")))?;
     match (r#type, actor, pool) {
         (TokenType::Laptop, Some(actor), None) => Ok(Bearer::Laptop(ActorId::from_uuid(actor))),
         (TokenType::Automation, Some(actor), None) => {
@@ -301,7 +302,7 @@ fn bearer(word: &str, actor: Option<Uuid>, pool: Option<String>) -> Result<Beare
         (TokenType::Laptop | TokenType::Pool | TokenType::Automation, _, _) => {
             Err(Failure::Corrupt(format!(
                 "A token of the type `{}` is not of its type's bearer alone: a laptop's and an automation's are an actor's, and a pool's a pool's.",
-                r#type.word()
+                word(r#type)
             )))
         }
     }

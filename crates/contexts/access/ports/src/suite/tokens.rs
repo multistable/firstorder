@@ -5,6 +5,7 @@ mod ended;
 
 use std::slice;
 
+use access_domain::token::lasts;
 use access_domain::{Bearer, TokenType};
 
 use crate::suite::Stores;
@@ -23,7 +24,7 @@ pub use ended::{
 
 /// Returns how many seconds a laptop's token lasts.
 fn laptop() -> i64 {
-    i64::from(TokenType::Laptop.lasts())
+    i64::from(lasts(TokenType::Laptop))
 }
 
 /// A token is read by its hash as not kept, ended or live, by the database's clock as it reads it, whatever time the unit that kept it read.

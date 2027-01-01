@@ -10,9 +10,7 @@ use firstorder_access_application::{
     Store as _, Token, TokenType, actor_of, automation_of, end_token, pool_of,
 };
 use serde_json::json;
-use wire::access::{
-    Caller, OrganisationId, Permission, Role, TokenEnded, TokenId, TokenType as Published,
-};
+use wire::access::{Caller, OrganisationId, Permission, Role, TokenEnded, TokenId};
 use wire::board::ActorId;
 
 use crate::given::{actor, organisation, ours};
@@ -105,7 +103,7 @@ async fn shown(empty: &Empty, r#type: TokenType, n: u8) -> Result<Bearer, NoBear
 }
 
 /// Returns the payload of the line that says that the token `id` of `type` was ended, whose it was the actor's, or the pool's.
-fn line(id: TokenId, r#type: Published, whose: Result<ActorId, &str>) -> TokenEnded {
+fn line(id: TokenId, r#type: TokenType, whose: Result<ActorId, &str>) -> TokenEnded {
     TokenEnded {
         token: id,
         r#type: r#type.into(),
@@ -160,9 +158,9 @@ async fn a_token_that_was_ended_signs_nobody_in() {
     assert_eq!(
         lines,
         [
-            line(ids[0], Published::Laptop, Ok(actor(NOBODY))),
-            line(ids[2], Published::Pool, Err("main")),
-            line(ids[3], Published::Automation, Ok(actor(AUTOMATION))),
+            line(ids[0], TokenType::Laptop, Ok(actor(NOBODY))),
+            line(ids[2], TokenType::Pool, Err("main")),
+            line(ids[3], TokenType::Automation, Ok(actor(AUTOMATION))),
         ]
     );
 }

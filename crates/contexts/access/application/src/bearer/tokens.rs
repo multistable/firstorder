@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A token ended by its id, before its time: by whoever it is given to, who asks nobody, or by whoever may end anybody's. Whoever may not is told the same of another's token as of one that nobody has.
 
+use access_domain::Bearer;
 use access_domain::check::{Resource, Target};
-use access_domain::{Bearer, TokenType};
 use access_ports::{Failure, KeptToken, Tokens};
-use wire::access::{Permission, TokenEnded, TokenId, TokenType as Published};
+use wire::access::{Permission, TokenEnded, TokenId};
 
 use crate::check::{Asker, Refused, permitted};
 
@@ -94,17 +94,8 @@ fn owed(token: &KeptToken) -> TokenEnded {
     };
     TokenEnded {
         token: token.id,
-        r#type: published(token.bearer.r#type()).into(),
+        r#type: token.bearer.r#type().into(),
         actor,
         pool,
-    }
-}
-
-/// Returns `type` as it is published.
-fn published(r#type: TokenType) -> Published {
-    match r#type {
-        TokenType::Laptop => Published::Laptop,
-        TokenType::Pool => Published::Pool,
-        TokenType::Automation => Published::Automation,
     }
 }

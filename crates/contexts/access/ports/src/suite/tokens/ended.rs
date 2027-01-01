@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The clauses of a token's end before its time: it is found by its id and ended by it, under the tokens' lock, once, and by its own organisation's store alone.
 
+use access_domain::token::lasts;
 use access_domain::{Bearer, TokenType};
 use wire::Time;
 use wire::access::TokenId;
@@ -54,7 +55,7 @@ fn standing(id: TokenId, bearer: &Bearer, made: Time) -> KeptToken {
         id,
         bearer: bearer.clone(),
         made,
-        ends: made.plus_seconds(bearer.r#type().lasts()),
+        ends: made.plus_seconds(lasts(bearer.r#type())),
         live: true,
     }
 }
@@ -138,7 +139,7 @@ pub async fn a_token_that_has_ended_is_not_ended_again<S: Stores>(stores: &S) {
     let first = made(stores, stores.begin(at(0, 0)).await, 1, &main).await;
     let second = made(stores, stores.begin(at(0, 0)).await, 2, &main).await;
     let nobodys = TokenId::numbered(9);
-    let lasted = i64::from(TokenType::Pool.lasts());
+    let lasted = i64::from(lasts(TokenType::Pool));
 
     let mut answers = Vec::new();
     for (seconds, id) in [(10, first), (20, first), (lasted, second), (20, nobodys)] {
