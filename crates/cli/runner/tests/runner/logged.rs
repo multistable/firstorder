@@ -10,6 +10,7 @@ use firstorder_runner::{Orders, Runner, Unanswered, Went, Word};
 use serde_json::{Value, json};
 use tracing_subscriber::fmt;
 use wire::Code;
+use wire::flow::ReturnedLoss;
 
 use crate::answers::holding_two;
 use crate::made::{attempt, claim, last_time, runner};
@@ -61,13 +62,6 @@ fn lines_by(
     launcher: &LauncherInMemory,
     rounds: usize,
 ) -> Vec<Value> {
-    let kept = Kept::default();
-    let writer = kept.clone();
-    let logger = fmt()
-        .json()
-        .flatten_event(true)
-        .with_writer(move || writer.clone())
-        .finish();
     let mut asked = 0;
     let rest = |_: Went| {
         asked += 1;
@@ -78,9 +72,22 @@ fn lines_by(
         }
     };
 
-    tracing::subscriber::with_default(logger, || {
+    written(|| {
         let _ = runner.run(program, launcher, last_time, rest);
-    });
+    })
+}
+
+/// Returns each log line, without its time and its target, that is written while `act` runs.
+pub(crate) fn written(act: impl FnOnce()) -> Vec<Value> {
+    let kept = Kept::default();
+    let writer = kept.clone();
+    let logger = fmt()
+        .json()
+        .flatten_event(true)
+        .with_writer(move || writer.clone())
+        .finish();
+
+    tracing::subscriber::with_default(logger, act);
 
     kept.text()
         .lines()
@@ -99,7 +106,7 @@ fn lines_by(
 /// Scenario: a runner with no key registers, which nothing answers, registers again, and goes round twice; and so does one that was given the engine's key.
 ///
 /// Expected behavior:
-/// - the first writes two lines, at `warn`: that it checks no order, with its organisation and its pool, and then that a call was not answered;
+/// - the first writes two lines, at `warn`: that it checks no order, with its organisation and its pool, and then that a call was not answered, and which;
 /// - the second writes the second line alone.
 #[test]
 fn a_runner_with_no_key_says_once_as_it_starts_that_it_checks_no_order() {
@@ -120,6 +127,7 @@ fn a_runner_with_no_key_says_once_as_it_starts_that_it_checks_no_order() {
         "outcome": "failed",
         "org": "acme",
         "pool": "default",
+        "call": "register",
         "code": "away",
     });
     assert_eq!(written, [vec![unchecked(), away.clone()], vec![away]]);
@@ -157,12 +165,13 @@ fn an_attempt_that_cannot_be_removed_is_a_warning_each_time() {
 
 /// What else went wrong is a log line at `warn` each time, by its code where it has one, and never by what a launcher said.
 ///
-/// Scenario: a runner registers, which nothing answers, and registers again; it goes round, and its `claim` is lost; it goes round again, and its `claim` is refused as `busy`; it goes round once more, and its `claim` is answered with a `bug`; and it goes round twice more, where what its pool holds cannot be read. Another, of a pool of its own, registers and goes round, and card 1's attempt, which is offered, cannot be started.
+/// Scenario: a runner registers, which nothing answers, and registers again; it goes round, and its `claim` is lost; it goes round again, and its `claim` is refused as `busy`; it goes round once more, and its `claim` is answered with a `bug`; and it goes round twice more, where what its pool holds cannot be read. Another, of a pool of its own, registers and goes round, and card 1's attempt, which is offered, cannot be started; and another, whose pool holds two attempts, goes round once card 1's crashed, and its return is answered with a `bug`, and once more, and its return is lost.
 ///
 /// Expected behavior:
-/// - each call that nothing answered is a line, `away`, and each that was refused, and is made again, is one, by its code, `busy` and `bug`;
+/// - each call that nothing answered is a line, which names the call, `away`, and each that was refused, and is made again, is one, by its code, `busy` and `bug`;
 /// - each pool that could not be read is a line;
-/// - the attempt that was not started is a line, with its code, `launcher_failed`.
+/// - the attempt that was not started is a line, with its code, `launcher_failed`, and the one that could not be handed back is one, with `bug`;
+/// - the return that nothing answered is the line of a call.
 #[test]
 fn what_else_went_wrong_is_a_warning_each_time() {
     let program = ProgramOfAPool::new(runner().id);
@@ -187,6 +196,15 @@ fn what_else_went_wrong_is_a_warning_each_time() {
     program.offer(claim(1));
     launcher.fail_at(vec![Fault::Starting(attempt(1))]);
     lines.extend(lines_of(&program, &launcher, 1));
+    let (program, launcher) = holding_two();
+    launcher.lose(attempt(1), ReturnedLoss::Crashed);
+    program.play(vec![
+        Play::Answer,
+        refused(Code::Bug),
+        Play::Answer,
+        Play::Return(Err(Unanswered::Away)),
+    ]);
+    lines.extend(lines_of(&program, &launcher, 2));
 
     let line = |event: &str| {
         json!({
@@ -197,33 +215,36 @@ fn what_else_went_wrong_is_a_warning_each_time() {
             "pool": "default",
         })
     };
-    let unanswered = |code: &str| {
+    let unanswered = |call: &str, code: &str| {
         let mut unanswered = line("runner.call");
+        unanswered["call"] = json!(call);
         unanswered["code"] = json!(code);
         unanswered
     };
-    let unstarted = {
-        let mut unstarted = line("runner.start");
-        unstarted["card"] = json!(attempt(1).card);
-        unstarted["turn"] = json!("1");
-        unstarted["attempt"] = json!("1");
-        unstarted["code"] = json!("launcher_failed");
-        unstarted
+    let of_the_attempt = |event: &str, code: &str| {
+        let mut of_it = line(event);
+        of_it["card"] = json!(attempt(1).card);
+        of_it["turn"] = json!("1");
+        of_it["attempt"] = json!("1");
+        of_it["code"] = json!(code);
+        of_it
     };
     let unread = line("runner.list");
     assert_eq!(
         lines,
         [
-            unanswered("away"),
+            unanswered("register", "away"),
             unread.clone(),
-            unanswered("away"),
+            unanswered("claim", "away"),
             unread.clone(),
-            unanswered("busy"),
+            unanswered("claim", "busy"),
             unread.clone(),
-            unanswered("bug"),
+            unanswered("claim", "bug"),
             unread.clone(),
             unread,
-            unstarted,
+            of_the_attempt("runner.start", "launcher_failed"),
+            of_the_attempt("runner.return", "bug"),
+            unanswered("return", "away"),
         ]
     );
 }

@@ -4,10 +4,7 @@
 use firstorder_board_api::fix;
 use firstorder_http::testing::of_http_alone;
 use serde_json::json;
-use wire::endpoints::{
-    ASKS_AT, Address, BOARD_AT, BOARDS_AT, CARD_AT, CARDS_AT, COMMAND_AT, CREATE_AT, FEED_AT,
-    POLICY_AT, REPOSITORIES_AT, REPOSITORY_AT, SETTINGS_AT, TAG_AT, TAGS_AT,
-};
+use wire::endpoints::{CARD_AT, COMMAND_AT, Method};
 use wire::{Code, Open};
 
 /// The codes that no request to the board's endpoints meets today: those of the command line alone; those of the board's that no laptop's session, no automation and no person at a page meets, since they are an agent's turn's, or past a refusal that each of them meets first, `person_only` or `not_permitted`; an object's write's, `already_exists`, `managed_elsewhere` and `invalid`, since none of them takes a write of the settings yet; those of a plan, which no endpoint takes yet; those that flow's endpoints alone refuse with, `no_pool`, `no_turn` and `holds_nul`, whose fixes are flow's; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
@@ -75,27 +72,12 @@ const READ: &[Code] = &[
     Code::Bug,
 ];
 
-/// The addresses at which the board's endpoints are mounted.
-const ENDPOINTS: [Address; 14] = [
-    CARDS_AT,
-    ASKS_AT,
-    CREATE_AT,
-    COMMAND_AT,
-    CARD_AT,
-    FEED_AT,
-    SETTINGS_AT,
-    BOARDS_AT,
-    BOARD_AT,
-    TAGS_AT,
-    TAG_AT,
-    REPOSITORIES_AT,
-    REPOSITORY_AT,
-    POLICY_AT,
-];
+/// Each method of an endpoint, by which alone a code's fix differs from one endpoint to another.
+const METHODS: [Method; 3] = [Method::Get, Method::Post, Method::Put];
 
 /// A code that none of the board's endpoints refuses with today says so, at each endpoint, and no other code's fix does: each has its own.
 ///
-/// Scenario: the fix of each code that this program knows is read at each endpoint.
+/// Scenario: the fix of each code that this program knows is read at an endpoint of each method.
 ///
 /// Expected behavior:
 /// - the codes of [`UNMET`] say that no endpoint of the board's refuses with them today, and to report the refusal;
@@ -105,10 +87,10 @@ fn a_code_that_no_endpoint_meets_says_so_and_no_other_does() {
     let unmet = "No endpoint of the board's refuses with this code today: report the refusal, with the request that met it.";
 
     for &code in Code::ALL {
-        for endpoint in ENDPOINTS {
-            let said = fix(&Open::Known(code), endpoint.method);
+        for method in METHODS {
+            let said = fix(&Open::Known(code), method);
 
-            assert_eq!(said == unmet, UNMET.contains(&code), "{code:?} {endpoint}");
+            assert_eq!(said == unmet, UNMET.contains(&code), "{code:?} {method:?}");
         }
     }
 }
@@ -150,25 +132,25 @@ fn a_reads_fix_asks_for_no_key() {
 
 /// A fix is true at both doors, the command line's and HTTP's, so the fix of no code names what one door alone has: a header, a method or a path.
 ///
-/// Scenario: the fix of each code that this program knows is read at each endpoint, and is held to the rule that every endpoint's fix is, under a code of which the rule excepts nothing, `busy`.
+/// Scenario: the fix of each code that this program knows is read at an endpoint of each method, and is held to the rule that every endpoint's fix is, under a code of which the rule excepts nothing, `busy`.
 ///
 /// Expected behavior:
 /// - no fix names any of what the rule lists.
 #[test]
 fn no_fix_names_a_header_a_method_or_a_path() {
     for &code in Code::ALL {
-        for endpoint in ENDPOINTS {
-            let said = fix(&Open::Known(code), endpoint.method);
+        for method in METHODS {
+            let said = fix(&Open::Known(code), method);
             let answer = json!({ "error": { "code": Code::Busy }, "fix": said });
 
-            assert_eq!(of_http_alone(&answer), None, "{code:?} {endpoint}: {said}");
+            assert_eq!(of_http_alone(&answer), None, "{code:?} {method:?}: {said}");
         }
     }
 }
 
 /// A code that a newer program wrote, which this program does not know, is reported.
 ///
-/// Scenario: the fix of a code that no program of this version knows is read at each endpoint.
+/// Scenario: the fix of a code that no program of this version knows is read at an endpoint of each method.
 ///
 /// Expected behavior:
 /// - each says to report the refusal, with the request that met it.
@@ -176,9 +158,9 @@ fn no_fix_names_a_header_a_method_or_a_path() {
 fn a_code_that_this_program_does_not_know_is_reported() {
     let newer: Open<Code> = serde_json::from_str("\"not_thought_of_yet\"").unwrap();
 
-    for endpoint in ENDPOINTS {
+    for method in METHODS {
         assert_eq!(
-            fix(&newer, endpoint.method),
+            fix(&newer, method),
             "Report the refusal, with the request that met it."
         );
     }

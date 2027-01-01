@@ -21,7 +21,7 @@ use wire::policy::{self, Disagreeing, Over, Policy, Setter};
 use wire::{Location, Problem, Sample};
 
 use self::paused::problem_of;
-use crate::fixtures::{ada, bug, declared, grace, id, now};
+use crate::fixtures::{ada, bug, declared, engineer, grace, id, now, stop};
 
 /// Returns the sample policy, whose boards are the sample board under each of `named`, an id and a prefix, in their order.
 fn named(boards: &[(&str, &str)]) -> Policy {
@@ -404,7 +404,7 @@ fn a_closed_card_and_a_plain_tag_are_not_listed() {
     let plain = card(100, 1, &[("manual", false), ("night", true)]);
     let mut closed = card(200, 2, &[("manual", false), ("night", false)]);
     closed.closed = Some(Closed {
-        at: now(),
+        stop: stop(&engineer(), now(), None),
         how: None,
     });
     let undeclared = card(300, 3, &[("to-ada", false), ("to-grace", false)]);

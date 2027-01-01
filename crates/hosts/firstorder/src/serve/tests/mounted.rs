@@ -25,7 +25,7 @@ const TABLE: &str = include_str!("../../../../../../ui/app/src/shell/addresses.t
 type Deliveries = ReceivingParts<Secret, PostgresRoutes, fn(&OrganisationId) -> PostgresStore>;
 
 /// Returns the router that `serve` serves where its line names no secret of the forge's app and no issuer, whose stores and calls panic where they are asked for, since nothing here sends a request.
-fn whole() -> Router<Database> {
+pub(super) fn whole() -> Router<Database> {
     router(
         unasked,
         |_| panic!("a router is made without its calls"),

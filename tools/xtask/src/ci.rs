@@ -53,6 +53,8 @@ pub(crate) enum Ci {
     Verdict {
         /// The jobs that the run owes, as the plan printed them.
         due: String,
+        /// The members whose tests the run owes, as the plan printed them.
+        members: String,
         /// The file that holds the run's jobs, as GitHub's API lists them.
         jobs: String,
     },
@@ -104,7 +106,7 @@ fn answer(ci: &Ci, root: &Path) -> Result<(String, u8), Failure> {
             let live = read(Path::new(""), live)?;
             printed(&rules::judge(&named, &live, &registry::fix(rules::RULE)?)?)
         }
-        Ci::Verdict { due, jobs } => {
+        Ci::Verdict { due, members, jobs } => {
             let fails = |why: String| {
                 Failure::new(
                     "xtask",
@@ -115,7 +117,7 @@ fn answer(ci: &Ci, root: &Path) -> Result<(String, u8), Failure> {
             let listed = read(Path::new(""), jobs)?;
             // Without the workflow's text, a finding loses its line number alone.
             let workflow = std::fs::read_to_string(root.join(WORKFLOW)).unwrap_or_default();
-            let found = verdict::judge(due, &listed, &workflow).map_err(fails)?;
+            let found = verdict::judge((due, members), &listed, &workflow).map_err(fails)?;
             printed(&found)
         }
     }

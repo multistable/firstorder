@@ -7,25 +7,25 @@ use wire::flow::{AttemptRef, HandedClaim, ReturnedLoss};
 
 /// What runs a pool's attempts where the pool runs turns. It knows what the pool holds from that place alone, and never from memory, so that a runner that starts again finds what the one before it left.
 pub trait Launcher {
-    /// Returns every attempt that the pool holds, with how it stands: each from its start until what was started for it is removed, whether or not anything of it still runs. One that ended by itself is among them, since an attempt that no call listed, and that a call leaves out, is handed out again, and would be started twice.
+    /// Returns every attempt that the pool holds, with how it stands: each from its start until what was started for it is removed, by the runner, or by the place itself once it is long over, whether or not anything of it still runs. One that ended by itself is among them, since an attempt that no call listed, and that a call leaves out, is handed out again, and would be started twice.
     ///
     /// # Errors
     ///
     /// Returns why they could not all be read. Those that could be are never returned alone, since an attempt left out would be taken for gone.
     fn held(&self) -> Result<Vec<Held>, LauncherFailure>;
 
-    /// Starts the attempt of `claim`, from its `work_order` as it came, its attempt token and, where it says when it was handed out, that time, and from nothing else of it: the runner has checked who wrote that order, where it can, and one that did hands on no such time. One that the pool holds already is left as it is.
+    /// Starts the attempt of `claim`, from its `work_order` as it came, its attempt token and, where it says when it was handed out, that time; and, where what runs the attempt is to check the order again, from the text that its engine signed, which is then that same order. It starts from nothing else of the claim: the runner has checked who wrote that order, where it can, and one that did hands on no such time. One that the pool holds already is left as it is.
     ///
     /// # Errors
     ///
-    /// Returns why the start failed, and then the pool is as it was: it holds nothing of an attempt that it did not hold, and holds still one that it held. The runner hands the attempt back as never started on that word, and its turn may go on with another at once, so a launcher that does not know whether its start took effect finds out, or undoes it, before it says that it failed. A start that fails for an attempt that the pool held already would have the runner hand back one that may still run: no program hands out a claim of an attempt that the call named, and a runner starts none where it could not name them all.
+    /// Returns why the start failed, and then the pool is as it was: it holds nothing of an attempt that it did not hold, and holds still one that it held. The runner hands the attempt back as never started on that word, and its turn may go on with another at once, so a launcher that does not know whether its start took effect finds out, or undoes it, before it says that it failed; where it can do neither, it says that it started, and the next list tells. A start that fails for an attempt that the pool held already would have the runner hand back one that may still run: no program hands out a claim of an attempt that the call named, and a runner starts none where it could not name them all.
     fn start(&self, claim: &HandedClaim) -> Result<(), LauncherFailure>;
 
     /// Ends what runs of `attempt`, and returns once nothing of it that the launcher can see runs, and the pool no longer holds it. On a machine, that is the attempt's group of processes and whatever holds its output: a process that left the group and closed the output is not seen, and runs on. One that the pool does not hold is removed already.
     ///
     /// # Errors
     ///
-    /// Returns why it was not removed, and then the pool holds it still.
+    /// Returns why it was not removed, or that it is not gone yet, and then the pool holds it still.
     fn remove(&self, attempt: AttemptRef) -> Result<(), LauncherFailure>;
 }
 

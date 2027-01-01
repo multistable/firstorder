@@ -4,7 +4,7 @@
 use std::num::NonZeroU32;
 
 use firstorder_runner::testing::{Call, ProgramOfAPool};
-use firstorder_runner::{Orders, Runner, suite};
+use firstorder_runner::{Orders, PoolName, Runner, suite};
 use serde_json::Value;
 use wire::board::Seconds;
 use wire::flow::{AttemptRef, HandedClaim, ReturnedLoss, WorkOrder};
@@ -19,8 +19,10 @@ pub(crate) fn runner() -> Runner {
         id: "runner-1".parse().unwrap(),
         version: "1.2.3".parse().unwrap(),
         build: "1a2b3c4".parse().unwrap(),
-        org: "acme".parse().unwrap(),
-        pool: "default".to_owned().try_into().unwrap(),
+        pool: PoolName {
+            organisation: "acme".parse().unwrap(),
+            id: "default".parse().unwrap(),
+        },
         waits: Seconds::new(NonZeroU32::new(30).unwrap()),
         orders: Orders::Unchecked,
     }

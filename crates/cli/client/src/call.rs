@@ -232,6 +232,12 @@ impl Stop {
     pub fn bug(message: &str) -> Self {
         Self::new(Code::Bug, message, REPORT)
     }
+
+    /// Returns whether the same call may pass if it is made again, unchanged: where the refusal says so, and where it is a `bug`, which says nothing of whether the program would fail so again. Any other, a person must mend.
+    #[must_use]
+    pub fn may_pass(&self) -> bool {
+        self.refusal.retryable() || self.refusal.code() == Code::Bug
+    }
 }
 
 /// What answered a call: its status, its body, and what the client says where that body is no envelope and, where the feed was read, no page of it either, which the transport alone can word, since it knows its door.

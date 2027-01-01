@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a turn does about a refusal of a command that it sent, by the refusal's code: true of a program that acts for no person, holds no role, and names no card but its own. What a person does about the same code is said where the board answers a person's.
 
-use firstorder_http::REPORT;
+use firstorder_http::{BAD_KEY, REPORT};
 use wire::{Code, Open};
 
 /// The codes that a turn does nothing about but report, as one pattern: a fault of the program's own, and each that no command of a turn's meets. They stand apart so that the match of every code with its fix is one that a reader takes in.
@@ -52,9 +52,6 @@ macro_rules! reported {
             | Code::Usage
     };
 }
-
-/// The fix of a command whose key is missing or is no key.
-pub(super) const BAD_KEY: &str = "Send the command with a key of its own, of 1 to 255 characters of visible ASCII, and the same key again only with the same command.";
 
 /// The fix of a command that names a thing that is not there, or that its turn does not see.
 const NOT_THERE: &str = "Read the turn's card, name what it holds by the id that it has there, or what the refusal's sentence asks for, and send the command again under a new key.";

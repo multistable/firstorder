@@ -43,7 +43,7 @@ async fn kept_when(empty: &Empty, addresses: &[Email], when: When, id: u8, n: u8
     first
 }
 
-/// The first token is kept for the first owner that `people.toml` lists, once: a second start finds it live, and keeps none.
+/// The first token is kept for the first owner that `people.toml` lists, once: a second call finds it live, and keeps none.
 ///
 /// Scenario: with two owners, Grace then Hopper, the first token 1 is kept with the id 1; then the token 2 with the id 2; both tokens are read by their hashes.
 ///

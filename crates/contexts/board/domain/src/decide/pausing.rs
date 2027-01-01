@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's pause, and the resume that lifts it: the tag [`PAUSED`], whose hold stops the card's turns, put on the card by `pause` and taken off it by `resume`, and named by no other command. An agent on an engineer's laptop pauses whatever its engineer may, and resumes what its engineer paused, by the one rule of what an agent lets go on, [`lets_go_on`].
+//! A card's pause, and the resume that lifts it: the tag [`PAUSED`], whose hold stops the card's turns, put on the card by `pause` and taken off it by `resume`, and named by no other command. An agent on an engineer's laptop pauses whatever its engineer may, and resumes what its engineer alone paused, by the one rule of what such an agent lets go on, [`lets_go_on`].
 
-use serde_json::{Map, Value, json};
 use wire::Code;
 use wire::access::Caller;
 use wire::board::{Pause, Resume, TagAdded, TagId, TagRemoved};
 use wire::log::Event;
 use wire::policy::{PAUSED, Stops};
 
-use super::who::{Refused, StoppedBy, Who, lets_go_on, may, refuse, words};
-use crate::card::Card;
+use super::who::{Refused, Who, actor, lets_go_on, may, refuse, told, words};
+use crate::card::{Card, StoppedBy};
 use crate::given::Given;
 
 /// Refuses a tag that commands of its own put on a card and take off, which [`PAUSED`] alone is, to every other command that names it, whoever sends it.
@@ -28,7 +27,7 @@ pub(super) fn reserved(id: &TagId) -> Result<(), Refused> {
     }
 }
 
-/// Decides a pause, of an engineer or of an agent on their laptop, on an open card or a closed one: it puts the tag on the card in effect. A tag that the card carries plain holds nothing, so a pause puts it in effect, as one that the card does not carry. A policy that declares no such tag with a hold of turns, as one that an earlier program kept may not, would have the pause hold nothing, so it is refused.
+/// Decides a pause, of an engineer or of an agent on their laptop, on an open card or a closed one: it puts the tag on the card in effect. A tag that the card carries plain holds nothing, so a pause puts it in effect, as one that the card does not carry. On a card that somebody else paused it writes the same line, and stands beside theirs; a second pause of one person's, by their own hand or by an agent of theirs, is refused, and told of the first. A policy that declares no such tag with a hold of turns, as one that an earlier program kept may not, would have the pause hold nothing, so it is refused.
 pub(super) fn pause(
     card: &Card,
     command: &Pause,
@@ -46,9 +45,13 @@ pub(super) fn pause(
             "The policy in force declares no tag `paused` with a hold of turns, so a pause would stop nothing.",
         ));
     };
-    if let Some(added) = card.tags.get(tag).filter(|added| !added.plain) {
-        let refused = refuse(Code::AlreadyPaused, "The card is paused already.");
-        return Err(refused.with_details(standing(card, added)));
+    let own = StoppedBy::Actor(actor(caller));
+    if let Some(standing) = card.pauses.iter().find(|pause| pause.whose() == own) {
+        let refused = refuse(
+            Code::AlreadyPaused,
+            "You paused the card already, and your pause stands.",
+        );
+        return Err(refused.with_details(told(standing)));
     }
     Ok(vec![Event::TagAdded(TagAdded {
         tag: tag.clone(),
@@ -57,7 +60,7 @@ pub(super) fn pause(
     })])
 }
 
-/// Decides a resume, of an engineer, or of an agent on their laptop where that engineer paused the card, as [`lets_go_on`] says: it takes the tag off the card, whoever put it there and by whatever command, one that the card carries plain too, since no other command takes it off. A plain tag stops nothing, so an agent takes it off whoever put it there.
+/// Decides a resume, of an engineer, or of an agent on their laptop where that engineer alone paused the card, as [`lets_go_on`] says: it takes the tag off the card, and with it every pause that stands, whoever put it there and by whatever command, one that the card carries plain too, since no other command takes it off. A plain tag stops nothing, so an agent takes it off whoever put it there.
 pub(super) fn resume(
     card: &Card,
     command: &Resume,
@@ -71,9 +74,7 @@ pub(super) fn resume(
             "The card is not paused: there is nothing to resume.",
         ));
     };
-    if let Some(paused) = &card.paused {
-        lets_go_on(StoppedBy::of(paused.by, &paused.via), caller, "pause")?;
-    }
+    lets_go_on(&card.pauses, caller, "pause")?;
     Ok(vec![Event::TagRemoved(TagRemoved {
         tag: tag.clone(),
         reason: command.reason.clone(),
@@ -84,14 +85,4 @@ pub(super) fn resume(
 fn an_engineers(caller: &Caller, act: &str, reason: Option<&str>) -> Result<(), Refused> {
     may(Who::of(caller), &[Who::Engineer, Who::Laptop], act)?;
     reason.map_or(Ok(()), |reason| words(reason, "reason"))
-}
-
-/// Returns what a refusal tells of the pause that stands on `card`, by the line that `added` its tag: since when, by whom, and why, where a pause said it.
-fn standing(card: &Card, added: &TagAdded) -> Map<String, Value> {
-    let paused = card.paused.iter();
-    let when = paused.flat_map(|paused| [("since", json!(paused.at)), ("by", json!(paused.by))]);
-    let why = added.reason.iter().map(|reason| ("reason", json!(reason)));
-    when.chain(why)
-        .map(|(key, value)| (key.to_owned(), value))
-        .collect()
 }
