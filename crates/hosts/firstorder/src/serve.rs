@@ -332,7 +332,7 @@ async fn ended(
     }
 }
 
-/// Returns the router that the server serves: the two paths of its health; the board's endpoints, which ask `stores` for each request; the making of a pool and those of its runner (of a pool), which ask `calls`; those of a turn host, which know a token by `keys` and ask `hosts`; the addresses of `signing_in`, at which a person signs in from a browser, and whose sign-in the endpoints take where `public` is the address at which browsers reach the program; the program's pages; and the one answer to any other path, and to any other method of a path of these. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
+/// Returns the router that the server serves: the two paths of its health; the endpoint at which a caller asks who they are, and the board's endpoints, which ask `stores` for each request; the making of a pool and those of its runner (of a pool), which ask `calls`; those of a turn host, which know a token by `keys` and ask `hosts`; the addresses of `signing_in`, at which a person signs in from a browser, and whose sign-in the endpoints take where `public` is the address at which browsers reach the program; the program's pages; and the one answer to any other path, and to any other method of a path of these. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
 fn router(
     stores: impl Fn(
         &OrganisationId,
@@ -347,10 +347,11 @@ fn router(
     signing_in: Router,
     public: Option<PublicAddress>,
 ) -> Router<Database> {
-    let [cards, pool, runner] = std::array::from_fn(|_| public.clone());
+    let [caller, cards, pool, runner] = std::array::from_fn(|_| public.clone());
     Router::new()
         .route(HEALTH, get(healthz))
         .route(READY, get(readyz))
+        .merge(sign_in::caller(stores.clone(), caller).with_state::<Database>(()))
         .merge(board_api::endpoints(stores, cards).with_state::<Database>(()))
         .merge(flow_api::making(calls.clone(), pool).with_state::<Database>(()))
         .merge(flow_api::endpoints(calls, runner).with_state::<Database>(()))

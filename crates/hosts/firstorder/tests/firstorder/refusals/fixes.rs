@@ -57,12 +57,13 @@ async fn each_refusal_that_a_request_meets_answers_its_own_fix() {
 /// A request that meets one refusal, with what it answers: its code, its method, path and body, and its fix.
 type Met = (&'static str, &'static str, String, String, &'static str);
 
-/// The requests that each meet one refusal, with the code and the fix that each answers: those of a token, an organisation, a read and a create, then those of a command sent to a card, one that names a tag by no slug and one that its caller may not send among them, and last one that expects a revision that the card has passed.
+/// The requests that each meet one refusal, with the code and the fix that each answers: those of a token, an organisation, a read and a create, then those of a command sent to a card, one that names a tag by no slug, one that holds a credential and one that its caller may not send among them, and last one that expects a revision that the card has passed.
 fn met() -> Vec<Met> {
     [
         read_and_create(),
         sent(),
         misnamed_tag(),
+        leak(),
         not_permitted(),
         unlisted_owner(),
         stale(),
@@ -228,6 +229,18 @@ fn misnamed_tag() -> Vec<Met> {
         format!("/v1/orgs/local/cards/{CARD}/tag"),
         json!({ "tag": "channel:night" }).to_string(),
         "Send the arguments of `tag` as JSON, as the contract `contracts/commands.json` states them.",
+    )]
+}
+
+/// The request of a comment to the card 1 whose body is a token of GitHub's, made up and put together here, so that this file holds no text of the form of a key; it meets `leak`.
+fn leak() -> Vec<Met> {
+    let token = ["gh", "p_", &"MadeUpForATest".repeat(3)].concat();
+    vec![(
+        "leak",
+        "POST",
+        format!("/v1/orgs/local/cards/{CARD}/comment"),
+        json!({ "comment": "00000000-0000-4000-8000-0000000000c1", "body": token }).to_string(),
+        "Write it again without it: say which credential it is and where it is kept, never its characters. An example is written as its beginning and `…`. If anybody else saw it, end the key where it was made. Then send the command again; the command's own key may be the same, unless the credential stands in that key.",
     )]
 }
 

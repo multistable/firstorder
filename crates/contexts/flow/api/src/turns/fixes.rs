@@ -48,6 +48,9 @@ const EMPTY_WORDS: &str =
 /// The fix of a command whose refusal says in its own sentence what to send in its place.
 const BAD_REQUEST: &str = "Send the command again as the refusal's sentence says, under a new key.";
 
+/// The fix of `leak`. It gives no bytes of the credential: they would be refused again.
+const LEAK: &str = "Write it again without it: say which credential it is and where it is kept, never its characters, and send the command again; its key may be the same, unless the credential stands in that key. Tell a person on the card which credential you have read, so that they can end it.";
+
 /// The fix of `newer_card`.
 const NEWER_CARD: &str = "Send it again once the server runs a program as new as the one that wrote what the refusal names.";
 
@@ -96,6 +99,7 @@ const fn known(code: Code) -> &'static str {
         Code::BadKey => BAD_KEY,
         Code::EmptyWords => EMPTY_WORDS,
         Code::BadRequest | Code::OverCap => BAD_REQUEST,
+        Code::Leak => LEAK,
         Code::NewerCard => NEWER_CARD,
         Code::Busy => BUSY,
         Code::Bug
