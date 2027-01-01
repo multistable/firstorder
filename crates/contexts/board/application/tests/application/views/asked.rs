@@ -348,6 +348,7 @@ async fn whoever_reads_no_card_is_refused_the_asks_or_listed_none() {
         actor: ANOTHER,
         kind: Kind::Build,
         card: card(1),
+        number: wire::flow::TurnNumber::FIRST,
         live: true,
     });
 

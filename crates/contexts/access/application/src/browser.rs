@@ -83,13 +83,22 @@ impl NoSignIn {
     }
 }
 
+/// Returns the organisation and the secret of the sign-in that a browser shows as `held`, or why it is signed in as nobody. It holds the sign-in to no organisation, so it is for an endpoint whose address names none, which answers for the sign-in's own; any other asks [`sign_in_at`]. It asks no store.
+///
+/// # Errors
+///
+/// [`NoSignIn::Gone`], for what is no sign-in of ours.
+pub fn own_sign_in(held: &str) -> Result<(OrganisationId, SignInSecret), NoSignIn> {
+    SignInSecret::read_beside(held).map_err(|_| NoSignIn::Gone)
+}
+
 /// Returns the organisation and the secret of the sign-in that a browser shows as `held`, where that organisation is `org`, the text that the request's address gives for its own; or why it is signed in as nobody there. What is no sign-in of ours is `Gone` whatever `org` is, and one of ours is `Elsewhere` where `org` is not its organisation's id, whatever else it is, as [`token_at`](crate::token_at) judges a token. It asks no store.
 ///
 /// # Errors
 ///
 /// [`NoSignIn::Gone`] and [`NoSignIn::Elsewhere`], as above.
 pub fn sign_in_at(org: &str, held: &str) -> Result<(OrganisationId, SignInSecret), NoSignIn> {
-    let (organisation, secret) = SignInSecret::read_beside(held).map_err(|_| NoSignIn::Gone)?;
+    let (organisation, secret) = own_sign_in(held)?;
     if organisation.as_str() == org {
         Ok((organisation, secret))
     } else {

@@ -123,6 +123,8 @@ pub enum Code {
     BadRequest,
     /// A text of the request's body holds a NUL character, which the program's store keeps in no text.
     HoldsNul,
+    /// A text of a command, or its key, reads as holding a credential, whoever sent it: a token of this program's, or one of the other forms that the program knows. The command is not taken, and nothing of it is written. `details` says where each stands and of which form it is, and never what stands there.
+    Leak,
     /// The command is given no key, or one that is not a key: 1 to 255 characters of visible ASCII.
     BadKey,
     /// A line of input is no recorded case: it is no JSON, names no rule, or holds a value that its rule cannot read, or one by reference.
@@ -233,6 +235,7 @@ impl Code {
         Self::BadRef,
         Self::BadRequest,
         Self::HoldsNul,
+        Self::Leak,
         Self::BadKey,
         Self::NotACase,
         Self::UnknownRule,
@@ -319,6 +322,7 @@ impl Code {
             | Self::BadRef
             | Self::BadRequest
             | Self::HoldsNul
+            | Self::Leak
             | Self::BadKey
             | Self::NotACase
             | Self::UnknownRule

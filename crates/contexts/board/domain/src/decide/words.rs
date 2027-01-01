@@ -9,7 +9,7 @@ use wire::board::{
 use wire::log::Event;
 use wire::{Code, Open};
 
-use super::who::{Refused, Who, actor, may, refuse, words};
+use super::who::{Refused, Who, actor, may, private, refuse, words};
 use crate::card::{Card, Comment as Written, Standing};
 
 /// Decides a comment, which every caller may write but an automation, whom [`tabled`](super::who::tabled) refuses before, since no row of the command table is one's.
@@ -29,11 +29,12 @@ pub(super) fn comment(card: &Card, command: &Comment) -> Result<Vec<Event>, Refu
         ));
     }
     words(&command.body, "comment")?;
+    let to = command.to.unwrap_or(Addressee::Everyone);
     Ok(vec![Event::CommentAdded(CommentAdded {
         comment: command.comment,
         reply_to: command.reply_to,
-        to: Open::Known(command.to.unwrap_or(Addressee::Everyone)),
-        private: command.private.unwrap_or(false),
+        to: Open::Known(to),
+        private: private(command.private, to)?,
         body: command.body.clone(),
     })])
 }

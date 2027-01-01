@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-access-api"
-description = "Access's addresses over HTTP: where a person's browser begins to sign in, by the issuer that the program is given, where it comes back from that issuer, and where it signs out."
+description = "Access's addresses over HTTP: where a person's browser begins to sign in, by the issuer that the program is given, where it comes back from that issuer, and where it signs out; and where a caller asks who they are, by the one credential that they show."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -41,6 +41,15 @@ fn at_each_endpoint(listen: SocketAddr, org: &str, token: &str) -> Vec<(Asks, (u
         .collect()
 }
 
+/// Sends the requests of [`at_each_endpoint`] at an address of `org`, which is not the organisation that `token` is of, to each endpoint whose path names one, and returns what each answers so: at the one whose path names none, no address is another organisation's.
+fn at_each_address_of(listen: SocketAddr, org: &str, token: &str) -> Vec<(Asks, (u16, Value))> {
+    asked_of_each(org)
+        .into_iter()
+        .filter(|request| request.names_its_organisation)
+        .map(|request| (request.asks, parsed(&request.answered(listen, token))))
+        .collect()
+}
+
 /// The status, the error and the fix of an address that names no organisation of the caller's, the same whichever it names.
 fn no_organisation() -> (u16, Value, Value) {
     (
@@ -84,10 +93,10 @@ fn refusal((status, answer): &(u16, Value)) -> (u16, Value, Value) {
 
 /// A token of one organisation at another's address is refused by one answer, whether that organisation exists, never was, or is a text that no organisation's id is, and whether the token is live, ended or made up, so that a caller learns of no organisation but their own whether it exists; and nothing is written.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the card 1 is created; a token of `local` that has ended is kept, and the organisation `beta` is made, with a policy and a live token of its own; then the first token, the ended one and a made-up one of `local`, which is not kept, are each sent to each endpoint that a laptop's token opens, of each of [`OTHERS`]; last, the first token reads the cards 1 and 2 of `local`, and `beta`'s token the cards 1 and 2 of `beta`.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the card 1 is created; a token of `local` that has ended is kept, and the organisation `beta` is made, with a policy and a live token of its own; then the first token, the ended one and a made-up one of `local`, which is not kept, are each sent to each endpoint that a laptop's token opens and whose path names an organisation, of each of [`OTHERS`]; last, the first token reads the cards 1 and 2 of `local`, and `beta`'s token the cards 1 and 2 of `beta`.
 ///
 /// Expected behavior:
-/// - a request is made for every endpoint of the table that a laptop's token opens, and there is one at least;
+/// - a request is made for every endpoint of the table that a laptop's token opens, but the one whose path names no organisation, and there is one at least;
 /// - each answer at an address of [`OTHERS`] is 404 `no_organisation`, with one error and one fix, word for word, neither of which holds the text that the address gave;
 /// - the card 1 of `local` stands at its revision 1, and there is no card 2 there, and neither card in `beta`.
 #[tokio::test]
@@ -104,7 +113,7 @@ async fn another_organisations_address_is_refused_alike_whether_or_not_it_exists
     let mut answers = Vec::new();
     for shown in [&token, &ended, &made_up(LOCAL)] {
         for org in OTHERS {
-            answers.push((org, at_each_endpoint(listen, org, shown)));
+            answers.push((org, at_each_address_of(listen, org, shown)));
         }
     }
     let (_, first) = read(listen, &token, CARD);
@@ -193,7 +202,7 @@ async fn a_pools_live_token_opens_no_endpoint_of_the_boards() {
 
 /// An address that names no organisation of the caller's is refused before the database is asked anything, so that not even the time that the answer takes, or a store that is gone, tells one organisation from another.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the test database is then removed; the first token is sent to each endpoint that a laptop's token opens, of each of [`OTHERS`], and a made-up token of `beta` to those of `local`; then the first token to those of `local`, and a made-up token of `beta` to those of `beta`.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the test database is then removed; the first token is sent to each endpoint that a laptop's token opens and whose path names an organisation, of each of [`OTHERS`], and a made-up token of `beta` to those of `local`; then the first token to every endpoint that a laptop's token opens, of `local`, and a made-up token of `beta` to those of `beta`.
 ///
 /// Expected behavior:
 /// - each answer at an address that is not the token's own is 404 `no_organisation`, as where the database stands;
@@ -214,7 +223,7 @@ async fn another_organisations_address_is_refused_before_the_database_is_asked()
         (OTHERS[2], &token),
         (LOCAL, &theirs),
     ]
-    .map(|(org, shown)| (org, at_each_endpoint(listen, org, shown)));
+    .map(|(org, shown)| (org, at_each_address_of(listen, org, shown)));
     let own = [(LOCAL, &token), (BETA, &theirs)].map(|(org, shown)| {
         let answers = at_each_endpoint(listen, org, shown).into_iter();
         let refusals = answers.map(|(_, answer)| refusal(&answer));
@@ -276,7 +285,7 @@ async fn a_removed_organisations_token_is_answered_as_one_of_none_that_was() {
 
 /// A request that its token's own text refuses makes no store, so that no store is asked anything of it; and one whose token is of the organisation that its address names makes that one's stores, once.
 ///
-/// Scenario: the endpoints are served in the test's own process over stores whose making is counted and then panics, so that none is ever made; a made-up token of `local` is sent to each endpoint that a laptop's token opens, of each of [`OTHERS`], and a text that is no token of ours to those of `local`; then the made-up token to those of `local`.
+/// Scenario: the endpoints are served in the test's own process over stores whose making is counted and then panics, so that none is ever made; a made-up token of `local` is sent to each endpoint that a laptop's token opens and whose path names an organisation, of each of [`OTHERS`], and a text that is no token of ours to every one that a laptop's token opens, of `local`; then the made-up token to those of `local`.
 ///
 /// Expected behavior:
 /// - the answers elsewhere are 404 `no_organisation`, and those of no token 401 `not_signed_in`, with no store made;
@@ -294,7 +303,7 @@ async fn a_request_refused_by_its_tokens_text_makes_no_store() {
 
     let asking = tokio::task::spawn_blocking(move || {
         let ours = made_up(LOCAL);
-        let elsewhere = OTHERS.map(|org| at_each_endpoint(listen, org, &ours));
+        let elsewhere = OTHERS.map(|org| at_each_address_of(listen, org, &ours));
         let unknown = at_each_endpoint(listen, LOCAL, "no-token");
         let refused = made.load(Ordering::SeqCst);
         let own = at_each_endpoint(listen, LOCAL, &ours);

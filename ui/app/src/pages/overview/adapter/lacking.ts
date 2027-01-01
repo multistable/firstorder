@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-// What Overview draws or does and the server answers in no way that the TypeScript client has. While this
+// What Overview draws or does and its adapter does not get from the server yet: most of it the server answers
+// in no way that the TypeScript client has, and where it does, the field says which call gives it. While this
 // holds anything the page is not built for a reader and no link leads to it: the app has no value of this
-// type to give the adapter. A field goes with the change that answers it.
+// type to give the adapter. A field goes with the change by which the adapter asks for it.
 //
 // What waits for the reader, what they do about it by a command, and how many pieces of a project stand
 // where are not among them: each is read or sent by the adapter.
 import type { FramePort, InForce } from "../../../shell/port.ts";
 import type { Acts, Project } from "../port.ts";
 
-/** What the adapter cannot read, nor ask for. */
+/** What the adapter is given, since it does not get it from the server yet. */
 export interface Lacking {
-  /** Who reads the page: no endpoint says who its caller is, by a name or by an id. The list of the asks is the caller's own, and names nobody. */
+  /** Who reads the page: `GET /v1/caller` says it, and the adapter does not ask it yet. The list of the asks is the caller's own, and names nobody. */
   readonly reader: string;
-  /** The organisation's name and its zone, which an administrator alone may read. */
+  /** The organisation's name and its zone, which `GET /v1/caller` says too, to whoever is signed in. */
   readonly organisation: string;
   readonly zone: string;
   /** Finds pieces: no endpoint finds one by its words. */

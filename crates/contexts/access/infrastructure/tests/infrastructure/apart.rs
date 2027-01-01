@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows of organisations kept apart: an actor's row and a token's are reached, by a database role that the row rule binds, in their organisation's transactions alone; and the rows that a release before this one kept are the organisation `local`'s.
+//! What only Postgres shows of organisations kept apart: an actor's row and a token's are reached, by a database role that the row rule binds, in their organisation's transactions alone; the rows that a release before this one kept are the organisation `local`'s; and each organisation that was made before there were agents is given its own.
 
 use std::slice;
 
@@ -10,7 +10,7 @@ use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
 use firstorder_access_infrastructure::{HISTORY, LOCAL, PostgresStore, bound, migrate};
 use pg::{Database, Failure as Postgres, StoreDatabase, TestDatabase};
 use sqlx::migrate::Migrator;
-use wire::access::OrganisationId;
+use wire::access::{Kind, OrganisationId};
 
 /// Returns the organisation's id `text`.
 pub(crate) fn id(text: &str) -> OrganisationId {
@@ -164,4 +164,49 @@ async fn the_rows_that_a_release_before_kept_are_the_local_organisations() {
     assert_eq!(actors.into_values().collect::<Vec<_>>(), [actor(1)]);
     assert_eq!(kept, actor(2));
     assert_eq!(other, Found::NotKept);
+}
+
+/// Each organisation that is there as the agents' migration runs is given an actor of its own for each kind (of session).
+///
+/// Scenario: access's migrations before the sixteenth run on an empty database; `acme` and `beta` are made by hand as that release makes them, with no agent; access's migrations then all run; and each organisation's store, as the callers' database role, asks for the builds' actor with the id 1 and for the investigations' with the id 2.
+///
+/// Expected behavior:
+/// - none of the four is of an id that was asked with, so that each was there before;
+/// - they are four actors.
+#[tokio::test]
+async fn each_organisation_that_is_there_is_given_its_agents() {
+    let made = StoreDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
+    let database = made.test().database();
+    migrated_before(database, 16).await;
+    let mut writing = database.begin().await.unwrap();
+    sqlx::query("INSERT INTO organisations (id, made) VALUES ('acme', now()), ('beta', now())")
+        .execute(writing.connection())
+        .await
+        .unwrap();
+    writing.finish().await.unwrap();
+    migrate(database, TestDatabase::ROLES).await.unwrap();
+
+    let mut agents = Vec::new();
+    for organisation in ["acme", "beta"] {
+        let callers = bound(made.as_role(DatabaseRole::Callers), &id(organisation));
+        let unit = callers.begin().await.unwrap();
+        let store = PostgresStore::new(callers);
+        let (unit, build) = store.agent(unit, Kind::Build, actor(1)).await.unwrap();
+        let (_, investigate) = store
+            .agent(unit, Kind::Investigate, actor(2))
+            .await
+            .unwrap();
+        agents.extend([build, investigate]);
+    }
+    made.remove().await.unwrap();
+
+    assert!(
+        !agents
+            .iter()
+            .any(|kept| [actor(1), actor(2)].contains(kept)),
+        "{agents:?}"
+    );
+    agents.sort_unstable();
+    agents.dedup();
+    assert_eq!(agents.len(), 4);
 }

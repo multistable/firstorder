@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What a turn does about a refusal of a command that it sent, by the refusal's code: true of a program that acts for no person, holds no role, and names no card but its own. What a person does about the same code is said where the board answers a person's.
+
+use firstorder_http::REPORT;
+use wire::{Code, Open};
+
+/// The fix of a command whose key is missing or is no key.
+pub(super) const BAD_KEY: &str = "Send the command with a key of its own, of 1 to 255 characters of visible ASCII, and the same key again only with the same command.";
+
+/// The fix of a command that names a thing that is not there, or that its turn does not see.
+const NOT_THERE: &str = "Read the turn's card, name what it holds by the id that it has there, or what the refusal's sentence asks for, and send the command again under a new key.";
+
+/// The fix of `bad_ref`, whose sentence asks, of an `attach`, for a file that no turn can store: nothing stores one yet.
+const BAD_REF: &str = "Send no `attach`: no file can be attached yet, since nothing stores its bytes. Of any other command, read the turn's card, name what it holds by the id that it has there, or what the refusal's sentence asks for, and send the command again under a new key.";
+
+/// The fix of a command that no turn of its kind sends as it stands.
+const NOT_THE_TURNS: &str = "Leave it: the same command from a turn of this kind is refused again. Where the work needs it done, put an ask to a person on the card, once, and go on with what does not wait for it.";
+
+/// The fix of a command that cites words that do not serve.
+const CITED: &str = "Cite a comment of the turn's card that a person wrote who may do this themselves, and send the command again under a new key; where the card holds none, put an ask to a person.";
+
+/// The fix of `not_citable`, which no other words mend: the move takes no citation.
+const NOT_CITABLE: &str =
+    "Send the move with no `cites`, under a new key: no one's words are cited for it.";
+
+/// The fix of a command that changes nothing, or makes a thing anew.
+const THERE_ALREADY: &str = "Send nothing where the card holds what was asked already, as a read of it shows; where the command makes a thing of an id that exists, make a new id for it, and send the command again under a new key.";
+
+/// The fix of a command that its card does not take now.
+const NOT_NOW: &str = "Read the turn's card, and send what its role allows now, under a new key.";
+
+/// The fix of `taken`.
+const TAKEN: &str = "Send the card nothing more: a person holds it until they hand it back, and what runs the attempt is told to stop.";
+
+/// The fix of `tag_conflict`.
+const TAG_CONFLICT: &str = "Keep one of the two tags that the refusal names: leave the other out, or take it off first where the turn may, and send the command again under a new key.";
+
+/// The fix of `stale`.
+const STALE: &str = "Read the turn's card again and decide on it as it stands; send what is still wanted under a new key, with the revision that the card now has.";
+
+/// The fix of `key_reused`. The turns of one kind are one actor, and share one space of keys.
+const KEY_REUSED: &str = "Send this command under a key that no other command was given, by this turn or by another of its kind.";
+
+/// The fix of `empty_words`.
+const EMPTY_WORDS: &str =
+    "Give the words that the refusal names, and send the command again under a new key.";
+
+/// The fix of a command whose refusal says in its own sentence what to send in its place.
+const BAD_REQUEST: &str = "Send the command again as the refusal's sentence says, under a new key.";
+
+/// The fix of `leak`. It gives no bytes of the credential: they would be refused again.
+const LEAK: &str = "Write it again without it: say which credential it is and where it is kept, never its characters, and send the command again; its key may be the same, unless the credential stands in that key. Tell a person on the card which credential you have read, so that they can end it.";
+
+/// The fix of `newer_card`.
+const NEWER_CARD: &str = "Send it again once the server runs a program as new as the one that wrote what the refusal names.";
+
+/// The fix of `busy`.
+const BUSY: &str = "Send the same command again, under the same key, once the store answers: nothing is kept of it twice.";
+
+/// Returns what a turn does about a refusal of `code` that the board gives a command of its. A code that no turn meets there is reported, as one that this program does not know is.
+pub(super) const fn fix(code: &Open<Code>) -> &'static str {
+    match code {
+        Open::Known(code) => known(*code),
+        Open::Unknown(_) => REPORT,
+    }
+}
+
+/// Returns what a turn does about a refusal of `code`, one that this program knows, as [`fix`] says.
+const fn known(code: Code) -> &'static str {
+    match code {
+        Code::NoCard
+        | Code::NoComment
+        | Code::NoAsk
+        | Code::NoLink
+        | Code::NoTag
+        | Code::NoCheck => NOT_THERE,
+        Code::BadRef => BAD_REF,
+        Code::PersonOnly
+        | Code::PersonColumn
+        | Code::PlatformColumn
+        | Code::PersonSignoff
+        | Code::PersonAcceptance
+        | Code::NotYours
+        | Code::NotPermitted
+        | Code::ReopenWindow
+        | Code::NeverWaivable => NOT_THE_TURNS,
+        Code::NotCitable => NOT_CITABLE,
+        Code::NotOnCard
+        | Code::NotAPerson
+        | Code::NotTheReporter
+        | Code::NotAnEngineer
+        | Code::NotAnOwner => CITED,
+        Code::AlreadySettled | Code::Duplicate => THERE_ALREADY,
+        Code::BeforeAcceptance | Code::BeforeBrief | Code::NoBrief | Code::NoSuchMove => NOT_NOW,
+        Code::Taken => TAKEN,
+        Code::TagConflict => TAG_CONFLICT,
+        Code::Stale => STALE,
+        Code::KeyReused => KEY_REUSED,
+        Code::BadKey => BAD_KEY,
+        Code::EmptyWords => EMPTY_WORDS,
+        Code::BadRequest | Code::OverCap => BAD_REQUEST,
+        Code::Leak => LEAK,
+        Code::NewerCard => NEWER_CARD,
+        Code::Busy => BUSY,
+        Code::Bug
+        | Code::NoOrganisation
+        | Code::NoObject
+        | Code::NotSignedIn
+        | Code::TokenEnded
+        | Code::NoPool
+        | Code::NoTurn
+        | Code::HoldsNul
+        | Code::Away
+        | Code::Held
+        | Code::NotLive
+        | Code::TooLong
+        | Code::AddressTaken
+        | Code::DatabaseDown
+        | Code::SmokeFailed
+        | Code::NotACase
+        | Code::UnknownRule
+        | Code::BadPolicy
+        | Code::Drifted
+        | Code::PlanShape
+        | Code::PlanWithoutAim
+        | Code::PlanWithoutProof
+        | Code::PlanWithoutBehind
+        | Code::CriterionUnknown
+        | Code::PieceWithoutProof
+        | Code::PieceNeedsUnknown
+        | Code::PieceCycle
+        | Code::MilestoneFollowsUnknown
+        | Code::SignerUnknown
+        | Code::PieceIdReused
+        | Code::CriterionNumberReused
+        | Code::TypeUnknown
+        | Code::DecisionUnknown
+        | Code::BudgetOverCeiling
+        | Code::PieceAlreadyCut
+        | Code::AlreadyExists
+        | Code::AnswerLost
+        | Code::ManagedElsewhere
+        | Code::Invalid
+        | Code::Usage => REPORT,
+    }
+}

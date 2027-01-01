@@ -315,6 +315,7 @@ async fn a_credential_that_reads_no_card_is_refused_a_list() {
         actor: ActorId::numbered(0xd001),
         kind: Kind::Build,
         card: card(1),
+        number: wire::flow::TurnNumber::FIRST,
         live: true,
     });
     let automation = Caller::Automation { actor: ANOTHER };

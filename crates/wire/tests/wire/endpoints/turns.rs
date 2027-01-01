@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The endpoints of a turn host, as the contract of the API publishes them.
 
+use firstorder_wire::board::Command;
 use serde_json::{Value, json};
 
 use crate::contracts::{API, schema};
@@ -11,18 +12,18 @@ use crate::contracts::{API, schema};
 ///
 /// Expected behavior:
 /// - it is what this test writes out: its sentence with who alone calls it, the attempt's scheme with no permission, its organisation, its card and its turn, no body, and its answer and its refusal, each of the turn host's contract;
-/// - it and the two by which a turn host tells of its attempt are under the attempt's scheme, and no other is;
+/// - it, the two by which a turn host tells of its attempt and those by which its turn sends each command are under the attempt's scheme, and no other is;
 /// - the turn is a part of the path, by the number that its attempt's claim gives.
 #[test]
 fn the_contract_holds_the_read_of_a_turns_card_under_its_own_scheme() {
     let api = schema(API);
-    let under_the_attempts: Vec<&Value> = api["paths"]
+    let under_the_attempts: Vec<&str> = api["paths"]
         .as_object()
         .unwrap()
         .values()
         .flat_map(|methods| methods.as_object().unwrap().values())
         .filter(|operation| operation["security"][0].get("attempt").is_some())
-        .map(|operation| &operation["operationId"])
+        .map(|operation| operation["operationId"].as_str().unwrap())
         .collect();
 
     assert_eq!(
@@ -48,9 +49,11 @@ fn the_contract_holds_the_read_of_a_turns_card_under_its_own_scheme() {
             },
         }})
     );
+    let own = ["card", "report", "end"].into_iter();
+    let acts = own.chain(Command::NAMES.iter().copied());
     assert_eq!(
         under_the_attempts,
-        ["turns.card", "turns.report", "turns.end"]
+        acts.map(|act| format!("turns.{act}")).collect::<Vec<_>>()
     );
     assert_eq!(
         api["components"]["parameters"]["turn"],
@@ -62,6 +65,58 @@ fn the_contract_holds_the_read_of_a_turns_card_under_its_own_scheme() {
             "schema": {"type": "string"},
         })
     );
+}
+
+/// A command that a turn sends is published as the same command to a card is, but for whose token it takes, whose card it is sent to and what judges it, so that whoever writes a client of a turn's learns nothing anew.
+///
+/// Scenario: each command of the committed contract is read as a turn sends it, beside the same command as it is sent to a card.
+///
+/// Expected behavior:
+/// - each is under the attempt's scheme, with no permission, and takes the turn beside what the other takes; `create` takes its card's id too, the turn's own;
+/// - each takes the other's body, and answers what the other does;
+/// - each says what the other says first, and then that the attempt's turn host alone calls it, and that it is judged as the same command to a card is.
+#[test]
+fn the_contract_holds_each_command_of_a_turn_as_the_cards_own() {
+    let api = schema(API);
+
+    for act in Command::NAMES {
+        let sent = &api["paths"]
+            [format!("/v1/orgs/{{org}}/turns/{{card}}/{{turn}}/commands/{act}")]["post"];
+        let to_a_card = match *act {
+            "create" => &api["paths"]["/v1/orgs/{org}/cards"]["post"],
+            act => &api["paths"][format!("/v1/orgs/{{org}}/cards/{{card}}/{act}")]["post"],
+        };
+        let mut names: Vec<&str> = to_a_card["parameters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|parameter| parameter["$ref"].as_str().unwrap())
+            .filter(|name| !name.ends_with("/card"))
+            .collect();
+        names.splice(
+            1..1,
+            [
+                "#/components/parameters/card",
+                "#/components/parameters/turn",
+            ],
+        );
+        let taken: Vec<Value> = names.iter().map(|name| json!({ "$ref": name })).collect();
+
+        assert_eq!(sent["operationId"], format!("turns.{act}"));
+        assert_eq!(sent["security"], json!([{"attempt": []}]), "{act}");
+        assert_eq!(sent["parameters"], json!(taken), "{act}");
+        assert_eq!(sent["requestBody"], to_a_card["requestBody"], "{act}");
+        assert_eq!(sent["responses"], to_a_card["responses"], "{act}");
+        let says = to_a_card["description"].as_str().unwrap();
+        let says = says.split(" A connector alone calls it").next().unwrap();
+        assert_eq!(
+            sent["description"],
+            format!(
+                "{says} The attempt's turn host alone calls it, with the attempt's token, and the turn sends the command: on its own card, which the path names, or, where the command makes a card, on that card's board. It is judged as the same command to a card is, by the permission that one asks and by who may act on the card."
+            ),
+            "{act}"
+        );
+    }
 }
 
 /// The two endpoints by which a turn host tells of its attempt are published with what each takes and answers, by the attempt's token alone, and say what becomes of one that is sent again or late.

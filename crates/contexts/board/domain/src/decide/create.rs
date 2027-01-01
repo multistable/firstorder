@@ -21,7 +21,7 @@ use crate::moves::{awaits_yes, said};
 use crate::round_robin::{Entering, engineer_for};
 use crate::tags::in_effect;
 
-/// Decides a create: `card.created`, with the channel that the card comes through and the owner that the channel's rule gives it, a `tag.added` for each tag, and `card.accepted` where one of the tags lets its creator accept and names the caller, a person or an extension.
+/// Decides a create: `card.created`, with the channel that the card comes through and the owner that the channel's rule gives it, or for a turn's the reporter and the owner of the turn's own card, a `tag.added` for each tag, and `card.accepted` where one of the tags lets its creator accept and names the caller, a person or an extension.
 pub(super) fn create(
     command: &Create,
     caller: &Caller,
@@ -43,7 +43,11 @@ pub(super) fn create(
         mover: None,
     };
     let engineer = engineer_for(&entering, given.number, None, &given.engineers);
-    let reporter = given.from_reporter.unwrap_or_else(|| actor(caller));
+    let reporter = given
+        .turns_card
+        .map(|own| own.reporter)
+        .or(given.from_reporter)
+        .unwrap_or_else(|| actor(caller));
     let created = CardCreated {
         id: command.id,
         board: given.board.id.clone(),
