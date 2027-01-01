@@ -69,6 +69,41 @@ async fn a_turn_whose_host_reads_its_card_reports_and_ends_runs_whole() {
     assert_eq!(next, Advanced::Waits { until: None });
 }
 
+/// Fails unless the row of the one attempt says what the first of two reports said that the turn does, with the second's time and spend.
+const DROPPED: &str = "DO $$ BEGIN
+    ASSERT (SELECT doing = 'Reading the code.' AND spend = 750000 AND started_at < heard_at
+        FROM attempts);
+END $$";
+
+/// What a turn is reported to do is dropped where it holds a credential, and the report is taken all the same: nothing keeps the credential, what an earlier report said stands, and what was spent is counted.
+///
+/// Scenario: a card's turn is begun and claimed, and the claim taken. The attempt is reported on, that it reads the code, at $0.40, and then that it sets a token, whose own characters follow, at $0.75: one of GitHub's, made up and put together here from parts.
+///
+/// Expected behavior:
+/// - each report is told to go on;
+/// - the row says what the first said that the turn does, and what the second spent.
+#[tokio::test]
+async fn what_a_turn_does_is_dropped_where_it_holds_a_credential_and_the_report_is_taken() {
+    let (mut program, _, card, claim) = claimed().await;
+    program.takes(card).await;
+    let own = token_of(&claim);
+    let key = ["gh", "p_", &"MadeUpForATest".repeat(3)].concat();
+
+    let mut answers = Vec::new();
+    for said in [
+        report(Some("Reading the code."), 40),
+        report(Some(&format!("Setting the token {key}.")), 75),
+    ] {
+        answers.push(program.tells(&claim, &own, "report", &said).await);
+    }
+    let row = program.both.empty.kept(DROPPED).await;
+    program.both.remove().await;
+
+    let goes_on = answered("report", &json!({ "stop": false }));
+    assert_eq!(answers, vec![goes_on; 2]);
+    assert_eq!(row, Ok(()));
+}
+
 /// A stop of a turn is told by the answer to its next report, and by each after; the report and the end are taken all the same, and the read of the card is not; and the end that follows ends the turn, stopped.
 ///
 /// Scenario: a card's turn is begun and claimed, and the claim taken. The attempt is reported on, and the engine takes that; a person takes the card from the program, and it is reported on; the engine advances the card, and it is reported on twice, last at $0.30. Its card is asked for, and the turn host says that it stopped, at $0.30. The engine takes what was told.

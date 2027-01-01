@@ -6,6 +6,10 @@ mod apart;
 #[cfg(test)]
 mod held;
 #[cfg(test)]
+mod leaking;
+#[cfg(test)]
+mod logged;
+#[cfg(test)]
 mod owners;
 #[cfg(test)]
 mod permitted;

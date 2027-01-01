@@ -241,6 +241,6 @@ async fn now(unit: &mut Transaction) -> Result<Time, Failure> {
 }
 
 /// Says that the fleet's row is missing.
-fn missing() -> Failure {
+pub(crate) fn missing() -> Failure {
     Failure::Corrupt("The fleet's row is missing.".to_owned())
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The reads that need no unit, each on a connection of its own and in the organisation that the store's database is bound to: a card, by its id or by its board and number, the feed, a replay of the organisation's whole log, which compares each card's fold with its row, what a list tells of the card and which of its asks wait among it (`listed`), and with its links, in `chain`, a run of lines for the check of the log's chain, in `page`, a page of lines, each with its board, in `listed`, a page of a list of cards, and, in `asked`, one of a list of asks, neither of which folds any; and in `reader`, which cards whoever either is for reads. Each that folds a card's lines folds them as a unit's lock does, by one function.
+//! The reads that need no unit, each on a connection of its own and in the organisation that the store's database is bound to: a card, by its id or by its board and number, the same with its lines, in a unit that reads one moment, which its caller goes on with, the feed, a replay of the organisation's whole log, which compares each card's fold with its row, what a list tells of the card and which of its asks wait among it (`listed`), and with its links, in `chain`, a run of lines for the check of the log's chain, in `page`, a page of lines, each with its board, in `listed`, a page of a list of cards, and, in `asked`, one of a list of asks, neither of which folds any; and in `reader`, which cards whoever either is for reads. Each that folds a card's lines folds them as a unit's lock does, by one function.
 
 mod asked;
 mod chain;
@@ -10,13 +10,15 @@ mod reader;
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU16, NonZeroU32};
 
-use board_ports::{Failure, Fed, Followed, Read, Replay, UnreadLine};
+use board_ports::{CardNamed, Failure, Fed, Followed, Read, Replay, UnreadLine, WithLines};
 use pg::{Bound, Isolation, Transaction};
 use uuid::Uuid;
 use wire::board::{BoardId, CardId, Seq};
 
 use crate::failures::{of, read};
-use crate::lines::{Folded, Readable, Row, Unread, fold, folded, head, of_card, parsed, seq};
+use crate::lines::{
+    Folded, Readable, Row, Unread, fold, folded, head, of_card, parsed, seq, with_lines,
+};
 use crate::links::{self, KeptLink};
 
 pub(crate) use asked::asks;
@@ -44,14 +46,7 @@ struct Kept {
 pub(crate) async fn card(database: &Bound, card: CardId) -> Result<Option<Read>, Failure> {
     let (org, id) = (database.key().as_str(), card.as_uuid());
     let mut reading = database.begin().await.map_err(read)?;
-    let kept = sqlx::query_scalar!(
-        "SELECT board FROM cards WHERE org = $1 AND id = $2",
-        org,
-        id
-    )
-    .fetch_optional(reading.connection())
-    .await
-    .map_err(|error| of(&error))?;
+    let kept = board_of(&mut reading, org, id).await?;
     // A card's row and its first line are kept by one unit, so the lines that a later
     // statement reads hold its creation. They are asked for where there is no row too, so
     // that a card that is not there takes the same statements as one that is, which its
@@ -73,15 +68,7 @@ pub(crate) async fn numbered(
 ) -> Result<Option<Read>, Failure> {
     let org = database.key().as_str();
     let mut reading = database.begin().await.map_err(read)?;
-    let kept = sqlx::query_scalar!(
-        "SELECT id FROM cards WHERE org = $1 AND board = $2 AND number = $3",
-        org,
-        board.as_str(),
-        i64::from(number.get())
-    )
-    .fetch_optional(reading.connection())
-    .await
-    .map_err(|error| of(&error))?;
+    let kept = numbered_on(&mut reading, org, board, number).await?;
     // As for `card`: the row and the card's first line are kept by one unit.
     let rows = match kept {
         Some(id) => Some((id, of_card(&mut reading, org, id).await?)),
@@ -90,6 +77,78 @@ pub(crate) async fn numbered(
     reading.finish().await.map_err(read)?;
     rows.map(|(id, rows)| fold(id, board.as_str(), rows))
         .transpose()
+}
+
+/// Begins a unit that reads one snapshot of the store and writes nothing, and returns it with the card that `named` names and its lines, as the port's `begin_on` says.
+///
+/// # Errors
+///
+/// As [`card`].
+pub(crate) async fn begin_on(
+    database: &Bound,
+    named: &CardNamed,
+) -> Result<(Transaction, Option<WithLines>), Failure> {
+    let org = database.key().as_str();
+    let mut reading = snapshot(database).await?;
+    let (id, board) = match named {
+        CardNamed::Id(card) => {
+            let id = card.as_uuid();
+            (id, board_of(&mut reading, org, id).await?)
+        }
+        CardNamed::Numbered(board, number) => {
+            let kept = numbered_on(&mut reading, org, board, *number).await?;
+            let board = kept.map(|_| board.as_str().to_owned());
+            // The id of no card, so that the lines of a card that is not there are asked for too.
+            (kept.unwrap_or(Uuid::nil()), board)
+        }
+    };
+    let rows = of_card(&mut reading, org, id).await?;
+    let read = board
+        .map(|board| with_lines(id, &board, rows))
+        .transpose()?;
+    Ok((reading, read))
+}
+
+/// Returns the board that the row of the card `id` of the organisation `org` names, as `reading` reads it. None where the store keeps no such row.
+///
+/// # Errors
+///
+/// The failure that the database answered, as the store reads it.
+async fn board_of(
+    reading: &mut Transaction,
+    org: &str,
+    id: Uuid,
+) -> Result<Option<String>, Failure> {
+    sqlx::query_scalar!(
+        "SELECT board FROM cards WHERE org = $1 AND id = $2",
+        org,
+        id
+    )
+    .fetch_optional(reading.connection())
+    .await
+    .map_err(|error| of(&error))
+}
+
+/// Returns the id of the card numbered `number` on `board` of the organisation `org`, as `reading` reads it. None where the store keeps no such card.
+///
+/// # Errors
+///
+/// The failure that the database answered, as the store reads it.
+async fn numbered_on(
+    reading: &mut Transaction,
+    org: &str,
+    board: &BoardId,
+    number: NonZeroU32,
+) -> Result<Option<Uuid>, Failure> {
+    sqlx::query_scalar!(
+        "SELECT id FROM cards WHERE org = $1 AND board = $2 AND number = $3",
+        org,
+        board.as_str(),
+        i64::from(number.get())
+    )
+    .fetch_optional(reading.connection())
+    .await
+    .map_err(|error| of(&error))
 }
 
 /// Returns the lines of the organisation's log after `after`, at most `limit` of them, and its head, as the port's `follow` says: 0, which reads as none, where the organisation has no row of the head. Both are read in one snapshot, which holds every line of each unit kept before it and none of the others: a unit numbers its lines under its organisation's head's lock, which it holds until it is kept, so the lines kept are always those from 1 to the head.

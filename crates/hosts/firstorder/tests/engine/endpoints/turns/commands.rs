@@ -77,7 +77,7 @@ async fn each_command_of_a_turn_is_handed_on_whole() {
 }
 
 /// A code by which the board refuses a command, for each thing that a turn may do about one, with the status of its answer and how the fix opens.
-const FIXES: [(Code, u16, &str); 19] = [
+const FIXES: [(Code, u16, &str); 20] = [
     (
         Code::NoComment,
         404,
@@ -167,6 +167,11 @@ const FIXES: [(Code, u16, &str); 19] = [
         Code::OverCap,
         409,
         "Send the command again as the refusal's sentence says",
+    ),
+    (
+        Code::Leak,
+        422,
+        "Write it again without it: say which credential it is",
     ),
     (Code::Held, 409, "Report the refusal"),
 ];

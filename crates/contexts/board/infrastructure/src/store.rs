@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::{
-    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, ListReader,
-    ListedAsks, ListedCards, Locking, NOT_ITS_ORGANISATIONS, Paged, PolicyAndObject,
-    PolicyAndObjects, Read, Replay, Store, Wanted,
+    CardNamed, Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line,
+    ListReader, ListedAsks, ListedCards, Locking, NOT_ITS_ORGANISATIONS, Paged, PolicyAndObject,
+    PolicyAndObjects, Read, Replay, Store, Wanted, WithLines,
 };
 use pg::{Bound, Transaction};
 use wire::Time;
@@ -327,6 +327,13 @@ impl Store for PostgresStore {
     ) -> Result<Transaction, Failure> {
         let org = self.ours(&unit)?;
         policies::keep_object(unit, org, collection, id, object).await
+    }
+
+    async fn begin_on(
+        &self,
+        named: &CardNamed,
+    ) -> Result<(Transaction, Option<WithLines>), Failure> {
+        reads::begin_on(&self.database, named).await
     }
 
     async fn read_card(&self, card: CardId) -> Result<Option<Read>, Failure> {

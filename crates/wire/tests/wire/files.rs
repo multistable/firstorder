@@ -8,11 +8,11 @@ use serde_json::{Value, json};
 
 use crate::contracts::{
     API, ASK_VIEW, ASKS_PAGE, ATTEMPT_ARRIVALS, AUTOMATION_CREATE, BOARDS, CALLER, CARD_VIEW,
-    CARDS_PAGE, COMMANDS, COMMITTED, DELIVERY_ARRIVAL, DESCRIBE, DEV_CASES, DEV_READ, DEV_REPLAY,
-    EVENTS, FEED, FEED_PAGE, LISTING, MIGRATE, ORG_CREATE, ORG_INVITE, ORG_LIST, ORGANISATION_ID,
-    PERMISSION_LIST, PERMISSIONS, PLAN, POLICY, POLICY_CHECK, POOL_RUNNER, POOLS, READY, RECEIPT,
-    REFUSAL, SERVE, SERVE_SAYINGS, SETTINGS, SKILL_INSTALL, SKILL_SHOW, SMOKE, TAGS, TURN_HOST, UP,
-    WORK_ORDER, admits, schema,
+    CARD_WHY, CARDS_PAGE, COMMANDS, COMMITTED, DELIVERY_ARRIVAL, DESCRIBE, DEV_CASES, DEV_READ,
+    DEV_REPLAY, EVENTS, FEED, FEED_PAGE, LISTING, MIGRATE, ORG_CREATE, ORG_INVITE, ORG_LIST,
+    ORGANISATION_ID, PERMISSION_LIST, PERMISSIONS, PLAN, POLICY, POLICY_CHECK, POOL_RUNNER, POOLS,
+    READY, RECEIPT, REFUSAL, SERVE, SERVE_SAYINGS, SETTINGS, SKILL_INSTALL, SKILL_SHOW, SMOKE,
+    TAGS, TURN_HOST, UP, WORK_ORDER, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -81,6 +81,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/smoke.json", SMOKE),
         ("contracts/ready.json", READY),
         ("contracts/card-view.json", CARD_VIEW),
+        ("contracts/card-why.json", CARD_WHY),
         ("contracts/cards-page.json", CARDS_PAGE),
         ("contracts/asks-page.json", ASKS_PAGE),
         ("contracts/ask-view.json", ASK_VIEW),
