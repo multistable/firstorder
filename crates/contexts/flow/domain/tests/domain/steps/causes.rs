@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The cause of a stop: the line (of the log) that put on the card the hold that stops its turn, and none where something else stops it.
+//! The cause of a stop: the line (of the log) that put on the card the hold that stops its turn, and none where something of the card's else stops it. That of a stop by its organisation's pause alone is in `steps`.
 
 use firstorder_flow_domain::{Situation, Step};
 use wire::Open;
@@ -9,8 +9,8 @@ use wire::flow::{Ending, Occasion};
 use wire::log::Event;
 
 use crate::fixtures::{
-    Log, at, attempt, begun, claimed, declined, ended, held, next_step, person, sample, seq,
-    situation, started, stopping, turn,
+    Log, at, attempt, begun, claimed, declined, ended, held, next_step, paused, person, sample,
+    seq, situation, started, stopping, turn,
 };
 
 /// Returns the line (of the log) that puts the tag `id` on the card in effect.
@@ -97,11 +97,11 @@ fn a_hold_put_on_again_while_it_stands_stops_no_turn_twice() {
 
 /// A stop by a hold of turns names the line (of the log) that put the hold's tag on the card in effect, the first that did since the tag was last off it, and of several holds the earliest; and a stop for anything else names none.
 ///
-/// Scenario: a build's turn goes, by the line 1. On one card `heavy`, which holds nothing, is added by the line 2 and `paused` by the line 3; on one `zeal` is added by the line 2 and `paused` by the line 3, and both hold its turns, in the order of their ids, `paused` first; on one `paused` is added by the line 2, removed by the line 3 and added again by the line 4; on one `paused` is added by the line 2 and again, as a second person's pause adds it, by the line 3; and on one `paused` is added plain by the line 2, which holds nothing, and in effect by the line 3. A card whose turns `paused` holds, by the line 2, is held by a person too, and one is done too. Each is asked its step a minute after noon.
+/// Scenario: a build's turn goes, by the line 1. On one card `heavy`, which holds nothing, is added by the line 2 and `paused` by the line 3; on one `zeal` is added by the line 2 and `paused` by the line 3, and both hold its turns, in the order of their ids, `paused` first; on one `paused` is added by the line 2, removed by the line 3 and added again by the line 4; on one `paused` is added by the line 2 and again, as a second person's pause adds it, by the line 3; on one `paused` is added plain by the line 2, which holds nothing, and in effect by the line 3; and on one of a paused organisation `paused` is added by the line 2. A card whose turns `paused` holds, by the line 2, is held by a person too, and one is done too. Each is asked its step a minute after noon.
 ///
 /// Expected behavior:
 /// - each stops the turn 1 at its first attempt;
-/// - the first names the line 3; the second the line 2; the third the line 4; the fourth the line 2; and the fifth the line 3;
+/// - the first names the line 3; the second the line 2; the third the line 4; the fourth the line 2; the fifth the line 3; and the sixth the line 2, and not the one that paused the organisation;
 /// - the card that a person holds, and the one that is done, name none.
 #[test]
 fn a_stop_names_the_line_that_put_on_the_hold_that_stops_the_turn() {
@@ -145,6 +145,12 @@ fn a_stop_names_the_line_that_put_on_the_hold_that_stops_the_turn() {
             with(&[added_plain("paused"), added("paused")]),
             working(&["paused"]),
             Some(3),
+        ),
+        (
+            "in a paused organisation",
+            with(&[added("paused")]),
+            paused(working(&["paused"])),
+            Some(2),
         ),
         (
             "on a card that a person took",

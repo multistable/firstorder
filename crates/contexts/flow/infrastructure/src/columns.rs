@@ -79,6 +79,22 @@ pub(crate) fn place(followed: i64) -> Result<Option<Seq>, Failure> {
         })
 }
 
+/// Returns the line (of the log) that paused an organisation, whose number the organisation's row holds.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it is no line's number: below 1, or past 2^53 − 1.
+pub(crate) fn pause_line(number: i64) -> Result<Seq, Failure> {
+    u64::try_from(number)
+        .ok()
+        .and_then(Seq::new)
+        .ok_or_else(|| {
+            Failure::Corrupt(format!(
+                "The line of the organisation's pause, {number}, is no line's number."
+            ))
+        })
+}
+
 /// Returns the last arrival taken that an organisation's row of the places holds: none where it is 0.
 ///
 /// # Errors

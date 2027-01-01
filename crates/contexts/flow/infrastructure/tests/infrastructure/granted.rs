@@ -4,10 +4,10 @@
 use pg::TestDatabase;
 
 /// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, the front's read of the fleet's row, and its read of what no line says of a card, and nothing else.
-pub(crate) const GRANTED: [(&str, &str, &str); 63] = [
+pub(crate) const GRANTED: [(&str, &str, &str); 66] = [
     // `lock_claims` and `lock_offers`, which read what a pool claimed and what waits for it;
     // `keep_claim`, which reads the work order, and what signed it; `keep_listed`, which finds
-    // each attempt; and `share_attempt`, `lock_attempt` and `keep_report`, which read one.
+    // each attempt; and `share_attempt`, `lock_attempt`, `keep_report` and `mark_stopped`, which read one.
     (TestDatabase::ROLES.callers, "attempts", "SELECT"),
     // `keep_report`, which keeps what a turn does now, and when it said so.
     (TestDatabase::ROLES.callers, "attempts.doing", "UPDATE"),
@@ -19,11 +19,13 @@ pub(crate) const GRANTED: [(&str, &str, &str); 63] = [
     (TestDatabase::ROLES.callers, "attempts.listed", "UPDATE"),
     // `keep_claim`, which names the runner that claimed an attempt; and the locks of
     // `lock_claims`, `lock_offers`, `share_attempt` and `lock_attempt`, which ask one of the
-    // seven.
+    // eight.
     (TestDatabase::ROLES.callers, "attempts.runner", "UPDATE"),
     // `keep_report`, which keeps what an attempt has spent, and when it reported first.
     (TestDatabase::ROLES.callers, "attempts.spend", "UPDATE"),
     (TestDatabase::ROLES.callers, "attempts.started_at", "UPDATE"),
+    // `mark_stopped`, which keeps when a report was first answered to stop.
+    (TestDatabase::ROLES.callers, "attempts.stopped_at", "UPDATE"),
     // The front's read of how many of the engine's beats failed, `read` of `PostgresFleet`,
     // which is no call of a port.
     (TestDatabase::ROLES.callers, "fleet.failed_beats", "SELECT"),
@@ -48,11 +50,16 @@ pub(crate) const GRANTED: [(&str, &str, &str); 63] = [
     (TestDatabase::ROLES.callers, "organisation_flow", "INSERT"),
     // `lock_organisation` and `share_organisation`, which read the pause.
     (TestDatabase::ROLES.callers, "organisation_flow", "SELECT"),
-    // `keep_pause`, which keeps the three values of a pause, or clears them; and the two
+    // `keep_pause`, which keeps the four values of a pause, or clears them; and the two
     // locks of the row, which ask one of them.
     (
         TestDatabase::ROLES.callers,
         "organisation_flow.paused_by",
+        "UPDATE",
+    ),
+    (
+        TestDatabase::ROLES.callers,
+        "organisation_flow.paused_line",
         "UPDATE",
     ),
     (
@@ -98,8 +105,9 @@ pub(crate) const GRANTED: [(&str, &str, &str); 63] = [
     (TestDatabase::ROLES.platform, "attempts", "DELETE"),
     // `keep_offer`, which makes an attempt's row.
     (TestDatabase::ROLES.platform, "attempts", "INSERT"),
-    // `lock_attempts`, which reads a card's; `offer_of`, which reads its offer whole; and the
-    // other six, which find a turn's.
+    // `lock_attempts`, which reads a card's; `offer_of`, which reads its offer whole; the
+    // other six that write, which find a turn's; and `make_attempted_due`, which reads which
+    // cards have one.
     (TestDatabase::ROLES.platform, "attempts", "SELECT"),
     // `keep_lapsed`, which writes when a claim lapsed.
     (TestDatabase::ROLES.platform, "attempts.lapsed_at", "UPDATE"),
@@ -144,10 +152,16 @@ pub(crate) const GRANTED: [(&str, &str, &str); 63] = [
     (TestDatabase::ROLES.platform, "flow_migrations", "SELECT"),
     // The cell's `claim`, which draws the lease's number.
     (TestDatabase::ROLES.platform, "leases", "USAGE"),
-    // `offer_to`, which reads whether the organisation is paused.
+    // `offer_to`, which reads whether the organisation is paused, and `pause_line`, which
+    // reads the line by which it is.
     (
         TestDatabase::ROLES.platform,
         "organisation_flow.org",
+        "SELECT",
+    ),
+    (
+        TestDatabase::ROLES.platform,
+        "organisation_flow.paused_line",
         "SELECT",
     ),
     (
@@ -174,14 +188,16 @@ pub(crate) const GRANTED: [(&str, &str, &str); 63] = [
     (TestDatabase::ROLES.platform, "pools.made", "SELECT"),
     (TestDatabase::ROLES.platform, "pools.org", "SELECT"),
     (TestDatabase::ROLES.platform, "pools.slots", "SELECT"),
-    // `make_due`, `mark_due`, `keep_due`, `await_pool` and `keep_failing`, which make a
-    // card's due time where it has none.
+    // `make_due`, `mark_due`, `make_attempted_due`, `keep_due`, `await_pool`, `await_resume`
+    // and `keep_failing`, which make a card's due time where it has none.
     (TestDatabase::ROLES.platform, "runs", "INSERT"),
     // `due_at` and `due`, which read it; `failing_since`, which reads since when the card
-    // has failed; `make_due` and `mark_due`, which read the due time as they move it; and
-    // the cell's `organisations_due` and `renew`, which read every organisation's.
+    // has failed; `make_due`, `mark_due`, `make_attempted_due` and `make_resumed_due`, which
+    // read the due time as they move it; and the cell's `organisations_due` and `renew`,
+    // which read every organisation's.
     (TestDatabase::ROLES.platform, "runs", "SELECT"),
-    // `make_due`, `mark_due`, `keep_due`, `await_pool` and `keep_failing`, which move it,
-    // the last three with since when the card has failed and whether it waits for a pool.
+    // The four that move it as they read it; and `keep_due`, `await_pool`, `await_resume` and
+    // `keep_failing`, which keep it with since when the card has failed, and whether it waits
+    // for a pool or for its organisation to be resumed.
     (TestDatabase::ROLES.platform, "runs", "UPDATE"),
 ];

@@ -62,7 +62,7 @@ async fn a_pools_proof_is_read_by_itself_with_the_time_under_each_database_role(
     }
 }
 
-/// A pause is kept whole, who, why and since when, until it is resumed; and a unit dropped changes none.
+/// A pause is kept whole, who, why where they said it, since when and by which line, until it is resumed; and a unit dropped changes none.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the callers' database role.
 ///
@@ -237,20 +237,21 @@ async fn a_runner_is_kept_once_with_what_it_last_said() {
     );
 }
 
-/// The tables refuse a pause that lacks one of its three values, and a pool that names an issuer or a subject without the other, whoever writes them.
+/// The tables refuse a pause that lacks who, since when or by which line, and a reason with no pause; and a pool that names an issuer or a subject without the other, whoever writes them.
 ///
-/// Scenario: as the callers' database role, bound to `acme`, a row of the organisation's is made by hand with each of the three values of a pause missing in turn, and a pool with an issuer alone, then with a subject alone.
+/// Scenario: as the callers' database role, bound to `acme`, a row of the organisation's is made by hand with who paused it, since when and by which line missing in turn, and then with a reason alone, and a pool with an issuer alone, then with a subject alone.
 ///
 /// Expected behavior:
-/// - each of the five is refused with the code of a check that a row breaks, `23514`.
+/// - each of the six is refused with the code of a check that a row breaks, `23514`.
 #[tokio::test]
 async fn a_part_of_a_pause_or_of_a_proof_is_refused() {
     let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
     let mut refused = Vec::new();
     for statement in [
-        "INSERT INTO organisation_flow (org, paused_by, paused_why) VALUES ('acme', gen_random_uuid(), 'why')",
-        "INSERT INTO organisation_flow (org, paused_since, paused_why) VALUES ('acme', now(), 'why')",
+        "INSERT INTO organisation_flow (org, paused_by, paused_line) VALUES ('acme', gen_random_uuid(), 1)",
+        "INSERT INTO organisation_flow (org, paused_since, paused_line) VALUES ('acme', now(), 1)",
         "INSERT INTO organisation_flow (org, paused_since, paused_by) VALUES ('acme', now(), gen_random_uuid())",
+        "INSERT INTO organisation_flow (org, paused_why) VALUES ('acme', 'why')",
         "INSERT INTO pools (org, id, slots, issuer) VALUES ('acme', 'main', '{}', 'issuer')",
         "INSERT INTO pools (org, id, slots, subject) VALUES ('acme', 'main', '{}', 'subject')",
     ] {
@@ -261,7 +262,7 @@ async fn a_part_of_a_pause_or_of_a_proof_is_refused() {
     }
     empty.remove().await.unwrap();
 
-    assert_eq!(refused, vec![Some("23514".to_owned()); 5]);
+    assert_eq!(refused, vec![Some("23514".to_owned()); 6]);
 }
 
 /// A pool's row reads a kind of session that it does not name as having no slot, and passes over one that this program does not know; and a count that is none, or a runner (of a pool) with no name, is `Corrupt`.

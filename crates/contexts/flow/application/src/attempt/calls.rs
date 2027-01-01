@@ -5,7 +5,7 @@ use std::future::Future;
 
 use access_application::Store as Access;
 use board_application::{Inbox, begin, now};
-use flow_ports::TurnHosts;
+use flow_ports::{Pools, TurnHosts};
 use wire::access::{OrganisationId, Signatures};
 use wire::board::{ActorId, Committed, TurnCard};
 use wire::flow::{Acknowledged, EndCall, ReportAnswer, ReportCall};
@@ -54,7 +54,9 @@ pub trait TurnCalls: Send + Sync {
         acting: &Acting,
     ) -> impl Future<Output = Result<Result<Committed, Untold>, Failure>> + Send;
 
-    /// Takes `call`, how the turn goes of the attempt that `bearer` is of, and answers whether the attempt goes on: it is to stop once it is not live, whatever the reason.
+    /// Takes `call`, how the turn goes of the attempt that `bearer` is of, and answers whether the attempt goes on: it is to stop once it is not live, whatever the reason, and while its organisation is paused.
+    ///
+    /// Whether the organisation is paused is read in the unit that keeps the report, which shares the organisation's row until it ends. A pause that was being kept is so waited for and read, and one that comes later waits for this report: no report is answered to go on by a read older than a pause that was kept. A live attempt whose report a pause answers to stop is kept as stopped since then, in the same unit, so that it is told to stop from then on, the organisation resumed or not, and whether an engine runs or not.
     ///
     /// While the store keeps the attempt as one that a pool claimed, it keeps the report on it, of an attempt that is to stop too: what the turn does now, where the call says it in words that hold no credential, what the attempt has spent, which is never less than what an earlier report said, and that its claim was heard of; and, of its first report, that the attempt was heard to run, in the organisation's inbox and in the same unit. The answer holds a token anew where the attempt goes on and less than half of what a token lasts is left of `bearer`'s: an attempt that is to stop is given none, and says its end by the last that it holds. Of an attempt that the store keeps no more it keeps nothing.
     ///
@@ -82,7 +84,7 @@ pub trait TurnCalls: Send + Sync {
 }
 
 /// What the answers to one organisation's turn hosts run on: its stores, each bound to it, and the keys that sign its attempt tokens. The program fills it.
-pub struct TurnParts<A, B, T, S> {
+pub struct TurnParts<A, B, P, T, S> {
     /// The organisation, which a token that is given anew names, and whose card a turn reads and acts on.
     pub organisation: OrganisationId,
     /// Access's store, which keeps the actors of the people whom the policy lists, and those of the agents, and by whose check a turn reads its card and sends a command.
@@ -91,16 +93,19 @@ pub struct TurnParts<A, B, T, S> {
     pub agent: Option<ActorId>,
     /// The board's store, whose units the answers read and write in, with the organisation's inbox, and whose time ends a token.
     pub board: B,
+    /// The flow's store of the organisation's pools and of its pause, which a report reads in the board's units.
+    pub pools: P,
     /// The flow's store of the attempts that turn hosts run, which reads and writes in the board's units.
     pub hosts: T,
     /// The program's keys, which sign each attempt token that the answer to a report gives anew.
     pub signatures: S,
 }
 
-impl<A, B, T, S> TurnCalls for TurnParts<A, B, T, S>
+impl<A, B, P, T, S> TurnCalls for TurnParts<A, B, P, T, S>
 where
     A: Access<Unit = B::Unit>,
     B: Inbox,
+    P: Pools<Unit = B::Unit>,
     T: TurnHosts<Unit = B::Unit>,
     S: Signatures,
 {

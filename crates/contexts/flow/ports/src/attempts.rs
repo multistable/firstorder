@@ -5,7 +5,7 @@ use std::future::Future;
 
 use flow_domain::{KeptAttempt, Slots};
 use wire::Time;
-use wire::board::CardId;
+use wire::board::{CardId, Seq};
 use wire::flow::{AttemptRef, SignedOrder, TurnNumber, WorkOrder};
 use wire::object::Id;
 
@@ -47,7 +47,7 @@ pub struct KeptOffer {
 ///
 /// Its caller writes in a unit of the board's store of the same organisation, which this store names as its own [`Attempts::Unit`], as [`Store`](crate::Store) does. A call of a unit that is not bound to the store's organisation, bound to another or to none, fails with [`Failure::Misused`] of [`NOT_THE_ATTEMPTS_ORGANISATIONS`], whatever the call and before anything else is asked of the unit, and writes nothing.
 ///
-/// A unit locks a card's attempts in the order that the board's store states: after the cards' and the pools' locks, and before the organisation's row, the fleet's lock and the board's time, each card's by ascending id. So the engine never waits for a claim of a pool's while it holds the fleet. Every other call that writes comes after that lock, of the card that it writes of, and after [`Store::fence`](crate::Store::fence), since only the engine makes it; [`Attempts::offer_to`], [`Attempts::offer_of`] and [`Attempts::unsigned`] write nothing, lock nothing, and may come at any time. A call out of that order fails with [`Failure::Misused`].
+/// A unit locks a card's attempts in the order that the board's store states: after the cards' and the pools' locks, and before the organisation's row, the fleet's lock and the board's time, each card's by ascending id. So the engine never waits for a claim of a pool's while it holds the fleet. Every other call that writes comes after that lock, of the card that it writes of, and after [`Store::fence`](crate::Store::fence), since only the engine makes it; [`Attempts::offer_to`], [`Attempts::pause_line`], [`Attempts::offer_of`] and [`Attempts::unsigned`] write nothing, lock nothing, and may come at any time. A call out of that order fails with [`Failure::Misused`].
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished. A time is kept as [`Store`](crate::Store) keeps one, and no call reads the unit's own time.
 pub trait Attempts: Send + Sync {
@@ -74,6 +74,16 @@ pub trait Attempts: Send + Sync {
         &self,
         unit: Self::Unit,
     ) -> impl Future<Output = Result<(Self::Unit, OfferTo), Failure>> + Send;
+
+    /// Returns the line (of the log) by which the organisation is paused, by its number, as the kept units left it. None where it is not paused. It locks nothing, so that a unit of the engine's never makes whoever pauses or resumes the organisation wait: what the engine did by an answer that a pause made old is stopped once the engine follows the line of that pause.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Corrupt`] where what is kept is no line's number; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn pause_line(
+        &self,
+        unit: Self::Unit,
+    ) -> impl Future<Output = Result<(Self::Unit, Option<Seq>), Failure>> + Send;
 
     /// Keeps the attempt that `order` names as offered (of an attempt) at `at`, with `order` as it is, to the pool that it names, and with no signature: no claim finds it until [`Attempts::keep_signature`] keeps one. The unit, or none where the store keeps an attempt of that turn already, wherever that attempt is, which stays as it was: the unit is then dropped, and keeps nothing.
     ///
