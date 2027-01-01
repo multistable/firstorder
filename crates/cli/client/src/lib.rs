@@ -11,18 +11,18 @@ mod http;
 mod ids;
 mod ready;
 mod shell;
+mod source;
 #[cfg(feature = "testing")]
 pub mod testing;
 mod tls;
 mod turn;
 
-pub use call::{Call, REPORT, Response, Stop, Transport};
+pub use call::{Call, LATE, NO_CONNECTION, REPORT, Response, Stop, Transport};
 pub use client::{Client, Read};
-pub use credentials::{
-    Filed, Reach, Server, Source, TOKEN_VARIABLE, URL_VARIABLE, address, found, local,
-};
+pub use credentials::{Filed, Reach, Server, TOKEN_VARIABLE, URL_VARIABLE, address, found, local};
 pub use http::{CALL, Http};
 pub use ids::{ask, card, comment, link, pieces};
 pub use ready::Ready;
 pub use shell::quoted;
+pub use source::Source;
 pub use turn::{TOKEN_FILE_VARIABLE, found_for_a_turn};

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The check `server` of `doctor`: what it says of a server that is ready, of one that lacks its database, of none, and of what is no server of ours.
+//! The check `server` of `doctor`: what it says of a server that is ready, of one that lacks its database, of none, of one that does not answer in time, and of what is no server of ours.
 
 use client::testing::{Answering, response};
 use client::{Response, Stop};
@@ -8,7 +8,7 @@ use firstorder_cli::testing::{describe_action, next_lines, shell_words};
 use serde_json::json;
 use wire::Code;
 
-use super::asked::{HERE, answered, readiness, silence};
+use super::asked::{HERE, answered, late, readiness, silence};
 
 /// A server that is ready is told by its address, its version and its build, beside this program's own version.
 ///
@@ -136,9 +136,36 @@ fn a_server_that_does_not_answer_is_mended_by_up_on_this_machine_alone() {
     );
 }
 
-/// What answers and is no server of ours leaves the server unread, which is neither a fault of it nor a sign that all is well.
+/// A server that does not answer in time is at fault, and is never told as one that is not there: something may be, so `up` is not offered, though the address is this machine's.
 ///
-/// Scenario: `doctor --check server` runs against a page that answers 200; against one that answers 503; against a server of ours that answers 500; and where the call could not be made.
+/// Scenario: `doctor --check server` runs where no answer comes in time, at an address of this machine that the variables name.
+///
+/// Expected behavior:
+/// - it exits 6 `not_well`, its one line at `fail`, in the client's words, which names no command;
+/// - its fix is to ask whoever runs the server, and names the variable that holds the address; and `describe` alone is offered.
+#[test]
+fn a_server_that_does_not_answer_in_time_is_mended_by_no_command() {
+    let server = Answering::new(vec![late()]).at(HERE);
+
+    let (exit, said) = answered("doctor --check server", &server);
+
+    assert_eq!((exit, &said["error"]["code"]), (6, &json!("not_well")));
+    assert_eq!(
+        said["error"]["details"]["checks"][0]["lines"],
+        json!([{"level": "fail", "about": HERE, "says": "The server did not answer."}])
+    );
+    assert_eq!(
+        said["fix"],
+        json!(
+            "Ask whoever runs the server why it does not answer, and whether the address that `FIRSTORDER_URL` holds is still its own."
+        )
+    );
+    assert_eq!(said["next_actions"], json!([describe_action()]));
+}
+
+/// What answers and is no server of ours leaves the server unread, which is neither a fault of it nor a sign that all is well, and so does a connection that ended before an answer.
+///
+/// Scenario: `doctor --check server` runs against a page that answers 200; against one that answers 503; against a server of ours that answers 500; where the call could not be made; and where the connection ended before an answer.
 ///
 /// Expected behavior:
 /// - each exits 7 `away`, its one line at `not_known`, about the check, in the words of the transport;
@@ -151,12 +178,13 @@ fn what_is_no_server_of_ours_leaves_it_unread() {
             ..response(b"<html>Another program</html>".to_vec())
         })
     };
-    let unmade = Stop::new(Code::Usage, "No envelope.", "Mend the address.");
+    let stop = |code| Box::new(Stop::new(code, "No envelope.", "Mend the address."));
     let answers = [
         page(200),
         page(503),
         Ok(readiness(500)),
-        Err(Box::new(unmade)),
+        Err(stop(Code::Usage)),
+        Err(stop(Code::Away)),
     ];
 
     for answer in answers {

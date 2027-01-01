@@ -6,7 +6,7 @@ use wire::access::{CallerSort, CallerView};
 use wire::flow::AttemptRef;
 use wire::{Code, LineLevel, Open};
 
-use super::{Check, Found};
+use super::{Check, Found, Known, Looked};
 use crate::answers::Program;
 
 /// The caller's credential, by what `/v1/caller` answers of it, or, of a turn's, by what the read of that turn's card does.
@@ -15,8 +15,12 @@ pub(super) const CREDENTIAL: Check = Check {
     looks,
 };
 
-/// Asks the server whom it takes the caller for, and returns what was found. Where a turn calls, it asks for that turn's own card instead, the one read that its token opens: the server would tell it no caller, and refuse a token that is live. That the server does not take the credential is a fault, in its own words and with its own fix; any other refusal, and no answer, say nothing of the credential, and leave it unread.
-fn looks(program: &Program<'_>) -> Result<Vec<Found>, Box<Stop>> {
+/// Asks the server whom it takes the caller for, and returns what was found. Where a turn calls, it asks for that turn's own card instead, the one read that its token opens: the server would tell it no caller, and refuse a token that is live. That the server does not take the credential is a fault, in its own words and with its own fix; any other refusal, and no answer, say nothing of the credential, and leave it unread. Where `known` says that the server lacks its database it asks nothing, since the server would look the credential up there, and wait for it.
+fn looks(program: &Program<'_>, known: &mut Known) -> Looked {
+    if known.no_database {
+        let why = "Credential was not asked about, since the server looks it up in the database that it does not reach.";
+        return Ok(vec![Found::not_known(CREDENTIAL.name, why)]);
+    }
     let client = Client::new(program.transport);
     let asked = match program.transport.attempt() {
         None => client.caller().map(|caller| {

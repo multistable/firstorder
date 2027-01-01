@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use wire::access::CallerView;
 use wire::{Code, Sample};
 
-use super::asked::{Answer, HERE, answered, readiness, refuses, silence, takes_for};
+use super::asked::{Answer, HERE, answered, late, readiness, refuses, silence, takes_for};
 
 /// Returns each check that `said` tells, by its name and by the level of each of its lines.
 fn told(said: &Value) -> Vec<Value> {
@@ -27,44 +27,43 @@ fn told(said: &Value) -> Vec<Value> {
 
 /// Each check is made and told, whatever another found: a fault of one hides no line of the other, and none is taken for the other's.
 ///
-/// Scenario: `doctor` runs against a server that is ready and knows its caller; one that does not reach its database and refuses `busy`; one that is ready and takes the credential for nobody's; one that lacks its database and still knows its caller; and where nothing answers.
+/// Scenario: `doctor` runs against a server that is ready and knows its caller; one that is ready and takes the credential for nobody's; where nothing takes a call; where no answer comes in time; and against a server that does not reach its database.
 ///
 /// Expected behavior:
-/// - each asks both, the server's readiness and then who the caller is, and tells both checks, in that order, each at its own level;
+/// - each but the last asks both, the server's readiness and then who the caller is, and the last asks its readiness alone;
+/// - each tells both checks, in that order, each at its own level;
 /// - the first exits 0, and each other 6 `not_well`, whose message names the checks at fault alone.
 #[test]
 fn a_fault_of_one_check_hides_no_line_of_another() {
     let ada = || takes_for(&CallerView::sample());
-    let cases: [(Answer, Answer, [&str; 2], Value); 5] = [
-        (Ok(readiness(200)), Ok(ada()), ["ok", "ok"], Value::Null),
+    let of_the_server = || json!("A fault was found in `server`.");
+    let cases: [(Vec<Answer>, [&str; 2], Value); 5] = [
         (
-            Ok(readiness(503)),
-            Ok(refuses(Code::Busy)),
-            ["fail", "not_known"],
-            json!("A fault was found in `server`."),
+            vec![Ok(readiness(200)), Ok(ada())],
+            ["ok", "ok"],
+            Value::Null,
         ),
         (
-            Ok(readiness(200)),
-            Ok(refuses(Code::NotSignedIn)),
+            vec![Ok(readiness(200)), Ok(refuses(Code::NotSignedIn))],
             ["ok", "fail"],
             json!("A fault was found in `credential`."),
         ),
         (
-            Ok(readiness(503)),
-            Ok(ada()),
-            ["fail", "ok"],
-            json!("A fault was found in `server`."),
-        ),
-        (
-            silence(),
-            silence(),
+            vec![silence(), silence()],
             ["fail", "not_known"],
-            json!("A fault was found in `server`."),
+            of_the_server(),
+        ),
+        (vec![late(), late()], ["fail", "not_known"], of_the_server()),
+        (
+            vec![Ok(readiness(503))],
+            ["fail", "not_known"],
+            of_the_server(),
         ),
     ];
 
-    for (ready, caller, [server, credential], message) in cases {
-        let transport = Answering::new(vec![ready, caller]).at(HERE);
+    for (answers, [server, credential], message) in cases {
+        let calls = &[json!("ready"), json!("caller")][..answers.len()];
+        let transport = Answering::new(answers).at(HERE);
 
         let (exit, said) = answered("doctor", &transport);
 
@@ -78,8 +77,35 @@ fn a_fault_of_one_check_hides_no_line_of_another() {
         );
         let expected = if message.is_null() { 0 } else { 6 };
         assert_eq!((exit, &said["error"]["message"]), (expected, &message));
-        assert_eq!(transport.calls(), [json!("ready"), json!("caller")]);
+        assert_eq!(transport.calls(), calls);
     }
+}
+
+/// Where the server does not reach its database, the credential is not asked about, since the server would look it up there, and the line says so.
+///
+/// Scenario: `doctor` runs against a server that answers 503 with its build.
+///
+/// Expected behavior:
+/// - the credential's one line stands at `not_known`, and says that it was not asked about, why, and that this is no sign that all is well;
+/// - the fix is the server's alone.
+#[test]
+fn a_credential_is_not_asked_about_where_the_server_lacks_its_database() {
+    let server = Answering::new(vec![Ok(readiness(503))]).at(HERE);
+
+    let (_, said) = answered("doctor", &server);
+
+    assert_eq!(
+        said["error"]["details"]["checks"][1]["lines"],
+        json!([{
+            "level": "not_known",
+            "about": "credential",
+            "says": "Credential was not asked about, since the server looks it up in the database that it does not reach. That is no sign that all is well.",
+        }])
+    );
+    assert_eq!(
+        said["fix"],
+        json!("Ask whoever runs the server to look at its database.")
+    );
 }
 
 /// What to do about each line is said once, in the order of the checks, and a command that mends one is offered alone.

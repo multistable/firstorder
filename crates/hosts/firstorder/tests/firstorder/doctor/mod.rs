@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `doctor` of the built program: what it sends over HTTP, and that it prints no byte of the token, against a listener of the test's own; and what it finds of a served program, of its database that is gone and of a token that it does not keep.
+//! `doctor` of the built program: what it sends over HTTP, and that it prints no byte of the token, against a listener of the test's own; and what it finds of a served program, of its database that is gone and of a token that it does not keep. What it finds of one whose Postgres was stopped, and of one that never answers, is in `away`.
+
+mod away;
 
 use serde_json::{Value, json};
 use wire::access::CallerView;
@@ -92,7 +94,7 @@ fn each_check_makes_its_call_and_prints_no_byte_of_the_token() {
 ///
 /// Expected behavior:
 /// - each answers one line, which the committed schema of `doctor` admits;
-/// - the first exits 0, both checks at `ok`, and says that the caller is in `local`, by a laptop's token;
+/// - the first exits 0, both checks at `ok`, the server's line about the address that was called, and says that the caller is in `local`, by a laptop's token;
 /// - the second exits 6 `not_well`, the server at `ok` and the credential at `fail`;
 /// - the third exits 6 `not_well`, the server at `fail` and the credential at `not_known`.
 #[tokio::test]
@@ -107,6 +109,7 @@ async fn doctor_tells_what_is_wrong_of_a_served_program() {
     let nobody = ended(nobody.env("FIRSTORDER_TOKEN", made_up(LOCAL)));
     test.remove().await.unwrap();
     let gone = ended(&mut commanding(&server, &words));
+    let called = json!(format!("http://{}", server.listen));
     drop(server);
 
     for (_, answer) in [&well, &nobody, &gone] {
@@ -114,6 +117,8 @@ async fn doctor_tells_what_is_wrong_of_a_served_program() {
     }
     assert_eq!(well.0, Some(0), "{}", well.1);
     assert_eq!(levels(&well.1), [("server", "ok"), ("credential", "ok")]);
+    let about = well.1.pointer("/result/checks/0/lines/0/about");
+    assert_eq!(about, Some(&called));
     let says = well.1.pointer("/result/checks/1/lines/0/says").unwrap();
     let says = says.as_str().unwrap();
     assert!(says.contains(", by a laptop's token, in `"), "{says}");

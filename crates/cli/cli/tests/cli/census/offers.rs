@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The census of what each command offers to run next: each line that it offers, its placeholders filled, is one that the program takes, its command and its flags, so that no command is offered that the list does not name.
 
+use std::sync::LazyLock;
+
 use client::testing::response;
-use client::{Call, Response, Stop, Transport};
+use client::{Call, Filed, NO_CONNECTION, Response, Stop, Transport, found};
 use firstorder_cli::{COMMANDS, Program, takes};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -26,6 +28,15 @@ fn told(command: &str, result: impl Serialize) -> serde_json::Result<Vec<u8>> {
 
 /// The server that answers every call: a read with a card, one of why a card waits with why one does, a list of the cards or of the asks with a page that more follow, a read of the feed with lines of it, the read of the policy with one, a list of the repositories with a page that more follow, the read of one with a repository, that of its readiness with its build, that of who the caller is with a caller, and any other with what a command committed, where it holds no code; else each with a refusal of its code, but that of its readiness, which no server refuses and which then fails with that code, as where nothing answers.
 struct Server(Option<Code>);
+
+/// Where the server of these tests is, as the two variables name it.
+static CALLED: LazyLock<client::Server> = LazyLock::new(|| {
+    let (url, token) = ("http://127.0.0.1:7171", "fo_laptop_acme_xxxx");
+    found(Some(url.into()), Some(token.into()), || {
+        Filed::Missing(None)
+    })
+    .unwrap()
+});
 
 impl Server {
     /// Returns the body that it answers `call` with.
@@ -103,13 +114,14 @@ impl Server {
 impl Transport for Server {
     fn call(&self, call: &Call<'_>) -> Result<Response, Box<Stop>> {
         if let (Call::Ready, Some(code)) = (call, self.0) {
-            return Err(Box::new(Stop::new(code, "Nothing answers.", "Ask again.")));
+            let refusal = Refusal::new(code, "Nothing answers.").with_reason(NO_CONNECTION);
+            return Err(Box::new(Stop::of(refusal, "Ask again.")));
         }
         Ok(response(self.body(call)))
     }
 
-    fn server(&self) -> Result<&str, Box<Stop>> {
-        Ok("http://127.0.0.1:7171")
+    fn server(&self) -> Result<&client::Server, Box<Stop>> {
+        Ok(&CALLED)
     }
 }
 

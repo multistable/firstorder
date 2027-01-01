@@ -212,7 +212,7 @@ pub enum Code {
     NoRoute,
     /// A write does not hold: a field that it does not know, or a value that does not read; `details` lists its problems, each where it is.
     Invalid,
-    /// Something that the program needs in order to answer, the database, the server that it calls or the issuer that people sign in at, cannot be reached now or did not answer in time; a refusal names the first two by their host, with its port or its database's name, and never by a user or a password. Or a signal stopped `up` before it served, and the same line again goes on from what it made. Or a member's invitation was sent, and its answer was lost, which `reason` says, `invitation_lost`: the file of its code is removed, and the same line again makes another code. Or a whole check of `doctor` read nothing and none found a fault, and `details` says what each check found.
+    /// Something that the program needs in order to answer, the database, the server that it calls or the issuer that people sign in at, cannot be reached now or did not answer in time; a refusal names the first two by their host, with its port or its database's name, and never by a user or a password. Of a call of the server, `reason` says `no_connection` where nothing took it, and `late` where no answer came in its time. Or a signal stopped `up` before it served, and the same line again goes on from what it made. Or a member's invitation was sent, and its answer was lost, which `reason` says, `invitation_lost`: the file of its code is removed, and the same line again makes another code. Or a whole check of `doctor` read nothing and none found a fault, and `details` says what each check found.
     Away,
     /// The program failed, and its trace says where.
     Bug,

@@ -2,7 +2,7 @@
 //! The stand-in server that `doctor` asks, in each state that the tests of its checks need, and the run of a line against it.
 
 use client::testing::{Answering, response};
-use client::{Response, Stop};
+use client::{LATE, NO_CONNECTION, Response, Stop};
 use firstorder_cli::Program;
 use firstorder_cli::testing::{answered_json, program, words};
 use serde::Serialize;
@@ -58,11 +58,18 @@ pub(super) fn of_the_credential(said: &Value, place: &str) -> Value {
     lines[0].clone()
 }
 
-/// Returns what a call fails with that nothing answered.
+/// Returns what a call fails with that nothing took.
 pub(super) fn silence() -> Answer {
-    Err(Box::new(Stop::new(
-        Code::Away,
-        "The server did not answer.",
-        "Ask again once it answers.",
-    )))
+    away(NO_CONNECTION)
+}
+
+/// Returns what a call fails with that was not answered in its time.
+pub(super) fn late() -> Answer {
+    away(LATE)
+}
+
+/// Returns what a call fails with that nothing answered, for `reason`.
+fn away(reason: &str) -> Answer {
+    let refusal = Refusal::new(Code::Away, "The server did not answer.").with_reason(reason);
+    Err(Box::new(Stop::of(refusal, "Ask again once it answers.")))
 }

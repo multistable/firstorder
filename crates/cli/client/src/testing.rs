@@ -9,7 +9,7 @@ use wire::Code;
 use wire::board::{CardFilter, Seq};
 use wire::flow::AttemptRef;
 
-use crate::{Call, Response, Stop, Transport};
+use crate::{Call, Filed, Response, Server, Stop, Transport, found};
 
 /// Returns the read of the page of a list of cards that `filter` narrows, after the card that the line `after` created and of `limit` cards at the most, as [`Answering::calls`] writes it.
 fn list(filter: &CardFilter, after: Option<Seq>, limit: usize) -> Value {
@@ -49,20 +49,24 @@ pub struct Answering {
     answers: RefCell<VecDeque<Result<Response, Box<Stop>>>>,
     /// Each call, as JSON.
     calls: RefCell<Vec<Value>>,
-    /// Its address, where a test gives it one; else it says that no server is named.
-    address: Option<String>,
+    /// Which server it is, where a test says; else that no server is named.
+    server: Result<Server, Box<Stop>>,
     /// The attempt by whose token it is called, where a turn calls it.
     attempt: Option<AttemptRef>,
 }
 
 impl Answering {
-    /// Returns the server that answers `answers`, in their order, has been given no call, and is at no address.
+    /// Returns the server that answers `answers`, in their order, has been given no call, and is named nowhere.
     #[must_use]
     pub fn new(answers: Vec<Result<Response, Box<Stop>>>) -> Self {
         Self {
             answers: RefCell::new(answers.into()),
             calls: RefCell::new(Vec::new()),
-            address: None,
+            server: Err(Box::new(Stop::new(
+                Code::NotSignedIn,
+                "No server is named.",
+                "Name a server.",
+            ))),
             attempt: None,
         }
     }
@@ -76,11 +80,12 @@ impl Answering {
         }
     }
 
-    /// Returns this server at `address`, for a test of what names the server that it calls.
+    /// Returns this server at `address`, as the two variables name it, with a token of the organisation `acme`, for a test of what names the server that it calls.
     #[must_use]
     pub fn at(self, address: &str) -> Self {
+        let (url, token) = (address.into(), "fo_laptop_acme_xxxx".into());
         Self {
-            address: Some(address.to_owned()),
+            server: found(Some(url), Some(token), || Filed::Missing(None)),
             ..self
         }
     }
@@ -141,13 +146,7 @@ impl Transport for Answering {
         })
     }
 
-    fn server(&self) -> Result<&str, Box<Stop>> {
-        self.address.as_deref().ok_or_else(|| {
-            Box::new(Stop::new(
-                Code::NotSignedIn,
-                "No server is named.",
-                "Name a server.",
-            ))
-        })
+    fn server(&self) -> Result<&Server, Box<Stop>> {
+        self.server.as_ref().map_err(Clone::clone)
     }
 }

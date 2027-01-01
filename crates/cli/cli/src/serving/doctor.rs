@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `doctor`: whether the server is there, and whom it takes its caller for, asked by somebody whose command failed.
 //!
-//! It asks the server whether it is ready, and who its caller is, or, where a turn runs it, for that turn's card, since a turn's token opens no other read; and nothing else. [`CHECKS`] is the one list of what it looks at. A check is one entry of it, in a file of its own, which says what it found, or why it could read nothing. Here alone the lines are put together and the answer is judged by them, so that no check knows of another, and none hides another's lines. Where there is no server to call, no check is made, and the answer is that of any command that calls one.
+//! It asks the server whether it is ready, and who its caller is, or, where a turn runs it, for that turn's card, since a turn's token opens no other read; and nothing else. [`CHECKS`] is the one list of what it looks at. A check is one entry of it, in a file of its own, which says what it found, or why it could read nothing. Here alone the lines are put together and the answer is judged by them, so that no check knows of another, but for what [`Known`] holds, and none hides another's lines. Where there is no server to call, no check is made, and the answer is that of any command that calls one.
 
 mod credential;
 mod server;
@@ -47,12 +47,22 @@ const CHECKS: &[Check] = &[server::SERVER, credential::CREDENTIAL];
 /// What to do about a refusal where no line gives its own, as where the server that refused wrote none.
 const READ_THEM: &str = "Read each line in the refusal's details, and mend what it says.";
 
+/// What a check gives: each thing that it found, one at least, or why it could read nothing.
+type Looked = Result<Vec<Found>, Box<Stop>>;
+
 /// One check that `doctor` makes.
 struct Check {
     /// Its name, which the flag takes and under which its lines are told.
     name: &'static str,
-    /// What looks, with the parts of the program, whose transport calls a server: it returns each thing that it found, one at least, or why it could read nothing.
-    looks: fn(&Program<'_>) -> Result<Vec<Found>, Box<Stop>>,
+    /// What looks, with the parts of the program, whose transport calls a server, and with what the checks before it came to know, to which it adds.
+    looks: fn(&Program<'_>, &mut Known) -> Looked,
+}
+
+/// What the checks that were made came to know that spares a later one its call.
+#[derive(Default)]
+struct Known {
+    /// Whether the server said that it does not reach its database, in which it looks up whoever calls.
+    no_database: bool,
 }
 
 /// One thing that a check found.
@@ -88,11 +98,14 @@ impl Found {
     /// Returns the one thing that is found of the check `name` where it could read nothing, in the words and with the fix of `stop`, which says why.
     fn unread(name: &str, stop: Stop) -> Self {
         let Stop { refusal, fix } = stop;
-        let says = format!(
-            "{} could not be read: {refusal} That is no sign that all is well.",
-            capital(name)
-        );
-        Self::at(LineLevel::NotKnown, name, says).mended(fix, None)
+        let why = format!("{} could not be read: {refusal}", capital(name));
+        Self::not_known(name, &why).mended(fix, None)
+    }
+
+    /// Returns the one thing that is found of the check `name` where it read nothing, since `why`, a sentence, says so.
+    fn not_known(name: &str, why: &str) -> Self {
+        let says = format!("{why} That is no sign that all is well.");
+        Self::at(LineLevel::NotKnown, name, says)
     }
 }
 
@@ -104,11 +117,12 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Doctor> {
     let named = given.value("--check");
     let at = (program.now)();
     let (mut checks, mut fixes, mut next) = (Vec::new(), Vec::new(), Vec::new());
+    let mut known = Known::default();
     for check in CHECKS {
         if named.is_some_and(|name| name != check.name) {
             continue;
         }
-        let found = (check.looks)(program);
+        let found = (check.looks)(program, &mut known);
         let found = found.unwrap_or_else(|stop| vec![Found::unread(check.name, *stop)]);
         let mut lines = Vec::new();
         for Found { line, fix } in found {
