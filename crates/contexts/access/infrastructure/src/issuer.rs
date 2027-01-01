@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An issuer that speaks `OpenID` Connect, asked over HTTPS: where a browser goes to be signed in, and what the code that it brings back is worth; and, of each that vouches for workloads, whether it signed a token. Each question to an issuer is the program's one call outward for it, never made a second time by itself, and a span of its own; nothing here writes a log line.
 //!
-//! What an issuer says of itself, its description and its keys, is read once for all who ask and kept in memory, by readings that are the program's own and no asker's. The one clock that is read is the runtime's own, which says how long an answer has taken and how long ago the keys were read again, and never what the time is.
+//! What an issuer says of itself, its description and its keys, is read once for all who ask and held in memory for an hour, by readings that are the program's own and no asker's. The one clock that is read is the runtime's own, which says how long an answer has taken and how long ago each of the two was read, and never what the time is.
 
 mod clusters;
 mod description;

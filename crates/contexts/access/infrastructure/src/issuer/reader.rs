@@ -51,7 +51,7 @@ impl<D: Send + Sync + 'static> Reader<D> {
         })
     }
 
-    /// Returns the issuer's description, by the reading that others wait for or by one of its own, where the program does not hold it yet.
+    /// Returns the issuer's description, by the reading that others wait for or by one of its own, where the program does not hold it.
     ///
     /// # Errors
     ///

@@ -13,12 +13,15 @@ use super::LONGEST;
 /// How long after a reading again was begun no other is, whatever comes of it: an issuer whose tokens name a key that it does not publish is not asked for it at each sign-in.
 const AGAIN: Duration = Duration::from_secs(60);
 
+/// How long what a reading read is held, from when that reading began: so a key that its issuer has withdrawn is believed for no longer than this after the issuer stopped publishing it.
+const HELD: Duration = Duration::from_secs(60 * 60);
+
 /// What a reading came to: what the issuer said, one value for all who waited for it, or that the issuer is away.
 type Outcome<T> = Result<Arc<T>, Away>;
 
 /// What is kept of one thing that an issuer says of itself, with the readings of it that others may wait for.
 ///
-/// Each reading runs in a task of its own, with [`LONGEST`] of its own, to its end, whatever becomes of whoever began it; and one at a time does. Whoever needs its outcome waits for it as long as they themselves have, and takes it, good or bad. What is held is read under a lock that nothing waits under.
+/// Each reading runs in a task of its own, with [`LONGEST`] of its own, to its end, whatever becomes of whoever began it; and of those begun while nothing is held one at a time does, and so of those begun since. Whoever needs its outcome waits for it as long as they themselves have, and takes it, good or bad. What is held is read under a lock that nothing waits under, and is held for [`HELD`] and no longer.
 ///
 /// Where the adapter is dropped, a reading that is under way ends by itself, within its [`LONGEST`], and what it read is dropped with it: it only reads, so nobody is owed its end.
 #[derive(Debug)]
@@ -27,12 +30,21 @@ pub(super) struct Kept<T>(Arc<Mutex<Standing<T>>>);
 /// How what is kept stands.
 #[derive(Debug)]
 struct Standing<T> {
-    /// What the last reading that went well read.
-    held: Option<Arc<T>>,
+    /// What the last reading that went well read, which serves until it is as old as [`HELD`].
+    held: Option<Held<T>>,
     /// The last reading that was begun while nothing was held.
     first: Option<Reading<T>>,
     /// The last reading that was begun since, for whoever what is held did not serve.
     again: Option<Reading<T>>,
+}
+
+/// What a reading that went well read.
+#[derive(Debug)]
+struct Held<T> {
+    /// When that reading began, so that what it read is no older than it is taken for.
+    since: Instant,
+    /// What the issuer said.
+    said: Arc<T>,
 }
 
 /// A reading, under way or ended.
@@ -65,10 +77,11 @@ impl<T: Send + Sync + 'static> Kept<T> {
     {
         let outcome = {
             let mut standing = locked(&self.0);
-            if let Some(held) = &standing.held {
-                return Ok(Arc::clone(held));
+            let held = standing.held.as_ref();
+            if let Some(held) = held.filter(|held| held.since.elapsed() < HELD) {
+                return Ok(Arc::clone(&held.said));
             }
-            // One that ended while nothing is held has failed.
+            // One that ended while nothing is held has failed, or what it read is held no more.
             self.joined(
                 &mut standing.first,
                 |first| !first.outcome.is_closed(),
@@ -126,8 +139,9 @@ impl<T: Send + Sync + 'static> Kept<T> {
         tokio::spawn(async move {
             let went = reading.await.map(Arc::new);
             // Held before it is told, so that whoever comes from now on finds it or its outcome.
-            if let Ok(read) = &went {
-                locked(&standing).held = Some(Arc::clone(read));
+            if let Ok(said) = &went {
+                let said = Arc::clone(said);
+                locked(&standing).held = Some(Held { since: began, said });
             }
             tell.send_replace(Some(went));
         });

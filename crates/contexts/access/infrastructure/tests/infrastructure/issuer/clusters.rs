@@ -2,6 +2,7 @@
 //! The issuers that a cell trusts to say which workload a program is, held to their port's suite and to law 70 of `docs/spec/access.md`, against a stand-in on this machine that describes itself as a cluster does, and signs with keys of its own.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use access_domain::sign_in::Issuer;
 use access_domain::workload::WorkloadClaims;
@@ -16,7 +17,8 @@ use serde_json::{Value, json};
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
-use super::{Never, gate::exchange};
+use super::Never;
+use super::gate::{exchange, until};
 
 /// Returns the issuer whose name is `name`.
 fn named(name: &str) -> Issuer {
@@ -312,6 +314,43 @@ async fn a_clusters_key_published_since_is_found() {
     assert!(first.is_ok(), "{first:?}");
     assert!(second.is_ok(), "{second:?}");
     assert_eq!(stand_in.times(KEYS).await, 2);
+}
+
+/// A key that a cluster has withdrawn is believed for an hour at the most after the cluster published it last, though no token names another key meanwhile: so whoever took it can sign for the cluster's workloads no longer.
+///
+/// Scenario: a stand-in vouches for a token by its one key, and then publishes another in its place. The same token is shown again a second before an hour has passed since the stand-in was first asked, and then an hour after it was first vouched for.
+///
+/// Expected behavior:
+/// - a second before the hour, the token is vouched for, and nothing was asked for it;
+/// - at the hour, it is refused as of an unknown key, and the description and the keys were read again: the keys twice, as of any token of a key that is not among those just read.
+#[tokio::test]
+async fn a_key_that_a_cluster_withdrew_is_believed_for_an_hour_at_most() {
+    let [taken, next] = ["taken", "next"].map(Signer::new);
+    let stand_in = StandIn::of_a_cluster(&taken).await;
+    let name = stand_in.address();
+    let (cell, token) = (issuers(&[&name]), taken.token(&runner(&stand_in)));
+    let asked = Instant::now();
+    vouched(&cell, &name, &token).await.unwrap();
+    let first = Instant::now();
+    stand_in.publishes(&[next.published()]);
+
+    until(asked + Duration::from_secs(3599)).await;
+    let before = vouched(&cell, &name, &token).await;
+    let held = [
+        stand_in.times(DESCRIPTION).await,
+        stand_in.times(KEYS).await,
+    ];
+    until(first + Duration::from_secs(3600)).await;
+    let over = vouched(&cell, &name, &token).await;
+    let read = [
+        stand_in.times(DESCRIPTION).await,
+        stand_in.times(KEYS).await,
+    ];
+
+    assert!(before.is_ok(), "{before:?}");
+    assert_eq!(held, [1, 1]);
+    assert_eq!(over, Err(Unvouched::Untrusted(Untrusted::UnknownKey)));
+    assert_eq!(read, [2, 3]);
 }
 
 /// A cluster that does not answer within ten seconds is away, whichever of its two addresses is silent, so that whoever is called waits no longer for it.
