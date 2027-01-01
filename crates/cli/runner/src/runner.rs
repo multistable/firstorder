@@ -13,7 +13,9 @@ use wire::flow::{
 use wire::object::Id;
 use wire::{Open, Time};
 
-use crate::{Launcher, LauncherFailure, Orders, PoolCall, ProgramCalls, Standing, Unanswered};
+use crate::{
+    Launcher, LauncherFailure, Orders, PoolCall, ProgramCalls, Removed, Standing, Unanswered,
+};
 
 /// How long a round goes on beginning to return, to remove and to start, in seconds: before its `claim`, and again after it. So what its pool does not do in time holds no round for long, and what is left waits for the next one.
 const ACTS: i64 = 60;
@@ -51,7 +53,7 @@ pub struct Outcome {
     pub unlisted: Option<LauncherFailure>,
     /// Each attempt that could not be handed back, since the program answered its return with a `bug`, so that a fault that lasts of one attempt stops no other. One that was lost is held by its pool still, and the `claim` names it. One whose claim was not started is held by nobody, and is handed out again, since no call lists it.
     pub unreturned: Vec<AttemptRef>,
-    /// Each removal that failed, in order. Where one of them was of an attempt that was stopped or lapsed, and of which something may run, no claim of its card was started: it is handed out again, since no call lists it.
+    /// Each removal that failed. Where one of them was of an attempt that was stopped or lapsed, and of which something may run, no claim of its card was started: it is handed out again, since no call lists it.
     pub unremoved: Vec<Unremoved>,
     /// Each claim that was not started, each returned as never started, until the round halted: one that was not returned is handed out again.
     pub unstarted: Vec<Unstarted>,
@@ -235,7 +237,7 @@ impl Runner {
         }
     }
 
-    /// Acts on what the pool was handed, in the one order. Each attempt of `over` that had ended is removed: the program knows by the call that named it that the pool had it, and never hands it out again. Then every other attempt that was stopped or lapsed is removed, but for one whose removal failed in this round already, and a claim of the same card is started only once that one is gone, since an attempt that still runs may be of a turn that the claim goes on with. None of `over` holds a claim back, though it was stopped too: nothing of it runs. None is started either where the call did not say what the pool holds, since the program could not say then which of it to remove. Each is started at the time that `now` gives then, and nothing is begun once `in_time` says no more.
+    /// Acts on what the pool was handed, in the one order. Each attempt of `over` that had ended is removed: the program knows by the call that named it that the pool had it, and never hands it out again. And so is every other attempt that was stopped or lapsed, but for one whose removal failed in this round already, and a claim of the same card is started only once that one is gone, since an attempt that still runs may be of a turn that the claim goes on with. The launcher is asked for all of them in one, those that had ended first, so that it may wait for them together; one that it did not come to in time is not gone. None of `over` holds a claim back, though it was stopped too: nothing of it runs. None is started either where the call did not say what the pool holds, since the program could not say then which of it to remove. Each is started at the time that `now` gives then, and nothing is begun once `in_time` says no more.
     fn act(
         &self,
         claims: &Claims,
@@ -247,17 +249,16 @@ impl Runner {
         let Over { ended, lost } = over;
         let failed = outcome.unremoved.iter().map(|unremoved| unremoved.attempt);
         let asked_already: Vec<AttemptRef> = failed.chain(ended.iter().copied()).collect();
-        for attempt in ended.iter().take_while(|_| in_time()) {
-            remove(*attempt, launcher, &mut outcome.unremoved);
-        }
-        let mut still_ending = BTreeSet::new();
-        let asked = claims.stopped.iter().chain(&claims.lapsed);
-        for attempt in asked.filter(|one| !asked_already.contains(one)) {
-            let gone = in_time() && remove(*attempt, launcher, &mut outcome.unremoved);
-            if !gone && !lost.contains(attempt) {
-                still_ending.insert(attempt.card);
-            }
-        }
+        let stopped = claims.stopped.iter().chain(&claims.lapsed).copied();
+        let stopped: Vec<_> = stopped.filter(|one| !asked_already.contains(one)).collect();
+        let asked = [ended.as_slice(), &stopped].concat();
+        let Removed { gone, unremoved } = launcher.remove_all(&asked, &in_time);
+        outcome.unremoved.extend(unremoved);
+        let still_ending: BTreeSet<_> = stopped
+            .iter()
+            .filter(|one| !gone.contains(one) && !lost.contains(one))
+            .map(|one| one.card)
+            .collect();
         if outcome.unlisted.is_some() {
             return;
         }

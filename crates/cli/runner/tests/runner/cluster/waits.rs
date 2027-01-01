@@ -5,9 +5,10 @@ use std::time::Duration;
 
 use firstorder_runner::suite::{End, Fault, PoolUnderTest as _};
 use firstorder_runner::testing::{ClusterInMemory, ClusterPlay, ProgramOfAPool};
-use firstorder_runner::{Held, Launcher, Outcome, Standing};
+use firstorder_runner::{Held, Launcher, Outcome, Removed, Standing};
 use serde_json::{Value, json};
-use wire::flow::HandedClaim;
+use wire::Time;
+use wire::flow::{AttemptRef, HandedClaim};
 
 use super::suite::OverACluster;
 use super::{JOBS, PODS, labels, running};
@@ -25,6 +26,17 @@ const A_START: u64 = 55;
 const A_REMOVAL: u64 = 35;
 /// The longest that a runner's round does: a list, a minute of beginnings and the removal begun last, and another such minute and the start begun last.
 const A_ROUND: u64 = A_LIST + 60 + A_REMOVAL + 60 + A_START;
+
+/// Returns a runner's clock that goes by the one of `pool`'s launcher, from an hour before the last time of the orders of these tests.
+fn clock_of(pool: &OverACluster) -> impl Fn() -> Time {
+    let before = pool.now();
+    move || {
+        let passed = pool.now().duration_since(before).as_secs();
+        last_time()
+            .minus_seconds(3_600)
+            .plus_seconds(passed.try_into().unwrap())
+    }
+}
 
 /// What the launcher is asked returns in time, however slow its cluster is, and whether it answers or not.
 ///
@@ -77,7 +89,7 @@ fn what_the_launcher_is_asked_returns_in_time() {
 ///
 /// Expected behavior:
 /// - the round took no longer than 230 seconds by the launcher's clock, which is under four minutes, and longer than the two minutes in which it begins anything;
-/// - it did not come to all that it was to do, so it is the two minutes that ended it: none of the four claims was begun.
+/// - it did not come to all that it was to do, so it is the two minutes that ended it: the claims of cards 9 and 10 were begun, once the four that were stopped had been waited for together, and those of cards 11 and 12 were not.
 #[test]
 fn a_round_waits_for_its_cluster_four_minutes_at_the_most() {
     let pool = OverACluster::default();
@@ -99,21 +111,55 @@ fn a_round_waits_for_its_cluster_four_minutes_at_the_most() {
     pool.fail_at((1..=8).map(|card| Fault::Removing(attempt(card))).collect());
     pool.cluster.answer_after(SLOW);
     let before = pool.now();
-    let now = || {
-        let passed = pool.now().duration_since(before).as_secs();
-        last_time()
-            .minus_seconds(3_600)
-            .plus_seconds(passed.try_into().unwrap())
-    };
 
-    let outcome = runner().round(&program, &pool.launcher, now);
+    let outcome = runner().round(&program, &pool.launcher, clock_of(&pool));
 
     let took = pool.now().duration_since(before).as_secs();
     assert!((120..=A_ROUND).contains(&took), "{took}");
     const { assert!(A_ROUND <= 240) };
     assert_eq!(outcome.halted, None);
     let begun = (9..=12).filter(|card| pool.started(attempt(*card)) > 0);
-    assert_eq!(begun.count(), 0);
+    assert_eq!(begun.collect::<Vec<_>>(), [9, 10]);
+}
+
+/// However many attempts are stopped at once, a round waits for them once, so that what lasts of them holds back no claim of another card.
+///
+/// Scenario: a pool holds the attempts of cards 1 to 12, all of which are stopped; no pod goes once it is asked to, and the cluster takes nine seconds to answer each call. The twelve are removed together; and then a runner goes round, which is offered card 13's attempt.
+///
+/// Expected behavior:
+/// - the twelve removals failed, and took no longer than the 35 seconds that one takes, and at least most of it;
+/// - in the round, the twelve failed again, and the session of card 13's attempt began.
+#[test]
+fn twelve_removals_that_last_hold_back_no_claim_of_another_card() {
+    let pool = OverACluster::default();
+    let program = ProgramOfAPool::new(runner().id);
+    let twelve: Vec<AttemptRef> = (1..=12).map(attempt).collect();
+    for card in 1..=12 {
+        program.offer(claim(card));
+    }
+    for _ in 0..2 {
+        let outcome = runner().round(&program, &pool.launcher, last_time);
+        assert_eq!(outcome, Outcome::default());
+    }
+    for stopped in &twelve {
+        program.stop(*stopped);
+    }
+    program.offer(claim(13));
+    pool.fail_at(twelve.iter().copied().map(Fault::Removing).collect());
+    pool.cluster.answer_after(SLOW);
+
+    let (removed, took) = pool.timed(|launcher| Ok(launcher.remove_all(&twelve, || true)));
+    let outcome = runner().round(&program, &pool.launcher, clock_of(&pool));
+
+    let Removed { gone, unremoved } = removed.unwrap();
+    assert_eq!(gone, []);
+    let failed: Vec<_> = unremoved.iter().map(|one| one.attempt).collect();
+    assert_eq!(failed, twelve);
+    let took = took.as_secs();
+    assert!((A_REMOVAL - 5..=A_REMOVAL).contains(&took), "{took}");
+    let failed: Vec<_> = outcome.unremoved.iter().map(|one| one.attempt).collect();
+    assert_eq!(failed, twelve);
+    assert_eq!(pool.started(attempt(13)), 1);
 }
 
 /// Returns the status of a pod that no machine took.

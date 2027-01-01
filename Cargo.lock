@@ -1725,6 +1725,7 @@ dependencies = [
  "firstorder-client",
  "firstorder-runner",
  "firstorder-wire",
+ "futures-util",
  "hex",
  "http",
  "http-body-util",

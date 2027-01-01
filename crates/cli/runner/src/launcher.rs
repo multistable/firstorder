@@ -7,6 +7,8 @@ use client::Stop;
 use wire::Code;
 use wire::flow::{AttemptRef, HandedClaim, ReturnedLoss};
 
+use crate::Unremoved;
+
 /// What runs a pool's attempts where the pool runs turns. It knows what the pool holds from that place alone, and never from memory, so that a runner that starts again finds what the one before it left.
 pub trait Launcher {
     /// Returns every attempt that the pool holds, with how it stands: each from its start until what was started for it is removed, by the runner, or by the place itself once it is long over, whether or not anything of it still runs. One that ended by itself is among them, since an attempt that no call listed, and that a call leaves out, is handed out again, and would be started twice.
@@ -29,6 +31,27 @@ pub trait Launcher {
     ///
     /// Returns why it was not removed, or that it is not gone yet, and then the pool holds it still.
     fn remove(&self, attempt: AttemptRef) -> Result<(), LauncherFailure>;
+
+    /// Removes each of `attempts`, as [`remove`](Self::remove) does one, and returns which are gone and which failed. One that it returns in neither was not asked for, since `in_time` said by then that nothing more is to begin, and the pool may hold it still. A launcher that can end many at once waits for them together, so that they take no longer than one.
+    fn remove_all(&self, attempts: &[AttemptRef], in_time: impl Fn() -> bool) -> Removed {
+        let mut removed = Removed::default();
+        for attempt in attempts.iter().copied().take_while(|_| in_time()) {
+            match self.remove(attempt) {
+                Ok(()) => removed.gone.push(attempt),
+                Err(why) => removed.unremoved.push(Unremoved { attempt, why }),
+            }
+        }
+        removed
+    }
+}
+
+/// What became of the attempts that a launcher was asked to remove together.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Removed {
+    /// Each of which nothing runs any more, and which the pool no longer holds.
+    pub gone: Vec<AttemptRef>,
+    /// Each that was asked for and could not be removed, or is not gone yet, with why: the pool holds it still.
+    pub unremoved: Vec<Unremoved>,
 }
 
 /// An attempt that a pool holds, and how it stands.

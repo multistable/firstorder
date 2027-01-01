@@ -18,6 +18,7 @@ use crate::{Launcher, Standing};
 pub use removed::{
     a_removal_takes_an_attempt_off_the_list_and_one_not_held_is_removed_already,
     a_removal_that_failed_leaves_the_attempt_held,
+    attempts_removed_together_are_gone_only_where_nothing_of_them_runs,
     nothing_of_an_attempt_runs_once_its_removal_returned,
 };
 

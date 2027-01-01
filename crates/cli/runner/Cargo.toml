@@ -24,6 +24,8 @@ testing = ["dep:http", "dep:http-body-util", "dep:tower", "suite"]
 [dependencies]
 # The typed client, by which a runner calls the program over HTTP.
 client.workspace = true
+# `alloc`: the removals of a round, asked of a cluster at once and waited for together.
+futures-util = { version = "0.3.34", default-features = false, features = ["alloc"] }
 # The characters of an attempt's name in a cluster, from its digest.
 hex = { version = "0.4.3", default-features = false, features = ["alloc"] }
 # A request and an answer of the cluster in memory, for the feature `testing` alone.

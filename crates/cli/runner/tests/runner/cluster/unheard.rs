@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What each call of a cluster comes to where the cluster refuses it, where what answers is not believed to be the cluster, and where no whole answer comes: the first two are known to have done nothing, and of the third nothing is known. And what a start and a whole runner make of each.
+//! What each call of a cluster comes to where the cluster refuses it, where what answers is not believed to be the cluster, and where no whole answer comes: the first two are known to have done nothing, and of the third nothing is known. And what a start, a removal and a whole runner make of each.
 
 use std::time::Duration;
 
 use client::{Stop, Unbelieved};
 use firstorder_runner::testing::{Call, ClusterInMemory, ClusterPlay, ProgramOfAPool};
-use firstorder_runner::{ClusterFailure, Finished, Launcher as _, Word};
+use firstorder_runner::{ClusterFailure, Finished, Launcher as _, Removed, Word};
 use serde_json::json;
 use tokio::time::Instant;
 use tracing::Level;
@@ -274,6 +274,52 @@ fn a_cluster_that_is_not_believed_ends_a_runner_before_its_claim() {
         "call": "list", "code": "unbelieved", "message": "A call of the cluster failed.",
     });
     assert_eq!(lines[1..], [list]);
+}
+
+/// Of removals that are asked for together, each that the cluster refused failed alone, one whose answer never came is waited for, and none is gone where what the pool holds could not be read.
+///
+/// Scenario: a pool holds the attempts of cards 1 to 3, which are removed together: where the list fails; and then where the removal of card 1's Job is refused, and the answer to card 2's is lost.
+///
+/// Expected behavior:
+/// - the first time, none is gone, each of the three failed, and the cluster was asked for one list and no removal;
+/// - the second time, card 1's failed, since the cluster refused it, and the other two are gone; and the pool holds card 1's alone.
+#[test]
+fn a_removal_that_is_refused_holds_back_no_other_that_was_asked_for_with_it() {
+    let pool = OverACluster::default();
+    let three = [1, 2, 3].map(attempt);
+    for card in 1..=3 {
+        pool.launcher.start(&claim(card)).unwrap();
+    }
+    let failed = |removed: &Removed| -> Vec<_> {
+        let failed = removed.unremoved.iter();
+        failed.map(|one| one.attempt).collect()
+    };
+    let before = pool.cluster.asked().len();
+
+    pool.cluster
+        .play(vec![ClusterPlay::Refuse(500, "InternalError")]);
+    let unread = pool.launcher.remove_all(&three, || true);
+    let asked = pool.cluster.asked().len() - before;
+    pool.cluster.play(vec![
+        ClusterPlay::Answer,
+        ClusterPlay::Answer,
+        ClusterPlay::Refuse(403, "Forbidden"),
+        ClusterPlay::LoseTheAnswer,
+    ]);
+    let refused = pool.launcher.remove_all(&three, || true);
+
+    assert_eq!(unread.gone, []);
+    assert_eq!(failed(&unread), three);
+    assert_eq!(asked, 1);
+    assert_eq!(refused.gone, [2, 3].map(attempt));
+    assert_eq!(failed(&refused), [attempt(1)]);
+    assert_eq!(
+        refused.unremoved[0].why.to_string(),
+        "The cluster refused the call with 403, `Forbidden`: The test says so."
+    );
+    let held = pool.launcher.held().unwrap();
+    let held: Vec<_> = held.iter().map(|one| one.attempt).collect();
+    assert_eq!(held, [attempt(1)]);
 }
 
 /// Each failure is a sentence for a person, who is told what to look at.
