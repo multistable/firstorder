@@ -5,7 +5,7 @@ use firstorder_client::testing::Answering;
 use firstorder_client::{Client, Response, Stop};
 use serde_json::{Value, json};
 use wire::board::{CardView, Committed};
-use wire::{Code, Envelope, Open, Refusal, Sample};
+use wire::{Class, Code, Envelope, Open, Refusal, Sample};
 
 /// Returns the transport that answers one call with `body`, with `unread` as what the client says where it is no envelope.
 fn answering(body: &[u8], unread: &Stop) -> Answering {
@@ -60,28 +60,29 @@ fn every_code_crosses_the_client_whole() {
     }
 }
 
-/// A call may pass if it is made again, unchanged, where the program was busy or away, or met a fault of its own; and after any other refusal it would be refused again.
+/// A call may pass if it is made again, unchanged, where what stopped it passes, or where the program met a fault of its own; and after any other refusal it would be refused again.
 ///
 /// Scenario: for each code that the published language knows, a call is refused with it; and then with a code of a newer program, once where the refusal says that the call may be tried again, and once where it says that it may not.
 ///
 /// Expected behavior:
-/// - the call may pass after `busy`, `away` and `bug`, and after no other code that is known;
+/// - the call may pass after each code of the class `transient`, `busy` and `away` among them, and after `bug`, and after no other code that is known;
 /// - after one that is not known, it may pass where the refusal says so.
 #[test]
 fn a_call_may_pass_if_made_again_after_what_passes_and_after_a_bug() {
-    let may: Vec<_> = codes()
+    let (may, may_not): (Vec<_>, Vec<_>) = codes()
         .into_iter()
-        .filter(|code| Stop::new(*code, "Refused.", "A fix.").may_pass())
-        .collect();
+        .partition(|code| Stop::new(*code, "Refused.", "A fix.").may_pass());
     let newer = [true, false].map(|again| {
         let refusal = json!({"code": "not_thought_of_yet", "message": "m", "retryable": again});
         Stop::of(serde_json::from_value(refusal).unwrap(), "A fix.").may_pass()
     });
 
-    assert_eq!(may.len(), 3, "{may:?}");
     for code in [Code::Busy, Code::Away, Code::Bug] {
         assert!(may.contains(&code), "{code:?}");
     }
+    let passes = |code: &Code| matches!(code.class(), Class::Transient | Class::Bug);
+    assert!(may.iter().all(passes), "{may:?}");
+    assert!(!may_not.iter().any(passes), "{may_not:?}");
     assert_eq!(newer, [true, false]);
 }
 
