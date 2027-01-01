@@ -122,7 +122,7 @@ What the Job of every session is made of is one file, the key `sessions.json` of
 
 **The program refuses a file that holds a field that it does not know,** and says which, and passes over none: a runner that did would make Jobs that the rule refuses. So a version of the chart runs with the image that it names, and not with an older one.
 
-**The pod of the pool's runner carries the file's sha256, as the annotation `checksum/sessions`,** so that an upgrade that changes a session's values alone starts the pool's runner again: a cluster starts nothing again for a changed ConfigMap. For some seconds of such an upgrade the new runner meets the old rule, since helm writes the rule after the Deployment, and a start that the old rule refuses is handed back as never started, and costs its turn an attempt.
+**The pod of the pool's runner carries the file's sha256, as the annotation `checksum/sessions`,** so that an upgrade that changes a session's values alone starts the pool's runner again: a cluster starts nothing again for a changed ConfigMap. For some seconds of such an upgrade the new runner meets the old rule, since helm writes the rule after the Deployment, and a start that the old rule refuses is handed back as never started, and costs its turn an attempt. **The runner of before, which read the old file as it started, meets the new rule from the moment that helm writes it until the new runner has taken over:** each start in between is refused as well and counts against its turn, and the fourth loss that counts [ends the turn](../../docs/spec/flow.md#laws). Where the new runner does not come up, that lasts until it does, or until the release is rolled back.
 
 ### What the rule leaves open
 
