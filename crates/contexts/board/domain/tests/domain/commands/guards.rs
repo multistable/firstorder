@@ -363,12 +363,13 @@ fn an_agent_opens_again_what_its_own_person_closed_and_a_person_every_card() {
     }
 }
 
-/// An agent on an engineer's laptop makes nobody else's take or close its own person's, by which it would then let the card go on.
+/// An agent on an engineer's laptop makes nobody else's take or close its own person's, by which it would then let the card go on: neither by the same command again, nor by a move of a closed card from one closed role into the other, which would close it anew.
 ///
-/// Scenario: grace takes the bug, and closes another; ada's laptop takes the first, and closes the second.
+/// Scenario: grace takes the bug, and closes another as answered, which puts it in done; ada's laptop takes the first, closes the second, and moves the second into dropped.
 ///
 /// Expected behavior:
-/// - the take is refused `not_yours`, and the close `duplicate`.
+/// - the take is refused `not_yours`, and the close `duplicate`;
+/// - the move is refused `person_only`, by a sentence that says that the close is somebody else's, with since when and by whom, grace.
 #[test]
 fn an_agent_makes_nobody_elses_stop_its_own_persons() {
     let take = Command::Take(Take {});
@@ -376,11 +377,21 @@ fn an_agent_makes_nobody_elses_stop_its_own_persons() {
         how: Closing::Answer,
         words: None,
     });
-
-    let refused = [&take, &close].map(|stop| {
-        let graces = apply(Some(bug().0), stop, &grace_herself(), now(), &mut 10).0;
-        met(&graces.unwrap(), stop, &laptop(ada())).map_err(|(code, _, _)| code)
+    let drop = Command::Move(Move {
+        to: Role::Dropped,
+        cites: None,
     });
+    let graces = |stop: &Command| {
+        let stopped = apply(Some(bug().0), stop, &grace_herself(), now(), &mut 10).0;
+        stopped.unwrap()
+    };
+    let (taken, closed) = (graces(&take), graces(&close));
 
-    assert_eq!(refused, [Err(Code::NotYours), Err(Code::Duplicate)]);
+    let again = [(&taken, &take), (&closed, &close)]
+        .map(|(card, stop)| met(card, stop, &laptop(ada())).map_err(|(code, _, _)| code));
+    let moved = met(&closed, &drop, &laptop(ada()));
+
+    assert_eq!(again, [Err(Code::NotYours), Err(Code::Duplicate)]);
+    let details = json!({ "since": now(), "by": grace() });
+    assert_eq!(moved, Err(left("close", "somebody else's", details)));
 }
