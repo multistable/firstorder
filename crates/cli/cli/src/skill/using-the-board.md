@@ -6,9 +6,9 @@ metadata: {firstorder: ""}
 
 # Using the board
 
-A card is one piece of work. Whoever comes to it after you knows only what the card says. You act for the person who started you, and the board keeps what you do as theirs.
+A card is one piece of work. Whoever comes after you knows only what it says. You act for the person who started you, and the board keeps what you do as theirs.
 
-Each command answers one line of JSON: a `result`, or an `error` with a `fix`. `next_actions` say what the program can run next. They give you no right to run it. `firstorder describe card ask` says what a command takes. `firstorder search "split a card"` finds one that this page does not name.
+Each command answers one line of JSON: a `result`, or an `error` with a `fix`. `next_actions` say what the program can run next. They give you no right to run it. `firstorder describe card ask` says what a command takes. `firstorder search "split a card"` finds one that this page leaves out.
 
 ## Find a card and read it
 
@@ -33,7 +33,7 @@ No agent works on it from then on, and one that was at work is stopped. The boar
 - its `role` is any other than `waiting_to_start`, and its `holder` is `program`: an agent may be on it;
 - its `tags` hold `paused` or `quarantined`: somebody put it aside.
 
-Being asked to work on it is not that word. Tell your person what you saw and what a take would do, and take it once they say so. The yes itself they give by their own press.
+Being asked to work on it is not that word. Tell your person what you saw and what a take would do, and take it once they say so.
 
 ## Say what you did
 
@@ -54,7 +54,7 @@ Where you changed code, note how you know that it works: what you ran, in which 
 firstorder card ask ABC-1 --kind question --to engineer --need product_decision --question 'Keep the column?' --options '[{"key":"keep","text":"Keep it"},{"key":"drop","text":"Drop it"}]' --recommend keep
 ```
 
-Ask only what you cannot find out, with the options and the one that you would choose. Where `card show` gives no `engineer`, ask `--to everyone`, or it waits for nobody. Tell your person that you asked, and go on with what does not wait for it. Never ask it twice, and never poll. Read the answer later, under `asks` in `firstorder card show ABC-1`.
+Ask only what you cannot find out, with the options and the one that you would choose. Where `card show` gives no `engineer`, ask `--to everyone`, or it waits for nobody. Tell your person, and go on with what does not wait for it. Never ask it twice, and never poll. Read the answer later, under `asks` in `firstorder card show ABC-1`.
 
 ## Stop
 
@@ -64,13 +64,21 @@ Leave a last note: what is done and what is not. Then leave the card with your p
 firstorder card hand-back ABC-1
 ```
 
+Where a card's work goes wrong, pause it, so that no agent works on it:
+
+```
+firstorder card pause ABC-1 --reason 'Wrong table.'
+```
+
+Resume, hand back or reopen only what your person alone stopped, or an agent of theirs. Anybody else's stop, the program's too, is a person's to end.
+
 ## When a command is refused
 
-`fix` says what to mend. The error's `class` says which move to make:
+`fix` says what to mend, and the error's `class` which move to make:
 
 - `usage`, `invalid`, `not_found`: mend the line as `fix` says, and send it.
-- `transient`: run the first of `next_actions`, the same line under the same key, so that nothing is done twice. Put your own words again in the place of each `<…>`.
-- `conflict`: the card is not as you thought. Read it again and decide again. There may be nothing left to send.
+- `transient`: run the first of `next_actions`, the same line under the same key, so that nothing is done twice. Put your own words again for each `<…>`.
+- `conflict`: the card is not as you thought. Read it again and decide again.
 - `forbidden`: not yours to do. Look for no other command, token or way round. If the work needs it, ask a person once, and go on with the rest.
 - `unauthenticated`, `bug`, or the same refusal twice: stop, and tell your person what it says.
 

@@ -351,7 +351,7 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
     ]);
     let again = json!({
         "command": "firstorder card move ABC-1 working --key k1",
-        "description": "Move the card named after these words, by its id or the card's key, to the role named after it, citing the comment of `--cites` where it is given, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the move wrote.",
+        "description": "Move the card named after these words, by its id or the card's key, to the role named after it, citing the comment of `--cites` where it is given, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the move wrote. An agent on an engineer's laptop moves a closed card only where that engineer closed it.",
     });
     let show = json!({
         "command": "firstorder card show ABC-1",
