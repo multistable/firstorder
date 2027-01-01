@@ -5,8 +5,7 @@ use access_domain::{Bearer, Token, TokenEnding, TokenType};
 use access_ports::Store as _;
 use board_infrastructure::PostgresStore as BoardStore;
 use board_ports::Store as _;
-use flow_application::{NoBearer, Pausing, PoolCalls as _, pause};
-use wire::board::ActorId;
+use flow_application::{NoBearer, PoolCalls as _};
 use wire::flow::{AttemptRef, ClaimAnswer, Claims, NotActive};
 
 use super::super::{LAPSE, stopped};
@@ -263,14 +262,7 @@ async fn a_claim_waits_thirty_seconds_at_most_and_only_where_it_may_be_handed_on
 async fn a_claim_while_the_organisation_is_paused_hands_nothing() {
     let (both, lease) = begun(1).await;
     assert!(offered(&both, &both.attempts(), 2, lease, &order(&both, 1, 1)).await);
-    let (board, pools) = (both.board(3), both.pools());
-    let unit = board.begin().await.unwrap();
-    let pausing = pause(&board, &pools, unit, ActorId::numbered(1), "A bill.");
-    let unit = match pausing.await.unwrap() {
-        Pausing::Paused(unit, _) => unit,
-        Pausing::Already(_) => panic!("the organisation was paused already"),
-    };
-    board.finish(unit).await.unwrap();
+    both.paused(3).await;
     let given = Given::new(&both, lease);
 
     let answer = answered(&both, &given, &claiming("one", Some(&[]), 4)).await;

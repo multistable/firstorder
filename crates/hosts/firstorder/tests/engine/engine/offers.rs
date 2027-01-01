@@ -3,12 +3,15 @@
 
 use std::future::{Future, ready};
 
+use board_application::read_judging;
 use board_ports::Store as _;
 use flow_application::{
-    AfterStop, Attempts, LeaseNumber, Pausing, Resuming, Store as _, pause, resume, stop,
+    AfterStop, Attempts, LeaseNumber, Pause, Pausing, Resuming, Store as _, pause, resume, stop,
 };
 use pg::Transaction;
-use wire::access::{KeyId, Kind, KnownKeys, Signature, Signatures, Unsigned};
+use wire::access::{
+    Caller, KeyId, Kind, KnownKeys, Role, Signature, Signatures, Surface, Unsigned,
+};
 use wire::board::ActorId;
 use wire::flow::{SignedOrder, WorkOrder};
 use wire::{Sample, Time};
@@ -95,27 +98,88 @@ impl Both {
         self.empty.kept(CLAIM).await.unwrap();
     }
 
-    /// Pauses the organisation, in a unit at `seconds`; fails the test where it was paused already.
-    pub(super) async fn paused(&self, seconds: u32) {
-        let (board, by) = (self.board(seconds), ActorId::numbered(1));
+    /// Pauses the organisation for `caller`, who says `why`, in a unit at `seconds`, and returns what that did, with the unit open where it is paused by it: the unit holds the organisation's row until it is finished.
+    pub(super) async fn pausing(
+        &self,
+        seconds: u32,
+        caller: &Caller,
+        why: Option<&str>,
+    ) -> Pausing<Transaction> {
+        let (board, pools) = (self.board(seconds), self.pools());
+        let judging = read_judging(&board, &self.access()).await.unwrap();
         let unit = board.begin().await.unwrap();
-        match pause(&board, &self.pools(), unit, by, "A bill.")
+        let why = why.map(ToOwned::to_owned);
+        let pausing = pause(&board, &pools, unit, &judging, caller, why).await;
+        pausing.unwrap()
+    }
+
+    /// Pauses the organisation as [`Both::pausing`] does, keeps the unit where it is paused by it, and returns whether it is, with the pause that stands.
+    pub(super) async fn pauses(
+        &self,
+        seconds: u32,
+        caller: &Caller,
+        why: Option<&str>,
+    ) -> (bool, Pause) {
+        match self.pausing(seconds, caller, why).await {
+            Pausing::Paused(unit, pause) => {
+                self.board(seconds).finish(unit).await.unwrap();
+                (true, pause)
+            }
+            Pausing::Already(pause) => (false, pause),
+        }
+    }
+
+    /// Resumes the organisation for `caller`, who says `why`, in a unit at `seconds`, keeps the unit where it is resumed by it, and returns the pause that stood until then, or none where none did.
+    pub(super) async fn resumes(
+        &self,
+        seconds: u32,
+        caller: &Caller,
+        why: Option<&str>,
+    ) -> Option<Pause> {
+        let (board, pools) = (self.board(seconds), self.pools());
+        let judging = read_judging(&board, &self.access()).await.unwrap();
+        let unit = board.begin().await.unwrap();
+        let why = why.map(ToOwned::to_owned);
+        match resume(&board, &pools, unit, &judging, caller, why)
             .await
             .unwrap()
         {
-            Pausing::Paused(unit, _) => board.finish(unit).await.unwrap(),
+            Resuming::Resumed(unit, pause) => {
+                board.finish(unit).await.unwrap();
+                Some(pause)
+            }
+            Resuming::NotPaused => None,
+        }
+    }
+
+    /// Pauses the organisation by the person 1, for a bill, in a unit at `seconds`, and returns the pause; fails the test where it was paused already.
+    pub(super) async fn paused(&self, seconds: u32) -> Pause {
+        let (now, pause) = self.pauses(seconds, &person(1), Some("A bill.")).await;
+        assert!(now, "the organisation was paused already: {pause:?}");
+        pause
+    }
+
+    /// Pauses the organisation as [`Both::paused`] does, and returns the unit open, with the pause.
+    pub(super) async fn paused_open(&self, seconds: u32) -> (Transaction, Pause) {
+        match self.pausing(seconds, &person(1), Some("A bill.")).await {
+            Pausing::Paused(unit, pause) => (unit, pause),
             Pausing::Already(pause) => panic!("the organisation was paused already: {pause:?}"),
         }
     }
 
-    /// Resumes the organisation, in a unit at `seconds`; fails the test where it was not paused.
+    /// Resumes the organisation by the person 1, who says nothing, in a unit at `seconds`; fails the test where it was not paused.
     pub(super) async fn resumed(&self, seconds: u32) {
-        let board = self.board(seconds);
-        let unit = board.begin().await.unwrap();
-        match resume(&self.pools(), unit).await.unwrap() {
-            Resuming::Resumed(unit, _) => board.finish(unit).await.unwrap(),
-            Resuming::NotPaused => panic!("the organisation was not paused"),
-        }
+        let stood = self.resumes(seconds, &person(1), None).await;
+        assert!(stood.is_some(), "the organisation was not paused");
+    }
+}
+
+/// Returns the person `id`, an owner, signed in as themselves at the command line.
+pub(super) fn person(id: u128) -> Caller {
+    Caller::Person {
+        actor: ActorId::numbered(id),
+        role: Role::Owner,
+        surface: Surface::CommandLine,
     }
 }
 

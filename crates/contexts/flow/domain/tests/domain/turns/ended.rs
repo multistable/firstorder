@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Laws 63 to 65: the line (of the log) that says that an attempt was heard to run, and what the word of what ran an attempt that it has ended makes of its turn, which goes or is stopping, whose claim lapsed or did not.
+//! Laws 63 to 65: the line (of the log) that says that an attempt was heard to run, and what the word of what ran an attempt that it has ended makes of its turn, which goes or is stopping, whose claim lapsed or did not, and whose attempt a report marked stopped before its log says so.
 
 use firstorder_flow_domain::{
-    Attempt, ClaimLine, GoneLine, KeptAttempt, LoggedAttempt, ended_line, heard_line,
+    Afterwards, Attempt, ClaimLine, GoneLine, KeptAttempt, LoggedAttempt, ended_line, gone_line,
+    heard_line, lost_line,
 };
 use serde_json::json;
 use wire::Open;
@@ -14,7 +15,8 @@ use wire::log::Event;
 use super::lines::{cents, end, settled, written};
 use super::now;
 use crate::fixtures::{
-    attempt, claimed, ended, folded, heard, kept, lost, lost_spending, seq, started, stopping, turn,
+    attempt, claimed, ended, folded, heard, kept, lost, lost_spending, marked, reported, seq,
+    started, stopping, turn,
 };
 
 /// Returns an ending that a newer program writes, `newer`.
@@ -302,6 +304,50 @@ fn an_attempt_that_says_that_it_was_lost_is_lost_crashed_and_ends_no_turn_of_its
         line(&worn(), &told(4, Ending::Lost), Attempt::Claimed),
         Some(GoneLine::Ended(end(4, Ending::Lost, 50)))
     );
+}
+
+/// A turn whose attempt the store keeps as stopped, though no line (of the log) says that it is stopping, ends stopped, whoever tells that the attempt is gone and however they say that it went, and none of it is a loss: a report of a paused organisation's attempt leaves it so until the engine writes the line. Only a turn whose work was done ends completed.
+///
+/// Scenario: a turn starts, three of its attempts crash and its fourth is claimed; that one reported $0.50, and the report marked it stopped. What ran it says that it ended in each way, having spent $0.50; its runner (of a pool) returns it, taken in each way that a return says and in one that no program knows yet; and its pool no longer lists it.
+///
+/// Expected behavior:
+/// - what ran it says completed: the turn ends completed, by attempt 4, naming the line 2;
+/// - each other is the turn's end, stopped, by attempt 4, at $0.50, and names no line.
+#[test]
+fn an_attempt_kept_as_stopped_ends_its_going_turn_stopped_whoever_tells_that_it_is_gone() {
+    let log = worn();
+    let turn_now = folded(&log).turn;
+    let kept = marked(reported(1, 4, 500_000));
+    let ends = |how: Open<Ending>| ended_line(&turn_now, &told(4, how), Some(&kept), Some(seq(5)));
+    let returns = |how| lost_line(&turn_now, turn(1), attempt(4), how, Some(&kept));
+
+    let completed = ends(Ending::Completed.into());
+    let gone = [
+        ends(Ending::Stopped.into()),
+        ends(Ending::Failed.into()),
+        ends(Ending::Lost.into()),
+        ends(newer()),
+        returns(Open::Known(Loss::NeverStarted)),
+        returns(Open::Known(Loss::Crashed)),
+        returns(Open::Known(Loss::Preempted)),
+        returns(Open::Known(Loss::Unreachable)),
+        returns(Open::Unknown(json!("newer"))),
+        gone_line(
+            &turn_now,
+            turn(1),
+            attempt(4),
+            Afterwards::Stopped,
+            Some(&kept),
+        ),
+    ];
+
+    let done = TurnEnded {
+        read_through: Some(seq(2)),
+        ..end(4, Ending::Completed, 50)
+    };
+    assert_eq!(completed, Some(GoneLine::Ended(done)));
+    let stopped = GoneLine::Ended(end(4, Ending::Stopped, 50));
+    assert_eq!(gone, [(); 10].map(|()| Some(stopped.clone())));
 }
 
 /// The word that an attempt has ended writes nothing where the card's turn does not run that attempt, however it says that it ended, so that a turn ends once.

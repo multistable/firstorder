@@ -2,6 +2,7 @@
 //! What is told of a card and stands neither in its run nor in its situation: what the store (of the flow) alone knows of it, and what of its board's reading no step reads.
 
 use wire::board::{Addressee, AskId, CardType, TagId};
+use wire::flow::Since;
 use wire::{Open, Time};
 
 use crate::attempt::KeptAttempt;
@@ -18,8 +19,8 @@ pub struct Unlogged {
     pub lapsed: Option<Time>,
     /// The pool that the attempt offered last went to, else the one that an offer (of an attempt) would go to now. None where the organisation has none.
     pub pool: Option<PoolHeard>,
-    /// Since when a pause of the organisation stands. None where none does.
-    pub paused_since: Option<Time>,
+    /// Since when a pause of the organisation stands, and by which line (of the log). None where none does.
+    pub paused_since: Option<Since>,
     /// Since when the program's step of the card fails. None where the last one did not.
     pub failing_since: Option<Time>,
     /// When the lease (of the engine) runs out, or ran out. None where no engine ever claimed it.

@@ -80,5 +80,7 @@ const fn placed(event: &Event) -> usize {
         Event::ConsultAsked(_) => 46,
         Event::ConsultUnanswered(_) => 47,
         Event::InstallationBound(_) => 48,
+        Event::OrgPaused(_) => 49,
+        Event::OrgResumed(_) => 50,
     }
 }

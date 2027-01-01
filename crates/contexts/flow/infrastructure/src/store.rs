@@ -138,6 +138,30 @@ impl Store for PostgresStore {
         runs::await_pool(unit, org, card, at, due).await
     }
 
+    async fn await_resume(
+        &self,
+        unit: Transaction,
+        card: CardId,
+        at: Time,
+    ) -> Result<Transaction, Failure> {
+        let org = self.ours(&unit)?;
+        runs::await_resume(unit, org, card, at).await
+    }
+
+    async fn make_attempted_due(
+        &self,
+        unit: Transaction,
+        at: Time,
+    ) -> Result<Transaction, Failure> {
+        let org = self.ours(&unit)?;
+        runs::make_attempted_due(unit, org, at).await
+    }
+
+    async fn make_resumed_due(&self, unit: Transaction, at: Time) -> Result<Transaction, Failure> {
+        let org = self.ours(&unit)?;
+        runs::make_resumed_due(unit, org, at).await
+    }
+
     async fn failing_since(
         &self,
         unit: Transaction,

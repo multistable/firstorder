@@ -29,25 +29,36 @@ function browserless(): string {
   return root;
 }
 
-/** Returns the place in the list of the departure that each element of the signed boards makes. */
-function made(): number[] {
-  return boards(ROOT)
-    .filter(({ path }) => path.startsWith(`${CANVAS}/`))
-    .flatMap(({ text }) => elements(parse(text)))
-    .map(({ tagName, attrs }) => {
-      const attributes = Object.fromEntries(attrs.map(({ name, value }) => [name, value]));
-      const classes = (attributes["class"] ?? "").split(" ");
-      const box = [0, 0, 0, 0] as const;
-      return departs({
-        element: tagName,
-        classes,
-        attributes,
-        opens: "",
-        box,
-        inner: box,
-        colours: {},
-      });
-    });
+/** The signed boards, by their text. */
+const SIGNED = boards(ROOT)
+  .filter(({ path }) => path.startsWith(`${CANVAS}/`))
+  .map(({ text }) => text);
+
+/** The places that each board read so far makes, by its text: a board is parsed once, whichever departures it is asked for. */
+const READ = new Map<string, ReadonlySet<number>>();
+
+/** Returns the place in the list of each departure that an element of a board makes. */
+function made(source: string): ReadonlySet<number> {
+  const places =
+    READ.get(source) ??
+    new Set(
+      elements(parse(source)).map(({ tagName, attrs }) => {
+        const attributes = Object.fromEntries(attrs.map(({ name, value }) => [name, value]));
+        const classes = (attributes["class"] ?? "").split(" ");
+        const box = [0, 0, 0, 0] as const;
+        return departs({
+          element: tagName,
+          classes,
+          attributes,
+          opens: "",
+          box,
+          inner: box,
+          colours: {},
+        });
+      }),
+    );
+  READ.set(source, places);
+  return places;
 }
 
 // The program is started once before a test is timed, so that no test pays for the first start.
@@ -87,18 +98,21 @@ test("a check without its browser fails, and says how it is installed", () => {
 });
 
 /**
- * The list of departures holds no more than the signed boards need.
+ * The list of departures holds no more than the signed boards need. Each departure is a test of its
+ * own, which reads no further than the first board that makes it.
  *
- * Scenario: each element of every signed board is asked which departure of the list it makes.
+ * Scenario: the elements of one signed board after another are asked which departure of the list they
+ * make.
  *
  * Expected behavior:
- * - every departure of the list is made by some element, so that one that no board needs is refused.
+ * - an element of some board makes the departure, so that one that no board needs is refused.
  */
-test("every departure of the list is one that a signed board makes", () => {
-  const places = new Set(made());
-
-  expect(DEPARTURES.filter((_, at) => !places.has(at))).toEqual([]);
-});
+test.each(DEPARTURES.map(({ board }, at) => [board, at] as const))(
+  "a signed board makes the departure %s",
+  (_board, at) => {
+    expect(SIGNED.some((text) => made(text).has(at))).toBe(true);
+  },
+);
 
 /**
  * A colour written raw is told by its file and its line, though it draws what the token does.

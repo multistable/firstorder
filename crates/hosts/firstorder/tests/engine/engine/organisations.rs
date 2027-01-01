@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine of every organisation of one database: which of them have work, one that owes an effect alone among them, and that a beat keeps each one's log, place, policy and platform's actor apart from every other's, though their cards share ids, and that neither one's locked cards nor its log's held head hold up another's.
+//! The engine of every organisation of one database: which of them have work, one that owes an effect alone among them, and that a beat keeps each one's log, place, policy and platform's actor apart from every other's, though their cards share ids, and that neither one's locked cards nor its log's held head hold up another's. What the engine does as an organisation is paused and resumed is in `paused`.
+
+mod paused;
 
 use std::str::FromStr;
 use std::time::Duration;

@@ -12,7 +12,7 @@ use wire::access::Kind;
 use wire::board::{ActorId, CardId};
 use wire::flow::{AttemptRef, Loss};
 
-use crate::fixtures::{at, attempt, turn};
+use crate::fixtures::{at, attempt, seq, turn};
 
 /// Returns the attempt `a` of the turn `n` of the card numbered `card`.
 fn named(card: u8, n: u32, a: u32) -> AttemptRef {
@@ -64,7 +64,8 @@ fn paused() -> Pause {
     Pause {
         since: at(0),
         by: ActorId::numbered(1),
-        why: "The bill is being read.".to_owned(),
+        why: Some("The bill is being read.".to_owned()),
+        line: seq(40),
     }
 }
 
