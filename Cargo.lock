@@ -1628,6 +1628,7 @@ dependencies = [
  "http",
  "jiff 1.1.0",
  "octocrab",
+ "percent-encoding",
  "proptest",
  "serde",
  "serde-saphyr 3.0.0",

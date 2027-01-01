@@ -111,14 +111,14 @@ impl GitHub {
         found(pull, &succeeded(answer)?.body).map_err(Unanswered::Failed)
     }
 
-    /// Returns the address of `path` under `repository` on GitHub's REST API, or none where the repository's name holds a character that no name on GitHub holds, so that GitHub can hold no such repository.
+    /// Returns the address of `path` under `repository` on GitHub's REST API, or of the repository itself where `path` is empty, or none where the repository's name holds a character that no name on GitHub holds, so that GitHub can hold no such repository.
     pub(crate) fn address(&self, repository: &RepositoryName, path: &str) -> Option<Uri> {
         let named = repository
             .as_str()
             .chars()
             .all(|character| character.is_ascii_alphanumeric() || "-._/".contains(character));
         let address = format!("{}/repos/{repository}/{path}", self.address);
-        named.then_some(address)?.parse().ok()
+        named.then_some(address.trim_end_matches('/'))?.parse().ok()
     }
 }
 
