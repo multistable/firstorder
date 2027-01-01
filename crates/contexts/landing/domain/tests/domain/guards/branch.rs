@@ -176,7 +176,7 @@ fn what_a_branch_asks_of_a_change_is_told_in_one_line() {
         (
             vec![owned(OwnersFile::SomePaths(owners))],
             warn(
-                "`main` of `acme/core` asks for a code owner's approval, and `.github/CODEOWNERS` names no owner for some paths. A change to those paths can be merged with no owner asked.",
+                "`main` of `acme/core` asks for a code owner's approval, and `.github/CODEOWNERS` does not plainly name an owner for every path. A change to a path that it leaves out can be merged with no owner asked.",
                 "Give every path an owner in the file's first line: `*`, and then who owns it; and leave no later line without one.",
             ),
         ),
@@ -298,11 +298,11 @@ fn who_may_bypass_the_rules_is_never_taken_for_nobody() {
     let may = line(
         LineLevel::Warn,
         "The account that asked may bypass rules of `main` of `acme/core`. Where that account is firstorder's app, those rules hold no agent back.",
-        "Take firstorder's app, and each role that it has, off the list of who may bypass the ruleset.",
+        "Look at who may bypass each ruleset of the branch, and take firstorder's app, and each role that it has, off that list.",
     );
     let not_shown = line(
         LineLevel::NotKnown,
-        "Who may bypass the rules of `main` of `acme/core` is not known: GitHub did not show it. This is no sign that all is well.",
+        "Who may bypass the rules of `main` of `acme/core` is not known: it could not be read. This is no sign that all is well.",
         "Look at who may bypass each ruleset of the branch: firstorder's app must not be among them.",
     );
     let no_account = line(
@@ -342,7 +342,7 @@ fn a_rule_that_only_an_administrator_sees_is_not_told_as_absent() {
     let own = owned(OwnersFile::EveryPath);
     let not_shown = line(
         LineLevel::NotKnown,
-        "What guards `main` of `acme/core` is not known: GitHub says that it is protected, and shows an older protection to an administrator alone. This is no sign that all is well.",
+        "What guards `main` of `acme/core` is not known: it may have an older branch protection, which GitHub shows to an administrator alone, and which this command does not ask for. This is no sign that all is well.",
         "Look at the branch protection in the repository's settings, or ask the same in a ruleset, which GitHub shows.",
     );
     let older =
@@ -365,12 +365,12 @@ fn a_rule_that_only_an_administrator_sees_is_not_told_as_absent() {
 fn what_the_forge_did_not_show_of_a_branch_is_told_as_not_known() {
     let rules = line(
         LineLevel::NotKnown,
-        "What the rules of `main` of `acme/core` ask is not known: GitHub did not show them. This is no sign that all is well.",
+        "What the rules of `main` of `acme/core` ask is not known: they could not be read. This is no sign that all is well.",
         "Look at the rulesets of the repository and of its organisation: one of them must ask for a pull request, and for a code owner's approval, or a named team's.",
     );
     let owners = line(
         LineLevel::NotKnown,
-        "Whose approval `main` of `acme/core` asks for is not known: it asks for a code owner's, and GitHub did not show the file that names them. This is no sign that all is well.",
+        "Whose approval `main` of `acme/core` asks for is not known: it asks for a code owner's, and the file that names them could not be read. This is no sign that all is well.",
         "Look at the file `CODEOWNERS`, in `.github`, at the repository's root or in `docs`: it must give every path an owner.",
     );
 

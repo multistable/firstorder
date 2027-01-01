@@ -12,7 +12,7 @@ use super::words::{Approver, Told};
 /// Returns what is told of the default branch that `read` holds, one thing at least. That it is well is told only where nothing else is.
 pub(super) fn told(read: &GuardsRead) -> Vec<Told<'_>> {
     let rules = match &read.rules {
-        RulesRead::NotRead => return vec![Told::RulesNotShown],
+        RulesRead::NotRead => return vec![Told::RulesNotRead],
         RulesRead::Read(rules) => rules,
     };
     let asked = asked(rules);
@@ -51,7 +51,7 @@ fn asked(rules: &[BranchRule]) -> Told<'_> {
         return Told::Approved(Approver::Team);
     }
     match owners {
-        Some(OwnersFile::NotRead) => Told::OwnersNotShown,
+        Some(OwnersFile::NotRead) => Told::OwnersNotRead,
         Some(OwnersFile::Missing) => Told::NoOwnersFile,
         Some(OwnersFile::SomePaths(path)) => Told::SomeOwners(path),
         Some(OwnersFile::EveryPath) | None => {

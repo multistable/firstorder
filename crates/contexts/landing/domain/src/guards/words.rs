@@ -42,12 +42,12 @@ pub(super) enum Told<'a> {
     BypassNotShown,
     /// No account asked, and so whether one may bypass the rules is not known.
     NoAccount,
-    /// The rules were not shown.
-    RulesNotShown,
+    /// The rules were not read.
+    RulesNotRead,
     /// An older protection may guard it, which was not shown.
     OlderNotShown,
-    /// An owner's approval is asked for, and the owners file was not shown.
-    OwnersNotShown,
+    /// An owner's approval is asked for, and the owners file was not read.
+    OwnersNotRead,
 }
 
 impl Told<'_> {
@@ -65,9 +65,9 @@ impl Told<'_> {
             | Self::MayBypass => LineLevel::Warn,
             Self::BypassNotShown
             | Self::NoAccount
-            | Self::RulesNotShown
+            | Self::RulesNotRead
             | Self::OlderNotShown
-            | Self::OwnersNotShown => LineLevel::NotKnown,
+            | Self::OwnersNotRead => LineLevel::NotKnown,
         }
     }
 
@@ -106,7 +106,7 @@ impl Told<'_> {
                 "{main} asks for a code owner's approval, and the repository has no file that names one. A change can be merged with no owner asked."
             ),
             Self::SomeOwners(path) => format!(
-                "{main} asks for a code owner's approval, and `{path}` names no owner for some paths. A change to those paths can be merged with no owner asked."
+                "{main} asks for a code owner's approval, and `{path}` does not plainly name an owner for every path. A change to a path that it leaves out can be merged with no owner asked."
             ),
             Self::SomeTeams => format!(
                 "{main} asks for a named team's approval of some paths, and not plainly of every one. A change to the others can be merged with nobody of that team asked."
@@ -121,19 +121,19 @@ impl Told<'_> {
                 "The account that asked may bypass rules of {main}. Where that account is firstorder's app, those rules hold no agent back."
             ),
             Self::BypassNotShown => format!(
-                "Who may bypass the rules of {main} is not known: GitHub did not show it. This is no sign that all is well."
+                "Who may bypass the rules of {main} is not known: it could not be read. This is no sign that all is well."
             ),
             Self::NoAccount => format!(
                 "Who may bypass the rules of {main} is not known: the command asked with no token, so GitHub answered for no account. This is no sign that all is well."
             ),
-            Self::RulesNotShown => format!(
-                "What the rules of {main} ask is not known: GitHub did not show them. This is no sign that all is well."
+            Self::RulesNotRead => format!(
+                "What the rules of {main} ask is not known: they could not be read. This is no sign that all is well."
             ),
             Self::OlderNotShown => format!(
-                "What guards {main} is not known: GitHub says that it is protected, and shows an older protection to an administrator alone. This is no sign that all is well."
+                "What guards {main} is not known: it may have an older branch protection, which GitHub shows to an administrator alone, and which this command does not ask for. This is no sign that all is well."
             ),
-            Self::OwnersNotShown => format!(
-                "Whose approval {main} asks for is not known: it asks for a code owner's, and GitHub did not show the file that names them. This is no sign that all is well."
+            Self::OwnersNotRead => format!(
+                "Whose approval {main} asks for is not known: it asks for a code owner's, and the file that names them could not be read. This is no sign that all is well."
             ),
         }
     }
@@ -161,7 +161,7 @@ impl Told<'_> {
                 "In the ruleset that asks for approvals, have GitHub dismiss them when new commits are pushed."
             }
             Self::MayBypass => {
-                "Take firstorder's app, and each role that it has, off the list of who may bypass the ruleset."
+                "Look at who may bypass each ruleset of the branch, and take firstorder's app, and each role that it has, off that list."
             }
             Self::BypassNotShown => {
                 "Look at who may bypass each ruleset of the branch: firstorder's app must not be among them."
@@ -169,13 +169,13 @@ impl Told<'_> {
             Self::NoAccount => {
                 "Set `FIRSTORDER_FORGE_TOKEN` to a token of firstorder's app, or of an administrator, and ask again."
             }
-            Self::RulesNotShown => {
+            Self::RulesNotRead => {
                 "Look at the rulesets of the repository and of its organisation: one of them must ask for a pull request, and for a code owner's approval, or a named team's."
             }
             Self::OlderNotShown => {
                 "Look at the branch protection in the repository's settings, or ask the same in a ruleset, which GitHub shows."
             }
-            Self::OwnersNotShown => {
+            Self::OwnersNotRead => {
                 "Look at the file `CODEOWNERS`, in `.github`, at the repository's root or in `docs`: it must give every path an owner."
             }
         })

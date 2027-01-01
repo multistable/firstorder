@@ -50,7 +50,7 @@ pub(super) fn told(
         Workflows::Read(all) => all,
     };
     let (warned, not_judged) = match warnings(workflows, branch) {
-        Warnings::NotRead => return vec![not_shown(repository)],
+        Warnings::NotRead => return vec![not_read(repository)],
         Warnings::Given {
             warnings,
             not_judged,
@@ -150,12 +150,12 @@ fn given_to(workflow: &Workflow, job: &Job) -> Given {
     }
 }
 
-/// Returns the line that says that the workflows of `repository` were not shown.
-fn not_shown(repository: &RepositoryName) -> GuardLine {
+/// Returns the line that says that the workflows of `repository` were not read.
+fn not_read(repository: &RepositoryName) -> GuardLine {
     GuardLine {
         level: LineLevel::NotKnown,
         says: format!(
-            "What the workflows of `{repository}` give to an agent's branch is not known: GitHub did not show them. This is no sign that all is well."
+            "What the workflows of `{repository}` give to an agent's branch is not known: they could not be read. This is no sign that all is well."
         ),
         mend: Some("Ask with a token that may read the repository's contents, or look at each file of `.github/workflows`.".to_owned()),
     }
