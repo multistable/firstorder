@@ -187,7 +187,6 @@ async fn an_ask_that_its_act_settled_tells_who_acted_and_when_and_takes_no_answe
     let owner = given::first_owner();
     let accept = Command::Accept(Accept {
         brief_revision: NonZeroU32::MIN,
-        cites: None,
     });
     let sign_off = Command::Check(Check {
         check: SIGNOFF.parse().unwrap(),

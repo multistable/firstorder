@@ -152,7 +152,6 @@ async fn may_write<Unit, G: Grants<Unit>>(
         organisation: sender.organisation,
         caller: sender.caller,
         listed: &judging.listed,
-        cites: None,
         board: None,
     };
     let resource = Resource {

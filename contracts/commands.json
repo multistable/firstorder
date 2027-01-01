@@ -68,11 +68,6 @@
         "dropped": "Where a card ends that no one will work on."
       }
     },
-    "CommentId": {
-      "type": "string",
-      "format": "uuid",
-      "description": "A comment's id."
-    },
     "Closing": {
       "description": "How a card was closed, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `merged`: Its work merged. `data`: Its work was done to data, outside any repository. `answer`: It was answered, in words. `duplicate`: It asks what another card asks, and that one goes on. `not_planned`: It ended with nothing done, since no one plans its work.",
       "type": "string",
@@ -113,6 +108,11 @@
       "type": "string",
       "format": "uuid",
       "description": "An actor's id: a person's, an agent's, an automation's or the platform's."
+    },
+    "CommentId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "A comment's id."
     },
     "Addressee": {
       "description": "Whom words or an ask are for: who, never where, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `everyone`: Everyone on the card. `reporter`: The card's reporter. `engineer`: The card's engineer. `duplicate_reporters`: The reporters of the cards closed as duplicates of this one.",
@@ -502,23 +502,21 @@
     },
     "move": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "to": {
           "$ref": "#/$defs/Role",
           "description": "The role to move the card to."
-        },
-        "cites": {
-          "$ref": "#/$defs/CommentId",
-          "description": "A person's words that allow the move, which the mover cites. Absent where the mover moves the card by its own right."
         }
       },
       "required": [
         "to"
       ],
-      "description": "What `move` takes."
+      "description": "What `move` takes. A field that it does not hold is refused."
     },
     "accept": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "brief_revision": {
           "type": "integer",
@@ -526,19 +524,16 @@
           "minimum": 1,
           "maximum": 4294967295,
           "description": "The revision of the brief that is accepted."
-        },
-        "cites": {
-          "$ref": "#/$defs/CommentId",
-          "description": "A person's words that accept the card, which an agent cites. Absent where a person accepts it."
         }
       },
       "required": [
         "brief_revision"
       ],
-      "description": "What `accept` takes."
+      "description": "What `accept` takes. A field that it does not hold is refused."
     },
     "decline": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "brief_revision": {
           "type": "integer",
@@ -546,10 +541,6 @@
           "minimum": 1,
           "maximum": 4294967295,
           "description": "The revision of the brief that is declined."
-        },
-        "cites": {
-          "$ref": "#/$defs/CommentId",
-          "description": "A person's words that decline the card, which an agent cites. Absent where a person declines it."
         },
         "reason": {
           "type": "string",
@@ -560,7 +551,7 @@
         "brief_revision",
         "reason"
       ],
-      "description": "What `decline` takes."
+      "description": "What `decline` takes. A field that it does not hold is refused."
     },
     "close": {
       "type": "object",
@@ -967,6 +958,7 @@
     },
     "waive": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "check": {
           "$ref": "#/$defs/CheckName",
@@ -979,10 +971,6 @@
         "reason": {
           "type": "string",
           "description": "Why it is waived."
-        },
-        "cites": {
-          "$ref": "#/$defs/CommentId",
-          "description": "A person's words that waive it, which an agent cites. Absent where a person waives it."
         }
       },
       "required": [
@@ -990,7 +978,7 @@
         "subject",
         "reason"
       ],
-      "description": "What `waive` takes: the check, named by its subject and its name, as `check` names it."
+      "description": "What `waive` takes: the check, named by its subject and its name, as `check` names it. A field that it does not hold is refused."
     },
     "proof": {
       "type": "object",

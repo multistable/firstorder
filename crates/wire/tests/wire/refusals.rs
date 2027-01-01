@@ -149,13 +149,13 @@ fn each_code_says_the_class_that_the_brief_gives_it() {
     assert_eq!(known, codes);
 }
 
-/// The program's list of codes names each code that the schema knows, once, and no other.
+/// The program's list of codes names each code that the schema knows, once, and no other, but for the five that only a command which cited a person's words met: nothing is refused with them any longer, and the schema keeps them because they were published.
 ///
-/// Scenario: each code of `Code::ALL` is written; the codes that the contract of a refusal knows are read.
+/// Scenario: each code of `Code::ALL`, and each of the five, is printed; the codes that the contract of a refusal knows are read.
 ///
 /// Expected behavior:
-/// - no code is listed twice;
-/// - the list holds the schema's codes, and no other.
+/// - no code is listed twice, and none of the five is listed;
+/// - the list and the five are the schema's codes, and no other.
 #[test]
 fn the_list_of_codes_names_each_known_code_once() {
     let root = schema(REFUSAL);
@@ -165,15 +165,16 @@ fn the_list_of_codes_names_each_known_code_once() {
         .keys()
         .map(String::as_str)
         .collect();
-    let mut listed: Vec<String> = Code::ALL
-        .iter()
-        .map(|code| {
-            serde_json::to_value(code)
-                .unwrap()
-                .as_str()
-                .unwrap()
-                .to_owned()
-        })
+    let retired = [
+        Code::NotTheReporter,
+        Code::NotCitable,
+        Code::NotOnCard,
+        Code::NotAPerson,
+        Code::BeforeBrief,
+    ];
+    let codes = Code::ALL.iter().chain(&retired);
+    let mut listed: Vec<String> = codes
+        .map(|code| Refusal::new(*code, "m").code().to_string())
         .collect();
     known.sort_unstable();
     listed.sort_unstable();

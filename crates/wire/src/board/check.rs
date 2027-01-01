@@ -94,7 +94,7 @@ pub struct CheckWaived {
     pub subject: Open<Subject>,
     /// Why it was waived.
     pub reason: String,
-    /// The person's words that waived it, which an agent cited. Absent where a person waived it themself.
+    /// The person's words that waived it, which an agent cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent where a person waived it themself.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cites: Option<CommentId>,
 }
@@ -116,8 +116,9 @@ pub struct Check {
     pub url: Option<String>,
 }
 
-/// What `waive` takes: the check, named by its subject and its name, as `check` names it.
+/// What `waive` takes: the check, named by its subject and its name, as `check` names it. A field that it does not hold is refused.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Waive {
     /// The check's name.
     pub check: CheckName,
@@ -125,9 +126,6 @@ pub struct Waive {
     pub subject: Subject,
     /// Why it is waived.
     pub reason: String,
-    /// A person's words that waive it, which an agent cites. Absent where a person waives it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cites: Option<CommentId>,
 }
 
 impl Sample for CheckSet {
@@ -155,7 +153,7 @@ impl Sample for CheckSet {
 }
 
 impl Sample for CheckWaived {
-    /// Returns a waiver that an agent cited, and one that a person gave.
+    /// Returns a waiver that an agent cited, as an old log may hold one, and one that a person gave.
     fn samples() -> Vec<Self> {
         vec![
             Self {
@@ -192,7 +190,6 @@ impl Sample for Waive {
             check: CheckName::named("acceptance/2"),
             subject: Subject::Card,
             reason: "No reader needs the policy column.".to_owned(),
-            cites: None,
         }]
     }
 }
