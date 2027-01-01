@@ -306,10 +306,17 @@ async fn two_people_who_pause_a_card_at_one_moment_are_both_kept() {
 
     finished.unwrap();
     assert!(second.is_ok(), "{second:?}");
-    let Some(firstorder_board_application::Read::Card(stands)) = stands else {
-        panic!("the card 1, which this program reads: {stands:?}")
+    let by: Vec<ActorId> = match stands {
+        Some(firstorder_board_application::Read::Card(card)) => {
+            card.pauses.iter().map(|pause| pause.by).collect()
+        }
+        Some(firstorder_board_application::Read::Newer {
+            board: _,
+            kind: _,
+            v: _,
+        })
+        | None => Vec::new(),
     };
-    let by: Vec<ActorId> = stands.pauses.iter().map(|pause| pause.by).collect();
     assert_eq!(by, [other, person()]);
     assert_eq!(code(&refused), Some(Code::PersonOnly));
 }

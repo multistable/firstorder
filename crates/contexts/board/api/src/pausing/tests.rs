@@ -54,28 +54,27 @@ fn a_pause_that_would_stop_nothing_is_told_how_to_halt_the_cards_work() {
 /// - each is answered with a fix that opens by leaving it to a person, and that says that they do it signed in from a browser.
 #[test]
 fn whoever_lets_go_on_what_somebody_else_stopped_is_told_to_leave_it_to_a_person() {
+    let reopen = Reopen {
+        reason: "It came back.".to_owned(),
+    };
+    let back = Move {
+        to: Role::Working,
+        cites: None,
+    };
     let commands = [
-        Command::Resume(Resume { reason: None }),
-        Command::HandBack(HandBack {}),
-        Command::Reopen(Reopen {
-            reason: "It came back.".to_owned(),
-        }),
-        Command::Move(Move {
-            to: Role::Working,
-            cites: None,
-        }),
+        (
+            Command::Resume(Resume { reason: None }),
+            "resumes the card,",
+        ),
+        (Command::HandBack(HandBack {}), "does it"),
+        (Command::Reopen(reopen), "does it"),
+        (Command::Move(back), "does it"),
     ];
 
-    for command in commands {
+    for (command, does) in commands {
         let refusal = Refusal::new(Code::PersonOnly, "The close is somebody else's.");
         let told = stopped(&command, Box::new(refusal.clone())).fixed(Method::Post);
 
-        let resumes = matches!(command, Command::Resume(_));
-        let does = if resumes {
-            "resumes the card,"
-        } else {
-            "does it"
-        };
         let fix = format!(
             "Leave it to a person, who {does} signed in from a browser, by an address of their own, where the program knows its public address: no token that this door reads is such a session, and a laptop's, the owner's own among them, is an agent's."
         );
