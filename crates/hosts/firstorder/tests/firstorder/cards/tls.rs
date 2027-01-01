@@ -97,6 +97,19 @@ fn serving(settings: ServerConfig, answer: &'static [u8]) -> Canned {
     })
 }
 
+/// Returns a server over TLS that hears a call whole, and then writes a page of plain HTTP on the same connection, which is no TLS and breaks it; and the certificate of the authority that vouches for it, as DER, which is none of the machine's.
+pub(crate) fn breaking() -> (Canned, Vec<u8>) {
+    let authority = authority("the authority");
+    let settings = showing(HOST, GOOD, &authority);
+    let breaking = Canned::taking("https", move |mut connection| {
+        let mut tls = ServerConnection::new(Arc::new(settings)).unwrap();
+        let asked = answered(&mut Stream::new(&mut tls, &mut connection), b"");
+        connection.write_all(answer("502 Bad Gateway", "")).unwrap();
+        asked
+    });
+    (breaking, authority.der().to_vec())
+}
+
 /// Returns a server over TLS that answers `answer`, and the certificate of the authority that vouches for it, as PEM, which is none of the machine's.
 pub(crate) fn vouched_for(answer: &'static [u8]) -> (Canned, String) {
     let authority = authority("an authority");
