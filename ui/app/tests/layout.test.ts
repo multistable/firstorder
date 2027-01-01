@@ -18,7 +18,8 @@ const CANVAS = new URL("../../design-system/canvases/screens/", import.meta.url)
 /**
  * The rules that the boards do not write: the first is theirs for every run of facts, and here for every
  * one but that which holds the focus, whose ring it would cut; those after it draw the departures' markup,
- * which no board has; and the last lay out acts that are off in one line, which no board draws.
+ * which no board has; and the last lay out acts that are off, in one line and in a menu, which no board
+ * draws.
  */
 const DEPARTURES = [
   "[data-facts]:not(:has(:focus-visible)) { overflow: hidden }",
@@ -31,6 +32,7 @@ const DEPARTURES = [
   ".k-off > .row { flex-wrap: nowrap }",
   ".k-off > .row + .k-off-why { align-self: stretch }",
   ".k-off > .row + .k-off-why { contain: inline-size }",
+  '.k-chooser-option[aria-disabled="true"] { padding-block: var(--space-8) }',
 ];
 
 /** What the boards style that the layout leaves out, by its selector. */
@@ -122,7 +124,7 @@ function styledByBoards(): string[] {
  *
  * Expected behavior:
  * - what the layout says beside the boards is the cut of a run of facts, narrowed, what draws the
- *   departures, and what lays out acts that are off in one line, and nothing else;
+ *   departures, and what lays out acts that are off, and nothing else;
  * - of each selector that both have, the layout says every declaration of the boards';
  * - the selectors of the boards that the layout has not are the ones that this file lists, each group
  *   with its reason.

@@ -439,8 +439,7 @@ const NOT_HELD = ["Your role, member, does not hold pause or take over.", true, 
 /**
  * The head keeps its line where its acts are off, and the title its room.
  *
- * Scenario: a piece that waits to start is drawn at four widths, for a reader who may do everything and for
- * one who may only read: on a phone, where the acts are in the menu, and at a desk.
+ * Scenario: a piece is drawn at four widths for a reader who may do everything, and for one who may only read.
  *
  * Expected behavior:
  * - for the second the title, each act and More stand where they stand for the first, and are as wide;
@@ -464,4 +463,38 @@ test.for([
 
   expect(stood[1]).toEqual({ ...stood[0], why });
   expect(stood[0]?.wrong).toEqual([]);
+});
+
+/** The least room over and under the words of each act of an open menu, in pixels, within the act. */
+async function rooms(page: Page): Promise<number[]> {
+  const given = await page.evaluate(() =>
+    [...document.querySelectorAll("[role=menuitem]")].map((act) => {
+      const row = act.getBoundingClientRect();
+      const words = act.lastElementChild?.getBoundingClientRect() ?? row;
+      return Math.min(words.top - row.top, row.bottom - words.bottom);
+    }),
+  );
+  return given;
+}
+
+/**
+ * An act of the menu that is off is as high as its word and its reason, with the ring of the focus round it.
+ *
+ * Scenario: the menu is opened for a reader who may only read, on a phone and at a desk.
+ *
+ * Expected behavior:
+ * - each act holds its words and its reason, and over and under them as much room as the ring takes round
+ *   the act beside it, which is 3 px wide and stands 2 px away.
+ */
+test.for([
+  [390, 4],
+  [1440, 2],
+] as const)("an act of the menu that is off holds its reason, at %s px", async ([width, many]) => {
+  const { page, wrong } = await drawn({ width, search: "?may=read" });
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  const stands = await rooms(page);
+  await page.context().close();
+
+  expect(stands.map((room) => room >= 5)).toEqual(Array.from({ length: many }, () => true));
+  expect(wrong).toEqual([]);
 });

@@ -95,3 +95,7 @@ header.line .k-tabs a.k-tab[aria-current="page"] {
   align-self: stretch;
   contain: inline-size;
 }
+/* and an act of a menu that is off holds its word, its reason and room round the two for the ring of the focus */
+.k-chooser-option[aria-disabled="true"] {
+  padding-block: var(--space-8);
+}
