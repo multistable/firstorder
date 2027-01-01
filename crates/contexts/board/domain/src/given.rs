@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a decision reads beside the card, the command and the caller: the policy as the board judges it, the board's channels, who may own a card, the people whom a new card takes from another, the number to give, today's count for each capped tag, the engineers in their order, and an attached file's facts.
+//! What a decision reads beside the card, the command and the caller: the policy as the board judges it, the board's channels, who may own a card, the people whom a new card takes from another, the number to give, today's count for each capped tag, the engineers in their order, what the turns of each kind of session may read, and an attached file's facts.
 //!
 //! The store and the policy's reader build it in the transaction that decides, and speak ids throughout: a name that a person wrote in a policy file is translated at the policy's edge, never here.
 
@@ -31,6 +31,8 @@ pub struct Given {
     pub today: BTreeMap<TagId, u32>,
     /// The engineers, in the round robin's order.
     pub engineers: Vec<Engineer>,
+    /// What the turns of each kind of session may read, by which a turn's words are held or not.
+    pub may_read: MayRead,
     /// The file that an `attach` names, as the store holds it. Absent from any other command.
     pub file: Option<Stored>,
 }
@@ -105,6 +107,41 @@ pub enum Presence {
     Present,
     /// Not present: the round robin passes them, unless no engineer is present.
     Absent,
+}
+
+/// What the turns of each kind of session may read, as the policy in force lets them. It is the one answer to that question: whatever judges a turn by what it may have read asks [`MayRead::of`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MayRead {
+    /// What a build's turns may read.
+    pub build: Data,
+    /// What an investigation's turns may read.
+    pub investigate: Data,
+}
+
+impl MayRead {
+    /// What the program lets each kind read where no policy says otherwise, which none can yet: a build internal data at the most, and an investigation private data too.
+    pub const OF_THE_PROGRAM: Self = Self {
+        build: Data::Internal,
+        investigate: Data::Private,
+    };
+
+    /// Returns what the turns of `kind` may read.
+    #[must_use]
+    pub const fn of(self, kind: Kind) -> Data {
+        match kind {
+            Kind::Build => self.build,
+            Kind::Investigate => self.investigate,
+        }
+    }
+}
+
+/// The most private data that a turn may read, as far as its words are judged by it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Data {
+    /// Public or internal data: none that whoever reads the card may not be told.
+    Internal,
+    /// Private data, which is confidential or restricted, as a customer's records are.
+    Private,
 }
 
 /// Returns whether a person of `role` counts as an engineer, wherever the board judges a role: an engineer or an owner. The round robin's engineers are the policy's list, apart from this.

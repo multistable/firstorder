@@ -274,7 +274,7 @@ fn mark_command(name: &str) -> Option<Command> {
 }
 
 /// Returns the command of the row `name`.
-fn command_for(name: &str) -> Command {
+pub(crate) fn command_for(name: &str) -> Command {
     card_command(name)
         .or_else(|| word_command(name))
         .or_else(|| mark_command(name))

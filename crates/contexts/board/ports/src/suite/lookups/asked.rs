@@ -23,6 +23,7 @@ fn put(n: u8, ask: u128, to: Addressee) -> Line {
             kind: AskKind::Question.into(),
             to: to.into(),
             private: false,
+            held_for: None,
             question: "Does the export keep the header?".to_owned(),
             options: Vec::new(),
             recommend: None,

@@ -48,6 +48,10 @@ front:
   # ranges have no default, since they are also what a front that was taken over reaches. Where
   # `signIn` is not given, nobody signs in from a browser, and the front reaches nothing outside
   # but its database.
+  # `poolIssuers`, where it is given, lists the issuers whose word the front takes for which
+  # program calls it as a pool's runner, each by the name that it gives itself, as the issuer of
+  # `signIn` is. It is given only with `signIn`, whose `outside` holds the ranges of these too.
+  # Where it is not, each pool calls by its pool token.
 
 # The engine, which advances cards and acts outside, and the job before a roll-out: what each
 # pod asks for.

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A pool, where turns run: its room for each kind of session, how it proves itself, and the runner (of a pool) whose calls the program acts on; and, below it, its claim of an attempt, and the pause of an organisation, which stands over all of its pools.
+//! A pool, where turns run: its room for each kind of session, how it proves itself, the audience of a token that proves it, and the runner (of a pool) whose calls the program acts on; and, below it, its claim of an attempt, and the pause of an organisation, which stands over all of its pools.
 
 mod claim;
 mod pause;
 
-use wire::access::Kind;
+use wire::access::{Kind, OrganisationId};
 use wire::flow::{RunnerBuild, RunnerId, RunnerVersion};
 use wire::object::Id;
 
@@ -54,6 +54,12 @@ pub enum Proof {
     },
     /// A token that the program itself gives the pool.
     PoolToken,
+}
+
+/// Returns the audience that a token must be for to prove that whoever shows it is the runner (of a pool) of the pool `pool` of `organisation`: a text that names both, so that a token signed for one pool proves itself at no other.
+#[must_use]
+pub fn pool_audience(organisation: &OrganisationId, pool: &Id) -> String {
+    format!("firstorder:{organisation}/pool/{pool}")
 }
 
 /// A pool, as its maker says it.

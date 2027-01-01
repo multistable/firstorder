@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of asking an issuer: a browser is sent with what the issuer is to have of the request and with nothing else; a code is exchanged once, with its verifier, for what the token says; and an issuer that refuses, one that is away and a token that is not believed are told apart.
+//! The clauses of asking an issuer: a browser is sent with what the issuer is to have of the request and with nothing else; a code is exchanged once, with its verifier, for what the token says; and an issuer that refuses, one that is away and a token that is not believed are told apart. The clauses of asking an issuer of workloads are in `workload`.
+
+pub(super) mod workload;
 
 use access_domain::sign_in::{Asked, Draws, Nonce, ask};
 

@@ -15,6 +15,7 @@ use crate::given::kept;
 fn note(text: &str) -> Event {
     Event::NoteAdded(NoteAdded {
         text: text.to_owned(),
+        private: false,
     })
 }
 

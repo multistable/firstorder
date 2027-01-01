@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# The issuers of pools for the engine, which no pool calls, and which the program refuses beside
+# `--part engine`.
+# Helm says: at '/engine': additional properties 'poolIssuers' not allowed
+engine:
+  poolIssuers:
+    - https://cluster.example

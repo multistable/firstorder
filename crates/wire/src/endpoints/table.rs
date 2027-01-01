@@ -136,7 +136,7 @@ pub enum Credential {
     Laptop,
     /// An automation's token.
     Automation,
-    /// A pool's token.
+    /// A pool's token; or, of a pool that is kept with an issuer, a token that this one signs for the pool's runner (of a pool).
     Pool,
     /// An attempt's token.
     Attempt,
