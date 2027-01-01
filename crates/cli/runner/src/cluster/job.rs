@@ -8,18 +8,15 @@ use k8s_openapi::ByteString;
 use k8s_openapi::api::batch::v1::{
     Job, JobSpec, PodFailurePolicy, PodFailurePolicyOnPodConditionsPattern, PodFailurePolicyRule,
 };
-use k8s_openapi::api::core::v1::{
-    Capabilities, Container, Pod, PodSecurityContext, PodSpec, PodTemplateSpec, SeccompProfile,
-    Secret, SecretVolumeSource, SecurityContext, Volume, VolumeMount,
-};
+use k8s_openapi::api::core::v1::{Pod, PodTemplateSpec, Secret};
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::{ObjectMeta, OwnerReference};
 use sha2::{Digest as _, Sha256};
 use wire::access::OrganisationId;
-use wire::board::Seconds;
 use wire::flow::{AttemptNumber, AttemptRef, TurnNumber};
-use wire::object::Id;
 
 use super::failure::ClusterFailure;
+use super::session::JobSession;
+use crate::PoolName;
 
 /// What the name of an attempt's Job begins with. What follows is [`HEX`] characters of a digest.
 const PREFIX: &str = "fo-";
@@ -37,24 +34,16 @@ const CARD: &str = "firstorder-card";
 const TURN: &str = "firstorder-turn";
 /// The label that names the attempt within its turn.
 const ATTEMPT: &str = "firstorder-attempt";
+/// The label that says the session's kind, for a person: the attempt is not read from it.
+const KIND: &str = "firstorder-kind";
+/// The label of what a pool runs to try itself, and for no attempt, whatever its other labels say.
+const SELF_TEST: &str = "firstorder-self-test";
 
-/// The one container of an attempt's pod.
-pub(super) const SESSION: &str = "session";
+/// What the value of [`ORGANISATION`] ends with where the organisation's id ends with a hyphen, as an id may and no label's value does. No id holds a `_`, so it is no other organisation's.
+const AFTER_A_HYPHEN: &str = "_x";
 
 /// The condition of a pod that its cluster takes back: evicted, drained or preempted, or its node gone.
 pub(super) const TAKEN_BACK: &str = "DisruptionTarget";
-
-/// The volume that shows an attempt's Secret, each of whose files stands in [`ORDER_FOLDER`].
-const ORDER: &str = "order";
-
-/// The folder in which the session reads its work order and its token.
-const ORDER_FOLDER: &str = "/run/order";
-
-/// The user and the group that the session runs as, which are nobody's on a node.
-const NOBODY: i64 = 65532;
-
-/// How long a pod that is asked to end may take, in seconds.
-const GRACE_SECONDS: i64 = 180;
 
 /// How long a Job is there after it ended, in seconds, where no runner removes it.
 const KEPT_SECONDS: i32 = 3600;
@@ -64,19 +53,8 @@ const KEPT_SECONDS: i32 = 3600;
 pub struct ClusterPool {
     /// The namespace in which each attempt's Job and Secret are made.
     pub namespace: String,
-    /// The organisation whose pool it is.
-    pub organisation: OrganisationId,
-    /// The pool.
-    pub pool: Id,
-}
-
-/// What an attempt's Job runs. It is what every attempt's session needs, whatever its kind: the account that it runs as, what it may use, where it may run and what else it is given are not here, and a cluster that holds its Jobs to those refuses one that is made from this alone.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct JobSession {
-    /// The image, by its digest.
-    pub image: String,
-    /// How long it may run, after which the cluster ends it.
-    pub longest: Seconds,
+    /// The pool, which the runner's own token names.
+    pub pool: PoolName,
 }
 
 /// What a cluster calls one Job, and no other that has or had its name.
@@ -120,7 +98,7 @@ impl ClusterPool {
     pub(super) fn name(&self, attempt: AttemptRef) -> String {
         let whole = format!(
             "{}/{}/{}/{}/{}",
-            self.organisation, self.pool, attempt.card, attempt.turn, attempt.attempt
+            self.pool.organisation, self.pool.id, attempt.card, attempt.turn, attempt.attempt
         );
         let mut digest = hex::encode(Sha256::digest(whole));
         digest.truncate(HEX);
@@ -130,8 +108,8 @@ impl ClusterPool {
     /// Returns the labels of `attempt`'s Job and of its pod, from which the attempt is read again.
     fn labels(&self, attempt: AttemptRef) -> BTreeMap<String, String> {
         [
-            (ORGANISATION, self.organisation.to_string()),
-            (POOL, self.pool.to_string()),
+            (ORGANISATION, labelling(&self.pool.organisation)),
+            (POOL, self.pool.id.to_string()),
             (CARD, attempt.card.to_string()),
             (TURN, attempt.turn.to_string()),
             (ATTEMPT, attempt.attempt.to_string()),
@@ -142,10 +120,11 @@ impl ClusterPool {
 
     /// Returns what a list is asked for by: the labels that the pool's every Job and pod has.
     pub(super) fn selector(&self) -> String {
-        format!("{ORGANISATION}={},{POOL}={}", self.organisation, self.pool)
+        let organisation = labelling(&self.pool.organisation);
+        format!("{ORGANISATION}={organisation},{POOL}={}", self.pool.id)
     }
 
-    /// Returns the attempt of this pool that `job` is of: the one that its labels say, where its name is the one that they give. None where it is no attempt's.
+    /// Returns the attempt of this pool that `job` is of: the one that its labels say, where its name is the one that they give. None where it is no attempt's, as where the pool runs it to try itself.
     pub(super) fn attempt(&self, job: &Job) -> Option<AttemptRef> {
         let attempt = self.labelled(&job.metadata)?;
         (job.metadata.name == Some(self.name(attempt))).then_some(attempt)
@@ -159,6 +138,9 @@ impl ClusterPool {
     /// Returns the attempt of this pool that the labels of `metadata` say, where they are all that such an attempt's Job and pod have.
     fn labelled(&self, metadata: &ObjectMeta) -> Option<AttemptRef> {
         let labels = metadata.labels.as_ref()?;
+        if labels.contains_key(SELF_TEST) {
+            return None;
+        }
         let attempt = AttemptRef {
             card: labels.get(CARD)?.parse().ok()?,
             turn: TurnNumber::new(labels.get(TURN)?.parse().ok()?),
@@ -171,30 +153,10 @@ impl ClusterPool {
             .then_some(attempt)
     }
 
-    /// Returns the attempt that `job` is of, as [`attempt`](Self::attempt) does, and none where its name is not of the form of an attempt's.
-    ///
-    /// # Errors
-    ///
-    /// Returns that the Job is somebody else's, where it has the form of an attempt's name and its labels do not say that attempt.
-    pub(super) fn attempt_named(&self, job: &Job) -> Result<Option<AttemptRef>, ClusterFailure> {
-        let name = job.metadata.name.as_deref().unwrap_or_default();
-        let of_the_form = name.strip_prefix(PREFIX).is_some_and(|digest| {
-            digest.len() == HEX
-                && digest
-                    .bytes()
-                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        });
-        match self.attempt(job) {
-            Some(attempt) => Ok(Some(attempt)),
-            None if of_the_form => Err(ClusterFailure::Strange(name.to_owned())),
-            None => Ok(None),
-        }
-    }
-
     /// Returns the Job of `attempt`, whose one pod runs `session` once and is never started again.
-    pub(super) fn job(&self, attempt: AttemptRef, session: &JobSession) -> Job {
-        let labels = self.labels(attempt);
-        let longest = i64::from(session.longest.get().get());
+    pub(super) fn job(&self, attempt: AttemptRef, session: &JobSession<'_>) -> Job {
+        let mut labels = self.labels(attempt);
+        labels.insert(KIND.to_owned(), session.kind());
         // Where the cluster takes the pod back, the Job fails and says that this is why: a Job
         // whose pod is gone has no other word of it.
         let taken_back = PodFailurePolicyRule {
@@ -210,13 +172,14 @@ impl ClusterPool {
                 name: Some(self.name(attempt)),
                 namespace: Some(self.namespace.clone()),
                 labels: Some(labels.clone()),
+                annotations: session.annotations(),
                 ..ObjectMeta::default()
             },
             spec: Some(JobSpec {
                 backoff_limit: Some(0),
                 parallelism: Some(1),
                 completions: Some(1),
-                active_deadline_seconds: Some(longest),
+                active_deadline_seconds: Some(session.longest()),
                 ttl_seconds_after_finished: Some(KEPT_SECONDS),
                 pod_failure_policy: Some(PodFailurePolicy {
                     rules: vec![taken_back],
@@ -224,9 +187,10 @@ impl ClusterPool {
                 template: PodTemplateSpec {
                     metadata: Some(ObjectMeta {
                         labels: Some(labels),
+                        annotations: session.annotations(),
                         ..ObjectMeta::default()
                     }),
-                    spec: Some(pod(self.name(attempt), &session.image, longest)),
+                    spec: Some(session.pod(attempt, self.name(attempt))),
                 },
                 ..JobSpec::default()
             }),
@@ -268,52 +232,13 @@ impl ClusterPool {
     }
 }
 
-/// Returns the pod of an attempt's Job, which runs `image` for `longest` seconds at most, as nobody, with no right of the cluster's and no way to change what it was given: the files of the Secret `secret`, before which it does not begin.
-fn pod(secret: String, image: &str, longest: i64) -> PodSpec {
-    PodSpec {
-        automount_service_account_token: Some(false),
-        enable_service_links: Some(false),
-        restart_policy: Some("Never".to_owned()),
-        active_deadline_seconds: Some(longest),
-        termination_grace_period_seconds: Some(GRACE_SECONDS),
-        security_context: Some(PodSecurityContext {
-            run_as_non_root: Some(true),
-            run_as_user: Some(NOBODY),
-            run_as_group: Some(NOBODY),
-            seccomp_profile: Some(SeccompProfile {
-                type_: "RuntimeDefault".to_owned(),
-                localhost_profile: None,
-            }),
-            ..PodSecurityContext::default()
-        }),
-        containers: vec![Container {
-            name: SESSION.to_owned(),
-            image: Some(image.to_owned()),
-            security_context: Some(SecurityContext {
-                allow_privilege_escalation: Some(false),
-                read_only_root_filesystem: Some(true),
-                capabilities: Some(Capabilities {
-                    drop: Some(vec!["ALL".to_owned()]),
-                    add: None,
-                }),
-                ..SecurityContext::default()
-            }),
-            volume_mounts: Some(vec![VolumeMount {
-                name: ORDER.to_owned(),
-                mount_path: ORDER_FOLDER.to_owned(),
-                read_only: Some(true),
-                ..VolumeMount::default()
-            }]),
-            ..Container::default()
-        }],
-        volumes: Some(vec![Volume {
-            name: ORDER.to_owned(),
-            secret: Some(SecretVolumeSource {
-                secret_name: Some(secret),
-                ..SecretVolumeSource::default()
-            }),
-            ..Volume::default()
-        }]),
-        ..PodSpec::default()
-    }
+/// Returns the value of the label that names `organisation`.
+fn labelling(organisation: &OrganisationId) -> String {
+    let id = organisation.as_str();
+    let end = if id.ends_with('-') {
+        AFTER_A_HYPHEN
+    } else {
+        ""
+    };
+    format!("{id}{end}")
 }

@@ -8,7 +8,9 @@ use k8s_openapi::api::core::v1::{ContainerState, Pod, PodStatus};
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
 use wire::flow::ReturnedLoss;
 
-use super::job::{SESSION, TAKEN_BACK};
+use super::Unbegun;
+use super::job::TAKEN_BACK;
+use super::session::SESSION;
 use crate::Standing;
 
 /// Returns how the attempt of `job` stands, where `pods` holds every pod of its pool: by its pod, and by the Job alone once that is gone. A cluster makes one pod for a Job, and in a rare case a second: then the attempt runs while either does.
@@ -27,8 +29,31 @@ pub(super) fn of(job: &Job, pods: &[Pod]) -> Standing {
 }
 
 /// Whether `pod` is not over and is of none of `jobs`, as where somebody removed its Job and left it: whatever it runs, it runs still.
-pub(super) fn outlives_its_job(pod: &Pod, jobs: &[Job]) -> bool {
+pub(super) fn outlives_its_job(pod: &Pod, jobs: &[&Job]) -> bool {
     !pod.status.as_ref().is_some_and(is_over) && !jobs.iter().any(|job| is_of(pod, job))
+}
+
+/// Returns the pod of `job` in `pods` whose session has not begun, where there is one.
+pub(super) fn unbegun_of(job: &Job, pods: &[Pod]) -> Option<Unbegun> {
+    let mut own = pods.iter().filter(|pod| is_of(pod, job));
+    own.find_map(|pod| unbegun(pod, Unbegun::Waits))
+}
+
+/// Returns `pod` where it is not over and its session has not begun: as one that a machine took, where its status says so, and as `untaken` says where it does not.
+pub(super) fn unbegun(pod: &Pod, untaken: impl Fn(String) -> Unbegun) -> Option<Unbegun> {
+    let nothing = PodStatus::default();
+    let status = pod.status.as_ref().unwrap_or(&nothing);
+    let waits = match Session::of(status) {
+        Session::NotBegun => !is_over(status),
+        Session::Runs | Session::Exited(_) => false,
+    };
+    let name = pod.metadata.name.clone().filter(|_| waits)?;
+    let taken = has_a_node(status) || !matches!(status.phase.as_deref(), None | Some("Pending"));
+    Some(if taken {
+        Unbegun::Taken(name)
+    } else {
+        untaken(name)
+    })
 }
 
 /// Whether `job` made `pod`.
@@ -127,6 +152,16 @@ fn is_over(status: &PodStatus) -> bool {
 
 /// Whether `status` says that the cluster takes its pod back.
 fn is_taken_back(status: &PodStatus) -> bool {
+    holds(status, TAKEN_BACK)
+}
+
+/// Whether `status` says that a machine took its pod.
+fn has_a_node(status: &PodStatus) -> bool {
+    holds(status, "PodScheduled")
+}
+
+/// Whether the condition `name` of `status` is said to hold.
+fn holds(status: &PodStatus, name: &str) -> bool {
     let mut conditions = status.conditions.iter().flatten();
-    conditions.any(|condition| condition.type_ == TAKEN_BACK && condition.status == "True")
+    conditions.any(|condition| condition.type_ == name && condition.status == "True")
 }

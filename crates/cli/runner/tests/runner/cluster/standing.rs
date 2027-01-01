@@ -6,7 +6,7 @@ use firstorder_runner::testing::ClusterInMemory;
 use serde_json::{Value, json};
 use wire::flow::ReturnedLoss;
 
-use super::{made, pool};
+use super::{held, made, pool};
 use crate::made::attempt;
 
 /// When a session began, or a pod got its node.
@@ -56,7 +56,7 @@ async fn standing(job: Value, pods: Vec<Value>) -> Standing {
     let asked_by = cluster.asked_by(pool());
     made(&asked_by, 1).await;
     cluster.show(attempt(1), job, pods);
-    let held = asked_by.held().await.unwrap();
+    let held = held(&asked_by).await.unwrap();
     assert_eq!(held.len(), 1);
     assert_eq!(held[0].attempt, attempt(1));
     held[0].standing
