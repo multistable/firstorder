@@ -4,6 +4,62 @@
 use firstorder_http::{BAD_KEY, REPORT};
 use wire::{Code, Open};
 
+/// The codes that a turn does nothing about but report, as one pattern: a fault of the program's own, and each that no command of a turn's meets. They stand apart so that the match of every code with its fix is one that a reader takes in.
+macro_rules! reported {
+    () => {
+        Code::Bug
+            | Code::NotAnEngineer
+            | Code::NotAnOwner
+            | Code::NotTheReporter
+            | Code::NotCitable
+            | Code::NotOnCard
+            | Code::NotAPerson
+            | Code::BeforeBrief
+            | Code::NoOrganisation
+            | Code::NoObject
+            | Code::NotSignedIn
+            | Code::TokenEnded
+            | Code::NoPool
+            | Code::NoTurn
+            | Code::HoldsNul
+            | Code::NoRoute
+            | Code::Away
+            | Code::AlreadyPaused
+            | Code::NotPaused
+            | Code::NotLive
+            | Code::TooLong
+            | Code::AddressTaken
+            | Code::DatabaseDown
+            | Code::SmokeFailed
+            | Code::NotWell
+            | Code::NotACase
+            | Code::UnknownRule
+            | Code::BadPolicy
+            | Code::Drifted
+            | Code::PlanShape
+            | Code::PlanWithoutAim
+            | Code::PlanWithoutProof
+            | Code::PlanWithoutBehind
+            | Code::CriterionUnknown
+            | Code::PieceWithoutProof
+            | Code::PieceNeedsUnknown
+            | Code::PieceCycle
+            | Code::MilestoneFollowsUnknown
+            | Code::SignerUnknown
+            | Code::PieceIdReused
+            | Code::CriterionNumberReused
+            | Code::TypeUnknown
+            | Code::DecisionUnknown
+            | Code::BudgetOverCeiling
+            | Code::PieceAlreadyCut
+            | Code::AlreadyExists
+            | Code::AnswerLost
+            | Code::ManagedElsewhere
+            | Code::Invalid
+            | Code::Usage
+    };
+}
+
 /// The fix of a command that names a thing that is not there, or that its turn does not see.
 const NOT_THERE: &str = "Read the turn's card, name what it holds by the id that it has there, or what the refusal's sentence asks for, and send the command again under a new key.";
 
@@ -94,54 +150,6 @@ const fn known(code: Code) -> &'static str {
         Code::Leak => LEAK,
         Code::NewerCard => NEWER_CARD,
         Code::Busy => BUSY,
-        Code::Bug
-        | Code::NotAnEngineer
-        | Code::NotAnOwner
-        | Code::NotTheReporter
-        | Code::NotCitable
-        | Code::NotOnCard
-        | Code::NotAPerson
-        | Code::BeforeBrief
-        | Code::NoOrganisation
-        | Code::NoObject
-        | Code::NotSignedIn
-        | Code::TokenEnded
-        | Code::NoPool
-        | Code::NoTurn
-        | Code::HoldsNul
-        | Code::NoRoute
-        | Code::Away
-        | Code::AlreadyPaused
-        | Code::NotPaused
-        | Code::NotLive
-        | Code::TooLong
-        | Code::AddressTaken
-        | Code::DatabaseDown
-        | Code::SmokeFailed
-        | Code::NotACase
-        | Code::UnknownRule
-        | Code::BadPolicy
-        | Code::Drifted
-        | Code::PlanShape
-        | Code::PlanWithoutAim
-        | Code::PlanWithoutProof
-        | Code::PlanWithoutBehind
-        | Code::CriterionUnknown
-        | Code::PieceWithoutProof
-        | Code::PieceNeedsUnknown
-        | Code::PieceCycle
-        | Code::MilestoneFollowsUnknown
-        | Code::SignerUnknown
-        | Code::PieceIdReused
-        | Code::CriterionNumberReused
-        | Code::TypeUnknown
-        | Code::DecisionUnknown
-        | Code::BudgetOverCeiling
-        | Code::PieceAlreadyCut
-        | Code::AlreadyExists
-        | Code::AnswerLost
-        | Code::ManagedElsewhere
-        | Code::Invalid
-        | Code::Usage => REPORT,
+        reported!() => REPORT,
     }
 }

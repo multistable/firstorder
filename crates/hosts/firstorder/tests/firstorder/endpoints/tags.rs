@@ -25,7 +25,7 @@ fn ids(answer: &Value) -> Vec<&str> {
 /// Scenario: the program serves the organisation `local`, made on an empty test database with a first token and a policy that declares three tags; the organisation `beta` is made there with a live token of its own; `local`'s token lists the tags with no query, and then one at a time, the second page by the first's `after`; it reads `paused`, and `missing`, which no tag is; and `beta`'s token lists the tags of `local`.
 ///
 /// Expected behavior:
-/// - the whole list is 200, and holds `channel-night`, `paused` and `quarantined`, and has neither guidance nor `after`;
+/// - the whole list is 200, and holds `channel-night`, `frozen` and `paused`, and has neither guidance nor `after`;
 /// - the first page of one holds the first, whose id is its `after`, and its guidance is what this test writes out; the page after that id holds the second;
 /// - `paused` is 200, and is the object that the list gives; `missing` is 404 `no_object`, with its fix; `beta`'s is 404 `no_organisation`;
 /// - each answer is one that the contract defines for it.
@@ -57,7 +57,7 @@ async fn an_organisations_tags_are_listed_and_read_by_its_own_token_alone() {
         assert_eq!(*status, expected, "{answer}");
         assert!(defined(TAGS, definition, answer), "{answer}");
     }
-    assert_eq!(ids(&whole.1), ["channel-night", "paused", "quarantined"]);
+    assert_eq!(ids(&whole.1), ["channel-night", "frozen", "paused"]);
     assert_eq!(whole.1["result"].get("guidance"), None);
     assert_eq!(whole.1["result"].get("after"), None);
     assert_eq!(ids(&first.1), ["channel-night"]);
@@ -66,8 +66,8 @@ async fn an_organisations_tags_are_listed_and_read_by_its_own_token_alone() {
         first.1["result"]["guidance"],
         "More of the 3 stand after these."
     );
-    assert_eq!(ids(&second.1), ["paused"]);
-    assert_eq!(paused.1["result"], whole.1["result"]["items"][1]);
+    assert_eq!(ids(&second.1), ["frozen"]);
+    assert_eq!(paused.1["result"], whole.1["result"]["items"][2]);
     assert_eq!(
         (&missing.1["error"]["code"], &missing.1["fix"]),
         (

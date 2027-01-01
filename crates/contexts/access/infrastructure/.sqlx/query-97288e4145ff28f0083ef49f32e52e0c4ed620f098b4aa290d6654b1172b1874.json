@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO consents (org, id, member, app, installation, code, kept) VALUES (\n                $1::text, $2, $3, $4, $5, $6,\n                timestamptz 'epoch' + $7::bigint * interval '1 microsecond'\n            )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "97288e4145ff28f0083ef49f32e52e0c4ed620f098b4aa290d6654b1172b1874"
+}

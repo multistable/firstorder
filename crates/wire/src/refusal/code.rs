@@ -27,6 +27,7 @@ macro_rules! invalid {
             | Self::BadPolicy
             | Self::Drifted
             | Self::SmokeFailed
+            | Self::NotWell
             | Self::PlanShape
             | Self::PlanWithoutAim
             | Self::PlanWithoutProof
@@ -171,6 +172,8 @@ pub enum Code {
     Drifted,
     /// The walk of the card that `smoke` created is not whole. `reason` says why: the step whose line did not come in its time, `created`, `begun`, `claimed`, `started`, `ended` or `closed`; or `other_pool`, where another pool claimed the attempt, `lost`, where the attempt was lost, `ended_otherwise`, where the turn ended and not completed, `spent`, where it spent something, or `interrupted`, where a signal stopped the command. `details` says how far the walk came, and by which line the card was closed.
     SmokeFailed,
+    /// A check that `doctor` made found a fault. `details` holds each check that it made, with what it found, those that found none among them.
+    NotWell,
     /// The text does not read as a plan: it holds a key that a plan does not hold, a card's headline or acceptance block among them, a value of the wrong form, or a shape of a brief other than the second; or the plan names one id twice. `details` says where.
     PlanShape,
     /// The plan says no aim: what will be true when its project is done.
@@ -209,7 +212,7 @@ pub enum Code {
     NoRoute,
     /// A write does not hold: a field that it does not know, or a value that does not read; `details` lists its problems, each where it is.
     Invalid,
-    /// Something that the program needs in order to answer, the database, the server that it calls, the issuer that people sign in at or the one that vouches for a pool's runner, cannot be reached now or did not answer in time; a refusal names the first two by their host, with its port or its database's name, and never by a user or a password. Or a signal stopped `up` before it served, and the same line again goes on from what it made. Or a member's invitation was sent, and its answer was lost, which `reason` says, `invitation_lost`: the file of its code is removed, and the same line again makes another code.
+    /// Something that the program needs in order to answer, the database, the server that it calls, the issuer that people sign in at or the one that vouches for a pool's runner, cannot be reached now or did not answer in time; a refusal names the first two by their host, with its port or its database's name, and never by a user or a password. Of a call of the server, `reason` says `no_connection` where nothing took it, and `late` where no answer came in its time. Or a signal stopped `up` before it served, and the same line again goes on from what it made. Or a member's invitation was sent, and its answer was lost, which `reason` says, `invitation_lost`: the file of its code is removed, and the same line again makes another code. Or no check of `doctor` found a fault, and one read nothing that the same line may read when it is run again; `details` says what each check found. Where none may, the code is that of the first such check's own refusal, with the same `details`.
     Away,
     /// The program failed, and its trace says where.
     Bug,
@@ -276,6 +279,7 @@ impl Code {
         Self::BadPolicy,
         Self::Drifted,
         Self::SmokeFailed,
+        Self::NotWell,
         Self::PlanShape,
         Self::PlanWithoutAim,
         Self::PlanWithoutProof,

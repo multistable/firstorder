@@ -15,12 +15,21 @@ pub enum App {
 }
 
 impl App {
+    /// Every app.
+    pub const ALL: [Self; 1] = [Self::GitHub];
+
     /// Returns the app's word, which a route's row writes.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
             Self::GitHub => "github",
         }
+    }
+
+    /// Returns the app that `word` writes; none where it is no app's.
+    #[must_use]
+    pub fn read(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|each| each.word() == word)
     }
 }
 
@@ -56,7 +65,7 @@ impl Installation {
     }
 }
 
-/// The routes that the cell keeps, bound to no organisation: one for an app and a service's id at the most, so that no installation is two organisations'. It reads them, and keeps none.
+/// The routes that the cell keeps, bound to no organisation: one for an app and a service's id at the most, so that no installation is two organisations'. It reads them, and keeps none: one is kept as its installation is bound, by [`Installations::bind_installation`](crate::Installations::bind_installation), in a unit of the organisation's.
 pub trait Routes: Send + Sync {
     /// Returns the organisation that `installation` belongs to; none where no route of it is kept, and none where that organisation was removed, so that its caller cannot tell the two apart.
     ///

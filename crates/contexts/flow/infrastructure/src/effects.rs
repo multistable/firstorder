@@ -3,7 +3,7 @@
 
 use std::num::NonZeroU16;
 
-use flow_domain::{EffectId, EffectKind, KeptEffect};
+use flow_domain::{EffectId, EffectKey, EffectKind, KeptEffect};
 use flow_ports::{Effects, Failure, NOT_THE_EFFECTS_ORGANISATIONS};
 use pg::{Bound, Transaction};
 use uuid::Uuid;
@@ -82,11 +82,10 @@ impl Effects for PostgresEffects {
     async fn lock_effect(
         &self,
         mut unit: Transaction,
-        card: CardId,
-        kind: EffectKind,
+        key: EffectKey,
     ) -> Result<(Transaction, Option<KeptEffect>), Failure> {
         let org = self.ours(&unit)?;
-        unit.take(EFFECTS, &key(card, kind)).map_err(|_| {
+        unit.take(EFFECTS, &lock_of(key)).map_err(|_| {
             Failure::Misused(
                 "The lock of an effect came after a lock or a time that comes after it.",
             )
@@ -99,8 +98,8 @@ impl Effects for PostgresEffects {
                 (extract(epoch FROM failing_since) * 1000000)::bigint AS failing_since
             FROM effects WHERE org = $1 AND card = $2 AND kind = $3 FOR UPDATE"#,
             org,
-            card.as_uuid(),
-            kind.number()
+            card_of(key),
+            key.kind().number()
         )
         .fetch_optional(unit.connection())
         .await
@@ -111,20 +110,19 @@ impl Effects for PostgresEffects {
     async fn owe(
         &self,
         mut unit: Transaction,
-        card: CardId,
-        kind: EffectKind,
+        key: EffectKey,
         at: Time,
     ) -> Result<Transaction, Failure> {
         let org = self.ours(&unit)?;
-        locked(&unit, card, kind)?;
+        locked(&unit, key)?;
         let due = written(at)?;
         let owed = sqlx::query!(
             "INSERT INTO effects (org, card, kind, due_at)
             VALUES ($1, $2, $3, timestamptz 'epoch' + $4::bigint * interval '1 second' + $5::bigint * interval '1 microsecond')
             ON CONFLICT (org, card, kind) DO NOTHING",
             org,
-            card.as_uuid(),
-            kind.number(),
+            card_of(key),
+            key.kind().number(),
             due.seconds,
             due.micros
         )
@@ -144,7 +142,7 @@ impl Effects for PostgresEffects {
         effect: &KeptEffect,
     ) -> Result<Transaction, Failure> {
         let org = self.ours(&unit)?;
-        locked(&unit, effect.card, effect.kind)?;
+        locked(&unit, effect.key)?;
         let tries = i32::try_from(effect.tries)
             .map_err(|_| Failure::Misused("An effect's tries are more than the store keeps."))?;
         let due = written(effect.due)?;
@@ -183,7 +181,7 @@ impl Effects for PostgresEffects {
         effect: &KeptEffect,
     ) -> Result<Transaction, Failure> {
         let org = self.ours(&unit)?;
-        locked(&unit, effect.card, effect.kind)?;
+        locked(&unit, effect.key)?;
         let removed = sqlx::query!(
             "DELETE FROM effects WHERE org = $1 AND id = $2",
             org,
@@ -285,6 +283,9 @@ fn kept(row: &Row) -> Result<Option<KeptEffect>, Failure> {
     let Some(kind) = EffectKind::of(row.kind) else {
         return Ok(None);
     };
+    let key = match kind {
+        EffectKind::ReadPulls => EffectKey::ReadPulls(CardId::from_uuid(row.card)),
+    };
     let tries = u32::try_from(row.tries).map_err(|_| {
         Failure::Corrupt(format!(
             "An effect's tries are kept as {}, which counts none.",
@@ -293,8 +294,7 @@ fn kept(row: &Row) -> Result<Option<KeptEffect>, Failure> {
     })?;
     Ok(Some(KeptEffect {
         id: EffectId::numbered(row.id.as_u128()),
-        card: CardId::from_uuid(row.card),
-        kind,
+        key,
         tries,
         due: time(row.due)?,
         ends: row.ends.map(time).transpose()?,
@@ -307,15 +307,22 @@ const fn row_of(id: EffectId) -> Uuid {
     Uuid::from_u128(id.number())
 }
 
-/// Returns the key of the lock of the effect of `kind` that `card` owes: the card's id, then the kind's number.
-fn key(card: CardId, kind: EffectKind) -> Vec<u8> {
-    let card = card.as_uuid();
-    [card.as_bytes().as_slice(), &kind.number().to_be_bytes()].concat()
+/// Returns the card that owes the effect known by `key`, as the column holds it.
+const fn card_of(key: EffectKey) -> Uuid {
+    match key {
+        EffectKey::ReadPulls(card) => card.as_uuid(),
+    }
 }
 
-/// Answers whether `unit` has locked the effect of `kind` that `card` owes, and [`Failure::Misused`] where it has not.
-fn locked(unit: &Transaction, card: CardId, kind: EffectKind) -> Result<(), Failure> {
-    if unit.taken(EFFECTS, &key(card, kind)) {
+/// Returns the key of the lock of the effect known by `key`: the id of the card that owes it, then its kind's number.
+fn lock_of(key: EffectKey) -> Vec<u8> {
+    let (card, kind) = (card_of(key), key.kind().number());
+    [card.as_bytes().as_slice(), &kind.to_be_bytes()].concat()
+}
+
+/// Answers whether `unit` has locked the effect known by `key`, and [`Failure::Misused`] where it has not.
+fn locked(unit: &Transaction, key: EffectKey) -> Result<(), Failure> {
+    if unit.taken(EFFECTS, &lock_of(key)) {
         return Ok(());
     }
     Err(Failure::Misused(

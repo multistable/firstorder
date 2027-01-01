@@ -6,7 +6,7 @@ use std::future::Future;
 use std::pin::pin;
 
 use flow_application::{
-    Advanced, ArrivalNumber, Dropped, Engine, Failed, Failure, Performed, Taking,
+    Advanced, ArrivalNumber, Dropped, EffectKey, Engine, Failed, Failure, Performed, Taking,
 };
 use wire::access::OrganisationId;
 use wire::board::{CardId, Seq};
@@ -115,8 +115,8 @@ pub enum Told {
     NotPerformed {
         /// The organisation.
         organisation: OrganisationId,
-        /// The card.
-        card: CardId,
+        /// The effect, by its key, which names the card.
+        effect: EffectKey,
         /// Why it was not.
         why: NotPerformed,
     },
@@ -273,7 +273,12 @@ fn tell_performed(
     performed: Vec<Tried>,
     tell: &mut impl FnMut(Told),
 ) {
-    for Tried { card, became, rest } in performed {
+    for Tried {
+        effect,
+        became,
+        rest,
+    } in performed
+    {
         let not_read = rest.map(|began| NotPerformed::NotRead(began.failed));
         let failed = match became {
             Err(why) => Some(NotPerformed::Failed(why)),
@@ -283,7 +288,7 @@ fn tell_performed(
         for why in not_read.into_iter().chain(failed) {
             tell(Told::NotPerformed {
                 organisation: organisation.clone(),
-                card,
+                effect,
                 why,
             });
         }
