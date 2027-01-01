@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The looks for the offers (of an attempt) that no engine signed: once under each lease that the engine claims, in each organisation where an engine has a place, before the beat's portions; what fails of them, their most in a beat, and the renewal between two.
 
-use firstorder_flow_processes::{LOOKS_A_BEAT, Rotation, Told, Unrenewed, beat, run};
+use firstorder_flow_processes::{Calls, LOOKS_A_BEAT, Rotation, Told, Unrenewed, beat, run};
 use flow_application::Looking;
 use wire::access::OrganisationId;
 
@@ -135,9 +135,21 @@ async fn a_slow_look_has_the_lease_renewed_before_the_next() {
     };
     let (renews, loses) = (slow(), slow().renewing(Ok(None)));
 
-    let renewed = beat(&renews, &mut None, &mut None, &mut Rotation::default()).await;
+    let renewed = beat(
+        &renews,
+        &mut None,
+        &mut Calls::default(),
+        &mut Rotation::default(),
+    )
+    .await;
     let mut mine = None;
-    let lost = beat(&loses, &mut mine, &mut None, &mut Rotation::default()).await;
+    let lost = beat(
+        &loses,
+        &mut mine,
+        &mut Calls::default(),
+        &mut Rotation::default(),
+    )
+    .await;
 
     let number = lease(1).number;
     let (look, renew) = (Call::Look(number), Call::Renew(number));

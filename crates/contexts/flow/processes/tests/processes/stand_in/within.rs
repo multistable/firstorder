@@ -174,7 +174,13 @@ impl InOrganisation for Within {
     fn keep_untried(&self, effect: EffectId) -> impl Future<Output = Result<(), Failure>> + Send {
         self.script
             .called(Some(&self.organisation), Call::Untried(effect));
-        ready(self.script.untried.clone())
+        let mut owing = self.script.owing.iter();
+        let owing = owing.find(|owing| owing.effect.id == effect).unwrap();
+        let EffectKey::ReadPulls(card) = owing.effect.key;
+        async move {
+            self.script.panics(Part::Untried, card);
+            self.script.untried.clone()
+        }
     }
 
     fn keep_failure(

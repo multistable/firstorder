@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! One beat: its order, a failed advance among others, an advance that finds the lease another's, the lease kept by a beat that fails, and standing by.
 
-use firstorder_flow_processes::{Beat, CARDS_A_BEAT, LINES_A_BEAT, Rotation, Worked, beat};
+use firstorder_flow_processes::{
+    Beat, CARDS_A_BEAT, Calls, HandedOut, LINES_A_BEAT, Rotation, Worked, beat,
+};
 use flow_application::{Advanced, Failure, Following};
 
 use crate::stand_in::{BUSY, Call, StandIn, Step, acme, card, lease, not_advanced, worked};
@@ -17,7 +19,13 @@ use crate::stand_in::{BUSY, Call, StandIn, Step, acme, card, lease, not_advanced
 async fn a_beat_holds_then_follows_then_advances_each_card_due_in_order() {
     let engine = StandIn::new(&[Some(lease(1))], &[card(1), card(2), card(3)], None);
 
-    let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
+    let beaten = beat(
+        &engine,
+        &mut None,
+        &mut Calls::default(),
+        &mut Rotation::default(),
+    )
+    .await;
 
     let number = lease(1).number;
     assert_eq!(
@@ -51,7 +59,7 @@ async fn a_beat_holds_then_follows_then_advances_each_card_due_in_order() {
                         (card(2), Ok(Advanced::Retired)),
                         (card(3), Ok(Advanced::Retired)),
                     ],
-                    performed: Ok(vec![]),
+                    handed: HandedOut::To(vec![]),
                 })
             )],
             unrenewed: None,
@@ -76,7 +84,7 @@ async fn a_failed_advance_does_not_stop_the_others() {
     let beaten = beat(
         &engine,
         &mut Some(lease(1).number),
-        &mut None,
+        &mut Calls::default(),
         &mut Rotation::default(),
     )
     .await;
@@ -106,7 +114,7 @@ async fn an_advance_that_finds_the_lease_anothers_ends_the_beat() {
     let beaten = beat(
         &engine,
         &mut Some(lease(1).number),
-        &mut None,
+        &mut Calls::default(),
         &mut Rotation::default(),
     )
     .await;
@@ -133,9 +141,21 @@ async fn a_beat_that_fails_after_its_hold_keeps_the_lease() {
     let engine = StandIn::new(&[Some(lease(1))], &[], None).failing_in(&[Some(Step::Working)]);
     let mut mine = None;
 
-    let failed = beat(&engine, &mut mine, &mut None, &mut Rotation::default()).await;
+    let failed = beat(
+        &engine,
+        &mut mine,
+        &mut Calls::default(),
+        &mut Rotation::default(),
+    )
+    .await;
     let kept = mine;
-    let _ = beat(&engine, &mut mine, &mut None, &mut Rotation::default()).await;
+    let _ = beat(
+        &engine,
+        &mut mine,
+        &mut Calls::default(),
+        &mut Rotation::default(),
+    )
+    .await;
 
     assert_eq!(failed, Err(BUSY));
     assert_eq!(kept, Some(lease(1).number));
@@ -161,7 +181,7 @@ async fn an_engine_without_the_lease_stands_by_and_does_nothing_more() {
     let beaten = beat(
         &engine,
         &mut Some(lease(1).number),
-        &mut None,
+        &mut Calls::default(),
         &mut Rotation::default(),
     )
     .await;
