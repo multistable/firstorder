@@ -7,19 +7,7 @@ use serde_json::{Value, json};
 use wire::access::CallerView;
 use wire::{Code, Sample};
 
-use super::asked::{HERE, answered, refuses, silence, takes_for};
-
-/// Returns the one line of the one check that `said` tells, under `place`: its result, or the details of its error.
-fn line(said: &Value, place: &str) -> Value {
-    let checks = said.pointer(&format!("{place}/checks")).unwrap();
-    let lines = &checks[0]["lines"];
-    assert_eq!(
-        (&checks[0]["name"], lines.as_array().map(Vec::len)),
-        (&json!("credential"), Some(1)),
-        "{said}"
-    );
-    lines[0].clone()
-}
+use super::asked::{HERE, answered, of_the_credential, refuses, silence, takes_for};
 
 /// A caller is told as the server takes them: by their name or their actor, by the sort of their credential, in their organisation by its name or its id, and the day on which the credential ends.
 ///
@@ -51,14 +39,14 @@ fn a_caller_is_told_as_the_server_takes_them() {
 
         assert_eq!(exit, 0, "{said}");
         assert_eq!(
-            line(&said, "/result"),
+            of_the_credential(&said, "/result"),
             json!({"level": "ok", "about": caller["actor"], "says": sentence})
         );
         assert_eq!(server.calls(), [json!("caller")]);
     }
 }
 
-/// A credential that the server takes for nobody's is at fault, in the server's words and by its fix.
+/// A credential that the server does not take is at fault, in the server's words and by its fix.
 ///
 /// Scenario: `doctor --check credential` runs against a server that refuses it `not_signed_in`; against one that refuses it `token_ended`; and against one that refuses it `not_signed_in` and writes no fix.
 ///
@@ -66,7 +54,7 @@ fn a_caller_is_told_as_the_server_takes_them() {
 /// - each exits 6 `not_well`, its one line at `fail`, which holds the server's sentence and names no command, and `describe` alone is offered;
 /// - the first two have the server's fix, and the last one that sends the caller to the lines.
 #[test]
-fn a_credential_that_is_nobodys_is_a_fault_in_the_servers_words() {
+fn a_credential_that_the_server_does_not_take_is_a_fault_in_its_words() {
     let fixless = json!({
         "ok": false,
         "command": "caller",
@@ -89,11 +77,11 @@ fn a_credential_that_is_nobodys_is_a_fault_in_the_servers_words() {
 
         assert_eq!((exit, &said["error"]["code"]), (6, &json!("not_well")));
         assert_eq!(
-            line(&said, "/error/details"),
+            of_the_credential(&said, "/error/details"),
             json!({
                 "level": "fail",
                 "about": "credential",
-                "says": "The server takes this credential for nobody's: The server's sentence.",
+                "says": "The server does not take this credential: The server's sentence.",
             })
         );
         assert_eq!(said["fix"], json!(fix));
@@ -122,7 +110,7 @@ fn a_server_that_does_not_say_leaves_the_credential_unread() {
 
         assert_eq!((exit, &said["error"]["code"]), (7, &json!("away")));
         assert_eq!(
-            line(&said, "/error/details"),
+            of_the_credential(&said, "/error/details"),
             json!({
                 "level": "not_known",
                 "about": "credential",

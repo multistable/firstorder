@@ -39,11 +39,23 @@ pub(super) fn takes_for(caller: &impl Serialize) -> Response {
     response(serde_json::to_vec(&answered).unwrap())
 }
 
-/// Returns what a server answers that refuses who its caller is with `code`.
+/// Returns what a server answers that refuses its caller with `code`, whatever they asked.
 pub(super) fn refuses(code: Code) -> Response {
     let refusal = Refusal::new(code, "The server's sentence.");
     let refused = Envelope::<()>::refused("caller", refusal, "The server's fix.", Vec::new());
     response(serde_json::to_vec(&refused).unwrap())
+}
+
+/// Returns the one line of the check `credential`, the one check that `said` tells, under `place`: its result, or the details of its error.
+pub(super) fn of_the_credential(said: &Value, place: &str) -> Value {
+    let checks = said.pointer(&format!("{place}/checks")).unwrap();
+    let lines = &checks[0]["lines"];
+    assert_eq!(
+        (&checks[0]["name"], lines.as_array().map(Vec::len)),
+        (&json!("credential"), Some(1)),
+        "{said}"
+    );
+    lines[0].clone()
 }
 
 /// Returns what a call fails with that nothing answered.

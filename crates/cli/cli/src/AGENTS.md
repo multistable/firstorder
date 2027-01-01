@@ -18,7 +18,7 @@ Owns:
 - **repository commands**: the group `repository`, which reads the repositories of the policy in force as objects: `repository list`, a page of them in the order of their ids; and `repository get`, one by its id.
 - **`serve`**: the command that runs one `Part`, as its sentence says whole.
 - **`up`**: the command that brings the program up on one machine, as its sentence says whole.
-- **`doctor`**: the command that asks the server whether it is ready and whom it takes its caller for, and says what it found, as its sentence says whole. **check (of `doctor`)**: one thing that it looks at, an entry of `CHECKS`, told by its name whatever another finds. Board owns another **check**.
+- **`doctor`**: the command that asks the server whether it is ready and whom it takes its caller for, or, run by a turn, for that turn's card, and says what it found, as its sentence says whole. **check (of `doctor`)**: one thing that it looks at, an entry of `CHECKS`, told by its name whatever another finds. Board owns another **check**.
 - **`smoke`**: the command that makes one **walk** over a server that is up, as its sentence says whole, and closes the card that it made; where that card still stands open, the run was killed, or the server did not close it: close it. It refuses a turn, which closes no card that it creates.
 - **`feed`**: the command that reads one page (of the feed), at most as many items as `--limit` says, and says where the next begins.
 - **skill (of the program)**: a page that the program carries and that teaches an agent to work by it, which `skill show` gives and `skill install` writes into a repository.

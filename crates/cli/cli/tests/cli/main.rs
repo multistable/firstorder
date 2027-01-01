@@ -25,6 +25,7 @@ mod doctor {
     mod credential;
     mod server;
     mod together;
+    mod turns;
 }
 /// The command that reads the feed, whose leaf's file stands in `src/feed/`.
 #[cfg(test)]
