@@ -108,7 +108,7 @@ fn issued(id: &str, subject: &str) -> Pool {
 /// - the first alone is proven, and is no log line;
 /// - the two of an issuer that is away come to `Away`, and each other to `Refused`;
 /// - each of these is one log line, with the organisation, the pool and the case's code: `info` for a refusal; `warn` where it does not answer and `error` where it answers as no issuer does, both as `failed`;
-/// - no line holds a word of the text, of the subject or of the issuer's name;
+/// - no line of the log, of whatever event, holds a part of the text, the subject or the issuer's name;
 /// - the pool's own issuer was asked of the text for each call of `own`, and nobody for the two others.
 #[tokio::test]
 async fn a_pools_call_is_proven_by_its_own_workloads_token_and_each_refusal_is_one_line() {
@@ -182,6 +182,10 @@ async fn a_pools_call_is_proven_by_its_own_workloads_token_and_each_refusal_is_o
             "target": "firstorder_flow_application::pool::proven",
         })
     });
+    for hidden in SHOWN.split('.').chain([SUBJECT, ISSUER]) {
+        let holds = lines.iter().find(|line| line.contains(hidden));
+        assert_eq!(holds, None, "{hidden}");
+    }
     let lines: Vec<Value> = lines
         .iter()
         .map(|line| serde_json::from_str::<Value>(line).unwrap())

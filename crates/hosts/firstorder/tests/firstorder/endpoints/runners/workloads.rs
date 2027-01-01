@@ -61,6 +61,15 @@ fn unproven(errors: &[String]) -> Vec<[Value; 3]> {
         .collect()
 }
 
+/// Returns the first line of `errors`, whatever its event, that holds [`SUBJECT`] or a part of one of `tokens`; none where no line does.
+fn holds<'a>(errors: &'a [String], tokens: &[String]) -> Option<&'a String> {
+    let parts = tokens.iter().flat_map(|token| token.split('.'));
+    let hidden: Vec<&str> = parts.chain([SUBJECT]).collect();
+    errors
+        .iter()
+        .find(|line| hidden.iter().any(|hidden| line.contains(hidden)))
+}
+
 /// A pool's runner calls by the token that the pool's own cluster signs for it, for that pool alone, with no secret of ours; and any other text of that form opens nothing, by the one refusal of a token that nobody made.
 ///
 /// Scenario: the program serves the organisation `local` and is told of two issuers of pools, each a cluster that signs nobody in. The pool `main` is kept with the first and with one subject, and the pool `stray` with an issuer that the program is not told of. The four calls of `main` show a token that its issuer signs for its subject and its audience. Then they show each of these: a pool token that nobody made; a token of the second issuer; one of another subject; one for the audience of `local`'s pool `other`; one for that of the pool `main` of `beta`; one for its own audience and another beside; one that ended; one that lives for an hour and one second; one whose signature another key made under the first's id; and one of a key that the issuer does not publish. Last, a runner of `stray` registers by a token that names its issuer. Then the program is told to stop.
@@ -69,7 +78,8 @@ fn unproven(errors: &[String]) -> Vec<[Value; 3]> {
 /// - the calls by the right token are answered 200, each as the contract defines its call's answer;
 /// - each other is refused `not_signed_in`, 401, by the same answer as the one of a pool token that nobody made, which the contract admits;
 /// - the second issuer was asked nothing;
-/// - of all that, the program's log holds one line, at `info`, for each call that showed a text of that form and was refused, which says the case: of the call of `stray`, that its issuer is one that the program's line does not name.
+/// - of all that, the program's log holds one line, at `info`, for each call that showed a text of that form and was refused, which says the case: of the call of `stray`, that its issuer is one that the program's line does not name;
+/// - no line of that log, of whatever event, holds a part of any of these texts, the right token's among them, or the subject.
 #[tokio::test]
 async fn a_pool_calls_by_the_token_that_its_cluster_signs_for_it_and_by_no_other() {
     let test = fresh().await;
@@ -88,7 +98,8 @@ async fn a_pool_calls_by_the_token_that_its_cluster_signs_for_it_and_by_no_other
         signer.token(&claims)
     };
 
-    let answers = at_each(listen, Some(&signer.token(&right)));
+    let proving = signer.token(&right);
+    let answers = at_each(listen, Some(&proving));
     let shown = [
         made_up_of(TokenType::Pool, LOCAL),
         others.token(&second.workload(SUBJECT, AUDIENCE, now)),
@@ -101,14 +112,14 @@ async fn a_pool_calls_by_the_token_that_its_cluster_signs_for_it_and_by_no_other
         others.token(&right),
         Signer::new("two").token(&right),
     ];
-    let turned_away = shown.map(|shown| at_each(listen, Some(&shown)));
-    let stray = with("iss", json!("https://unnamed.test"));
+    let turned_away = shown.each_ref().map(|shown| at_each(listen, Some(shown)));
+    let of_stray = with("iss", json!("https://unnamed.test"));
     let [(_, body), ..] = super::calls();
     let stray = http(
         listen,
         "POST",
         &format!("/v1/orgs/{LOCAL}/pools/stray/runner/register"),
-        &pairs(&by(&stray, None)),
+        &pairs(&by(&of_stray, None)),
         &body,
     );
     let (exit, _, errors) = stopped_with_errors(running, "TERM");
@@ -153,6 +164,8 @@ async fn a_pool_calls_by_the_token_that_its_cluster_signs_for_it_and_by_no_other
         .map(|line| line.map(Value::from))
         .collect();
     assert_eq!(unproven(&errors), told);
+    let tokens = [vec![proving, of_stray], shown.to_vec()].concat();
+    assert_eq!(holds(&errors, &tokens), None);
 }
 
 /// Where a pool's cluster does not answer, its runner is told to call again, and of no token, so that it ends nothing; and its calls are answered once the cluster is there again.
@@ -162,7 +175,7 @@ async fn a_pool_calls_by_the_token_that_its_cluster_signs_for_it_and_by_no_other
 /// Expected behavior:
 /// - each of the first four is 503 `away`, which may be tried again, and which the contract admits;
 /// - each of the others is 200;
-/// - the program's log holds one line for each of the first four, at `warn`, that the issuer was not reached, and no word of the token.
+/// - the program's log holds one line for each of the first four, at `warn`, that the issuer was not reached, and no line holds a part of the token or the subject.
 #[tokio::test]
 async fn a_pool_whose_clusters_issuer_is_away_is_told_to_call_again() {
     let test = fresh().await;
@@ -189,8 +202,5 @@ async fn a_pool_whose_clusters_issuer_is_away_is_told_to_call_again() {
     assert_eq!(exit, Some(0));
     let unreachable = ["WARN", "main", "issuer_unreachable"].map(Value::from);
     assert_eq!(unproven(&errors), vec![unreachable; 4]);
-    let parts = token.split('.').chain([SUBJECT]);
-    for part in parts {
-        assert!(!errors.join("\n").contains(part), "{part} is in {errors:?}");
-    }
+    assert_eq!(holds(&errors, &[token]), None);
 }
