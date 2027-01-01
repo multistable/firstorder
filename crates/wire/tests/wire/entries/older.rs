@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What an earlier program wrote: before a card named its channel and its owner, a line of the log, a command that a key keeps, and a card view; before a card view said which of its texts hide something, a card view; before an ask's view said who settled it, when and in what words, an ask's view; and before a turn's start said what its kind may read, its line; each read and written back as it came.
+//! What an earlier program wrote: before a card named its channel and its owner, a line of the log, a command that a key keeps, and a card view; before a card view said which of its texts hide something, a card view; before an ask's view said who settled it, when and in what words, an ask's view; before a card view said who closed the card, and through which door, a card view; and before a turn's start said what its kind may read, its line; each read and written back as it came.
 
 use firstorder_wire::Sample;
 use firstorder_wire::board::{AskView, CardView, Command, Create};
@@ -185,6 +185,28 @@ fn an_ask_view_that_does_not_say_who_settled_it_is_read_as_it_came() {
         assert!(admits(&schema, &view), "{view}");
         assert_eq!(serde_json::to_value(&read).unwrap(), view);
     }
+}
+
+/// A card view that an earlier program answered of a closed card, which said neither who closed it nor through which door, is read, and neither is made up.
+///
+/// Scenario: the sample view of a closed card is written; who closed it and the door are taken out; and it is held to the committed schema, read, and written again.
+///
+/// Expected behavior:
+/// - the sample gives both;
+/// - the schema admits the view without them;
+/// - it is written as it was read.
+#[test]
+fn a_close_that_does_not_say_who_made_it_is_read_as_it_came() {
+    let mut view = serde_json::to_value(CardView::samples().remove(0)).unwrap();
+    let closed = view["closed"].as_object_mut().unwrap();
+    let taken = ["by", "via"].map(|field| closed.remove(field).is_some());
+
+    let read: CardView = serde_json::from_value(view.clone()).unwrap();
+
+    assert_eq!(taken, [true, true]);
+    let shape = definition(&schema(CARD_VIEW), "CardView");
+    assert!(admits(&shape, &view), "{view}");
+    assert_eq!(serde_json::to_value(&read).unwrap(), view);
 }
 
 /// That a text hides something is written only where it is true: beside a text that hides nothing no field stands, and never false.
