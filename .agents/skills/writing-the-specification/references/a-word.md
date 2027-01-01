@@ -15,7 +15,7 @@ A part that is no context states its words in its hub, under Owns of the hub's `
 3. **Define it in its home's `## Language`,** under Owns, in one sentence.
 4. **Spell it the same everywhere:** in a type's name, in a message, in a test's three parts and in a hub.
 
-Held by review.
+Held by review. WORD-004 asks a model, as advice, whether a file of a context says its concepts in its page's words.
 
 ## The four parts of `## Language`
 
