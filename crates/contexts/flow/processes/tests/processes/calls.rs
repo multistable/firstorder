@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The calls that the engine makes beside its beat, on the runtime's paused clock: one that is slow puts off no beat; how many there are at once, in every organisation together; an effect that a call performs, which no other does; the lease, past which none begins a try, and whose loss ends none; and the stop, which hands out nothing more, waits for what runs, tells each call that it leaves, and gives the lease back last.
+//! The calls that the engine makes beside its beat, on the runtime's paused clock: one that is slow puts off no beat; how many there are at once, in every organisation together; an effect that a call performs, which no other does; the lease, at which each looks once, before it begins, and whose loss ends none; a keeping that never comes back, which is cut; and the stop, which hands out nothing more, waits for what runs, tells each call that it leaves, and gives the lease back last.
 
 use std::future::ready;
 use std::time::Duration;
 
 use firstorder_flow_processes::{
-    CALLS_AT_ONCE, Calls, FailedTry, NotPerformed, Rotation, STOP_SECONDS, Told, beat, run,
+    CALLS_AT_ONCE, Calls, FailedTry, KEEP_SECONDS, NotPerformed, Rotation, STOP_SECONDS, Told,
+    Tried, beat, run,
 };
-use flow_application::{EffectKind, LEASE_SECONDS, Performed, TRY_SECONDS};
+use flow_application::{EffectKind, Failure, LEASE_SECONDS, Performed, TRY_SECONDS};
 use tokio::task::yield_now;
-use tokio::time::{Instant, advance, sleep};
+use tokio::time::{Instant, advance, sleep, timeout};
 use wire::access::OrganisationId;
 
 use crate::stand_in::{
@@ -187,6 +188,40 @@ async fn a_lease_that_is_lost_ends_no_call_that_runs() {
     assert_eq!(mine, None);
     assert_eq!(back(&mut calls).await, [settled(1)]);
     assert_eq!(start.elapsed().as_secs(), SLOW);
+}
+
+/// The unit that keeps why no try could begin is cut where it does not come back, as where its connection went with no word: it is told as one that lost it, and its effect is handed out again.
+///
+/// Scenario: an engine beats twice; `acme` owes an effect of which no try can begin, the flow's store busy, and the unit that is to keep that never comes back. After each beat the call is waited for as long as a try may take.
+///
+/// Expected behavior:
+/// - each beat hands out the effect, and its call comes back ten seconds later: it failed, the store busy, and that was not kept, the store lost.
+#[tokio::test(start_paused = true)]
+async fn a_keeping_that_never_comes_back_is_cut_and_its_effect_handed_out_again() {
+    let engine = among(&[acme()]).owing(&acme(), 1, Err(BUSY), 0);
+    let engine = engine.never_untried();
+    let (mut calls, mut rotation) = (Calls::default(), Rotation::default());
+    let most = Duration::from_secs(TRY_SECONDS.into());
+
+    let mut came = Vec::new();
+    for _ in 0..2 {
+        let start = Instant::now();
+        let beaten = beat(&engine, &mut None, &mut calls, &mut rotation).await;
+        let tried = timeout(most, back(&mut calls)).await;
+        came.push((handed(beaten), tried.ok(), start.elapsed().as_secs()));
+    }
+
+    let unkept = Tried {
+        effect: effect(1).key,
+        became: Err(FailedTry {
+            failure: BUSY,
+            unkept: Some(Failure::Flow(flow_ports::Failure::Lost)),
+        }),
+        rest: None,
+    };
+    let each = (vec![card(1)], Some(vec![unkept]), 10);
+    assert_eq!(came, [each.clone(), each]);
+    assert_eq!(KEEP_SECONDS, 10);
 }
 
 /// A beat hands out nothing once the engine was told to stop, though it goes on with its cards.

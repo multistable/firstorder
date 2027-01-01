@@ -165,7 +165,7 @@ async fn an_organisation_has_work_where_its_log_moved_or_its_card_is_due() {
 /// - at 7 s, before the effect is due, no organisation has work, and at 60 s `beta` alone has, but none where the forge rests until 61 s;
 /// - the beat works in `beta` alone, where it follows no line and advances no card, and hands out the effect, whose call comes back with that it is due again at the floor, 900 s after.
 #[tokio::test]
-async fn an_organisation_that_owes_only_an_effect_has_work_and_the_beat_performs_it() {
+async fn an_organisation_that_owes_only_an_effect_has_work_and_the_beat_hands_it_out() {
     let mut both = Both::create().await;
     both.within("beta");
     both.keep(&policy()).await;

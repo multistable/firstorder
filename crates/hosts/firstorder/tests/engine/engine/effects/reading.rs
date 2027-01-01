@@ -266,7 +266,7 @@ async fn a_reading_that_keeps_failing_waits_as_long_as_it_has_and_never_less_tha
 /// - the second card's log holds `pull.opened`;
 /// - the first's reading, which has been failing for 61 s at 71 s, is next due at 132 s, and the second's at 971 s, the floor after it.
 #[tokio::test]
-async fn after_a_rest_the_card_left_unread_is_read_before_the_one_that_failed() {
+async fn after_a_rest_the_card_left_unread_is_handed_out_before_the_one_that_failed() {
     let mut both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
     let away = both.created(5, 1).await[0];

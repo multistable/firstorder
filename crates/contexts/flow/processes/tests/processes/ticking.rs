@@ -219,7 +219,7 @@ async fn an_asking_that_never_comes_back_is_cut_by_the_tick() {
 
 /// An organisation in which a beat finished nothing begins no other beat before the tick: a beat would only meet the same again, and the loop would beat without rest. It holds back no other organisation, and what a beat put off is finished.
 ///
-/// Scenario: engines each loop until they have begun three beats, each of which finishes nothing in `acme`: it finds nothing there, or nothing beside a look that fails; it fails there; it leaves a card that another unit holds, fifty behind a busy head of the log, or one whose failure is not kept; an arrival of an unknown kind; or an effect whose call comes back with that it is due again before ten seconds, that it met a busy head, or that its failure is not kept. In others, a card's failure is kept, an effect is due again in ten seconds, a card is advanced after a look that fails, and `beta` has a card due beside the one that is held in `acme`.
+/// Scenario: engines each loop until they have begun three beats, each of which finishes nothing in `acme`: it finds nothing there, or nothing beside a look that fails; it fails there; it leaves a card that another unit holds, fifty behind a busy head of the log, or one whose failure is not kept; an arrival of an unknown kind; an effect whose call comes back with that it is due again before ten seconds, that it met a busy head, or that its failure is not kept; or two such effects. In others, a card's failure is kept, an effect is due again in ten seconds, of two effects one is settled and one is due again before that, whichever comes back first, a card is advanced after a look that fails, and `beta` has a card due beside the one that is held in `acme`.
 ///
 /// Expected behavior:
 /// - each engine that finished nothing beats at 0, 10 and 20 seconds, and no sooner;
@@ -241,11 +241,15 @@ async fn an_organisation_in_which_a_beat_finished_nothing_waits_for_the_tick() {
         owing(1, &again(9)),
         owing(1, &Err(Failure::HeadBusy)),
         owing(1, &Err(BUSY)).untried(Err(BUSY)),
+        owing(2, &again(9)),
     ];
+    let settled = Ok(Performed::Settled);
     let two = [(acme(), 1), (organisation("beta"), 2)].map(|(of, n)| (of, vec![card(n)]));
     let something = [
         holding(1).failing_at(card(1)),
         owing(1, &again(10)),
+        owing(1, &again(9)).owing(&acme(), 2, settled.clone(), 0),
+        owing(1, &settled).owing(&acme(), 2, again(9), 0),
         unlooked(holding(1)),
         StandIn::among(two).passing_over(card(1)),
     ];

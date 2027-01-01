@@ -124,8 +124,8 @@ struct Script {
     owing: Vec<Owing>,
     /// The cards whose effects' every try begins a rest of the forge, each with the rest.
     resting: Vec<(CardId, Rest)>,
-    /// What keeping that an effect failed answers.
-    untried: Result<(), Failure>,
+    /// What keeping that an effect failed answers, or none where it never comes back.
+    untried: Option<Result<(), Failure>>,
     /// The store's time, by which the forge rests or does not.
     at: Mutex<Time>,
 }
@@ -158,7 +158,7 @@ impl StandIn {
             panicking: None,
             owing: Vec::new(),
             resting: Vec::new(),
-            untried: Ok(()),
+            untried: Some(Ok(())),
             at: Mutex::new(at(0)),
         };
         Self {
@@ -272,7 +272,7 @@ impl StandIn {
 
     /// Returns the stand-in that answers `kept` where it is to keep that an effect failed.
     pub(crate) fn untried(self, kept: Result<(), Failure>) -> Self {
-        self.scripted(|script| script.untried = kept)
+        self.scripted(|script| script.untried = Some(kept))
     }
 
     /// Sets the store's time to `seconds` after the tests' first instant.
