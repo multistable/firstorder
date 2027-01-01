@@ -14,7 +14,7 @@ use super::LONGEST;
 const AGAIN: Duration = Duration::from_secs(60);
 
 /// How long what a reading read is held, from when that reading began: so a key that its issuer has withdrawn is believed for no longer than this after the issuer stopped publishing it.
-const HELD: Duration = Duration::from_secs(60 * 60);
+const HELD: Duration = Duration::from_hours(1);
 
 /// What a reading came to: what the issuer said, one value for all who waited for it, or that the issuer is away.
 type Outcome<T> = Result<Arc<T>, Away>;
