@@ -269,10 +269,7 @@ fn owed(run: &Run, told: AttemptArrival, kept: Option<&KeptAttempt>) -> Option<T
 /// Returns the last line (of the log) that the program knows was given to the attempt that `run` has running: the start of its turn, which was begun on the lines before it. A read of the card tells its turn a later one, of which nothing is kept. None where no turn runs, whose attempts owe no line.
 fn given(run: &Run) -> Option<Seq> {
     match &run.turn {
-        Turn::Running(running) => {
-            let session = run.sessions.get(&running.session);
-            session.map(|session| session.last_start)
-        }
+        Turn::Running(running) => Some(running.start),
         Turn::Settled(_) => None,
     }
 }

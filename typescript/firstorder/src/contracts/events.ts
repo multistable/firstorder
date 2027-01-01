@@ -505,7 +505,7 @@ export const KIND_VALUES = [
 export type KnownKind = (typeof KIND_VALUES)[number];
 
 /**
- * Why a turn began, from a set that may grow. A turn begun again after a stop keeps the occasion of the turn that the stop ended. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `first`: It is the card's first turn of its kind. `declined`: It tells the card's reporter that a person declined the card. `reopened`: The card was opened again after its close. `news`: News woke its session. `consulted`: A build of the card asked an investigation a question, by a consult that stands. `unanswered`: The question that the card's last build asked went unanswered, and the build goes on without an answer.
+ * Why a turn began, from a set that may grow. A turn begun again after a stop keeps the occasion of the turn that the stop ended. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `first`: It is the card's first turn of its kind, but for those that a consult began, which work on a build's question and not on the card. `declined`: It tells the card's reporter that a person declined the card. `reopened`: The card was opened again after its close. `news`: News woke its session. `consulted`: A build of the card asked an investigation a question, by a consult that stands. `unanswered`: The question that the card's last build asked went unanswered, and the build goes on without an answer.
  */
 export type Occasion = string;
 
@@ -1450,7 +1450,7 @@ export interface TurnEnded {
    */
   spend: Spend;
   /**
-   * The `seq` of a line (of the log) that its session is known to have read through. Present, the session's read through moves to it. Absent, the end tells nothing new of what the session read, and it stays where it stood. An end that brought no result names none.
+   * The `seq` of a line (of the log) that its session is known to have read through. Present, the session's read through moves to it, unless a consult began the turn, which then leaves the session where it stood. Absent, the end tells nothing new of what the session read, and it stays where it stood. An end that brought no result names none.
    */
   read_through?: Seq;
 }

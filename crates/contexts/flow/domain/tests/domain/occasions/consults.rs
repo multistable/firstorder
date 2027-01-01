@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The turns of a consult, by which a build asks an investigation a question: the answering turn, which begins while the consult stands, before every other reason, and is not the one that acted last; the consult that goes unanswered as that turn ends, or where no pool has a slot for it; and the one build that goes on after.
+//! The turns of a consult, by which a build asks an investigation a question: the answering turn, which begins while the consult stands, before every other reason, is not the one that acted last, and leaves what the card owes where it stood; the consult that goes unanswered as that turn ends, or where no pool has a slot for it; and the one build that goes on after.
 
 use firstorder_flow_domain::{Begin, Situation, Slots, Step, Turn, start_line};
 use wire::Open;
@@ -125,6 +125,44 @@ fn an_answering_turn_is_not_the_one_that_acted_last() {
         next_step(&no.run(), &declined(Role::Dropped), at(60)),
         begin(4, 2, Kind::Build, Occasion::Declined)
     );
+}
+
+/// An answering turn leaves what its card owes where it stood: what a person said before it began is news after it, and a card that no investigation looked at still owes its first, in the session that the answering turn opened.
+///
+/// Scenario: a card was looked at in session 1 and built in session 2, and another was built alone, in session 1; the build of each asked an investigation a question, and ended. A person then moves each card back into intake, and comments. The answering turn begins after both lines, in session 1 and in session 2, and ends, once naming no line that it read, and once naming the line of its own start; and the consult goes unanswered. Each card is asked its step in intake a minute after noon, and once more when the turn that it begins has ended.
+///
+/// Expected behavior:
+/// - the card that was looked at begins an investigation for the news, as turn 4 in session 1;
+/// - the card that was built alone begins its first investigation, as turn 3 in session 2;
+/// - each then waits for a line (of the log): no turn is owed twice for the same words.
+#[test]
+fn what_a_card_owes_before_an_answering_turn_it_owes_after_it() {
+    let alone = asking(Log::default(), 1, 1).program(ended(1, 1, Ending::Completed));
+    let cases = [
+        (built(), 3, 1, 8, Occasion::News),
+        (alone, 2, 2, 6, Occasion::First),
+    ];
+
+    for (log, n, s, start, occasion) in cases {
+        let log = log
+            .person(5, moved(Role::Working, Role::Intake, Grounds::Own))
+            .person(6, sample("comment.added"))
+            .program(begun(n, s, Kind::Investigate, Occasion::Consulted));
+        for end in [ended(n, 1, Ending::Completed), newer_end(n, 1, start)] {
+            let over = log.clone().program(end);
+            let log = over.program(sample("consult.unanswered"));
+            let looked_at = log
+                .clone()
+                .program(begun(n + 1, s, Kind::Investigate, occasion))
+                .program(ended(n + 1, 1, Ending::Completed));
+
+            let steps =
+                [log, looked_at].map(|log| next_step(&log.run(), &situation(Role::Intake), at(60)));
+
+            let investigates = begin(n + 1, s, Kind::Investigate, occasion);
+            assert_eq!(steps, [investigates, Step::Wait { until: None }]);
+        }
+    }
 }
 
 /// The build that a consult owes once it went unanswered stands apart from a decline to tell and from an opening again: none of the three takes another's place, whichever line (of the log) comes first.
@@ -280,11 +318,11 @@ fn a_failed_build_that_asked_is_handed_on_and_its_consult_stands() {
 
 /// Where the pool that the card's offers go to has no slot for an investigation, the one that a consult asks for begins nowhere, and no other turn is held back so; and the build that goes on once the consult went unanswered waits for a role of the card that gives a build.
 ///
-/// Scenario: a turn for each occasion is an investigation's, and is asked of a pool with two slots of a build and none of an investigation, and of one with a slot of an investigation alone. A card's build asked an investigation a question, and the consult went unanswered with no turn between; the card is asked its step in intake, where a person moved it back to, and in working, a minute after noon.
+/// Scenario: a turn for each occasion is an investigation's, and is asked of a pool with two slots of a build and none of an investigation, and of one with a slot of an investigation alone. A card was looked at in session 1 and built in session 2, and its build asked an investigation a question; a person moved the card back into intake, and the consult went unanswered with no turn between. The card is asked its step a minute after noon: in intake; there again, once the turn that it begins has ended; and then in working.
 ///
 /// Expected behavior:
 /// - the consult's alone finds no slot, in the first pool alone;
-/// - in intake the card waits for a line (of the log), and in working it begins the build, as turn 3 in session 2.
+/// - in intake the card begins an investigation for the news of its move, as turn 3 in session 1, and then waits for a line (of the log); and in working it begins the build, as turn 4 in session 2.
 #[test]
 fn a_consults_investigation_alone_begins_nowhere_for_want_of_a_slot() {
     let none = Slots {
@@ -314,14 +352,26 @@ fn a_consults_investigation_alone_begins_nowhere_for_want_of_a_slot() {
         assert!(!begin.finds_no_slot(one), "{occasion:?}");
     }
 
-    let run = built().program(sample("consult.unanswered")).run();
+    let moved_back = built()
+        .person(5, moved(Role::Working, Role::Intake, Grounds::Own))
+        .program(sample("consult.unanswered"));
+    let looked_at = moved_back
+        .clone()
+        .program(begun(3, 1, Kind::Investigate, Occasion::News))
+        .program(ended(3, 1, Ending::Completed))
+        .run();
+    let (intake, working) = (situation(Role::Intake), situation(Role::Working));
     assert_eq!(
-        next_step(&run, &situation(Role::Intake), at(60)),
-        Step::Wait { until: None }
-    );
-    assert_eq!(
-        next_step(&run, &situation(Role::Working), at(60)),
-        begin(3, 2, Kind::Build, Occasion::Unanswered)
+        [
+            next_step(&moved_back.run(), &intake, at(60)),
+            next_step(&looked_at, &intake, at(60)),
+            next_step(&looked_at, &working, at(60)),
+        ],
+        [
+            begin(3, 1, Kind::Investigate, Occasion::News),
+            Step::Wait { until: None },
+            begin(4, 2, Kind::Build, Occasion::Unanswered),
+        ]
     );
 }
 

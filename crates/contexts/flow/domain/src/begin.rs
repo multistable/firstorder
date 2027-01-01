@@ -55,7 +55,7 @@ pub(crate) enum Due {
     Nothing(Reason),
 }
 
-/// Returns the turn that the card of `run` and `situation` owes at `now`: the telling of a decline where one is owed; else the investigation that a standing consult asks for, whatever the card's role; else, of the kind that its role gives, the first of a reopen, the build of a consult that went unanswered, the turn that a stop ended, a first session and news that wakes. One build pays a reopen and a consult both, for the occasion of the reopen.
+/// Returns the turn that the card of `run` and `situation` owes at `now`: the telling of a decline where one is owed; else the investigation that a standing consult asks for, whatever the card's role; else, of the kind that its role gives, the first of a reopen, the build of a consult that went unanswered, the turn that a stop ended, a first turn, where the card had none but answering turns, and news that wakes. One build pays a reopen and a consult both, for the occasion of the reopen.
 pub(crate) fn due(run: &Run, situation: &Situation, now: Time) -> Due {
     let turn = next_turn(&run.turn);
     if let Some((ended, kind)) = declining(run, situation) {
@@ -85,6 +85,7 @@ pub(crate) fn due(run: &Run, situation: &Situation, now: Time) -> Due {
         Err(reason) => return Due::Nothing(reason),
     };
     let found = latest(run, kind);
+    let own = found.map_or_else(new, |(number, _)| *number);
     let begin = |session, occasion| {
         Due::Begin(Begin {
             turn,
@@ -101,20 +102,16 @@ pub(crate) fn due(run: &Run, situation: &Situation, now: Time) -> Due {
             (run.unanswered && kind == Kind::Build).then_some(Occasion::Unanswered)
         }
     };
-    match (owed, again(run, kind), found) {
-        (Some(occasion), _, found) => {
-            let session = found.map_or_else(new, |(number, _)| *number);
-            begin(session, occasion)
-        }
+    let through = found.and_then(|(_, session)| session.woken_through());
+    match (owed, again(run, kind), through) {
+        (Some(occasion), _, _) => begin(own, occasion),
         (None, Some((session, occasion)), _) => begin(session, occasion),
-        (None, None, None) => begin(new(), Occasion::First),
-        (None, None, Some((number, session))) => {
-            match gathered(&run.wakes, session.woken_through()) {
-                Some(at) if at <= now => begin(*number, Occasion::News),
-                Some(at) => Due::Gathering(at),
-                None => Due::Nothing(Reason::NothingNew),
-            }
-        }
+        (None, None, None) => begin(own, Occasion::First),
+        (None, None, Some(through)) => match gathered(&run.wakes, through) {
+            Some(at) if at <= now => begin(own, Occasion::News),
+            Some(at) => Due::Gathering(at),
+            None => Due::Nothing(Reason::NothingNew),
+        },
     }
 }
 
@@ -130,7 +127,7 @@ fn latest(run: &Run, kind: Kind) -> Option<(&SessionNumber, &Session)> {
 pub(crate) fn unread<'a>(run: &'a Run, situation: &Situation) -> Option<&'a Wake> {
     let kind = kind_of(run, situation).ok()?;
     let (_, session) = latest(run, kind)?;
-    let through = session.woken_through();
+    let through = session.woken_through()?;
     run.wakes.iter().find(|wake| wake.seq > through)
 }
 

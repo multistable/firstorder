@@ -8,7 +8,7 @@ use wire::Open;
 use wire::access::Kind;
 use wire::flow::{Ending, Occasion};
 
-use crate::fixtures::{ended, folded, newer_end, seq, session, started, turn};
+use crate::fixtures::{begun, ended, folded, newer_end, seq, session, started, turn};
 
 /// A start opens the session that it names, of the kind that it names, where the run has none of that number, and marks it by its `seq`; the run keeps each session by its number.
 ///
@@ -37,7 +37,7 @@ fn a_start_opens_the_session_that_it_names_once() {
                 Session {
                     kind: Open::Known(Kind::Build),
                     read_through: None,
-                    last_start: seq(6),
+                    last_start: Some(seq(6)),
                 },
             ),
             (
@@ -45,10 +45,54 @@ fn a_start_opens_the_session_that_it_names_once() {
                 Session {
                     kind: Open::Known(Kind::Investigate),
                     read_through: None,
-                    last_start: seq(3),
+                    last_start: Some(seq(3)),
                 },
             ),
         ])
+    );
+}
+
+/// An answering turn opens the session that its start names, where there is none, and leaves every session otherwise where it stood: its start is no session's last start, and its end moves no session's read through.
+///
+/// Scenario: a card's build runs in session 1, and an answering turn in session 2, which it opens; an investigation's turn then runs in session 2, and another answering turn after it. Each end names the line of its own turn's start as the last that its session read.
+///
+/// Expected behavior:
+/// - session 2 is an investigation's once the first answering turn began, and has no last start and has read nothing, once it ended too;
+/// - the investigation's turn gives it both, and the second answering turn leaves both as they were.
+#[test]
+fn an_answering_turn_leaves_its_session_where_it_stood() {
+    let answering = |n| begun(n, 2, Kind::Investigate, Occasion::Consulted);
+    let log = [
+        started(1, 1, Kind::Build),
+        newer_end(1, 1, 1),
+        answering(2),
+        newer_end(2, 1, 3),
+        started(3, 2, Kind::Investigate),
+        newer_end(3, 1, 5),
+        answering(4),
+        newer_end(4, 1, 7),
+    ];
+    let second = |read_through, last_start| Session {
+        kind: Open::Known(Kind::Investigate),
+        read_through,
+        last_start,
+    };
+
+    let seen = [3, 4, 6, 7, 8].map(|lines| {
+        let run = folded(log.get(..lines).unwrap());
+        run.sessions[&session(2)].clone()
+    });
+
+    let looked_at = second(Some(seq(5)), Some(seq(5)));
+    assert_eq!(
+        seen,
+        [
+            second(None, None),
+            second(None, None),
+            looked_at.clone(),
+            looked_at.clone(),
+            looked_at,
+        ]
     );
 }
 

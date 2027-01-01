@@ -321,7 +321,7 @@ fn built(order: [u32; 3], wakes: [(u64, u32); 3]) -> Run {
         let kept = Session {
             kind: Open::Known(kind),
             read_through: None,
-            last_start: seq(u64::from(n) * 2),
+            last_start: Some(seq(u64::from(n) * 2)),
         };
         (session(n), kept)
     };

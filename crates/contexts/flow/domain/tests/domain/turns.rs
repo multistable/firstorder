@@ -15,25 +15,37 @@ use wire::flow::{Ending, Loss, Occasion, TurnStarted, UsdMicros};
 use wire::log::Event;
 
 use crate::fixtures::{
-    at, attempt, claimed, ended, entry, folded, heard, lost, lost_spending, session, started,
+    at, attempt, claimed, ended, entry, folded, heard, lost, lost_spending, seq, session, started,
     stopping, turn, written,
 };
 
 /// An attempt that the program asked to go, the line of its claim not written.
 const UNCLAIMED: LoggedAttempt = LoggedAttempt::Leaving(ClaimLine::Unwritten);
 
-/// Returns the tests' first turn, running in session 1 at attempt `a`, which `is` as it says, with `counted` of its lost attempts counted, in `phase`, none of whose attempts a pool claimed, and whose lost attempts spent nothing that they named.
-fn running(a: u32, is: LoggedAttempt, counted: u32, phase: Phase) -> Turn {
-    Turn::Running(Running {
-        turn: turn(1),
-        attempt: attempt(a),
-        is,
+/// Returns turn `n` of the tests as its start makes it, which is the line (of the log) numbered `start`: going in session 1 at its first attempt, which no pool claimed.
+fn begun(n: u32, start: u64) -> Running {
+    Running {
+        turn: turn(n),
+        start: seq(start),
+        attempt: attempt(1),
+        is: LoggedAttempt::Offered,
         session: session(1),
         occasion: Open::Known(Occasion::First),
-        counted,
+        counted: 0,
         spent: UsdMicros::default(),
         first_claim: None,
+        phase: Phase::Going,
+    }
+}
+
+/// Returns the tests' first turn, begun by the first line (of the log), running in session 1 at attempt `a`, which `is` as it says, with `counted` of its lost attempts counted, in `phase`, none of whose attempts a pool claimed, and whose lost attempts spent nothing that they named.
+fn running(a: u32, is: LoggedAttempt, counted: u32, phase: Phase) -> Turn {
+    Turn::Running(Running {
+        attempt: attempt(a),
+        is,
+        counted,
         phase,
+        ..begun(1, 1)
     })
 }
 
@@ -56,21 +68,6 @@ fn first_claimed(turn: Turn) -> Turn {
         }),
         Turn::Settled(ended) => Turn::Settled(ended),
     }
-}
-
-/// Returns the tests' second turn, going at its first attempt in session 1, as the start of the tables makes it.
-fn second() -> Turn {
-    Turn::Running(Running {
-        turn: turn(2),
-        attempt: attempt(1),
-        is: LoggedAttempt::Offered,
-        session: session(1),
-        occasion: Open::Known(Occasion::First),
-        counted: 0,
-        spent: UsdMicros::default(),
-        first_claim: None,
-        phase: Phase::Going,
-    })
 }
 
 /// Returns the nine events of the table that meet a run whose running attempt, or whose last, is `own` of turn 1, and whose other attempt is `other`: a start of turn 2; a pool's claim of `own`; that `own` was heard to run; the crash of `own`; its preemption; the loss of `other`; a stop asked of `own`; the end of `own` as lost; and the end of turn 2.
@@ -106,7 +103,7 @@ fn table() -> [[Turn; 9]; 4] {
     let none = Turn::Settled(None);
     [
         [
-            second(),
+            Turn::Running(begun(2, 1)),
             none.clone(),
             none.clone(),
             none.clone(),
@@ -117,7 +114,7 @@ fn table() -> [[Turn; 9]; 4] {
             none,
         ],
         [
-            second(),
+            Turn::Running(begun(2, 3)),
             settled(Ending::Stopped),
             settled(Ending::Stopped),
             settled(Ending::Stopped),

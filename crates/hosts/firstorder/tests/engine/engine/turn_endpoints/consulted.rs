@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use wire::Open;
 use wire::access::Kind;
 use wire::board::{
-    Addressee, CardId, CommentAdded, CommentId, ConsultId, ConsultUnanswered, UnansweredWhy,
+    Addressee, CardId, CommentAdded, CommentId, ConsultId, ConsultUnanswered, Seq, UnansweredWhy,
 };
 use wire::flow::{AttemptNumber, AttemptRef, HandedClaim, Occasion, TurnNumber};
 use wire::log::Event;
@@ -35,9 +35,9 @@ impl Program {
         assert_eq!(answers[0].0, 200, "{answers:?}");
     }
 
-    /// Has the turn whose attempt `claim` hands say that its work is done, and the engine take that and advance `card`; and returns what the advance answered.
+    /// Has the turn whose attempt `claim` hands say that its work is done, and that its session read a line past every one of the log, and the engine take that and advance `card`; and returns what the advance answered.
     async fn completes(&mut self, claim: &HandedClaim, card: CardId) -> Advanced {
-        let said = end("completed", 0, None);
+        let said = end("completed", 0, Seq::new(9_000));
         let (status, answer) = self.tells(claim, &token_of(claim), "end", &said).await;
         assert_eq!(status, 200, "{answer}");
         self.takes(card).await;
@@ -72,7 +72,8 @@ fn ordered(claim: &HandedClaim) -> (Open<Kind>, Open<Occasion>, String) {
 /// Expected behavior:
 /// - the engine begins turn 2, says that the consult went unanswered once it ended, since the turn ended, and begins turn 3; after which the card waits for a line, though the comment came before both;
 /// - turn 2 is an investigation, for the consult, and turn 3 a build, since it went unanswered, each opened by the platform's sentence; and no order holds the question;
-/// - the card told to turn 2 holds the consult: who asked it, the actor of the build's line, when, and what.
+/// - the card told to turn 2 holds the consult: who asked it, the actor of the build's line, when, and what;
+/// - each turn's end names the line of that turn's own start as what its session read, turn 2's too, since the program knows of no later line that it was given.
 #[tokio::test]
 async fn a_consult_begins_an_investigation_and_then_the_build_once() {
     let (mut program, _, card, build) = claimed().await;
@@ -131,6 +132,15 @@ async fn a_consult_begins_an_investigation_and_then_the_build_once() {
         "consult": ConsultId::numbered(1), "asker": asked.actor, "at": asked.at, "question": QUESTION,
     });
     assert_eq!(consults, &json!([stands]));
+    let (mut starts, mut read) = (Vec::new(), Vec::new());
+    for line in &lines {
+        if line.event.kind() == "turn.started" {
+            starts.push(Some(line.seq));
+        }
+        if let Event::TurnEnded(ended) = &line.event {
+            read.push(ended.read_through);
+        }
+    }
     let events: Vec<Event> = lines.into_iter().map(|line| line.event).collect();
     let unanswered = Event::ConsultUnanswered(ConsultUnanswered {
         consult: ConsultId::numbered(1),
@@ -141,6 +151,7 @@ async fn a_consult_begins_an_investigation_and_then_the_build_once() {
         .into_iter()
         .filter(|kind| *kind == "turn.started");
     assert_eq!(of_turns.count(), 3);
+    assert_eq!(read, starts);
 }
 
 /// Where the pool that the card's turns go to has no slot for an investigation, a consult goes unanswered as its turn would begin, and the build begins again: no offer is made that nothing would ever claim.

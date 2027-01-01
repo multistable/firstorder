@@ -423,7 +423,7 @@ impl<'a> Known<'a> {
         })
     }
 
-    /// Returns the card's station: the kind of its agent while one has it, claimed and not known to be gone, else what the role of its column says. A card in working, or that needs a person, is where the kind of its last session is.
+    /// Returns the card's station: the kind of its agent while one has it, claimed and not known to be gone, else what the role of its column says. A card in working, or that needs a person, is where the kind of its last session is, but for one in which only answering turns ran, since none of them worked on the card.
     fn station(&self) -> Option<Station> {
         if self.situation.closed {
             return None;
@@ -439,9 +439,9 @@ impl<'a> Known<'a> {
             Open::Known(Role::Intake | Role::WaitingForYes) => Some(Station::Intake),
             Open::Known(Role::WaitingToStart) => Some(Station::Queue),
             Open::Known(Role::Working | Role::NeedsPerson) => {
-                let last = self.logged.run.sessions.last_key_value();
-                let kind = last.map(|(_, session)| &session.kind);
-                Some(match kind {
+                let mut sessions = self.logged.run.sessions.values().rev();
+                let last = sessions.find(|session| session.last_start.is_some());
+                Some(match last.map(|session| &session.kind) {
                     Some(Open::Known(kind)) => of_kind(*kind),
                     Some(Open::Unknown(_)) | None => Station::Build,
                 })

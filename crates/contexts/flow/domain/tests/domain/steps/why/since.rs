@@ -357,11 +357,12 @@ fn a_closed_card_that_a_person_holds_with_its_no_untold_is_told_as_taken() {
 
 /// A card is at the station of its agent while one has it, and else at the station of its column.
 ///
-/// Scenario: a card in intake whose investigation is offered, claimed, and asked to go; one that needs a person after an investigation, and after a build; and one, taken by a person, in a role that a newer program wrote.
+/// Scenario: a card in intake whose investigation is offered, claimed, and asked to go; one that needs a person after an investigation, and after a build; one in working after a build whose question an investigation of its own was begun for, and ended; and one, taken by a person, in a role that a newer program wrote.
 ///
 /// Expected behavior:
 /// - offered, it is at intake; claimed or leaving, at the investigation;
 /// - the ones that need a person are where their last session was;
+/// - the one in working is at the build, since the investigation worked on the question and not on the card;
 /// - the one in a role that the program does not know is at no station, and is told that a person has it.
 #[test]
 fn a_card_is_at_the_station_of_its_agent_while_one_has_it() {
@@ -374,6 +375,11 @@ fn a_card_is_at_the_station_of_its_agent_while_one_has_it() {
         Card::new(going(Kind::Investigate), Role::Intake).keeping(one)
     };
     let put = |kind| Card::new(over(kind, Ending::Completed), Role::NeedsPerson);
+    let answering = begun(2, 2, Kind::Investigate, Occasion::Consulted);
+    let answered = over(Kind::Build, Ending::Completed)
+        .by(Via::Engine, 40, answering)
+        .by(Via::Engine, 50, ended(2, 1, Ending::Completed))
+        .by(Via::Engine, 50, sample("consult.unanswered"));
     let mut newer = Card::new(took(new()), Role::Intake).taken();
     newer.situation.role = Open::Unknown(json!("newer"));
 
@@ -388,6 +394,10 @@ fn a_card_is_at_the_station_of_its_agent_while_one_has_it() {
     );
     assert_eq!(station(put(Kind::Investigate)), Some(Station::Investigate));
     assert_eq!(station(put(Kind::Build)), Some(Station::Build));
+    assert_eq!(
+        station(Card::new(answered, Role::Working)),
+        Some(Station::Build)
+    );
     let why = newer.why().unwrap();
     assert_eq!((why.state.code(), why.station), (StateCode::Taken, None));
 }

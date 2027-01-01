@@ -320,10 +320,10 @@ fn acted_last(turn: &Turn) -> Option<Ended> {
     }
 }
 
-/// Folds a turn's `event`, of the line (of the log) `entry`, into `run`.
+/// Folds a turn's `event`, of the line (of the log) `entry`, into `run`. The end of an answering turn leaves the turn that acted last as it was, and its session where it stood: what the card's log gained while no turn looked at the card is news to it still.
 fn turned(run: Run, event: TurnEvent<'_>, entry: &Entry) -> Run {
     let seq = entry.seq;
-    let (turn, moved) = run.turn.after(event, entry.at);
+    let (turn, moved) = run.turn.after(event, seq, entry.at);
     match moved {
         Moved::Began(started) => Run {
             sessions: opened(run.sessions, started, seq),
@@ -338,14 +338,20 @@ fn turned(run: Run, event: TurnEvent<'_>, entry: &Entry) -> Run {
             session,
             read_through,
             spend,
-        } => Run {
-            sessions: read(run.sessions, session, read_through),
-            acted_last: acted_last(&turn).or(run.acted_last),
-            turn,
-            spent: run.spent.saturating_add(spend),
-            handed_on: false,
-            ..run
-        },
+        } => {
+            let (sessions, acted_last) = match acted_last(&turn) {
+                Some(ended) => (read(run.sessions, session, read_through), Some(ended)),
+                None => (run.sessions, run.acted_last),
+            };
+            Run {
+                sessions,
+                acted_last,
+                turn,
+                spent: run.spent.saturating_add(spend),
+                handed_on: false,
+                ..run
+            }
+        }
         Moved::Within => Run { turn, ..run },
     }
 }
