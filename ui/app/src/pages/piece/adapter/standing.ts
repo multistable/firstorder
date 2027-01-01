@@ -68,7 +68,7 @@ export function restsOn(read: PieceRead, reader: string): Open | undefined {
 }
 
 /** The tags that say that a piece is held, the graver first. */
-const HOLDS = ["quarantined", "paused"] as const;
+export const HOLDS = ["quarantined", "paused"] as const;
 
 /** Returns whether a card carries a tag that has an effect. */
 function tagged({ tags }: CardView, id: string): boolean {
@@ -88,20 +88,15 @@ function closedAs({ card, lines }: PieceRead, lacking: Lacking): Standing | unde
     : undefined;
 }
 
-/** Returns where a stopped or a paused piece stands, by the line that tagged it so. */
-function held(
-  { card, lines }: PieceRead,
-  { name, reader, stopped }: Lacking,
-): Standing | undefined {
+/** Returns where a piece stands that was put aside or paused, by the line that tagged it so. */
+function held({ card, lines }: PieceRead, { name, reader }: Lacking): Standing | undefined {
   const hold = HOLDS.find((tag) => tagged(card, tag));
   const line = hold === undefined ? undefined : lastLine(lines, "tag.added", "tag", hold);
-  if (line?.at === undefined || line.actor === undefined) {
+  if (hold === undefined || line?.at === undefined || line.actor === undefined) {
     return undefined;
   }
   const { at, actor } = line;
-  return hold === "quarantined"
-    ? { kind: "quarantined", at, why: stopped }
-    : { kind: "paused", by: { name: name(actor), you: actor === reader }, at };
+  return { kind: hold, by: { name: name(actor), you: actor === reader }, at };
 }
 
 /** Returns where a piece stands whose brief waits for the reader's yes, which no line gave since it was asked for. */

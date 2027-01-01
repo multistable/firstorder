@@ -21,17 +21,16 @@ class NotDrawn extends Error {}
 /** What a test gives a reading beside the card and its lines: what `reading` takes, and the page's sender, where it has one. */
 type Given = NonNullable<Parameters<typeof reading>[2]> & { readonly send?: Send };
 
-/** Reads a card with its lines, and returns its port, what was asked, and the lacking acts that were called. */
+/** Reads a card with its lines, and returns its port and what was asked. */
 export async function read(
   card: CardView,
   lines: readonly FeedItem[],
   { send = sender(), ...given }: Given = {},
-): Promise<{ port: PiecePort; asked: Asked[]; called: string[] }> {
+): Promise<{ port: PiecePort; asked: Asked[] }> {
   const asked = serve(reading(card, lines, given));
-  const called: string[] = [];
-  const piece = await pieceOf(CREDENTIALS, AT, send, lacking(called));
+  const piece = await pieceOf(CREDENTIALS, AT, send, lacking());
   if (piece.kind !== "drawn") {
     throw new NotDrawn(piece.kind);
   }
-  return { port: piece.port, asked, called };
+  return { port: piece.port, asked };
 }

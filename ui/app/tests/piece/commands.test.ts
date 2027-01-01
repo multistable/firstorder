@@ -27,18 +27,17 @@ afterEach(() => {
 const COMMANDS = "POST /v1/orgs/quillmoor/cards/c-28";
 
 /**
- * Each act is one command of the client's, and those that the server does not answer send none.
+ * Each act is one command of the client's.
  *
  * Scenario: every act of the port is taken once, on a card whose question waits for the reader; Close
  * twice, with a reason and with none.
  *
  * Expected behavior:
  * - each sends its own command about the card, with what it was given, and says that it was done;
- * - a comment carries an id of its own, the command's key; each command has a key of its own;
- * - Clear sends nothing: it is what the adapter was given.
+ * - a comment carries an id of its own, the command's key; each command has a key of its own.
  */
 test("each act is one command of its own", async () => {
-  const { port, asked, called } = await read(
+  const { port, asked } = await read(
     { ...CARD, role: "needs_person", asks: [ask("k-2", "question", "When?")] },
     [line(8, PEOPLE.agent, "ask.put", { ask: "k-2" })],
   );
@@ -56,10 +55,9 @@ test("each act is one command of its own", async () => {
     acts.askForChanges("Say the undo"),
     acts.pause(),
     acts.resume(),
-    acts.clear(),
   ]);
 
-  expect(ended).toEqual(Array.from({ length: 12 }, () => "done"));
+  expect(ended).toEqual(Array.from({ length: 11 }, () => "done"));
   const keys = asked.map(({ key }) => key);
   expect(asked.map(({ to, body }) => [to, body])).toEqual([
     [`${COMMANDS}/answer`, { ask: "k-2", option: "night" }],
@@ -75,7 +73,6 @@ test("each act is one command of its own", async () => {
     [`${COMMANDS}/resume`, {}],
   ]);
   expect(new Set(keys).size).toBe(11);
-  expect(called).toEqual(["clear"]);
   expect(acts.restart).toBeUndefined();
 });
 

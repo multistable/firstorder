@@ -24,7 +24,7 @@
 // - how much of its checklist is done: no report says it, and nothing keeps it.
 import type { Within } from "firstorder-kit/frame";
 
-import type { Done, FramePort } from "../../../shell/port.ts";
+import type { FramePort } from "../../../shell/port.ts";
 
 /** What the adapter is given, since it does not get it from the server yet. */
 export interface Lacking {
@@ -37,8 +37,6 @@ export interface Lacking {
   /** The money, in whole dollars, which no card's view holds. */
   readonly spend: number;
   readonly limit: number;
-  /** Why the platform stopped it: the tag that says it is stopped holds no words. */
-  readonly stopped: string;
   /** Where the last work of the agent is saved, once a person took the piece over. */
   readonly saved: string;
   /** What an answer rests on: how a card closed is said in words alone. */
@@ -47,6 +45,4 @@ export interface Lacking {
   readonly reached: (words: string) => string | undefined;
   /** Finds pieces: no endpoint finds one by its words. */
   readonly search: FramePort["search"];
-  /** No command clears a quarantine. */
-  readonly clear: () => Done;
 }

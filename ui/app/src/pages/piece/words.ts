@@ -92,7 +92,7 @@ export function line(entry: Line): {
     case "saved":
       return { kind: "act", says: `The agent's last work is saved on the branch ${entry.branch}.` };
     case "quarantined":
-      return { kind: "act", says: "The platform stopped it" };
+      return { kind: "act", says: `${entry.by} put it aside` };
   }
 }
 

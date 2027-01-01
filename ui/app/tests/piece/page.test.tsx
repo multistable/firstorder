@@ -40,14 +40,14 @@ const STATES = [
   ["piece-24-waiting", waiting],
   ["piece-26-brief", brief],
   ["piece-30-paused", paused],
-  ["piece-34-quarantined", quarantined],
   ["piece-36-answered", answered],
 ] as const;
 
 /**
  * Each state of a piece's page is drawn as its signed board draws it, at both widths.
  *
- * Scenario: each of the eight states that were signed at a desk and on a phone is drawn from the data of
+ * Scenario: each of the seven states that were signed at a desk and on a phone, but for that of a piece
+ * that was put aside, is drawn from the data of
  * its board, at both widths, in light.
  *
  * Expected behavior:
@@ -88,6 +88,51 @@ test("a piece at work is drawn in dark as its signed boards draw it", () => {
  */
 test("a piece taken over is drawn as its signed board draws it", () => {
   expect(pageAs(framed(takenOver, "desk"))).toEqual(boardAt("piece-32-taken-over", 1440));
+});
+
+/** What the head says of a piece that Dara Quinn put aside, as the board of a paused piece draws who paused it. */
+const PUT_ASIDE = ["Put aside by Dara Quinn", "09:45"].flatMap((says) => [
+  "span",
+  "span aria-hidden=true data-sep=",
+  '"·"',
+  "span",
+  `"${says}"`,
+]);
+
+/** Returns the board of a piece that was put aside without what asks for its reader's word: no ask, so that nothing is lit and Send is the page's first press; and with who put it aside. */
+function unasked(columns: 390 | 1440): string {
+  const board = "piece-34-quarantined";
+  const ask = partsAt(board, columns, "k-items").flat();
+  return boardAt(board, columns)
+    .join("\n")
+    .replace(`${ask.join("\n")}\n`, "")
+    .replace("data-lit=yes", "data-lit=no")
+    .replace(/ \.k-button--quiet(?=[^\n]*\n"Send")/u, "")
+    .replace('"The platform stopped it"', '"Dara Quinn put it aside"');
+}
+
+/**
+ * A piece that was put aside says so and by whom, and is drawn as its signed board for the rest.
+ *
+ * Scenario: the piece is drawn at both widths. Its board has the platform stop it, and asks its reader to
+ * clear it or to close it.
+ *
+ * Expected behavior:
+ * - the head says, right after the acts, who put it aside and when, in the markup that says who paused one;
+ * - the rest of the page has every element and every text of the board, in its order, and no other, but that
+ *   it asks for nothing, and that the last line says who did it.
+ */
+test.for([
+  ["desk", 1440],
+  ["phone", 390],
+] as const)("a piece that was put aside says by whom, and asks nothing, on a %s", (given) => {
+  const [width, columns] = given;
+  const page = pageAs(framed(quarantined, width));
+  const says = ["p .k-text-m .now", "span data-facts=", "span", ...PUT_ASIDE];
+  const at = page.indexOf('"Put aside by Dara Quinn"') - 7;
+
+  expect(page.slice(at - 1, at + says.length)).toEqual(['"More"', ...says]);
+  expect(page.toSpliced(at, says.length).join("\n")).toBe(unasked(columns));
 });
 
 /**

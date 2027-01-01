@@ -6,7 +6,7 @@ import type { FeedItem } from "firstorder/contracts/feed";
 import type { Lacking } from "./lacking.ts";
 import type { Author, Entry, Piece, Standing } from "../port.ts";
 import { type PieceRead, textOf } from "./read.ts";
-import { addressee, restsOn } from "./standing.ts";
+import { addressee, HOLDS, restsOn } from "./standing.ts";
 
 /** How many of the last entries are drawn: as many as the longest of the signed boards. */
 const DRAWN = 6;
@@ -129,11 +129,10 @@ function entry(from: From, line: FeedItem): Entry | undefined {
       return note(from, told);
     case "card.taken":
       return { kind: "taken-over", at, by: name(actor) };
-    case "tag.added":
-      if (textOf(line, "tag") === "paused") {
-        return { kind: "paused", at, by: name(actor) };
-      }
-      return textOf(line, "tag") === "quarantined" ? { kind: "quarantined", at } : undefined;
+    case "tag.added": {
+      const hold = HOLDS.find((tag) => tag === textOf(line, "tag"));
+      return hold === undefined ? undefined : { kind: hold, at, by: name(actor) };
+    }
     case "ask.put":
       return asked(from, told);
     case "ask.answered":

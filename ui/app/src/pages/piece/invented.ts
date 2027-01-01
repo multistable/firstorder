@@ -18,7 +18,6 @@ const ACTS: Acts = {
   resume: done,
   takeOver: done,
   handBack: done,
-  clear: done,
   restart: done,
   close: done,
   reopen: done,
@@ -307,7 +306,7 @@ export const takenOver: PiecePort = port("Tomás Reyes", "2026-12-10T14:20:00Z",
   checks: [],
 });
 
-/** The platform stopped it, and it waits for the reader's word. */
+/** Someone put it aside. Its signed board says that the platform stopped it, and why, which the piece's tag does not hold, and asks for the reader's word. */
 export const quarantined: PiecePort = port("Priya Lund", "2026-12-10T14:20:00Z", {
   key: "STO-19",
   title: "Import the old orders",
@@ -323,8 +322,8 @@ export const quarantined: PiecePort = port("Priya Lund", "2026-12-10T14:20:00Z",
   limit: 60,
   standing: {
     kind: "quarantined",
+    by: { name: "Dara Quinn", you: false },
     at: "2026-12-10T09:45:00Z",
-    why: "It opened a connection to the production orders database, which its brief does not name.",
   },
   activity: [
     {
@@ -338,7 +337,7 @@ export const quarantined: PiecePort = port("Priya Lund", "2026-12-10T14:20:00Z",
       at: "2026-12-10T09:43:00Z",
       says: "Finding the three months whose totals differ",
     },
-    { kind: "quarantined", at: "2026-12-10T09:45:00Z" },
+    { kind: "quarantined", at: "2026-12-10T09:45:00Z", by: "Dara Quinn" },
   ],
   earlier: true,
   traced: true,

@@ -49,5 +49,5 @@ export interface Drawn {
 
 /** Returns whether a piece waits for its reader. */
 export function waits({ kind }: Standing): boolean {
-  return kind === "question" || kind === "brief" || kind === "quarantined";
+  return kind === "question" || kind === "brief";
 }

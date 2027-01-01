@@ -110,8 +110,8 @@ export type Standing =
   | { readonly kind: "paused"; readonly by: Person; readonly at: string }
   /** The reader took it over. */
   | { readonly kind: "taken-over" }
-  /** The platform stopped it, for the reason given, and it waits for the reader's word. */
-  | { readonly kind: "quarantined"; readonly at: string; readonly why: string }
+  /** It was put aside, until an engineer has looked at it. What lets it go on is a person's act on its tag, by that command, and no act of the page's. */
+  | { readonly kind: "quarantined"; readonly by: Person; readonly at: string }
   /** It closed with an answer, which rests on the evidence. */
   | {
       readonly kind: "answered";
@@ -141,7 +141,7 @@ export type Entry =
   | { readonly kind: "taken-over"; readonly at: string; readonly by: string }
   /** Where the agent's last work is saved. */
   | { readonly kind: "saved"; readonly branch: string }
-  | { readonly kind: "quarantined"; readonly at: string }
+  | { readonly kind: "quarantined"; readonly at: string; readonly by: string }
   /** Someone asked something, of a person where it was for one alone. */
   | {
       readonly kind: "asked";
@@ -179,8 +179,6 @@ export interface Acts {
   readonly resume: () => Done;
   readonly takeOver: () => Done;
   readonly handBack: () => Done;
-  /** Lets a piece that the platform stopped go on. */
-  readonly clear: () => Done;
   /** Starts its work again, which cannot be undone. The page offers it only where it is given, and does not call it yet: no signed board draws the step that is to come before. */
   readonly restart?: () => Done;
   /** Closes it, saying why where the words are not empty. One that waits for a yes is told no, which the server refuses without a reason. */

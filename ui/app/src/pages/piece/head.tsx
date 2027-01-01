@@ -23,6 +23,9 @@ const APART: CSSProperties = {
 /** The acts, which give no room to a long title. */
 const WHOLE: CSSProperties = { flex: "none", flexWrap: "nowrap" };
 
+/** What the head says of a piece that a person holds back, before their name. */
+const HELD = { paused: "Paused", quarantined: "Put aside" } as const;
+
 /** How the piece stands, where nothing waits for the reader: what waits for them says it otherwise. */
 function Stands({ port }: { readonly port: PiecePort }): ReactNode {
   const { piece, now, zone } = port;
@@ -30,17 +33,17 @@ function Stands({ port }: { readonly port: PiecePort }): ReactNode {
   switch (standing.kind) {
     case "question":
     case "brief":
-    case "quarantined":
       return null;
     case "working":
       return <AtWork standing={standing} port={port} />;
     case "waiting":
       return <Paragraph>Waiting</Paragraph>;
     case "paused":
+    case "quarantined":
       return (
         <Paragraph>
           <Facts>
-            <Fact>{`Paused by ${named(standing.by)}`}</Fact>
+            <Fact>{`${HELD[standing.kind]} by ${named(standing.by)}`}</Fact>
             <Fact>{listed([standing.at], now, zone)[0]}</Fact>
           </Facts>
         </Paragraph>

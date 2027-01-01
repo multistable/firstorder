@@ -58,7 +58,6 @@ test("each act is its own call of the port", () => {
     take(brief, "desk", "Ask for changes", { words }),
     take(paused, "desk", "Resume"),
     take(takenOver, "desk", "Hand back"),
-    take(quarantined, "desk", "Clear it"),
     take(waiting, "desk", "Close", { closing: true, why: "Not needed" }),
     take(answered, "desk", "Reopen", { words }),
   ].map(({ calls, taken }) => calls.concat(taken));
@@ -87,7 +86,6 @@ test("each act is its own call of the port", () => {
     ],
     [["resume"], ["head", "resume", undefined]],
     [["handBack"], ["head", "hand back", undefined]],
-    [["clear"], ["ask", "clear", undefined]],
     [
       ["close", "Not needed"],
       ["closing", "close", { closing: false, why: "" }],
@@ -142,9 +140,8 @@ test.for(PLACES)(
 /**
  * A press that opens something on the page calls nothing.
  *
- * Scenario: each press that opens or shuts is taken once: the menu, both ways; Close in the menu and
- * beside a stopped piece, and the way back from it; the rest of a brief; and, on a phone, the earlier
- * lines, and the checks both ways.
+ * Scenario: each press that opens or shuts is taken once: the menu, both ways; Close in the menu, and the
+ * way back from it; the rest of a brief; and, on a phone, the earlier lines, and the checks both ways.
  *
  * Expected behavior:
  * - none makes a call of the port;
@@ -156,8 +153,7 @@ test("a press that opens something calls nothing", () => {
     take(paused, "desk", "More"),
     take(paused, "desk", "More", { menu: true }),
     take(paused, "desk", "Close", { menu: true }),
-    take(quarantined, "desk", "Close it"),
-    take(quarantined, "desk", "Cancel", { closing: true }),
+    take(paused, "desk", "Cancel", { closing: true }),
     take(paused, "desk", "more"),
     take(paused, "phone", "earlier"),
     take(paused, "phone", "Checks"),
@@ -169,13 +165,33 @@ test("a press that opens something calls nothing", () => {
     [[{ menu: true }]],
     [[{ menu: false }]],
     [[{ menu: false }], [{ closing: true }, "closing"]],
-    [[{ closing: true }, "closing"]],
     [[{ closing: false }, "closing"]],
     [[{ brief: true }]],
     [[{ earlier: true }]],
     [[{ proof: true }]],
     [[{ proof: false }]],
   ]);
+});
+
+/**
+ * A piece that was put aside offers nothing that lets it go on, since no act of the page's does that.
+ *
+ * Scenario: it is drawn with its menu open, and with the menu shut, at a desk and on a phone.
+ *
+ * Expected behavior:
+ * - its presses are those of every open piece that is not held: it can be taken over, closed and commented
+ *   on, and none of them clears it or resumes it.
+ */
+test("a piece that was put aside offers no press that lets it go on", () => {
+  const port = { ...quarantined, piece: { ...quarantined.piece, traced: false } };
+  const presses = (width: Width, menu: boolean): string[] =>
+    pressesOf(Body({ port, width, holding: still({ menu }) }));
+
+  const rest = ["more", "earlier", "Send"];
+  expect(presses("desk", false)).toEqual(["Take over", "More", ...rest]);
+  expect(presses("desk", true)).toEqual(["Take over", "More", "Restart", "Close", ...rest]);
+  expect(presses("phone", false)).toEqual(["More", ...rest]);
+  expect(presses("phone", true)).toEqual(["More", "Take over", "Restart", "Close", ...rest]);
 });
 
 /**

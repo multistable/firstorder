@@ -44,7 +44,6 @@ export function actsOf(
     resume: () => send("resume", to, {}, (at, sent) => cards.resume(credentials, at, sent)),
     takeOver,
     handBack: () => send("hand back", to, {}, (at, sent) => cards.handBack(credentials, at, sent)),
-    clear: lacking.clear,
     close: (why) =>
       waitsForYes(card)
         ? send("decline", to, { brief_revision, reason: why }, (at, sent) =>

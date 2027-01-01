@@ -120,25 +120,19 @@ export function ask(
   };
 }
 
-/** What the adapter lacks, invented, for a page that Jun Hale reads; and the lacking acts that were called. */
-export function lacking(called: string[] = []): Lacking {
-  const act = (name: string) => () => {
-    called.push(name);
-    return Promise.resolve("done" as const);
-  };
+/** What the adapter lacks, invented, for a page that Jun Hale reads. */
+export function lacking(): Lacking {
   return {
     reader: PEOPLE.jun,
     name: (actor) => NAMES[actor] ?? actor,
     within: [{ name: "Platform", href: "#platform" }],
     spend: 110,
     limit: 120,
-    stopped: "It opened a connection that its brief does not name.",
     saved: "saved/PLT-28",
     evidence: ["queries/refunds.sql"],
     // the ask `k-1` and the comment `m-5` reached the agent, and nothing else did
     reached: (words) => (["k-1", "m-5"].includes(words) ? "2026-12-10T09:30:00Z" : undefined),
     search: () => Promise.resolve([]),
-    clear: act("clear"),
   };
 }
 

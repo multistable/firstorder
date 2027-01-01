@@ -213,19 +213,15 @@ const STANDS: readonly (readonly [string, Held, Standing])[] = [
     { kind: "paused", by: { name: "Jun Hale", you: false }, at: "2026-12-10T09:03:00Z" },
   ],
   [
-    "is stopped, and paused too",
+    "is put aside by its reader, and paused by another too",
     [
       { tags: ["paused", "quarantined"].map((tag) => ({ tag, plain: false })) },
       [
         line(3, PEOPLE.mira, "tag.added", { tag: "paused", plain: false }),
-        line(4, PEOPLE.agent, "tag.added", { tag: "quarantined", plain: false }),
+        line(4, PEOPLE.jun, "tag.added", { tag: "quarantined", plain: false }),
       ],
     ],
-    {
-      kind: "quarantined",
-      at: "2026-12-10T09:04:00Z",
-      why: "It opened a connection that its brief does not name.",
-    },
+    { kind: "quarantined", by: { name: "Jun Hale", you: true }, at: "2026-12-10T09:04:00Z" },
   ],
   [
     "was taken over by the reader",

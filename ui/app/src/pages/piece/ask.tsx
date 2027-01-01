@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// What waits for the reader of a piece's page: the agent's question, the brief to accept, or a piece
-// that the platform stopped; and the second step of Close.
+// What waits for the reader of a piece's page: the agent's question, or the brief to accept; and the
+// second step of Close.
 import { Button, Preview, PreviewActs } from "firstorder-kit/action";
 import { Ask, Asks } from "firstorder-kit/ask";
 import { LabelledLines } from "firstorder-kit/field";
@@ -67,23 +67,10 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
           },
         ],
       };
-    case "quarantined":
-      return {
-        wants: "Your word",
-        since: standing.at,
-        says: standing.why,
-        answers: [
-          {
-            word: "Clear it",
-            look: "quiet",
-            press: takes(holding, "ask", { named: "clear", send: acts.clear }),
-          },
-          { word: "Close it", look: "quiet", press: turns(holding, { closing: true }, "closing") },
-        ],
-      };
     case "working":
     case "waiting":
     case "paused":
+    case "quarantined":
     case "taken-over":
     case "answered":
       return undefined;
