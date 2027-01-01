@@ -32,7 +32,7 @@ pub async fn judging<S: Store, A: access_application::Store>(
 
 /// Returns what judges a request now: the last policy that the store kept, read whole, with each person by the actor that `access` keeps for their address, and whoever holds `admin` at the organisation in an owner's role, whatever the policy says of them. It keeps nothing between two requests, so that a policy that another program kept since, or a grant given or revoked since, judges the next one. The grants are read here, outside any unit, and never again for these roles: one revoked between this and the unit of its command still counts for what the board's tables judge, and not for access's check, which reads the grants again in that unit.
 ///
-/// Of the grants, `admin` at the organisation alone is read: what another default role gives, or `admin` at one board, has no place in a role that is one on every board. The round robin's engineers are the policy's, an admin among them where it lists them as one.
+/// Of the grants, `admin` at the organisation alone is read: what another default role gives, or `admin` at one board, has no place in a role that is one on every board. The round robin's engineers are the policy's, an admin among them where it lists them as one; and where no engineer of the policy has an actor, the first owner, who is an admin, stands there alone.
 ///
 /// A person whom the policy lists and who has no actor yet holds no role, is none of the round robin's engineers, leads no route, sets no tag, accepts no card and owns none, until they have one: only an actor shows a token. Every engineer is present, since no one is away until the program is told so.
 ///
@@ -62,16 +62,17 @@ fn judging_of(
     actors: &BTreeMap<Email, ActorId>,
     admins: &[ActorId],
 ) -> Judging {
+    let first_owner = first_owner(&policy.people, actors, admins);
     Judging {
         policy: number,
         people: policy.people.clone(),
         names: names(&policy.people, actors),
         boards: policy.boards.in_force(default_board()),
         tags: declared(policy, actors),
-        engineers: engineers(&policy.people, actors),
+        engineers: engineers(&policy.people, actors, first_owner),
         listed: roles(&policy.people, actors),
         roles: roles_with(&policy.people, actors, admins),
-        first_owner: first_owner(&policy.people, actors, admins),
+        first_owner,
     }
 }
 
@@ -114,9 +115,17 @@ fn names(people: &People, actors: &BTreeMap<Email, ActorId>) -> BTreeMap<ActorId
         .collect()
 }
 
-/// Returns the round robin's engineers: the people of `people` whose role is engineer, as [`of_role`] lists them, each present.
-fn engineers(people: &People, actors: &BTreeMap<Email, ActorId>) -> Vec<Engineer> {
-    of_role(people, actors, PersonRole::Engineer)
+/// Returns the round robin's engineers, each present: the people of `people` whose role is engineer, as [`of_role`] lists them; and where none of them has an actor, `first`, the [first owner](first_owner), alone. They are an admin of the organisation, so a card that waits on its engineer has somebody to wait for while the organisation has an admin.
+fn engineers(
+    people: &People,
+    actors: &BTreeMap<Email, ActorId>,
+    first: Option<ActorId>,
+) -> Vec<Engineer> {
+    let mut engineers = of_role(people, actors, PersonRole::Engineer);
+    if engineers.is_empty() {
+        engineers.extend(first);
+    }
+    engineers
         .into_iter()
         .map(|actor| Engineer {
             actor,

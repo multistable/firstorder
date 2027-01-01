@@ -231,9 +231,51 @@ fn the_round_robins_engineers_come_in_the_policys_order() {
 
     let judging = judged_by(people, &actors, &[]);
 
-    let present = |n| Engineer {
+    assert_eq!(judging.engineers, [present(3), present(1)]);
+}
+
+/// Returns the engineer who is the actor numbered `n`, present.
+fn present(n: u128) -> Engineer {
+    Engineer {
         actor: ActorId::numbered(n),
         presence: Presence::Present,
-    };
-    assert_eq!(judging.engineers, [present(3), present(1)]);
+    }
+}
+
+/// Where no engineer of the policy has an actor, the owner of `direct`, an admin of the organisation, stands in the round robin alone, so that a card which waits on its engineer has somebody to wait for; and an engineer who has an actor takes the place from them.
+///
+/// Scenario: the policy lists an engineer and an owner, and the admins are the actors 5 and 4, in that order. Neither person has an actor; then the owner has the actor 6; and then the engineer has the actor 7 too. Last, neither has one, and nobody is an admin.
+///
+/// Expected behavior:
+/// - of the first, the one engineer is the actor 5, present;
+/// - of the second, the actor 6, present;
+/// - of the third, the actor 7, present;
+/// - of the last, there is none.
+#[test]
+fn an_admin_stands_in_the_round_robin_where_no_engineer_has_an_actor() {
+    let people = people(vec![
+        person("engineer@example.com", Role::Engineer),
+        person("owner@example.com", Role::Owner),
+    ]);
+    let owner = actor("owner@example.com", 6);
+    let both = BTreeMap::from([actor("engineer@example.com", 7), owner.clone()]);
+    let given = [
+        (BTreeMap::new(), &[5, 4][..]),
+        (BTreeMap::from([owner]), &[5, 4]),
+        (both, &[5, 4]),
+        (BTreeMap::new(), &[]),
+    ];
+
+    let engineers =
+        given.map(|(actors, admins)| judged_by(people.clone(), &actors, admins).engineers);
+
+    assert_eq!(
+        engineers,
+        [
+            vec![present(5)],
+            vec![present(6)],
+            vec![present(7)],
+            Vec::new()
+        ]
+    );
 }

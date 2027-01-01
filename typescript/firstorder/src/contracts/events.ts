@@ -221,7 +221,7 @@ export interface Piece {
 }
 
 /**
- * How a card got its engineer, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `round_robin`: By the round robin over the engineers that the policy lists. `mover`: As the engineer who moved the card. `person`: A person named the engineer.
+ * How a card got its engineer, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `round_robin`: By the round robin over the engineers that the policy lists, or to an admin of the organisation where it lists none who can act. `mover`: As the engineer who moved the card. `person`: A person named the engineer.
  */
 export type Assignment = string;
 

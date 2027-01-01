@@ -24,7 +24,7 @@ pub struct Judging {
     pub boards: Vec<Board>,
     /// The declared tags, each with the effects that the board judges.
     pub tags: BTreeMap<TagId, Declared>,
-    /// The engineers, in the round robin's order, each with whether present now.
+    /// The round robin's engineers, in its order, each with whether present now: the policy's, or the first owner alone where no engineer of the policy has an actor.
     pub engineers: Vec<Engineer>,
     /// The role (of a person) of each person of the policy, and of nobody else: what the check (of a permission) of a command reads of the policy, beside the grants that the command's unit reads. Whoever holds `admin` by a grant alone is not here, but in [`Judging::roles`], as the grants stood before that unit.
     pub listed: BTreeMap<ActorId, PersonRole>,
