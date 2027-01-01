@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The calls against the document of the endpoints that they are written from: each endpoint of the
-// repository's has one, and a document placed in a folder of its own is written as it says, or
-// refused. What a call sends, and what answers it, is held against the built program, by the tests
+// repository's that takes a token has one, and a document placed in a folder of its own is written
+// as it says, or refused. What a call sends, and what answers it, is held against the built program, by the tests
 // of `crates/hosts/firstorder`.
 import { readdir, readFile, writeFile } from "node:fs/promises";
 
@@ -68,29 +68,35 @@ function document(endpoint: unknown): Record<string, unknown> {
 }
 
 /**
- * Each endpoint that the program publishes has a call in the TypeScript client, in the module of its collection.
+ * Each endpoint that the program publishes has a call in the TypeScript client, in the module of its collection or in that of its commands, but the one that no token opens, which is named here so that another is seen.
  *
- * Scenario: the endpoints of `contracts/api.json` are listed by their names, beside the functions that the committed modules of `src/api/` export.
+ * Scenario: the endpoints of `contracts/api.json` are listed by their names, and those whose `security` is an empty list, beside the functions that the committed modules of `src/api/` declare, those of a collection's commands under the collection's name.
  *
  * Expected behavior:
- * - each endpoint has the function of its name, `cards.hand-back` that of `handBack` in `cards.ts`, and no module exports another;
+ * - `deliveries.receive` alone lists no security;
+ * - each other endpoint has the function of its name, `cards.read` that of `read` in `cards.ts` and `cards.hand-back` that of `handBack` in `cards-commands.ts`, and no module declares another;
  * - there are endpoints.
  */
 test("each endpoint that the program publishes has a call", async () => {
   const api = await readFile(new URL("contracts/api.json", ROOT), "utf8");
-  const names = matched(api, /"operationId": "([^"]+)"/gu).map((name) =>
-    name.replaceAll(/-(.)/gu, (_whole, first: string) => first.toUpperCase()),
+  const tokenless = matched(
+    api,
+    /"operationId": "([^"]+)",\n *"description": "[^\n]+",\n *"security": \[\]/gu,
   );
+  const names = matched(api, /"operationId": "([^"]+)"/gu)
+    .filter((name) => !tokenless.includes(name))
+    .map((name) => name.replaceAll(/-(.)/gu, (_whole, first: string) => first.toUpperCase()));
 
   const folder = new URL("typescript/firstorder/src/api/", ROOT);
   const modules = await Promise.all(
     (await readdir(folder)).map(async (file) => {
       const text = await readFile(new URL(file, folder), "utf8");
       const functions = matched(text, /^export function (\w+)/gmu);
-      return functions.map((name) => `${file.replace(/\.ts$/u, "")}.${name}`);
+      return functions.map((name) => `${file.replace(/(?:-commands)?\.ts$/u, "")}.${name}`);
     }),
   );
 
+  expect(tokenless).toEqual(["deliveries.receive"]);
   expect(modules.flat().toSorted()).toEqual(names.toSorted());
   expect(names.length).toBeGreaterThan(0);
 });
@@ -172,6 +178,45 @@ export function handBack(
 });
 
 /**
+ * The commands of a collection stand in a module of their own, which the collection's module passes on.
+ *
+ * Scenario: the calls are written of a document that has a command of the deals, whose body the contract `commands.json` states, and, in turn, a read of the deals too and nothing else.
+ *
+ * Expected behavior:
+ * - the module of the commands declares the command's function, and the collection's does not;
+ * - the collection's module declares the read's function where there is one, and gives each of the commands in both cases.
+ */
+test.each([
+  [
+    "with a read",
+    { get: { ...EDIT, operationId: "deals.read", requestBody: undefined } },
+    ["read"],
+  ],
+  ["alone", {}, []],
+])("a collection's commands %s stand in a module of their own", async (_case, others, own) => {
+  const body = { content: { "application/json": { schema: { $ref: "commands.json" } } } };
+  const post = { ...EDIT, requestBody: body };
+  const place = await placed({
+    "seen.json": SIGHTING,
+    "commands.json": { ...SIGHTING, title: "Commands" },
+    "api.json": { ...document(EDIT), paths: { "/deals/{deal}": { post, ...others } } },
+  });
+
+  const modules = await called(place);
+
+  const declared = modules.map(([path, text]) => [
+    path,
+    matched(text, /^export function (\w+)/gmu),
+  ]);
+  expect(declared).toEqual([
+    ["calls/parameters.ts", []],
+    ["calls/deals-commands.ts", ["handBack"]],
+    ["calls/deals.ts", own],
+  ]);
+  expect(modules.at(-1)?.[1]).toContain('\nexport * from "./deals-commands.ts";\n');
+});
+
+/**
  * A call whose endpoint answers lines gives them one by one, and is carried by `lines`.
  *
  * Scenario: the calls of a document of one endpoint are written, whose result is lines of another contract's root and whose refusal is one object of it.
@@ -192,6 +237,39 @@ test("a call for lines gives them one by one", async () => {
   expect(text).toContain('import { type Credentials, lines } from "../send.ts";\n');
   expect(text).toContain("): Promise<AsyncGenerator<seen.Seen, void> | seen.Seen> {\n");
   expect(text).toContain("  return lines(credentials, {\n");
+});
+
+/**
+ * A call of an endpoint that lists no parameter takes the credentials alone, and its module imports no parameters.
+ *
+ * Scenario: the calls of a document of one endpoint are written, whose path has no part to fill, and which lists no parameter and takes no body.
+ *
+ * Expected behavior:
+ * - the function takes the credentials and nothing else, and says that nothing fills its path;
+ * - the module does not name the parameters' own.
+ */
+test("a call of an endpoint that lists no parameter takes the credentials alone", async () => {
+  const { operationId, description, security, responses } = EDIT;
+  const get = { operationId, description, security, responses };
+  const place = await placed({
+    "seen.json": SIGHTING,
+    "api.json": { ...document(EDIT), paths: { "/deal": { get } } },
+  });
+
+  const [, deals] = await called(place);
+
+  expect(deals).toEqual([
+    "calls/deals.ts",
+    `${header("api.json")}
+import type * as seen from "../contracts/seen.ts";
+import { type Credentials, send } from "../send.ts";
+
+/** Hands a deal back. It asks the permission \`deal.hand-back\`. */
+export function handBack(credentials: Credentials): Promise<seen.Seen> {
+  return send(credentials, { method: "GET", path: "/deal", parts: {} });
+}
+`,
+  ]);
 });
 
 /**
@@ -230,6 +308,27 @@ test("a call by an attempt's token asks no permission", async () => {
   const [, deals] = await called(place);
 
   expect(deals?.[1]).toContain("\n/** Hands a deal back. */\nexport function handBack(");
+});
+
+/**
+ * An endpoint that takes no token has no call, since a forge alone calls it, and a collection of such endpoints alone has no module.
+ *
+ * Scenario: the calls of a document of two endpoints are written, the second of another collection, whose `security` is an empty list.
+ *
+ * Expected behavior:
+ * - the parameters' module is written, and that of the first endpoint's collection, and no other.
+ */
+test("an endpoint that takes no token has no call", async () => {
+  const told = { ...EDIT, operationId: "deliveries.receive", security: [] };
+  const paths = { "/deals/{deal}": { post: EDIT }, "/deliveries": { post: told } };
+  const place = await placed({
+    "seen.json": SIGHTING,
+    "api.json": { ...document(EDIT), paths },
+  });
+
+  const modules = await called(place);
+
+  expect(modules.map(([path]) => path)).toEqual(["calls/parameters.ts", "calls/deals.ts"]);
 });
 
 /**

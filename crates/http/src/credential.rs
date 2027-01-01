@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The one credential by which a request says who calls: a token, or the sign-in of a person's browser. No endpoint reads either anywhere else, so that a request which shows both is refused at each before a store is asked of either, and so that none takes a request from a browser without a word of where it comes from.
+//! The one credential by which a request says who calls: a token, or the sign-in of a person's browser. No endpoint reads either anywhere else, so that a request which shows both is refused at each that a credential opens, before a store is asked of either, and so that none takes a request from a browser without a word of where it comes from.
 
 use axum::http::{HeaderMap, header};
 use wire::{Code, Refusal};
 
 use crate::answer::Stop;
-use crate::browser::{Cookie, PublicAddress, from_our_page};
+use crate::browser::{PublicAddress, from_our_page};
 
 /// What a request shows to say who calls. It is never printed, since each case but the last holds a secret.
 pub enum Shown<'a> {
@@ -50,7 +50,7 @@ impl<'a> Browser<'a> {
     }
 }
 
-/// Returns the one credential that `headers` show: a token, written `Authorization: Bearer <token>`, on whichever line of that header it stands, or a browser's sign-in, by its cookie. A token that is not written so is as none, and one that is, whatever its bytes, is a token. `public` is the address at which people's browsers reach the program, or none where nobody signs in to it from one, and then no cookie is read.
+/// Returns the one credential that `headers` show: a token, written `Authorization: Bearer <token>`, on whichever line of that header it stands, or a browser's sign-in, by its cookie. A token that is not written so is as none, and one that is, whatever its bytes, is a token. `public` is the address at which people's browsers reach the program, whose own cookie of a sign-in is the one that is read; or none where nobody signs in to it from one, and then no cookie is read.
 ///
 /// # Errors
 ///
@@ -60,7 +60,7 @@ pub fn shown<'a>(
     public: Option<&'a PublicAddress>,
 ) -> Result<Shown<'a>, Stop> {
     let browser = public.and_then(|public| {
-        let held = Cookie::SignIn.shown(headers)?;
+        let held = public.sign_in().shown(headers)?;
         Some(Browser {
             held,
             headers,

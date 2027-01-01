@@ -42,6 +42,24 @@ pub enum Read {
     },
 }
 
+/// What names a card to a store: its id, or its board and its number there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CardNamed {
+    /// The card's id.
+    Id(CardId),
+    /// The card's board, and its number on that board.
+    Numbered(BoardId, NonZeroU32),
+}
+
+/// A card as a store reads it with its lines, both of one moment.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WithLines {
+    /// The card.
+    pub read: Read,
+    /// Every line of it, in the card's order. None where the card holds a line that a newer program wrote.
+    pub lines: Vec<Entry>,
+}
+
 /// What a follower reads of the feed in one call: lines in `seq` order, and the head.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Followed {

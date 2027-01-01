@@ -6,6 +6,9 @@ use firstorder_cli::{COMMANDS, Command, takes};
 use serde_json::{Value, json};
 use wire::{Effect, Level};
 
+use super::asks::no_options;
+use super::evidence::no_entries;
+use super::split::no_pieces;
 use super::{
     ANOTHER_KEY, NO_KEY, RefusedLine, answered, assert_refused_before_any_call, assert_sends,
     first, nothing_answered, recording,
@@ -38,6 +41,69 @@ fn each_command_to_a_card_takes_the_revision_and_the_key() {
         sent.push(command.words);
     }
     assert!(sent.contains(&"card move") && sent.contains(&"card link"));
+}
+
+/// A list that a line gives as JSON is refused for each field that the program does not know, by its name, whichever flag gives the list: none is dropped in silence, and the line is not sent as less than its caller wrote. A name that is not written as a field is may be a card's words, and is not said back.
+///
+/// Scenario: of the card `ABC-1`, `card ask` is run with two options that each hold a `recommended` beside their key and their text; `card split` with a piece that holds `card`, the id that the run makes; and `card proof` with two entries, one whose run says beside its end that a part was skipped, and one whose reason stands beside a commit with its name misspelt, `comit`. Then `card split` is run with a piece whose other field is named `Secret words`. Each holds `Secret`, and the server answers nothing.
+///
+/// Expected behavior:
+/// - each is refused `usage`, exit 2, by a sentence that names the flag and the fields alone, each once, by its path in its object, with the same under `fields`, and with the fix of a value that is no such list;
+/// - the last is refused as a value that is no list of pieces is;
+/// - none holds `Secret`, and no call is made.
+#[test]
+fn a_field_that_no_list_holds_is_refused_by_its_name_whichever_flag_gives_it() {
+    let commit = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+    let option = json!({"key": "keep", "text": "Secret", "recommended": true});
+    let piece = json!({"title": "Secret", "card": "0190f7a0-1d2b-7c3d-8e4f-5a6b7c8d9e0f"});
+    let ran =
+        json!({"commit": commit, "command": "Secret", "ended": "passed", "skipped": ["Secret"]});
+    let not_run = json!({"reason": "Secret", "comit": commit});
+    let entries = json!([
+        {"repository": "example/widgets", "said": {"ran": ran}},
+        {"repository": "example/site", "said": {"not_run": not_run}},
+    ]);
+    let ask = "card ask ABC-1 --kind question --to reporter --need findable --question Why";
+    let asked = json!({"card": "ABC-1", "kind": "question", "to": "reporter", "need": "findable"});
+    let holding = |refused: RefusedLine, flag: &str, message: &str, fields: Value| RefusedLine {
+        message: message.to_owned(),
+        details: json!({"argument": flag, "fields": fields}),
+        ..refused
+    };
+
+    assert_refused_before_any_call([
+        (
+            format!("{ask} --options '{}'", json!([option, option])),
+            holding(
+                no_options().printing(asked),
+                "--options",
+                "This line gives `--options` what the options of an ask do not hold: `recommended`.",
+                json!(["recommended"]),
+            ),
+        ),
+        (
+            format!("card split ABC-1 --pieces '{}'", json!([piece])),
+            holding(
+                no_pieces(),
+                "--pieces",
+                "This line gives `--pieces` what the pieces of a split do not hold: `card`.",
+                json!(["card"]),
+            ),
+        ),
+        (
+            format!("card proof ABC-1 --entries '{entries}'"),
+            holding(
+                no_entries(),
+                "--entries",
+                "This line gives `--entries` what the entries of a proof do not hold: `said.not_run.comit`, `said.ran.skipped`.",
+                json!(["said.not_run.comit", "said.ran.skipped"]),
+            ),
+        ),
+        (
+            r#"card split ABC-1 --pieces '[{"title":"Read","Secret words":1}]'"#.to_owned(),
+            no_pieces(),
+        ),
+    ]);
 }
 
 /// `card move` and `card link` each send, by one call, the command that their line says, to the card as it is named, under the run's key and at the revision that the line expects, and print what was sent.
@@ -227,11 +293,11 @@ fn a_link_that_nothing_answered_is_run_again_under_the_key_that_it_made() {
 
 /// Each command that changes a card declares that it writes, and destroys nothing, since a later command can add again what it takes away; and that it reaches nothing outside the program's own. Those of the marks on a card, but `card link`, of its asks and of its pieces are met first by one person on a real repository.
 ///
-/// Scenario: each command of the list whose words open with `card`, but `card show` and `card list`, is read for what its entry declares.
+/// Scenario: each command of the list whose words open with `card`, but `card show`, `card list` and `card why`, is read for what its entry declares.
 ///
 /// Expected behavior:
 /// - each declares that it writes, and that it reaches nothing outside;
-/// - `card tag`, `card untag`, `card unlink`, `card ask`, `card withdraw-ask`, `card answer` and `card split` are among them, each of the level 1.
+/// - `card tag`, `card untag`, `card pause`, `card resume`, `card unlink`, `card ask`, `card withdraw-ask`, `card answer` and `card split` are among them, each of the level 1.
 #[test]
 fn a_command_that_changes_a_card_declares_that_it_writes_and_reaches_nothing_outside() {
     // A card command that reads joins this exclusion by its words, never by the effect that it declares, so that one that writes and says that it reads does not pass by.
@@ -239,7 +305,7 @@ fn a_command_that_changes_a_card_declares_that_it_writes_and_reaches_nothing_out
         .iter()
         .filter(|command| {
             command.words.starts_with("card ")
-                && !["card show", "card list"].contains(&command.words)
+                && !["card show", "card list", "card why"].contains(&command.words)
         })
         .collect();
 
@@ -248,13 +314,15 @@ fn a_command_that_changes_a_card_declares_that_it_writes_and_reaches_nothing_out
         assert_eq!(
             declared,
             (Effect::Writes, false),
-            "{}: a card command that reads joins the exclusion of `card show` and `card list`, by its words",
+            "{}: a card command that reads joins the exclusion of `card show`, `card list` and `card why`, by its words",
             command.words
         );
     }
     for words in [
         "card tag",
         "card untag",
+        "card pause",
+        "card resume",
         "card unlink",
         "card ask",
         "card withdraw-ask",

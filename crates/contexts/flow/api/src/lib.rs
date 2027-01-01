@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's endpoints over HTTP: the making of a pool, by [`making`], the four calls that a pool's runner (of a pool) makes, by [`endpoints`], and the three of a turn host, which reads its card, reports how its turn goes and says how its attempt ended, by [`turn_endpoints`], mounted where `wire::endpoints` gives their addresses.
+//! The flow's endpoints over HTTP: the making of a pool, by [`making`], the four calls that a pool's runner (of a pool) makes, by [`endpoints`], the four of a turn host, which reads its card, sends the board's commands for its turn, reports how its turn goes and says how its attempt ended, by [`turn_endpoints`], and the one that says why a card waits, by [`card_endpoints`], mounted where `wire::endpoints` gives their addresses.
 //!
-//! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on calls made for that organisation and for that request alone. A request is read in the one order that `firstorder_http` states for every endpoint, and answered as it says. What a making reads in that order is in the file `make`, and what a turn host's request does in the file `turns`. A call takes a pool's token, or, of a pool that is kept with an issuer and a subject, a token that this issuer signed for it, and no other; its path's pool must read as an id, and be the one that the token is of; and then its body is read, and the call is made. So nothing of the body is read of a caller that is not the pool's own, and a pool that is another's is answered as one that is not there. Each refusal has a fix for whoever runs the pool's runner (of a pool).
+//! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on calls made for that organisation and for that request alone. A request is read in the one order that `firstorder_http` states for every endpoint that a credential opens, and answered as it says. What a making reads in that order is in the file `make`, what a turn host's request does in the file `turns`, and what a read of why a card waits does in the file `why`. A call takes a pool's token, or, of a pool that is kept with an issuer and a subject, a token that this issuer signed for it, and no other; its path's pool must read as an id, and be the one that the token is of; and then its body is read, and the call is made. So nothing of the body is read of a caller that is not the pool's own, and a pool that is another's is answered as one that is not there. Each refusal has a fix for whoever runs the pool's runner (of a pool).
 //!
-//! A request's work ends with its caller: a pool whose maker has gone before it is kept is not made. So a `claim` that waits is judged no more once its runner (of a pool) gave it up; and a call that is cut as it is kept is kept whole or not at all, as one whose answer was lost; and so is what a turn host tells.
+//! A request's work ends with its caller: a pool whose maker has gone before it is kept is not made. So a `claim` that waits is judged no more once its runner (of a pool) gave it up; and a call that is cut as it is kept is kept whole or not at all, as one whose answer was lost; and so is what a turn host tells. A command that a turn sends is the one work that goes on to its end, as a person's does.
 //!
 //! Nothing here writes a line to either stream: the one line of a call that the program failed is `firstorder_http`'s, and no body is printed, at any level.
 
 mod http;
 mod make;
 mod turns;
+mod why;
 
 use axum::Router;
 use axum::extract::Request;
@@ -24,7 +25,8 @@ use wire::object::Id;
 use crate::http::{WHOSE_TOKEN, away, bounded, no_pool, read, said, unlooked, unproven, unread};
 
 pub use make::making;
-pub use turns::turn_endpoints;
+pub use turns::{turn_endpoints, turns_fix};
+pub use why::card_endpoints;
 
 /// The four calls, each of which has an endpoint.
 #[derive(Clone, Copy)]
@@ -64,7 +66,7 @@ impl Call {
     }
 }
 
-/// The texts by which a path names an organisation, and a pool of its.
+/// The texts by which a path names an organisation, and a pool or a card of its.
 type Named = (String, String);
 
 /// Returns the four endpoints alone, with no answer of their own to any other path. `calls` gives the calls of one organisation's pools: each request asks it once at most, for the organisation that its path names, and drops what it gave as it ends, so giving them must ask the database nothing. `public` is the address at which people's browsers reach the program, or none where nobody signs in to it from one: no browser's sign-in opens a call, and a request that shows one beside a token is refused here as everywhere.

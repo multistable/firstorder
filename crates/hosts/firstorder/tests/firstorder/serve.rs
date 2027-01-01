@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve`, run by the built program on a test database of its own, asked over HTTP and stopped by a signal. The key that each of its parts signs with is in `keys`, where its front's metrics are in `metrics`, how it reads the issuer that people sign in at, and signs them in from a browser, in `sign_in`, what its pages answer, and to whom, in `pages`, its two parts beside each other are in `parts`, which build it says that it is in `ready`, its refusal of the forge's token as it starts in `token`, and what it does on a database that nobody made ready for it in `unfit`.
+//! `serve`, run by the built program on a test database of its own, asked over HTTP and stopped by a signal. What its front makes of a delivery of the forge's app is in `deliveries`, the key that each of its parts signs with in `keys`, where its front's metrics are in `metrics`, how it reads the issuer that people sign in at, and signs them in from a browser, in `sign_in`, what its pages answer, and to whom, in `pages`, its two parts beside each other are in `parts`, which build it says that it is in `ready`, its refusal of the forge's token as it starts in `token`, and what it does on a database that nobody made ready for it in `unfit`.
 
+mod deliveries;
 mod keys;
 mod metrics;
 mod pages;
@@ -36,7 +37,7 @@ pub(crate) use keys::{engine, front, signing_key};
 /// The schema of `serve`, as the repository holds it.
 pub(crate) const SCHEMA: &str = include_str!("../../../../../contracts/serve.json");
 
-/// The schema of a line that `serve` or `up` says before its answer, as the repository holds it.
+/// The schema of a line that `serve`, `up` or `smoke` says before its answer, as the repository holds it.
 pub(crate) const SAYINGS: &str = include_str!("../../../../../contracts/serve-sayings.json");
 
 /// The address that a test tells the program to listen on: a port of the loopback that the system chooses, which the program says.
@@ -233,10 +234,10 @@ pub(crate) fn heard_out(running: Running) -> (Option<i32>, Value, Vec<Value>, Ve
     )
 }
 
-/// A statement that fails where the database keeps other than what the making of `local` with no first token kept: no token, two actors and one grant.
+/// A statement that fails where the database keeps other than what the making of `local` with no first token kept: no token, four actors and one grant.
 const AS_MADE: &str = "DO $$ BEGIN
     IF ((SELECT count(*) FROM tokens), (SELECT count(*) FROM actors), (SELECT count(*) FROM grants))
-        <> (0, 2, 1) THEN
+        <> (0, 4, 1) THEN
         RAISE EXCEPTION 'a token, an actor or a grant was kept or lost since the making';
     END IF;
 END $$";
@@ -249,7 +250,7 @@ END $$";
 /// - each time, both paths answer 200, and the board's store then reads the policy that `local` was made with, still its number 2;
 /// - each time, it first says, on a line that the committed schema of what it says admits, the address of the loopback that it listens on;
 /// - each time, it then exits 0 with one line more and nothing on standard error, which the committed schema admits: its result is the address that it said, its arguments are its part and the address that it was given, port 0, and nothing of its key's file, and it offers nothing to run next;
-/// - after both, the log of `local` holds the two lines of its making alone, and the database keeps what that making kept: no token, two actors, the platform's and its first admin's, and that admin's grant.
+/// - after both, the log of `local` holds the two lines of its making alone, and the database keeps what that making kept: no token, four actors, the platform's, those of its two kinds of agents and its first admin's, and that admin's grant.
 #[tokio::test]
 async fn serve_answers_and_stops_on_a_signal() {
     let test = fresh().await;

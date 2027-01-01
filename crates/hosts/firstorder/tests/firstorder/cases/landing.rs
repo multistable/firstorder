@@ -30,12 +30,11 @@ pub(super) fn table() -> Value {
     ])
 }
 
-/// Returns hand-made cases of landing's two rules, each with its answer: a pull kept by each sort of status, in their order; a change with an unread pull, a draft and two pulls open in one repository; one with a pull in an unnamed repository and one with another base, a fork and another bot as its author; one with a pull closed beside a merged one; and a card with no pull. Every sort of flaw is written once.
+/// Returns hand-made cases of landing's two rules, each with its answer: a pull kept by each sort of status, in their order; a change with an unread pull, a draft and two pulls open in one repository; one with a pull in an unnamed repository and one with another base, a fork and another bot as its author, in a repository whose entry does not say what it requires; one with a pull closed beside a merged one; and a card with no pull. Every sort of flaw is written once.
 fn landing_cases() -> [(&'static str, Value, Value); 5] {
     let site = |number: u32, changes: Value| open_pull("multistable/site", number, &changes);
     let at = |repository: &str, number: u32| json!({"repository": repository, "number": number});
-    let ada = json!({"person": "ada"});
-    let grace = json!({"person": "grace"});
+    let [ada, grace] = ["ada", "grace"].map(|login| json!({"person": login}));
     [
         (
             "landing.statuses",
@@ -83,7 +82,7 @@ fn landing_cases() -> [(&'static str, Value, Value); 5] {
                     site(4, json!({"base": "next", "fork": true, "author": {"bot": "helper"}})),
                 ],
                 "unread": [],
-                "repositories": table(),
+                "repositories": [{"name": "multistable/site"}],
                 "program": "firstorder",
             }),
             json!([
@@ -91,6 +90,7 @@ fn landing_cases() -> [(&'static str, Value, Value); 5] {
                 {"flaw": "other_base", "pull": at("multistable/site", 4), "acts": "person"},
                 {"flaw": "fork", "pull": at("multistable/site", 4), "acts": "person"},
                 {"flaw": "other_bot", "pull": at("multistable/site", 4), "acts": "person"},
+                {"flaw": "required_unknown", "pull": at("multistable/site", 4), "acts": "person"},
             ]),
         ),
         (

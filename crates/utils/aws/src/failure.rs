@@ -15,11 +15,11 @@ pub enum Failure {
     NoCredentials,
     /// The service refused the credentials: it does not know them, they have ended, their signature does not hold, or their identity may not do what was asked.
     Denied,
-    /// The service holds no such key, or holds it disabled, waiting to be deleted, or for another use than signing.
+    /// The service holds no such key, or holds it disabled, waiting to be deleted, for another use than signing, or of another type than the signature that was asked of it.
     Unusable,
     /// The service could not be reached, did not answer in time, or answered that it could not answer now: whether to ask again, and when, is the caller's.
     Unavailable,
-    /// The service answered what the crate cannot read: a failure that it does not know, a signature that is not ECDSA's in DER of two numbers below 2²⁵⁶, or a public key that is not of P-256.
+    /// The service answered what the crate cannot read: a failure that it does not know, no signature where one of ECDSA or of RSA was asked for, a signature of ECDSA that is not in DER of two numbers below 2²⁵⁶, or a public key that is not there or is not of P-256.
     Unreadable,
 }
 
@@ -92,13 +92,13 @@ impl Display for Failure {
                 "The key service refused the credentials: it does not know them, they have ended, or their identity may not use the key."
             }
             Self::Unusable => {
-                "The key service holds no such key, or holds it disabled, waiting to be deleted, or for another use than signing."
+                "The key service holds no such key, or holds it disabled, waiting to be deleted, for another use than signing, or of another type than the signature that was asked of it."
             }
             Self::Unavailable => {
                 "The key service could not be reached, did not answer in time, or could not answer now."
             }
             Self::Unreadable => {
-                "The key service answered what cannot be read: a failure that is not known, a signature that is not ECDSA's in DER of two numbers below 2²⁵⁶, or a public key that is not of P-256."
+                "The key service answered what cannot be read: a failure that is not known, no signature where one of ECDSA or of RSA was asked for, a signature of ECDSA that is not in DER of two numbers below 2²⁵⁶, or a public key that is not there or is not of P-256."
             }
         })
     }

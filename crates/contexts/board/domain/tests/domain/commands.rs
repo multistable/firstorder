@@ -8,6 +8,7 @@ mod ids;
 #[cfg(test)]
 mod owner;
 #[cfg(test)]
+mod pausing;
 mod proof;
 #[cfg(test)]
 mod words;
@@ -106,6 +107,7 @@ fn creating_a_card_writes_it_its_tags_and_a_creators_acceptance() {
             Event::TagAdded(TagAdded {
                 tag: "form".parse().unwrap(),
                 plain: false,
+                reason: None
             }),
             Event::CardAccepted(CardAccepted {
                 brief_revision: None,
@@ -152,6 +154,7 @@ fn a_tags_cap_and_its_group_refuse_what_would_pass_them() {
         TagAdded {
             tag: "p1".parse().unwrap(),
             plain: false,
+            reason: None,
         },
     );
     let tag = Command::Tag(Tag {
@@ -200,6 +203,7 @@ fn a_declared_tag_is_an_engineers_or_its_setters_and_never_a_laptops() {
         Ok(vec![Event::TagAdded(TagAdded {
             tag: id.parse().unwrap(),
             plain,
+            reason: None,
         })])
     };
     let card = bug().0;
@@ -209,6 +213,7 @@ fn a_declared_tag_is_an_engineers_or_its_setters_and_never_a_laptops() {
         TagAdded {
             tag: "urgent".parse().unwrap(),
             plain: false,
+            reason: None,
         },
     );
     let untag = Command::Untag(Untag {

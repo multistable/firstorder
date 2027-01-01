@@ -10,12 +10,12 @@ use crate::hook::Hook;
 pub(crate) const COMMANDS: &str = "\
 cargo xtask
     lists every command
-cargo xtask verify [--fast | --tests [--crates <names>]] [--member <name> | --repository] [--format text|json|github]
-    runs the checks that `members.toml` lists, every member's and the repository's, or one member's, or the repository's, and prints a line for each fault; only a run of all of them says which entry of `known.toml` covers less than it says. A check that asks for a variable, by its `asks` there, is left out where that is not `yes`, and a note names it
+cargo xtask verify [--fast | --tests [--crates <names>]] [--member <names> | --repository] [--format text|json|github]
+    runs the checks that `members.toml` lists, every member's and the repository's, or those of some members, or the repository's, first those that run no test and then those that do, and prints a line for each fault; only a run of all of them says which entry of `known.toml` covers less than it says. A check that asks for a variable, by its `asks` there, is left out where that is not `yes`, and a note names it
     --fast     leaves out the checks that run tests
     --tests    runs the checks that run tests alone
-    --crates   runs the tests of these crates alone, named by their packages and parted by spaces in one word, as `ci plan` prints them, where `*` names every crate: nextest builds the workspace's tests and runs theirs alone, and the other checks run as they are; given no crate, a run of a member whose tests nextest runs is refused
-    --member   runs one member's checks
+    --crates   runs the tests of these crates alone, named by their packages and parted by spaces in one word, as `ci plan` prints them, where `*` names every crate: nextest builds the workspace's tests and runs theirs alone, and the other checks run as they are; given no crate, a run of a member whose tests nextest runs is refused, and so is a crate whose tests the run leaves to a member that it lacks, as `crates` leaves the tool's
+    --member   runs the checks of these members alone, parted by spaces in one word, and begins them as a run of all does: at once, but for the tests of a member whose `after` names another of them; given no member, the run is refused
     --repository  runs the checks that read the whole repository, which every change owes
     --format   `text`, the first 50 faults in words; `json` and `github` print every one
     exit 0: no fault; 1: at least one; 2: none, and a tool failed or the words ask for nothing
@@ -54,7 +54,7 @@ cargo xtask gen [--check [--format text|json|github]]
     --check    writes nothing, and prints each generated file that its source would write otherwise; a stale hub is `cargo xtask guides`' to name (GUIDE-003)
     exit 0: done, or none is stale; 1: at least one is; 2: a generator failed, or a file cannot be read or written
 cargo xtask ci plan --event <event> [--between <base> <head>] [--base <file>]
-    prints what a run of `.github/workflows/ci.yml` owes: `due=` its jobs, with `tests` among them where a pull request owes a test, `whole=` whether it owes every check, and where it does not, beside every check that runs no test, `members=` the members whose tests it owes, and `crates=` the crates whose tests those run, or `*` for every crate's
+    prints what a run of `.github/workflows/ci.yml` owes: `due=` its jobs, and among those of a pull request `tests` where it owes the tests of the member `crates`, and `other-tests` where it owes another member's; `whole=` whether it owes every check, or every check that runs no test beside the tests that the next two name; `members=` the members whose tests it owes; and `crates=` the crates whose tests those run, or `*` for every crate's
     --between  the commits of a pull request's change
     --base     the file that holds what the base's planner printed: the run owes what either owes, and everything where it holds no plan
     exit 0: planned; 2: the event is not one the workflow answers, or the change, or what `ci owed` reads of the checkout, cannot be read
@@ -67,8 +67,10 @@ cargo xtask ci owed --between <base> <head>
 cargo xtask ci rules --live <file>
     prints each way in which the rules that GitHub applies to `main`, as its API gives them in the file, differ from `.github/rules.toml`
     exit 0: none; 1: at least one; 2: either cannot be read
-cargo xtask ci verdict --due <jobs> --jobs <file>
+cargo xtask ci verdict --due <jobs> --members <names> --jobs <file>
     prints each job of the run that keeps it from green, from the run's list of jobs as GitHub's API gives it
+    --due      the jobs that the run owes, as `ci plan` prints them
+    --members  the members whose tests it owes, as `ci plan` prints them: where `--due` names one of the two jobs that run tests, and not the other that these owe, the run is not green
     exit 0: green; 1: not green; 2: the list cannot be read
 cargo xtask land <number> [--check]
     merges the pull request by squash at the commit that it judged, from `main` as GitHub has it, or prints each refusal with the move that clears it
@@ -192,8 +194,8 @@ pub(crate) struct Verify {
     pub(crate) tests: bool,
     /// The crates whose tests are run, by their packages' names, or none for every crate's.
     pub(crate) crates: Option<Vec<String>>,
-    /// The one member to check, or none for every one.
-    pub(crate) member: Option<String>,
+    /// The members to check, by their names, or none for every one.
+    pub(crate) members: Option<Vec<String>>,
     /// Whether to run the repository's checks alone.
     pub(crate) repository: bool,
     /// The form of the findings.
@@ -263,7 +265,7 @@ fn verified<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Verify, Stri
         fast: false,
         tests: false,
         crates: None,
-        member: None,
+        members: None,
         repository: false,
         form: Form::Text,
     };
@@ -275,6 +277,7 @@ fn verified<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Verify, Stri
                 .next()
                 .ok_or_else(|| format!("`{word}` takes a value"))
         };
+        let parted = |names: &str| names.split_whitespace().map(str::to_owned).collect();
         match word {
             "--fast" => asked.fast = true,
             "--tests" => asked.tests = true,
@@ -282,10 +285,10 @@ fn verified<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Verify, Stri
                 narrowed = true;
                 asked.crates = match value()? {
                     "*" => None,
-                    named => Some(named.split_whitespace().map(str::to_owned).collect()),
+                    named => Some(parted(named)),
                 };
             }
-            "--member" => asked.member = Some(value()?.to_owned()),
+            "--member" => asked.members = Some(parted(value()?)),
             "--repository" => asked.repository = true,
             "--format" => {
                 asked.form = named(value()?)?;
@@ -293,7 +296,7 @@ fn verified<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Verify, Stri
             other => return Err(format!("`verify` takes no `{other}`")),
         }
     }
-    if asked.repository && asked.member.is_some() {
+    if asked.repository && asked.members.is_some() {
         return Err("`verify` takes `--member` or `--repository`, not both".to_owned());
     }
     if asked.fast && (asked.tests || narrowed) {
@@ -312,7 +315,7 @@ fn ci<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Ci, String> {
     while let Some(word) = words.next() {
         let takes = match word {
             "--between" => 2,
-            "--event" | "--base" | "--due" | "--jobs" | "--live" | "--name" => 1,
+            "--event" | "--base" | "--due" | "--members" | "--jobs" | "--live" | "--name" => 1,
             other => return Err(format!("`ci` takes no `{other}`")),
         };
         let values: Vec<&str> = words.by_ref().take(takes).collect();
@@ -347,6 +350,7 @@ fn ci<'a>(mut words: impl Iterator<Item = &'a str>) -> Result<Ci, String> {
         }),
         Some("verdict") => Ok(Ci::Verdict {
             due: needs("--due")?,
+            members: needs("--members")?,
             jobs: needs("--jobs")?,
         }),
         _ => Err("`ci` takes `plan`, `image`, `owed`, `rules` or `verdict`".to_owned()),

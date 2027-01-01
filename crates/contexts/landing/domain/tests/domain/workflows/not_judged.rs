@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What of a repository's workflows is said as not judged, beside the warnings: the branches and the files that a workflow names, what a job checks out, and what a workflow does that a job calls.
+//! What of a repository's workflows is said as not judged, beside the warnings: the branches and the files that a workflow names, what a deployment starts, what a job checks out, and what a workflow does that a job calls.
 
 use std::collections::BTreeSet;
 
@@ -66,6 +66,65 @@ fn branches_that_cannot_be_judged_are_said_where_a_warning_hangs_on_them() {
     }
     assert_eq!(
         judged(workflow(&[unread], &[job("test")])),
+        (Vec::new(), Vec::new())
+    );
+}
+
+/// Whether an agent's branch is what is deployed is said as not judged wherever something hangs on it, and a deployment is never taken for a start that no branch makes.
+///
+/// Scenario: a workflow whose job reads a secret, started by a deployment; by two; by one beside a timer, either way round; by one beside a pull request, either way round; and by one beside a push to branches that did not read and a pull request that is narrowed by files; and a workflow with nothing to warn of, started by a deployment.
+///
+/// Expected behavior:
+/// - each of the first four gives no warning, and says once that whether an agent's branch starts it was not judged;
+/// - with the pull request, the secret is warned of and nothing is left unjudged;
+/// - with the push and the narrowed pull request, the secret is warned of, and the branches, the deployment and the files are said as not judged, in this order;
+/// - where nothing hangs on it, nothing is said.
+#[test]
+fn what_a_deployment_starts_is_said_as_not_judged_where_a_warning_hangs_on_it() {
+    let reading = [Job {
+        secrets: secrets(&["DEPLOY_KEY"]),
+        ..job("deploy")
+    }];
+    let reached = at(
+        Some("deploy"),
+        Warning::SecretReached(secrets(&["DEPLOY_KEY"])),
+    );
+    let deployed = unjudged(Unjudged::Deployed);
+
+    for starts in [
+        vec![Start::Deployed],
+        vec![Start::Deployed, Start::Deployed],
+        vec![Start::Deployed, Start::Other],
+        vec![Start::Other, Start::Deployed],
+    ] {
+        assert_eq!(
+            judged(workflow(&starts, &reading)),
+            (Vec::new(), vec![deployed.clone()]),
+            "{starts:?}"
+        );
+    }
+    for starts in [[PULL, Start::Deployed], [Start::Deployed, PULL]] {
+        assert_eq!(
+            judged(workflow(&starts, &reading)),
+            (vec![reached.clone()], Vec::new()),
+            "{starts:?}"
+        );
+    }
+    let narrowed = Start::Pull(FileFilter::Narrowed);
+    let several = [narrowed, Start::Deployed, push(BranchFilter::Unread)];
+    assert_eq!(
+        judged(workflow(&several, &reading)),
+        (
+            vec![reached],
+            vec![
+                unjudged(Unjudged::Branches),
+                deployed,
+                unjudged(Unjudged::Files)
+            ]
+        )
+    );
+    assert_eq!(
+        judged(workflow(&[Start::Deployed], &[job("test")])),
         (Vec::new(), Vec::new())
     );
 }
@@ -194,10 +253,10 @@ fn a_checkout_that_is_worked_out_is_said_as_not_judged_where_outsiders_can_start
 
 /// A job that calls another workflow is said as not judged for what that one does, wherever a branch or an outsider may start it.
 ///
-/// Scenario: a workflow with two jobs, one of which calls another workflow, started by a pull request, by a push and by a pull request that are each narrowed by files, by an outsider's issue, by a push to branches that did not read, and by a push to `main` alone.
+/// Scenario: a workflow with two jobs, one of which calls another workflow, started by a pull request, by a push and by a pull request that are each narrowed by files, by an outsider's issue, by a push to branches that did not read, by a deployment, and by a push to `main` alone.
 ///
 /// Expected behavior:
-/// - by each of the first five, the job that calls is said, and the other is not;
+/// - by each of the first six, the job that calls is said, and the other is not;
 /// - by the last, nothing is.
 #[test]
 fn what_a_called_workflow_does_is_said_as_not_judged() {
@@ -216,6 +275,7 @@ fn what_a_called_workflow_does_is_said_as_not_judged() {
         Start::Pull(FileFilter::Narrowed),
         Start::Outsiders(OutsiderStart::Issue),
         push(BranchFilter::Unread),
+        Start::Deployed,
     ] {
         let (_, not_judged) = judged(workflow(std::slice::from_ref(&start), &jobs));
         assert_eq!(not_judged, vec![called.clone()], "{start:?}");

@@ -31,6 +31,7 @@ fn tagged(id: &str) -> Event {
     Event::TagAdded(TagAdded {
         tag: id.parse().unwrap(),
         plain: false,
+        reason: None,
     })
 }
 

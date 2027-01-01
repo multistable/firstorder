@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "firstorder-landing-api"
+description = "Landing's one endpoint over HTTP: the one that the forge sends its deliveries to, which nobody signs in to, and whose caller is told by the forge's signature alone."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The endpoint, as a router that a program mounts.
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+# What every endpoint reads of a request, and answers, alike.
+firstorder-http.workspace = true
+landing-application.workspace = true
+# The two bounds of the endpoint, which are layers of the family that `axum` is of: `limit`,
+# how many deliveries are held at once, and `timeout`, for how long one is.
+tower = { version = "0.5.3", default-features = false, features = ["limit", "timeout"] }
+# The one log line of a delivery.
+tracing.workspace = true
+wire.workspace = true
+
+[dev-dependencies]
+# `testing`: what a fix may not name, held of every endpoint's by one function.
+firstorder-http = { workspace = true, features = ["testing"] }
+# A body that never ends, as a caller that sends slowly gives one.
+http-body = { version = "1.1.0", default-features = false }
+# The installation that a delivery is for, as the use case answers it.
+landing-domain.workspace = true
+serde_json.workspace = true
+# `test-util`: a clock that a test stands still, which jumps to the end of the longest that a
+# delivery is held.
+tokio = { workspace = true, features = ["sync", "test-util"] }
+# `util`: one request of the endpoint, asked with no network.
+tower = { version = "0.5.3", default-features = false, features = ["util"] }
+# The test's own logger, by which a test reads the log line of a delivery.
+tracing-subscriber.workspace = true

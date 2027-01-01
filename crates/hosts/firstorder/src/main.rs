@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, the machine that `up` runs on, what `serve`, `dev replay` and the commands of organisations open a database with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer. In two roles it is no command, and reads none: started under one other name, it is the supervisor of an attempt on this machine; and given one word, it is a scripted turn, the program that such an attempt runs.
+//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, the machine that `up` runs on, what `serve`, `dev replay` and the commands of organisations open a database with, the transport of the card commands and their keys, and the clock of `smoke`, and hands them, its words and its input to the commands, and exits with the status that they answer. In two roles it is no command, and reads none: started under one other name, it is the supervisor of an attempt on this machine; and given one word, it is a scripted turn, the program that such an attempt runs.
 
 mod card;
 mod cases;
@@ -97,12 +97,16 @@ fn main() -> std::io::Result<ExitCode> {
         credentials: card::place(&homes),
         homes,
         starts: &up::start,
+        output: up::Output::of(&std::io::stdout()),
     };
     let called = client::Http::new(
-        client::found(
-            std::env::var_os(client::URL_VARIABLE),
-            std::env::var_os(client::TOKEN_VARIABLE),
-            || card::filed(machine.credentials.as_deref()),
+        card::server(
+            card::Variables {
+                url: std::env::var_os(client::URL_VARIABLE),
+                token: std::env::var_os(client::TOKEN_VARIABLE),
+                token_file: std::env::var_os(client::TOKEN_FILE_VARIABLE),
+            },
+            machine.credentials.as_deref(),
         ),
         client::CALL,
     );
@@ -115,7 +119,7 @@ fn main() -> std::io::Result<ExitCode> {
     Ok(ExitCode::from(exit))
 }
 
-/// Returns the program, its parts made of `database`, `machine`, the machine's server, that server's forge and opener of a database, and `transport`, which the program's environment fills, and of its own rules, judgements and keys. `main` and the tests of the composed program make it here alone, so that a part that enters `cli::Program` enters here.
+/// Returns the program, its parts made of `database`, `machine`, the machine's server, that server's forge and opener of a database, and `transport`, which the program's environment fills, and of its own rules, judgements, keys and clock. `main` and the tests of the composed program make it here alone, so that a part that enters `cli::Program` enters here.
 pub(crate) fn program<'a>(
     database: &'a database::Reader,
     machine: &'a up::Machine<'a>,
@@ -133,5 +137,6 @@ pub(crate) fn program<'a>(
         operate: &machine.server.opener,
         transport,
         keys: &card::Fresh,
+        pace: &machine::Clock,
     }
 }

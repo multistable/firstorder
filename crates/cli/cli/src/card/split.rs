@@ -2,7 +2,7 @@
 //! `card split`: a card's work shared out among new cards, its pieces, each of an id made from the run's key, expecting the card's revision where it is given, as the server answers it.
 
 use client::Read;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use wire::board::{Committed, Piece, Split};
 use wire::{Effect, Envelope, Level};
 
@@ -66,9 +66,8 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>>
     })
 }
 
-/// A piece as a line writes it: its title, once, and nothing else, as a second title, which would make no card, or an id, which the run makes.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+/// A piece as a line writes it: its title, once, and nothing else, as [`objects`] holds it: neither a second title, which would make no card, nor an id, which the run makes.
+#[derive(Deserialize, Serialize)]
 struct Titled {
     /// The title of the card that the piece makes.
     title: String,

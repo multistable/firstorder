@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of the endpoints call: a program that serves the organisation `local`, with that organisation's first token, a token that has ended, a pool's token, an automation's, a second organisation on the program's database, and a request over HTTP, written byte by byte, with its answer. A request that an endpoint reads, made from its row of the table, is in `table`, and an attempt whose turn host calls, with its token, in `attempts`.
+//! What the tests of the endpoints call: a program that serves the organisation `local`, with that organisation's first token, a token that has ended, a pool's token, an automation's, a second organisation on the program's database, and a request over HTTP, written byte by byte, with its answer. A request that an endpoint reads, made from its row of the table, is in `table`, an attempt whose turn host calls, with its token, in `attempts`, and the time by which what an issuer signed is judged in `clock`.
 
 pub(crate) mod attempts;
+pub(crate) mod clock;
 pub(crate) mod table;
 
 use std::fs;
@@ -11,15 +12,12 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use access_application::{
-    Bearer, Founders, Made, NewOrganisation, SignIns as _, Store, Token, TokenType,
-    make_organisation,
+    Bearer, Founders, Made, NewOrganisation, Store, Token, TokenType, make_organisation,
 };
 use access_domain::Email;
 use access_ports::Found;
 use access_ports::suite::{LONG_AGO, keep_automations_token, keep_persons_token, keep_pools_token};
-use board_ports::Store as _;
 use firstorder_http::testing::of_http_alone;
-use jiff::Timestamp;
 use pg::{Bound, TestDatabase};
 use serde_json::{Value, json};
 use wire::access::OrganisationId;
@@ -45,8 +43,8 @@ pub(crate) const OTHER: &str = "00000000-0000-4000-8000-000000000002";
 /// The id of the second organisation, which [`beta`] makes.
 pub(crate) const BETA: &str = "beta";
 
-/// The fix of a path or a method that no endpoint holds: the address of each endpoint, every command on a card under one.
-pub(crate) const ENDPOINTS: &str = "Send one of the endpoints: `GET /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/asks`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `GET /v1/orgs/{org}/boards`, `GET /v1/orgs/{org}/boards/{board}`, `GET /v1/orgs/{org}/tags`, `GET /v1/orgs/{org}/tags/{tag}`, `GET /v1/orgs/{org}/policy`, `PUT /v1/orgs/{org}/pools/{pool}`, `POST /v1/orgs/{org}/pools/{pool}/runner/register`, `POST /v1/orgs/{org}/pools/{pool}/runner/claim`, `POST /v1/orgs/{org}/pools/{pool}/runner/return`, `POST /v1/orgs/{org}/pools/{pool}/runner/retire`, `GET /v1/orgs/{org}/turns/{card}/{turn}/card`, `POST /v1/orgs/{org}/turns/{card}/{turn}/report` and `POST /v1/orgs/{org}/turns/{card}/{turn}/end`.";
+/// The fix of a path or a method that no endpoint holds: the address of each endpoint, every command on a card under one, and every command of a turn under another.
+pub(crate) const ENDPOINTS: &str = "Send one of the endpoints: `GET /v1/caller`, `GET /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/cards/{card}/why`, `GET /v1/orgs/{org}/asks`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `GET /v1/orgs/{org}/boards`, `GET /v1/orgs/{org}/boards/{board}`, `GET /v1/orgs/{org}/tags`, `GET /v1/orgs/{org}/tags/{tag}`, `GET /v1/orgs/{org}/repositories`, `GET /v1/orgs/{org}/repositories/{repository}`, `GET /v1/orgs/{org}/policy`, `PUT /v1/orgs/{org}/pools/{pool}`, `POST /v1/orgs/{org}/pools/{pool}/runner/register`, `POST /v1/orgs/{org}/pools/{pool}/runner/claim`, `POST /v1/orgs/{org}/pools/{pool}/runner/return`, `POST /v1/orgs/{org}/pools/{pool}/runner/retire`, `GET /v1/orgs/{org}/turns/{card}/{turn}/card`, `POST /v1/orgs/{org}/turns/{card}/{turn}/report`, `POST /v1/orgs/{org}/turns/{card}/{turn}/end`, `POST /v1/deliveries/{app}` and `POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}`.";
 
 /// A program that serves, with where it listens and a token to call it by.
 pub(crate) struct Served {
@@ -114,6 +112,8 @@ pub(crate) async fn beta(test: &TestDatabase, policy: &Path) -> String {
         Founders {
             platform: ActorId::numbered(0xb0),
             first: ActorId::numbered(0xb1),
+            build: ActorId::numbered(0xb2),
+            investigate: ActorId::numbered(0xb3),
         },
     )
     .await
@@ -136,7 +136,12 @@ pub(crate) async fn kept_token(bound: &Bound, org: &str, address: &str) -> Strin
 }
 
 /// Keeps a laptop's token as [`kept_token`] does, made of `bytes`, so that a test keeps two that differ.
-async fn kept_token_of(bound: &Bound, org: &str, address: &str, bytes: &[u8; 32]) -> String {
+pub(crate) async fn kept_token_of(
+    bound: &Bound,
+    org: &str,
+    address: &str,
+    bytes: &[u8; 32],
+) -> String {
     let organisation: OrganisationId = org.parse().unwrap();
     let store = access_infrastructure::PostgresStore::new(bound.clone());
     let address = Email::read(&policy::Email::from_str(address).unwrap());
@@ -187,14 +192,6 @@ pub(crate) async fn automations_token(test: &TestDatabase, org: &str, byte: u8) 
     token.written().to_owned()
 }
 
-/// Returns the time of the store that `bound` reaches, by which the program judges what an issuer signed, as a token writes it.
-pub(crate) async fn now(bound: &Bound) -> i64 {
-    let board = board_infrastructure::PostgresStore::new(bound.clone());
-    let access = access_infrastructure::PostgresStore::new(bound.clone());
-    let (_, now) = access.now(board.begin().await.unwrap()).await.unwrap();
-    Timestamp::from(now).as_second()
-}
-
 /// Returns an empty folder of its own for the files of the test `name`.
 pub(crate) fn place(name: &str) -> PathBuf {
     let place = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
@@ -216,6 +213,17 @@ pub(crate) fn boards_of(org: &str, listen: SocketAddr, token: &str, rest: &str) 
 /// Reads the tags of the organisation that `org` gives in the address, by `token`, at what `rest` adds to the address of their list, a tag or a query, and returns what it answers.
 pub(crate) fn tags_of(org: &str, listen: SocketAddr, token: &str, rest: &str) -> (u16, Value) {
     let path = format!("/v1/orgs/{org}/tags{rest}");
+    http(listen, "GET", &path, &pairs(&by(token, None)), "")
+}
+
+/// Reads the repositories of the organisation that `org` gives in the address, by `token`, at what `rest` adds to the address of their list, a repository or a query, and returns what it answers.
+pub(crate) fn repositories_of(
+    org: &str,
+    listen: SocketAddr,
+    token: &str,
+    rest: &str,
+) -> (u16, Value) {
+    let path = format!("/v1/orgs/{org}/repositories{rest}");
     http(listen, "GET", &path, &pairs(&by(token, None)), "")
 }
 
@@ -466,6 +474,12 @@ pub(crate) fn create(
 /// Reads the card of `local` that `card` names by `token`, and returns what it answers.
 pub(crate) fn read(listen: SocketAddr, token: &str, card: &str) -> (u16, Value) {
     read_in(LOCAL, listen, token, card)
+}
+
+/// Asks why the card of `local` waits that `card` names, by `token`, and returns what it answers.
+pub(crate) fn why(listen: SocketAddr, token: &str, card: &str) -> (u16, Value) {
+    let path = format!("{}/{card}/why", cards_of(LOCAL));
+    http(listen, "GET", &path, &pairs(&by(token, None)), "")
 }
 
 /// Reads the card that `card` names, of the organisation that `org` gives in the address, by `token`, and returns what it answers.

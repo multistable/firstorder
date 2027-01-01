@@ -38,7 +38,9 @@ front:
   # `key` of a Secret that exists. Where it is not, the front takes its own key's tokens alone.
   # `deliverySecret`, where it is given, names the secret that the forge's app signs each of its
   # deliveries with, as the `secret` and the `key` of a Secret that exists: the front alone is
-  # given it, to check each delivery by. Where it is not, the front is passed none.
+  # given it, to check each delivery by. Where it is not, the front is passed none, and takes no
+  # delivery. README.md says when to give it: not in the upgrade that first brings an engine
+  # that knows deliveries.
   # `signIn`, where it is given, names who signs people in from a browser: `issuer`, by the name
   # that it gives itself, `https://<host>[/<path>]`; `client`, the id by which it knows the front,
   # as a client with no secret; and `outside`, the ranges in which the front reaches it, at port

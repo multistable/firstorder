@@ -23,8 +23,8 @@ const BY_SECRETS: [&str; 2] = [
 /// The three flags that tell the front of an issuer.
 const ISSUER: [&str; 3] = ["--issuer", "--client", "--public-address"];
 
-/// Each flag that the chart passes and the program does not take yet, after the place of the line that gives it: those of the two secrets of the forge's app. One that the program comes to take is dropped from here, and from what the chart's page says is not built.
-const UNTAKEN: [(usize, &str); 2] = [(0, "--client-secret"), (1, "--delivery-secret")];
+/// Each flag that the chart passes and the program does not take yet, after the place of the line that gives it: that of the client secret of the forge's app. One that the program comes to take is dropped from here, and from what the chart's page says is not built.
+const UNTAKEN: [(usize, &str); 1] = [(0, "--client-secret")];
 
 /// Returns the words of each list of `args` that `rendered` gives a container, in their order, and each word with no quotes around it.
 fn passed(rendered: &str) -> Vec<Vec<OsString>> {
@@ -95,20 +95,47 @@ fn the_program_takes_each_line_that_its_chart_passes_it() {
     assert_eq!(taken(&tokened), [false; 3], "{tokened:?}");
 }
 
-/// Of all that the chart passes the program, what the program does not take yet is the flag of each secret of the forge's app, and nothing else.
+/// The program takes the line of a front whose cell gives it the secret of the forge's app; and a chart that gave the secret by a flag that the program does not take would be told.
 ///
-/// Scenario: the `args` of each container are read from what the chart renders for two cells that give both secrets, of which the second alone names an issuer, and the program's own reader is asked whether it takes them; then the same, where each line that gives the flag of a secret is read without it and the word after it.
+/// Scenario: the front's `args` are read from what the chart renders for a cell that gives both secrets of the forge's app, and the program's own reader is asked whether it takes them; then the same, where the line writes `--delivery-key` for `--delivery-secret`.
 ///
 /// Expected behavior:
-/// - the program takes the line of the job that migrates, and neither the engine's nor the front's;
-/// - the engine's line alone gives `--client-secret`, and the front's alone `--delivery-secret`; and without the two, the program takes all three lines;
+/// - that line, and no other of the copy, gives `--delivery-secret` with the file that the chart mounts, `/etc/firstorder/secrets/delivery-secret`;
+/// - the program takes it, and does not once the flag is renamed.
+#[test]
+fn the_program_takes_the_line_that_gives_its_front_the_secret_of_the_forges_app() {
+    let lines = passed(BY_SECRETS[0]);
+    let renamed = passed(&BY_SECRETS[0].replace("--delivery-secret", "--delivery-key"));
+    let fronts = holding(&lines, "front");
+
+    assert_eq!(holding(&lines, "--delivery-secret"), fronts);
+    let [front] = fronts.as_slice() else {
+        panic!("one front: {lines:?}");
+    };
+    let given = [
+        "--delivery-secret",
+        "/etc/firstorder/secrets/delivery-secret",
+    ];
+    let pairs = lines[*front].windows(2);
+    assert_eq!(pairs.filter(|pair| *pair == given).count(), 1, "{lines:?}");
+    assert!(takes(&lines[*front]), "{lines:?}");
+    assert!(!takes(&renamed[*front]), "{renamed:?}");
+}
+
+/// Of all that the chart passes the program, what the program does not take yet is the flag of the client secret of the forge's app, and nothing else.
+///
+/// Scenario: the `args` of each container are read from what the chart renders for two cells that give both secrets, of which the second alone names an issuer, and the program's own reader is asked whether it takes them; then the same, where the line that gives that flag is read without it and the word after it.
+///
+/// Expected behavior:
+/// - the program takes the front's line and that of the job that migrates, and not the engine's;
+/// - the engine's line alone gives `--client-secret`, and without it the program takes all three lines;
 /// - no line of the first gives one of the issuer's three flags, and of the second the front's alone gives each.
 #[test]
 fn what_the_program_does_not_take_yet_of_its_charts_lines_is_listed() {
     let copies = BY_SECRETS.map(passed);
 
     for lines in &copies {
-        assert_eq!(taken(lines), [false, false, true], "{lines:?}");
+        assert_eq!(taken(lines), [false, true, true], "{lines:?}");
         let mut known = lines.clone();
         for (part, flag) in UNTAKEN {
             assert_eq!(holding(lines, flag), [part], "{flag}");

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a turn host asks for the attempt that it runs, each answered whole, by a unit of the board's store that begins and ends here: a report's and an end's asks whether the attempt is live and keeps what is told, and that of the read of a card begins once the board read the card, and asks only that. Whoever hands a request on sees first that its token is of the attempt that it names.
+//! What a turn host asks for the attempt that it runs, each answered whole, by a unit of the board's store that begins and ends here: a report's and an end's asks whether the attempt is live and keeps what is told; that of the read of a card begins once the board read the card, and asks only that; and so does that of a command, which ends before the board reads anything for it. Whoever hands a request on sees first that its token is of the attempt that it names.
 
 use std::future::Future;
 
@@ -7,9 +7,10 @@ use access_application::Store as Access;
 use board_application::{Inbox, begin, now};
 use flow_ports::TurnHosts;
 use wire::access::{OrganisationId, Signatures};
-use wire::board::TurnCard;
+use wire::board::{ActorId, Committed, TurnCard};
 use wire::flow::{Acknowledged, EndCall, ReportAnswer, ReportCall};
 
+use super::acting::{Acting, act};
 use super::card::{Untold, card};
 use super::end::end;
 use super::report::report;
@@ -30,19 +31,32 @@ pub trait TurnCalls: Send + Sync {
         signed: SignedAttempt,
     ) -> impl Future<Output = Result<Result<AttemptBearer, NoAttempt>, Failure>> + Send;
 
-    /// Returns the card of the attempt that `bearer` is of, while the attempt is live, as board's `turn_card` says it to the attempt's turn: the card, whoever it names, and the number of its last line; or why the turn is not told it. The card is read first, and whether the attempt is live is asked after it: so what is returned was read while the attempt was live, and an attempt that is not is told that, whatever the read gave. It writes nothing, and whoever tells it to the turn writes it as [`Unhidden`](super::Unhidden).
+    /// Returns the card of the attempt that `bearer` is of, while the attempt is live, as board's `turn_card` says it to the attempt's turn: the card, whoever it names, and the number of its last line; or why the turn is not told it. It is read as the actor of the agents of the turn's kind (of session), so that private words that a turn of another kind wrote are left out. The card is read first, and whether the attempt is live is asked after it: so what is returned was read while the attempt was live, and an attempt that is not is told that, whatever the read gave. It writes nothing on the card, and whoever tells it to the turn writes it as [`Unhidden`](super::Unhidden).
     ///
     /// # Errors
     ///
-    /// As each fails.
+    /// As each fails, and [`Failure::NoActor`] where the program could draw no id for the agents' actor.
     fn card(
         &self,
         bearer: &AttemptBearer,
     ) -> impl Future<Output = Result<Result<TurnCard, Untold>, Failure>> + Send;
 
+    /// Sends `acting` for the turn of the attempt that `bearer` is of, while the attempt is live, by the board's one way in, [`commit`](board_application::commit), whose check (of a permission) and whose laws judge it as they judge a person's; and answers what it committed, or why nothing was. The turn sends it as the actor of the agents of its kind (of session), to its own card and to no other, but for a create, which makes one.
+    ///
+    /// Whether the attempt is live is asked in a unit that ends before the board reads anything for the command, a receipt among it. A stop that is kept from that answer until the command's own unit is kept, through what the board reads first, that unit's waits for its locks, the card's among them, and one second run of it, finds the command on its way, and the command is written where the board takes it. A person's take is missed by none: the command's own unit reads the turn's card. And a command that is sent again once its attempt was stopped is told that, though the first time was kept.
+    ///
+    /// # Errors
+    ///
+    /// As each fails, and [`Failure::NoActor`] as [`TurnCalls::card`]: nothing was sent to the board by then. A store that fails as the board commits is a refusal of the board's, and the command may be kept: the same command under the same key is answered by what was.
+    fn act(
+        &self,
+        bearer: &AttemptBearer,
+        acting: &Acting,
+    ) -> impl Future<Output = Result<Result<Committed, Untold>, Failure>> + Send;
+
     /// Takes `call`, how the turn goes of the attempt that `bearer` is of, and answers whether the attempt goes on: it is to stop once it is not live, whatever the reason.
     ///
-    /// While the store keeps the attempt as one that a pool claimed, it keeps the report on it, of an attempt that is to stop too: what the turn does now, where the call says it, what the attempt has spent, which is never less than what an earlier report said, and that its claim was heard of; and, of its first report, that the attempt was heard to run, in the organisation's inbox and in the same unit. The answer holds a token anew where the attempt goes on and less than half of what a token lasts is left of `bearer`'s: an attempt that is to stop is given none, and says its end by the last that it holds. Of an attempt that the store keeps no more it keeps nothing.
+    /// While the store keeps the attempt as one that a pool claimed, it keeps the report on it, of an attempt that is to stop too: what the turn does now, where the call says it in words that hold no credential, what the attempt has spent, which is never less than what an earlier report said, and that its claim was heard of; and, of its first report, that the attempt was heard to run, in the organisation's inbox and in the same unit. The answer holds a token anew where the attempt goes on and less than half of what a token lasts is left of `bearer`'s: an attempt that is to stop is given none, and says its end by the last that it holds. Of an attempt that the store keeps no more it keeps nothing.
     ///
     /// # Errors
     ///
@@ -69,10 +83,12 @@ pub trait TurnCalls: Send + Sync {
 
 /// What the answers to one organisation's turn hosts run on: its stores, each bound to it, and the keys that sign its attempt tokens. The program fills it.
 pub struct TurnParts<A, B, T, S> {
-    /// The organisation, which a token that is given anew names, and whose card a turn reads.
+    /// The organisation, which a token that is given anew names, and whose card a turn reads and acts on.
     pub organisation: OrganisationId,
-    /// Access's store, which keeps the actors of the people whom the policy lists, and by whose check a turn reads its card.
+    /// Access's store, which keeps the actors of the people whom the policy lists, and those of the agents, and by whose check a turn reads its card and sends a command.
     pub access: A,
+    /// An id drawn at random, by which access keeps the actor of a kind of agents where it keeps none yet; none where the program could draw none.
+    pub agent: Option<ActorId>,
     /// The board's store, whose units the answers read and write in, with the organisation's inbox, and whose time ends a token.
     pub board: B,
     /// The flow's store of the attempts that turn hosts run, which reads and writes in the board's units.
@@ -102,6 +118,14 @@ where
 
     async fn card(&self, bearer: &AttemptBearer) -> Result<Result<TurnCard, Untold>, Failure> {
         card(self, bearer).await
+    }
+
+    async fn act(
+        &self,
+        bearer: &AttemptBearer,
+        acting: &Acting,
+    ) -> Result<Result<Committed, Untold>, Failure> {
+        act(self, bearer, acting).await
     }
 
     async fn report(

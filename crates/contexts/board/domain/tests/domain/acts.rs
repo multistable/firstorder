@@ -132,6 +132,7 @@ fn a_tags_word_on_its_type_decides_a_cards_gate() {
             TagAdded {
                 tag: "quick".parse().unwrap(),
                 plain: false,
+                reason: None,
             },
         )]
         .into(),

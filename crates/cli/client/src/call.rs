@@ -5,7 +5,7 @@ use std::num::NonZeroU32;
 
 use wire::board::{CardFilter, CardId, Command, CommandKey, Create, Seq};
 use wire::flow::{
-    ClaimCall, EndCall, RegisterCall, ReportCall, RetireCall, ReturnCall, TurnNumber,
+    AttemptRef, ClaimCall, EndCall, RegisterCall, ReportCall, RetireCall, ReturnCall, TurnNumber,
 };
 use wire::object::Id;
 use wire::{Code, Refusal};
@@ -31,8 +31,13 @@ pub enum Call<'a> {
         /// The revision of the card that the caller expects, where it gives one: the server refuses the command `stale` where the card is at another.
         expect: Option<NonZeroU32>,
     },
-    /// Reads the card that `card` names, by its id or its key.
+    /// Reads the card that `card` names, by its id or its key: as its caller sees it, or, where a turn calls, what that turn is told of its own, which it names by its id.
     Read {
+        /// The card, by its id or its key.
+        card: &'a str,
+    },
+    /// Reads why the card waits that `card` names, by its id or its key.
+    Why {
         /// The card, by its id or its key.
         card: &'a str,
     },
@@ -63,6 +68,18 @@ pub enum Call<'a> {
     },
     /// Reads the policy in force, whole.
     Policy,
+    /// Reads a page of the list of the repositories.
+    Repositories {
+        /// The repository after which the page begins, by its id; the first by its id where it is absent.
+        after: Option<&'a Id>,
+        /// The most repositories that the page holds.
+        limit: usize,
+    },
+    /// Reads one repository.
+    Repository {
+        /// The repository.
+        repository: &'a Id,
+    },
     /// Makes the call `register` of `pool`, as one of its runners does.
     Register {
         /// The pool.
@@ -116,6 +133,9 @@ impl Call<'_> {
     pub(crate) fn again(&self) -> String {
         match *self {
             Self::Read { card: _ } => "Read the card again once the server answers.".to_owned(),
+            Self::Why { card: _ } => {
+                "Ask again why the card waits once the server answers.".to_owned()
+            }
             Self::List {
                 filter: _,
                 after: _,
@@ -130,6 +150,12 @@ impl Call<'_> {
                 "Read the feed again once the server answers.".to_owned()
             }
             Self::Policy => "Read the policy again once the server answers.".to_owned(),
+            Self::Repositories { after: _, limit: _ } => {
+                "List the repositories again once the server answers.".to_owned()
+            }
+            Self::Repository { repository: _ } => {
+                "Read the repository again once the server answers.".to_owned()
+            }
             Self::Create { create: _, key }
             | Self::Send {
                 card: _,
@@ -211,4 +237,9 @@ pub trait Transport {
     ///
     /// Where nothing answered the call, `away`: no connection, a connection that ended before an answer, or no answer within its time. Where the call could not be made, as where no server is named, the refusal that says why.
     fn call(&self, call: &Call<'_>) -> Result<Response, Box<Stop>>;
+
+    /// Returns the attempt whose token each call is made with, where a turn calls; none where anybody else does.
+    fn attempt(&self) -> Option<AttemptRef> {
+        None
+    }
 }

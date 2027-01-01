@@ -84,6 +84,27 @@ pub(crate) fn folder(name: &str, prefix: &str, lead: &str) -> PathBuf {
     folder
 }
 
+/// A made-up policy's `repositories.toml`, in the order in which a change lands: `acme/Web.site`, whose entry gives each key and the id `site`; and `acme/core`, whose entry gives its name alone.
+const REPOSITORIES: &str = r#"
+[[repository]]
+id = "site"
+forge_id = 870214563
+name = "acme/Web.site"
+required = ["ci-ok"]
+merge = "queue"
+applied_by = "apply/"
+
+[[repository]]
+name = "acme/core"
+"#;
+
+/// Returns the folder `name` of the policy that most tests take of [`folder`], which lists the repositories `site` and `core` besides.
+pub(crate) fn with_repositories(name: &str) -> PathBuf {
+    let policy = folder(name, "OPS", "grace@example.com");
+    fs::write(policy.join("repositories.toml"), REPOSITORIES).unwrap();
+    policy
+}
+
 /// Runs `policy check` of `folder` to its end, within the wait of [`crate::running`], and returns its exit status and the one line that it printed, parsed, with nothing on standard error.
 fn checked(folder: &PathBuf) -> (Option<i32>, Value) {
     ended(program(&["policy", "check"]).arg(folder))

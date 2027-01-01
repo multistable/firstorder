@@ -15,17 +15,18 @@ use board_application::{
     token_at,
 };
 use firstorder_http::{
-    Asked, PublicAddress, Shown, endpoint, shown, shows_nothing, signed_in_as_nobody, whole,
+    Asked, NOT_SIGNED_IN, PublicAddress, Shown, endpoint, shown, shows_nothing,
+    signed_in_as_nobody, whole,
 };
 use serde::de::DeserializeOwned;
 use wire::access::{Caller, OrganisationId};
 use wire::endpoints::{
     ASKS_AT, Address, BOARD_AT, BOARDS_AT, CARD_AT, CARDS_AT, COMMAND_AT, CREATE_AT, FEED_AT,
-    POLICY_AT, SETTINGS_AT, TAG_AT, TAGS_AT,
+    POLICY_AT, REPOSITORIES_AT, REPOSITORY_AT, SETTINGS_AT, TAG_AT, TAGS_AT,
 };
 
 use crate::Stores;
-use crate::answer::{NOT_SIGNED_IN, Stop, doing};
+use crate::answer::{Stop, doing};
 
 /// Returns the endpoint at `at` alone, as [`endpoint`] mounts one: `name` says which command it asks for, by what its path names, and `work` is given what was asked, what the path names and the request. The work runs to its end, as [`whole`] says, and what it refuses is answered with the fix that the refusal has at this endpoint.
 pub(crate) fn mounted<P, N, F, W>(at: Address, name: N, work: W) -> Router
@@ -43,14 +44,14 @@ where
     })
 }
 
-/// Answers a path that an endpoint holds, whose `{org}`, `{card}`, `{board}`, `{tag}` or command is no text once its percent-encoding is read: `bad_request`, before anything else is read.
+/// Answers a path that an endpoint holds, whose `{org}`, `{card}`, `{board}`, `{tag}`, `{repository}` or command is no text once its percent-encoding is read: `bad_request`, before anything else is read.
 fn unread(method: &Method, uri: &Uri) -> Response {
     firstorder_http::unread(
         method,
         uri,
-        "an `{org}`, a `{card}`, a `{board}`, a `{tag}` or a command",
+        "an `{org}`, a `{card}`, a `{board}`, a `{tag}`, a `{repository}` or a command",
         &format!(
-            "Name the organisation by its id, the card by its id or its key, the board and the tag by their ids, and the command by its name, as `{CARDS_AT}`, `{CREATE_AT}`, `{COMMAND_AT}`, `{CARD_AT}`, `{ASKS_AT}`, `{FEED_AT}`, `{SETTINGS_AT}`, `{BOARDS_AT}`, `{BOARD_AT}`, `{TAGS_AT}`, `{TAG_AT}` and `{POLICY_AT}` take them."
+            "Name the organisation by its id, the card by its id or its key, the board, the tag and the repository by their ids, and the command by its name, as `{CARDS_AT}`, `{CREATE_AT}`, `{COMMAND_AT}`, `{CARD_AT}`, `{ASKS_AT}`, `{FEED_AT}`, `{SETTINGS_AT}`, `{BOARDS_AT}`, `{BOARD_AT}`, `{TAGS_AT}`, `{TAG_AT}`, `{REPOSITORIES_AT}`, `{REPOSITORY_AT}` and `{POLICY_AT}` take them."
         ),
     )
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's endpoints served in a test's own process, at a free port of this machine, and asked over HTTP, with the keys that know the attempt tokens of a test. The built program serves them too, whose tests are in `firstorder`, in `endpoints/runners.rs` and `endpoints/every.rs`.
+//! The flow's endpoints, the board's and landing's, served in a test's own process, at a free port of this machine, and asked over HTTP, with the keys that know the attempt tokens of a test. The built program serves them too, whose tests are in `firstorder`, in `endpoints/runners.rs`, `endpoints/every.rs` and `serve/deliveries.rs`.
 
 use std::future::{Future, ready};
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
@@ -121,12 +121,42 @@ pub(crate) fn post(
     answered(sent(listen, path, shown, body))
 }
 
+/// Sends `body` to `path` at `listen`, showing `shown`, as a command under the key `key`, and returns the status and the JSON that it answers.
+pub(crate) fn command(
+    listen: SocketAddr,
+    path: &str,
+    shown: &str,
+    key: &str,
+    body: &str,
+) -> (u16, Value) {
+    let more = format!(
+        "Idempotency-Key: {key}\r\nContent-Length: {}\r\n",
+        body.len()
+    );
+    let asks = format!("POST {path}");
+    answered(begun(listen, &asks, Some(shown), &more, body))
+}
+
 /// The line by which the head of a request says that it makes an object.
 pub(crate) const MAKES: &str = "If-None-Match: *\r\n";
 
 /// Returns [`MAKES`] for a request that asks `asks`, its method and its path, by a `PUT`, each of which makes an object here; and no line for any other.
 fn making(asks: &str) -> &'static str {
     if asks.starts_with("PUT ") { MAKES } else { "" }
+}
+
+/// Sends `body` to `path` at `listen` beside `headers`, showing no token, and returns the status and the JSON that it answers.
+pub(crate) fn posted(
+    listen: SocketAddr,
+    path: &str,
+    headers: &[(&str, String)],
+    body: &str,
+) -> (u16, Value) {
+    let length = format!("Content-Length: {}\r\n", body.len());
+    let more = headers.iter().fold(length, |lines, (name, value)| {
+        lines + name + ": " + value + "\r\n"
+    });
+    answered(begun(listen, &format!("POST {path}"), None, &more, body))
 }
 
 /// Sends `body` by a `PUT` of `path` at `listen`, showing `shown`, which says that it makes an object, and returns the status and the JSON that it answers.

@@ -12,7 +12,8 @@ use serde_json::{Value, json};
 
 use super::{POOL_RUNNER, at_each, defined, refused};
 use crate::by_hand;
-use crate::calls::{by, http, made_up_of, now, pairs, place};
+use crate::calls::clock::now;
+use crate::calls::{by, http, made_up_of, pairs, place};
 use crate::logged::logged;
 use crate::organisations::made_with_token;
 use crate::policy::folder;

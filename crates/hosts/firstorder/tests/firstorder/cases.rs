@@ -270,14 +270,23 @@ fn each_board_rule_answers_a_case_made_by_hand() {
     assert!(admitted(SCHEMA, &said), "{said}");
 }
 
-/// A case of either context whose arguments its rule cannot read is refused, and so is a case of landing's whose pull is not open, or that names one pull twice; each refusal names the line and what is wrong.
+/// Runs `case` alone, holds that it is refused `not_a_case`, exit 6, and returns what the refusal says.
+fn not_a_case(case: &Value) -> String {
+    let (exit, said) = cases(&format!("{case}\n"));
+
+    assert_eq!(exit, Some(6), "{case}");
+    assert_eq!(said["error"]["code"], json!("not_a_case"), "{case}");
+    said["error"]["message"].as_str().unwrap().to_owned()
+}
+
+/// A case of either context whose arguments its rule cannot read is refused, and so is a case of landing's whose pull is not open, whose repository does not say what it requires, or that names one pull twice; each refusal names the line and what is wrong.
 ///
-/// Scenario: `board.citable` with a key that it does not know; `landing.flaws` with a review that says `commented`; `landing.statuses` with a run whose time is written as `finished_at`; `landing.verdict` of an open pull with no latest commit; `landing.statuses` of a merged pull; `landing.flaws` with pull 3 read twice; `landing.flaws` with pull 3 read and unread; and `landing.verdict` with pull 3 read twice.
+/// Scenario: `board.citable` with a key that it does not know; `landing.flaws` with a review that says `commented`; `landing.statuses` with a run whose time is written as `finished_at`; `landing.verdict` of an open pull with no latest commit; `landing.statuses` of a merged pull; `landing.statuses` of an open one whose repository's entry gives its name alone; `landing.flaws` with pull 3 read twice; `landing.flaws` with pull 3 read and unread; and `landing.verdict` with pull 3 read twice.
 ///
 /// Expected behavior:
 /// - each is the refusal `not_a_case`, and the exit is 6;
 /// - the first four say that the rule cannot read the arguments, naming the value or the key;
-/// - the fifth says that the pull is not open, and the last three that the change names pull 3 twice.
+/// - the fifth says that the pull is not open, the sixth that what keeps the pull is not known, and the last three that the change names pull 3 twice.
 #[test]
 fn a_case_that_a_rule_cannot_read_is_refused() {
     let three = || open_pull("multistable/site", 3, &json!({}));
@@ -330,6 +339,12 @@ fn a_case_that_a_rule_cannot_read_is_refused() {
             }}),
             "Line 1 gives a pull, multistable/site#3, that is not open, and only an open pull is kept from merging.",
         ),
+        (
+            json!({"rule": "landing.statuses", "args": {
+                "read": three(), "repository": {"name": "multistable/site"},
+            }}),
+            "Line 1 gives an entry of multistable/site that does not say what it requires, so that what keeps a pull there is not known.",
+        ),
         (flaws(json!([three(), three()]), json!([])), twice),
         (
             flaws(
@@ -345,22 +360,14 @@ fn a_case_that_a_rule_cannot_read_is_refused() {
     ];
 
     for (case, naming) in refused {
-        let (exit, said) = cases(&format!("{case}\n"));
-
-        let message = said["error"]["message"].as_str().unwrap();
-        assert_eq!(exit, Some(6), "{case}");
-        assert_eq!(said["error"]["code"], json!("not_a_case"), "{case}");
+        let message = not_a_case(&case);
         assert!(
             message.starts_with(cannot) && message.contains(naming),
             "{message}"
         );
     }
     for (case, message) in whole {
-        let (exit, said) = cases(&format!("{case}\n"));
-
-        assert_eq!(exit, Some(6), "{case}");
-        assert_eq!(said["error"]["code"], json!("not_a_case"), "{case}");
-        assert_eq!(said["error"]["message"], json!(message), "{case}");
+        assert_eq!(not_a_case(&case), message, "{case}");
     }
 }
 

@@ -21,6 +21,12 @@ pub const REPORT: &str = "Report the refusal, with the request that met it.";
 pub const ELSEWHERE: &str =
     "Name the organisation that the token is of, which the token's own text names after its type.";
 
+/// What to do about a request that shows no token that signs anybody in, at an endpoint that takes a laptop's token and an automation's.
+pub const NOT_SIGNED_IN: &str = "Call with a live token of a type that this endpoint takes, a laptop's or an automation's: on this machine's own server, for the organisation `local`, the laptop's that `up` writes to the credentials file of whoever runs it, with the server's address; for an organisation that was made with a first token, that one, its first admin's, in the file that it was written to as the organisation was made; any other is a person's to give: ask whoever runs the server for a token.";
+
+/// What to do about a token that has ended, at such an endpoint.
+pub const TOKEN_ENDED: &str = "Call with a token of ours that has not ended: on this machine's own server, for the organisation `local`, the one that `up`, run again, writes in place of its own that ended; the first token that an organisation was made with is its first admin's, and no command writes another in its place yet; any other is a person's to give: ask whoever runs the server for a token.";
+
 /// What to do about a browser that is signed in as nobody.
 const SIGN_IN_AGAIN: &str =
     "Sign in again, at the program's own page of signing in, with the organisation.";
@@ -101,7 +107,7 @@ pub fn bug(code: &str) -> Stop {
 
 /// Returns the refusal of a request whose work, in a task of its own, did not end, as `error` says; none stands for a task that is gone. It is a `bug`, whose sentence says whether the work panicked or was cancelled, and never the panic's own words, which may hold a value from outside.
 #[must_use]
-pub fn unended(error: Option<&JoinError>) -> Stop {
+pub(crate) fn unended(error: Option<&JoinError>) -> Stop {
     if error.is_some_and(JoinError::is_panic) {
         broken("panicked", "The request's work did not end: it panicked.")
     } else {
@@ -233,3 +239,6 @@ fn response(status: StatusCode, media: &'static str, text: Vec<u8>) -> Response 
         .insert(header::CONTENT_TYPE, HeaderValue::from_static(media));
     response
 }
+
+#[cfg(test)]
+mod tests;

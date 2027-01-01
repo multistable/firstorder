@@ -3,9 +3,10 @@
 //!
 //! The commands that a build's or an investigation's turn may send are the lists of those built-in kinds of session, held here until access reads the policy's list for each kind. The guards of a turn stay here.
 
+use serde_json::{Map, Value};
 use wire::access::{Caller, Kind, Turn};
-use wire::board::ActorId;
-use wire::{Code, Refusal};
+use wire::board::{ActorId, Addressee, Via};
+use wire::{Code, Open, Refusal};
 
 use crate::card::Card;
 use crate::given::counts_as_engineer;
@@ -121,6 +122,56 @@ pub(crate) fn may(who: Who, may: &[Who], command: &str) -> Result<(), Refused> {
     ))
 }
 
+/// Who stopped a card's work, as the line that stopped it says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum StoppedBy {
+    /// The program, by itself.
+    Program,
+    /// Any other actor: a person, by an act of their own or by an agent on their laptop, or whoever else could.
+    Actor(ActorId),
+}
+
+impl StoppedBy {
+    /// Returns who wrote a line by `actor` that came through `via`.
+    pub(super) const fn of(actor: ActorId, via: &Open<Via>) -> Self {
+        match via {
+            Open::Known(Via::Engine) => Self::Program,
+            Open::Known(
+                Via::Page
+                | Via::Cli
+                | Via::Laptop
+                | Via::Turn
+                | Via::Linear
+                | Via::Slack
+                | Via::Extension
+                | Via::Automation,
+            )
+            | Open::Unknown(_) => Self::Actor(actor),
+        }
+    }
+}
+
+/// Judges whether `caller` lets a card's work go on that `by` stopped, whatever stopped it, which `stop` names for the refusal's sentence. A person who acts by themselves does, whoever stopped it. An agent does where its own person stopped it, by an act of theirs or by an agent of theirs, and nowhere else, since an agent works and stops things, and a person says yes.
+///
+/// # Errors
+///
+/// Returns `person_only` where an agent would let go on what somebody else stopped, or the program, by a sentence that says which.
+pub(super) fn lets_go_on(by: StoppedBy, caller: &Caller, stop: &str) -> Result<(), Refused> {
+    let whose = match by {
+        StoppedBy::Actor(by) if by == actor(caller) => return Ok(()),
+        StoppedBy::Actor(_) => "somebody else's",
+        StoppedBy::Program => "the program's",
+    };
+    if Who::of(caller).agent() {
+        Err(refuse(
+            Code::PersonOnly,
+            &format!("The {stop} is {whose}, and an agent ends only one that its own person made."),
+        ))
+    } else {
+        Ok(())
+    }
+}
+
 /// Refuses an automation, whatever it sends to a card: no row of the command table of `docs/spec/board.md` is an automation's, whatever the row says of every caller, as a comment's does, or of anyone, as a create's does. Every other caller passes, and is judged by its command's row.
 ///
 /// # Errors
@@ -210,13 +261,15 @@ pub(crate) fn actor(caller: &Caller) -> ActorId {
     *caller.actor()
 }
 
-/// A refusal as a rule makes it, its code and its sentence, made whole as a [`Refusal`] where `decide` answers.
+/// A refusal as a rule makes it, its code, its sentence and its facts, made whole as a [`Refusal`] where `decide` answers.
 #[derive(Debug)]
 pub(crate) struct Refused {
     /// What kind of failure it is.
     code: Code,
     /// What went wrong, in a sentence.
     sentence: String,
+    /// The facts of the failure, which the sentence does not say. Absent where there are none.
+    details: Option<Map<String, Value>>,
 }
 
 impl Refused {
@@ -229,11 +282,23 @@ impl Refused {
     pub(crate) fn sentence(&self) -> &str {
         &self.sentence
     }
+
+    /// Returns the refusal with `details`, the facts of the failure, each under its key.
+    pub(super) fn with_details(self, details: Map<String, Value>) -> Self {
+        Self {
+            details: Some(details),
+            ..self
+        }
+    }
 }
 
 impl From<Refused> for Refusal {
     fn from(refused: Refused) -> Self {
-        Self::new(refused.code, &refused.sentence)
+        let refusal = Self::new(refused.code, &refused.sentence);
+        match refused.details {
+            Some(details) => refusal.with_details(details),
+            None => refusal,
+        }
     }
 }
 
@@ -242,7 +307,24 @@ pub(crate) fn refuse(code: Code, sentence: &str) -> Refused {
     Refused {
         code,
         sentence: sentence.to_owned(),
+        details: None,
     }
+}
+
+/// Returns whether words for `to` are private, as `said`: absent, they are not. Words that are for everyone on the card are shown to every reader of it, so none are private too: whoever sent them so would show what they meant to hide.
+///
+/// # Errors
+///
+/// Returns `bad_request` where the words are private and for everyone.
+pub(crate) fn private(said: Option<bool>, to: Addressee) -> Result<bool, Refused> {
+    let private = said.unwrap_or(false);
+    if private && to == Addressee::Everyone {
+        return Err(refuse(
+            Code::BadRequest,
+            "The words are private and for everyone on the card, who would all be shown them: name whom they are for, or send them open.",
+        ));
+    }
+    Ok(private)
 }
 
 /// Refuses empty words.

@@ -344,6 +344,7 @@ fn card(n: u128, number: u32, carried: &[(&str, bool)]) -> Card {
             let added = TagAdded {
                 tag: tag(id),
                 plain: *plain,
+                reason: None,
             };
             (tag(id), added)
         })

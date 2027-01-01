@@ -460,7 +460,7 @@
         },
         "from": {
           "$ref": "#/$defs/CardId",
-          "description": "The card that it grows out of, which passes its reporter and its place to it where its caller may read that card, and else nothing, as a card that is not there. Absent where it grows out of none."
+          "description": "The card that it grows out of, which passes its reporter and its place to it where its caller may read that card, and else nothing, as a card that is not there. Absent where it grows out of none. A card that a turn creates takes its reporter and its owner from the turn's own card, whatever this names."
         },
         "take": {
           "type": "boolean",
@@ -741,6 +741,26 @@
         "tag"
       ],
       "description": "What `untag` takes."
+    },
+    "pause": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "description": "Why the card is paused. Absent where the person says nothing of it."
+        }
+      },
+      "description": "What `pause` takes."
+    },
+    "resume": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "description": "Why the card is resumed. Absent where the person says nothing of it."
+        }
+      },
+      "description": "What `resume` takes."
     },
     "link": {
       "type": "object",

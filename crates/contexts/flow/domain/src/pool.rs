@@ -8,9 +8,10 @@ use wire::access::{Kind, OrganisationId};
 use wire::flow::{RunnerBuild, RunnerId, RunnerVersion};
 use wire::object::Id;
 
+pub(crate) use claim::silent;
 pub use claim::{
-    ClaimedAttempt, GoneAttempt, JudgedClaim, LAPSES_AFTER_MINUTES, Listing, free_slots,
-    judge_claim, lapses_at,
+    ClaimedAttempt, GoneAttempt, JudgedClaim, LAPSES_AFTER_MINUTES, Listing, SILENT_AFTER_MINUTES,
+    free_slots, judge_claim, lapses_at,
 };
 pub use pause::Pause;
 

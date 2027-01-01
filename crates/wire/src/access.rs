@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who sends a command, as access knows them: the caller, of which the door that an act came through follows; the id of an organisation, by which every address and token names its own; the permissions, each one thing that may be done, and one as the published list gives it; a grant of a role, with its two lines; the two lines of a member's binding to an identity; an organisation's making, with its line, and the list of those kept; a member invited, and an automation made, by whoever runs the program; and the port by which the program signs what it says of a caller, and knows it again.
+//! Who sends a command, as access knows them: the caller, of which the door that an act came through follows; the id of an organisation, by which every token names its own, and every address of an endpoint but the caller's own and the forge's; the permissions, each one thing that may be done, and one as the published list gives it; a grant of a role, with its two lines; the two lines of a member's binding to an identity; an organisation's making, with its line, and the list of those kept; a member invited, and an automation made, by whoever runs the program; what a caller is told of themselves; and the port by which the program signs what it says of a caller, and knows it again.
 //!
 //! No caller is written as such: an entry writes the caller's actor and the door, its `via`, which [`Caller::via`] gives, so that the two never disagree.
 
@@ -10,6 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::board::{ActorId, CardId, Via};
+use crate::flow::TurnNumber;
 use crate::object::{Ending, slug};
 use crate::{Code, Grows, Refusal};
 
@@ -21,6 +22,7 @@ mod organisation;
 mod permission;
 mod published;
 mod signatures;
+mod view;
 
 pub use automation::AutomationMade;
 pub use grant::{At, GrantGiven, GrantId, GrantRevoked, RoleId, To};
@@ -30,6 +32,7 @@ pub use organisation::{KeptOrganisation, Migrated, OrgCreated, Organisations};
 pub use permission::Permission;
 pub use published::PublishedPermission;
 pub use signatures::{KeyId, Signature, Signatures, Unsigned};
+pub use view::{CallerSort, CallerView, CallersOrganisation};
 
 /// An organisation, by its id: a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens. It holds no underscore, so that a text whose parts an underscore sets off can hold it.
 #[derive(
@@ -152,6 +155,7 @@ impl Caller {
                 actor,
                 kind: _,
                 card: _,
+                number: _,
                 live: _,
             }) => actor,
         }
@@ -199,6 +203,8 @@ pub struct Turn {
     pub kind: Kind,
     /// The card that the turn is for, and the only one that it acts on.
     pub card: CardId,
+    /// Which of the card's turns it is, as its `turn.started` says it.
+    pub number: TurnNumber,
     /// Whether this attempt of the turn still runs: an attempt that has ended, or that a later one replaced, is no longer live.
     pub live: bool,
 }

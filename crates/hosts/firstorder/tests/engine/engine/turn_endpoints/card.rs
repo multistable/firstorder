@@ -3,11 +3,10 @@
 
 use std::sync::{Arc, Mutex};
 
-use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use board_ports::suite::{Twist, Twisted};
 use flow_application::Taking;
 use serde_json::{Value, json};
+use wire::AttemptText;
 use wire::board::{ActorId, Addressee, CommentAdded, CommentId};
 use wire::log::Event;
 
@@ -17,13 +16,13 @@ use crate::asking::{Known, get, served};
 use crate::engine::at;
 
 /// Grace, who writes every line of a person's here.
-const GRACE: u128 = 0xa110;
+pub(super) const GRACE: u128 = 0xa110;
 
 /// Alan, the card's reporter.
-const ALAN: u128 = 3;
+pub(super) const ALAN: u128 = 3;
 
 /// Returns the line of the comment `n`, whose words are `body`: private and for `to`, or, where that is none, for everyone.
-fn comment(n: u128, to: Option<Addressee>, body: &str) -> Event {
+pub(super) fn comment(n: u128, to: Option<Addressee>, body: &str) -> Event {
     Event::CommentAdded(CommentAdded {
         comment: CommentId::numbered(n),
         reply_to: None,
@@ -153,14 +152,13 @@ async fn a_stopped_attempt_whose_card_holds_a_newer_programs_line_is_told_that_i
     assert_eq!(refusal(&over), not_live("stopped"));
 }
 
-/// Returns `token` as a newer program would have signed it for a session of the kind `kind`.
-fn of_kind(token: &str, kind: &str) -> String {
-    let parts: Vec<&str> = token.split('.').collect();
-    let says = URL_SAFE_NO_PAD.decode(parts[1]).unwrap();
-    let mut says: Value = serde_json::from_slice(&says).unwrap();
+/// Returns `token` as the program would have signed it for a session of the kind `kind`, one that only a newer program knows among them.
+pub(super) fn of_kind(token: &str, kind: &str) -> String {
+    let (mut text, signature) = AttemptText::read(token).unwrap();
+    let mut says: Value = serde_json::from_slice(&text.says).unwrap();
     says["kind"] = json!(kind);
-    let says = URL_SAFE_NO_PAD.encode(says.to_string());
-    [parts[0], &says, parts[2]].join(".")
+    text.says = says.to_string().into_bytes();
+    text.signed(&signature)
 }
 
 /// A turn of a kind that only a newer program knows is told no card by this one, which does not know what such a turn reads.
@@ -180,6 +178,6 @@ async fn a_turn_of_a_newer_programs_kind_is_told_no_card() {
     assert_eq!(refusal(&answer), (409, "newer_card", ""));
     assert_eq!(
         answer.1["error"]["message"],
-        "The turn is of the kind `review`, which a newer program started, and this one does not know what a turn of it reads."
+        "The turn is of the kind `review`, which a newer program started, and this one does not know what a turn of it may do."
     );
 }

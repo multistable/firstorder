@@ -6,13 +6,15 @@ use std::sync::Mutex;
 
 use board_ports::Line;
 use board_ports::suite::created_on;
-use firstorder_board_application::{Engineer, Judging, Presence, Store, turn_card};
+use firstorder_board_application::{
+    Engineer, Judging, Presence, Store, begin, finish, lock, turn_card,
+};
 use serde_json::{Value, json};
 use wire::Sample;
 use wire::access::{Caller, Kind, Role, Surface, Turn};
 use wire::board::{
-    ActorId, Addressee, Answer, Ask, AskId, Assign, Command, Comment, NoteAdded, OnCard, Part,
-    Take, TurnCard, Via, WithdrawAsk,
+    ActorId, Addressee, Answer, Ask, AskAnswered, AskId, AskPut, AskWithdrawn, Assign, Command,
+    Comment, CommentAdded, NoteAdded, OnCard, Part, Pause, Take, TurnCard, Via, WithdrawAsk,
 };
 use wire::log::Event;
 
@@ -30,6 +32,9 @@ const WRITER: ActorId = ActorId::numbered(0xe003);
 
 /// The engineer to whom the card is assigned.
 const ENGINEER: ActorId = ActorId::numbered(0xe004);
+
+/// An engineer who pauses the card, and is nobody to it else.
+const PAUSER: ActorId = ActorId::numbered(0xe005);
 
 /// Returns `actor` on the page, with the role `role`.
 const fn on_page(actor: ActorId, role: Role) -> Caller {
@@ -72,6 +77,7 @@ fn reading() -> Judging {
         (person(), "Pau"),
         (GUEST, "Rita"),
         (ENGINEER, "Enzo"),
+        (PAUSER, "Pia"),
     ]
     .map(|(actor, name)| (actor, name.to_owned()))
     .into();
@@ -84,6 +90,7 @@ async fn told(store: &impl Store, kind: Kind) -> TurnCard {
         actor: ActorId::numbered(0xd001),
         kind,
         card: card(1),
+        number: wire::flow::TurnNumber::FIRST,
         live: true,
     };
     let organisation = ORGANISATION.parse().unwrap();
@@ -94,11 +101,11 @@ async fn told(store: &impl Store, kind: Kind) -> TurnCard {
 
 /// A turn is told of its card all that an engineer is, where no word on it is private, and whoever the card names, once each, with their name and each of their parts.
 ///
-/// Scenario: a guest creates the card 1, whose owner is the first owner; it is assigned to an engineer; a writer comments on it for everyone, asks its engineer something and withdraws that ask; and another engineer takes it. Then, under a policy that no longer names the writer, a build reads it, an investigation, and that other engineer, as a person does.
+/// Scenario: a guest creates the card 1, whose owner is the first owner; it is assigned to an engineer; a writer comments on it for everyone, asks its engineer something and withdraws that ask; another engineer takes it; and one more pauses it. Then, under a policy that no longer names the writer, a build reads it, an investigation, and that other engineer, as a person does.
 ///
 /// Expected behavior:
 /// - each turn is told the card as the engineer views it, whole;
-/// - the people are the owner, the holder, the guest as its reporter and its creator, the writer, and its engineer, in the order of their ids: each with their name, but the writer, who has none, and no part.
+/// - the people are the owner, the holder, the guest as its reporter and its creator, the writer, its engineer, and who paused it, in the order of their ids: each with their name, but the writer, who has none; and the writer and who paused it with no part.
 #[tokio::test]
 async fn a_turn_is_told_its_card_whole_and_whoever_it_names_by_name_and_part() {
     let empty = kept(&["main"]).await;
@@ -117,6 +124,14 @@ async fn a_turn_is_told_its_card_whole_and_whoever_it_names_by_name_and_part() {
         Command::WithdrawAsk(WithdrawAsk { ask, reason }),
     ];
     written(&store, words).await;
+    let mut pausing = judging(&["main"]);
+    pausing.tags = [given::paused_tag()].into();
+    pausing.listed.insert(PAUSER, Role::Engineer);
+    let pause = Command::Pause(Pause { reason: None });
+    let (pauser, key) = (on_page(PAUSER, Role::Engineer), given::key("pause"));
+    commit(&store, &pausing, card(1), &pause, &pauser, &key, None)
+        .await
+        .unwrap();
 
     let turns = [
         told(&store, Kind::Build).await,
@@ -139,6 +154,7 @@ async fn a_turn_is_told_its_card_whole_and_whoever_it_names_by_name_and_part() {
         on_card(GUEST, Some("Rita"), &[Part::Reporter, Part::Creator]),
         on_card(WRITER, None, &[]),
         on_card(ENGINEER, Some("Enzo"), &[Part::Engineer]),
+        on_card(PAUSER, Some("Pia"), &[]),
     ];
     for told in turns {
         assert_eq!(told.card, viewed);
@@ -184,9 +200,61 @@ fn private_to(n: u8, to: Addressee) -> Vec<Command> {
     words
 }
 
-/// Private words that are for somebody else are told to no turn: it is told that they are there, as any reader is whom they are not for, and not even that they hide something. Private words that are for everyone are told to it, as they are to every reader.
+/// Writes on the card 1, as [`WRITER`] from a page, the comment 4 and the asks 7 and 8, each private and for everyone, as a program before this one kept them, which no command writes now: the first ask is answered, in words, and the second withdrawn. Each text is [`SECRET`].
+async fn private_for_everyone(store: &impl Store) {
+    let secret = || SECRET.to_owned();
+    let put = |ask| {
+        Event::AskPut(AskPut {
+            ask,
+            to: Addressee::Everyone.into(),
+            private: true,
+            question: secret(),
+            ..AskPut::samples().remove(0)
+        })
+    };
+    let [answered, withdrawn] = [7, 8].map(AskId::numbered);
+    let comment = CommentAdded {
+        comment: comment_id(4),
+        reply_to: None,
+        to: Addressee::Everyone.into(),
+        private: true,
+        body: secret(),
+    };
+    let answer = AskAnswered {
+        ask: answered,
+        option: None,
+        words: Some(secret()),
+    };
+    let withdrawal = AskWithdrawn {
+        ask: withdrawn,
+        reason: secret(),
+    };
+    let events = [
+        Event::CommentAdded(comment),
+        put(answered),
+        put(withdrawn),
+        Event::AskAnswered(answer),
+        Event::AskWithdrawn(withdrawal),
+    ];
+    let policy = judging(&["main"]).policy;
+    let lines = events.map(|event| Line {
+        card: Some(card(1)),
+        event,
+        actor: WRITER,
+        via: Via::Page,
+        policy,
+        cause: None,
+    });
+    let unit = begin(store).await.unwrap();
+    let (unit, _) = lock(store, unit, card(1)).await.unwrap();
+    let (unit, _) = store.now(unit).await.unwrap();
+    let (unit, _) = store.append(unit, &lines).await.unwrap();
+    finish(store, unit).await.unwrap();
+}
+
+/// Private words that are for somebody else are told to no turn: it is told that they are there, as any reader is whom they are not for, and not even that they hide something. Private words that are for everyone, which a program before this one kept, are told to it, as they are to every reader.
 ///
-/// Scenario: an engineer writes on the card 1, privately for its reporter, for its engineer, for the reporters of its duplicates and for everyone in turn, a comment, an ask that they answer in words and an ask that they withdraw for a reason, each text of which ends in a tag character; then a build and an investigation each read it.
+/// Scenario: an engineer writes on the card 1, privately for its reporter, for its engineer and for the reporters of its duplicates in turn, a comment, an ask that they answer in words and an ask that they withdraw for a reason, each text of which ends in a tag character; the card holds lines of the same words from them for everyone; then a build and an investigation each read it.
 ///
 /// Expected behavior:
 /// - each is told of each comment and of each ask for the first three the fields that this test writes out, beside their times, and no other;
@@ -202,12 +270,12 @@ async fn private_words_for_somebody_else_are_told_to_no_turn_and_those_for_every
         ("engineer", Addressee::Engineer),
         ("duplicate_reporters", Addressee::DuplicateReporters),
     ];
-    let everyone = [("everyone", Addressee::Everyone)];
     let words = (1..)
-        .zip(parts.into_iter().chain(everyone))
+        .zip(parts)
         .flat_map(|(n, (_, to))| private_to(n, to))
         .collect();
     written(&store, words).await;
+    private_for_everyone(&store).await;
 
     let turns = [
         told(&store, Kind::Build).await,

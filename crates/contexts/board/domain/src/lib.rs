@@ -19,7 +19,9 @@ mod tags;
 mod withdrawers;
 
 pub use asked::{Asked, asked};
-pub use card::{Ask, Brief, Card, Check, Closed, Comment, Decision, Settled, Settling, Standing};
+pub use card::{
+    Ask, Brief, Card, Check, Closed, Comment, Decision, Paused, Settled, Settling, Standing,
+};
 pub use citation::{Cited, citable, judge_citation, judge_waiver_citation};
 pub use decide::{
     NEVER_WAIVED, Written, decide, decide_platform, gate, guard, platform_moves_open,
@@ -28,7 +30,7 @@ pub use etag::etag;
 pub use evolve::{Listed, WaitingAsk, closing_role, evolve, listed, replay, waiting, waits_for};
 pub use given::{
     Acceptance, Author, Channel, Declared, Engineer, Given, OwnedBy, Presence, Required, Route,
-    Setter, Stored, TagType, may_own,
+    Setter, Stored, TagType, TurnsCard, may_own,
 };
 pub use moves::{
     AGENT_MOVES, AgentFacts, AgentRow, Attempt, Citing, Condition, Gate, Held, PLATFORM_MOVES,

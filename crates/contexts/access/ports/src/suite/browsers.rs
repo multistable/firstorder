@@ -61,7 +61,7 @@ pub(super) fn sign_in(member: ActorId, n: u8) -> (SignIn, SignInSecret) {
 }
 
 /// Returns the instant `seconds` before the database's clock, as a unit of the organisation `id` reads it.
-async fn ago<S: Stores>(stores: &S, id: &OrganisationId, seconds: i64) -> Time {
+pub(super) async fn ago<S: Stores>(stores: &S, id: &OrganisationId, seconds: i64) -> Time {
     let unit = stores.begin_by_clock(id.clone()).await;
     let (_, now) = sure(stores.store_of(id).now(unit).await, "now");
     let then = Timestamp::from(now).as_microsecond() - seconds * 1_000_000;
@@ -69,7 +69,7 @@ async fn ago<S: Stores>(stores: &S, id: &OrganisationId, seconds: i64) -> Time {
 }
 
 /// Keeps a browser's sign-in of `member` in the organisation `id`, whose secret is written from 32 bytes that are each `n`, in a unit of its own whose time is `made`, which has locked the tokens and is kept; or returns why the store did not keep it.
-async fn kept<S: Stores>(
+pub(super) async fn kept<S: Stores>(
     stores: &S,
     id: &OrganisationId,
     made: Time,
@@ -116,7 +116,7 @@ pub async fn known_as<S: Stores>(
 }
 
 /// Ends the sign-in of `secret` in the organisation `id`, in a unit of its own, which is kept.
-async fn signed_out<S: Stores>(stores: &S, id: &OrganisationId, secret: &SignInSecret) {
+pub(super) async fn signed_out<S: Stores>(stores: &S, id: &OrganisationId, secret: &SignInSecret) {
     let unit = stores.begin_in(id.clone(), at(0, 0)).await;
     let ended = stores.store_of(id).end_sign_in(unit, secret.digest()).await;
     stores.finish(sure(ended, "end_sign_in")).await;

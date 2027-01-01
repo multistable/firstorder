@@ -3,6 +3,8 @@
 //!
 //! Each path begins `/v1/orgs/{org}`, where `{org}` is the id of the organisation whose cards they are, the one that the caller's credential names.
 
+pub(super) mod listed;
+
 use std::num::NonZeroU32;
 
 use super::pages::number;
@@ -20,6 +22,9 @@ pub const COMMAND: &str = "/v1/orgs/{org}/cards/{card}/{command}";
 
 /// The path of the endpoint that reads a card, named by its id or its key: `GET`, with no body.
 pub const CARD: &str = "/v1/orgs/{org}/cards/{card}";
+
+/// The path of the endpoint that says why a card waits, named as [`CARD`] names it: `GET`, with no body.
+pub const WHY: &str = "/v1/orgs/{org}/cards/{card}/why";
 
 /// Where a router mounts [`CREATE`].
 pub const CREATE_AT: Address = Address {
@@ -39,7 +44,13 @@ pub const CARD_AT: Address = Address {
     path: CARD,
 };
 
-/// The rows of the cards' endpoints: one for each command, in the order of the commands, and last the read of a card.
+/// Where a router mounts [`WHY`].
+pub const WHY_AT: Address = Address {
+    method: Method::Get,
+    path: WHY,
+};
+
+/// The rows of the cards' endpoints: one for each command, in the order of the commands, and last the read of a card and why it waits.
 pub(super) const CARDS: &[Endpoint] = &[
     Endpoint {
         address: CREATE_AT,
@@ -75,7 +86,7 @@ pub(super) const CARDS: &[Endpoint] = &[
     asking(
         "split",
         Permission::CardSplit,
-        "Splits a card's work among new cards.",
+        "Splits a card's work among new cards. A paused card is refused `held`: it is split once it is resumed.",
     ),
     asking(
         "take",
@@ -116,12 +127,22 @@ pub(super) const CARDS: &[Endpoint] = &[
     asking(
         "tag",
         Permission::CardTag,
-        "Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop.",
+        "Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop. The tag `paused` asks `card.tag` of everyone, and is refused `reserved_tag` to every caller whom the check lets through: `pause` puts it on.",
     ),
     asking(
         "untag",
         Permission::CardTag,
-        "Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop; and so does one that the policy declares and the card does not carry.",
+        "Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop; and so does one that the policy declares and the card does not carry. The tag `paused` asks `card.tag` of everyone, and is refused `reserved_tag` to every caller whom the check lets through: `resume` takes it off.",
+    ),
+    asking(
+        "pause",
+        Permission::CardPause,
+        "Pauses a card, so that none of its turns runs until it is resumed. It puts the tag `paused` on the card. An engineer sends it, or an agent on their laptop, and never a turn.",
+    ),
+    asking(
+        "resume",
+        Permission::CardPause,
+        "Resumes a paused card, whose work goes on where it stood. It takes the tag `paused` off the card. An engineer sends it, whoever paused the card; an agent on their laptop is refused it, `person_only`, where anybody but that engineer paused it, or the program; and never a turn.",
     ),
     asking(
         "link",
@@ -170,6 +191,20 @@ pub(super) const CARDS: &[Endpoint] = &[
             definition: "Answered",
         }),
         says: "Reads a card.",
+    },
+    Endpoint {
+        collection: "cards",
+        act: "why",
+        address: WHY_AT,
+        asks: Asks::Permission(Permission::CardRead),
+        opened_by: PEOPLE_AND_AUTOMATIONS,
+        query: &[],
+        takes: Takes::Nothing,
+        answers: Answers::Envelope(Shape {
+            contract: "card-why.json",
+            definition: "Answered",
+        }),
+        says: "Says why a card waits: what holds of it, whom it waits on, and since when.",
     },
 ];
 

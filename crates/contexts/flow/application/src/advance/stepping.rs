@@ -3,36 +3,18 @@
 
 use board_application::{Act, Card, Judging, Store, TurnLine, act, platform_moves_open};
 use flow_domain::{
-    Attempt, Begin, JudgedStep, KeptAttempt, Run, Running, Step, StopLine, Turn, judge_step,
-    limit_line, start_line, stop_line,
+    Attempt, Begin, HandedOnFor, JudgedStep, KeptAttempt, Run, Running, Step, StopLine, Turn,
+    judge_step, limit_line, start_line, stop_line,
 };
 use flow_ports::{Attempts, Failure as Flow, OfferTo};
-use wire::board::{ActorId, CardId, PlatformCommand, Why};
+use wire::Time;
+use wire::board::{ActorId, CardId, PlatformCommand, Seq, Why};
 use wire::flow::{AttemptNumber, AttemptRef, CardHandedOn, Ending, TurnNumber};
 use wire::log::Entry;
-use wire::{Open, Time};
 
 use super::ordering::{Offered, work_order};
 use super::{Advanced, Turned, Unable, unwritten};
 use crate::{AfterStop, EngineParts, Failure, Offering, offer, stop};
-
-/// The reason that a card is handed on with where its last turn was lost.
-const LOST: &str = "The card's last turn was lost: its attempts failed too many times.";
-
-/// The reason that a card is handed on with where its last turn reached its limit.
-const OVER_DEADLINE: &str = "The card's last turn ran to its time limit and was ended.";
-
-/// The reason that a card is handed on with where its last turn failed.
-const FAILED: &str = "The card's last turn failed: it could not go on with its work.";
-
-/// The reason that a card is handed on with where its last turn had no step left.
-const OUT_OF_STEPS: &str = "The card's last turn took every step that it may take, and ended.";
-
-/// The reason that a card is handed on with where its last turn had no money left.
-const OUT_OF_MONEY: &str = "The card's last turn spent all that it may spend, and ended.";
-
-/// The reason that a card is handed on with where its last turn ended in a way that a newer program wrote.
-const NOT_KNOWN: &str = "The card's last turn ended in a way that this program does not know.";
 
 /// A card whose step the engine takes, as its unit locked it and read it: `card` as the unit's last act left it, its `run`, and the attempts of it that the store keeps, `kept`; at the unit's time, `at`, under the policy of `judging`.
 pub(super) struct Stepping<'a, B, F, T, E, A, S> {
@@ -130,7 +112,8 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A, S> Stepping<'_, B, F, T, E,
             Step::Stop {
                 turn: _,
                 attempt: _,
-            } => self.stop(unit).await?,
+                cause,
+            } => self.stop(unit, cause).await?,
             Step::End {
                 turn: _,
                 attempt: _,
@@ -230,8 +213,12 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A, S> Stepping<'_, B, F, T, E,
         }
     }
 
-    /// Stops the turn that runs, as its attempt is kept: an offer that no pool claimed is withdrawn, and its turn ends, stopped; a claimed attempt is asked to go, and its turn is stopping until it is gone. An attempt that is kept nowhere is not offered yet, so nothing runs, and its turn ends likewise.
-    async fn stop(&self, unit: B::Unit) -> Result<(B::Unit, Advanced), Failure> {
+    /// Stops the turn that runs, as its attempt is kept: an offer that no pool claimed is withdrawn, and its turn ends, stopped; a claimed attempt is asked to go, and its turn is stopping until it is gone, by the line that names `cause` as what led to it. An attempt that is kept nowhere is not offered yet, so nothing runs, and its turn ends likewise.
+    async fn stop(
+        &self,
+        unit: B::Unit,
+        cause: Option<Seq>,
+    ) -> Result<(B::Unit, Advanced), Failure> {
         let running = self.running()?;
         let attempt = self.named(running.turn, running.attempt);
         let kept = self.kept_of(running);
@@ -246,7 +233,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A, S> Stepping<'_, B, F, T, E,
         let unit = self.asked_to_go(unit, kept).await?;
         let (line, turned) = match line {
             StopLine::Stopping(line) => (
-                TurnLine::Stopping { line, cause: None },
+                TurnLine::Stopping { line, cause },
                 Turned::Stopping(attempt),
             ),
             StopLine::Ended(line) => (
@@ -273,26 +260,18 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A, S> Stepping<'_, B, F, T, E,
         Ok((unit, Advanced::Turned(ended)))
     }
 
-    /// Hands the card on, as the end of `turn` owes: writes the line, and then makes the platform's move for it where the board offers it on the card, since no later step sends that move.
+    /// Hands the card on, as the end of `turn` owes: writes the line, with what ended the turn, and then makes the platform's move for it where the board offers it on the card, since no later step sends that move.
     async fn hand_on(
         &self,
         unit: B::Unit,
         turn: TurnNumber,
     ) -> Result<(B::Unit, Advanced), Failure> {
-        let reason = match &self.run.turn {
-            Turn::Settled(Some(ended)) => match &ended.how {
-                Open::Known(Ending::Lost) => LOST,
-                Open::Known(Ending::OverDeadline) => OVER_DEADLINE,
-                Open::Known(Ending::Failed) => FAILED,
-                Open::Known(Ending::OutOfSteps) => OUT_OF_STEPS,
-                Open::Known(Ending::OutOfMoney) => OUT_OF_MONEY,
-                Open::Unknown(_) => NOT_KNOWN,
-                Open::Known(Ending::Stopped | Ending::Completed) => return Err(apart()),
-            },
+        let on = match &self.run.turn {
+            Turn::Settled(Some(ended)) => HandedOnFor::of(&ended.how).ok_or_else(apart)?,
             Turn::Settled(None) | Turn::Running(_) => return Err(apart()),
         };
         let line = TurnLine::HandedOn(CardHandedOn {
-            reason: reason.to_owned(),
+            reason: on.says().to_owned(),
         });
         let (unit, card) = self.told(unit, line).await?;
         let handed_on = Advanced::Turned(Turned::HandedOn(turn));

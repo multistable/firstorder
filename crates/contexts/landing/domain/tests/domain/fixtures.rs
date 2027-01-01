@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests build their cases from: a pull as read and a repository's entry, each written in landing's words and changed key by key; the names and accounts that they hold; and the verdict on a change, at a time of its landing.
+//! What the tests build their cases from: a pull as read and what a repository's entry says of it, each written in landing's words and changed key by key; the names and accounts that they hold; and the verdict on a change, at a time of its landing.
 
 use std::collections::BTreeMap;
 
@@ -8,7 +8,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use wire::Time;
 use wire::landing::{Account, OpenPull, PullRead, PullRef, StatusName};
-use wire::policy::{Repositories, Repository};
+use wire::object::RepositorySpec;
+use wire::policy::Repositories;
 
 /// The program's own login.
 pub(crate) const PROGRAM: &str = "firstorder";
@@ -51,8 +52,8 @@ pub(crate) fn open(changes: &Value) -> OpenPull {
     ))
 }
 
-/// Returns the entry of `multistable/firstorder`, which requires `ci-ok` and merges directly, changed by `changes`.
-pub(crate) fn repository(changes: &Value) -> Repository {
+/// Returns what the entry of `multistable/firstorder` says of it, which requires `ci-ok` and merges directly, changed by `changes`.
+pub(crate) fn repository(changes: &Value) -> RepositorySpec {
     read(changed(
         json!({"name": "multistable/firstorder", "required": ["ci-ok"], "merge": "direct"}),
         changes,

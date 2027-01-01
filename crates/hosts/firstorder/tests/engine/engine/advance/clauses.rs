@@ -208,7 +208,7 @@ async fn a_lost_turns_card_is_handed_on_once_and_moves_where_the_board_offers_it
         [handed_on.clone(), waits.clone(), handed_on, waits]
     );
     let line = Event::CardHandedOn(CardHandedOn {
-        reason: "The card's last turn was lost: its attempts failed too many times.".to_owned(),
+        reason: "The card's agents were lost too many times.".to_owned(),
     });
     let moved = Event::CardMoved(CardMoved {
         from: Open::Known(Role::Working),
@@ -236,6 +236,7 @@ async fn a_card_under_a_hold_of_turns_waits_at_no_time() {
     let tag = TagAdded {
         tag: TagId::try_from("paused".to_owned()).unwrap(),
         plain: false,
+        reason: None,
     };
     both.written(6, &[line(paused, Event::TagAdded(tag))]).await;
     both.follow(8, lease, 10).await;
@@ -315,6 +316,7 @@ async fn a_policy_kept_after_the_engine_was_built_judges_its_next_advance() {
     let tag = TagAdded {
         tag: TagId::try_from("paused".to_owned()).unwrap(),
         plain: false,
+        reason: None,
     };
     both.written(6, &[line(made, Event::TagAdded(tag))]).await;
 

@@ -48,7 +48,7 @@ const IN_EVERY_POLICY: [InEveryPolicy; 2] = [
         id: PAUSED,
         settable: Settable::ByActors,
         undeclared: "`tags.toml` declares no tag `paused`, and every policy declares it, so that a person can stop a card's turns: add `[tag.paused]`, with its `means` and `hold = { what = \"turns\" }`.",
-        set_by: "A kind of session may set the tag `paused`, and no agent lifts it: take each `kind:` out of `set_by` under `[tag.paused]` in `tags.toml`.",
+        set_by: "A kind of session may set the tag `paused`, and no turn pauses a card or resumes one: take each `kind:` out of `set_by` under `[tag.paused]` in `tags.toml`.",
         not_turns: "The tag `paused` does not hold turns, and it is what stops a card's turns: write `hold = { what = \"turns\" }` under `[tag.paused]` in `tags.toml`.",
         clashes: "it declares no group and no route, type, acceptance or runner, so that a person can put it on every card",
         only_its_hold: "it declares no scope and no requirement, since a pause is its hold and nothing else",

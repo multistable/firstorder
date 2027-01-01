@@ -1,28 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoints of a turn host, asked over HTTP, on a stand-in for what they hand on: here the read of a turn's card, in what order it reads a request, which turn it takes an address for, and what each of its refusals says to do, and in `told` what a report and an end add to that. The endpoints over the program's own stores are in `engine`, in `turn_endpoints.rs`.
+//! The endpoints of a turn host, asked over HTTP, on a stand-in for what they hand on: here the read of a turn's card, in what order it reads a request, which turn it takes an address for, and what each of its refusals says to do; in `told` what a report and an end add to that, and in `commands` what a command of the turn's does. The stand-in is in `standing`. The endpoints over the program's own stores are in `engine`, in `turn_endpoints.rs`.
 
+mod commands;
+mod standing;
 mod told;
 
-use std::future::ready;
 use std::net::SocketAddr;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, channel};
 
 use access_domain::TokenType;
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use flow_api::turn_endpoints;
-use flow_application::{
-    AttemptBearer, Failure, NoAttempt, NotLive, SignedAttempt, TurnCalls, Untold,
-};
+use flow_application::{Failure, NotLive};
 use serde_json::{Value, json};
-use wire::access::OrganisationId;
+use wire::access::{KeyId, OrganisationId, Signature};
 use wire::board::TurnCard;
-use wire::flow::{Acknowledged, EndCall, ReportAnswer, ReportCall};
-use wire::{Code, Refusal, Sample as _, Time};
+use wire::{AttemptText, Code, Refusal, Sample as _};
 
 use super::refusal;
 use crate::asking::{KEY, Known, before_its_body, get, served, token};
 use crate::captured::Captured;
+use standing::{Does, Standing};
 
 /// The card of the attempt that every token here is of, by its id.
 const CARD: &str = "00000000-0000-0000-0000-000000000001";
@@ -36,94 +33,6 @@ const NOW: &str = "2027-01-01T00:30:00Z";
 /// The end of a token that lasts a second more.
 const LASTS: &str = "2027-01-01T00:30:01Z";
 
-/// What the stand-in does.
-#[derive(Clone)]
-enum Does {
-    /// It answers the card of [`TurnCard::samples`], and a report so that the attempt goes on, by a token anew.
-    Answers,
-    /// It says that the attempt is not live, for this reason, and answers a report so that the attempt stops.
-    IsNotLive(NotLive),
-    /// It says that the attempt is live, and refuses the card so.
-    Refuses(Box<Refusal>),
-    /// It fails so before any attempt is asked for, as it reads the store's time.
-    TellsNoTime(Failure),
-    /// It fails so as the attempt is asked for.
-    Fails(Failure),
-}
-
-/// What the turn hosts of one organisation ask, which says each thing that it was asked.
-struct Standing {
-    /// The organisation.
-    organisation: OrganisationId,
-    /// What it does.
-    does: Does,
-    /// Where it says what it was asked.
-    asked: Sender<Value>,
-}
-
-impl TurnCalls for Standing {
-    fn lasting(
-        &self,
-        signed: SignedAttempt,
-    ) -> impl Future<Output = Result<Result<AttemptBearer, NoAttempt>, Failure>> + Send {
-        let (org, attempt) = (&self.organisation, signed.attempt_ref());
-        self.asked.send(json!([org, "lasting", attempt])).unwrap();
-        ready(match &self.does {
-            Does::TellsNoTime(failure) => Err(failure.clone()),
-            Does::Answers | Does::IsNotLive(_) | Does::Refuses(_) | Does::Fails(_) => {
-                Ok(signed.lasting(time(NOW)))
-            }
-        })
-    }
-
-    fn card(
-        &self,
-        bearer: &AttemptBearer,
-    ) -> impl Future<Output = Result<Result<TurnCard, Untold>, Failure>> + Send {
-        let org = &self.organisation;
-        self.asked.send(json!([org, "card", bearer])).unwrap();
-        ready(match &self.does {
-            Does::Answers => Ok(Ok(TurnCard::samples().remove(0))),
-            Does::IsNotLive(why) => Ok(Err(Untold::NotLive(*why))),
-            Does::Refuses(refusal) => Ok(Err(Untold::Refused(refusal.clone()))),
-            Does::TellsNoTime(failure) | Does::Fails(failure) => Err(failure.clone()),
-        })
-    }
-
-    fn report(
-        &self,
-        bearer: &AttemptBearer,
-        call: ReportCall,
-    ) -> impl Future<Output = Result<ReportAnswer, Failure>> + Send {
-        let says = json!([self.organisation, "report", bearer, call]);
-        self.asked.send(says).unwrap();
-        let [_, anew, stop] = <[ReportAnswer; 3]>::try_from(ReportAnswer::samples()).unwrap();
-        ready(match &self.does {
-            Does::Answers | Does::Refuses(_) => Ok(anew),
-            Does::IsNotLive(_) => Ok(stop),
-            Does::TellsNoTime(failure) | Does::Fails(failure) => Err(failure.clone()),
-        })
-    }
-
-    fn end(
-        &self,
-        bearer: &AttemptBearer,
-        call: &EndCall,
-    ) -> impl Future<Output = Result<Acknowledged, Failure>> + Send {
-        let says = json!([self.organisation, "end", bearer, call]);
-        self.asked.send(says).unwrap();
-        ready(match &self.does {
-            Does::Answers | Does::IsNotLive(_) | Does::Refuses(_) => Ok(Acknowledged::default()),
-            Does::TellsNoTime(failure) | Does::Fails(failure) => Err(failure.clone()),
-        })
-    }
-}
-
-/// Returns the instant that `text` writes.
-fn time(text: &str) -> Time {
-    serde_json::from_value(json!(text)).unwrap()
-}
-
 /// Returns the text of a token of the attempt 1 of the turn 1 of the card [`CARD`], of the organisation `org`, which ends at `ends` and which the key `key` signed, as a claim writes one.
 fn shown(org: &str, key: &str, ends: &str) -> String {
     shown_of(CARD, org, key, ends)
@@ -132,9 +41,12 @@ fn shown(org: &str, key: &str, ends: &str) -> String {
 /// Returns the text of a token of the attempt 1 of the turn 1 of the card `card`, of the organisation `org`, which ends at `ends` and which the key `key` signed, as [`shown`] returns that of [`CARD`]'s.
 fn shown_of(card: &str, org: &str, key: &str, ends: &str) -> String {
     let says = json!({ "card": card, "turn": 1, "attempt": 1, "kind": "build", "ends": ends });
-    let says = URL_SAFE_NO_PAD.encode(says.to_string());
-    let signature = URL_SAFE_NO_PAD.encode([1; 64]);
-    format!("fo_attempt_{org}_{key}.{says}.{signature}")
+    let text = AttemptText {
+        organisation: org.parse().unwrap(),
+        key: KeyId::read(key).unwrap(),
+        says: says.to_string().into_bytes(),
+    };
+    text.signed(&Signature::new([1; 64]))
 }
 
 /// Returns the token of the attempt that lasts, of the organisation `local`.

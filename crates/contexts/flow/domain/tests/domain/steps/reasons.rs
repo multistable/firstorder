@@ -41,6 +41,7 @@ fn turns_run() -> Vec<Case> {
     let stop = Step::Stop {
         turn: turn(1),
         attempt: attempt(1),
+        cause: None,
     };
     let end = Step::End {
         turn: turn(1),
@@ -272,7 +273,7 @@ fn cards_wait() -> Vec<Case> {
     ]
 }
 
-/// How many reasons there are: one for each arm of [`number`].
+/// How many reasons there are: one for each arm of [`number`]. A reason that is added owes this count, a number there, and a case above that reaches it, since the build stops for the number alone.
 const REASONS: usize = 17;
 
 /// Returns the number of `reason`, from 0. It names each, so that one that is added stops the build here until it has a number, and a case that reaches it.

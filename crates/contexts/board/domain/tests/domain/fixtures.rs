@@ -12,10 +12,11 @@ use firstorder_board_domain::{
 use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole, Surface, Turn};
 use wire::board::{
-    Accept, ActorId, Bytes, CardId, Command, Create, Move, PlatformCommand, PolicyNumber, Reopen,
-    Seq, Why,
+    Accept, ActorId, Bytes, CardId, Command, Create, Move, Pause, PlatformCommand, PolicyNumber,
+    Reopen, Seq, Why,
 };
 use wire::log::{Entry, Event};
+use wire::policy::{Hold, Stops};
 use wire::{Code, Open, Refusal, Time};
 
 /// Returns the id of sort `T` whose UUID is the number `n`.
@@ -77,6 +78,7 @@ pub(crate) fn given() -> Given {
         may_own: BTreeSet::from([ada(), grace(), reporter(), steward()]),
         tags: BTreeMap::new(),
         from_reporter: None,
+        turns_card: None,
         number: NonZeroU32::new(7).unwrap(),
         today: BTreeMap::new(),
         engineers: vec![
@@ -114,6 +116,7 @@ pub(crate) fn turn(kind: Kind, attempt: Attempt) -> Caller {
         actor: id(50),
         kind,
         card: card_id(),
+        number: wire::flow::TurnNumber::FIRST,
         live: attempt == Attempt::Live,
     })
 }
@@ -275,6 +278,27 @@ pub(crate) fn declared() -> Declared {
         runner: None,
         requires: Vec::new(),
     }
+}
+
+/// Returns the given facts under a policy that declares the tag `paused` with a hold of turns, as every policy does that the board takes.
+pub(crate) fn pausable() -> Given {
+    let paused = Declared {
+        hold: Some(Hold { what: Stops::Turns }),
+        ..declared()
+    };
+    Given {
+        tags: [("paused".parse().unwrap(), paused)].into(),
+        ..given()
+    }
+}
+
+/// Returns `card` once the engineer paused it, now, for no reason.
+pub(crate) fn paused(card: Card) -> Card {
+    let pause = Command::Pause(Pause { reason: None });
+    let written = decide(Some(&card), &pause, &engineer(), &pausable(), now()).unwrap();
+    written.iter().fold(card, |card, line| {
+        evolve(Some(card), &entry(99, &engineer(), now(), &line.event)).unwrap()
+    })
 }
 
 /// Returns what `command` by `caller` writes on `card`, with the cited words' author of the sort `by`, and the card that it folds into; or the code of its refusal.

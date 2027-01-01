@@ -7,6 +7,7 @@ mod actors;
 mod apart;
 mod automations;
 mod browsers;
+mod callers;
 mod given;
 mod grants;
 mod issuer;
@@ -27,7 +28,7 @@ pub use apart::{
     a_unit_of_another_organisation_or_of_none_is_misused,
     an_organisations_actors_and_tokens_are_not_found_under_another,
     an_organisations_grants_are_not_found_under_another,
-    each_organisation_keeps_a_platform_of_its_own,
+    each_organisation_keeps_a_platform_of_its_own, each_organisation_keeps_agents_of_its_own,
     one_organisations_grants_lock_keeps_no_other_waiting,
     one_organisations_tokens_lock_keeps_no_other_waiting,
 };
@@ -44,6 +45,11 @@ pub use browsers::{
     a_sign_in_kept_or_every_one_ended_without_the_tokens_lock_is_misused,
     a_sign_in_of_whoever_is_no_member_is_corrupt, a_sign_in_unused_for_twelve_hours_is_not_found,
     each_sign_in_of_a_member_ends_at_once, known_as, signed_in,
+};
+pub use callers::{
+    a_sign_in_gives_its_own_members_address_and_its_own_end,
+    a_token_gives_its_own_actors_address_and_its_own_end,
+    nothing_is_told_by_a_credential_that_is_not_the_organisations,
 };
 pub use given::{
     LONG_AGO, actor, address_of, at, at_board, email, keep_automations_token, keep_persons_token,
@@ -77,7 +83,9 @@ pub use organisations::{
 };
 pub use persons::whoever_is_no_person_is_neither_invited_nor_bound;
 pub use platform::{
-    a_token_kept_for_the_platforms_actor_is_corrupt, the_platform_keeps_the_first_id_given_for_it,
+    a_token_kept_for_an_actor_of_the_programs_own_is_corrupt,
+    each_kind_of_agent_keeps_the_first_id_given_for_it,
+    the_platform_keeps_the_first_id_given_for_it,
 };
 pub use requests::{
     a_hundred_ended_requests_go_at_the_most_as_the_next_is_kept,

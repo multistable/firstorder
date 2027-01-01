@@ -26,6 +26,7 @@ impl Serve for Noting {
                 metrics: _,
                 signing_key: _,
                 checking_key: _,
+                delivery_secret: _,
                 issuer: _,
                 pool_issuers,
             } => self.0.borrow_mut().push(pool_issuers),
