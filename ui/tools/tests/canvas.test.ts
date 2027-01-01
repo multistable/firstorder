@@ -110,11 +110,18 @@ const BOARDS = COMMITTED.map(({ path, text }) => ({ text, name: basename(path) }
 /** What a reader held of a board, each as the check that finds what breaks it. */
 const RULES = { unsaid, alone, crowded, zones, slowest, strangers, mistitled, untrue, miscounted };
 
+/** What was found in each board asked so far, by its text: a board is asked once, by its own test. */
+const FOUND = new Map<string, readonly string[]>();
+
 /** Returns what breaks a rule in a board, each with its check's name. */
-function broken(source: string): string[] {
-  return Object.entries(RULES).flatMap(([rule, check]) =>
-    check(source).map((fault) => `${rule}: ${String(fault)}`),
-  );
+function broken(source: string): readonly string[] {
+  const found =
+    FOUND.get(source) ??
+    Object.entries(RULES).flatMap(([rule, check]) =>
+      check(source).map((fault) => `${rule}: ${String(fault)}`),
+    );
+  FOUND.set(source, found);
+  return found;
 }
 
 /**
@@ -303,8 +310,8 @@ test.each(BOARDS)("the committed board $name holds what a reader held of it", ({
 /**
  * The committed boards hold the rules that a reader held: the canvas has every one of them, and they
  * draw what the rules are asked of. It is the test that the design rules name, since a leaf can name
- * only a test that has one title. In a run of this file each board was parsed by its own test, above,
- * which is what takes the time, so that going over them all here takes little.
+ * only a test that has one title. In a run of this file each board was asked by its own test, above,
+ * and what that found is read here, so that no board is asked twice.
  *
  * Scenario: every board of the canvas `additions` is read, and every set of `marks.ts`.
  *
