@@ -43,8 +43,8 @@ const THE_PLATFORMS: [&str; 7] = [
 /// The tables that hold one row for each organisation, whose number the platform's database role reads of every one, bound to none.
 const ACROSS: [&str; 2] = ["arrivals", "head"];
 
-/// The kinds that only the engine writes, flow's own: a turn's lines, an attempt's, the program's hand-on, what the engine found of a pull and an effect that keeps failing.
-const THE_ENGINES: [&str; 11] = [
+/// The kinds that only the engine writes, flow's own: a turn's lines, an attempt's, the program's hand-on, what the engine found of a pull, an effect that keeps failing and a consult that goes unanswered.
+const THE_ENGINES: [&str; 12] = [
     "turn.started",
     "attempt.lost",
     "turn.stopping",
@@ -56,6 +56,7 @@ const THE_ENGINES: [&str; 11] = [
     "attempt.claimed",
     "attempt.started",
     "effect.failed",
+    "consult.unanswered",
 ];
 
 /// A row of `acme` in each of the board's tables, kept by hand as the migrations' database role: its board `main`, its card 1 on it, a line on the card, its head, a receipt, a link, an object, a policy and an arrival with its number.

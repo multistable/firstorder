@@ -93,6 +93,19 @@ pub(crate) fn arrival(taken: i64) -> Result<Option<Taken>, Failure> {
     Ok(NonZeroU64::new(number).map(Taken::new))
 }
 
+/// Returns the slots of a kind of session that the row of a pool holds as `count`. The pool is not named, since what is read of it is told of a card, or is of a card's offer (of an attempt).
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it is no count of slots: below 0, or past what a count holds.
+pub(crate) fn slots(count: i32) -> Result<u16, Failure> {
+    u16::try_from(count).map_err(|_| {
+        Failure::Corrupt(format!(
+            "A pool keeps {count} slots of a kind, which is no count of slots."
+        ))
+    })
+}
+
 /// Returns the organisation's id that a row's key holds.
 ///
 /// # Errors

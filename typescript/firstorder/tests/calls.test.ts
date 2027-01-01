@@ -74,7 +74,7 @@ function document(endpoint: unknown): Record<string, unknown> {
  *
  * Expected behavior:
  * - `deliveries.receive` alone lists no security;
- * - each other endpoint has the function of its name, `cards.read` that of `read` in `cards.ts` and `cards.hand-back` that of `handBack` in `cards-commands.ts`, and no module declares another;
+ * - each other endpoint has the function of its name, `cards.read` that of `read` in `cards.ts` and `cards.hand-back` that of `handBack` in `cards-commands.ts` or in the next module of the commands, and no module declares another;
  * - there are endpoints.
  */
 test("each endpoint that the program publishes has a call", async () => {
@@ -92,7 +92,9 @@ test("each endpoint that the program publishes has a call", async () => {
     (await readdir(folder)).map(async (file) => {
       const text = await readFile(new URL(file, folder), "utf8");
       const functions = matched(text, /^export function (\w+)/gmu);
-      return functions.map((name) => `${file.replace(/(?:-commands)?\.ts$/u, "")}.${name}`);
+      return functions.map(
+        (name) => `${file.replace(/(?:-commands(?:-\d+)?)?\.ts$/u, "")}.${name}`,
+      );
     }),
   );
 
@@ -214,6 +216,44 @@ test.each([
     ["calls/deals.ts", own],
   ]);
   expect(modules.at(-1)?.[1]).toContain('\nexport * from "./deals-commands.ts";\n');
+});
+
+/**
+ * The commands past what one module holds stand in the next, and the collection's module passes on each.
+ *
+ * Scenario: the calls are written of a document of thirty-one commands of the deals, `act-1` to `act-31`, each at a path of its own.
+ *
+ * Expected behavior:
+ * - the first module of the commands declares the first thirty, in their order, and the second the last;
+ * - the collection's module gives those of both.
+ */
+test("a collection's commands past what a module holds stand in the next", async () => {
+  const body = { content: { "application/json": { schema: { $ref: "commands.json" } } } };
+  const acts = Array.from({ length: 31 }, (_none, at) => at + 1);
+  const paths = Object.fromEntries(
+    acts.map((n) => [
+      `/deals/{deal}/${n}`,
+      { post: { ...EDIT, operationId: `deals.act-${n}`, requestBody: body } },
+    ]),
+  );
+  const place = await placed({
+    "seen.json": SIGHTING,
+    "commands.json": { ...SIGHTING, title: "Commands" },
+    "api.json": { ...document(EDIT), paths },
+  });
+
+  const modules = await called(place);
+
+  const declared = modules
+    .slice(1, 3)
+    .map(([path, text]) => [path, matched(text, /^export function (\w+)/gmu)]);
+  expect(declared).toEqual([
+    ["calls/deals-commands.ts", acts.slice(0, 30).map((n) => `act${n}`)],
+    ["calls/deals-commands-2.ts", ["act31"]],
+  ]);
+  expect(modules.at(-1)?.[1]).toContain(
+    '\nexport * from "./deals-commands.ts";\nexport * from "./deals-commands-2.ts";\n',
+  );
 });
 
 /**

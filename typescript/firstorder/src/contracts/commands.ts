@@ -415,6 +415,11 @@ export interface NotRun {
 }
 
 /**
+ * A consult's id.
+ */
+export type ConsultId = string;
+
+/**
  * What `create` takes: a new card, to put on a board.
  */
 export interface Create {
@@ -870,6 +875,20 @@ export interface Proof {
    * One entry for each repository, and one at the least.
    */
   entries: ProofEntry[];
+}
+
+/**
+ * What `consult` takes: the consult's id, which the caller makes, and the question.
+ */
+export interface Consult {
+  /**
+   * The consult's id, which the caller makes.
+   */
+  consult: ConsultId;
+  /**
+   * What the turn asks, in words. It is refused empty.
+   */
+  question: string;
 }
 
 /**

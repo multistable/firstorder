@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The ids that a run makes from its key.
 
-use firstorder_client::{ask, card, comment, link, pieces};
+use firstorder_client::{ask, card, comment, consult, link, pieces};
 use wire::board::CommandKey;
 
-/// The ids that a run makes are UUIDs of version 8 made from its key, as RFC 9562 makes one by name over SHA-256: the same key makes the same ids, another key others, and the ids of a card, a comment, a link and an ask differ.
+/// The ids that a run makes are UUIDs of version 8 made from its key, as RFC 9562 makes one by name over SHA-256: the same key makes the same ids, another key others, and the ids of a card, a comment, a link, an ask and a consult differ.
 ///
-/// Scenario: the card's, the comment's, the link's and the ask's ids are made from the keys `k1` and `k2`, and from `k1` again.
+/// Scenario: the card's, the comment's, the link's, the ask's and the consult's ids are made from the keys `k1` and `k2`, and from `k1` again.
 ///
 /// Expected behavior:
-/// - each is the id that Python's `hashlib` and `uuid` made from the namespace of URLs and the name `card k1`, `card k2`, `comment k1`, `comment k2`, `link k1`, `link k2`, `ask k1` or `ask k2`, with the version 8 and the variant set;
-/// - `k1` makes the same four ids again.
+/// - each is the id that Python's `hashlib` and `uuid` made from the namespace of URLs and the name `card k1`, `card k2`, `comment k1`, `comment k2`, `link k1`, `link k2`, `ask k1`, `ask k2`, `consult k1` or `consult k2`, with the version 8 and the variant set;
+/// - `k1` makes the same five ids again.
 #[test]
 fn the_same_key_makes_the_same_ids_and_another_key_others() {
     let one: CommandKey = "k1".parse().unwrap();
@@ -25,6 +25,8 @@ fn the_same_key_makes_the_same_ids_and_another_key_others() {
         link(&two).to_string(),
         ask(&one).to_string(),
         ask(&two).to_string(),
+        consult(&one).to_string(),
+        consult(&two).to_string(),
     ];
 
     assert_eq!(
@@ -38,6 +40,8 @@ fn the_same_key_makes_the_same_ids_and_another_key_others() {
             "ad1998c5-e0b2-8daf-9199-ab53246b60bf",
             "33745540-70a2-8753-85d5-c3e5e4cdb810",
             "e21a001d-cf6a-8944-9dae-377b18fef1e3",
+            "154f0717-a138-8b38-9ce0-a9f3a8011785",
+            "63d7afc1-4254-80d8-9347-40c9f0641719",
         ]
     );
     let again = [
@@ -45,8 +49,12 @@ fn the_same_key_makes_the_same_ids_and_another_key_others() {
         comment(&one).to_string(),
         link(&one).to_string(),
         ask(&one).to_string(),
+        consult(&one).to_string(),
     ];
-    assert_eq!(again, [made[0].as_str(), &made[2], &made[4], &made[6]]);
+    assert_eq!(
+        again,
+        [made[0].as_str(), &made[2], &made[4], &made[6], &made[8]]
+    );
 }
 
 /// The ids of a split's pieces are made from its key and each piece's place, so that they differ from one another and from a new card's under the same key, the same key makes the same ids, and one piece more changes none before it.

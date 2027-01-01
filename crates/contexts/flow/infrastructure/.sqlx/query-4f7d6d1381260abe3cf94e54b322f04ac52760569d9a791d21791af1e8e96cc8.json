@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                SELECT FROM organisation_flow WHERE org = $1 AND paused_since IS NOT NULL\n            ) AS \"paused!\",\n            (\n                SELECT id FROM pools WHERE org = $1 ORDER BY made LIMIT 1\n            ) AS pool,\n            coalesce((\n                SELECT slots ->> 'build' FROM pools WHERE org = $1 ORDER BY made LIMIT 1\n            )::int, 0) AS \"build!\",\n            coalesce((\n                SELECT slots ->> 'investigate' FROM pools WHERE org = $1 ORDER BY made LIMIT 1\n            )::int, 0) AS \"investigate!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "paused!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "pool",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "build!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "investigate!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "4f7d6d1381260abe3cf94e54b322f04ac52760569d9a791d21791af1e8e96cc8"
+}

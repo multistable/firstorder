@@ -15,9 +15,10 @@ use serde_json::json;
 use wire::access::{Caller, Connector, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Addressee, Answer, Ask, AskKind, AskOption, AskWithdrawn, Assign, Attach, Check,
-    CheckState, Close, Closing, Command, Comment, ConfirmShown, Decline, Edit, EditComment,
-    HandBack, Link, LinkKind, Need, Note, Pause, Piece, Proof, Reopen, Resume, SetOwner, Split,
-    Subject, Tag, Take, Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
+    CheckState, Close, Closing, Command, Comment, ConfirmShown, Consult, Decline, Edit,
+    EditComment, HandBack, Link, LinkKind, Need, Note, Pause, Piece, Proof, Reopen, Resume,
+    SetOwner, Split, Subject, Tag, Take, Target, Unlink, Untag, Via, Waive, WithdrawAsk,
+    WithdrawComment,
 };
 use wire::log::Event;
 use wire::{Code, Sample};
@@ -140,6 +141,10 @@ const TABLE: &[(&str, &str)] = &[
         "proof",
         "not_yours not_yours not_yours not_yours ok not_yours ok not_yours not_yours not_yours not_yours",
     ),
+    (
+        "consult",
+        "not_yours not_yours not_yours not_yours not_yours not_yours ok not_yours not_yours not_yours not_yours",
+    ),
 ];
 
 /// Returns each sort of caller that a row of [`TABLE`] answers: an engineer, an owner, a reporter, a guest, an engineer's laptop, a reporter's laptop, a build's turn, an investigation's turn, an extension, the platform, and a connector for another engineer.
@@ -238,6 +243,7 @@ fn word_command(name: &str) -> Option<Command> {
             ask: id(50),
             r#where: Via::Slack,
         }),
+        "consult" => Command::Consult(Consult::sample()),
         _ => return None,
     })
 }
@@ -404,14 +410,14 @@ fn met_by_each(card: Option<&Card>, command: &Command, given: &Given) -> String 
 
 /// Each command is sent by the callers that its row of the command table names, and by no other.
 ///
-/// Scenario: the bug in intake carries ada's comment and the reporter's, a plain tag, a link, ada's ask to everyone and a check that a build's turn set. Each sort of caller sends each of the 30 commands to it, to no card for a create, to the bug that grace closed for a reopen, to the bug that grace holds for a hand back, to the bug in working for a split and to the bug paused for a resume.
+/// Scenario: the bug in intake carries ada's comment and the reporter's, a plain tag, a link, ada's ask to everyone and a check that a build's turn set. Each sort of caller sends each of the 31 commands to it, to no card for a create, to the bug that grace closed for a reopen, to the bug that grace holds for a hand back, to the bug in working for a split and to the bug paused for a resume.
 ///
 /// Expected behavior:
 /// - each command meets, from each sort of caller, what its row of `TABLE` says: `ok` from the callers that its row of the page's command table names, and a refusal from every other;
 /// - so ada's laptop is refused `person_only` when it reopens the bug that grace closed, and when it hands back the one that grace holds, since each asks whose the stop was.
 #[test]
 fn the_command_table_gives_each_command_to_its_callers() {
-    assert_eq!(TABLE.len(), 30);
+    assert_eq!(TABLE.len(), 31);
     for (name, expected) in TABLE {
         let command = command_for(name);
         let card = card_for(name);
