@@ -105,11 +105,11 @@ fn a_test_that_fails_or_waits_is_a_finding() {
 
 /// A run that is given a crate whose tests it leaves out is refused, since it would pass with none of them run; a crate that holds no test is not.
 ///
-/// Scenario: a workspace has the crates `one` and `two`, which hold no test, and the tool's, and the three members whose checks run the tests, each as the repository's own `members.toml` has it, where a stand-in for the runner writes down its filters. A run of `crates` is given the tool's crate, alone and beside `one`; then `one`; then every crate, by its name. A run of the three members is given the tool's crate.
+/// Scenario: a workspace has the crates `one` and `two`, which hold no test, and the tool's, and the three members whose checks run the tests, each as the repository's own `members.toml` has it, where a stand-in for the runner writes down its filters. A run of `crates` is given the tool's crate, alone, beside `one` and among every crate by its name; then `one`; then `one` and `two`. A run of the three members is given the tool's crate.
 ///
 /// Expected behavior:
-/// - each of the first two runs nothing and exits 2, and names the crate, the member that leaves it out and the two that run its tests;
-/// - each other exits 0: given `one`, the runner takes that crate's alone; given every crate, its own filter as it is; and in the run of the three, each of the tool's two checks takes its own.
+/// - each of the first three runs nothing and exits 2, and names the crate, the member that leaves it out and the two that run its tests;
+/// - each other exits 0: the runner takes the tests of the crates that it was given alone, and in the run of the three, each of the tool's two checks takes its own.
 #[test]
 fn a_crate_whose_tests_a_run_leaves_out_is_refused() {
     let own = fs::read_to_string(format!("{ROOT}/members.toml")).unwrap();
@@ -163,7 +163,7 @@ fn a_crate_whose_tests_a_run_leaves_out_is_refused() {
         (said, filters)
     };
 
-    for crates in ["xtask", "one xtask"] {
+    for crates in ["xtask", "one xtask", "two xtask one"] {
         let (said, filters) = given("crates", crates);
         assert_eq!((said.exit, filters), (Some(2), Vec::new()), "{crates}");
         let why = "`--crates` names `xtask`, whose tests `crates` leaves out, so they would not run: `cargo xtask verify --tests --member \"tools terraform\"` runs them";
@@ -171,10 +171,11 @@ fn a_crate_whose_tests_a_run_leaves_out_is_refused() {
     }
     let [program, tools, modules] = filters;
     let ones = format!("package(=one)&{program}");
+    let twos = format!("package(=two)&{program}");
     let none = format!("package(=xtask)&{program}");
     for (members, crates, mut taken) in [
-        ("crates", "one", vec![ones]),
-        ("crates", "two xtask one", vec![program]),
+        ("crates", "one", vec![ones.clone()]),
+        ("crates", "one two", vec![ones, twos]),
         (
             "crates tools terraform",
             "xtask",
