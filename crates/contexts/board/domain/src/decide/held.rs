@@ -24,7 +24,7 @@ pub(super) enum Keeping {
 }
 
 impl Keeping {
-    /// Returns how the words of `caller` are kept, who sends a command to `card`, or to none where it creates one: held, where they are a turn whose kind may read private data. It may where the policy in force lets it, and where the policy let any turn of its kind on its own card as that one began: so a policy that is lowered opens nothing of what was read before.
+    /// Returns how the words of `caller` are kept, who sends a command to `card`, or to none where it creates one: held, where they are a turn whose kind may read private data. It may where the policy in force lets it, and where the policy let any turn of its kind on its own card as that one began: so a policy that is lowered opens nothing on a card where a turn of the kind began while it might read private data.
     pub(super) fn of(card: Option<&Card>, caller: &Caller, given: &Given) -> Self {
         let Some(turn) = turn(caller) else {
             return Self::AsSent;
