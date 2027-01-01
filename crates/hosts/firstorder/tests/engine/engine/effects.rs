@@ -357,6 +357,33 @@ async fn a_second_call_while_a_try_runs_begins_none() {
     assert_eq!(lines, [(link(1), PullState::Open)]);
 }
 
+/// Whether a try may begin is judged before the card is looked at: a call that comes before the effect is due reads the card's log for no look, and begins nothing.
+///
+/// Scenario: a card owes the reading of pull 1, which a try at 10 s finds open, so that the next may begin at 910 s. An engine performs the effect at 909 s, and another at 910 s, and each time that either reads the card's log for a look is counted.
+///
+/// Expected behavior:
+/// - at 909 s the answer is that the next try may begin at 910 s, and no look reads the log;
+/// - at 910 s two looks do, that of the unit that begins the try and that of the one that settles it, and the next may begin at 1 810 s;
+/// - the forge is asked twice: by the try at 10 s and by the one at 910 s.
+#[tokio::test]
+async fn an_effect_that_may_not_be_tried_yet_is_not_looked_at() {
+    let mut both = Both::create().await;
+    let (_, _, effect) = both.owing_a_reading(&[1]).await;
+    let forge = scripted(vec![(1, Ok(found(1, PullState::Open)))]);
+    let first = both.performs(10, effect, &forge).await;
+
+    let early = both.performs_counted(909, effect, &forge).await;
+    // The unit that began no try was dropped, and may hold the card that the next locks.
+    both.until_free().await;
+    let due = both.performs_counted(910, effect, &forge).await;
+    both.remove().await;
+
+    assert_eq!(first, Ok(again(910)));
+    assert_eq!(early, (Ok(again(910)), 0));
+    assert_eq!(due, (Ok(again(1_810)), 2));
+    assert_eq!(forge.asked().len(), 2);
+}
+
 /// No try begins at a card whose lock another unit holds: the engine waits for none, and the effect stays due as it was.
 ///
 /// Scenario: a card owes the reading of pull 1 from 8 s. Another unit locks the card and holds it, and the effect is performed at 10 s.

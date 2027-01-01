@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How a try of an effect meets another unit: the unit that settles it waits for the card's lock and for the effect's where another holds them; an older try that comes back while a newer one still runs is told from it by its number; none begins where a policy was kept after each read of it; and one that begins goes by the row as its lock gives it, where another began and was lost since the row was first read.
+//! How a try of an effect meets another unit: the unit that settles it waits for the card's lock and for the effect's where another holds them; an older try that comes back while a newer one still runs is told from it by its number; none begins where a policy was kept after each read of it; one that begins goes by the row as its lock gives it, where another began and was lost since the row was first read; and the policy is read with none of the try's own units open.
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -17,11 +17,11 @@ use super::{Held, again, link, scripted};
 use crate::policy::policy;
 
 impl Both {
-    /// Performs `effect` at 10 s and drops the call once the forge is asked, as where its program dies: its try is lost, ends at 190 s, and leaves the effect due at 200 s. Returns the effect as its row then says.
-    async fn lost(&self, effect: KeptEffect) -> KeptEffect {
+    /// Performs `effect` at `seconds` and drops the call once the forge is asked, as where its program dies: its try is lost, and ends 180 s after. Returns the effect as its row then says.
+    pub(super) async fn lost(&self, seconds: u32, effect: KeptEffect) -> KeptEffect {
         let held = Held::holding(PullState::Open);
         tokio::select! {
-            performed = self.performs(10, effect, &held) => panic!("the forge answered: {performed:?}"),
+            performed = self.performs(seconds, effect, &held) => panic!("the forge answered: {performed:?}"),
             () = held.asked.notified() => {}
         }
         self.owing().await
@@ -128,7 +128,7 @@ async fn no_try_begins_after_a_lost_one_where_a_policy_is_kept_after_each_read_o
     let (_, _, effect) = both.owing_a_reading(&[1]).await;
     let forge = scripted(vec![(1, Ok(found(1, PullState::Open)))]);
 
-    let lost = both.lost(effect).await;
+    let lost = both.lost(10, effect).await;
     let kept = Mutex::new(VecDeque::from([Some(policy()), None, Some(unheld())]));
     let twisted = Twisted::new(both.board(200), Twist::KeptAfterThePolicy(kept));
     let (overtaken, _) = both.tries_on(twisted, effect, &forge).await;
@@ -158,7 +158,7 @@ async fn a_try_begins_by_the_row_as_its_lock_gives_it_where_another_was_lost_sin
 
     let read = Stop::Since("effect", 0);
     let lost = both
-        .frozen_over(200, None, read, &forge, both.lost(effect))
+        .frozen_over(200, None, read, &forge, both.lost(10, effect))
         .await;
     let left = both.owing().await;
     both.remove().await;
@@ -168,6 +168,42 @@ async fn a_try_begins_by_the_row_as_its_lock_gives_it_where_another_was_lost_sin
     let settled = KeptEffect {
         tries: 2,
         due: at(1_100),
+        ..effect
+    };
+    assert_eq!(left, settled);
+}
+
+/// The policy in force is read with none of the try's units open: the one that read the effect's row has ended as the policy is read to begin the try by, and the one that began it as the policy is read to settle it by. So a try never holds one connection of the store's while it waits for another.
+///
+/// Scenario: a card owes the reading of pull 1 from 8 s, which the forge holds open. An engine beats at 10 s and freezes once it has read the effect's row, as it is about to read the policy; another beats at 910 s and freezes once it has kept that its try began, as it is about to read the policy again. While each is frozen, the whole table of the effects is locked by hand, which waits for the end of every unit that read the table or wrote in it; then the engine wakes, and its beat ends.
+///
+/// Expected behavior:
+/// - the table's lock is given each time, and is not waited for in vain;
+/// - each engine asks the forge once and settles its try, and the effect is due again at the floor, 900 s after the second.
+#[tokio::test]
+async fn no_connection_is_held_as_the_policy_is_read() {
+    let mut both = Both::create().await;
+    let (lease, _, effect) = both.owing_a_reading(&[1]).await;
+    let forge = scripted(vec![(1, Ok(found(1, PullState::Open)))]);
+    let to_begin = Stop::Before(&["effect", "begin"]);
+    let to_settle = Stop::Before(&["keep_effect", "finish", "begin"]);
+
+    let mut locked = Vec::new();
+    for (seconds, mine, stop) in [(10, Some(lease), to_begin), (910, None, to_settle)] {
+        let locking = both
+            .empty
+            .kept("LOCK TABLE effects IN ACCESS EXCLUSIVE MODE");
+        let given = both.frozen_over(seconds, mine, stop, &forge, locking).await;
+        locked.push(given);
+    }
+    let left = both.owing().await;
+    both.remove().await;
+
+    assert_eq!(locked, [Ok(()), Ok(())]);
+    assert_eq!(forge.asked().len(), 2);
+    let settled = KeptEffect {
+        tries: 2,
+        due: at(1_810),
         ..effect
     };
     assert_eq!(left, settled);
