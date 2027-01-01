@@ -6,7 +6,8 @@ mod ended;
 use std::slice;
 
 use access_domain::token::lasts;
-use access_domain::{Bearer, TokenType};
+use access_domain::{Bearer, TokenEnding, TokenType};
+use wire::Time;
 
 use crate::suite::Stores;
 use crate::suite::given::{
@@ -28,12 +29,17 @@ fn laptop() -> i64 {
     i64::from(lasts(TokenType::Laptop))
 }
 
+/// Returns what a store finds of a token of `type` that was made at `made`, and has run out.
+fn ran_out(r#type: TokenType, made: Time) -> Found {
+    Found::Ended(TokenEnding::RanOut(made.plus_seconds(lasts(r#type))))
+}
+
 /// A token is read by its hash as not kept, ended or live, by the database's clock as it reads it, whatever time the unit that kept it read.
 ///
 /// Scenario: an owner's token 1 is kept in a unit of 1 January 2001; the token 2, in a unit of 1 January 2999, since the first has ended by then; then the tokens 1, 2 and 3 are read by their hashes, outside any unit.
 ///
 /// Expected behavior:
-/// - the token 1 has ended;
+/// - the token 1 has ended: it ran out, 30 days after it was made;
 /// - the token 2 is live, the owner's, of the type `laptop`;
 /// - the token 3 is not kept.
 ///
@@ -52,7 +58,7 @@ pub async fn a_token_is_read_as_not_kept_ended_or_live_by_the_databases_clock<S:
     let none = sure(store.token(&token(3).hash()).await, "token");
 
     assert!(first && second, "each token was kept");
-    assert_eq!(ended, Found::Ended);
+    assert_eq!(ended, ran_out(TokenType::Laptop, long_ago()));
     assert_eq!(live, Found::Live(Bearer::Laptop(actor(1))));
     assert_eq!(none, Found::NotKept);
 }
@@ -62,7 +68,7 @@ pub async fn a_token_is_read_as_not_kept_ended_or_live_by_the_databases_clock<S:
 /// Scenario: the pool `main`'s token 1 is kept in a unit of 1 January 2001, and its token 2 in a unit of 1 January 2999, with no actor kept; both are read by their hashes, outside any unit; and a unit of 1 January 2999 asks whether Grace holds a live token.
 ///
 /// Expected behavior:
-/// - the token 1 has ended;
+/// - the token 1 has ended: it ran out, 90 days after it was made;
 /// - the token 2 is live, the pool `main`'s;
 /// - Grace holds no live token.
 ///
@@ -78,7 +84,7 @@ pub async fn a_pools_token_is_its_pools_until_it_ends_and_no_persons<S: Stores>(
     let live = sure(store.token(&token(2).hash()).await, "token");
     let grace = asked(stores, far_ahead(), &email("grace@example.com")).await;
 
-    assert_eq!(ended, Found::Ended);
+    assert_eq!(ended, ran_out(TokenType::Pool, long_ago()));
     assert_eq!(live, Found::Live(Bearer::Pool(pool("main"))));
     assert!(!grace, "a pool's token is no person's");
 }
@@ -162,7 +168,8 @@ pub async fn a_removed_organisations_tokens_are_not_kept<S: Stores>(stores: &S) 
 
     assert!(first && second, "each token was kept");
     let live = Found::Live(Bearer::Laptop(actor(1)));
-    assert_eq!(standing, [Found::Ended, live, Found::NotKept]);
+    let ended = ran_out(TokenType::Laptop, long_ago());
+    assert_eq!(standing, [ended, live, Found::NotKept]);
     assert_eq!(removed, [const { Found::NotKept }; 3]);
 }
 

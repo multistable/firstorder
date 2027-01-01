@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! How long a `claim` that is answered whole waits, by a clock of the test's own, and what it is handed then.
 
-use access_domain::{Bearer, Token, TokenType};
+use access_domain::{Bearer, Token, TokenEnding, TokenType};
 use access_ports::Store as _;
 use board_infrastructure::PostgresStore as BoardStore;
 use board_ports::Store as _;
@@ -103,7 +103,7 @@ async fn a_claim_that_waits_is_judged_again_with_what_it_named() {
 /// Scenario: the pool `main` has a token, by the database's clock. A call that showed it waits 30 seconds, and finds no offer; as its third second passes the token is ended, and an attempt is offered.
 ///
 /// Expected behavior:
-/// - the call is answered that the token has ended, once 3 seconds passed;
+/// - the call is answered that the token was ended before its time, once 3 seconds passed;
 /// - the inbox holds nothing, so that the pool has claimed nothing.
 #[tokio::test]
 async fn a_claim_that_waits_claims_nothing_once_its_pools_token_was_ended() {
@@ -131,7 +131,13 @@ async fn a_claim_that_waits_claims_nothing_once_its_pools_token_was_ended() {
     let (waited, held) = (given.waited(), inbox(&both).await);
     both.remove().await;
 
-    assert_eq!(answer, Ok(Err(NoBearer::Ended)));
+    assert!(
+        matches!(
+            answer,
+            Ok(Err(NoBearer::Ended(TokenEnding::EndedSooner(_))))
+        ),
+        "{answer:?}"
+    );
     assert_eq!(waited, 3);
     assert_eq!(held, []);
 }

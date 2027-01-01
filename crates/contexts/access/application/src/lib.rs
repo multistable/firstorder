@@ -28,7 +28,8 @@ pub use access_domain::sign_in::{
 };
 pub use access_domain::workload::{Workload, has_signed_form};
 pub use access_domain::{
-    Bearer, ConsentOutcome, DefaultRole, Email, Relation, Token, TokenType, owners, role, roles,
+    Bearer, ConsentOutcome, DefaultRole, Email, Relation, Token, TokenEnding, TokenType, owners,
+    role, roles,
 };
 /// What an issuer refused: the port's type, which goes by this word here, beside the check's [`Refused`].
 pub use access_ports::Refused as IssuerRefused;

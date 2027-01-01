@@ -110,10 +110,8 @@ async fn a_claims_token_is_known_by_the_key_that_the_program_signed_it_by() {
         "kind": "build",
         "ends": "2027-01-01T00:30:00Z",
     });
-    assert_eq!(
-        checked,
-        [Ok(says), Err(NoAttempt::Ended), Err(NoAttempt::NotSigned)]
-    );
+    let over = NoAttempt::Ended(time("2027-01-01T00:30:00Z"));
+    assert_eq!(checked, [Ok(says), Err(over), Err(NoAttempt::NotSigned)]);
     let by_the_engines = attempt_of("local", token.as_str(), &engine);
     assert_eq!(by_the_engines, Err(NoAttempt::NotSigned));
 }

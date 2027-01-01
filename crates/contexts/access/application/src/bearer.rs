@@ -4,7 +4,7 @@
 pub(crate) mod tokens;
 
 use access_domain::token::credential;
-use access_domain::{Bearer, Token, TokenType};
+use access_domain::{Bearer, Token, TokenEnding, TokenType};
 use access_ports::{Failure, Found, Store};
 use wire::board::ActorId;
 use wire::endpoints::Credential;
@@ -18,8 +18,8 @@ pub enum NoBearer {
     Unknown,
     /// Its token is one of ours, whose text names another organisation than the one asked: [`no_organisation`] is its refusal.
     Elsewhere,
-    /// Its token has ended, by the database's clock.
-    Ended,
+    /// Its token has ended so, by the database's clock.
+    Ended(TokenEnding),
 }
 
 impl NoBearer {
@@ -32,7 +32,14 @@ impl NoBearer {
                 "The request shows no token of ours that this endpoint takes and the program keeps.",
             ),
             Self::Elsewhere => no_organisation(),
-            Self::Ended => Refusal::new(Code::TokenEnded, "The request's token has ended."),
+            Self::Ended(TokenEnding::RanOut(at)) => Refusal::new(
+                Code::TokenEnded,
+                &format!("The request's token ran out at {at}."),
+            ),
+            Self::Ended(TokenEnding::EndedSooner(at)) => Refusal::new(
+                Code::TokenEnded,
+                &format!("The request's token was ended at {at}, before its time."),
+            ),
         }
     }
 }
@@ -130,7 +137,7 @@ async fn bearer<S: Store>(
     }
     Ok(match store.token(&token.hash()).await? {
         Found::NotKept => Err(NoBearer::Unknown),
-        Found::Ended => Err(NoBearer::Ended),
+        Found::Ended(ending) => Err(NoBearer::Ended(ending)),
         Found::Live(bearer) => Ok(bearer),
     })
 }

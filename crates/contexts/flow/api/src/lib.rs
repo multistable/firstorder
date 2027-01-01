@@ -139,7 +139,7 @@ async fn entered<C: PoolCalls>(
     let token = match token_at(organisation, shown, asked.opened_by()) {
         Ok(token) => token,
         Err(NoBearer::Unknown) => return vouched(named, shown, calls).await,
-        Err(why @ (NoBearer::Elsewhere | NoBearer::Ended)) => return Err(unproven(why)),
+        Err(why @ (NoBearer::Elsewhere | NoBearer::Ended(_))) => return Err(unproven(why)),
     };
     let pool: Id = pool.parse().map_err(|_| no_pool())?;
     let calls = calls(token.organisation());

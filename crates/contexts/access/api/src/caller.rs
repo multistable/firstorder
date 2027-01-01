@@ -91,7 +91,7 @@ pub(crate) fn no_bearer(why: NoBearer) -> Stop {
     let fix = match why {
         NoBearer::Unknown => NOT_SIGNED_IN,
         NoBearer::Elsewhere => ELSEWHERE,
-        NoBearer::Ended => TOKEN_ENDED,
+        NoBearer::Ended(_) => TOKEN_ENDED,
     };
     Stop::of(why.refusal(), fix)
 }

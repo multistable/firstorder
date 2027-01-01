@@ -3,6 +3,7 @@
 
 use std::fmt::{self, Debug, Formatter};
 
+use wire::Time;
 use wire::access::OrganisationId;
 /// The type (of a token), as the published language says it: whom a token is given to. How a token's text writes it, what it opens and how long it lasts stand here beside it.
 pub use wire::access::TokenType;
@@ -50,6 +51,27 @@ pub const fn lasts(r#type: TokenType) -> u32 {
     match r#type {
         TokenType::Laptop => 30 * 24 * 60 * 60,
         TokenType::Pool | TokenType::Automation => 90 * 24 * 60 * 60,
+    }
+}
+
+/// The ending (of a token): which way a token that has ended came to its end, and when.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TokenEnding {
+    /// It ran out: it lasted as long as it was given to.
+    RanOut(Time),
+    /// It was ended before its time.
+    EndedSooner(Time),
+}
+
+impl TokenEnding {
+    /// Returns the ending of a token of `type` that was made at `made` and ended at `ends`: it was ended sooner where it lasted less than its type does, and else it ran out. So whoever has a type last longer from some day on says here how the tokens made before that day are told.
+    #[must_use]
+    pub fn of(r#type: TokenType, made: Time, ends: Time) -> Self {
+        if ends < made.plus_seconds(lasts(r#type)) {
+            Self::EndedSooner(ends)
+        } else {
+            Self::RanOut(ends)
+        }
     }
 }
 

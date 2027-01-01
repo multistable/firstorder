@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The attempt token: what a claim hands, and the answer to a report gives anew, by which what runs an attempt calls the program. The program signs it and keeps nothing of it, so that the check of one asks no store: its text says whose it is, and its signature that the program said so.
 
-use access_application::{NoBearer, Token};
+use access_application::{NoBearer, Token, TokenEnding};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use wire::access::{Kind, OrganisationId, Signatures, Unsigned};
@@ -55,7 +55,7 @@ impl SignedAttempt {
     /// [`NoAttempt::Ended`], from the token's end on.
     pub fn lasting(self, at: Time) -> Result<AttemptBearer, NoAttempt> {
         if at >= self.bearer.ends {
-            return Err(NoAttempt::Ended);
+            return Err(NoAttempt::Ended(self.bearer.ends));
         }
         Ok(self.bearer)
     }
@@ -72,8 +72,8 @@ pub enum NoAttempt {
     Elsewhere,
     /// Its signature is not that of a key that the program knows.
     NotSigned,
-    /// It has ended.
-    Ended,
+    /// It ran out, then: nothing ends one sooner.
+    Ended(Time),
 }
 
 impl From<NoAttempt> for NoBearer {
@@ -82,7 +82,7 @@ impl From<NoAttempt> for NoBearer {
         match why {
             NoAttempt::NotOurs | NoAttempt::AnotherType | NoAttempt::NotSigned => Self::Unknown,
             NoAttempt::Elsewhere => Self::Elsewhere,
-            NoAttempt::Ended => Self::Ended,
+            NoAttempt::Ended(at) => Self::Ended(TokenEnding::RanOut(at)),
         }
     }
 }

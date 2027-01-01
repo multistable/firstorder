@@ -19,4 +19,4 @@ pub use consent::ConsentOutcome;
 pub use people::{Email, owners, role, roles};
 pub use relation::Relation;
 pub use role::DefaultRole;
-pub use token::{Bearer, Hash, NotAToken, Token, TokenType};
+pub use token::{Bearer, Hash, NotAToken, Token, TokenEnding, TokenType};

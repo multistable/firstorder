@@ -5,7 +5,7 @@ use std::future::{pending, ready};
 use std::net::SocketAddr;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use access_domain::TokenType;
+use access_domain::{TokenEnding, TokenType};
 use flow_api::endpoints;
 use flow_application::{Failure, NoBearer, PoolCalls, Proving, Token};
 use serde_json::{Value, json};
@@ -16,13 +16,18 @@ use wire::flow::{
 };
 use wire::object::Id;
 
-use crate::asking::{served, token};
+use crate::asking::{served, time, token};
 
 /// The pools whose live tokens the stand-in keeps, each with the byte that its token is made of.
 const KEPT: [(&str, u8); 3] = [("main", 1), ("other", 2), ("gone", 3)];
 
 /// The byte that `main`'s ended token is made of.
 const ENDED: u8 = 4;
+
+/// Returns why whoever shows that token is nobody: it was ended before its time.
+fn over() -> NoBearer {
+    NoBearer::Ended(TokenEnding::EndedSooner(time("2027-01-01T00:30:00Z")))
+}
 
 /// A text of the form that an issuer signs, which proves `local`'s pool `main`.
 pub(crate) const SIGNED: &str = "signed.for.main";
@@ -124,7 +129,7 @@ impl PoolCalls for Standing {
         ready(match (&self.does, own) {
             (Does::KnowsNobody(failure), _) => Err(failure.clone()),
             (_, Some((pool, _))) => Ok(Ok(pool.parse().unwrap())),
-            (_, None) if is(ENDED) => Ok(Err(NoBearer::Ended)),
+            (_, None) if is(ENDED) => Ok(Err(over())),
             (_, None) => Ok(Err(NoBearer::Unknown)),
         })
     }
@@ -162,7 +167,7 @@ impl PoolCalls for Standing {
     ) -> Result<Result<Option<ClaimAnswer>, NoBearer>, Failure> {
         if let (Does::Ends, Some(shown)) = (&self.does, shown) {
             assert_eq!(shown.written(), self::shown("main"));
-            return Ok(Err(NoBearer::Ended));
+            return Ok(Err(over()));
         }
         let removes = ClaimAnswer::Claims(Claims {
             claims: Vec::new(),

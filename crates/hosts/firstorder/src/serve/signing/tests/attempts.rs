@@ -78,7 +78,7 @@ async fn a_token_says_its_attempt_or_the_first_reason_why_not() {
     let empty = token("acme", "{}", &own, &own).await;
 
     assert_eq!(bearer, serde_json::from_str::<Value>(SAYS).unwrap());
-    assert_eq!(judged("acme", &good, end), Err(NoAttempt::Ended));
+    assert_eq!(judged("acme", &good, end), Err(NoAttempt::Ended(end)));
     for (shown, at) in [(&good, before), (&good, end), (&forged, before)] {
         assert_eq!(judged("beta", shown, at), Err(NoAttempt::Elsewhere));
     }
@@ -199,5 +199,6 @@ fn a_text_that_says_no_attempt_is_refused_as_any_token_is() {
         code(NoAttempt::Elsewhere),
         Open::Known(Code::NoOrganisation)
     );
-    assert_eq!(code(NoAttempt::Ended), Open::Known(Code::TokenEnded));
+    let end = time("2027-01-01T00:30:00Z");
+    assert_eq!(code(NoAttempt::Ended(end)), Open::Known(Code::TokenEnded));
 }

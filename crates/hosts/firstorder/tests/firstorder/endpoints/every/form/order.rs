@@ -97,7 +97,7 @@ impl Step {
                 }
             },
             Self::Turn => (("404 no_turn", "is of another turn"), names("{turn}")),
-            Self::Bearer => (("401 token_ended", "has ended"), true),
+            Self::Bearer => (("401 token_ended", "ran out at"), true),
             Self::Command => (("422 bad_request", "knows no command"), names("{command}")),
             Self::Key => (
                 ("422 bad_key", "holds no key"),

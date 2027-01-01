@@ -2,7 +2,7 @@
 //! The statements of the tokens, which the store runs in a unit that it has seen is its organisation's: the tokens' lock, alone or with whether an owner holds a live one, a token kept for its bearer, an actor or a pool, one found and ended by its id, and the live ones listed; and a token's row, which it reads outside any unit.
 
 use access_domain::token::{lasts, type_of, word};
-use access_domain::{Bearer, Email, Hash, TokenType};
+use access_domain::{Bearer, Email, Hash, TokenEnding, TokenType};
 use access_ports::{Failure, Found, KeptToken, Tokens};
 use jiff::Timestamp;
 use pg::Transaction;
@@ -266,6 +266,10 @@ pub(crate) struct Row {
     pool: Option<String>,
     /// The word of its type, in the column that keeps its first name.
     kind: String,
+    /// When it was made, in microseconds since the Unix epoch.
+    made: i64,
+    /// When it ends, or ended, in the same.
+    ends: i64,
     /// Whether it has not ended, by the database's clock.
     live: bool,
 }
@@ -282,7 +286,10 @@ pub(crate) async fn row(
 ) -> Result<Option<Row>, Failure> {
     sqlx::query_as!(
         Row,
-        r#"SELECT actor, pool, kind, ends > clock_timestamp() AS "live!"
+        r#"SELECT actor, pool, kind,
+            (extract(epoch FROM made) * 1000000)::bigint AS "made!",
+            (extract(epoch FROM ends) * 1000000)::bigint AS "ends!",
+            ends > clock_timestamp() AS "live!"
         FROM tokens WHERE org = $1::text AND hash = $2"#,
         key,
         &hash.bytes()[..]
@@ -297,14 +304,39 @@ impl Row {
     ///
     /// # Errors
     ///
-    /// [`Failure::Corrupt`] where a live token's bearer does not read, as [`bearer`] says.
+    /// [`Failure::Corrupt`] where a live token's bearer does not read, as [`bearer`] says, or an ended one's type or a time of it does not.
     pub(crate) fn found(self) -> Result<Found, Failure> {
         if self.live {
-            bearer(&self.kind, self.actor, self.pool).map(Found::Live)
-        } else {
-            Ok(Found::Ended)
+            return bearer(&self.kind, self.actor, self.pool).map(Found::Live);
         }
+        let (made, ends) = (at(self.made)?, at(self.ends)?);
+        Ok(Found::Ended(TokenEnding::of(
+            typed(&self.kind)?,
+            made,
+            ends,
+        )))
     }
+}
+
+/// Returns the type (of a token) whose word in a token's row is `kind`.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it is no type's.
+fn typed(kind: &str) -> Result<TokenType, Failure> {
+    type_of(kind)
+        .ok_or_else(|| Failure::Corrupt(format!("A token's type, `{kind}`, is no type's word.")))
+}
+
+/// Returns the time that a token's row writes as `micros`, in microseconds since the Unix epoch.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it is past what a time holds.
+fn at(micros: i64) -> Result<Time, Failure> {
+    Timestamp::from_microsecond(micros)
+        .map(Time::from)
+        .map_err(|_| Failure::Corrupt("A token's row holds a time past what one holds.".to_owned()))
 }
 
 /// Returns the bearer that a token's row says: the actor or the pool that it holds, as the word of its type says.
@@ -313,8 +345,7 @@ impl Row {
 ///
 /// [`Failure::Corrupt`] where the word is no type's, the pool's id does not read, or the row is not of its type's bearer alone, which the table's checks keep out.
 fn bearer(kind: &str, actor: Option<Uuid>, pool: Option<String>) -> Result<Bearer, Failure> {
-    let r#type = type_of(kind)
-        .ok_or_else(|| Failure::Corrupt(format!("A token's type, `{kind}`, is no type's word.")))?;
+    let r#type = typed(kind)?;
     match (r#type, actor, pool) {
         (TokenType::Laptop, Some(actor), None) => Ok(Bearer::Laptop(ActorId::from_uuid(actor))),
         (TokenType::Automation, Some(actor), None) => {
@@ -357,13 +388,6 @@ impl KeptRow {
     ///
     /// [`Failure::Corrupt`] as [`bearer`]'s, or where a time of it does not read.
     fn kept(self, now: i64) -> Result<KeptToken, Failure> {
-        let at = |micros| {
-            Timestamp::from_microsecond(micros)
-                .map(Time::from)
-                .map_err(|_| {
-                    Failure::Corrupt("A token's row holds a time past what one holds.".to_owned())
-                })
-        };
         Ok(KeptToken {
             id: TokenId::from_uuid(self.id),
             bearer: bearer(&self.kind, self.actor, self.pool)?,

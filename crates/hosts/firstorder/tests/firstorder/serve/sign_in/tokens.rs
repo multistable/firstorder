@@ -149,7 +149,7 @@ async fn an_admin_lists_every_live_token_and_a_member_his_own() {
 /// Expected behavior:
 /// - the laptop's first five are one answer, 403 `not_permitted`, and its own end with a query is 422 `bad_request`, and ends nothing;
 /// - each other end is 200, with the token's id and the time at which it ended, and the pool's is answered alike both times; but that of no token is 404 `no_object`;
-/// - the automation's token is left alone, and the two laptops' open nothing more: 401 `token_ended`;
+/// - the automation's token is left alone, and the two laptops' open nothing more: 401 `token_ended`, which says that each was ended before its time, and when;
 /// - the log's last three lines are the three ends, by Grace through a laptop, by her through the page, and by the automation.
 #[tokio::test]
 async fn whoever_may_end_a_token_ends_it_and_a_laptop_its_persons_own_alone() {
@@ -198,8 +198,13 @@ async fn whoever_may_end_a_token_ends_it_and_a_laptop_its_persons_own_alone() {
     assert_eq!(refused(&none), (404, "no_object"), "{}", none.1);
     let left: Vec<&Value> = listed(&left).iter().map(|token| &token["type"]).collect();
     assert_eq!(left, ["automation"]);
-    for over in &over {
+    for (over, (_, answer)) in over.iter().zip(&ends) {
         assert_eq!(refused(over), (401, "token_ended"), "{}", over.1);
+        let ended = answer["result"]["ends"].as_str().unwrap();
+        assert_eq!(
+            over.1["error"]["message"],
+            format!("The request's token was ended at {ended}, before its time.")
+        );
     }
     let [.., first, second, third] = lines.as_slice() else {
         panic!("a line for each of the three ends: {lines:?}")

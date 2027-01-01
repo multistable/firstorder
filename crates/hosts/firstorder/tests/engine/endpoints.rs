@@ -171,7 +171,11 @@ async fn a_call_that_signs_no_pool_in_is_refused_by_one_answer_for_each_reason()
         );
         let ended = refusing(
             name,
-            &error("token_ended", "unauthenticated", "The request's token has ended."),
+            &error(
+                "token_ended",
+                "unauthenticated",
+                "The request's token was ended at 2027-01-01T00:30:00Z, before its time.",
+            ),
             "Ask whoever runs the server for a new token of the pool's, since no request gives one yet, and make the call with it.",
         );
         let elsewhere = refusing(

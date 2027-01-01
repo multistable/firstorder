@@ -7,7 +7,8 @@ use access_infrastructure::testing::Empty;
 use access_ports::suite::{LONG_AGO, Stores as _};
 use firstorder_access_application::{
     Bearer, DefaultRole, Ended, Failure, KeptToken, Missing, NoBearer, NotEnded, Refused, Step,
-    Store as _, Token, TokenType, actor_of, automation_of, end_token, live_tokens, pool_of,
+    Store as _, Token, TokenEnding, TokenType, actor_of, automation_of, end_token, live_tokens,
+    pool_of,
 };
 use serde_json::{Value, json};
 use wire::access::{Caller, OrganisationId, Permission, Role, TokenEnded, TokenId};
@@ -190,7 +191,7 @@ async fn whoever_may_not_read_every_token_is_listed_their_own_alone() {
 ///
 /// Expected behavior:
 /// - each signs its bearer in at first;
-/// - after, the three are refused as ended, and the token 2 signs its person in still;
+/// - after, the three are refused as ended before their time, each when it was, and the token 2 signs its person in still;
 /// - each end is answered with the token, its bearer's, live no more, and with the line that is owed: the token's id, its type, and its actor or its pool.
 #[tokio::test]
 async fn a_token_that_was_ended_signs_nobody_in() {
@@ -209,13 +210,14 @@ async fn a_token_that_was_ended_signs_nobody_in() {
         before.push(shown(&empty, bearer.r#type(), n).await);
     }
 
-    let mut lines = Vec::new();
+    let (mut lines, mut ends) = (Vec::new(), Vec::new());
     for n in [0, 2, 3] {
         let answer = ended(&empty, &person(ADMIN), &ids[n].to_string()).await;
         let (token, owed) = now(answer);
         assert_eq!((token.id, &token.bearer), (ids[n], &bearers[n]));
         assert!(!token.live, "{token:?}");
         lines.push(owed);
+        ends.push(token.ends);
     }
     let mut after = Vec::new();
     for (n, bearer) in (1..).zip(&bearers) {
@@ -225,8 +227,8 @@ async fn a_token_that_was_ended_signs_nobody_in() {
 
     let whose = bearers.clone().map(Ok);
     assert_eq!(before, whose);
-    let over = || Err(NoBearer::Ended);
-    assert_eq!(after, [over(), whose[1].clone(), over(), over()]);
+    let over = |n: usize| Err(NoBearer::Ended(TokenEnding::EndedSooner(ends[n])));
+    assert_eq!(after, [over(0), whose[1].clone(), over(1), over(2)]);
     assert_eq!(
         lines,
         [

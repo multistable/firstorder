@@ -2,7 +2,7 @@
 //! The clauses of a token's end before its time: it is found by its id and ended by it, under the tokens' lock, once, and by its own organisation's store alone; and that of the list of those that have not ended.
 
 use access_domain::token::lasts;
-use access_domain::{Bearer, TokenType};
+use access_domain::{Bearer, TokenEnding, TokenType};
 use wire::Time;
 use wire::access::TokenId;
 use wire::board::ActorId;
@@ -89,7 +89,7 @@ fn over(kept: KeptToken, ends: Time) -> KeptToken {
 /// Expected behavior:
 /// - the three ids differ, and each token is found as its bearer's, live, ending as long after it was made as its type lasts;
 /// - each of the two is answered as it was, but ended, at the unit's time;
-/// - by their hashes, the two have ended, and the token 3 is live.
+/// - by their hashes, the two have ended, before their time and at the unit's, and the token 3 is live.
 ///
 /// # Panics
 ///
@@ -132,7 +132,8 @@ pub async fn a_token_is_ended_by_its_id_and_no_other_is<S: Stores>(stores: &S) {
         .map(|kept| over(kept, now))
         .collect();
     assert_eq!([one, two], *ended);
-    assert_eq!(read, [Found::Ended, Found::Ended, Found::Live(main)]);
+    let sooner = Found::Ended(TokenEnding::EndedSooner(now));
+    assert_eq!(read, [sooner.clone(), sooner, Found::Live(main)]);
 }
 
 /// The tokens that are listed are the organisation's own that have not ended by the unit's time, whoever they are given to, in the order of their ids; and, of one actor, theirs alone.

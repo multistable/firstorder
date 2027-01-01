@@ -4,8 +4,9 @@
 use std::fmt::Write;
 
 use firstorder_access_domain::token::{TYPES, lasts, type_of, word};
-use firstorder_access_domain::{Bearer, NotAToken, Token, TokenType};
+use firstorder_access_domain::{Bearer, NotAToken, Token, TokenEnding, TokenType};
 use sessions::Rules;
+use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::ActorId;
 
@@ -210,6 +211,37 @@ fn an_automations_token_lasts_90_days_and_says_its_type() {
     assert_eq!(read, Ok(token));
     assert_eq!(read.as_ref().map(Token::r#type), Ok(TokenType::Automation));
     assert_eq!(bearer.r#type(), TokenType::Automation);
+}
+
+/// A token that lasted as long as its type does ran out, and one that lasted less was ended sooner, each at its own end.
+///
+/// Scenario: a token of each type is made on 1 January 2027, at 00:00:00 UTC, and ends as its type has lasted, a second before, and a second after.
+///
+/// Expected behavior:
+/// - a laptop's ran out on 31 January, and a pool's and an automation's on 1 April, at 00:00:00, and each ran out a second later too;
+/// - each that ended a second before was ended sooner, then.
+#[test]
+fn a_token_that_ended_before_its_type_has_lasted_was_ended_sooner() {
+    let time = |text: &str| -> Time { serde_json::from_value(text.into()).unwrap() };
+    let made = time("2027-01-01T00:00:00Z");
+    let lasted = [
+        (TokenType::Laptop, time("2027-01-31T00:00:00Z")),
+        (TokenType::Pool, time("2027-04-01T00:00:00Z")),
+        (TokenType::Automation, time("2027-04-01T00:00:00Z")),
+    ];
+
+    for (r#type, end) in lasted {
+        let [before, after] = [end.minus_seconds(1), end.plus_seconds(1)];
+        let endings = [before, end, after].map(|ends| TokenEnding::of(r#type, made, ends));
+        assert_eq!(
+            endings,
+            [
+                TokenEnding::EndedSooner(before),
+                TokenEnding::RanOut(end),
+                TokenEnding::RanOut(after),
+            ]
+        );
+    }
 }
 
 /// Returns `bytes` in hexadecimal, two digits to a byte.
