@@ -168,7 +168,7 @@ const NEWER_CARD: &str = "Read and act on the card with a newer program.";
 
 /// Returns what to do about a refusal of `code` that an endpoint of `method` answers, but where the endpoint gives a fix of its own, as the read of the whole policy does for `not_permitted`: each code's own fix, true for every caller that can meet it over this door, where whoever is signed in is a laptop's session, an automation or a person at a page, and whoever is not may hold a pool's token. A request that shows a browser's sign-in which signs nobody in there, or that shows nothing, is refused as it is read, with a fix that says what a person at a page does, so `not_signed_in` and `no_organisation` have here what is true of a token. What it says differs by what a request of that method does alone, since a command takes a key and a read takes none. A code that this program does not know is a newer program's, and is reported.
 #[must_use]
-pub const fn fix(code: &Open<Code>, method: Method) -> &'static str {
+pub fn fix(code: &Open<Code>, method: Method) -> &'static str {
     match code {
         Open::Known(code) => known(*code, doing(method)),
         Open::Unknown(_) => REPORT,
@@ -183,89 +183,53 @@ pub(crate) const fn doing(method: Method) -> Doing {
     }
 }
 
+/// The fixes of each code that a request to an endpoint of the board's meets today, as [`of`] takes them: one that is told alike to a request that sends and to one that reads stands twice. A code without a row is met at none of them; which those are, the tests list, so that a code that is added is placed by somebody.
+const FIXES: [(Code, (&str, &str)); 34] = [
+    (Code::NoCard, NO_CARD),
+    (Code::NoComment, alike(NO_COMMENT)),
+    (Code::NoAsk, alike(NO_ASK)),
+    (Code::NoLink, alike(NO_LINK)),
+    (Code::NoTag, alike(NO_TAG)),
+    (Code::NoBrief, alike(NO_BRIEF)),
+    (Code::NoCheck, alike(NO_CHECK)),
+    (Code::TagConflict, alike(TAG_CONFLICT)),
+    (Code::OverCap, alike(OVER_CAP)),
+    (Code::NoOrganisation, alike(ELSEWHERE)),
+    (Code::NoObject, alike(NO_OBJECT)),
+    (Code::AlreadySettled, alike(ALREADY_SETTLED)),
+    (Code::Duplicate, alike(DUPLICATE)),
+    (Code::PersonOnly, alike(A_PERSON)),
+    (Code::BeforeAcceptance, alike(BEFORE_ACCEPTANCE)),
+    (Code::NoSuchMove, alike(NO_SUCH_MOVE)),
+    (Code::Stale, alike(STALE)),
+    (Code::KeyReused, alike(KEY_REUSED)),
+    (Code::NewerCard, alike(NEWER_CARD)),
+    (Code::NotSignedIn, alike(NOT_SIGNED_IN)),
+    (Code::TokenEnded, alike(TOKEN_ENDED)),
+    (Code::NotYours, alike(NOT_YOURS)),
+    (Code::NotPermitted, NOT_PERMITTED),
+    (Code::NeverWaivable, alike(NEVER_WAIVABLE)),
+    (Code::NotAnEngineer, alike(NOT_AN_ENGINEER)),
+    (Code::NotAnOwner, alike(NOT_AN_OWNER)),
+    (Code::NotOnCard, alike(NOT_ON_CARD)),
+    (Code::EmptyWords, alike(EMPTY_WORDS)),
+    (Code::Leak, alike(LEAK)),
+    (Code::BadRef, BAD_REF),
+    (Code::BadRequest, BAD_REQUEST),
+    (Code::BadKey, alike(BAD_KEY)),
+    (Code::Busy, BUSY),
+    (Code::Bug, alike(REPORT)),
+];
+
+/// Returns the two fixes of a code whose fix is `fix` whatever a request does.
+const fn alike(fix: &'static str) -> (&'static str, &'static str) {
+    (fix, fix)
+}
+
 /// Returns what to do about a refusal of `code`, one that this program knows, to a request that does `doing`, as [`fix`] says.
-const fn known(code: Code, doing: Doing) -> &'static str {
-    match code {
-        Code::NoCard => of(doing, NO_CARD),
-        Code::NoComment => NO_COMMENT,
-        Code::NoAsk => NO_ASK,
-        Code::NoLink => NO_LINK,
-        Code::NoTag => NO_TAG,
-        Code::NoBrief => NO_BRIEF,
-        Code::NoCheck => NO_CHECK,
-        Code::TagConflict => TAG_CONFLICT,
-        Code::OverCap => OVER_CAP,
-        Code::NoOrganisation => ELSEWHERE,
-        Code::NoObject => NO_OBJECT,
-        Code::AlreadySettled => ALREADY_SETTLED,
-        Code::Duplicate => DUPLICATE,
-        Code::PersonOnly => A_PERSON,
-        Code::BeforeAcceptance => BEFORE_ACCEPTANCE,
-        Code::NoSuchMove => NO_SUCH_MOVE,
-        Code::Stale => STALE,
-        Code::KeyReused => KEY_REUSED,
-        Code::NewerCard => NEWER_CARD,
-        Code::NotSignedIn => NOT_SIGNED_IN,
-        Code::TokenEnded => TOKEN_ENDED,
-        Code::NotYours => NOT_YOURS,
-        Code::NotPermitted => of(doing, NOT_PERMITTED),
-        Code::NeverWaivable => NEVER_WAIVABLE,
-        Code::NotAnEngineer => NOT_AN_ENGINEER,
-        Code::NotAnOwner => NOT_AN_OWNER,
-        Code::NotOnCard => NOT_ON_CARD,
-        Code::EmptyWords => EMPTY_WORDS,
-        Code::Leak => LEAK,
-        Code::BadRef => of(doing, BAD_REF),
-        Code::BadRequest => of(doing, BAD_REQUEST),
-        Code::BadKey => BAD_KEY,
-        Code::Busy => of(doing, BUSY),
-        Code::Bug => REPORT,
-        Code::Taken
-        | Code::PersonSignoff
-        | Code::ReopenWindow
-        | Code::PersonColumn
-        | Code::PlatformColumn
-        | Code::NotCitable
-        | Code::NotAPerson
-        | Code::BeforeBrief
-        | Code::NotTheReporter
-        | Code::NoPool
-        | Code::NoTurn
-        | Code::HoldsNul
-        | Code::Away
-        | Code::Held
-        | Code::NotLive
-        | Code::PersonAcceptance
-        | Code::TooLong
-        | Code::AddressTaken
-        | Code::DatabaseDown
-        | Code::NotACase
-        | Code::UnknownRule
-        | Code::BadPolicy
-        | Code::Drifted
-        | Code::SmokeFailed
-        | Code::PlanShape
-        | Code::PlanWithoutAim
-        | Code::PlanWithoutProof
-        | Code::PlanWithoutBehind
-        | Code::CriterionUnknown
-        | Code::PieceWithoutProof
-        | Code::PieceNeedsUnknown
-        | Code::PieceCycle
-        | Code::MilestoneFollowsUnknown
-        | Code::SignerUnknown
-        | Code::PieceIdReused
-        | Code::CriterionNumberReused
-        | Code::TypeUnknown
-        | Code::DecisionUnknown
-        | Code::BudgetOverCeiling
-        | Code::PieceAlreadyCut
-        | Code::AlreadyExists
-        | Code::AnswerLost
-        | Code::ManagedElsewhere
-        | Code::Invalid
-        | Code::Usage => NO_ENDPOINT,
-    }
+fn known(code: Code, doing: Doing) -> &'static str {
+    let row = FIXES.iter().find(|(known, _)| *known == code);
+    row.map_or(NO_ENDPOINT, |(_, fixes)| of(doing, *fixes))
 }
 
 /// Returns the one of `fixes` that is true of a request that does `doing`: the first of one that sends a command, with its key, and the second of one that reads.

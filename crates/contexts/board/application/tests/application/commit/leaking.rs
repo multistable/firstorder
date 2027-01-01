@@ -146,6 +146,7 @@ async fn whoever_sends_it_a_credential_is_refused_before_all_else() {
             actor: itself,
             kind: Kind::Build,
             card: card(n),
+            number: wire::flow::TurnNumber::FIRST,
             live,
         })
     };
