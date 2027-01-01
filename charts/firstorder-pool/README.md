@@ -14,7 +14,7 @@ For [the published chart](#the-published-chart), the file that `helm pull` wrote
 
 ## What it cannot do yet
 
-- **It runs no session.** The program has no command `pool run`: [the runner of a pool](../../crates/cli/runner/AGENTS.md) is code that nothing runs yet, and none of it starts an attempt in a cluster. So the Deployment that the chart renders does not start one.
+- **It runs no session.** The program has no command `pool run`: [the runner of a pool](../../crates/cli/runner/AGENTS.md) is code that nothing runs yet, what starts an attempt in a cluster among it. So the Deployment that the chart renders does not start one.
 - **It has refused no Job yet.** The rule by which the cluster refuses a session's Job that is not [what this chart says](#what-a-sessions-job-may-be) is rendered, and no check of the repository starts a cluster to judge by it: [a trial on one](#a-trial-on-a-cluster) is what shows that it works.
 - **It gives a pool no egress,** its one way out, which [the security architecture](../../docs/security/architecture.md#the-egress-one-way-out) designs and no build has. Until a pool has one, a session's pod holds a forge token and the model's key, which whatever runs in the pod can use, and can reach any outside address at port 443: a network policy of Kubernetes' own names addresses and never hosts, so it holds no session to a list of hosts.
 - **It adds no authority of one's own.** The program checks the control plane's certificate against the image's own authorities, and no value of the chart names another, so a control plane whose certificate an authority of one's own signed is not believed.
@@ -84,7 +84,7 @@ The three are named `<release>-jobs.<the sessions' namespace>`, `<release>-pods.
 
 ### What its Job carries
 
-What the pool's runner is to write in the Job of an attempt. The table is where this is stated, and the program that makes the Job is held to it. [`ci/admission/job.yaml`](ci/admission/job.yaml) of the repository is such a Job, whole.
+What the pool's runner writes in the Job of an attempt. The table is where this is stated, and a test of the runner holds the Job that it makes to each line of the rule, and to [`ci/admission/job.yaml`](ci/admission/job.yaml) of the repository, which is such a Job, whole.
 
 | Field | What it holds |
 |---|---|
@@ -109,6 +109,10 @@ What the pool's runner is to write in the Job of an attempt. The table is where 
 
 Its pod is under [the namespace's pod standards](#the-sessions-namespace) too, which ask each container to run as a user that is not root, to gain no privilege, to drop every capability and to keep the runtime's default system calls. A Job that lacks one of these is let in, and its pod is not.
 
+**The Job names no user and no group, and the rule asks for neither:** the image's own user holds, whatever its number is. An image that says root, a name or nothing is let in, and its node never begins it, so that its attempt waits for its deadline: an image of one's own says a number that is not 0.
+
+In its pod, a session finds its work order and its token under `/run/order`, and each Secret of its kind under `/run/secrets/<name>`, each key as a file, and may write under `/work` alone, which a cluster makes open to every user of the pod.
+
 **An annotation is listed because it is how a tool of a cluster is told to do something to a pod.** One that a pool may well want is `cluster-autoscaler.kubernetes.io/safe-to-evict: "false"`, which asks a cluster's autoscaler not to move a session while it works.
 
 ### What the rule leaves open
@@ -128,7 +132,7 @@ Its pod is under [the namespace's pod standards](#the-sessions-namespace) too, w
 
 ### A trial on a cluster
 
-**No check here evaluates an expression:** the checks hold the three policies to the schema of their kind, which takes any text for one. An expression that a cluster cannot compile is refused with the policy that holds it, as that is made: the install fails, and what it made stays, which the first time is the pool's runner, its rights and the sessions' namespace, without that policy's rule. That is the open side, and so is an install by somebody who may not make a policy: remove such a release. `helm install --rollback-on-failure` removes one itself, and also waits until what it made is ready, which [the pool's runner never is yet](#what-it-cannot-do-yet). An expression that the cluster finds too costly, or that fails as it is judged, refuses every Job, since each policy refuses what it cannot judge: the safe side, and a pool that runs nothing. Only a cluster shows that neither is so, and that each refusal is the one that was meant. [`ci/admission/`](ci/admission/) of the repository holds what a trial needs, for a cluster that is kept for trials: the Job that is let in, one patch of it for each thing that is refused, and a pod and two Secrets that are. Each file of a refusal gives the sentence that is to come back.
+**No check here has a cluster evaluate an expression:** the checks hold the three policies to the schema of their kind, which takes any text for one, and a test of the runner judges the Job and the Secret that it makes by them, with a reader of that language that is not the cluster's own. An expression that a cluster cannot compile is refused with the policy that holds it, as that is made: the install fails, and what it made stays, which the first time is the pool's runner, its rights and the sessions' namespace, without that policy's rule. That is the open side, and so is an install by somebody who may not make a policy: remove such a release. `helm install --rollback-on-failure` removes one itself, and also waits until what it made is ready, which [the pool's runner never is yet](#what-it-cannot-do-yet). An expression that the cluster finds too costly, or that fails as it is judged, refuses every Job, since each policy refuses what it cannot judge: the safe side, and a pool that runs nothing. Only a cluster shows that neither is so, and that each refusal is the one that was meant. [`ci/admission/`](ci/admission/) of the repository holds what a trial needs, for a cluster that is kept for trials: the Job that is let in, one patch of it for each thing that is refused, and a pod and two Secrets that are. Each file of a refusal gives the sentence that is to come back, and a test holds each to a message of the rule. `refused/restart.yaml` comes back otherwise: a cluster refuses it in words of its own, before it asks the rule, since a Job that has a `podFailurePolicy` may start no container again.
 
 ```sh
 helm install firstorder-pool charts/firstorder-pool --namespace firstorder-pool --create-namespace \

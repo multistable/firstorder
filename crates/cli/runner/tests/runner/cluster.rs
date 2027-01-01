@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a runner asks of a cluster, over the cluster in memory: the Job and the Secret that it makes, what it is told of one Job and of every attempt, and how a Job is removed. `job` holds the Job whole, `listed` what the list tells beside its attempts, `standing` how an attempt's standing is read from what the cluster shows, `unheard` what a call comes to that the cluster refuses or does not answer whole, `launcher` the launcher that makes these calls, `suite` that launcher to the suite of every launcher, `dying` what is left where its runner dies, and `waits` how long it waits and what it tells a person.
+//! What a runner asks of a cluster, over the cluster in memory: the Job and the Secret that it makes, what it is told of one Job and of every attempt, and how a Job is removed. `job` holds the Job whole, `listed` what the list tells beside its attempts, `standing` how an attempt's standing is read from what the cluster shows, `unheard` what a call comes to that the cluster refuses or does not answer whole, `launcher` the launcher that makes these calls, `suite` that launcher to the suite of every launcher, `dying` what is left where its runner dies, `waits` how long it waits and what it tells a person, and `admitted` the Job that it makes to the chart's rule.
 
+mod admitted;
 mod dying;
 mod job;
 mod launcher;
