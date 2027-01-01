@@ -21,8 +21,8 @@ use crate::serve::fresh;
 /// The fix of `reserved_tag`.
 pub(crate) const RESERVED_TAG: &str = "Leave the tag out. An engineer, or an agent on their laptop, sends `pause` to a card to put it there and `resume` to take it off.";
 
-/// The fix of `already_paused` and of `not_paused`.
-pub(crate) const AS_ASKED: &str = "Send nothing: the card stands as the command would leave it. Where it is paused, since when, by whom and why stand in the refusal's `details` and on the card itself, and its work goes on once it is resumed.";
+/// The fix of `not_paused`.
+pub(crate) const NOT_PAUSED: &str = "Send nothing: the card stands as the command would leave it.";
 
 /// The fix of `person_only`, whichever act of a person's own meets it, but the answer of an ask: it leaves the act to a person, and says where they do it.
 pub(crate) const A_PERSON: &str = "Leave it to a person, who does it signed in from a browser, by an address of their own, where the program knows its public address: no token that this door reads is such a session, and a laptop's, the owner's own among them, is an agent's.";

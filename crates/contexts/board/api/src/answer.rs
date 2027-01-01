@@ -90,8 +90,11 @@ const OVER_CAP: &str = "Under a new key, create the card without the tag that th
 const ALREADY_SETTLED: &str =
     "Send nothing: the ask is settled, as its card view shows under `asks`.";
 
-/// The fix of `already_paused`, and of `not_paused`.
-const AS_ASKED: &str = "Send nothing: the card stands as the command would leave it. Where it is paused, since when, by whom and why stand in the refusal's `details` and on the card itself, and its work goes on once it is resumed.";
+/// The fix of `already_paused`. A second pause is not kept, so it says who may resume the card all the same, and how a person has the pause stand as their own.
+const ALREADY_PAUSED: &str = "Send nothing: the card stands paused. Since when, by whom and why stand in the refusal's `details` and on the card itself. Whoever paused it, or an agent of theirs, may resume it: a person who wants the pause to stand in their own name resumes the card and pauses it again.";
+
+/// The fix of `not_paused`.
+const NOT_PAUSED: &str = "Send nothing: the card stands as the command would leave it.";
 
 /// The fix of `held`, which a split of a paused card meets.
 const HELD: &str = "Read the card, whose card view says under `paused` who paused it, and once it is resumed, send the command again under a new key.";
@@ -197,8 +200,8 @@ const FIXES: [(Code, (&str, &str)); 38] = [
     (Code::NoOrganisation, alike(ELSEWHERE)),
     (Code::NoObject, alike(NO_OBJECT)),
     (Code::AlreadySettled, alike(ALREADY_SETTLED)),
-    (Code::AlreadyPaused, alike(AS_ASKED)),
-    (Code::NotPaused, alike(AS_ASKED)),
+    (Code::AlreadyPaused, alike(ALREADY_PAUSED)),
+    (Code::NotPaused, alike(NOT_PAUSED)),
     (Code::ReservedTag, alike(RESERVED_TAG)),
     (Code::Held, alike(HELD)),
     (Code::Duplicate, alike(DUPLICATE)),

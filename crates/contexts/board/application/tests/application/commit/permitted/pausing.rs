@@ -73,7 +73,7 @@ async fn an_engineers_laptop_resumes_what_its_engineer_paused_and_nothing_else()
         (
             &json!("person_only"),
             &json!(
-                "The pause is somebody else's, and an agent lets a card's work go on only where its own person stopped it."
+                "The pause is somebody else's, and an agent ends only one that its own person made."
             )
         )
     );

@@ -100,7 +100,7 @@ Every surface is a command with one envelope, that describes itself, bounds its 
 
 - **It rules out** a feature that only a screen has; free-form output; a read with no limit.
 - **Held today by** one list of commands, and a census that holds each command to what every command owes; one envelope for every answer; a command that describes the program; a key with each command to the board, so that the command sent again is answered as it was the first time and writes nothing; contracts published from the program's own types.
-- **Held by design, not built yet:** a user interface built on the public client alone.
+- **Held by design, not built yet:** a user interface built on the public client alone, in which a person gives a yes with one press; a person's own agent doing each act of theirs that is no yes, where some are kept for a person today, a decline and a quarantine among them.
 
 ### 7. One record, owned
 

@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 use wire::endpoints::EXPECT;
 
-use super::{A_PERSON, AS_ASKED, RESERVED_TAG, code};
+use super::{A_PERSON, NOT_PAUSED, RESERVED_TAG, code};
 use crate::calls::{CARD, OTHER, by, create, ended_token, http, kept_token, pairs, served};
 use crate::policy::folder;
 use crate::serve::{LOCAL, fresh, local};
@@ -156,7 +156,7 @@ fn pausing() -> Vec<Met> {
             RESERVED_TAG,
         ),
         ("reserved_tag", "POST", to("tag"), mark, RESERVED_TAG),
-        ("not_paused", "POST", to("resume"), none, AS_ASKED),
+        ("not_paused", "POST", to("resume"), none, NOT_PAUSED),
     ]
 }
 

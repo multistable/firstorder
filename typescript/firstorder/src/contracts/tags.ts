@@ -144,7 +144,7 @@ export interface TagSpec {
    */
   group?: GroupName;
   /**
-   * Who besides an engineer may add the tag or remove it. Absent, or empty, where only an engineer may.
+   * Who besides an engineer may add the tag or remove it. Absent, or empty, where only an engineer may. Of the tag `paused` it gives nobody anything, since a pause and a resume alone move that one.
    */
   set_by?: Setter[];
   /**

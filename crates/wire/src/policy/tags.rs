@@ -46,7 +46,7 @@ pub struct Tag {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-default-from" = "binary"))]
     pub group: Option<GroupName>,
-    /// Who besides an engineer may add the tag or remove it. Absent, or empty, where only an engineer may.
+    /// Who besides an engineer may add the tag or remove it. Absent, or empty, where only an engineer may. Of the tag `paused` it gives nobody anything, since a pause and a resume alone move that one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schemars(extend("x-default-from" = "binary"))]
     pub set_by: Vec<Setter>,

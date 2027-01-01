@@ -148,7 +148,7 @@ fn a_second_pause_writes_nothing_and_is_told_of_the_first() {
     );
 }
 
-/// An agent on an engineer's laptop pauses a card, and lets go on what its own person paused, by an act of theirs or by an agent of theirs, and nothing else: what somebody else paused, or the program by itself, a person resumes by their own act, whoever they are.
+/// An agent on an engineer's laptop pauses a card, and resumes what its own person paused, by an act of theirs or by an agent of theirs, and no other pause: what somebody else paused, or the program by itself, a person resumes by their own act, whoever they are.
 ///
 /// Scenario: ada's laptop pauses the bug. Then ada's laptop, and ada by an act of her own, each resume the bug as ada paused it, as her laptop did, as grace did, as grace's laptop did, and as the program did by itself.
 ///
@@ -181,9 +181,8 @@ fn an_agent_resumes_what_its_own_person_paused_and_a_person_resumes_every_pause(
 
     let lifted = || Ok(removed(None));
     let left = |whose: &str| {
-        let sentence = format!(
-            "The pause is {whose}, and an agent lets a card's work go on only where its own person stopped it."
-        );
+        let sentence =
+            format!("The pause is {whose}, and an agent ends only one that its own person made.");
         Err((Code::PersonOnly, sentence))
     };
     assert_eq!(to_pause, Ok(vec![added(None)]));

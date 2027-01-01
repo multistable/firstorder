@@ -9,9 +9,8 @@ use crate::answer::Stop;
 #[cfg(test)]
 mod tests;
 
-/// The fix of a resume that an agent sends of a card that its own person did not pause.
-const A_PERSONS_RESUME: &str =
-    "Leave it to a person, who resumes the card on its page, signed in as themselves.";
+/// The fix of a resume that an agent sends of a card that its own person did not pause: [`A_PERSON`](crate::answer::A_PERSON)'s own words, with the resume named.
+const A_PERSONS_RESUME: &str = "Leave it to a person, who resumes the card, signed in from a browser, by an address of their own, where the program knows its public address: no token that this door reads is such a session, and a laptop's, the owner's own among them, is an agent's.";
 
 /// The fix of a pause under a policy by which it would stop nothing, which only an earlier program kept.
 const STOPS_NOTHING: &str = "Send `take` to the card to halt its work now: no turn runs on a card that a person holds, until `hand-back`. A pause works once the organisation is given a policy that declares the tag `paused` with a hold of turns, as each that this program takes does.";

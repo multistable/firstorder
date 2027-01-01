@@ -155,8 +155,8 @@ async fn what_somebody_else_paused_is_resumed_from_a_page_and_refused_to_a_lapto
     assert_eq!(
         [&refused["error"]["message"], &refused["fix"]],
         [
-            "The pause is somebody else's, and an agent lets a card's work go on only where its own person stopped it.",
-            "Leave it to a person, who resumes the card on its page, signed in as themselves.",
+            "The pause is somebody else's, and an agent ends only one that its own person made.",
+            "Leave it to a person, who resumes the card, signed in from a browser, by an address of their own, where the program knows its public address: no token that this door reads is such a session, and a laptop's, the owner's own among them, is an agent's.",
         ]
     );
     assert_eq!(resumed.status(), 200, "{}", resumed.0);

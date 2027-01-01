@@ -165,9 +165,7 @@ pub(super) fn lets_go_on(by: StoppedBy, caller: &Caller, stop: &str) -> Result<(
     if Who::of(caller).agent() {
         Err(refuse(
             Code::PersonOnly,
-            &format!(
-                "The {stop} is {whose}, and an agent lets a card's work go on only where its own person stopped it."
-            ),
+            &format!("The {stop} is {whose}, and an agent ends only one that its own person made."),
         ))
     } else {
         Ok(())
