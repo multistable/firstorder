@@ -4,7 +4,7 @@
 use std::num::NonZeroU64;
 
 use firstorder_flow_processes::{
-    CARDS_A_BEAT, FailedTaking, LINES_A_BEAT, NotTaken, Rotation, Told, beat, run,
+    CARDS_A_BEAT, Calls, FailedTaking, LINES_A_BEAT, NotTaken, Rotation, Told, beat, run,
 };
 use flow_application::{ArrivalNumber, Dropped, Failure, Following, Taken, Taking};
 
@@ -42,7 +42,13 @@ async fn a_beat_takes_what_arrived_before_it_follows_and_advances() {
     let engine = StandIn::new(&[Some(lease(1))], &[card(1)], None)
         .arrived(&[Ok(taken(1)), Ok(taken(2)), nothing], 0);
 
-    let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
+    let beaten = beat(
+        &engine,
+        &mut None,
+        &mut Calls::default(),
+        &mut Rotation::default(),
+    )
+    .await;
 
     let holder = lease(1).number;
     assert_eq!(
@@ -79,7 +85,13 @@ async fn an_arrival_not_taken_holds_back_the_later_ones_alone() {
         let engine = StandIn::new(&[Some(lease(1))], &[card(1)], None)
             .arrived(&[first.clone(), Ok(taken(2))], 0);
 
-        let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
+        let beaten = beat(
+            &engine,
+            &mut None,
+            &mut Calls::default(),
+            &mut Rotation::default(),
+        )
+        .await;
 
         let did = worked(beaten);
         assert_eq!(did.taken, [first.map_err(failed)]);
@@ -131,7 +143,13 @@ async fn a_taking_that_finds_the_lease_anothers_ends_the_beat() {
     let engine = StandIn::new(&[Some(lease(1))], &[card(1)], None)
         .arrived(&[Ok(Taking::Superseded), Ok(taken(1))], 0);
 
-    let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
+    let beaten = beat(
+        &engine,
+        &mut None,
+        &mut Calls::default(),
+        &mut Rotation::default(),
+    )
+    .await;
 
     assert_eq!(engine.calls().last(), Some(&Call::Take(lease(1).number)));
     let did = worked(beaten);
@@ -153,7 +171,13 @@ async fn a_beat_takes_no_more_arrivals_than_it_advances_cards() {
     let waiting: Vec<_> = (1..=most + 5).map(|n| Ok(taken(n))).collect();
     let engine = StandIn::new(&[Some(lease(1))], &[card(1)], None).arrived(&waiting, 0);
 
-    let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
+    let beaten = beat(
+        &engine,
+        &mut None,
+        &mut Calls::default(),
+        &mut Rotation::default(),
+    )
+    .await;
 
     let did = worked(beaten);
     assert_eq!(
@@ -193,7 +217,13 @@ async fn a_beat_renews_its_lease_between_two_arrivals_or_takes_no_more() {
             .arrived(&[Ok(taken(1)), Ok(taken(2)), Ok(taken(3))], 10)
             .renewing(answer);
 
-        let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
+        let beaten = beat(
+            &engine,
+            &mut None,
+            &mut Calls::default(),
+            &mut Rotation::default(),
+        )
+        .await;
 
         assert_eq!(engine.calls()[2..], calls);
         let did = worked(beaten);
@@ -321,7 +351,13 @@ async fn a_taking_that_no_later_try_mends_is_kept_once_a_beat() {
             .arrived(&[first, Ok(taken(2))], 0)
             .untaken(Ok(Some(number(1))));
 
-        let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
+        let beaten = beat(
+            &engine,
+            &mut None,
+            &mut Calls::default(),
+            &mut Rotation::default(),
+        )
+        .await;
 
         assert_eq!(engine.calls()[2..2 + calls.len()], calls);
         assert_eq!(worked(beaten).set_aside, aside);
