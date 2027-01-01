@@ -9,8 +9,8 @@ use wire::landing::FilePath;
 use crate::stand_in::answer;
 
 use super::{
-    Answers, BUILD, BUILD_TEXT, OWNERS, WORKFLOWS, asked, build, guarded, of_one, raw, read,
-    refusal, well, with,
+    Answers, BUILD, OWNERS, WORKFLOWS, asked, build, guarded, of_one, raw, read, refusal, well,
+    with,
 };
 
 /// Returns the path that `text` writes.
@@ -103,10 +103,10 @@ async fn a_repository_has_no_workflow_only_where_github_says_so() {
 
 /// A file is asked for by its own bytes, and a folder by GitHub's list of it.
 ///
-/// Scenario: the workflows of a well guarded repository are read, where GitHub gives the workflow's file as its bytes only to a question that asks for them, and its own shape of it to any other.
+/// Scenario: a well guarded repository is read, where GitHub gives the workflow's file and the owners file only to a question that asks for a file's bytes.
 ///
 /// Expected behavior:
-/// - the workflow is read whole.
+/// - the workflow is read whole, and the owners file gives every path an owner.
 #[tokio::test]
 async fn a_file_is_asked_for_by_its_own_bytes() {
     use landing_ports::Guards;
@@ -115,13 +115,15 @@ async fn a_file_is_asked_for_by_its_own_bytes() {
 
     let server = MockServer::start().await;
     let mut answers = guarded();
-    answers.remove(BUILD).unwrap();
-    Mock::given(method("GET"))
-        .and(path(format!("{}{BUILD}", super::CORE)))
-        .and(header("accept", "application/vnd.github.raw+json"))
-        .respond_with(raw(BUILD_TEXT))
-        .mount(&server)
-        .await;
+    for file in [BUILD, OWNERS] {
+        let text = answers.remove(file).unwrap();
+        Mock::given(method("GET"))
+            .and(path(format!("{}{file}", super::CORE)))
+            .and(header("accept", "application/vnd.github.raw+json"))
+            .respond_with(text)
+            .mount(&server)
+            .await;
+    }
     for (at, answer) in answers {
         Mock::given(method("GET"))
             .and(path(format!("{}{at}", super::CORE)))
@@ -130,7 +132,7 @@ async fn a_file_is_asked_for_by_its_own_bytes() {
             .await;
     }
 
-    let forge = crate::stand_in::forge_at(&server);
+    let forge = super::account_at(&server);
     let read = forge.guards_of(&"acme/core".parse().unwrap()).await;
 
     assert_eq!(read, Ok(well()));
@@ -165,7 +167,7 @@ async fn the_owners_file_is_the_first_place_that_holds_one() {
 
 /// An owners file gives every path an owner only where a line that matches every path names one, and no later line, which decides over it, leaves the paths that it matches with none.
 ///
-/// Scenario: files of one line, for every path by each form of it, with a team, a person and an address of mail; for some paths; for every path with no owner, and with its owner in a remark; of no line but remarks; and of two lines, where the later names an owner, where it names none, and where a third gives every path one again.
+/// Scenario: files of one line, for every path by each form of it, with a team, a person and an address of mail; for some paths; for every path with no owner, and with its owner in a remark; of no line but remarks; and of two lines, where the later names an owner, where it names none, and where a third gives every path one again; of a pattern that holds an escaped space and an `@`, with an owner and with none; and of lines in which another word than an owner's stands in an owner's place: an `@` alone, a name with no `@`, an address with no host, a team with no name, and a name with a comma after it; and the second of these in a later line, with no line after it and with one that gives every path an owner.
 ///
 /// Expected behavior:
 /// - each is read as the table says.
@@ -186,6 +188,15 @@ async fn an_owners_file_gives_every_path_an_owner_only_where_its_last_word_does(
         ("* @acme/core\napi/ @ada\n", true),
         ("* @acme/core\napi/\n", false),
         ("* @acme/core\napi/\n* @ada\n", true),
+        ("* @acme/core\n/apps/my\\ site/@2x/ @ada\n", true),
+        ("* @acme/core\n/apps/my\\ site/@2x/\n", false),
+        ("* @\n", false),
+        ("* acme\n", false),
+        ("* @acme/core ada@\n", false),
+        ("* @acme/\n", false),
+        ("* @ada, @acme/core\n", false),
+        ("* @acme/core\napi/ ada\n", false),
+        ("* @acme/core\napi/ ada\n* @ada\n", true),
     ] {
         let said = if every {
             OwnersFile::EveryPath

@@ -132,6 +132,59 @@ fn the_program_tells_what_guards_each_repository_and_writes_no_token() {
     assert!(heard.iter().all(|question| question.contains(TOKEN)));
 }
 
+/// With no token the forge answers for no account, so that who may bypass the rules is told as not known, and never as well, with the variable to set.
+///
+/// Scenario: the program runs `dev guards acme/core` with an empty token, which is taken for none. The stand-in answers with a default branch that no older protection guards, one rule, which asks for an approval of an owner of the code and takes it back at a later push, an owners file that gives every path one, and no folder of workflows.
+///
+/// Expected behavior:
+/// - exit 0, with a line that the committed contract admits: of the branch, the one line that who may bypass its rules is not known, whose mend names the variable that the program reads;
+/// - the stand-in was asked with no token, and for no ruleset.
+#[test]
+fn with_no_token_the_program_does_not_tell_that_all_is_well() {
+    let commit = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+    let asks = json!({
+        "dismiss_stale_reviews_on_push": true,
+        "require_code_owner_review": true,
+        "require_last_push_approval": false,
+        "required_approving_review_count": 1,
+    });
+    let rules = json!([{"type": "pull_request", "ruleset_id": 42, "parameters": asks}]);
+    let owners = "* @acme/core";
+    let length = owners.len();
+    let owners = format!("HTTP/1.1 200 OK\r\ncontent-length: {length}\r\n\r\n{owners}");
+    let (_runtime, mut server, outward) = stand_in(vec![
+        says("200 OK", &json!({"default_branch": "main"})),
+        says(
+            "200 OK",
+            &json!({"commit": {"sha": commit}, "protected": false}),
+        ),
+        says("200 OK", &rules),
+        Does::Answers(owners.into()),
+        says("404 Not Found", &json!({"message": "Not Found"})),
+    ]);
+
+    let (exit, line) = run(&["dev", "guards", "acme/core"], "", &outward);
+
+    assert_eq!(exit, 0, "{line}");
+    let answer = admitted(&line);
+    let told = answer["result"]["repositories"][0]["lines"]
+        .as_array()
+        .unwrap();
+    assert_eq!(told.len(), 2, "{line}");
+    assert_eq!(told[0]["level"], "not_known");
+    let said = told[0]["says"].as_str().unwrap();
+    assert!(said.starts_with("Who may bypass the rules"), "{said}");
+    let mend = told[0]["mend"].as_str().unwrap();
+    assert!(mend.contains(cli::FORGE_TOKEN_VARIABLE), "{mend}");
+    let heard = server.heard();
+    assert_eq!(heard.len(), 5, "{heard:?}");
+    for question in &heard {
+        let question = question.to_ascii_lowercase();
+        assert!(!question.contains("authorization"), "{question}");
+        assert!(!question.contains("/rulesets/"), "{question}");
+    }
+}
+
 /// A line of which nothing was read is refused with what was not read of each repository, as the committed contract admits it; and so is one whose token no header can carry, before the forge is asked.
 ///
 /// Scenario: the program runs `dev guards acme/one acme/two`, and the stand-in cannot answer the first, 500; and then the same with a token that ends in a carriage return.

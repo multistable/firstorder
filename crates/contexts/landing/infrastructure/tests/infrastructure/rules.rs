@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use firstorder_landing_infrastructure::workflows;
+use firstorder_landing_infrastructure::{GitHub, workflows};
 use landing_domain::guards::{
     BranchRule, Bypass, GuardsRead, LaterPush, OlderProtection, OwnersAsked, OwnersFile, PullRule,
     RuleAsks, RulesRead, TeamsAsked,
@@ -15,7 +15,7 @@ use wire::landing::ForgeFailure;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use crate::stand_in::{answer, forge_at};
+use crate::stand_in::{answer, outside};
 
 mod branch;
 mod files;
@@ -101,7 +101,7 @@ fn asked() -> PullRule {
         approvals: 1,
         owners: OwnersAsked::Yes(OwnersFile::EveryPath),
         teams: TeamsAsked::No,
-        later_push: LaterPush::AsksAgain,
+        later_push: LaterPush::TakesItBack,
     }
 }
 
@@ -131,8 +131,19 @@ fn well() -> GuardsRead {
 /// What is read of a repository, and each question that was asked, by its path below [`CORE`] and its query.
 type Read = (Result<GuardsRead, ForgeFailure>, Vec<String>);
 
-/// Reads what guards `acme/core` of a stand-in that gives `answers`, each at its path.
+/// Returns the forge at `server`, asked by the account of a made-up token.
+fn account_at(server: &MockServer) -> GitHub {
+    let token = Some("made-up-token-0000".to_owned());
+    GitHub::new(outside(), &server.uri(), token).unwrap()
+}
+
+/// Reads what guards `acme/core` of a stand-in that gives `answers`, each at its path, as an account.
 async fn read(answers: Answers) -> Read {
+    read_by(answers, account_at).await
+}
+
+/// Reads what guards `acme/core` of a stand-in that gives `answers`, each at its path, by what `forge` returns for it.
+async fn read_by(answers: Answers, forge: fn(&MockServer) -> GitHub) -> Read {
     let server = MockServer::start().await;
     for (at, answer) in answers {
         Mock::given(method("GET"))
@@ -142,7 +153,7 @@ async fn read(answers: Answers) -> Read {
             .await;
     }
     let repository = "acme/core".parse().unwrap();
-    let read = forge_at(&server).guards_of(&repository).await;
+    let read = forge(&server).guards_of(&repository).await;
     let heard = server.received_requests().await.unwrap();
     let asked = heard.iter().map(|request| {
         let url = request.url.as_str();

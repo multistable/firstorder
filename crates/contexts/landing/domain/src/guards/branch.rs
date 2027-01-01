@@ -79,29 +79,36 @@ fn pulls(rules: &[BranchRule]) -> impl Iterator<Item = &PullRule> {
     })
 }
 
-/// Returns whether an approval that `rules` ask for still counts after a later push: none of them takes it back. Where nobody's is asked for, or nobody can change the branch, there is none to count.
+/// Returns whether an approval that `rules` ask for still counts after a later push, and nobody of those whose approval they ask for has to see that push. One rule that takes it back does so for all. One that has somebody approve the last push takes none back, and any other person than whoever pushed will do for it: so it is enough where nobody is named, and never where an owner or a team is. Where nobody's approval is asked for, or nobody can change the branch, there is none to count.
 fn kept(rules: &[BranchRule]) -> bool {
-    !closed(rules)
-        && pulls(rules).any(approved)
-        && pulls(rules).all(|pull| pull.later_push == LaterPush::KeepsIt)
+    let any = |later| pulls(rules).any(|pull| pull.later_push == later);
+    if closed(rules) || any(LaterPush::TakesItBack) {
+        false
+    } else if pulls(rules).any(named) {
+        true
+    } else {
+        pulls(rules).any(|pull| pull.approvals > 0) && !any(LaterPush::AsksAnybody)
+    }
 }
 
-/// Returns whether somebody has to approve a pull request for `pull` to let it through: where it asks for an owner of the code alone and the repository names none, nobody does.
-fn approved(pull: &PullRule) -> bool {
+/// Returns whether an owner of the code, or somebody of a named team, has to approve a pull request for `pull` to let it through: where it asks for an owner and the repository names none, none does.
+fn named(pull: &PullRule) -> bool {
     let owners = match &pull.owners {
         OwnersAsked::No | OwnersAsked::Yes(OwnersFile::Missing) => false,
         OwnersAsked::Yes(
             OwnersFile::NotRead | OwnersFile::SomePaths(_) | OwnersFile::EveryPath,
         ) => true,
     };
-    owners || pull.approvals > 0 || pull.teams != TeamsAsked::No
+    owners || pull.teams != TeamsAsked::No
 }
 
-/// Returns what is told of who may bypass `rules`: that the account that asked may bypass one, or that it was not shown of one; none where it may bypass none of them.
+/// Returns what is told of who may bypass `rules`: that the account that asked may bypass one, or that of one this is not known, and why; none where it may bypass none of them.
 fn bypassed(rules: &[BranchRule]) -> Option<Told<'static>> {
     let any = |bypass| rules.iter().any(|rule| rule.bypass == bypass);
     if any(Bypass::May) {
         Some(Told::MayBypass)
+    } else if any(Bypass::NoAccount) {
+        Some(Told::NoAccount)
     } else {
         any(Bypass::NotShown).then_some(Told::BypassNotShown)
     }

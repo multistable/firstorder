@@ -14,7 +14,7 @@ const PULL: PullRule = PullRule {
     approvals: 0,
     owners: OwnersAsked::No,
     teams: TeamsAsked::No,
-    later_push: LaterPush::AsksAgain,
+    later_push: LaterPush::TakesItBack,
 };
 
 /// Returns a rule that asks for a pull request that meets `pull`, which the account that asked may not bypass.
@@ -53,10 +53,15 @@ fn closed() -> BranchRule {
 
 /// Returns `rule`, whose approvals still count after a later push.
 fn kept(rule: &BranchRule) -> BranchRule {
+    after(rule, LaterPush::KeepsIt)
+}
+
+/// Returns `rule`, of which `later_push` says what becomes of an approval after a later push.
+fn after(rule: &BranchRule, later_push: LaterPush) -> BranchRule {
     let asks = match &rule.asks {
         RuleAsks::Nothing => RuleAsks::Nothing,
         RuleAsks::Pull(pull) => RuleAsks::Pull(PullRule {
-            later_push: LaterPush::KeepsIt,
+            later_push,
             ..pull.clone()
         }),
     };
@@ -115,8 +120,8 @@ fn well(says: &str) -> GuardLine {
 fn kept_line() -> GuardLine {
     line(
         LineLevel::Warn,
-        "An approval in `acme/core` still counts after a later push. An agent can add code to a pull request that was approved, and merge it before anybody saw that code.",
-        "In the ruleset that asks for approvals, have GitHub dismiss them when new commits are pushed, or ask for an approval of the last push.",
+        "An approval in `acme/core` still counts after a later push. An agent can add code to a pull request that was approved, and it can be merged though whoever approved it never saw that code.",
+        "In the ruleset that asks for approvals, have GitHub dismiss them when new commits are pushed.",
     )
 }
 
@@ -226,7 +231,7 @@ fn a_branchs_rules_are_judged_together() {
 
 /// An approval that still counts after a later push is warned of beside what the branch asks, where there is one to count and no rule takes it back.
 ///
-/// Scenario: a branch whose approvals are kept, that asks for one of whoever it is, for a code owner's of every path, for a team's of every path, for nobody's, and for a code owner's where no file names one; one whose first rule keeps them and whose second asks again; and one that nobody may change, beside a rule that keeps them.
+/// Scenario: a branch whose approvals are kept, that asks for one of whoever it is, for a code owner's of every path, for a team's of every path, for nobody's, and for a code owner's where no file names one; one whose first rule keeps them and whose second takes them back; and one that nobody may change, beside a rule that keeps them.
 ///
 /// Expected behavior:
 /// - the count is warned of, and then that its approval still counts;
@@ -252,14 +257,40 @@ fn an_approval_that_a_later_push_leaves_standing_is_warned_of() {
     }
 }
 
-/// That the account that asked may bypass a rule is warned of, and that it was not shown is said as not known: neither is taken for an account that may not.
+/// An approval of the last push is no owner's and no team's, since whoever did not push it may give it: so it takes the place of an approval that is taken back only where nobody is named.
 ///
-/// Scenario: a branch whose code owner approves every path, by two rules of which the account may bypass neither, one and the other not shown, and none and one not shown, whichever comes first; and a branch that asks for a count alone and whose rule it may bypass.
+/// Scenario: a branch whose approvals still count and whose last push somebody has to approve, that asks for a code owner's approval of every path, for a team's of every path, and for one of whoever it is; the first, where a second rule takes approvals back; and one of two rules, of which the one asks for an owner's and keeps it, and the other for a count and an approval of the last push.
+///
+/// Expected behavior:
+/// - of the owner's and of the team's, that they still count is the one line, and nothing is told as well;
+/// - of the count, no more is told than that it names nobody;
+/// - where approvals are taken back too, all is well;
+/// - of the two rules, that the owner's still counts is the one line.
+#[test]
+fn an_approval_of_the_last_push_is_not_an_owners() {
+    let last = |rule: &BranchRule| after(rule, LaterPush::AsksAnybody);
+    let every = owned(OwnersFile::EveryPath);
+    let team = of_teams(TeamsAsked::EveryPath);
+
+    for (rules, said) in [
+        (vec![last(&every)], kept_line()),
+        (vec![last(&team)], kept_line()),
+        (vec![last(&counted(1))], count_line()),
+        (vec![last(&every), rule(PULL)], owner_line()),
+        (vec![kept(&every), last(&counted(1))], kept_line()),
+    ] {
+        assert_eq!(told(&rules), [said], "{rules:?}");
+    }
+}
+
+/// That the account that asked may bypass a rule is warned of, and that it was not shown, or that no account asked, is said as not known: none of them is taken for an account that may not.
+///
+/// Scenario: a branch whose code owner approves every path, by two rules of which the account may bypass neither, one and the other not shown, and none and one not shown, whichever comes first, and of which no account asked; and a branch that asks for a count alone and whose rule it may bypass.
 ///
 /// Expected behavior:
 /// - where it may bypass neither, all is well;
 /// - where it may bypass one, that is the one line, a warning, whatever the other is;
-/// - where one was not shown, that is the one line, at `not_known`;
+/// - where one was not shown, and where no account asked, that is the one line, each its own, at `not_known`;
 /// - beside a count, both are told.
 #[test]
 fn who_may_bypass_the_rules_is_never_taken_for_nobody() {
@@ -274,8 +305,14 @@ fn who_may_bypass_the_rules_is_never_taken_for_nobody() {
         "Who may bypass the rules of `main` of `acme/core` is not known: GitHub did not show it. This is no sign that all is well.",
         "Look at who may bypass each ruleset of the branch: firstorder's app must not be among them.",
     );
+    let no_account = line(
+        LineLevel::NotKnown,
+        "Who may bypass the rules of `main` of `acme/core` is not known: the command asked with no token, so GitHub answered for no account. This is no sign that all is well.",
+        "Set `FIRSTORDER_FORGE_TOKEN` to a token of firstorder's app, or of an administrator, and ask again.",
+    );
     for (one, other, said) in [
         (Bypass::Never, Bypass::Never, owner_line()),
+        (Bypass::NoAccount, Bypass::NoAccount, no_account),
         (Bypass::May, Bypass::NotShown, may.clone()),
         (Bypass::May, Bypass::Never, may.clone()),
         (Bypass::Never, Bypass::NotShown, not_shown),

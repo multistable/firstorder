@@ -100,8 +100,10 @@ pub enum TeamsAsked {
 pub enum LaterPush {
     /// It still counts.
     KeepsIt,
-    /// It is taken back, or the last push needs one of its own.
-    AsksAgain,
+    /// It still counts, and the last push needs the approval of somebody who did not push it, whoever that is.
+    AsksAnybody,
+    /// It is taken back.
+    TakesItBack,
 }
 
 /// Whether the account that asked the forge may bypass a rule.
@@ -113,6 +115,8 @@ pub enum Bypass {
     May,
     /// The forge did not say, or said it in a word that the program does not know.
     NotShown,
+    /// No account asked, so that there is none of which the forge could say it.
+    NoAccount,
 }
 
 /// Whether an older protection may guard the default branch: a rule of the forge's from before its rulesets, which it shows to an administrator alone.

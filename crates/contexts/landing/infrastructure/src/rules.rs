@@ -8,6 +8,7 @@ mod owners;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use http::header::AUTHORIZATION;
 use landing_domain::guards::{
     BranchRule, Bypass, GuardsRead, LaterPush, OlderProtection, OwnersAsked, PullRule, RuleAsks,
     RulesRead, TeamsAsked,
@@ -104,6 +105,16 @@ struct TeamReview {
     file_patterns: Vec<String>,
     /// How many of the team have to approve it.
     minimum_approvals: u32,
+    /// Whose approval it is.
+    reviewer: Reviewer,
+}
+
+/// Who has to approve a pull request by [`TeamReview`], of which no more is read than its sort. One of another sort than GitHub documents does not read, since it is not known to be a person's approval.
+#[derive(Deserialize)]
+#[serde(tag = "type")]
+enum Reviewer {
+    /// Somebody of a team.
+    Team,
 }
 
 /// A ruleset, of which no more is read than whether the account that asks may bypass it.
@@ -174,7 +185,12 @@ impl GitHub {
         } else {
             OwnersAsked::No
         };
-        let rulesets: BTreeSet<u64> = guarding.iter().filter_map(|(_, id)| *id).collect();
+        let (rulesets, unasked): (BTreeSet<u64>, Bypass) = if self.is_an_account() {
+            let rulesets = guarding.iter().filter_map(|(_, id)| *id).collect();
+            (rulesets, Bypass::NotShown)
+        } else {
+            (BTreeSet::new(), Bypass::NoAccount)
+        };
         let mut bypasses: BTreeMap<u64, Bypass> = BTreeMap::new();
         for id in rulesets {
             bypasses.insert(id, self.bypass(repository, id).await?);
@@ -183,10 +199,15 @@ impl GitHub {
             let shown = id.and_then(|id| bypasses.get(&id).copied());
             BranchRule {
                 asks: rule.asks(&owners),
-                bypass: shown.unwrap_or(Bypass::NotShown),
+                bypass: shown.unwrap_or(unasked),
             }
         });
         Ok(RulesRead::Read(rules.collect()))
+    }
+
+    /// Returns whether an account asks, and not nobody: whether there is a token.
+    fn is_an_account(&self) -> bool {
+        self.headers.contains_key(AUTHORIZATION)
     }
 
     /// Returns whether the account that asks may bypass the ruleset `id` of `repository`. GitHub says that in a word of its own for that account, and who else may bypass it to no account that may not write the ruleset: so it is this word that is read, and one that is missing or not known is never taken for a no.
@@ -253,7 +274,6 @@ impl Guarding {
             Self::Closed => return RuleAsks::Nothing,
             Self::Pull(pull) => pull,
         };
-        let again = pull.dismiss_stale_reviews_on_push || pull.require_last_push_approval;
         RuleAsks::Pull(PullRule {
             approvals: pull.required_approving_review_count,
             owners: if pull.require_code_owner_review {
@@ -262,8 +282,10 @@ impl Guarding {
                 OwnersAsked::No
             },
             teams: teams(pull.required_reviewers.as_deref().unwrap_or_default()),
-            later_push: if again {
-                LaterPush::AsksAgain
+            later_push: if pull.dismiss_stale_reviews_on_push {
+                LaterPush::TakesItBack
+            } else if pull.require_last_push_approval {
+                LaterPush::AsksAnybody
             } else {
                 LaterPush::KeepsIt
             },
@@ -273,7 +295,11 @@ impl Guarding {
 
 /// Returns whether `reviews` ask for a named team's approval, and of every file: where the patterns of one say so plainly, by `**` or `**/*`, and take none back.
 fn teams(reviews: &[TeamReview]) -> TeamsAsked {
-    let asked = || reviews.iter().filter(|review| review.minimum_approvals > 0);
+    let asked = || {
+        reviews.iter().filter(|review| match review.reviewer {
+            Reviewer::Team => review.minimum_approvals > 0,
+        })
+    };
     let every = |review: &TeamReview| {
         let patterns = || review.file_patterns.iter().map(String::as_str);
         patterns().any(|pattern| ["**", "**/*"].contains(&pattern))

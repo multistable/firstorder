@@ -40,6 +40,8 @@ pub(super) enum Told<'a> {
     MayBypass,
     /// Whether the account that asked may bypass the rules was not shown.
     BypassNotShown,
+    /// No account asked, and so whether one may bypass the rules is not known.
+    NoAccount,
     /// The rules were not shown.
     RulesNotShown,
     /// An older protection may guard it, which was not shown.
@@ -62,6 +64,7 @@ impl Told<'_> {
             | Self::KeptApproval
             | Self::MayBypass => LineLevel::Warn,
             Self::BypassNotShown
+            | Self::NoAccount
             | Self::RulesNotShown
             | Self::OlderNotShown
             | Self::OwnersNotShown => LineLevel::NotKnown,
@@ -112,13 +115,16 @@ impl Told<'_> {
                 "The main branch of `{repository}` is guarded by a count of approvals alone. firstorder's app can approve a pull request that somebody else opened, and an agent that writes code holds that right while it works."
             ),
             Self::KeptApproval => format!(
-                "An approval in `{repository}` still counts after a later push. An agent can add code to a pull request that was approved, and merge it before anybody saw that code."
+                "An approval in `{repository}` still counts after a later push. An agent can add code to a pull request that was approved, and it can be merged though whoever approved it never saw that code."
             ),
             Self::MayBypass => format!(
                 "The account that asked may bypass rules of {main}. Where that account is firstorder's app, those rules hold no agent back."
             ),
             Self::BypassNotShown => format!(
                 "Who may bypass the rules of {main} is not known: GitHub did not show it. This is no sign that all is well."
+            ),
+            Self::NoAccount => format!(
+                "Who may bypass the rules of {main} is not known: the command asked with no token, so GitHub answered for no account. This is no sign that all is well."
             ),
             Self::RulesNotShown => format!(
                 "What the rules of {main} ask is not known: GitHub did not show them. This is no sign that all is well."
@@ -152,13 +158,16 @@ impl Told<'_> {
                 "Ask for the team's approval of `**/*`, or for a code owner's approval too."
             }
             Self::KeptApproval => {
-                "In the ruleset that asks for approvals, have GitHub dismiss them when new commits are pushed, or ask for an approval of the last push."
+                "In the ruleset that asks for approvals, have GitHub dismiss them when new commits are pushed."
             }
             Self::MayBypass => {
                 "Take firstorder's app, and each role that it has, off the list of who may bypass the ruleset."
             }
             Self::BypassNotShown => {
                 "Look at who may bypass each ruleset of the branch: firstorder's app must not be among them."
+            }
+            Self::NoAccount => {
+                "Set `FIRSTORDER_FORGE_TOKEN` to a token of firstorder's app, or of an administrator, and ask again."
             }
             Self::RulesNotShown => {
                 "Look at the rulesets of the repository and of its organisation: one of them must ask for a pull request, and for a code owner's approval, or a named team's."

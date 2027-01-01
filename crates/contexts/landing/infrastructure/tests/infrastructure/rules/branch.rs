@@ -8,11 +8,11 @@ use landing_domain::guards::{
 use serde_json::{Value, json};
 use wiremock::ResponseTemplate;
 
-use crate::stand_in::answer;
+use crate::stand_in::{answer, forge_at};
 
 use super::{
-    COMMIT, OWNERS, RULES, RULESET, asked, guarded, of_one, parameters, read, refusal, rule, well,
-    with,
+    COMMIT, OWNERS, RULES, RULESET, asked, guarded, of_one, parameters, read, read_by, refusal,
+    rule, well, with,
 };
 
 /// Returns the rules that are read where GitHub gives `answer` of them, with the questions that were asked.
@@ -126,9 +126,28 @@ async fn who_may_bypass_a_ruleset_is_known_by_githubs_word_alone() {
     assert_eq!(read, RulesRead::Read(vec![BranchRule { asks, bypass }]));
 }
 
+/// Where no account asks, whether it may bypass the rules is not known, whatever GitHub says: its `never` is then said of nobody.
+///
+/// Scenario: a well guarded repository, whose ruleset GitHub answers with `never`, is read with no token.
+///
+/// Expected behavior:
+/// - what the rule asks is read, and that no account asked whether it may bypass it;
+/// - all else is read as by an account, and the ruleset was not asked for.
+#[tokio::test]
+async fn with_no_token_who_may_bypass_a_ruleset_is_not_known() {
+    let (read, heard) = read_by(guarded(), forge_at).await;
+
+    let asks = RuleAsks::Pull(asked());
+    let bypass = Bypass::NoAccount;
+    let mut expected = well();
+    expected.rules = RulesRead::Read(vec![BranchRule { asks, bypass }]);
+    assert_eq!(read, Ok(expected));
+    assert!(!heard.iter().any(|asked| asked == RULESET), "{heard:?}");
+}
+
 /// What a rule asks of a pull request is read from each of its fields, apart.
 ///
-/// Scenario: the rule is planted: for three approvals; for no owner's; with approvals that a later push leaves, and with those and the last push's own; and with teams: one for every file by `**/*`, and by `**`, one for one folder, one for every file but a folder, one of whom none has to approve, one for a folder beside one for every file, and GitHub's null.
+/// Scenario: the rule is planted: for three approvals; for no owner's; with approvals that a later push leaves, with those and an approval of the last push, and with that and approvals that are taken back; and with teams: one for every file by `**/*`, and by `**`, one for one folder, one for every file but a folder, one of whom none has to approve, one for a folder beside one for every file, and GitHub's null.
 ///
 /// Expected behavior:
 /// - each changes its own part of what is read, and no other.
@@ -140,10 +159,9 @@ async fn each_field_of_what_a_rule_asks_is_read_apart() {
 
     let three = planted(&[("required_approving_review_count", json!(3))]).await;
     let nobodys = planted(&[("require_code_owner_review", json!(false))]).await;
-    let kept = planted(std::slice::from_ref(&left)).await;
-    let last = planted(&[left, ("require_last_push_approval", json!(true))]).await;
+    let last = ("require_last_push_approval", json!(true));
 
-    let (approvals, owners, later_push) = (3, OwnersAsked::No, LaterPush::KeepsIt);
+    let (approvals, owners) = (3, OwnersAsked::No);
     assert_eq!(
         three,
         of_pull(PullRule {
@@ -152,14 +170,17 @@ async fn each_field_of_what_a_rule_asks_is_read_apart() {
         })
     );
     assert_eq!(nobodys, of_pull(PullRule { owners, ..asked() }));
-    assert_eq!(
-        kept,
-        of_pull(PullRule {
+    for (changes, later_push) in [
+        (vec![left.clone()], LaterPush::KeepsIt),
+        (vec![left, last.clone()], LaterPush::AsksAnybody),
+        (vec![last], LaterPush::TakesItBack),
+    ] {
+        let pull = PullRule {
             later_push,
             ..asked()
-        })
-    );
-    assert_eq!(last, of_pull(asked()));
+        };
+        assert_eq!(planted(&changes).await, of_pull(pull), "{changes:?}");
+    }
     for (reviews, teams) in [
         (json!([team(&["**/*"], 1)]), TeamsAsked::EveryPath),
         (json!([team(&["**"], 1)]), TeamsAsked::EveryPath),
@@ -221,7 +242,7 @@ async fn a_rule_that_guards_from_something_else_is_no_rule_of_a_change() {
 
 /// Rules that GitHub does not show, or that may not be all of them, or of which one does not read, are not read, and are never taken for no rule; what else guards the repository is read all the same.
 ///
-/// Scenario: GitHub does not show the rules, 403 and 404; gives them in no list; gives a rule of a pull request with no count of approvals; and gives a hundred rules, the most that it gives in one answer.
+/// Scenario: GitHub does not show the rules, 403 and 404; gives them in no list; gives a rule of a pull request with no count of approvals, one with a reviewer that is an integration and no team, and one with a reviewer of no sort; and gives a hundred rules, the most that it gives in one answer.
 ///
 /// Expected behavior:
 /// - of each, the rules were not read, and the workflow was.
@@ -231,12 +252,23 @@ async fn rules_that_are_not_shown_whole_are_not_read() {
     let fields = uncounted.as_object_mut().unwrap();
     fields.remove("required_approving_review_count").unwrap();
     let uncounted = json!([rule("pull_request", &uncounted)]);
+    let reviewed = |reviewer: &Value| {
+        let mut review = json!({"file_patterns": ["**/*"], "minimum_approvals": 1});
+        if !reviewer.is_null() {
+            review["reviewer"] = reviewer.clone();
+        }
+        let mut reviewed = parameters();
+        reviewed["required_reviewers"] = json!([review]);
+        answer(200, &json!([rule("pull_request", &reviewed)]))
+    };
     let full = json!(vec![json!({"type": "deletion", "ruleset_id": 42}); 100]);
     for answer in [
         refusal(403),
         refusal(404),
         answer(200, &json!({"rules": []})),
         answer(200, &uncounted),
+        reviewed(&json!({"id": 9, "type": "Integration"})),
+        reviewed(&Value::Null),
         answer(200, &full),
     ] {
         let (read, _) = with(RULES, answer).await;
