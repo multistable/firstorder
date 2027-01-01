@@ -194,8 +194,11 @@ fn formless(card: Option<&Card>, command: &Command, given: &Given) -> Option<&'s
         }
         Command::WithdrawAsk(withdraw) => {
             let ask = card.and_then(|card| card.asks.get(&withdraw.ask));
-            let private = ask.is_some_and(|ask| ask.put.private);
-            (!private).then_some("why an ask that everyone reads is withdrawn")
+            let engineers = ask.is_some_and(|ask| {
+                ask.put.private && ask.put.to == Open::Known(Addressee::Engineer)
+            });
+            (!engineers)
+                .then_some("why an ask that is not private for the card's engineer is withdrawn")
         }
         Command::Create(_) => Some("a new card"),
         Command::Split(_) => Some("a piece"),

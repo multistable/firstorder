@@ -8,11 +8,12 @@ use serde_json::json;
 use wire::Code;
 use wire::access::{Caller, Kind};
 use wire::board::{
-    Addressee, Ask, AskKind, Command, EditComment, Link, Move, Role, Tag, Target, WithdrawComment,
+    Addressee, Ask, AskId, AskKind, AskPut, Command, EditComment, Link, Move, Role, Tag, Target,
+    WithdrawComment,
 };
 use wire::log::Event;
 
-use super::{PRIVATE_TOO, ask, asked, comment, investigation, met, team, withdrawing};
+use super::{PRIVATE_TOO, ask, asked, comment, folded, investigation, met, team, withdrawing};
 use crate::fixtures::{INTERNAL_ALONE, apply, id, now, turn};
 use crate::table::{command_for, given_for, link, marked};
 
@@ -25,19 +26,32 @@ fn linking(kind: &str, target: Target) -> Command {
     })
 }
 
-/// Returns the card that the table of commands marks, with what an investigation wrote on it while its kind read internal data alone: the comment 60, for everyone, and the asks 61, open to everyone, and 62, private to the engineer.
+/// Returns the card that the table of commands marks, with what an investigation wrote on it while its kind read internal data alone: the comment 60, for everyone; the asks 61, which everyone reads, 62, private for the engineer, and 66, private for the reporter; and 67, private for everyone, which an older release took.
 fn worked() -> Card {
     let mut seq = 40;
-    let private = Command::Ask(Ask {
-        to: Addressee::Engineer,
-        private: Some(true),
-        ..asked(62, AskKind::Question)
-    });
-    let written = [comment(60, None, None), ask(61, AskKind::Question), private];
+    let private = |n, to| {
+        Command::Ask(Ask {
+            to,
+            private: Some(true),
+            ..asked(n, AskKind::Question)
+        })
+    };
+    let written = [
+        comment(60, None, None),
+        ask(61, AskKind::Question),
+        private(62, Addressee::Engineer),
+        private(66, Addressee::Reporter),
+    ];
     let card = written.iter().try_fold(marked(), |card, command| {
         apply(Some(card), command, &investigation(), now(), &mut seq).0
     });
-    card.unwrap()
+    let card = card.unwrap();
+    let older = AskPut {
+        ask: id(67),
+        to: Addressee::Everyone.into(),
+        ..card.asks[&id::<AskId>(62)].put.clone()
+    };
+    folded(card, &[Event::AskPut(older)])
 }
 
 /// Returns what a command met in a few words: the kind of each line that it wrote, `privately` where its words are private; or the code of its refusal.
@@ -93,6 +107,8 @@ fn rows() -> Vec<(Command, &'static str, &'static str)> {
         ),
         (withdrawing(61), "ask.withdrawn", "bad_request"),
         (withdrawing(62), "ask.withdrawn", "ask.withdrawn"),
+        (withdrawing(66), "ask.withdrawn", "bad_request"),
+        (withdrawing(67), "ask.withdrawn", "bad_request"),
         (tag("later"), "tag.added", "bad_request"),
         (tag("found"), "tag.added", "tag.added"),
         (command_for("untag"), "tag.removed", "tag.removed"),
@@ -113,7 +129,7 @@ fn rows() -> Vec<(Command, &'static str, &'static str)> {
 
 /// Each command of an investigation keeps its words as the page's table says: where its kind may read private data, a comment, an ask and a note are kept private, what holds words of its own and has no private form is refused, and what holds none is taken as ever; and of a build, whose kind reads internal data at the most, nothing changes.
 ///
-/// Scenario: on a card with no engineer stand a comment and two asks of an investigation, one open and one private. An investigation sends each command that it may, in each way that it may hold words, and then every other command of the board; and a build sends them all: first where the policy lets an investigation read internal data alone, and then where it may read private data too.
+/// Scenario: on a card with no engineer stand a comment and four asks of an investigation: one that everyone reads, and one private for each of the card's engineer, its reporter and everyone. An investigation sends each command that it may, in each way that it may hold words, and then every other command of the board; and a build sends them all: first where the policy lets an investigation read internal data alone, and then where it may read private data too.
 ///
 /// Expected behavior:
 /// - of an investigation, each writes what its row says, in both;
