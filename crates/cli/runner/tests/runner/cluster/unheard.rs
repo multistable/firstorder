@@ -4,8 +4,9 @@
 use std::time::Duration;
 
 use client::{Stop, Unbelieved};
+use firstorder_runner::suite::PoolUnderTest as _;
 use firstorder_runner::testing::{Call, ClusterInMemory, ClusterPlay, ProgramOfAPool};
-use firstorder_runner::{ClusterFailure, Finished, Launcher as _, Removed, Word};
+use firstorder_runner::{ClusterFailure, Finished, Held, Launcher as _, Removed, Standing, Word};
 use serde_json::json;
 use tokio::time::Instant;
 use tracing::Level;
@@ -274,6 +275,32 @@ fn a_cluster_that_is_not_believed_ends_a_runner_before_its_claim() {
         "call": "list", "code": "unbelieved", "message": "A call of the cluster failed.",
     });
     assert_eq!(lines[1..], [list]);
+}
+
+/// A making that is refused once an earlier one was heard and its answer lost is no failed start: the Job is there, so it is read before anything is said, and the attempt is never handed back while it may begin.
+///
+/// Scenario: card 1's claim is started, where the cluster makes its Job and the answer is lost, and the same making, asked again, is refused, as where a role was taken away between the two.
+///
+/// Expected behavior:
+/// - the start succeeds;
+/// - the pool holds the attempt, which runs, and one session of it began.
+#[test]
+fn a_making_refused_after_a_lost_answer_is_no_failed_start() {
+    let pool = OverACluster::default();
+    pool.cluster.play(vec![
+        ClusterPlay::LoseTheAnswer,
+        ClusterPlay::Refuse(403, "Forbidden"),
+    ]);
+
+    let start = pool.launcher.start(&claim(1));
+
+    assert_eq!(start, Ok(()));
+    let first = Held {
+        attempt: attempt(1),
+        standing: Standing::Runs,
+    };
+    assert_eq!(pool.launcher.held(), Ok(vec![first]));
+    assert_eq!(pool.started(attempt(1)), 1);
 }
 
 /// Of removals that are asked for together, each that the cluster refused failed alone, one whose answer never came is waited for, and none is gone where what the pool holds could not be read.
