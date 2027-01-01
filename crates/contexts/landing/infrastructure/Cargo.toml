@@ -15,6 +15,8 @@ workspace = true
 [dependencies]
 # A question's body, which is empty, and an answer's.
 bytes = { version = "1.12.2", default-features = false, features = ["std"] }
+# The query of a question that asks for a branch's pulls, whose name may hold any character.
+form_urlencoded = { version = "1.2.3", default-features = false, features = ["alloc"] }
 # A question's address and headers, an answer's status and headers, and a delivery's headers.
 http = { version = "1.4.0", default-features = false, features = ["std"] }
 # The time in a response's `date` and `x-ratelimit-reset`, as a limit's end.
