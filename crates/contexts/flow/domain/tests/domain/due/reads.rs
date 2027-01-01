@@ -2,7 +2,7 @@
 //! When a card's pulls are read again: a pull is due a read until it is merged, as its last pull line (of the log) holds it, and a card's next read is as its last reading says.
 
 use firstorder_flow_domain::{
-    DELIVERIES_GATHER_SECONDS, EffectId, EffectKind, KeptEffect, Looked, READ_EVERY_MINUTES,
+    DELIVERIES_GATHER_SECONDS, EffectId, EffectKey, KeptEffect, Looked, READ_EVERY_MINUTES,
     due_a_read, next_read,
 };
 use wire::board::{CardId, LinkId};
@@ -65,8 +65,7 @@ fn a_pull_is_due_a_read_until_it_is_merged() {
 fn a_cards_next_read_is_as_its_reading_says() {
     let tried = KeptEffect {
         id: EffectId::numbered(1),
-        card: CardId::numbered(1),
-        kind: EffectKind::ReadPulls,
+        key: EffectKey::ReadPulls(CardId::numbered(1)),
         tries: 2,
         due: at(0),
         ends: Some(at(200)),

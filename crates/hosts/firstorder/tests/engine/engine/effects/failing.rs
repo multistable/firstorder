@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use board_ports::Store as _;
-use flow_application::{Failure, KeptEffect};
+use flow_application::{EffectKey, Failure, KeptEffect};
 use flow_processes::{FailedTry, Rotation, Tried, beat};
 use landing_application::testing::{found, pull};
 use pg::Timeouts;
@@ -17,7 +17,7 @@ use wire::log::Event;
 
 use super::super::advance::accepted;
 use super::super::{Both, at, each};
-use super::{Held, again, linked, scripted};
+use super::{Held, again, card_of, linked, scripted};
 
 impl Both {
     /// Returns the lines (of the log) of `card` that say that an effect of its keeps failing, in order.
@@ -87,13 +87,14 @@ async fn ten_effects_that_no_try_can_begin_hold_back_no_other_past_the_second_be
         .iter()
         .map(|tried| {
             let why = tried.became.as_ref().unwrap_err();
-            (tried.card, (why.failure.code(), why.unkept.clone()))
+            let kept = (why.failure.code(), why.unkept.clone());
+            (card_of(tried.effect), kept)
         })
         .collect();
     let corrupt = unread.iter().map(|card| (*card, ("board_corrupt", None)));
     assert_eq!((beats[0].len(), failed), (10, corrupt.collect()));
     let performed = Tried {
-        card: waiting,
+        effect: EffectKey::ReadPulls(waiting),
         became: Ok(again(911)),
         rest: None,
     };
@@ -101,7 +102,10 @@ async fn ten_effects_that_no_try_can_begin_hold_back_no_other_past_the_second_be
     assert_eq!(forge.asked(), [vec![pull(11)]]);
     let kept: BTreeMap<_, _> = put_off
         .iter()
-        .map(|kept| (kept.card, (kept.due, kept.failing_since, kept.tries)))
+        .map(|kept| {
+            let left = (kept.due, kept.failing_since, kept.tries);
+            (card_of(kept.key), left)
+        })
         .collect();
     let failing = unread.iter().map(|card| (*card, (at(20), Some(at(10)), 0)));
     assert_eq!((put_off.len(), kept), (10, failing.collect()));
@@ -174,6 +178,35 @@ async fn a_try_that_nothing_settled_is_told_by_the_unit_that_begins_the_next() {
     assert_eq!(told, [vec![], vec![], line.clone(), line]);
 }
 
+/// A try that nothing settled is told by the time at which it failed, its own end, and not by the later one of the unit that begins the next: the hour is counted to when the try failed, however long after that the next begins.
+///
+/// Scenario: a card owes the reading of pull 1 from 8 s. Its first try fails at 10 s, over a forge that does not answer; its second begins at 3 429 s and is lost, as where its program dies, so that it ends at 3 609 s, a second short of an hour after the first failed; and the next begins at 4 510 s, over a forge that answers. On another database the second begins at 3 430 s, and ends at the hour.
+///
+/// Expected behavior:
+/// - of the one that ended a second short of the hour, the card's log says nothing, though more than an hour had passed as the next began;
+/// - of the one that ended at the hour, it says that the reading of the card's pulls fails since 10 s;
+/// - each next try is settled, and the effect is due again at the floor, 900 s after it.
+#[tokio::test]
+async fn a_lost_try_is_told_by_its_own_end() {
+    let failing = scripted(vec![(1, Err(ForgeFailure::Unreachable))]);
+    let answers = scripted(vec![(1, Ok(found(1, PullState::Open)))]);
+
+    let mut told = Vec::new();
+    for began in [3_429, 3_430] {
+        let mut both = Both::create().await;
+        let (_, made, effect) = both.owing_a_reading(&[1]).await;
+        both.tries(10, effect, &failing).await.0.unwrap();
+        both.lost(began, effect).await;
+        let next = both.performs(4_510, effect, &answers).await;
+        told.push((next, both.told(made).await));
+        both.remove().await;
+    }
+
+    let settled = Ok(again(5_410));
+    let at_the_hour = vec![fails_since(10)];
+    assert_eq!(told, [(settled.clone(), vec![]), (settled, at_the_hour)]);
+}
+
 /// Where another unit holds the head of the organisation's log as the effect's line is to be written, the unit that was to write it keeps nothing: the one that settles a failed try leaves the try to its end, and the one that begins the next begins none, so that the effect is put off, and asks nobody. The line is written, once, by the next that can.
 ///
 /// Scenario: a lock is waited for 200 ms. A card owes the reading of pull 1 from 8 s, and the effect is performed at 10 s over a forge that does not answer. Another unit accepts another card at 3 690 s, and stays open while the effect is performed at 3 700 s over the same forge, and while an engine beats at 4 800 s over one that answers. The unit ends, and an engine beats at 5 700 s.
@@ -217,7 +250,7 @@ async fn a_head_busy_as_the_line_is_to_be_written_puts_the_effect_off_without_a_
     };
     assert_eq!((unsettled, after_the_try), (Err(Failure::HeadBusy), stands));
     let busy = Tried {
-        card: made,
+        effect: effect.key,
         became: Err(FailedTry {
             failure: Failure::HeadBusy,
             unkept: None,

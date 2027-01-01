@@ -3,10 +3,9 @@
 
 use std::num::NonZeroU16;
 
-use flow_domain::{EffectId, EffectKind, KeptEffect};
+use flow_domain::{EffectId, EffectKey, KeptEffect};
 use wire::Time;
 use wire::access::OrganisationId;
-use wire::board::CardId;
 
 use crate::suite::Stores;
 use crate::suite::given::{
@@ -14,12 +13,9 @@ use crate::suite::given::{
 };
 use crate::{Cell, Effects, Failure, NOT_THE_EFFECTS_ORGANISATIONS, Store};
 
-/// The kind that the clauses take.
-const READ: EffectKind = EffectKind::ReadPulls;
-
 /// An effect is kept as it is given, to the microsecond, in a row whose id names it until it is removed; a unit dropped keeps nothing, and an effect owed anew has another id.
 ///
-/// Scenario: the card 1's effect is read before any is owed. It is owed, due at 5.000001 s. A unit keeps it tried twice, due at 900 s, its try ending at 1000.000002 s and failing since 3.000003 s; another keeps it settled, with neither time, and is dropped. It is read by its id and by its card. It is then removed, read both ways again, and owed anew.
+/// Scenario: the card 1's effect is read before any is owed. It is owed, due at 5.000001 s. A unit keeps it tried twice, due at 900 s, its try ending at 1000.000002 s and failing since 3.000003 s; another keeps it settled, with neither time, and is dropped. It is read by its id and by its key. It is then removed, read both ways again, and owed anew.
 ///
 /// Expected behavior:
 /// - before it is owed, there is none;
@@ -33,8 +29,8 @@ const READ: EffectKind = EffectKind::ReadPulls;
 pub async fn an_effect_is_kept_as_its_tries_leave_it_until_it_is_removed<S: Stores>(stores: &S) {
     let ours = organisation(ORGANISATION);
     let effects = stores.effects_of(&ours);
-    let before = of_card(stores, &ours, card(1)).await;
-    let first = owed(stores, &ours, card(1), at(5, 1)).await;
+    let before = of_key(stores, &ours, key(1)).await;
+    let first = owed(stores, &ours, key(1), at(5, 1)).await;
     let tried = KeptEffect {
         tries: 2,
         due: at(900, 0),
@@ -48,24 +44,23 @@ pub async fn an_effect_is_kept_as_its_tries_leave_it_until_it_is_removed<S: Stor
         failing_since: None,
         ..tried
     };
-    let unit = locked(stores, &ours, card(1)).await;
+    let unit = locked(stores, &ours, key(1)).await;
     drop(sure(
         effects.keep_effect(unit, &settled).await,
         "keep_effect",
     ));
 
     let kept = both_ways(stores, &ours, &first).await;
-    let unit = locked(stores, &ours, card(1)).await;
+    let unit = locked(stores, &ours, key(1)).await;
     let unit = effects.remove_effect(unit, &tried).await;
     stores.finish(sure(unit, "remove_effect")).await;
     let removed = both_ways(stores, &ours, &first).await;
-    let anew = owed(stores, &ours, card(1), at(6, 0)).await;
+    let anew = owed(stores, &ours, key(1), at(6, 0)).await;
 
     assert_eq!(before, None);
     let owed = KeptEffect {
         id: first.id,
-        card: card(1),
-        kind: READ,
+        key: key(1),
         tries: 0,
         due: at(5, 1),
         ends: None,
@@ -92,18 +87,18 @@ pub async fn a_second_unit_waits_for_an_effect_and_reads_what_the_first_kept<S: 
     stores: &S,
 ) {
     let ours = organisation(ORGANISATION);
-    let effect = owed(stores, &ours, card(1), at(1, 0)).await;
+    let effect = owed(stores, &ours, key(1), at(1, 0)).await;
     let tried = KeptEffect {
         tries: 1,
         ends: Some(at(182, 0)),
         ..effect
     };
-    let first = locked(stores, &ours, card(1)).await;
+    let first = locked(stores, &ours, key(1)).await;
     let kept = stores.effects_of(&ours).keep_effect(first, &tried).await;
     let first = sure(kept, "keep_effect");
 
     let (second, ()) = stores
-        .both(of_card(stores, &ours, card(1)), async {
+        .both(of_key(stores, &ours, key(1)), async {
             stores.waiting().await;
             stores.finish(first).await;
         })
@@ -128,13 +123,13 @@ pub async fn a_second_unit_waits_for_an_effect_and_reads_what_the_first_kept<S: 
 pub async fn the_effects_due_by_a_time_are_read_as_their_next_try_may_begin<S: Stores>(stores: &S) {
     let ours = organisation(ORGANISATION);
     let mut first = [
-        owed(stores, &ours, card(1), at(5, 0)).await,
-        owed(stores, &ours, card(4), at(5, 0)).await,
+        owed(stores, &ours, key(1), at(5, 0)).await,
+        owed(stores, &ours, key(4), at(5, 0)).await,
     ];
     first.sort_by_key(|effect| effect.id);
     let mut later = Vec::new();
     for (n, due, ends) in [(2, 1, 8), (3, 10, 2)] {
-        let effect = owed(stores, &ours, card(n), at(due, 0)).await;
+        let effect = owed(stores, &ours, key(n), at(due, 0)).await;
         let tried = KeptEffect {
             tries: 1,
             ends: Some(at(ends, 0)),
@@ -188,8 +183,8 @@ pub async fn the_cells_side_finds_an_organisation_that_owes_an_effect_alone<S: S
         organisation("gamma"),
     );
     let number = engine(stores, at(0, 0)).await;
-    let ours = owed(stores, &acme, card(1), at(5, 0)).await;
-    owed(stores, &gamma, card(1), at(5, 0)).await;
+    let ours = owed(stores, &acme, key(1), at(5, 0)).await;
+    owed(stores, &gamma, key(1), at(5, 0)).await;
     for id in [&beta, &gamma] {
         let unit = fenced_in(stores, id, at(1, 0), number).await;
         let store = stores.store_of(id);
@@ -231,22 +226,22 @@ pub async fn the_cells_side_finds_an_organisation_that_owes_an_effect_alone<S: S
 /// Where the store does not do what the clause states, as an assertion does.
 pub async fn one_card_owes_an_effect_in_each_of_two_organisations_apart<S: Stores>(stores: &S) {
     let (acme, beta) = (organisation(ORGANISATION), organisation(OTHER));
-    let ours = owed(stores, &acme, card(1), at(1, 0)).await;
-    let theirs = owed(stores, &beta, card(1), at(2, 0)).await;
+    let ours = owed(stores, &acme, key(1), at(1, 0)).await;
+    let theirs = owed(stores, &beta, key(1), at(2, 0)).await;
     let effects = stores.effects_of(&acme);
 
     let unit = stores.begin_in(acme.clone(), at(3, 0)).await;
     let (_, by_id) = sure(effects.effect(unit, theirs.id).await, "effect");
     let ten = sure(NonZeroU16::new(10).ok_or("zero"), "a limit");
     let due = sure(effects.due_effects(at(20, 0), ten).await, "due_effects");
-    let unit = locked(stores, &acme, card(1)).await;
+    let unit = locked(stores, &acme, key(1)).await;
     let unit = effects.remove_effect(unit, &ours).await;
     stores.finish(sure(unit, "remove_effect")).await;
 
     assert_eq!(by_id, None);
     assert_eq!(due, [ours]);
-    assert_eq!(of_card(stores, &acme, card(1)).await, None);
-    assert_eq!(of_card(stores, &beta, card(1)).await, Some(theirs));
+    assert_eq!(of_key(stores, &acme, key(1)).await, None);
+    assert_eq!(of_key(stores, &beta, key(1)).await, Some(theirs));
 }
 
 /// A unit bound to another organisation than the store's, or to none, is misused by each call of the effects' side, by the port's one sentence for it, and keeps nothing.
@@ -262,8 +257,8 @@ pub async fn one_card_owes_an_effect_in_each_of_two_organisations_apart<S: Store
 /// Where the store does not do what the clause states, as an assertion does.
 pub async fn a_unit_that_is_not_the_effects_organisations_is_misused<S: Stores>(stores: &S) {
     let (acme, beta) = (organisation(ORGANISATION), organisation(OTHER));
-    let ours = owed(stores, &acme, card(1), at(1, 0)).await;
-    let theirs = owed(stores, &beta, card(1), at(1, 0)).await;
+    let ours = owed(stores, &acme, key(1), at(1, 0)).await;
+    let theirs = owed(stores, &beta, key(1), at(1, 0)).await;
     let effects = stores.effects_of(&acme);
     let tried = KeptEffect { tries: 1, ..ours };
 
@@ -277,9 +272,9 @@ pub async fn a_unit_that_is_not_the_effects_organisations_is_misused<S: Stores>(
             }
         };
         met.push(effects.effect(begun().await, ours.id).await.err());
-        let lock = effects.lock_effect(begun().await, card(1), READ);
+        let lock = effects.lock_effect(begun().await, key(1));
         met.push(lock.await.err());
-        let owe = effects.owe(begun().await, card(2), READ, at(2, 0));
+        let owe = effects.owe(begun().await, key(2), at(2, 0));
         met.push(owe.await.err());
         met.push(effects.keep_effect(begun().await, &tried).await.err());
         met.push(effects.remove_effect(begun().await, &ours).await.err());
@@ -287,8 +282,8 @@ pub async fn a_unit_that_is_not_the_effects_organisations_is_misused<S: Stores>(
 
     let refused = Some(Failure::Misused(NOT_THE_EFFECTS_ORGANISATIONS));
     assert_eq!(met, vec![refused; 10]);
-    assert_eq!(of_card(stores, &acme, card(1)).await, Some(ours));
-    assert_eq!(of_card(stores, &beta, card(1)).await, Some(theirs));
+    assert_eq!(of_key(stores, &acme, key(1)).await, Some(ours));
+    assert_eq!(of_key(stores, &beta, key(1)).await, Some(theirs));
 }
 
 /// A call of the effects' side out of the unit's order, or of what the store does not keep so, is `Misused`, and the order that the port states is not, in a unit that was never fenced.
@@ -305,7 +300,7 @@ pub async fn a_unit_that_is_not_the_effects_organisations_is_misused<S: Stores>(
 pub async fn a_call_of_the_effects_out_of_order_is_misused<S: Stores>(stores: &S) {
     let ours = organisation(ORGANISATION);
     let effects = stores.effects_of(&ours);
-    let effect = owed(stores, &ours, card(1), at(1, 0)).await;
+    let effect = owed(stores, &ours, key(1), at(1, 0)).await;
     let tried = KeptEffect { tries: 1, ..effect };
     let unknown = KeptEffect {
         id: EffectId::numbered(1),
@@ -317,75 +312,80 @@ pub async fn a_call_of_the_effects_out_of_order_is_misused<S: Stores>(stores: &S
     for other_locked in [false, true] {
         let begun = || async {
             if other_locked {
-                locked(stores, &ours, card(2)).await
+                locked(stores, &ours, key(2)).await
             } else {
                 stores.begin(at(2, 0)).await
             }
         };
-        let owe = effects.owe(begun().await, card(1), READ, at(2, 0));
+        let owe = effects.owe(begun().await, key(1), at(2, 0));
         met.push(owe.await.err());
         met.push(effects.keep_effect(begun().await, &tried).await.err());
         met.push(effects.remove_effect(begun().await, &effect).await.err());
     }
     for unit in [
-        locked(stores, &ours, card(2)).await,
+        locked(stores, &ours, key(2)).await,
         fenced(stores, at(2, 0), number).await,
     ] {
-        met.push(effects.lock_effect(unit, card(1), READ).await.err());
+        met.push(effects.lock_effect(unit, key(1)).await.err());
     }
-    let whole = || locked(stores, &ours, card(1));
-    let owe = effects.owe(whole().await, card(1), READ, at(2, 0));
+    let whole = || locked(stores, &ours, key(1));
+    let owe = effects.owe(whole().await, key(1), at(2, 0));
     met.push(owe.await.err());
     met.push(effects.keep_effect(whole().await, &unknown).await.err());
     met.push(effects.remove_effect(whole().await, &unknown).await.err());
 
     let mut unit = whole().await;
     for n in [1, 2] {
-        let lock = effects.lock_effect(unit, card(n), READ).await;
+        let lock = effects.lock_effect(unit, key(n)).await;
         unit = sure(lock, "lock_effect").0;
     }
     let unit = sure(effects.keep_effect(unit, &tried).await, "keep_effect");
-    let unit = sure(effects.owe(unit, card(2), READ, at(2, 0)).await, "owe");
+    let unit = sure(effects.owe(unit, key(2), at(2, 0)).await, "owe");
     stores.finish(unit).await;
 
     let cases: Vec<_> = met.iter().map(|met| case(met.as_ref())).collect();
     assert_eq!(cases, [Some("Misused"); 11], "{met:?}");
 }
 
-/// Begins a unit of the organisation `id` that locks the effect that `card` owes.
+/// Returns the key of the reading of the pulls of the card numbered `n`.
+fn key(n: u8) -> EffectKey {
+    EffectKey::ReadPulls(card(n))
+}
+
+/// Begins a unit of the organisation `id` that locks the effect known by `key`.
 async fn locked<S: Stores>(
     stores: &S,
     id: &OrganisationId,
-    card: CardId,
+    key: EffectKey,
 ) -> <S::Store as Store>::Unit {
     let unit = stores.begin_in(id.clone(), at(2, 0)).await;
-    let locked = stores.effects_of(id).lock_effect(unit, card, READ).await;
+    let locked = stores.effects_of(id).lock_effect(unit, key).await;
     sure(locked, "lock_effect").0
 }
 
-/// Keeps that `card` of the organisation `id` owes an effect due at `due`, and returns it as the store keeps it.
-async fn owed<S: Stores>(stores: &S, id: &OrganisationId, card: CardId, due: Time) -> KeptEffect {
-    let unit = locked(stores, id, card).await;
-    let unit = stores.effects_of(id).owe(unit, card, READ, due).await;
+/// Keeps that the organisation `id` owes the effect known by `key`, due at `due`, and returns it as the store keeps it.
+async fn owed<S: Stores>(stores: &S, id: &OrganisationId, key: EffectKey, due: Time) -> KeptEffect {
+    let unit = locked(stores, id, key).await;
+    let unit = stores.effects_of(id).owe(unit, key, due).await;
     stores.finish(sure(unit, "owe")).await;
-    sure(of_card(stores, id, card).await.ok_or("no effect"), "owe")
+    sure(of_key(stores, id, key).await.ok_or("no effect"), "owe")
 }
 
 /// Keeps `effect` of the organisation `id` as it is given.
 async fn keep<S: Stores>(stores: &S, id: &OrganisationId, effect: &KeptEffect) {
-    let unit = locked(stores, id, effect.card).await;
+    let unit = locked(stores, id, effect.key).await;
     let unit = stores.effects_of(id).keep_effect(unit, effect).await;
     stores.finish(sure(unit, "keep_effect")).await;
 }
 
-/// Returns the effect that `card` of the organisation `id` owes, as a unit that writes nothing locks and reads it.
-async fn of_card<S: Stores>(stores: &S, id: &OrganisationId, card: CardId) -> Option<KeptEffect> {
+/// Returns the effect known by `key` that the organisation `id` owes, as a unit that writes nothing locks and reads it.
+async fn of_key<S: Stores>(stores: &S, id: &OrganisationId, key: EffectKey) -> Option<KeptEffect> {
     let unit = stores.begin_in(id.clone(), at(9, 0)).await;
-    let read = stores.effects_of(id).lock_effect(unit, card, READ).await;
+    let read = stores.effects_of(id).lock_effect(unit, key).await;
     sure(read, "lock_effect").1
 }
 
-/// Returns `effect` of the organisation `id` as the store keeps it now, read by its id, and then by its card.
+/// Returns `effect` of the organisation `id` as the store keeps it now, read by its id, and then by its key.
 async fn both_ways<S: Stores>(
     stores: &S,
     id: &OrganisationId,
@@ -396,7 +396,7 @@ async fn both_ways<S: Stores>(
         stores.effects_of(id).effect(unit, effect.id).await,
         "effect",
     );
-    [by_id, of_card(stores, id, effect.card).await]
+    [by_id, of_key(stores, id, effect.key).await]
 }
 
 /// Returns which organisations the cell's side finds due at `at`, with the forge resting until `rest`, where it rests.

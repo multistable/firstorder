@@ -37,6 +37,11 @@ impl AppClient {
         let visible = !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_graphic());
         visible.then(|| Self(text.to_owned()))
     }
+
+    /// Returns the client id as it is written.
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 /// The program's app at the forge: the client id that the forge gave it, and its key.
