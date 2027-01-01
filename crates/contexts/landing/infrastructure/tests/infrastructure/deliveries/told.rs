@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the adapter tells of a delivery by the forge's port, and which of the events that the program reads name a pull, as law 22 of `docs/spec/landing.md` says.
 
-use firstorder_landing_infrastructure::GitHub;
 use firstorder_landing_infrastructure::deliveries::said;
 use landing_ports::{Forge as _, Unreadable};
-use wiremock::MockServer;
+use outward::Does;
 
 use super::bodies::{body, event, pull, read_events};
+use crate::stand_in::in_memory;
 
 /// The forge on GitHub tells what a delivery says by the delivery alone, and asks GitHub nothing; and five of the events that the program reads name a pull.
 ///
@@ -18,8 +18,7 @@ use super::bodies::{body, event, pull, read_events};
 /// - the last is refused as no object, and the stand-in was asked nothing.
 #[tokio::test]
 async fn five_of_the_events_name_a_pull_and_the_forge_is_asked_nothing() {
-    let server = MockServer::start().await;
-    let forge = GitHub::new(&server.uri(), None).unwrap();
+    let (mut server, forge) = in_memory(vec![Does::KeepsSilent]);
     let mut named = Vec::new();
 
     for name in read_events() {
@@ -32,7 +31,7 @@ async fn five_of_the_events_name_a_pull_and_the_forge_is_asked_nothing() {
         }
     }
     let refused = forge.told(&event("push"), "[]");
-    let asked = server.received_requests().await.unwrap();
+    let asked = server.heard();
 
     assert_eq!(
         named,

@@ -81,6 +81,7 @@ fn main() -> std::io::Result<ExitCode> {
         forge: read::OnGitHub {
             address: landing_infrastructure::ADDRESS,
             token: std::env::var_os(cli::FORGE_TOKEN_VARIABLE),
+            outward: &outward::Outward::new,
         },
         opener: database::Opener {
             regions: database::REGION_VARIABLES.map(std::env::var_os),

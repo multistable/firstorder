@@ -14,6 +14,7 @@ use landing_application::testing::{Scripted, found, pull};
 use landing_domain::Said;
 use landing_infrastructure::GitHub;
 use landing_ports::Forge;
+use outward::TestServer;
 use pg::Transaction;
 use serde_json::{Value, json};
 use wire::board::{CardId, LinkAdded, LinkKind, Target};
@@ -139,9 +140,10 @@ pub(super) fn over(forge: impl Forge + 'static) -> Arc<Landing> {
     Landing::new(forge).into()
 }
 
-/// Returns landing over GitHub at an address where nothing listens, so that a test that asks it anything fails. A test makes one alone, since each reads the machine's roots of trust.
+/// Returns landing over a stand-in for GitHub that is not there, so that a test that asks it anything fails.
 pub(super) fn github() -> Arc<Landing> {
-    over(GitHub::new("http://127.0.0.1:1", None).unwrap())
+    let (_, outward) = TestServer::start(Vec::new(), None).unwrap();
+    over(GitHub::new(outward, "http://127.0.0.1", None).unwrap())
 }
 
 /// Returns a body as GitHub writes one that says that `action` was done to pull 1, with the fields that the program reads of every event that names a pull.
