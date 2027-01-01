@@ -35,7 +35,7 @@ use tokio::sync::oneshot;
 use wire::{Code, Saying};
 
 use super::signing::tests::Folder;
-use super::{Ready, SETTINGS, Settings, bound, listening, run, served};
+use super::{Ready, SETTINGS, Settings, SigningIn, bound, listening, run, served};
 use crate::database::tests::{by_password, opener};
 use crate::handed::address_as;
 use crate::refusals::{unopened, unstored};
@@ -115,6 +115,8 @@ where
     let ready = Ready {
         socket,
         line: listening(&listened),
+        opens: None,
+        signing_in: SigningIn::Nobody,
         front: test.as_role(callers).unwrap(),
         engine: test.as_role(platform).unwrap(),
         landing: nowhere(),
@@ -137,8 +139,8 @@ fn heard(saying: &Saying) -> SocketAddr {
             assert_eq!(whom, &None, "{saying:?}");
             address.parse().unwrap()
         }
-        Saying::Beating | Saying::StandingBy | Saying::Step(_) => {
-            panic!("the server said what its engine does, not where it listens: {saying:?}")
+        Saying::Beating | Saying::StandingBy | Saying::Step(_) | Saying::Opens(_) => {
+            panic!("the server said another thing than where it listens: {saying:?}")
         }
     }
 }

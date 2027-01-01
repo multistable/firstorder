@@ -13,11 +13,11 @@ mod pools;
 mod ready;
 mod sign_in;
 mod signing;
+mod socket;
 mod turns;
 
 use std::future::{Future, IntoFuture};
-use std::io::{self, ErrorKind};
-use std::net::SocketAddr;
+use std::io;
 use std::time::Duration;
 
 use access_infrastructure::PostgresRoutes;
@@ -33,12 +33,11 @@ use flow_infrastructure::PostgresFleet;
 use landing_application::{Landing, Receiving};
 use landing_infrastructure::deliveries::Secret;
 use pg::{Address, Bound, Database, Reading};
-use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{Signal, SignalKind, signal};
 use tokio::sync::{oneshot, watch};
 use wire::access::OrganisationId;
-use wire::{Code, Saying, Served};
+use wire::{Saying, Served};
 
 use crate::database::Opener;
 use crate::machine::runtime;
@@ -47,7 +46,9 @@ use crate::refusals::{OpenedBy, unasked, unserved};
 use crate::tables;
 
 use looped::{beside, looped};
+pub(crate) use sign_in::SigningIn;
 use signing::{Keys, Signer};
+use socket::{bound, listening, listens};
 
 /// The path at which the server answers that it runs, which the chart's probes of a start and of a life ask, as a test of the charts' checks holds.
 const HEALTH: &str = "/healthz";
@@ -133,7 +134,7 @@ where
                 .as_deref()
                 .map(deliveries::secret)
                 .transpose()?;
-            let people = issuer.as_deref().map(sign_in::read).transpose()?;
+            let signing_in = SigningIn::read(issuer.as_deref())?;
             let (socket, listened) = bound(listen, ListenFlag::REQUESTS).await?;
             let scraped = match metrics {
                 Some(metrics) => Some(bound(metrics, ListenFlag::METRICS).await?.0),
@@ -144,7 +145,15 @@ where
             let fleet = PostgresFleet::new(database.clone());
             let router = metrics::router(fleet, metrics::LIMIT);
             let answers = |stop| {
-                let front = answering(socket, database, keys, secret, people, stop, settings.stop);
+                let front = answering(
+                    socket,
+                    database,
+                    keys,
+                    secret,
+                    signing_in,
+                    stop,
+                    settings.stop,
+                );
                 metrics::beside(scraped, router, front)
             };
             part::front(&line, answers, stops, saying).await?;
@@ -160,32 +169,6 @@ where
         }
     };
     Ok(Served { listened })
-}
-
-/// Listens on `listen`, and returns the socket with the address that it listens on, as a line says it: `listen`, or the port that the system chose where that is `0`. `flag` is the one that gave it.
-///
-/// # Errors
-///
-/// What [`unbound`] says; and `bug` where the system does not say where the socket listens.
-async fn bound(
-    listen: SocketAddr,
-    flag: ListenFlag,
-) -> Result<(TcpListener, String), Box<Refused>> {
-    let socket = TcpListener::bind(listen)
-        .await
-        .map_err(|error| unbound(&error, flag, listen))?;
-    let listened = socket.local_addr().map_err(|error| {
-        Refused::bug(&format!("The address listened on is not known: {error}."))
-    })?;
-    Ok((socket, listened.to_string()))
-}
-
-/// Returns `serve`'s line that says that it listens on `listened`, which names nobody.
-fn listening(listened: &str) -> Saying {
-    Saying::Listening {
-        address: listened.to_owned(),
-        whom: None,
-    }
 }
 
 /// Opens for the command of `by` the database that the part `part` is to run on, at `address`, whose user is the part's own database role, and reads by [`standing`] whether it may. `refused` says why a database could not be opened.
@@ -233,6 +216,10 @@ pub(crate) struct Ready {
     pub(crate) socket: TcpListener,
     /// The line that it says once it serves, which says where it listens.
     pub(crate) line: Saying,
+    /// The line that it says right after, which says where the person who runs it signs in from a browser; none where it signs nobody in so.
+    pub(crate) opens: Option<Saying>,
+    /// How people sign in to its front from a browser.
+    pub(crate) signing_in: SigningIn,
     /// The front's database, as [`opened`] opened it.
     pub(crate) front: Database,
     /// The engine's, of the same tables and as another database role, as [`opened`] opened it.
@@ -243,13 +230,13 @@ pub(crate) struct Ready {
     pub(crate) settings: Settings,
 }
 
-/// Serves what `ready` holds on the front's database, and runs the engine's loop beside on the engine's, until what `stops` gives ends, and says to `saying` the line of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. Its front signs by a key that it draws as it starts, by [`Keys::drawn`], and its engine by another, so that one machine needs none; and its front takes no delivery of the forge's app, whose secret it is not given, and is told of no issuer. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once, and sooner where work waits; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells, and each card that it passed over, is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most; one that is still being answered then goes on until the program ends. Then, or once the requests are answered, where that comes first, it tells the engine's loop to stop, as [`beside`] says, waits for it as long again at most, and ends. Where the loop ends before it is told to stop, this ends at once, with the loop.
+/// Serves what `ready` holds on the front's database, and runs the engine's loop beside on the engine's, until what `stops` gives ends, and says to `saying` the lines of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. Its front signs by a key that it draws as it starts, by [`Keys::drawn`], and its engine by another, so that one machine needs none; and its front takes no delivery of the forge's app, whose secret it is not given, and signs people in as `ready` says.
 ///
-/// It calls `stops` only once it serves. For `up` on a database that is named, as for a part that `serve` runs alone, the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on; `up` on a Postgres of its own took them as soon as that ran, so that one that comes while the tables are made ends that Postgres too, and `stops` gives the stop that it holds. It says its line only after that, so that a refusal is its one line, and a stop sent on seeing the line is taken. Where that line did not go out, it ends at once, before it serves, since nobody would know where.
+/// It calls `stops` only once it serves. For `up` on a database that is named, as for a part that `serve` runs alone, the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on; `up` on a Postgres of its own took them as soon as that ran, so that one that comes while the tables are made ends that Postgres too, and `stops` gives the stop that it holds. It says its lines only after that, so that a refusal is its one line, and a stop sent on seeing the first is taken. Where one of them did not go out, it ends at once, before it serves, since nobody would know where.
 ///
 /// # Errors
 ///
-/// What [`Keys::drawn`] and `stops` refuse; and `bug` where the line did not go out, the server stopped of itself, or the engine's loop ended otherwise than by its stop.
+/// What [`Keys::drawn`] and `stops` refuse; and `bug` where a line did not go out, the server stopped of itself, or the engine's loop ended otherwise than by its stop.
 pub(crate) async fn run<S, F>(
     ready: Ready,
     stops: S,
@@ -262,6 +249,8 @@ where
     let Ready {
         socket,
         line,
+        opens,
+        signing_in,
         front,
         engine,
         landing,
@@ -271,8 +260,11 @@ where
     let keys = Keys::drawn(Signer::Front)?;
     let stop = stops()?;
     listens(&line, saying)?;
+    if let Some(opens) = &opens {
+        listens(opens, saying)?;
+    }
     beside(
-        answering(socket, front, keys, None, None, stop, settings.stop),
+        answering(socket, front, keys, None, signing_in, stop, settings.stop),
         |halted, standing| looped(engine, halted, standing),
         saying,
         settings.stop,
@@ -280,21 +272,7 @@ where
     .await
 }
 
-/// Says to `saying` the line `line`, which says where the server listens.
-///
-/// # Errors
-///
-/// `bug` where it did not go out: the server then ends before it serves, since nobody would know where.
-fn listens(line: &Saying, saying: &mut dyn FnMut(&Saying) -> bool) -> Result<(), Box<Refused>> {
-    if saying(line) {
-        return Ok(());
-    }
-    Err(Refused::bug(
-        "The line that says where the server listens did not go out, so it does not serve.",
-    ))
-}
-
-/// Answers the requests that come to `socket`, on the stores that [`stores`], [`pools::each`], [`turns::each`] and [`cards::each`] make of `database` for each, its attempt tokens signed, and known, by `keys`, and the deliveries of the forge's app told by `secret`, or none taken where there is none, and its people signed in from a browser by `people`, whose public address each endpoint is told, until `stop` ends, and then the requests that it is answering, for `bound` at most, as [`ended`] says. A `claim` that waits is told of the stop as it begins, and is answered at once.
+/// Answers the requests that come to `socket`, on the stores that [`stores`], [`pools::each`], [`turns::each`] and [`cards::each`] make of `database` for each, its attempt tokens signed, and known, by `keys`, and the deliveries of the forge's app told by `secret`, or none taken where there is none, and its people signed in from a browser as `signing_in` says, whose public address each endpoint is told, until `stop` ends, and then the requests that it is answering, for `bound` at most, as [`ended`] says. A `claim` that waits is told of the stop as it begins, and is answered at once.
 ///
 /// # Errors
 ///
@@ -304,7 +282,7 @@ async fn answering(
     database: Database,
     keys: Keys,
     secret: Option<Secret>,
-    people: Option<sign_in::People>,
+    signing_in: SigningIn,
     stop: impl Future<Output = ()> + Send + 'static,
     bound: Duration,
 ) -> Result<(), Box<Refused>> {
@@ -313,8 +291,8 @@ async fn answering(
     let calls = pools::each(bind.clone(), keys.clone(), waits);
     let hosts = turns::each(bind.clone(), keys.clone());
     let cards = cards::each(bind.clone());
-    let public = people.as_ref().map(|people| people.public.clone());
-    let signing_in = sign_in::addresses(people, bind.clone());
+    let public = signing_in.public().cloned();
+    let signing_in = sign_in::addresses(signing_in, bind.clone());
     let stores = stores(bind);
     let made = stores.clone();
     let routes = PostgresRoutes::new(database.clone());
@@ -462,31 +440,6 @@ async fn status(database: &Database) -> StatusCode {
         Ok(()) => StatusCode::OK,
         Err(_) => StatusCode::SERVICE_UNAVAILABLE,
     }
-}
-
-/// Reads why `listen`, the address that `flag` gives, could not be listened on: held already, `address_taken`, by another program, or by this one, whose line may give two addresses that are spelled apart and that the system takes for one; for any other reason, `usage`, with the system's words, since the address is what is wrong. The fix says how the address is written as the flag's own reader takes it.
-fn unbound(error: &io::Error, flag: ListenFlag, listen: SocketAddr) -> Box<Refused> {
-    let ListenFlag { name, written } = flag;
-    let unbound = if error.kind() == ErrorKind::AddrInUse {
-        Refused::new(
-            Code::AddressTaken,
-            &format!(
-                "The address that `{name}` gives, `{listen}`, is held already: by another program, or by this one, where the two addresses that its line gives are one to the system."
-            ),
-            &format!(
-                "Give `{name}` an address that nothing holds, written `{written}`, or stop the program that holds this one."
-            ),
-        )
-    } else {
-        Refused::usage(
-            &format!("The address `{listen}` cannot be listened on: {error}."),
-            &format!(
-                "Give `{name}` an address of this machine, written `{written}`, with a port that its user may take."
-            ),
-        )
-    };
-    let key = name.trim_start_matches('-');
-    unbound.told([(key, Value::from(listen.to_string()))])
 }
 
 #[cfg(test)]

@@ -15,7 +15,7 @@ use wire::access::OrganisationId;
 
 use super::mounts::{addresses, mounted, unasked};
 use crate::serve::signing::{Keys, Signer};
-use crate::serve::{HEALTH, READY, router, sign_in};
+use crate::serve::{HEALTH, READY, SigningIn, router, sign_in};
 
 /// The app's own table of its addresses, whose rows each open with a pattern.
 const TABLE: &str = include_str!("../../../../../../ui/app/src/shell/addresses.ts");
@@ -33,7 +33,9 @@ fn whole() -> Router<Database> {
         |_| panic!("a router is made without what the readers of its cards ask"),
         None::<Deliveries>,
         (
-            sign_in::addresses(None, |_| panic!("a router is made without its browsers")),
+            sign_in::addresses(SigningIn::Nobody, |_| {
+                panic!("a router is made without its browsers")
+            }),
             None,
         ),
     )
