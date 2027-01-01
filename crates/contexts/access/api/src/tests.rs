@@ -127,6 +127,44 @@ fn a_person_is_told_one_thing_for_every_case_of_one_kind() {
     }
 }
 
+/// The program's log says whose store failed a sign-in, by the failure's own code, since access's store and the board's are both written in as a person signs in, and whoever runs the program looks at the rows of the one that it names.
+///
+/// Scenario: the word of the log, and what the person is told, are asked for of each failure of access's store and of one of the board's that does not read, as a request begins, as it comes back and as a code is shown at `up`.
+///
+/// Expected behavior:
+/// - each has one word at all three, its own code: `access_busy`, `access_lost`, `access_misused`, `access_corrupt`, and `board_corrupt` of the board's;
+/// - the first two are told as `Busy`, and the others as `Bug`.
+#[test]
+fn a_store_that_failed_a_sign_in_is_named_by_its_own_code() {
+    let failures = || {
+        [
+            Failure::Busy,
+            Failure::Lost,
+            Failure::Misused("one"),
+            Failure::Corrupt("two".to_owned()),
+            Failure::AnotherStore {
+                code: "board_corrupt",
+                sentence: "three".to_owned(),
+            },
+        ]
+    };
+    let owed = [
+        ("access_busy", Told::Busy),
+        ("access_lost", Told::Busy),
+        ("access_misused", Told::Bug),
+        ("access_corrupt", Told::Bug),
+        ("board_corrupt", Told::Bug),
+    ];
+    for cases in [
+        begun(failures().map(NotBegun::Store)),
+        back(failures().map(NotBack::Store)),
+        shown(failures().map(Unopened::Store)),
+    ] {
+        let said: Vec<_> = cases.iter().map(|case| (case.word, case.told)).collect();
+        assert_eq!(said, owed);
+    }
+}
+
 /// Whoever shows a code at `up` and is not signed in is told what became of it, as far as they may know, and what to do next; and where the store did not answer, so that the code may be spent, what to do if it was.
 ///
 /// Scenario: what a person is answered is asked for, of an `up` that said no address, of a code that was used, of what reads as no code, of another code and of one that has ended, and of a store that did not answer in time and one whose connection went.

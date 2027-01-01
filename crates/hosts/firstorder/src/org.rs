@@ -357,7 +357,11 @@ fn unfinished(
         | board_application::Failure::Raced
         | board_application::Failure::Misused(_)
         | board_application::Failure::Unread(_)
-        | board_application::Failure::Corrupt(_) => match removed(file) {
+        | board_application::Failure::Corrupt(_)
+        | board_application::Failure::AnotherStore {
+            code: _,
+            sentence: _,
+        } => match removed(file) {
             Ok(()) => unstored(failure, address, doing, command),
             Err(left) => left,
         },

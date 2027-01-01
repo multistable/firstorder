@@ -34,7 +34,11 @@ pub(crate) async fn keep<B: Store>(board: &B, unit: B::Unit) -> Result<(), Unmad
         | board_application::Failure::Raced
         | board_application::Failure::Misused(_)
         | board_application::Failure::Unread(_)
-        | board_application::Failure::Corrupt(_) => Unmade::Failed(Failure::Board(failure)),
+        | board_application::Failure::Corrupt(_)
+        | board_application::Failure::AnotherStore {
+            code: _,
+            sentence: _,
+        } => Unmade::Failed(Failure::Board(failure)),
     })
 }
 

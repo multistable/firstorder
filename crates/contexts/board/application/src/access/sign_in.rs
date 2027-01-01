@@ -117,14 +117,20 @@ async fn append<S: Store>(
     Ok(unit)
 }
 
-/// Returns what `failure`, of the board's store, is to whoever signs in, or asks who they are, as access's case of the same meaning: a unit that another raced may be begun again, as one that was given no lock.
+/// Returns what `failure`, of the board's store, is to whoever signs in, or asks who they are. Busy and lost are the one database's, whichever store met them, and a unit that another raced may be begun again, as one that was given no lock; any other goes on by the board's own code, so that the log says whose store it was.
 pub(super) fn board_failed(failure: Failure) -> access_application::Failure {
+    let code = failure.code();
     match failure {
         Failure::Busy(_) | Failure::Raced => access_application::Failure::Busy,
         Failure::Lost => access_application::Failure::Lost,
-        Failure::Misused(sentence) => access_application::Failure::Misused(sentence),
-        Failure::Unread(Unread { board: _, sentence }) | Failure::Corrupt(sentence) => {
-            access_application::Failure::Corrupt(sentence)
+        Failure::Misused(sentence) => access_application::Failure::AnotherStore {
+            code,
+            sentence: sentence.to_owned(),
+        },
+        Failure::Unread(Unread { board: _, sentence })
+        | Failure::Corrupt(sentence)
+        | Failure::AnotherStore { code: _, sentence } => {
+            access_application::Failure::AnotherStore { code, sentence }
         }
     }
 }

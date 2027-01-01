@@ -68,18 +68,8 @@ impl Failure {
     #[must_use]
     pub const fn may_pass(&self) -> bool {
         match self {
-            Self::Access(failure) => match failure {
-                access_application::Failure::Busy | access_application::Failure::Lost => true,
-                access_application::Failure::Misused(_)
-                | access_application::Failure::Corrupt(_) => false,
-            },
-            Self::Board(failure) => match failure {
-                board_application::Failure::Busy(_) | board_application::Failure::Lost => true,
-                board_application::Failure::Raced
-                | board_application::Failure::Misused(_)
-                | board_application::Failure::Unread(_)
-                | board_application::Failure::Corrupt(_) => false,
-            },
+            Self::Access(failure) => failure.may_pass(),
+            Self::Board(failure) => failure.may_pass(),
         }
     }
 
@@ -87,12 +77,7 @@ impl Failure {
     #[must_use]
     pub const fn code(&self) -> &'static str {
         match self {
-            Self::Access(failure) => match failure {
-                access_application::Failure::Busy => "access_busy",
-                access_application::Failure::Lost => "access_lost",
-                access_application::Failure::Misused(_) => "access_misused",
-                access_application::Failure::Corrupt(_) => "access_corrupt",
-            },
+            Self::Access(failure) => failure.code(),
             Self::Board(failure) => failure.code(),
         }
     }

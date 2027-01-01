@@ -415,11 +415,11 @@ async fn each_refusal_of_what_is_no_making_says_what_to_do() {
 
 /// A making that made no pool is answered by why, and says what to do: where the pool is there already, where its caller may not make one, and where it failed, so that whoever lost the answer to one that was made learns what they then meet, and whom to tell, since its token was shown to nobody.
 ///
-/// Scenario: the pool `main` is asked for over a stand-in that has it already; over one that refuses its caller; over one whose answer was lost as the pool was being kept; over one whose connection was lost before that; over one that could draw no token; and over one whose store is busy as it looks the caller's token up.
+/// Scenario: the pool `main` is asked for over a stand-in that has it already; over one that refuses its caller; over one whose answer was lost as the pool was being kept; over one whose connection was lost before that, and one where a lock was not given; over one that could draw no token; and over one whose store is busy as it looks the caller's token up.
 ///
 /// Expected behavior:
-/// - they are 409 `already_exists`, 403 `not_permitted`, 409 `answer_lost`, 503 `busy`, 500 `bug` and 503 `busy`, and the two that are busy alone may be sent again;
-/// - each has the fix that this test writes out, and the third, the fourth and the bug the sentence, which says of the third that the pool may have been kept, of the fourth that nothing was, and of the bug `no_token`.
+/// - they are 409 `already_exists`, 403 `not_permitted`, 409 `answer_lost`, 503 `busy` twice, 500 `bug` and 503 `busy`, and the three that are busy alone may be sent again;
+/// - each has the fix that this test writes out, and the third to the sixth the sentence, which says of the third that the pool may have been kept, of the two after it that nothing was, and of the bug `no_token`.
 #[tokio::test]
 async fn a_pool_that_was_not_made_is_answered_by_why() {
     let lost = Failure::Board(board_application::Failure::Lost);
@@ -429,6 +429,7 @@ async fn a_pool_that_was_not_made_is_answered_by_why() {
         Does::Refuses,
         Does::Fails(Unmade::Unknown),
         Does::Fails(Unmade::Failed(lost)),
+        Does::Fails(Unmade::Failed(Failure::HeadBusy)),
         Does::Fails(Unmade::Failed(Failure::NoToken)),
         Does::KnowsNobody(Failure::Access(access_ports::Failure::Busy)),
     ] {
@@ -456,6 +457,10 @@ async fn a_pool_that_was_not_made_is_answered_by_why() {
             "Make the same request again once the store answers.",
         ),
         (
+            (503, "busy", true),
+            "Make the same request again once the store answers.",
+        ),
+        (
             (500, "bug", false),
             "Report the refusal, with the request that met it.",
         ),
@@ -468,12 +473,14 @@ async fn a_pool_that_was_not_made_is_answered_by_why() {
         assert_eq!(refusal(answer), (status, json!(code), json!(again)));
         assert_eq!(answer.1["fix"], fix);
     }
-    let said = [2, 3, 4].map(|n| answers[n].1["error"]["message"].as_str().unwrap());
+    let said = [2, 3, 4, 5].map(|n| answers[n].1["error"]["message"].as_str().unwrap());
+    let busy = "The store did not answer in time, or the connection to it went, before the pool was kept, so nothing was kept.";
     assert_eq!(
         said,
         [
             "The making of the pool was sent to the store, and its answer was lost: the pool and its token may both have been kept, or neither, and which it was is not known.",
-            "The store did not answer in time, or the connection to it went, before the pool was kept, so nothing was kept.",
+            busy,
+            busy,
             "The request was not answered: it failed as `no_token`.",
         ]
     );
