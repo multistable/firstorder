@@ -8,7 +8,7 @@ use wire::access::OrganisationId;
 use crate::bound;
 use crate::failures::{of, read};
 
-/// The routes of the cell whose shape [`migrate`](crate::migrate) made. The program reads them as the callers' database role, which alone is granted them beside the tables' owner.
+/// The routes of the cell whose shape [`migrate`](crate::migrate) made. The program reads them as the callers' database role. The platform's keeps one as an installation is bound, by [`PostgresStore`](crate::PostgresStore), and reads one there alone.
 pub struct PostgresRoutes {
     /// The database, bound to no organisation, whose connections its transactions take.
     database: Database,

@@ -15,11 +15,9 @@ pub enum CardState {
     Agent(AgentState),
     /// A person holds it: an open one, or a closed one whose reporter is still to be told of its decline.
     Taken,
-    /// The tag `paused` holds its turns, and `quarantined` does not.
+    /// The tag `paused` holds its turns.
     Paused,
-    /// The tag `quarantined` holds its turns.
-    Quarantined,
-    /// This tag, another of the policy's, holds its turns, and neither of those two does.
+    /// This tag, another of the policy's, holds its turns, and `paused` does not.
     HeldByTag(TagId),
     /// It is closed, was declined, and owes its reporter the telling.
     DeclineUntold,
@@ -97,7 +95,6 @@ impl CardState {
             Self::Agent(state) => state.code(),
             Self::Taken => StateCode::Taken,
             Self::Paused => StateCode::Paused,
-            Self::Quarantined => StateCode::Quarantined,
             Self::HeldByTag(_) => StateCode::HeldByTag,
             Self::DeclineUntold => StateCode::DeclineUntold,
             Self::AwaitsYes => StateCode::AwaitsYes,
@@ -126,7 +123,6 @@ impl CardState {
             }
             Self::Taken
             | Self::Paused
-            | Self::Quarantined
             | Self::HeldByTag(_)
             | Self::AwaitsYes
             | Self::NobodyAccepts(_)
@@ -170,9 +166,6 @@ impl CardState {
             }
             Self::Paused => {
                 "The card is paused. No agent works on it until an engineer lets it go on."
-            }
-            Self::Quarantined => {
-                "The card is set apart for a person to look at. No agent works on it until an engineer clears it."
             }
             Self::DeclineUntold => {
                 "The card was declined. An agent is still to tell whoever asked for it."
