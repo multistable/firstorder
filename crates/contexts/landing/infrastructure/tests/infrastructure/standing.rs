@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What stands on a pull, read from GitHub's answer to one question of its GraphQL API, whose shape is that of GitHub's published schema: what it holds, what it leaves out, and what it says went wrong. Nothing here is recorded: GitHub answers that question to nobody without a token.
+//! What stands on a pull, read from GitHub's answer to one question of its GraphQL API, whose shape is that of GitHub's published schema: what it holds, what it leaves out, and what it says went wrong. The two answers of what is not there are GitHub's own; no other is, since it answers that question to nobody without a token.
 
 mod asked;
 mod bounds;
@@ -56,6 +56,7 @@ pub(crate) fn everything() -> Value {
                     run("lint", "COMPLETED", json!("TIMED_OUT"), json!(at(2))),
                     run("test", "IN_PROGRESS", Value::Null, Value::Null),
                     run("old", "COMPLETED", json!("STALE"), json!(at(2))),
+                    run("again", "IN_PROGRESS", json!("FAILURE"), json!(at(2))),
                     context("deploy", "FAILURE"),
                     context("preview", "PENDING"),
                 ],
@@ -74,6 +75,16 @@ pub(crate) fn everything() -> Value {
             comment("32", json!({"__typename": "Mannequin", "login": "ada"})),
         ]},
     }}}})
+}
+
+/// Returns GitHub's answer of a repository that is not there, letter for letter as it gave it.
+fn no_repository() -> Value {
+    json!({"data": {"repository": null}, "errors": [{"type": "NOT_FOUND", "path": ["repository"], "locations": [{"line": 1, "column": 2}], "message": "Could not resolve to a Repository with the name 'octocat/no-such-repository-here'."}]})
+}
+
+/// Returns GitHub's answer of a pull that is not there, in a repository that is, letter for letter as it gave it.
+pub(crate) fn no_pull() -> Value {
+    json!({"data": {"repository": {"pullRequest": null}}, "errors": [{"type": "NOT_FOUND", "path": ["repository", "pullRequest"], "locations": [{"line": 1, "column": 49}], "message": "Could not resolve to a PullRequest with the number of 99999999."}]})
 }
 
 /// Returns `base` with what stands at the path `at` set to `value`.
@@ -135,10 +146,10 @@ async fn stands(answers: Vec<ResponseTemplate>) -> Vec<Result<OnPull, ForgeFailu
 
 /// What stands on a pull is read in landing's words: its latest commit, the state of each run there, whether it conflicts, and each review and comment by its number, its account and its time.
 ///
-/// Scenario: GitHub answers a pull with a run of each sort: passed, timed out, in progress and stale, a commit's status that failed and one that is pending; five reviews: one that asks for changes, whose number is greater than a double holds, one in words with a comment in a thread, an approval and one that was taken back, of a bot whose login is written without `[bot]` and then with it, and one that was not submitted; and three comments: of a bot, of nobody, and of a placeholder account of the login `ada`.
+/// Scenario: GitHub answers a pull with a run of each sort: passed, timed out, in progress, stale, and in progress again with the ending and the time of a run before, a commit's status that failed and one that is pending; five reviews: one that asks for changes, whose number is greater than a double holds, one in words with a comment in a thread, an approval and one that was taken back, of a bot whose login is written without `[bot]` and then with it, and one that was not submitted; and three comments: of a bot, of nobody, and of a placeholder account of the login `ada`.
 ///
 /// Expected behavior:
-/// - each run has its state, one that is stale kept as the word that it is, and when it ended, where it did;
+/// - each run has its state, one that is stale kept as the word that it is, and when it ended, where it did; and the one in progress again is pending, whatever ending stands beside it;
 /// - each review says what it says and the number of its comment in a thread, and the one that was not submitted is not there;
 /// - both forms of the bot's login are one account, `reviewer[bot]`; and nobody, and the placeholder, are no account.
 #[tokio::test]
@@ -172,6 +183,7 @@ async fn what_stands_on_a_pull_is_read_in_landings_words() {
                 run("lint", Open::Known(StatusState::Failed), Some(2)),
                 run("test", Open::Known(StatusState::Pending), None),
                 run("old", Open::Unknown("stale".into()), Some(2)),
+                run("again", Open::Known(StatusState::Pending), None),
                 run("deploy", Open::Known(StatusState::Failed), Some(3)),
                 run("preview", Open::Known(StatusState::Pending), None),
             ]),
@@ -210,7 +222,7 @@ async fn what_stands_on_a_pull_is_read_in_landings_words() {
 ///
 /// Expected behavior:
 /// - the first conflicts, and of the next two it is not known;
-/// - where no run is reported there is none, and where the list goes on there are too many, though it holds six.
+/// - where no run is reported there is none, and where the list goes on there are too many, though it holds seven.
 #[tokio::test]
 async fn what_github_does_not_know_of_a_pull_is_not_known() {
     let set = |at: &str, value: Value| answer(200, &with(everything(), &of_the_pull(at), value));
@@ -237,7 +249,7 @@ async fn what_github_does_not_know_of_a_pull_is_not_known() {
 
 /// An answer that holds less than was asked, or something else, cannot be read, and is never a pull on which nothing stands.
 ///
-/// Scenario: GitHub answers the pull on which something of every sort stands with each field that it holds left out, one at a time, however deep it stands; with nothing in the place of a run, a review and a comment; with a commit, a review's number, a review's state and a sort of run of another form; with the runs of another commit; with a submitted review that says no time; with no data at all; and with a body that is one text. Then with no repository, and with no pull.
+/// Scenario: GitHub answers the pull on which something of every sort stands with each field that it holds left out, one at a time, however deep it stands; with nothing in the place of a run, a review and a comment; with a commit, a review's number, a review's state and a sort of run of another form; with the runs of another commit; with a submitted review that says no time; with no data at all; and with a body that is one text. Then it answers as GitHub does of a repository that is not there, and of a pull that is not there.
 ///
 /// Expected behavior:
 /// - each is unreadable, but the last two, of which the pull is missing.
@@ -281,11 +293,8 @@ async fn an_answer_that_holds_less_than_was_asked_is_unreadable() {
     }
     let asked = cases.len();
     assert!(asked > 50, "{asked} cases");
-    answers.push(answer(200, &json!({"data": {"repository": null}})));
-    answers.push(answer(
-        200,
-        &json!({"data": {"repository": {"pullRequest": null}}}),
-    ));
+    answers.push(answer(200, &no_repository()));
+    answers.push(answer(200, &no_pull()));
 
     let stands = stands(answers).await;
 
@@ -300,11 +309,11 @@ async fn an_answer_that_holds_less_than_was_asked_is_unreadable() {
 
 /// What GitHub says went wrong is a failure, though it says so with the status of a success and whatever it gives beside it: a limit where a header or a message names one, and else an answer that the program cannot read.
 ///
-/// Scenario: GitHub answers 200 with errors: that its limit is reached, with no question remaining and the reset `1797869381`; that its secondary limit is, with `retry-after: 30` and a date, and with a date alone; that the query took too much, with the whole pull beside it; and that it holds no such repository. Then it answers 401, 403 with the message of its secondary limit and a date, and 502.
+/// Scenario: GitHub answers 200 with errors: that its limit is reached, with no question remaining and the reset `1797869381`; that its secondary limit is, with `retry-after: 30` and a date, and with a date alone; that the query took too much, with the whole pull beside it; and that it holds no such repository, in its own words. Then it answers 401, 403 with the message of its secondary limit and a date, and 502.
 ///
 /// Expected behavior:
 /// - the first is limited until the reset, the second until 30 s after the date, and the third until a minute after it;
-/// - the fourth and the fifth are unreadable;
+/// - the fourth is unreadable, and the fifth is missing;
 /// - the last three are refused, limited until a minute after the date, and unreachable.
 #[tokio::test]
 async fn what_github_says_went_wrong_is_a_failure_whatever_it_gives_beside_it() {
@@ -327,7 +336,7 @@ async fn what_github_says_went_wrong_is_a_failure_whatever_it_gives_beside_it() 
             .insert_header("retry-after", "30"),
         wrong(secondary).insert_header("date", date),
         answer(200, &partly),
-        wrong("Could not resolve to a Repository."),
+        answer(200, &no_repository()),
         answer(401, &json!({"message": "Bad credentials"})),
         answer(403, &json!({"message": secondary})).insert_header("date", date),
         answer(502, &json!({"message": "planted"})),
@@ -341,10 +350,61 @@ async fn what_github_says_went_wrong_is_a_failure_whatever_it_gives_beside_it() 
             limited("2026-12-21T15:10:12Z"),
             limited("2026-12-21T15:10:42Z"),
             Err(ForgeFailure::Unreadable),
-            Err(ForgeFailure::Unreadable),
+            Err(ForgeFailure::Missing),
             Err(ForgeFailure::Refused),
             limited("2026-12-21T15:10:42Z"),
             Err(ForgeFailure::Unreachable),
+        ]
+    );
+}
+
+/// What GitHub does not hold, or does not show, is missing, which is no failure of GitHub's own: only where nothing of the pull is there, each error says so, and none says a limit.
+///
+/// Scenario: GitHub answers of a pull that is not there, as it does; with the error's type `FORBIDDEN` in place of `NOT_FOUND`; with no type, and with a type that the program does not know; with an error of no type beside the first; with no data; with the whole pull beside the error; and with no question remaining and the reset `1797869381`. Then it says its secondary limit, beside a pull whose reviews are null.
+///
+/// Expected behavior:
+/// - the first two are missing;
+/// - the next five are unreadable;
+/// - the last two are limited, until the reset and until a minute after the date.
+#[tokio::test]
+async fn what_github_does_not_hold_or_show_is_missing_and_no_failure_of_its_own() {
+    let typed = |kind: &str| with(no_pull(), "/errors/0/type", json!(kind));
+    let mut two = no_pull();
+    let errors = two["errors"].as_array_mut().unwrap();
+    errors.push(json!({"message": "Something went wrong."}));
+    let mut whole = everything();
+    whole["errors"] = no_pull()["errors"].clone();
+    let mut part = with(everything(), &of_the_pull("/reviews"), Value::Null);
+    part["errors"] = json!([{"message": "You have exceeded a secondary rate limit."}]);
+    let limited = |until: &str| Err(ForgeFailure::Limited { until: time(until) });
+
+    let stands = stands(vec![
+        answer(200, &no_pull()),
+        answer(200, &typed("FORBIDDEN")),
+        answer(200, &without(no_pull(), "/errors/0/type")),
+        answer(200, &typed("LATER")),
+        answer(200, &two),
+        answer(200, &with(no_pull(), "/data", Value::Null)),
+        answer(200, &whole),
+        answer(200, &no_pull())
+            .insert_header("x-ratelimit-remaining", "0")
+            .insert_header("x-ratelimit-reset", "1797869381"),
+        answer(200, &part).insert_header("date", "Mon, 21 Dec 2026 15:09:42 GMT"),
+    ])
+    .await;
+
+    assert_eq!(
+        stands,
+        [
+            Err(ForgeFailure::Missing),
+            Err(ForgeFailure::Missing),
+            Err(ForgeFailure::Unreadable),
+            Err(ForgeFailure::Unreadable),
+            Err(ForgeFailure::Unreadable),
+            Err(ForgeFailure::Unreadable),
+            Err(ForgeFailure::Unreadable),
+            limited("2026-12-21T16:09:41Z"),
+            limited("2026-12-21T15:10:42Z"),
         ]
     );
 }

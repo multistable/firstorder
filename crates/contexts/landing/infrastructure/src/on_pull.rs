@@ -10,7 +10,7 @@ use wire::landing::{Account, Commit, ForgeFailure, StatusRun, StatusState};
 use wire::{Open, Time};
 
 use crate::deliveries::states::state;
-use crate::failure::{Unanswered, erred};
+use crate::failure::{Unanswered, limit_said};
 use crate::pull::{given, read};
 
 /// The question: a pull's latest commit with the first hundred runs reported on it, whether it conflicts, and its last hundred reviews, each with its newest comment in a thread, and comments. A hundred is the most that GitHub gives of one list. By GitHub's own count it costs one point of an hour's.
@@ -50,13 +50,10 @@ query($owner: String!, $name: String!, $number: Int!) {
 /// How GitHub's REST API ends the login of every bot, which is how the program's own is known. What GitHub publishes of its GraphQL API does not say whether a login ends so there, so one that does not is given it.
 const BOT: &str = "[bot]";
 
-/// An answer of GitHub's GraphQL API.
+/// What an answer of GitHub's GraphQL API says went wrong, read before what it holds and whatever that is.
 #[derive(Deserialize)]
-struct Answered {
-    /// What was asked; null where nothing of it could be given.
-    #[serde(default)]
-    data: Option<Data>,
-    /// What went wrong, whatever `data` holds beside it.
+struct Erred {
+    /// Each thing that went wrong.
     #[serde(default)]
     errors: Vec<Wrong>,
 }
@@ -64,8 +61,19 @@ struct Answered {
 /// One thing that went wrong.
 #[derive(Deserialize)]
 struct Wrong {
+    /// What sort of thing it is, in GitHub's word; none where GitHub says none.
+    #[serde(rename = "type", default)]
+    kind: Option<String>,
     /// What GitHub wrote of it for a person.
     message: String,
+}
+
+/// What an answer of GitHub's GraphQL API holds.
+#[derive(Deserialize)]
+struct Answered {
+    /// What was asked; null where nothing of it could be given.
+    #[serde(default)]
+    data: Option<Data>,
 }
 
 /// What was asked.
@@ -236,21 +244,32 @@ struct Actor {
     login: String,
 }
 
-/// Reads `body`, GitHub's answer to [`QUERY`] with `headers`, into what stands on the pull, or says why it cannot be.
+/// Reads `body`, GitHub's answer to [`QUERY`] with `headers`, into what stands on the pull, or says why it cannot be: a limit, where an error or a header beside one says it; a pull that is missing, where nothing of it is there and each error says so; and else an answer that cannot be read, whatever part of it came beside an error.
 pub(crate) fn stands(headers: &HeaderMap, body: &[u8]) -> Result<OnPull, Unanswered> {
     let unreadable = || Unanswered::Failed(ForgeFailure::Unreadable);
-    let answered: Answered = serde_json::from_slice(body).map_err(|_| unreadable())?;
-    if !answered.errors.is_empty() {
-        let messages = answered.errors.iter().map(|wrong| wrong.message.as_str());
-        return Err(erred(headers, messages));
+    let Erred { errors } = serde_json::from_slice(body).map_err(|_| unreadable())?;
+    let messages = errors.iter().map(|wrong| wrong.message.as_str());
+    if !errors.is_empty()
+        && let Some(limit) = limit_said(headers, messages)
+    {
+        return Err(limit);
     }
-    let pull = answered
-        .data
-        .ok_or_else(unreadable)?
-        .repository
-        .and_then(|repository| repository.pull_request)
-        .ok_or(Unanswered::Failed(ForgeFailure::Missing))?;
-    pull.stands().map_err(Unanswered::Failed)
+    let answered: Answered = serde_json::from_slice(body).map_err(|_| unreadable())?;
+    let asked = answered.data.ok_or_else(unreadable)?;
+    match asked.repository.and_then(|held| held.pull_request) {
+        Some(pull) if errors.is_empty() => pull.stands().map_err(Unanswered::Failed),
+        None if errors.iter().all(Wrong::withholds) => {
+            Err(Unanswered::Failed(ForgeFailure::Missing))
+        }
+        Some(_) | None => Err(unreadable()),
+    }
+}
+
+impl Wrong {
+    /// Returns whether it says that GitHub does not hold what was asked for, or does not show it to the account that asks, as its REST API says by a 404 and by a 403.
+    fn withholds(&self) -> bool {
+        matches!(self.kind.as_deref(), Some("NOT_FOUND" | "FORBIDDEN"))
+    }
 }
 
 impl Pull {

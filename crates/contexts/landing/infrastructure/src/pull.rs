@@ -55,6 +55,7 @@ struct Pull {
     /// Who opened it.
     user: User,
     /// Its text, which GitHub calls its body; null where it has none.
+    #[serde(deserialize_with = "given")]
     body: Option<String>,
 }
 
@@ -77,6 +78,7 @@ struct Head {
     /// Its latest commit.
     sha: String,
     /// The repository that its branch stands in; null where that repository was deleted.
+    #[serde(deserialize_with = "given")]
     repo: Option<Repository>,
 }
 

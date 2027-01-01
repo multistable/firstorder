@@ -41,7 +41,7 @@ pub trait Forges {
     /// Returns the forge scripted to answer, of each pull of `script`, what it says, and no other pull, so that a pull outside `script` is missing.
     fn scripted(&self, script: &[(PullRef, Scripts)]) -> impl Future<Output = Self::Forge>;
 
-    /// Returns the forge scripted to answer, as `scripts` says, each question of pull 1 that is not [`Forge::read`]'s: where it is found, the forge finds it alone from the branch `reminder`, says what stands on it, in whatever words the forge's tests choose, and says that `ada` may write to its repository; where it fails, each of the three questions fails so.
+    /// Returns the forge scripted to answer, as `scripts` says, each question of pull 1 that is not [`Forge::read`]'s: where it is found, the forge finds it alone from the branch `reminder`, says what stands on it, in whatever words the forge's tests choose, holds no other pull, and says that `ada` may write to its repository; where it fails, each of the three questions fails so.
     fn standing(&self, scripts: &Scripts) -> impl Future<Output = Self::Forge>;
 }
 
@@ -109,9 +109,9 @@ pub async fn after_the_forges_own_failure_each_later_pull_is_answered_as_the_fai
     }
 }
 
-/// The pulls of a branch, what stands on a pull and whether a person may write are each answered as the forge holds them, or fail as the forge failed, and no failure is answered as nothing.
+/// The pulls of a branch, what stands on a pull and whether a person may write are each answered as the forge holds them, or fail as the forge failed, and no failure is answered as nothing; and what stands on a pull that the forge does not hold is missing, which is no failure of the forge's own.
 ///
-/// The forge holds pull 1, from the branch `reminder`, and `ada` may write to its repository: the three are asked, and answered. Then, for each failure that [`Failed::of`] says is the forge's own, limited until `until`, which the tests choose as a time that their forge can say, the forge fails the three with it, and each is that failure.
+/// The forge holds pull 1, from the branch `reminder`, and no pull 2, and `ada` may write to its repository: what stands on pull 2 is asked, and is missing; and the three are asked, and answered. Then, for each failure that [`Failed::of`] says is the forge's own, limited until `until`, which the tests choose as a time that their forge can say, the forge fails the three with it, and each is that failure.
 ///
 /// # Panics
 ///
@@ -128,6 +128,9 @@ pub async fn what_stands_on_a_pull_is_answered_or_is_the_forges_failure(
         ForgeFailure::Unreachable,
         ForgeFailure::Unreadable,
     ];
+    let forge = forges.standing(&Scripts::Found).await;
+    let not_held = forge.on(&self::pull(2)).await;
+    assert_eq!(not_held, Err(ForgeFailure::Missing));
     let scripts = failures.map(Scripts::Fails).into_iter();
     for scripts in std::iter::once(Scripts::Found).chain(scripts) {
         let forge = forges.standing(&scripts).await;

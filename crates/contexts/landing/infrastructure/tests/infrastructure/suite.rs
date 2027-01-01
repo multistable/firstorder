@@ -11,11 +11,11 @@ use wire::Time;
 use wire::landing::{
     BranchName, EventName, ForgeFailure, Login, PullFound, PullRef, RepositoryName,
 };
-use wiremock::matchers::{method, path};
+use wiremock::matchers::{body_partial_json, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::stand_in::{answer, answering, open_body};
-use crate::standing::everything;
+use crate::standing::{everything, no_pull};
 
 /// Returns what GitHub answers a question that is scripted as `scripts` says: `holds`, or the answer that its documentation gives for the failure.
 fn given(scripts: &Scripts, holds: &Value) -> ResponseTemplate {
@@ -122,11 +122,14 @@ impl Forges for OnGitHub {
             ),
         ])
         .await;
-        Mock::given(method("POST"))
-            .and(path("/graphql"))
-            .respond_with(given(scripts, &everything()))
-            .mount(&server)
-            .await;
+        for (n, holds) in [(1, everything()), (2, no_pull())] {
+            Mock::given(method("POST"))
+                .and(path("/graphql"))
+                .and(body_partial_json(json!({"variables": {"number": n}})))
+                .respond_with(given(scripts, &holds))
+                .mount(&server)
+                .await;
+        }
         Served::by(server)
     }
 }
@@ -160,7 +163,7 @@ async fn after_the_forges_own_failure_each_later_pull_is_answered_as_the_failed_
 
 /// What stands on a pull is answered, or is the forge's failure.
 ///
-/// Scenario: the suite's clause of that name, on GitHub's stand-in, which lists the recorded open pull under the number 1 and the branch `reminder`, and answers 401, 403 with no question remaining and the reset at `1797869381`, 503 and 422 for the four failures, limited until that reset.
+/// Scenario: the suite's clause of that name, on GitHub's stand-in, which lists the recorded open pull under the number 1 and the branch `reminder`, answers of pull 2 as GitHub does of one that is not there, and answers 401, 403 with no question remaining and the reset at `1797869381`, 503 and 422 for the four failures, limited until that reset.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.

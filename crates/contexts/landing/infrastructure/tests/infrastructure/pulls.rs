@@ -66,7 +66,7 @@ async fn each_field_that_the_adapter_reads_is_read_apart() {
 
 /// An answer that the adapter cannot read whole is unreadable, never read as a pull that it is not.
 ///
-/// Scenario: the stand-in answers 200 with the recorded open pull planted: with a state that GitHub does not write, `locked`; open and merged at once; merged with no commit of its merge; with an author of the type `Organization`; with no `draft`; with a latest commit that is no commit's id; and then with its text cut off halfway, and with a body that is no JSON.
+/// Scenario: the stand-in answers 200 with the recorded open pull planted: with a state that GitHub does not write, `locked`; open and merged at once; merged with no commit of its merge; with an author of the type `Organization`; with no `draft`; with its branch's repository left out, and its text, each of which GitHub writes as null where there is none; with a latest commit that is no commit's id; and then with its text cut off halfway, and with a body that is no JSON.
 ///
 /// Expected behavior:
 /// - each is unreadable.
@@ -85,6 +85,14 @@ async fn an_answer_that_cannot_be_read_whole_is_unreadable() {
         planted(|body| body["user"]["type"] = json!("Organization")).to_string(),
         planted(|body| {
             body.as_object_mut().unwrap().remove("draft");
+        })
+        .to_string(),
+        planted(|body| {
+            body["head"].as_object_mut().unwrap().remove("repo");
+        })
+        .to_string(),
+        planted(|body| {
+            body.as_object_mut().unwrap().remove("body");
         })
         .to_string(),
         planted(|body| body["head"]["sha"] = json!("fdfb94b")).to_string(),

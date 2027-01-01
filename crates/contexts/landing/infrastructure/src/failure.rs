@@ -74,15 +74,16 @@ pub(crate) fn succeeded(answer: Result<Answer, outward::Unanswered>) -> Result<A
     }
 }
 
-/// Returns why GitHub's GraphQL API, which answered `headers` and the errors of `messages` with a success, did not give what it was asked: a limit, which it says so and by no status of its own, where a header or a message says one; and else an answer that the adapter cannot read, whatever part of it came beside the errors.
-pub(crate) fn erred<'a>(
+/// Returns the limit that GitHub's GraphQL API says in an answer of `headers` whose errors say `messages`, since it says one with a success and by no status of its own: where a header says it, or a message; none where neither does.
+pub(crate) fn limit_said<'a>(
     headers: &HeaderMap,
     mut messages: impl Iterator<Item = &'a str>,
-) -> Unanswered {
+) -> Option<Unanswered> {
     match limited(headers) {
-        Some(until) => Unanswered::Limit(Some(until)),
-        None if messages.any(says_a_limit) => Unanswered::Limit(a_minute_after(headers)),
-        None => Unanswered::Failed(ForgeFailure::Unreadable),
+        Some(until) => Some(Unanswered::Limit(Some(until))),
+        None => messages
+            .any(says_a_limit)
+            .then(|| Unanswered::Limit(a_minute_after(headers))),
     }
 }
 

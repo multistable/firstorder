@@ -15,9 +15,9 @@ use crate::statuses::{Standing, standing};
 /// What was told of one pull so far. Its default is that of a pull of which nothing was told.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Told {
-    /// The last commit that was told as red.
+    /// The last commit that was told as red, and no commit before it.
     pub red: Option<Commit>,
-    /// The last commit that was told as in conflict.
+    /// The last commit that was told as in conflict, and no commit before it.
     pub conflict: Option<Commit>,
     /// When the newest word (on a pull) that was read was given, whoever gave it.
     pub seen: Option<Time>,

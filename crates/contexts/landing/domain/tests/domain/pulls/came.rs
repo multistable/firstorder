@@ -187,13 +187,13 @@ fn a_commit_is_red_once_each_status_that_counts_has_ended_and_one_failed() {
     assert!(!red(&many, None) && !red(&many, Some(&build)));
 }
 
-/// A red commit and a conflict are each told once a commit, and a conflict that the forge has not worked out is none.
+/// A commit that is the last one told as red, or as in conflict, says it no more, one that the pull comes back to after another was told says it again, and a conflict that the forge has not worked out is none.
 ///
-/// Scenario: a pull whose `build` failed and that conflicts is judged at one commit, of which nothing was told; of which red was told; of which the conflict was told; of which both were, with other runs failed since; and at the next commit, where both were told of the one before. Then a pull that conflicts, one that does not, and one of which the forge has not worked that out, none with a run.
+/// Scenario: a pull whose `build` failed and that conflicts is judged at one commit, of which nothing was told; of which red was told; of which the conflict was told; of which both were, and again with other runs failed since; at the next commit, where both were told of the one before; and back at the first commit, where both were told of the next. Then a pull that conflicts, one that does not, and one of which the forge has not worked that out, none with a run.
 ///
 /// Expected behavior:
 /// - both are told first, then the one that was not told, and then nothing at the same commit;
-/// - at the next commit both are told again, each news with that commit;
+/// - at the next commit both are told again, each news with that commit, and so are they back at the first;
 /// - red wakes the card's agent, and a conflict rides;
 /// - of the last three, the first alone is news.
 #[test]
@@ -232,6 +232,12 @@ fn a_red_commit_and_a_conflict_are_each_told_once_a_commit() {
             "both, a commit before",
             &conflicting(NEXT, &failed),
             both,
+            vec![News::Red, News::Conflict],
+        ),
+        (
+            "both, a commit after",
+            &on,
+            told(Some(NEXT), Some(NEXT)),
             vec![News::Red, News::Conflict],
         ),
     ] {

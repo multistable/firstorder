@@ -57,13 +57,14 @@ async fn of_branches(
     answers.into_iter().zip(queries).collect()
 }
 
-/// What stands on a pull is asked in one question, by the account's token, that names the pull beside the query and asks for no word that anybody wrote.
+/// What stands on a pull is asked in one question, by the account's token, that names the pull beside the query, asks for the newest of each list, and asks for no word that anybody wrote.
 ///
 /// Scenario: a forge with a made-up token asks the stand-in once what stands on pull 12.
 ///
 /// Expected behavior:
 /// - the stand-in was asked one question, in JSON, with the token as a bearer's;
 /// - the repository's owner and name and the pull's number are the query's variables, and the query names none of them;
+/// - the query asks for the last hundred reviews, the last comment in a thread of each, and the last hundred comments, and for the first hundred runs and whether there are more;
 /// - the query asks for no title and no text: none of GitHub's fields that hold one stands in it.
 #[tokio::test]
 async fn what_stands_on_a_pull_is_asked_in_one_question_that_asks_for_no_words() {
@@ -91,6 +92,16 @@ async fn what_stands_on_a_pull_is_asked_in_one_question_that_asks_for_no_words()
         json!({"owner": "multistable", "name": "firstorder", "number": 12})
     );
     let query = body["query"].as_str().unwrap();
+    let words: Vec<&str> = query.split_whitespace().collect();
+    let line = words.join(" ");
+    for asks in [
+        "contexts(first: 100) { pageInfo { hasNextPage } nodes {",
+        "reviews(last: 100) { nodes {",
+        "comments(last: 1) { nodes { fullDatabaseId } }",
+        "comments(last: 100) { nodes {",
+    ] {
+        assert_eq!(line.matches(asks).count(), 1, "{asks}");
+    }
     for never in [
         "multistable",
         "title",
@@ -175,7 +186,7 @@ async fn the_pulls_of_a_branch_are_those_opened_from_it_in_its_own_repository() 
 
 /// A list of pulls that may go on, or that holds a pull that lacks a field, cannot be read, and is never a branch with no pull.
 ///
-/// Scenario: GitHub lists 99 pulls of a branch; an open pull with neither a merge's commit nor a text; one pull with each other field that is read left out, one at a time; and 100 pulls. Then it answers 404 and 503.
+/// Scenario: GitHub lists 99 pulls of a branch; an open pull with no merge's commit; one pull with each other field that is read left out, one at a time, its text and its branch's repository among them, which are null where there is none; and 100 pulls. Then it answers 404 and 503.
 ///
 /// Expected behavior:
 /// - the 99 are found, and so is the open pull;
@@ -193,14 +204,21 @@ async fn a_list_of_pulls_that_may_go_on_or_lacks_a_field_is_unreadable() {
         "/merged_at",
         "/draft",
         "/head",
+        "/head/ref",
+        "/head/sha",
+        "/head/repo",
         "/base",
+        "/base/repo",
         "/user",
+        "/user/login",
+        "/user/type",
+        "/body",
     ];
     let lacking = fields.map(|field| {
         let pulls = json!([without(listed(9, "reminder"), field)]);
         (field, answer(200, &pulls), ForgeFailure::Unreadable)
     });
-    let bare = without(without(listed(9, "reminder"), "/merge_commit_sha"), "/body");
+    let bare = without(listed(9, "reminder"), "/merge_commit_sha");
     let failing = [
         ("a hundred", many(100), ForgeFailure::Unreadable),
         ("404", answer(404, &json!({})), ForgeFailure::Missing),
