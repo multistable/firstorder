@@ -40,7 +40,7 @@ const TABLE: &[(&str, &str)] = &[
     ),
     (
         "accept",
-        "ok ok not_yours not_yours person_only person_only ok ok not_yours not_yours ok",
+        "ok ok not_yours not_yours person_only person_only person_only person_only not_yours not_yours ok",
     ),
     (
         "decline",
@@ -134,7 +134,7 @@ const TABLE: &[(&str, &str)] = &[
     ),
     (
         "waive",
-        "ok ok not_yours not_yours person_only person_only ok person_only not_yours not_yours ok",
+        "ok ok not_yours not_yours person_only person_only person_only person_only not_yours not_yours ok",
     ),
     (
         "proof",
