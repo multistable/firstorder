@@ -26,9 +26,9 @@ pub const KEEP_SECONDS: u32 = 10;
 /// An effect that the engine performed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tried {
-    /// The effect, by its key, which names the card that owes it.
+    /// The effect, by its key, which names the card or the consent that owes it.
     pub effect: EffectKey,
-    /// What became of it, or why performing it failed, which keeps nothing of the card.
+    /// What became of it, or why performing it failed, which keeps nothing of the card or of the consent.
     pub became: Result<Performed, FailedTry>,
     /// The forge's rest that its try began, whatever became of the try after that.
     pub rest: Option<Rest>,
@@ -106,7 +106,7 @@ impl Calls {
         }
     }
 
-    /// Returns when the forge's rest ends, by the calls that came back, or none where none of them began one. It holds back what asks the forge, as each kind (of an effect) does today, and nothing else that the engine does.
+    /// Returns when the forge's rest ends, by the calls that came back, or none where none of them began one. It holds back each effect whose kind waits for it, and nothing else that the engine does.
     #[must_use]
     pub const fn rest(&self) -> Option<Time> {
         self.rest

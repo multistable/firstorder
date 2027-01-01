@@ -7,7 +7,7 @@
 //!
 //! [`AppTokens`] is another value, which the host builds with the tokens of its forge. [`AppTokens::mint`] has the forge make a token (of an installation) with the rights of the session that it is for, and [`AppTokens::revoke`] has it end one. It keeps none: whoever asked for a token holds it.
 //!
-//! [`AppExchange`] is a third, which the host builds with the exchange (of a code) at its forge. [`AppExchange::owned`] gives the forge the code that a person's browser brought back, and answers what the forge says of an installation whose account that person owns, [`Owned`], or why it does not say so, [`Unowned`]. Nothing calls it yet.
+//! [`AppExchange`] is a third, which the host builds with the exchange (of a code) at its forge. [`AppExchange::owned`] gives the forge the code that a person's browser brought back, and answers what the forge says of an installation whose account that person owns, [`Owned`], or why it does not say so, [`Unowned`], with whether the code is spent. Under the feature `testing`, `testing` holds its stand-in too.
 //!
 //! [`guards`] asks the forge, through a port of its own, what guards each of several repositories, and answers the lines that tell it. The host alone calls it, for whoever sets the program up.
 

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The effect that reads a card's pulls: whether the card owes it, and what the kind gives of its own, as [`Kind`] says: the card's lock, what a look at the card finds to ask the forge for, the one asking and the rest (of the forge) that it begins, what the reading owes the card's log, and the card's line of a reading whose tries have failed for an hour. A repeat of it is safe, since a read changes nothing at the forge, and a state that the log holds already is not written again.
 
+use std::future::ready;
+
 use board_application::{Act, Card, Judging, Read, Store, act, gate, lines, lock};
 use flow_domain::{EffectKey, KeptEffect, Looked, Run, due_a_read, fold, next_read};
 use flow_ports::{Effects, Failure as Flow};
@@ -130,6 +132,15 @@ impl<B: Store> Kind for ReadPulls<'_, B> {
     async fn hold(&self, unit: B::Unit) -> Result<(B::Unit, Option<Read>), Failure> {
         let locked = lock(self.board, unit, self.card).await;
         locked.map_err(Failure::Board)
+    }
+
+    /// A read changes nothing at the forge, so the card owes it as it did.
+    fn unsettled(
+        &self,
+        unit: B::Unit,
+        held: Option<Read>,
+    ) -> impl Future<Output = Result<(B::Unit, Option<Read>), Failure>> + Send {
+        ready(Ok((unit, held)))
     }
 
     /// A card owes the reading while a link of it is due a read, by its whole log. None where it owes none, as of a card that the board does not hold, that holds a line of a newer program's, or whose board the policy does not state.

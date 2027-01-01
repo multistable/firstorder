@@ -119,7 +119,8 @@ impl<'a> Said<'a> {
             | Event::PolicyChanged(_)
             | Event::IdentityBound(_)
             | Event::IdentityUnbound(_)
-            | Event::TokenEnded(_) => Self::Nothing,
+            | Event::TokenEnded(_)
+            | Event::InstallationBound(_) => Self::Nothing,
         }
     }
 }

@@ -309,6 +309,7 @@ async fn a_taking_needs_one_connection_of_the_store_and_no_second() {
         effects: PostgresEffects::new(bound.clone()),
         access: AccessStore::new(bound),
         landing: Landing::new(forge).into(),
+        exchange: None,
         signatures: EngineKey::held(),
         organisation: "local".parse().unwrap(),
         actor: platform(),

@@ -150,6 +150,9 @@ pub(crate) const POOL_SESSIONS: &str = include_str!("../../../../contracts/pool-
 pub(crate) const DELIVERY_ARRIVAL: &str =
     include_str!("../../../../contracts/delivery-arrival.json");
 
+/// The body of an arrival that tells of a consent, as the repository holds its schema.
+pub(crate) const CONSENT_ARRIVAL: &str = include_str!("../../../../contracts/consent-arrival.json");
+
 /// The definitions of what the forge is answered where it sends a delivery, as the repository holds them.
 pub(crate) const DELIVERIES: &str = include_str!("../../../../contracts/deliveries.json");
 

@@ -80,12 +80,12 @@ pub async fn bind_installation<S: Installations>(
     Ok((unit, bound))
 }
 
-/// Returns whether `member` may bind an installation to `organisation`, as `unit` reads their grants, beside what `listed` implies for them: the check's refusal, whose one log line is written, where they may not.
+/// Returns whether `member` may bind an installation to `organisation`, as `unit` reads their grants, beside what `listed` implies for them: the check's refusal, whose one log line is written, where they may not. A caller asks it too before it spends the consent's code at the service, which [`bind_installation`] comes after, and asks again.
 ///
 /// # Errors
 ///
 /// As [`permitted`]'s.
-async fn may_bind<S: Installations>(
+pub async fn may_bind<S: Installations>(
     store: &S,
     unit: S::Unit,
     organisation: &OrganisationId,

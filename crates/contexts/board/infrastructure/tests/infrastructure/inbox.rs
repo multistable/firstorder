@@ -10,6 +10,7 @@ use jiff::Timestamp;
 use pg::{Failure as Postgres, TestDatabase};
 use sqlx::AssertSqlSafe;
 use wire::Sample as _;
+use wire::access::ConsentArrival;
 use wire::flow::{Arrived, AttemptArrival, AttemptNumber, ClaimedArrival, TurnNumber};
 use wire::landing::DeliveryArrival;
 
@@ -275,7 +276,7 @@ fn a_trace_is_read_from_the_line_traceparent_alone() {
 ///
 /// Expected behavior:
 /// - each is read back as it was;
-/// - the kinds met are the six that the program knows, in their order;
+/// - the kinds met are the seven that the program knows, in their order;
 /// - `{}` is no kind's body, and a delivery's body tells nothing of an attempt.
 #[test]
 fn every_kind_of_arrival_is_the_kind_of_what_one_tells() {
@@ -310,7 +311,7 @@ fn an_attempts_arrival_is_known_by_its_kind_and_its_attempt() {
         let (kind, body) = (ArrivalKind::of(&arrived), arrived.body());
         let told = match arrived {
             Arrived::Attempt(told) => told,
-            Arrived::Delivery(_) => continue,
+            Arrived::Delivery(_) | Arrived::Consent(_) => continue,
         };
 
         let arrival = Arrival::of_attempt(told, None);
@@ -349,6 +350,23 @@ fn a_deliverys_arrival_is_known_by_the_forges_id_alone() {
     );
     assert_eq!(longest.map(|arrival| arrival.key().len()), Some(255));
     assert_eq!(others, [None, None]);
+}
+
+/// A consent's arrival is of the kind `consent`, under the key of the consent's id, and names the consent in its body, which holds nothing else of it.
+///
+/// Scenario: an arrival is made of the consent 1.
+///
+/// Expected behavior:
+/// - its key is `consent` and the consent's id, its kind `consent`, and its body the JSON of that id under `consent`; and it has no trace.
+#[test]
+fn a_consents_arrival_is_known_by_the_consents_id() {
+    let arrival = Arrival::of_consent(ConsentArrival::samples().remove(0), None);
+
+    let id = "00000000-0000-0000-0000-000000000001";
+    assert_eq!(arrival.key(), format!("consent {id}"));
+    assert_eq!(arrival.kind(), ArrivalKind::Consent);
+    assert_eq!(arrival.body(), format!(r#"{{"consent":"{id}"}}"#));
+    assert_eq!(arrival.trace(), None);
 }
 
 /// Returns the claim of the first attempt of the card numbered `n` by the pool `main`, with `trace`.

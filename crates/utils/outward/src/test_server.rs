@@ -61,7 +61,7 @@ pub struct TestServer {
 }
 
 impl TestServer {
-    /// Starts a server that takes one connection for each of `does`, in their order, and after them is not there; and returns it, with what makes calls outward to it alone. It speaks TLS where it is given `proof`, and plain HTTP where it is not.
+    /// Starts a server that takes one connection for each of `does`, in their order, and after them is not there, as one that is given none never is; and returns it, with what makes calls outward to it alone. It speaks TLS where it is given `proof`, and plain HTTP where it is not.
     ///
     /// # Errors
     ///
@@ -96,7 +96,10 @@ impl TestServer {
             .enable_http1()
             .wrap_connector(Pipes(opened));
         let (tell, heard) = unbounded_channel();
-        tokio::spawn(serve(connections, does, acceptor, tell));
+        // One that is not there drops its end at once, and not when a task of it first runs, by when it would have taken a connection.
+        if !does.is_empty() {
+            tokio::spawn(serve(connections, does, acceptor, tell));
+        }
         Ok((Self { heard }, Outward::in_memory(connector)))
     }
 
