@@ -193,7 +193,7 @@ fn hand_on(run: &Run) -> Option<Judgement> {
     }
 }
 
-/// The sixth row: the platform's move that the card's last yes, no or duplicate link calls for, or its last opened pull or last merge, as the board offers it on the card now. The board's offer says whether the move stands, from the card's role, its holder, and the decision or link that the move follows, and where it goes; flow says only which line owes which code. The move owed by a decision's lines is weighed first, though the board offers no move of both at once.
+/// The sixth row: the platform's move that the card's last yes, no or duplicate link calls for, or its last opened pull or last merge, as the board offers it on the card now. The board's offer says whether the move stands, from the card's role, its holder, its word on the gate, its sign-off, and the decision or link that the move follows, and where it goes; flow says only which line owes which code. So a last merge's move stays owed, and is not made, while the card's sign-off is open. The move owed by a decision's lines is weighed first, though the board offers no move of both at once.
 fn owed_move(run: &Run, situation: &Situation) -> Option<Judgement> {
     [run.follows.decided(), run.follows.pulled()]
         .into_iter()

@@ -14,7 +14,7 @@ use crate::fixtures::{
     turn, unlinked,
 };
 
-/// A line (of the log) takes the place of a move owed by a line of its own kind alone: the move that a yes, a no or a duplicate link calls for, and the move that a pull's opening calls for, are each kept until the card next moves, closes or opens again.
+/// A line (of the log) takes the place of a move owed by a line of its own kind alone: the move that a yes, a no or a duplicate link calls for, and the move that a pull's opening calls for, are each kept until the card next moves, closes or opens again, and a last merge's through a move between two open roles too.
 ///
 /// Scenario: an investigated card in waiting for a yes is accepted, or declined, and then the engine finds the pull of link 1 open; a card in intake that no turn worked is linked as a duplicate by link 2, and then the pull of link 1 is found open; each while the program holds the card, and while no one does. Last, the pull of link 1 is found open on a card in intake that a person holds, and the person then accepts the card. Each is asked its step a minute after noon.
 ///
@@ -382,6 +382,74 @@ fn second_pulls() -> [Case; 4] {
             waits,
         ),
     ]
+}
+
+/// The move that a last merge owes, and it alone, stays owed through a move of the card from one open role into another, since the board holds it back while the card's sign-off is open; once somebody opens the card again, it is owed no more, so that the card is not closed at once.
+///
+/// Scenario: a person holds a card in working, whose one pull is found open and then merged while the board does not offer `last_merged`, as where the card's sign-off is open. They move it into awaiting sign-off, and the board offers the move only then, as once the sign-off has passed. The same card, merged and moved into done, is opened again, and, once more, moved back into working; merged and then dropped, it is moved back into working too; each time the board offers the move. Last, a card in intake whose pull is found open is moved into waiting for a yes. Each is asked its step a minute after noon.
+///
+/// Expected behavior:
+/// - not offered its end, the card waits for no time, in working and in awaiting sign-off; once it is offered, the card moves into done, for `last_merged`;
+/// - each card that came back from done or from dropped waits;
+/// - the card whose pull opened waits: its person's move left the opening nothing to call for.
+#[test]
+fn a_last_merge_ends_its_card_through_its_moves_until_somebody_opens_it_again() {
+    let waits = Step::Wait { until: None };
+    let unsigned = |role| Situation {
+        offered: Vec::new(),
+        ..taken(role)
+    };
+    let merged = opened().program(pull("pull.merged", 1));
+    let goes = |log: &Log, from, to| log.clone().person(0, moved(from, to, Grounds::Own));
+    let (working, signs) = (Role::Working, Role::AwaitingSignoff);
+    let awaits = goes(&merged, working, signs);
+    let done = merged
+        .clone()
+        .program(platform(working, Role::Done, Why::LastMerged));
+    let dropped = goes(&merged, working, Role::Dropped);
+    let cases: [Case; 7] = [
+        ("merged, not signed off", merged, unsigned(working), waits),
+        (
+            "merged, moved, not signed off",
+            awaits.clone(),
+            unsigned(signs),
+            waits,
+        ),
+        (
+            "merged, moved, and signed off",
+            awaits,
+            taken(signs),
+            moving(Role::Done, Why::LastMerged),
+        ),
+        (
+            "merged, done, and opened again",
+            done.clone().person(0, sample("card.reopened")),
+            taken(working),
+            waits,
+        ),
+        (
+            "merged, done, and moved back",
+            goes(&done, Role::Done, working),
+            taken(working),
+            waits,
+        ),
+        (
+            "merged, dropped, and moved back",
+            goes(&dropped, Role::Dropped, working),
+            taken(working),
+            waits,
+        ),
+        (
+            "opened, and moved",
+            goes(&opened(), Role::Intake, Role::WaitingForYes),
+            taken(Role::WaitingForYes),
+            waits,
+        ),
+    ];
+
+    for (name, log, card, expected) in cases {
+        assert_eq!(next_step(&log.run(), &card, at(60)), expected, "{name}");
+    }
 }
 
 /// Returns the situation of a card in `role` that a person holds, on which the board offers the moves that its row gives: `pull_opened` where an opening moves the card out of the role, and `last_merged` where the last merge does.

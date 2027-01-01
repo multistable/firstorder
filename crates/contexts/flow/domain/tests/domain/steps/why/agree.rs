@@ -2,8 +2,8 @@
 //! Law 88: what is told of a card is what the engine would do next with it, over any log, situation and store.
 
 use firstorder_flow_domain::{
-    Attempt, Decided, Gate, JudgedStep, KeptAttempt, Phase, PoolHeard, Running, Slots, Step, Turn,
-    Unsaid, judge, judge_step,
+    Attempt, Decided, Follow, Gate, JudgedStep, KeptAttempt, Phase, PoolHeard, Running, Slots,
+    Step, Turn, Unsaid, judge, judge_step,
 };
 use proptest::prelude::*;
 use wire::Open;
@@ -14,7 +14,7 @@ use wire::log::Event;
 
 use super::{Card, NOW, new};
 use crate::fixtures::{
-    Log, at, begun, claimed, ended, into, kept, lost, moved, person, sample, stopping,
+    Log, at, begun, claimed, ended, into, kept, lost, moved, person, pull, sample, stopping,
 };
 
 /// Returns any one thing that is written about a card, by a person or not: a turn's line names the turn that runs next, or its last.
@@ -31,6 +31,8 @@ fn written() -> impl Strategy<Value = (Via, fn(u32) -> Event)> {
         1 => engine(|n| ended(n, 1, Ending::Stopped)),
         1 => engine(|n| ended(n, 1, Ending::Failed)),
         1 => engine(|_| sample("card.handed_on")),
+        1 => engine(|_| pull("pull.opened", 1)),
+        2 => engine(|_| pull("pull.merged", 1)),
         1 => person(|_| sample("card.accepted")),
         1 => person(|_| sample("card.declined")),
         1 => person(|_| sample("card.reopened")),
@@ -67,6 +69,7 @@ fn cards() -> impl Strategy<Value = Card> {
         Some(into(Role::Working, Code::Begun)),
         Some(into(Role::WaitingToStart, Code::Accepted)),
         Some(into(Role::Dropped, Code::Declined)),
+        Some(into(Role::Done, Code::LastMerged)),
     ]);
     let marks = (
         prop::bool::weighted(0.2),
@@ -213,12 +216,13 @@ fn an_agent_has(card: &Card) -> bool {
 proptest! {
     /// Whatever the engine would do next with a card, what is told of the card says so, and nothing is told that its next step denies.
     ///
-    /// Scenario: any log of up to twelve lines, of turns that begin, are claimed, lost, stopped and end, and of what people do; any role, holder, decision, gate, hold and offered move of the board's; and any store: an attempt kept or not, wherever it is, however long unheard of, and stopped or lapsed where it is leaving, and a pool with slots or without, that calls or not, or none. The step is what the engine asks for: `judge`, and then `judge_step` on the attempts that are kept.
+    /// Scenario: any log of up to twelve lines, of turns that begin, are claimed, lost, stopped and end, of a pull that opens and merges, and of what people do; any role, holder, decision, gate, hold and offered move of the board's; and any store: an attempt kept or not, wherever it is, however long unheard of, and stopped or lapsed where it is leaving, and a pool with slots or without, that calls or not, or none. The step is what the engine asks for: `judge`, and then `judge_step` on the attempts that are kept.
     ///
     /// Expected behavior:
     /// - the code that is told is one of those that the table above gives the step, and `nowhere_to_run` is told where there is no pool and only there;
     /// - a card that waits for an attempt to be claimed, or to be gone, is told that the pool is offline where it is, and nowhere else, and then waits on an admin;
     /// - a card that is told as closed would be retired though the program held it, so that no hand-back brings anything; and of the closed cards one alone that a person holds is told as taken;
+    /// - an open card that a person holds is told to wait for its sign-off only where its last pull merged, and as taken only where it did not;
     /// - no card that carries its yes is told that it waits for one, or that nobody accepts it;
     /// - since when is never after the moment of the question;
     /// - nothing is unsaid but where the log and the store are at odds.
@@ -253,8 +257,13 @@ proptest! {
                     prop_assert!(!(code == StateCode::Closed && back != Step::Retire), "{back:?}");
                     prop_assert!(!(code == StateCode::Taken && back == Step::Retire));
                 }
+                let held = card.situation.holder == Open::Known(person());
+                let merged = run.follows.pulled() == Some(Follow::LastMerged);
                 if code == StateCode::Taken {
-                    prop_assert_eq!(&card.situation.holder, &Open::Known(person()));
+                    prop_assert!(held && (card.situation.closed || !merged));
+                }
+                if code == StateCode::AwaitsSignoff && held {
+                    prop_assert!(merged && !card.situation.closed);
                 }
                 let awaits = [StateCode::AwaitsYes, StateCode::NobodyAccepts];
                 prop_assert!(!(awaits.contains(&code) && decided == Decided::Yes));

@@ -9,10 +9,12 @@ use wire::Sample;
 use wire::access::Kind;
 use wire::board::{
     Addressee, AskPut, CardClosed, CardHandedBack, CardId, CardMoved, CardReopened, CardTaken,
-    Closing, CommentAdded, Grounds, HeldFor, PolicyNumber, Role, Via, Why,
+    CheckSet, CheckState, Closing, CommentAdded, Grounds, HeldFor, PolicyNumber, Role, SIGNOFF,
+    Subject, Via, Why,
 };
 use wire::flow::{
-    AttemptRef, CardHandedOn, Ending, Occasion, PolicyRow, StateCode, TurnNumber, WaitsOn,
+    AttemptRef, CardHandedOn, Ending, Occasion, PolicyRow, PullMerged, PullOpened, StateCode,
+    TurnNumber, WaitsOn,
 };
 use wire::log::Event;
 
@@ -20,10 +22,11 @@ use super::{AN_ENGINEER, THE_PROGRAM, declined, known, looked_at, tagged};
 use crate::engine::advance::{accepted, investigation, platform};
 use crate::engine::arrivals::reference;
 use crate::engine::claims::begun;
+use crate::engine::effects::{link, linked};
 use crate::engine::{at, line};
 use StateCode::{
-    Asked, AwaitsSignoff, AwaitsYes, Calling, DeclineUntold, HandedOn, HeldByTag, Landing, NoYes,
-    NobodyAccepts, NothingNew, Paused, PutToAPerson, Taken,
+    Asked, AwaitsSignoff, AwaitsYes, Calling, DeclineUntold, HandedOn, HeldByTag, Landing,
+    NextStepOwed, NoYes, NobodyAccepts, NothingNew, Paused, PutToAPerson, Taken,
 };
 
 /// A tag that a team declares for a rule of its own, and that holds turns.
@@ -311,6 +314,60 @@ async fn a_card_is_never_told_to_wait_for_what_becomes_of_a_held_comment() {
     program.both.remove().await;
 
     assert_eq!(seen, expected);
+}
+
+/// The end that a last merge owes a card that a person holds waits for the card's sign-off, wherever the person puts the card meanwhile, and the card is told so; once it is signed off, the engine makes the move.
+///
+/// Scenario: a person takes a card, links it to a pull and sets its check `signoff` pending; the pull is found open, and then merged. Grace asks why the card waits, and the engine advances it; the person moves it into awaiting sign-off, and both do so again; and then sets the sign-off passed, and both do so once more.
+///
+/// Expected behavior:
+/// - twice the card waits for its sign-off, on an engineer, and the engine waits for a line;
+/// - signed off, its next step is owed, and the engine moves it into done, for `last_merged`.
+#[tokio::test]
+async fn a_last_merge_ends_a_held_card_once_its_sign_off_has_passed() {
+    let (both, lease) = begun(2).await;
+    let mut program = both.read_by_grace(lease, 1).await;
+    let signs = |state: CheckState| {
+        Event::CheckSet(CheckSet {
+            check: SIGNOFF.parse().unwrap(),
+            subject: Subject::Card.into(),
+            stages: Vec::new(),
+            state: state.into(),
+            url: None,
+            detail: None,
+        })
+    };
+    let merged = PullMerged {
+        link: link(1),
+        ..PullMerged::samples().swap_remove(0)
+    };
+    let card = program.card_of(|card| {
+        let taken = CardTaken::samples().swap_remove(0);
+        let then = [
+            signs(CheckState::Pending),
+            Event::PullOpened(PullOpened { link: link(1) }),
+            Event::PullMerged(merged),
+        ]
+        .map(|event| line(card, event));
+        let first = [line(card, Event::CardTaken(taken)), linked(card, 1)];
+        first.into_iter().chain(then).collect()
+    });
+    let card = card.await;
+
+    let mut seen = vec![program.told_then_advanced(card).await];
+    for then in [
+        moves(Role::Intake, Role::AwaitingSignoff),
+        signs(CheckState::Passed),
+    ] {
+        program.writes(then, card).await;
+        seen.push(program.told_then_advanced(card).await);
+    }
+    program.both.remove().await;
+
+    let waits = || (AwaitsSignoff, AN_ENGINEER, Advanced::Waits { until: None });
+    let (to, why) = (Role::Done, Why::LastMerged);
+    let ends = (NextStepOwed, THE_PROGRAM, Advanced::Moved { to, why });
+    assert_eq!(seen, [waits(), waits(), ends]);
 }
 
 /// A declined card that a person closed while they hold it is told as theirs until they hand it back, and not as closed: its reporter is told of the no only then, and nobody opens the card again for that.
