@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A token ended before its time over the board's store and access's: the end and its line kept in one unit, or neither, and nothing of the token in the line or in the log lines.
 
+use std::sync::Mutex;
+
 use access_domain::{Bearer, Token, TokenType};
 use access_ports::{KeptToken, Store as _};
 use board_application::access::{Ended, NotEnded};
 use board_application::{Failure, SignedIn, end_token};
-use board_ports::{Fed, Store as _};
+use board_ports::suite::{Twist, Twisted};
+use board_ports::{Busy, Fed, Store as _};
 use serde_json::{Value, json};
 use wire::access::TokenId;
 use wire::board::ActorId;
 
 use super::{Both, MANY, at};
 use crate::captured::Captured;
+use crate::policy::policy;
 
 /// Grace, whom the policy lists as an owner, who holds `token.manage`.
 const GRACE: u128 = 1;
@@ -171,6 +175,36 @@ async fn a_token_whose_line_is_not_kept_is_not_ended() {
 
     assert!(matches!(failed, Err(Failure::Corrupt(_))), "{failed:?}");
     assert_eq!(now(&ended.unwrap()).ends, at(20));
+}
+
+/// An end that was judged by a policy that another followed before its unit ends nothing and is busy, so that, asked again, the policy kept last judges it.
+///
+/// Scenario: the organisation lists Grace as an owner and Alan as a reporter, under the policy 2, and Alan has the laptop's token 1, kept at 0 s. Grace ends it at the page at 10 s, through the board's store twisted so that a third policy, which lists nobody, is kept right after the policy is read; she ends it again at 11 s, through the store as it is; and Alan ends it by his laptop at 12 s.
+///
+/// Expected behavior:
+/// - the first end is busy, and the second is refused, since Grace may no longer end it;
+/// - Alan's is the one that ends the token, at 12 s, so that neither before it did.
+#[tokio::test]
+async fn an_end_judged_by_a_policy_that_another_followed_ends_nothing_and_is_busy() {
+    let both = Both::listed().await;
+    let grace = SignedIn::Page(ActorId::numbered(GRACE));
+    let alan = SignedIn::Laptop(ActorId::numbered(ALAN));
+    let his = both.token_of(1, &laptop(ALAN)).await.to_string();
+    let kept = Mutex::new([Some(policy())].into());
+    let late = Twisted::new(both.board(10), Twist::KeptAfterThePolicy(kept));
+
+    let access = both.access();
+    let overtaken = end_token(&late, &access, &both.organisation, grace, &his).await;
+    let refused = both.ends_token(11, grace, &his).await;
+    let ended = both.ends_token(12, alan, &his).await;
+    both.remove().await;
+
+    assert_eq!(overtaken, Err(Failure::Busy(Busy::NotGiven)));
+    assert!(
+        matches!(refused, Ok(Err(NotEnded::Refused(_)))),
+        "{refused:?}"
+    );
+    assert_eq!(now(&ended.unwrap()).ends, at(12));
 }
 
 /// Neither the line of a token's end nor any log line of the program holds the token's text or its hash, nor what the token was named by where that is no id, as where whoever ends it gives its text.

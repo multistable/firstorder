@@ -211,13 +211,13 @@ async fn a_person_ends_their_own_tokens_by_a_laptop() {
     assert!(lines.is_empty(), "{lines:?}");
 }
 
-/// Whoever may not end another's token is refused alike for another's, for a pool's, for an id that no token has and for a text that is no id, so that they learn nothing of the tokens there; and whoever may is told that there is none.
+/// Whoever may not end another's token is refused alike for another's, whether it has ended or not, for a pool's, for an id that no token has and for a text that is no id, so that they learn nothing of the tokens there; and whoever may is told that there is none.
 ///
-/// Scenario: a member who holds `maintainer` at the organisation has the laptop's token 1, and the pool `main` the token 2. The member who holds no grant, at the page, and the administrator's laptop each end the token 1, the token 2, the id 9, which no token has, `none`, which is no id, and the text of the token 1; the administrator then ends the last three at the page. The log lines are kept meanwhile.
+/// Scenario: a member who holds `maintainer` at the organisation has the laptop's token 1, and the token 3, kept on 1 January 2001; and the pool `main` the token 2. The member who holds no grant, at the page, and the administrator's laptop each end the token 1, the token 3, the token 2, the id 9, which no token has, `none`, which is no id, and the text of the token 1; the administrator then ends the last three at the page. The log lines are kept meanwhile.
 ///
 /// Expected behavior:
-/// - the member is refused five times by one refusal, for want of a grant of `token.manage`, and the laptop five times by one, by its ceiling;
-/// - each of the ten is one log line, those of one caller alike, and none holds what was named;
+/// - the member is refused six times by one refusal, for want of a grant of `token.manage`, and the laptop six times by one, by its ceiling;
+/// - each of the twelve is one log line, those of one caller alike, and none holds what was named;
 /// - the administrator is told three times that no such token is kept, and no log line is written of it;
 /// - both tokens sign their bearers in still.
 #[tokio::test]
@@ -225,8 +225,10 @@ async fn anothers_token_and_an_unknown_one_are_refused_alike() {
     let empty = people().await;
     let theirs = Bearer::Laptop(actor(EVERY_BOARDS));
     let main = Bearer::Pool("main".parse().unwrap());
+    let over = kept_at(&empty, Some(LONG_AGO), 3, &theirs).await;
     let named = [
         kept(&empty, 1, &theirs).await.to_string(),
+        over.to_string(),
         kept(&empty, 2, &main).await.to_string(),
         TokenId::numbered(9).to_string(),
         "none".to_owned(),
@@ -242,7 +244,7 @@ async fn anothers_token_and_an_unknown_one_are_refused_alike() {
     }
     let lines = logged.lines();
     let mut unknown = Vec::new();
-    for name in &named[2..] {
+    for name in &named[3..] {
         unknown.push(ended(&empty, &person(ADMIN), name).await);
     }
     let after = logged.lines().len();
@@ -263,16 +265,16 @@ async fn anothers_token_and_an_unknown_one_are_refused_alike() {
     };
     let member = because(Step::Given, Missing::Grant, &[DefaultRole::Admin]);
     let laptops = because(Step::Ceiling, Missing::Ceiling, &[]);
-    assert_eq!(refused, [vec![member; 5], vec![laptops; 5]].concat());
-    assert_eq!(lines.len(), 10, "{lines:?}");
-    for of_one in lines.chunks(5) {
+    assert_eq!(refused, [vec![member; 6], vec![laptops; 6]].concat());
+    assert_eq!(lines.len(), 12, "{lines:?}");
+    for of_one in lines.chunks(6) {
         assert!(of_one.iter().all(|line| *line == of_one[0]), "{of_one:?}");
         assert_eq!(of_one[0]["event"], json!("access.decision"));
         let line = of_one[0].to_string();
         assert!(!named.iter().any(|name| line.contains(name)), "{line}");
     }
     assert_eq!(unknown, vec![Err(NotEnded::NotKept); 3]);
-    assert_eq!(after, 10);
+    assert_eq!(after, 12);
     assert_eq!(standing, [Ok(theirs), Ok(main)]);
 }
 

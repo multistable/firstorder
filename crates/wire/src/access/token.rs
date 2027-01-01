@@ -33,7 +33,7 @@ pub enum TokenType {
 
 impl Grows for TokenType {}
 
-/// The payload of `token.ended`: a token was ended before its time, and opens nothing from then on. Who ended it, and when, are the line's own actor and time.
+/// The payload of `token.ended`: a token was ended before its time, and opens no request that comes after. Who ended it, and when, are the line's own actor and time.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TokenEnded {
     /// The token, by its id.
