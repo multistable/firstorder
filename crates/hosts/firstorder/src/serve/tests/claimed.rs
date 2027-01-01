@@ -7,7 +7,7 @@ use flow_application::{NoAttempt, PoolCalls as _, attempt_of, hold_lease};
 use flow_infrastructure::{PostgresAttempts, PostgresCell};
 use serde_json::json;
 use tokio::sync::watch;
-use wire::access::{Signature, Signatures as _};
+use wire::access::{KnownKeys as _, Signature, Signatures as _};
 use wire::flow::{ClaimAnswer, ClaimCall, RegisterCall, SignedOrder, WorkOrder};
 use wire::{Open, Sample as _, Time};
 

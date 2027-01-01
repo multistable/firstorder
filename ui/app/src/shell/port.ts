@@ -20,6 +20,8 @@ export interface FramePort {
   readonly search: (words: string) => Promise<readonly Found[] | RefusalDrawn>;
   /** What is in force for everyone, where something is. */
   readonly inForce?: InForce;
+  /** Reads what the page shows once more, which is a new port. Given where the page can be read again while it stands open. */
+  readonly readAgain?: () => void;
 }
 
 /** What is in force for everyone on every page (DS-ATTN-002). */
@@ -43,11 +45,19 @@ export interface Option {
   readonly recommended: boolean;
 }
 
-/** An answer as a page draws it: the word on its press, its look and what the press does. The recommended one is drawn as the person's own. */
+/** Why the reader may not take an act: the cause, as a sentence whose end is still to come, and what ends it, the word for the act. So acts that stand side by side with one cause are said in one sentence. */
+export interface Off {
+  readonly cause: string;
+  readonly act: string;
+}
+
+/** An answer as a page draws it, or another act: the word on its press, its look and what the press does. The recommended answer is drawn as the person's own. */
 export interface Answer {
   readonly word: string;
   readonly look: ButtonLook;
   readonly press: () => void;
+  /** Why the reader may not take it, where they may not: it is drawn in its place, off, with this beneath (DS-KIT-002). */
+  readonly off?: Off | undefined;
 }
 
 /** How an act of a port ends: done, or refused, as the server wrote it. It never throws. */

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The signatures by which a program knows again what it said itself, as a port: the key that signs, by its id, and the check of a signature by a key that the program knows. How a key signs, and where it is kept, are the implementation's, which the program gives.
+//! The signatures by which a program knows again what it said itself, or what another program of its cell said, as a port in two halves: [`KnownKeys`], the check of a signature by a key that the program knows, which a public half is enough for; and [`Signatures`], which signs beside it, by the key whose private half the program holds. How a key signs, and where it is kept, are the implementation's, which the program gives.
 //!
 //! There is one method: ECDSA over the curve P-256 with SHA-256. So no message names a method, and no check asks a message for one.
 
@@ -12,8 +12,14 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 /// How many characters a key's id has.
 const CHARACTERS: usize = 43;
 
-/// The keys of a program: the one that signs, and each whose signatures it takes, that one among them.
-pub trait Signatures: Send + Sync {
+/// The keys whose signatures a program takes. Whoever gives a program its keys knows them from elsewhere than from the message whose signature is asked.
+pub trait KnownKeys: Send + Sync {
+    /// Returns whether `signature` is one of `message`, byte for byte, by the key `key`: never where the program knows no key of that id. It asks nothing outside the program.
+    fn holds(&self, key: &KeyId, message: &[u8], signature: &Signature) -> bool;
+}
+
+/// The keys of a program that signs: the one that signs, and each whose signatures it takes, that one among them.
+pub trait Signatures: KnownKeys {
     /// Returns the id of the key that signs, so that a message may name it before it is signed, and its signature covers the id too.
     fn signing_key(&self) -> &KeyId;
 
@@ -23,9 +29,6 @@ pub trait Signatures: Send + Sync {
     ///
     /// [`Unsigned`] where no signature was made; the same message may be signed again.
     fn sign(&self, message: &[u8]) -> impl Future<Output = Result<Signature, Unsigned>> + Send;
-
-    /// Returns whether `signature` is one of `message` by the key `key`: never where the program knows no key of that id. It asks nothing outside the program.
-    fn holds(&self, key: &KeyId, message: &[u8], signature: &Signature) -> bool;
 }
 
 /// A key's id: 43 characters of the URL-safe alphabet, `A` to `Z`, `a` to `z`, `0` to `9`, `-` and `_`, which write the SHA-256 of its public half as RFC 7638 has it. It is no secret: whoever holds the public half finds it.

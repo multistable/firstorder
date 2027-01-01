@@ -2,17 +2,20 @@
 // A refusal, as the server wrote it: the page adds no words of its own (DS-KIT-003).
 import type { ReactElement } from "react";
 
+import { styled } from "../text/index.ts";
+
 /**
  * What is drawn of a refusal. It has no code where nothing answered, and the words are then those of
- * whoever asked. A refusal's `details`, its `reason` and its next actions are not drawn yet, which
- * DS-KIT-003 asks for, since no signed board draws them.
+ * whoever asked. A refusal's `reason` is not drawn, since no signed board draws one.
  */
 export interface RefusalDrawn {
   readonly message: string;
   readonly code?: string;
   readonly class?: string;
   readonly retryable?: boolean;
-  /** What to do about it. */
+  /** The facts of the failure, each by its name, in their order. */
+  readonly details?: Readonly<Record<string, string>>;
+  /** What to do about it, where that speaks to a person. */
   readonly fix?: string;
 }
 
@@ -22,14 +25,20 @@ function facts({ code, class: kind, retryable }: RefusalDrawn): string {
   return [kind, code, again].filter((fact) => fact !== undefined).join(" · ");
 }
 
+/** Returns each detail of a refusal as its line says it. */
+function detailed({ details = {} }: RefusalDrawn): string[] {
+  return Object.entries(details).map(([name, says]) => `${name}: ${says}`);
+}
+
 /** Returns whether a refusal is drawn as a failure: the program's own, or none that the server wrote. */
 function failed({ code, class: kind }: RefusalDrawn): boolean {
   return code === undefined || kind === "transient" || kind === "bug";
 }
 
-/** A refusal: its message, its class and code, and what to do about it. */
+/** A refusal: its message, its class and code, what to do about it, and its details beneath. */
 export function Refusal({ refused }: { readonly refused: RefusalDrawn }): ReactElement {
   const said = facts(refused);
+  const details = detailed(refused);
   return (
     <div className={failed(refused) ? "k-problem k-problem--fault" : "k-problem"}>
       <div className="k-problem-head">
@@ -37,6 +46,25 @@ export function Refusal({ refused }: { readonly refused: RefusalDrawn }): ReactE
       </div>
       {said === "" ? null : <span className="k-problem-meta">{said}</span>}
       {refused.fix === undefined ? null : <span className="k-problem-fix">{refused.fix}</span>}
+      {details.length === 0 ? null : <span className="k-problem-meta">{details.join(" · ")}</span>}
     </div>
+  );
+}
+
+/**
+ * A refusal in a list, a line of its item and with no box: its message, then its code in small mono. Its
+ * details are for where a refusal stands whole (DS-KIT-003). A screen reader says it as it comes.
+ */
+export function RefusalLine({ refused }: { readonly refused: RefusalDrawn }): ReactElement {
+  return (
+    <p className={`${styled("s")} now`} role="alert">
+      <b>{refused.message}</b>
+      {refused.code === undefined ? null : (
+        <>
+          {" "}
+          <span className="k-mono-s note">{refused.code}</span>
+        </>
+      )}
+    </p>
   );
 }

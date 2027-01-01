@@ -15,9 +15,9 @@ const NEXTEST: &str = "cargo-nextest";
 pub(super) struct Chosen(Vec<String>);
 
 impl Chosen {
-    /// Returns the crates `names` for a run of `members`, or none where none is asked for or they are every crate of the workspace, which is what `*` names. Or it returns why they cannot be read: the workspace or its members cannot be listed, or it has no crate of a name, or they are none where a member runs nextest ([`Self::none_for`]), or the run leaves out the tests of one ([`Self::left_out`]).
+    /// Returns the crates `names` for a run of `members`, or none where none is asked for, as where `*` asks for every crate's tests. Or it returns why they cannot be read: the workspace or its members cannot be listed, or it has no crate of a name, or they are none where a member runs nextest ([`Self::none_for`]), or the run leaves out the tests of one ([`Self::left_out`]).
     ///
-    /// No run of CI meets that last refusal, though its job `tests` runs the member `crates` alone. A change that reaches the tool's crate owes everything, and is given `*`: the test `a_change_owes_the_crates_that_it_reaches` holds it. One to another crate's manifest owes every crate by its name, the tool's among them, and each member that runs the tool's tests: `the_tool_s_tests_owe_each_member_that_runs_a_part_of_them` holds that, and every name is taken as `*` here.
+    /// No run of CI meets that last refusal, though its job `tests` runs the member `crates` alone: a change that reaches the tool's crate owes everything, and one to a crate's manifest owes every crate, and a plan gives `*` for either, as the tests `a_change_owes_the_crates_that_it_reaches` and `a_crate_s_manifest_owes_every_crate_s_tests` hold.
     pub(super) fn of(
         root: &Path,
         names: Option<&[String]>,
@@ -39,9 +39,6 @@ impl Chosen {
         let chosen = Self(names.to_vec());
         if let Some(refused) = chosen.none_for(members) {
             return Err(refused);
-        }
-        if crates.iter().all(|one| names.contains(&one.name)) {
-            return Ok(None);
         }
         let all = members::all(root).map_err(failed)?;
         chosen.left_out(members, &all).map_or(Ok(Some(chosen)), Err)

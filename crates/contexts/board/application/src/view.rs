@@ -11,7 +11,7 @@ mod turn;
 use std::num::NonZeroU16;
 
 use access_application::{Grants, Target};
-use board_domain::{Ask, Card, Comment, Gate, Settling, Standing};
+use board_domain::{Ask, Card, Comment, Gate, Settling, Standing, Stop};
 use board_ports::{Failure, Read, Store};
 use hidden_text::hides;
 use wire::access::Permission;
@@ -207,16 +207,12 @@ fn viewed(card: Card, judging: &Judging, reader: Reader) -> Result<CardView, Box
         revision: card.revision,
         gate,
         closed: card.closed.map(|closed| published::ClosedView {
-            at: closed.at,
+            at: closed.stop.at,
             how: closed.how,
         }),
         pieces: card.pieces,
         tags: card.tags.into_values().collect(),
-        paused: card.paused.map(|paused| published::PausedView {
-            by: paused.by,
-            via: paused.via,
-            at: paused.at,
-        }),
+        paused: paused(card.pauses),
         links: card.links.into_values().collect(),
         comments,
         files: card.files.into_values().collect(),
@@ -237,6 +233,24 @@ fn viewed(card: Card, judging: &Judging, reader: Reader) -> Result<CardView, Box
         }),
         channel: Some(card.channel),
         owner: Some(card.owner),
+    })
+}
+
+/// Returns who paused a card, by `pauses`, those that stand on it in their order: the first of them, and the others beside it; none where none stands.
+fn paused(pauses: Vec<Stop>) -> Option<published::PausedView> {
+    let mut pauses = pauses.into_iter();
+    pauses.next().map(|first| published::PausedView {
+        by: first.by,
+        via: first.via,
+        at: first.at,
+        also: pauses
+            .map(|pause| published::AlsoPausedView {
+                by: pause.by,
+                via: pause.via,
+                at: pause.at,
+                reason: pause.reason,
+            })
+            .collect(),
     })
 }
 

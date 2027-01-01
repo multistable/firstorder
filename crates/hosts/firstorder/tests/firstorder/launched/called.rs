@@ -15,8 +15,8 @@ use pg::TestDatabase;
 use runner::suite::{End, PoolUnderTest as _};
 use runner::testing::LauncherInMemory;
 use runner::{
-    Finished, Launcher as _, Orders, ProgramCalls as _, ProgramOverHttp, Runner, Unanswered, Went,
-    Word,
+    Finished, Launcher as _, Orders, PoolName, ProgramCalls as _, ProgramOverHttp, Runner,
+    Unanswered, Went, Word,
 };
 use serde_json::json;
 use wire::board::Seconds;
@@ -46,8 +46,10 @@ fn runner_of(id: &str, build: &str, pool: &str) -> Runner {
         id: id.parse().unwrap(),
         version: "1.2.3".parse().unwrap(),
         build: build.parse().unwrap(),
-        org: LOCAL.parse().unwrap(),
-        pool: pool.parse().unwrap(),
+        pool: PoolName {
+            organisation: LOCAL.parse().unwrap(),
+            id: pool.parse().unwrap(),
+        },
         waits: Seconds::new(NonZeroU32::MIN),
         orders: Orders::Unchecked,
     }

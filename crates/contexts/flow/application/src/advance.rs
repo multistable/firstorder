@@ -96,7 +96,7 @@ pub enum Turned {
     HandedOn(TurnNumber),
 }
 
-/// What holds back the beginning of a turn.
+/// What holds back the beginning of a turn, or of the next attempt of one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unable {
     /// The organisation is paused.

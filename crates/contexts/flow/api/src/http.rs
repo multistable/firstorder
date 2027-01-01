@@ -3,14 +3,17 @@
 
 use axum::http::{Method, Uri};
 use axum::response::Response;
-use firstorder_http::{Asked, ELSEWHERE, Stop, answered, bug, not_looked_up};
+use firstorder_http::{
+    Asked, ELSEWHERE, Failed, Stop, Why, addresses, answered, misshapen, not_looked_up,
+};
 use flow_application::{Failure, NoBearer};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use wire::Code;
-use wire::endpoints::{CLAIM_AT, LONGEST_RUNNER, POOL_AT, REGISTER_AT, RETIRE_AT, RETURN_AT};
+use wire::endpoints::{LONGEST_RUNNER, declared};
 use wire::flow::RunnerId;
+use wire::object::PoolSpec;
 
 /// Answers a request of `method` to `uri`, whose path one of the endpoints of a pool holds, and whose `{org}` or `{pool}` is no text once its percent-encoding is read: `bad_request`, before anything else is read.
 pub(crate) fn unread(method: &Method, uri: &Uri) -> Response {
@@ -19,7 +22,8 @@ pub(crate) fn unread(method: &Method, uri: &Uri) -> Response {
         uri,
         "an `{org}` or a `{pool}`",
         &format!(
-            "Name the organisation and the pool each by its id, as `{POOL_AT}`, `{REGISTER_AT}`, `{CLAIM_AT}`, `{RETURN_AT}` and `{RETIRE_AT}` take them."
+            "Name the organisation and the pool each by its id, as {} take them.",
+            addresses(declared().filter(|row| row.collection == PoolSpec::COLLECTION))
         ),
     )
 }
@@ -78,11 +82,8 @@ pub(crate) fn read_by<T: DeserializeOwned>(
     body: &[u8],
     fields: &str,
 ) -> Result<T, Stop> {
-    serde_json::from_value(json(asked, body, fields)?).map_err(|why| {
-        let name = asked.command();
-        let message = format!("The body is not what `{name}` takes: {why}.");
-        Stop::new(Code::BadRequest, &message, fields)
-    })
+    serde_json::from_value(json(asked, body, fields)?)
+        .map_err(|why| misshapen(asked, &why.to_string(), fields))
 }
 
 /// Reads `body`, that of the request for what was `asked`, as JSON, whatever it says.
@@ -91,11 +92,7 @@ pub(crate) fn read_by<T: DeserializeOwned>(
 ///
 /// `bad_request` where the body is no JSON, with `fields`, the fix that says what to send; `holds_nul` where a text of it holds a NUL character.
 pub(crate) fn json(asked: &Asked, body: &[u8], fields: &str) -> Result<Value, Stop> {
-    let value: Value = serde_json::from_slice(body).map_err(|why| {
-        let name = asked.command();
-        let message = format!("The body of the `{name}` is no JSON: {why}.");
-        Stop::new(Code::BadRequest, &message, fields)
-    })?;
+    let value: Value = firstorder_http::json(asked, body, Why::Told, fields)?;
     if holds_nul(&value) {
         return Err(Stop::new(
             Code::HoldsNul,
@@ -134,28 +131,31 @@ pub(crate) fn said<A: Serialize>(
     }
 }
 
-/// The refusal of a call, or of what a turn host tells, that failed as `failure`: `busy` for one that may pass, and `bug` for any other, by its code alone.
+/// The refusal of a request that failed as `failure`, as [`firstorder_http::failed`] gives it: `busy` for one that may pass.
+pub(crate) fn failing(failure: &Failure, busy: Stop) -> Stop {
+    let failure = Failed {
+        code: failure.code(),
+        may_pass: failure.may_pass(),
+    };
+    firstorder_http::failed(failure, busy)
+}
+
+/// The refusal of a call, or of what a turn host tells, that failed as `failure`, and that may have been kept.
 pub(crate) fn failed(failure: &Failure) -> Stop {
-    if failure.may_pass() {
-        return Stop::new(
-            Code::Busy,
-            "The store did not answer in time, or the connection to it went, so the call may have been kept, or not.",
-            "Make the same call again once the store answers: nothing is kept of it twice.",
-        );
-    }
-    bug(failure.code())
+    let busy = Stop::new(
+        Code::Busy,
+        "The store did not answer in time, or the connection to it went, so the call may have been kept, or not.",
+        "Make the same call again once the store answers: nothing is kept of it twice.",
+    );
+    failing(failure, busy)
 }
 
 /// What a store that did not answer had to say of a token.
 pub(crate) const WHOSE_TOKEN: &str = "whose the request's token is";
 
-/// The refusal of a request whose credential was not looked up, since that failed as `failure`: [`not_looked_up`] for a failure that may pass, of `unsaid`, what the store did not say, and `bug` for any other, by its code alone.
+/// The refusal of a request that failed as `failure` before anything that it asks was done: [`not_looked_up`] of `unsaid`, what the store did not say, for a failure that may pass.
 pub(crate) fn unlooked(failure: &Failure, unsaid: &str) -> Stop {
-    if failure.may_pass() {
-        not_looked_up(unsaid)
-    } else {
-        bug(failure.code())
-    }
+    failing(failure, not_looked_up(unsaid))
 }
 
 /// The refusal of a call of a pool whose issuer is away, so that nothing says yet whose the call is. It may be made again, and ends nothing.

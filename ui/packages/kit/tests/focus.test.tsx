@@ -4,7 +4,7 @@
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { Preview } from "../src/action/index.ts";
+import { Preview, Sent } from "../src/action/index.ts";
 import { Ask } from "../src/ask/index.ts";
 import { Event, Trace } from "../src/event/index.ts";
 import { Paragraph } from "../src/text/index.ts";
@@ -13,18 +13,23 @@ import { wired } from "./helpers/page.ts";
 /** What stands for the browser's document: what has the focus, and what the page was moved to. */
 interface Page {
   activeElement: Stand | null;
+  body?: Stand;
   readonly moved: Stand[];
 }
 
 /** What stands for an element of the browser's, as far as the focus asks of one. */
 class Stand {
   tabIndex = 0;
+  parentElement: Stand | null = null;
   readonly ownerDocument: Page;
   readonly #holds: readonly Stand[];
 
   constructor(page: Page, ...holds: readonly Stand[]) {
     this.ownerDocument = page;
     this.#holds = holds;
+    for (const held of holds) {
+      held.parentElement = this;
+    }
   }
 
   /** Takes the focus, and moves the page to itself unless it is told not to. */
@@ -103,6 +108,38 @@ test("a second step takes the focus as it opens, and gives it back as it goes", 
     { opened, back: false, stays: true },
   ]);
   expect(step.tabIndex).toBe(-1);
+});
+
+/**
+ * The mark of an act on its way keeps the keyboard where the act's press stood.
+ *
+ * Scenario: the mark comes three times in the place of a press. The press had the focus, and as it went the
+ * browser gave the focus to nothing, or to the page as a whole; and the third time it is in a box beyond, in
+ * which the reader writes on.
+ *
+ * Expected behavior:
+ * - the focus is on what held the press, which stays as the presses come back, though the tab key passes
+ *   over it and the page is not moved;
+ * - it stays in the box.
+ */
+test("an act on its way keeps the focus where its press stood", () => {
+  const page: Page = { activeElement: null, moved: [] };
+  const box = new Stand(page);
+  const mark = new Stand(page);
+  const row = new Stand(page, mark);
+  page.body = new Stand(page, row, box);
+  const names = new Map<Stand | null, string>([
+    [row, "the row"],
+    [box, "the box"],
+  ]);
+  const stood = [null, page.body, box].map((last) => {
+    page.activeElement = last;
+    comes(<Sent act="pause" />, mark);
+    return names.get(page.activeElement);
+  });
+
+  expect(stood).toEqual(["the row", "the row", "the box"]);
+  expect([row.tabIndex, page.moved]).toEqual([-1, []]);
 });
 
 /**

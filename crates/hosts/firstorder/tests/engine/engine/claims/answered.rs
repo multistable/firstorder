@@ -21,7 +21,7 @@ use flow_application::{
 };
 use flow_infrastructure::PostgresPools;
 use serde_json::{Value, json};
-use wire::access::{KeyId, Signature, Signatures, Unsigned};
+use wire::access::{KeyId, KnownKeys, Signature, Signatures, Unsigned};
 use wire::board::Seconds;
 use wire::flow::{
     Acknowledged, AttemptRef, ClaimAnswer, ClaimCall, ClaimedArrival, Claims, GoneArrival,
@@ -133,7 +133,9 @@ impl Signatures for &Given<'_> {
         let made = self.unsigned != Some(n);
         ready(made.then_some(Signature::new([n; 64])).ok_or(Unsigned))
     }
+}
 
+impl KnownKeys for &Given<'_> {
     fn holds(&self, key: &KeyId, message: &[u8], signature: &Signature) -> bool {
         let messages = self.messages.lock().unwrap();
         let mut signed = (1..).zip(messages.iter());
