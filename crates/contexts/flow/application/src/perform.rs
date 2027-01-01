@@ -166,7 +166,7 @@ where
     Ok(begun)
 }
 
-/// Settles `tried`, the try that began, with what its call brought back, `answer`, in a unit of its own, where it still stands. It reckons again `rest`, the rest that the call began, once it read the unit's time, whether or not the try stands.
+/// Settles `tried`, the try that began, with what its call brought back, `answer`, in a unit of its own, where it still stands: by a look of the unit's own, under the policy that it holds, and by nothing that was found before the call; where that look finds that the act is owed no more, the unit records nothing and removes the row. It reckons again `rest`, the rest that the call began, once it read the unit's time, whether or not the try stands.
 ///
 /// # Errors
 ///
@@ -200,8 +200,11 @@ where
         Standing::Late => return Ok(Performed::Late),
         Standing::Overtaken => return Ok(Performed::Overtaken),
     }
-    let recorded = kind.record(unit, &judging, held, tried, answer, at).await;
-    let (unit, next) = recorded?;
+    let (unit, look) = kind.look(unit, &judging, held).await?;
+    let (unit, next) = match look {
+        None => (unit, None),
+        Some(look) => kind.record(unit, &judging, look, tried, answer, at).await?,
+    };
     let (kept, performed) = match next {
         None => {
             let removed = effects.remove_effect(unit, tried).await;

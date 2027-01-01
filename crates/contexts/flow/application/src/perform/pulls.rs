@@ -160,20 +160,17 @@ impl<B: Store> Kind for ReadPulls<'_, B> {
         })
     }
 
-    /// Writes, as the platform's, the line of the state that the reading owes the card's log of each link that is due a read now and that it reached. The card owes the reading no more where [`Kind::look`] finds so, or where no link of it is due a read once those lines are written. The board refuses none of these lines.
+    /// Writes, as the platform's, the line of the state that the reading owes the card's log of each link that the look found due a read and that it reached. The card owes the reading no more where no link of it is due a read once those lines are written. The board refuses none of these lines.
     async fn record(
         &self,
         unit: B::Unit,
         judging: &Judging,
-        held: Option<Read>,
+        look: Look,
         tried: &KeptEffect,
         asking: &Asking,
         at: Time,
     ) -> Result<(B::Unit, Option<(Look, KeptEffect)>), Failure> {
-        let (unit, look) = self.look(unit, judging, held).await?;
-        let Some(Look { card, run, links }) = look else {
-            return Ok((unit, None));
-        };
+        let Look { card, run, links } = look;
         let due: Vec<LinkId> = links.iter().map(|link| link.link).collect();
         let owed = owed(asking, &due, &run);
         let (unit, card, run) = if owed.is_empty() {

@@ -53,7 +53,7 @@ pub(super) trait Kind: Sync {
     /// The store's failure.
     fn hold(&self, unit: Self::Unit) -> impl Future<Output = Result<Locked<Self>, Failure>> + Send;
 
-    /// Judges by `judging`, the policy in force, whether the act is owed, given `held`, what the unit's lock read, and returns what it finds: none where the act is owed no more. The unit that begins a try asks this before the outside is called, and [`Kind::record`] judges by the same, so that the two units never judge apart.
+    /// Judges by `judging`, the policy in force, whether the act is owed, given `held`, what the unit's lock read, and returns what it finds: none where the act is owed no more. Each of the two units asks this once it has locked the effect, the one that begins a try before the outside is called, and the one that settles it before [`Kind::record`], which is handed what that one found: so the two never judge apart.
     ///
     /// # Errors
     ///
@@ -71,7 +71,7 @@ pub(super) trait Kind: Sync {
     /// Returns the rest (of the forge) that the call which brought back `answer` by `at` begins, or none where it begins none.
     fn rest(answer: &Self::Answer, at: Time) -> Option<Rest>;
 
-    /// Records in `unit`, at its time `at`, what `tried`, the try that still stands, brought back, `answer`, given `held`, what the unit's lock read; and returns what a look finds once that is written, with the effect as the try leaves it. None where the act is owed no more, before or after.
+    /// Records in `unit`, at its time `at`, what `tried`, the try that still stands, brought back, `answer`, given `look`, what the unit's own look found; and returns what a look finds once that is written, with the effect as the try leaves it. None where the act is then owed no more.
     ///
     /// # Errors
     ///
@@ -80,7 +80,7 @@ pub(super) trait Kind: Sync {
         &self,
         unit: Self::Unit,
         judging: &Judging,
-        held: Self::Held,
+        look: Self::Look,
         tried: &KeptEffect,
         answer: &Self::Answer,
         at: Time,
