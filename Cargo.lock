@@ -1569,7 +1569,7 @@ dependencies = [
  "octocrab",
  "proptest",
  "serde",
- "serde-saphyr",
+ "serde-saphyr 3.0.0",
  "serde_json",
  "tokio",
  "tracing",
