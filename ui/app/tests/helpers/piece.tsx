@@ -8,14 +8,14 @@ import { type ActPlace, AT_FIRST, type Held, waits } from "../../src/pages/piece
 import type { PiecePort } from "../../src/pages/piece/port.ts";
 import { Frame } from "../../src/shell/frame.tsx";
 import type { Holding } from "../../src/shell/holding.tsx";
-import { kept, LIGHT, unchanged } from "./page.tsx";
+import { kept, type Last, LIGHT, unchanged } from "./page.tsx";
 
-/** What a page holds, which nothing changes, and a refusal where one is given. */
+/** What a page holds, which nothing changes, as its last act stands. */
 export function still(
   held: Partial<Held> = {},
-  refusal?: Holding<Held, ActPlace>["refusal"],
+  last: Last<ActPlace> = {},
 ): Holding<Held, ActPlace> {
-  return unchanged({ ...AT_FIRST, ...held }, refusal);
+  return unchanged({ ...AT_FIRST, ...held }, last);
 }
 
 /** Returns the page in its frame, in the light theme where none is given. */

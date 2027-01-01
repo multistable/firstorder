@@ -38,7 +38,9 @@ export function Work({
   style,
 }: Drawn & { readonly style?: CSSProperties }): ReactElement {
   const { piece, acts } = port;
-  const { words, closing } = holding.held;
+  const { held, sending } = holding;
+  const { words, closing } = held;
+  const comment = { named: "comment", send: () => acts.comment(words), spent: { words: "" } };
   return (
     <section className="col" style={style} aria-label="The work">
       <Views port={port} width={width} holding={holding} />
@@ -47,10 +49,11 @@ export function Work({
         piece={piece.key}
         help={help(piece.standing)}
         send={waits(piece.standing) || closing ? "quiet" : "primary"}
+        sending={sending?.at === "comment" ? sending.act : undefined}
         size={BUTTONS[width]}
         value={words}
         onChange={writes(holding, (written) => ({ words: written }))}
-        onSend={takes(holding, "comment", () => acts.comment(words), { words: "" })}
+        onSend={takes(holding, "comment", comment)}
       />
       <RefusedAt at="comment" refusal={holding.refusal} />
     </section>

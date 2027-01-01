@@ -6,8 +6,8 @@ import { Ask, Asks } from "firstorder-kit/ask";
 import { LabelledLines } from "firstorder-kit/field";
 import type { ReactNode } from "react";
 
-import { RefusedAt, takes, turns, writes } from "../../shell/holding.tsx";
-import type { Answer } from "../../shell/port.ts";
+import { Presses, RefusedAt, takes, turns, writes } from "../../shell/holding.tsx";
+import type { Answer, Done } from "../../shell/port.ts";
 import { between } from "../../shell/when.ts";
 import { BUTTONS, type Drawn } from "./drawn.ts";
 
@@ -34,7 +34,7 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
         answers: standing.options.map(({ option, says, recommended }) => ({
           word: says,
           look: recommended ? "person" : "quiet",
-          press: takes(holding, "ask", () => acts.answer(option)),
+          press: takes(holding, "ask", { named: "answer", send: () => acts.answer(option) }),
         })),
       };
     case "brief":
@@ -43,11 +43,19 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
         since: standing.asked,
         says: standing.why,
         answers: [
-          { word: "Accept", look: "person", press: takes(holding, "ask", acts.accept) },
+          {
+            word: "Accept",
+            look: "person",
+            press: takes(holding, "ask", { named: "accept", send: acts.accept }),
+          },
           {
             word: "Ask for changes",
             look: "quiet",
-            press: takes(holding, "ask", () => acts.askForChanges(words), { words: "" }),
+            press: takes(holding, "ask", {
+              named: "ask for changes",
+              send: () => acts.askForChanges(words),
+              spent: { words: "" },
+            }),
           },
         ],
       };
@@ -57,7 +65,11 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
         since: standing.at,
         says: standing.why,
         answers: [
-          { word: "Clear it", look: "quiet", press: takes(holding, "ask", acts.clear) },
+          {
+            word: "Clear it",
+            look: "quiet",
+            press: takes(holding, "ask", { named: "clear", send: acts.clear }),
+          },
           { word: "Close it", look: "quiet", press: turns(holding, { closing: true }, "closing") },
         ],
       };
@@ -78,11 +90,13 @@ export function Waits(drawn: Drawn): ReactNode {
     <>
       <Asks>
         <Ask wants={waits.wants} waited={between(waits.since, port.now)} says={waits.says}>
-          {waits.answers.map(({ word, look, press }) => (
-            <Button key={word} look={look} size={BUTTONS[width]} onPress={press}>
-              {word}
-            </Button>
-          ))}
+          <Presses at="ask" sending={holding.sending}>
+            {waits.answers.map(({ word, look, press }) => (
+              <Button key={word} look={look} size={BUTTONS[width]} onPress={press}>
+                {word}
+              </Button>
+            ))}
+          </Presses>
         </Ask>
       </Asks>
       <RefusedAt at="ask" refusal={holding.refusal} />
@@ -93,7 +107,11 @@ export function Waits(drawn: Drawn): ReactNode {
 /** The second step of Close, where the reader took the first. */
 export function Closing({ port, width, holding }: Drawn): ReactNode {
   const { closing, why } = holding.held;
-  const close = takes(holding, "closing", () => port.acts.close(why), { closing: false, why: "" });
+  const close = {
+    named: "close",
+    send: (): Done => port.acts.close(why),
+    spent: { closing: false, why: "" },
+  };
   const cancel = turns(holding, { closing: false }, "closing");
   return closing ? (
     <Preview act="Close" says="Closing ends its agent's work; Reopen brings it back.">
@@ -105,12 +123,14 @@ export function Closing({ port, width, holding }: Drawn): ReactNode {
       />
       <RefusedAt at="closing" refusal={holding.refusal} />
       <PreviewActs>
-        <Button look="stop" size={BUTTONS[width]} onPress={close}>
-          Close
-        </Button>
-        <Button look="quiet" size={BUTTONS[width]} onPress={cancel}>
-          Cancel
-        </Button>
+        <Presses at="closing" sending={holding.sending}>
+          <Button look="stop" size={BUTTONS[width]} onPress={takes(holding, "closing", close)}>
+            Close
+          </Button>
+          <Button look="quiet" size={BUTTONS[width]} onPress={cancel}>
+            Cancel
+          </Button>
+        </Presses>
       </PreviewActs>
     </Preview>
   ) : null;

@@ -16,11 +16,14 @@ interface Held {
 /** Where on that page an act is taken. */
 type ActPlace = "box" | "step";
 
+/** What the mark of an act calls it that is taken at each place. */
+const NAMED = { box: "comment", step: "close" } as const;
+
 /** The page as its reader uses it: what it holds now, and what each press or key does, once it is drawn. */
 interface Page {
   readonly now: () => Holding<Held, ActPlace>;
   readonly change: (part: Partial<Held>, step?: ActPlace) => Promise<void>;
-  readonly take: (at: ActPlace, act: () => Done, spent?: Partial<Held>) => Promise<void>;
+  readonly take: (at: ActPlace, send: () => Done, spent?: Partial<Held>) => Promise<void>;
 }
 
 /** Opens the page, with nothing written and the step shut. */
@@ -32,9 +35,9 @@ async function opened(): Promise<Page> {
       does(() => {
         now().change(part, step);
       }),
-    take: (at, act, spent) =>
+    take: (at, send, spent = {}) =>
       does(() => {
-        now().take(at, act, spent);
+        now().take(at, { named: NAMED[at], send, spent });
       }),
   };
 }
@@ -95,6 +98,45 @@ test("an act uses up only what it was sent", async () => {
   words.push(now().held.words);
 
   expect(words).toEqual(["And the undo", "And the undo", ""]);
+});
+
+/**
+ * An act is sending from its press until the server answers it, and what follows goes by that answer alone.
+ *
+ * Scenario: the act of an open step is taken and is then done, and an act of the box is taken and is then
+ * refused. Before each answer the page is looked at, and the box is written in.
+ *
+ * Expected behavior:
+ * - from each press on, the act is sending, by its name and where it was taken, and it stays so until its
+ *   answer, whatever is written meanwhile; then nothing is;
+ * - before the answer nothing says how the act ends: the step is open still, and no refusal stands;
+ * - with the answer, and not before, the step that was done is shut, and the refusal stands.
+ */
+test("an act is sending until its answer, and nothing follows before it", async () => {
+  const { now, change, take } = await opened();
+  const [close, comment] = [slow(), slow()];
+  const looks = (): unknown[] => [now().sending, now().held.step, now().refusal];
+  await change({ step: true }, "step");
+  const stood = [looks()];
+  await take("step", close.act, { step: false });
+  stood.push(looks());
+  await change({ words: "Mind the lag" });
+  stood.push(looks());
+  await close.ends("done");
+  stood.push(looks());
+  await take("box", comment.act, { words: "" });
+  stood.push(looks());
+  await comment.ends(REFUSED);
+  stood.push(looks());
+
+  expect(stood).toEqual([
+    [undefined, true, undefined],
+    [{ at: "step", act: "close" }, true, undefined],
+    [{ at: "step", act: "close" }, true, undefined],
+    [undefined, false, undefined],
+    [{ at: "box", act: "comment" }, false, undefined],
+    [undefined, false, { at: "box", refused: REFUSED }],
+  ]);
 });
 
 /**

@@ -15,6 +15,7 @@ import {
   waiting,
 } from "../../src/pages/piece/invented.ts";
 import type { PiecePort } from "../../src/pages/piece/port.ts";
+import { partsAs } from "../helpers/markup.ts";
 import { type Told, told } from "../helpers/page.tsx";
 import { recorded, still } from "../helpers/piece.tsx";
 import { press, pressesOf } from "../helpers/presses.ts";
@@ -40,8 +41,8 @@ function take(port: PiecePort, width: Width, words: string, held: Partial<Held> 
  *
  * Expected behavior:
  * - each makes one call, of the act that its word names, with the option or the words that it takes;
- * - each says where it was taken, and what it uses up once it is done: the words that it sent, or the
- *   second step.
+ * - each says where it was taken, what its mark is to call it, and what it uses up once it is done: the
+ *   words that it sent, or the second step.
  */
 test("each act is its own call of the port", () => {
   const words = "By the ledger's day";
@@ -63,40 +64,80 @@ test("each act is its own call of the port", () => {
   ].map(({ calls, taken }) => calls.concat(taken));
 
   expect(acts).toEqual([
-    [["pause"], ["head", undefined]],
-    [["takeOver"], ["head", undefined]],
+    [["pause"], ["head", "pause", undefined]],
+    [["takeOver"], ["head", "take over", undefined]],
     [
       ["answer", "settled"],
-      ["ask", undefined],
+      ["ask", "answer", undefined],
     ],
     [
       ["answer", "made"],
-      ["ask", undefined],
+      ["ask", "answer", undefined],
     ],
     [
       ["comment", words],
-      ["comment", { words: "" }],
+      ["comment", "comment", { words: "" }],
     ],
-    [["pause"], ["head", undefined]],
-    [["takeOver"], ["head", undefined]],
-    [["accept"], ["ask", undefined]],
+    [["pause"], ["head", "pause", undefined]],
+    [["takeOver"], ["head", "take over", undefined]],
+    [["accept"], ["ask", "accept", undefined]],
     [
       ["askForChanges", words],
-      ["ask", { words: "" }],
+      ["ask", "ask for changes", { words: "" }],
     ],
-    [["resume"], ["head", undefined]],
-    [["handBack"], ["head", undefined]],
-    [["clear"], ["ask", undefined]],
+    [["resume"], ["head", "resume", undefined]],
+    [["handBack"], ["head", "hand back", undefined]],
+    [["clear"], ["ask", "clear", undefined]],
     [
       ["close", "Not needed"],
-      ["closing", { closing: false, why: "" }],
+      ["closing", "close", { closing: false, why: "" }],
     ],
     [
       ["reopen", words],
-      ["head", { words: "" }],
+      ["head", "reopen", { words: "" }],
     ],
   ]);
 });
+
+/** Each place where an act is taken, with a piece that takes one there and the presses of that place, at a desk and on a phone. */
+const PLACES = [
+  ["head", question, ["Pause", "Take over", "More"], ["More"]],
+  ["head", answered, ["Reopen"], ["Reopen"]],
+  ["ask", question, ["By the day they settled", "By the day they were made"], undefined],
+  ["closing", waiting, ["Close", "Cancel"], undefined],
+  ["comment", waiting, ["Send"], undefined],
+] as const;
+
+/**
+ * While an act is sending, its mark stands in the place of its presses, and the rest of the page as it was.
+ *
+ * Scenario: a piece is drawn with the second step of Close open and words in the comment's box, at a desk and
+ * on a phone, while an act that was taken at each place of the page is sending, and while none is.
+ *
+ * Expected behavior:
+ * - the page has every press of the page where none is sending, but those of that one place, so that the same
+ *   act is not pressed twice;
+ * - it says the act and that it is sending, once, in those presses' place, and says nothing of an answer.
+ */
+test.for(PLACES)(
+  "while an act of the %s is sending, its mark takes the place of its presses",
+  ([at, port, atDesk, onPhone = atDesk]) => {
+    const held = { closing: true, words: "By the ledger's day" };
+    const sending = { at, act: "close" };
+    for (const [width, presses] of [["desk", atDesk] as const, ["phone", onPhone] as const]) {
+      const ready = Body({ port, width, holding: still(held) });
+      const page = Body({ port, width, holding: still(held, { sending }) });
+      const gone = pressesOf(ready).filter((word) => !pressesOf(page).includes(word));
+
+      expect(gone).toEqual(presses);
+      expect(pressesOf(ready)).toHaveLength(pressesOf(page).length + presses.length);
+      expect(partsAs(page, "k-sent").map((lines) => lines.at(-1))).toEqual([
+        '"close\u00A0· sending"',
+      ]);
+      expect(partsAs(ready, "k-sent")).toEqual([]);
+    }
+  },
+);
 
 /**
  * A press that opens something on the page calls nothing.
@@ -156,7 +197,7 @@ test("Restart and Trace do nothing yet", () => {
   ]).toEqual([
     { calls: [], taken: [], changes: shuts },
     { calls: [], taken: [], changes: shuts },
-    { calls: [["takeOver"]], taken: [["head", undefined]], changes: shuts },
+    { calls: [["takeOver"]], taken: [["head", "take over", undefined]], changes: shuts },
   ]);
   expect([take(paused, "desk", "Activity"), take(paused, "desk", "Trace")]).toEqual([
     { calls: [], taken: [], changes: [] },

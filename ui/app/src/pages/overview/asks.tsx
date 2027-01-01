@@ -6,7 +6,7 @@ import { Ask, Asks } from "firstorder-kit/ask";
 import { Paragraph, SectionHead } from "firstorder-kit/text";
 import { Fragment, type ReactElement } from "react";
 
-import { RefusedAt, takes, turns } from "../../shell/holding.tsx";
+import { Presses, RefusedAt, takes, turns } from "../../shell/holding.tsx";
 import type { Answer, Done } from "../../shell/port.ts";
 import { between } from "../../shell/when.ts";
 import { BUTTONS, type Drawn } from "./drawn.ts";
@@ -24,29 +24,31 @@ function openWords(): void {
 /** Returns the answers that an ask takes. */
 function answers({ ask, wants }: Asked, { port, holding }: Drawn): readonly Answer[] {
   const { acts } = port;
-  const taken = (word: string, look: ButtonLook, act: () => Done): Answer => ({
+  const taken = (word: string, look: ButtonLook, named: string, send: () => Done): Answer => ({
     word,
     look,
-    press: takes(holding, ask, act),
+    press: takes(holding, ask, { named, send }),
   });
   const changes: Answer = { word: "Ask for changes", look: "quiet", press: openWords };
   switch (wants.kind) {
     case "sign-off":
-      return [taken("Sign off", "person", () => acts.signOff(ask)), changes];
+      return [taken("Sign off", "person", "sign-off", () => acts.signOff(ask)), changes];
     case "acceptance":
-      return [taken("Accept", "person", () => acts.accept(ask)), changes];
-    case "budget":
+      return [taken("Accept", "person", "accept", () => acts.accept(ask)), changes];
+    case "budget": {
+      const to = wants.to.toLocaleString("en-US");
       return [
-        taken(`Raise to $${wants.to.toLocaleString("en-US")}`, "person", () => acts.raise(ask)),
-        taken("Take over", "quiet", () => acts.takeOver(ask)),
+        taken(`Raise to $${to}`, "person", "raise", () => acts.raise(ask)),
+        taken("Take over", "quiet", "take over", () => acts.takeOver(ask)),
       ];
+    }
     case "question":
       return wants.options.map(({ option, says, recommended }) =>
-        taken(says, recommended ? "person" : "quiet", () => acts.answer(ask, option)),
+        taken(says, recommended ? "person" : "quiet", "answer", () => acts.answer(ask, option)),
       );
     case "held":
       return [
-        taken("Pass on", "person", () => acts.passOn(ask)),
+        taken("Pass on", "person", "pass on", () => acts.passOn(ask)),
         { word: "Edit", look: "quiet", press: openWords },
       ];
   }
@@ -77,11 +79,13 @@ export function NeedsYou({
               says={asked.says}
               broughtIn={asked.ask === brought}
             >
-              {answers(asked, { port, width, holding }).map(({ word, look, press }) => (
-                <Button key={word} look={look} size={BUTTONS[width]} out={out} onPress={press}>
-                  {word}
-                </Button>
-              ))}
+              <Presses at={asked.ask} sending={holding.sending}>
+                {answers(asked, { port, width, holding }).map(({ word, look, press }) => (
+                  <Button key={word} look={look} size={BUTTONS[width]} out={out} onPress={press}>
+                    {word}
+                  </Button>
+                ))}
+              </Presses>
             </Ask>
             {holding.refusal?.at === asked.ask ? (
               <li>

@@ -2,6 +2,7 @@
 // The marks of the kit, held to the signed boards by their markup.
 import { expect, test } from "vitest";
 
+import { Sent } from "../src/action/index.ts";
 import { Mark, SHAPES, TONES } from "../src/state/index.ts";
 import { drawn, signed } from "./helpers/signed.ts";
 
@@ -34,4 +35,22 @@ test("the mark of a state is drawn as the signed boards draw it", () => {
 
   expect(marks).toHaveLength(2);
   expect(marks.filter(({ markup }) => !MARKS.has(markup))).toEqual([]);
+});
+
+/**
+ * The mark of an act on its way is drawn as the signed board draws it, letter for letter.
+ *
+ * Scenario: the sign-off that the board of an act's three steps draws on its way is drawn with the kit.
+ *
+ * Expected behavior:
+ * - the boards draw one such mark but for the confirmed one, and the kit's is the same, so that a screen
+ *   reader says it as it comes, by its role.
+ */
+test("an act on its way is drawn as the signed board draws it", () => {
+  const sending = signed("k-sent", "additions")
+    .map(({ markup }) => markup)
+    .filter((markup) => !markup.includes("k-sent--confirmed"));
+
+  expect(sending).toEqual([drawn(<Sent act="sign-off" />)]);
+  expect(sending[0]).toContain('role="status"');
 });

@@ -207,9 +207,8 @@ test("a refusal stands under the ask whose answer was refused", () => {
     "span .k-problem-meta",
     '"stale_revision"',
   ];
-  const page = pageAs(
-    framed(today, "desk", still(undefined, { at: "postgres-revision-4", refused })),
-  );
+  const refusal = { at: "postgres-revision-4", refused };
+  const page = pageAs(framed(today, "desk", still(undefined, { refusal })));
   const stands = page.indexOf("div role=alert") - 1;
 
   expect(page.slice(stands, stands + alert.length)).toEqual(alert);

@@ -276,7 +276,7 @@ test("a refusal says the server's words, where the act was taken", () => {
   const before = (["head", "ask", "closing", "comment"] as const).map((at) => {
     const closing = at === "closing";
     const without = pageAs(framed(question, "desk", still({ closing })));
-    const page = pageAs(framed(question, "desk", still({ closing }, { at, refused })));
+    const page = pageAs(framed(question, "desk", still({ closing }, { refusal: { at, refused } })));
     const stands = page.indexOf("div role=alert");
     expect(page.toSpliced(stands, alert.length)).toEqual(without);
     expect(page.slice(stands, stands + alert.length)).toEqual(alert);

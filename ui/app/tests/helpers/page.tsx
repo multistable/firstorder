@@ -23,18 +23,23 @@ function none(): void {
   // no test presses what it draws so
 }
 
-/** Returns what a page holds, which nothing changes, and a refusal where one is given. */
+/** How the last act of a page stands: it is sending, or was refused, or neither where none is given. */
+export type Last<ActPlace extends string> = Partial<
+  Pick<Holding<unknown, ActPlace>, "sending" | "refusal">
+>;
+
+/** Returns what a page holds, which nothing changes, as its last act stands. */
 export function unchanged<Held, ActPlace extends string>(
   held: Held,
-  refusal: Holding<Held, ActPlace>["refusal"],
+  last: Last<ActPlace>,
 ): Holding<Held, ActPlace> {
-  return { held, refusal, change: none, take: none };
+  return { held, sending: undefined, refusal: undefined, ...last, change: none, take: none };
 }
 
-/** What a page holds, and what its presses did: where each act was taken and what it uses up, and each change, with the step that it opened or shut. */
+/** What a page holds, and what its presses did: where each act was taken, what its mark calls it and what it uses up, and each change, with the step that it opened or shut. */
 export interface Told<Held, ActPlace extends string> {
   readonly holding: Holding<Held, ActPlace>;
-  readonly taken: [at: ActPlace, spent: Partial<Held> | undefined][];
+  readonly taken: [at: ActPlace, named: string, spent: Partial<Held> | undefined][];
   readonly changes: [part: Partial<Held>, step?: ActPlace][];
 }
 
@@ -44,13 +49,14 @@ export function told<Held, ActPlace extends string>(held: Held): Told<Held, ActP
   const changes: Told<Held, ActPlace>["changes"] = [];
   const holding: Holding<Held, ActPlace> = {
     held,
+    sending: undefined,
     refusal: undefined,
     change: (part, step) => {
       changes.push(step === undefined ? [part] : [part, step]);
     },
-    take: (at, act, spent) => {
-      taken.push([at, spent]);
-      void act();
+    take: (at, { named, send, spent }) => {
+      taken.push([at, named, spent]);
+      void send();
     },
   };
   return { holding, taken, changes };

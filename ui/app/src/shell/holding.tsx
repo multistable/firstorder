@@ -1,28 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
-// What a page holds of its own between two ports, and how it takes an act of its port: one at a time,
-// and a refusal stands where the act was taken, in the server's own words.
+// What a page holds of its own between two ports, and how it takes an act of its port: one at a time. From
+// its press to the server's answer the act is sending, which a mark says in the place of its presses; what
+// follows goes by that answer and never before it, and a refusal stands where the act was taken, in the
+// server's own words.
+import { Sent } from "firstorder-kit/action";
 import { Refusal, type RefusalDrawn } from "firstorder-kit/refusal";
 import { type ChangeEventHandler, type ReactNode, useRef, useState } from "react";
 
 import type { Done } from "./port.ts";
 
-/** What a page holds, the last refusal, and what changes each. `ActPlace` names where on the page an act is taken. */
+/** An act as a page takes it. */
+export interface Act<Held> {
+  /** What its mark calls it while it is sending, in small letters. */
+  readonly named: string;
+  readonly send: () => Done;
+  /** What the page holds once the act is done, in place of what the act used up. */
+  readonly spent?: Partial<Held>;
+}
+
+/** What a page holds, the act that is sending, the last refusal, and what changes each. `ActPlace` names where on the page an act is taken. */
 export interface Holding<Held, ActPlace extends string> {
   readonly held: Held;
+  /** The act that is sending, and where it was taken: from its press until its answer. */
+  readonly sending: { readonly at: ActPlace; readonly act: string } | undefined;
   /** The refusal of the last act, where it was refused, and where that act was taken. */
   readonly refusal: { readonly at: ActPlace; readonly refused: RefusalDrawn } | undefined;
   /**
    * Changes part of what the page holds. One that opens or shuts a step says at which place the step
-   * takes its act: a refusal that stands there goes with it, and while that act is under way the step
+   * takes its act: a refusal that stands there goes with it, and while that act is sending the step
    * stays as it is.
    */
   readonly change: (part: Partial<Held>, step?: ActPlace) => void;
   /**
    * Takes an act at a place, with what the page holds now. The refusal of the last act goes. Once this
-   * one is done, `spent` is what the page holds in place of what the act used up, but for a value that
-   * changed since it was taken, which stays.
+   * one is done, what it `spent` goes too, but for a value that changed since it was taken, which stays.
    */
-  readonly take: (at: ActPlace, act: () => Done, spent?: Partial<Held>) => void;
+  readonly take: (at: ActPlace, act: Act<Held>) => void;
 }
 
 /** Returns what a page holds once an act used up what it was sent. */
@@ -36,13 +49,14 @@ function used<Held extends object>(now: Held, sent: Held, spent: Partial<Held>):
   return after;
 }
 
-/** Holds what a page starts with, and takes its acts. While one is under way another is not taken. */
+/** Holds what a page starts with, and takes its acts. While one is sending another is not taken. */
 export function useHolding<Held extends object, ActPlace extends string>(
   start: Held,
 ): Holding<Held, ActPlace> {
   const [held, setHeld] = useState(start);
+  const [sending, setSending] = useState<Holding<Held, ActPlace>["sending"]>();
   const [refusal, setRefusal] = useState<Holding<Held, ActPlace>["refusal"]>();
-  /** The place of the act that is under way. */
+  /** The place of the act that is sending, which a second press reads before the page is drawn again. */
   const busy = useRef<ActPlace>(undefined);
   const change = (part: Partial<Held>, step?: ActPlace): void => {
     if (step !== undefined) {
@@ -53,24 +67,28 @@ export function useHolding<Held extends object, ActPlace extends string>(
     }
     setHeld((before) => ({ ...before, ...part }));
   };
-  const end = async (at: ActPlace, act: () => Done, spent: Partial<Held>): Promise<void> => {
-    const ended = await act().finally(() => {
+  const end = async (at: ActPlace, { send, spent = {} }: Act<Held>): Promise<void> => {
+    try {
+      const ended = await send();
+      if (ended === "done") {
+        setHeld((now) => used(now, held, spent));
+      } else {
+        setRefusal({ at, refused: ended });
+      }
+    } finally {
       busy.current = undefined;
-    });
-    if (ended === "done") {
-      setHeld((now) => used(now, held, spent));
-    } else {
-      setRefusal({ at, refused: ended });
+      setSending(undefined);
     }
   };
-  const take = (at: ActPlace, act: () => Done, spent: Partial<Held> = {}): void => {
+  const take = (at: ActPlace, act: Act<Held>): void => {
     if (busy.current === undefined) {
       busy.current = at;
+      setSending({ at, act: act.named });
       setRefusal(undefined);
-      void end(at, act, spent);
+      void end(at, act);
     }
   };
-  return { held, refusal, change, take };
+  return { held, sending, refusal, change, take };
 }
 
 /** Returns the press that changes part of what a page holds: of a step, with the place where it takes its act. */
@@ -88,11 +106,10 @@ export function turns<Held, ActPlace extends string>(
 export function takes<Held, ActPlace extends string>(
   { take }: Pick<Holding<Held, ActPlace>, "take">,
   at: ActPlace,
-  act: () => Done,
-  spent?: Partial<Held>,
+  act: Act<Held>,
 ): () => void {
   return () => {
-    take(at, act, spent);
+    take(at, act);
   };
 }
 
@@ -104,6 +121,19 @@ export function writes<Held>(
   return ({ target }) => {
     change(part(target.value));
   };
+}
+
+/** The presses of a place where acts are taken; and while an act that was taken there is sending, its mark in the place of them all, so that none is pressed twice. */
+export function Presses<ActPlace extends string>({
+  at,
+  sending,
+  children,
+}: {
+  readonly at: ActPlace;
+  readonly sending: Holding<unknown, ActPlace>["sending"];
+  readonly children: ReactNode;
+}): ReactNode {
+  return sending?.at === at ? <Sent act={sending.act} /> : children;
 }
 
 /** The refusal of an act that was taken at a place, read out as it comes in; nothing where none was. */
