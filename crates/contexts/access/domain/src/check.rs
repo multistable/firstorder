@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The check of a permission: whether whoever asks may do one thing on one resource, in four steps, answered by a permit that only it makes or by a refusal that names its step; and the judgement of a grant's giving and of its revoking, one rule, which whoever asks passes only for a role that holds nothing they lack at that place.
+//! The check of a permission: whether whoever asks may do one thing on one resource, in four steps, answered by a permit that only it makes or by a refusal that names its step; and the judgement of a grant's giving and of its revoking, one rule, which whoever asks passes only for a role that holds nothing they lack at that place. Beside them, the one role by which whoever asks is told what they are at a place, which judges nothing.
 
 mod caller;
 mod permit;
@@ -93,6 +93,24 @@ pub fn revoke(
     place: &Resource,
 ) -> Result<Permit, Denied> {
     of_a_grant(revoker, Permission::GrantRevoke, role, place)
+}
+
+/// Returns the widest role that the grants of `asker` give it on the board that holds `resource`, or at the organisation where no board does: the role by which it is told what it is there. None where no grant of it gives anything there, as a turn holds none. It judges nothing: what `asker` may do is what [`check`] says, which reads its credential and its relations too.
+#[must_use]
+pub fn widest(asker: &CallerGrants, resource: &Resource) -> Option<DefaultRole> {
+    if asker.organisation != resource.organisation {
+        return None;
+    }
+    let board = resource.of_board();
+    let place = board.as_ref().unwrap_or(resource);
+    let actor = *asker.caller.actor();
+    let count = asker
+        .grants
+        .iter()
+        .filter(|grant| !granted(grant, actor, place).is_empty());
+    count
+        .map(|grant| grant.role)
+        .max_by_key(|role| role.width())
 }
 
 /// Returns whether `asker` may do `permission`, a grant's giving or its revoking, to a grant of `role` at `place`, as [`give`] says.

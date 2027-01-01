@@ -140,6 +140,19 @@ impl DefaultRole {
         }
     }
 
+    /// Returns how wide the role is beside the others, for whoever is told one of the several that they hold: a role that holds all that another does is the wider; a reporter's, which acts, is wider than a viewer's; and a viewer's, a board's own, than the role `member`, which gives the same there.
+    pub(crate) const fn width(self) -> u8 {
+        match self {
+            Self::Guest => 0,
+            Self::Member => 1,
+            Self::Viewer => 2,
+            Self::Reporter => 3,
+            Self::Engineer => 4,
+            Self::Maintainer => 5,
+            Self::Admin => 6,
+        }
+    }
+
     /// Returns the permissions that the role holds.
     #[must_use]
     pub fn permissions(self) -> BTreeSet<Permission> {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The check (of a permission) as access's use cases ask it: the check's one caller outside access's domain in what the program runs, which writes the one log line of a refused check, and hands up a refusal of its own.
+//! The check (of a permission) as access's use cases ask it: the one file outside access's domain that asks it in what the program runs, which writes the one log line of a refused check, and hands up a refusal of its own.
 //!
-//! A context above asks it of whoever sends a command by [`permitted`], on the grants that the command's unit reads.
+//! A context above asks it of whoever sends a command by [`permitted`], on the grants that the command's unit reads; and by [`holding`] it learns what a caller holds, to tell them of it, which refuses nothing and writes no line.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -74,7 +74,25 @@ pub(crate) fn check(
     })
 }
 
-/// Whoever sends a command to a context above, as that context knows them: all that the check reads of them but their grants, which [`permitted`] reads itself.
+/// What a caller holds, as one unit read it: their grants, with all else that the check reads of them. It is for telling the caller what they may do, and judges no act: what they then send is asked of [`permitted`], which reads their grants again and writes the log line of a refusal.
+#[derive(Clone, Debug)]
+pub struct Holding(CallerGrants);
+
+impl Holding {
+    /// Returns whether the check gives the caller `permission` on `resource`, by the same four steps as it judges their command. No log line is written where it does not, since nobody asked to act and nobody is refused.
+    #[must_use]
+    pub fn holds(&self, permission: Permission, resource: &Resource) -> bool {
+        check::check(&self.0, permission, resource).is_ok()
+    }
+
+    /// Returns the widest role that the caller's grants give them on the board that holds `resource`, or at the organisation where no board does; none where no grant gives them anything there.
+    #[must_use]
+    pub fn role(&self, resource: &Resource) -> Option<DefaultRole> {
+        check::widest(&self.0, resource)
+    }
+}
+
+/// Whoever sends a command to a context above, as that context knows them: all that the check reads of them but their grants, which [`permitted`] and [`holding`] read themselves.
 #[derive(Clone, Debug)]
 pub struct Asker<'a> {
     /// The organisation that the caller's credential names.
@@ -99,14 +117,31 @@ pub async fn permitted<Unit, G: Grants<Unit>>(
     permissions: &[Permission],
     resource: &Resource,
 ) -> Result<(Unit, Result<(), Refused>), Failure> {
-    if !store.is_of(asker.organisation) {
-        return Err(Failure::Misused(
-            "A command's caller is of another organisation than the store's: it is checked in its caller's organisation alone.",
-        ));
-    }
     if permissions.is_empty() {
         return Err(Failure::Misused(
             "The check of a command's caller was asked for no permission: a command asks one at the least.",
+        ));
+    }
+    let (unit, Holding(asking)) = holding(store, unit, asker).await?;
+    let refused = permissions
+        .iter()
+        .find_map(|permission| check(&asking, Asked::Permission(*permission), resource).err());
+    Ok((unit, refused.map_or(Ok(()), Err)))
+}
+
+/// Returns what `asker` holds, on the grants that [`permitted`] would judge them on were it asked now, as `unit` reads them: one read of the store, of however much is then asked of the answer.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] where the caller's organisation is not `store`'s, before the unit is asked anything; and the store's failure, as its calls say.
+pub async fn holding<Unit, G: Grants<Unit>>(
+    store: &G,
+    unit: Unit,
+    asker: &Asker<'_>,
+) -> Result<(Unit, Holding), Failure> {
+    if !store.is_of(asker.organisation) {
+        return Err(Failure::Misused(
+            "A command's caller is of another organisation than the store's: it is checked in its caller's organisation alone.",
         ));
     }
     let (person, declared) = match asker.caller {
@@ -141,10 +176,7 @@ pub async fn permitted<Unit, G: Grants<Unit>>(
         declared,
         board: asker.board.clone(),
     };
-    let refused = permissions
-        .iter()
-        .find_map(|permission| check(&asking, Asked::Permission(*permission), resource).err());
-    Ok((unit, refused.map_or(Ok(()), Err)))
+    Ok((unit, Holding(asking)))
 }
 
 /// Returns the grant that `caller` holds by being what it is, and by no row: an automation's. Every other caller's grants are a person's, which [`held`] reads, or none.
