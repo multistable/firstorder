@@ -11,11 +11,11 @@ use std::num::NonZeroU32;
 use access_application::{
     Asker, Board, Card as Checked, Failure, Grants, Missing, Refused, Relation, Resource, Target,
 };
-use board_domain::{Asked, Author, Card, Standing, asked, decide, guard};
+use board_domain::{Asked, Author, Card, Standing, TurnsCard, asked, decide, guard};
 use board_ports::{Facts, Read};
 use serde_json::Value;
 use wire::access::{Caller, OrganisationId, Permission};
-use wire::board::{ActorId, BoardId, CardId, Command, Holder, SIGNOFF};
+use wire::board::{ActorId, BoardId, CardId, Command, Holder, SIGNOFF, Seq};
 use wire::{Code, Open, Refusal, Time};
 
 use crate::commit::Sender;
@@ -34,6 +34,8 @@ pub(crate) struct Permitted<'a> {
     caller: &'a Caller,
     /// The card that a create says it grows out of, where its caller reads it: of any other, and of none, nothing is taken.
     from: Option<CardId>,
+    /// The own card of the turn that sent it, where that is not `card`: of a turn that creates one, as the own card's lock read it. None of any other caller.
+    own: Option<&'a Card>,
 }
 
 impl<'a> Permitted<'a> {
@@ -45,6 +47,20 @@ impl<'a> Permitted<'a> {
     /// Returns the card whose reporter a create takes: the one that it says it grows out of, where its caller reads it.
     pub(crate) const fn from(self) -> Option<CardId> {
         self.from
+    }
+
+    /// Returns the line (of the log) that the turn which sent the command began by, as its own card holds it, which caused what the command writes where it cites no words: none of any other caller.
+    pub(crate) fn began(self) -> Option<Seq> {
+        let mut cards = [self.card, self.own].into_iter().flatten();
+        cards.find_map(|card| card.began(self.caller))
+    }
+
+    /// Returns the people of the own card of the turn that creates a card, who pass to it.
+    pub(crate) fn turns_card(self) -> Option<TurnsCard> {
+        self.own.map(|own| TurnsCard {
+            reporter: own.reporter,
+            owner: own.owner,
+        })
     }
 
     /// Returns the sort of the author of the words that the command cites, where the card holds them.
@@ -78,7 +94,7 @@ pub(crate) struct Checking<'a> {
     pub(crate) id: CardId,
     /// What that card's lock read, absent where the store holds no such card.
     pub(crate) read: Option<&'a Read>,
-    /// What was read of the card of a turn that creates a card, or that sent the command to another; absent for any other command and caller.
+    /// What was read of the card of a turn that creates a card, by that card's lock, or that sent the command to another; absent for any other command and caller.
     pub(crate) own: Option<&'a Read>,
     /// What was read of the card that a create says it grows out of, absent where the store holds no such card.
     pub(crate) from: Option<&'a Read>,
@@ -101,7 +117,7 @@ enum Door {
 
 /// Returns the command of `checking` where its caller may send it, or its refusal, asking the check on the grants that `unit` reads by `access`.
 ///
-/// In this order: a card that the store does not hold is `no_card`; so is one on a closed board that a turn does not see, and a create of a turn's there is `bad_ref`; a turn is held by its guard; then the check is asked for each permission that [`asked`] names, on the card, or for a create on its board. What a connector alone sends asks no permission, and any other caller of it is refused `not_yours`; and an answer to an ask of a sort that this program does not know is refused `newer_card`: each once the check says that the card is not hidden from its caller. A card that holds a newer program's line is `newer_card` to whoever [`told_newer`] says is told of it, and `no_card` to anyone else. Last, a create's `from` is taken where its caller reads that card, as [`Asking::source`] says, and is else as a card that is not there.
+/// In this order: a card that the store does not hold is `no_card`; so is one on a closed board that a turn does not see, and a create of a turn's there is `bad_ref`; a turn is held by its guard, on its own card for a create too; then the check is asked for each permission that [`asked`] names, on the card, or for a create on its board. What a connector alone sends asks no permission, and any other caller of it is refused `not_yours`; and an answer to an ask of a sort that this program does not know is refused `newer_card`: each once the check says that the card is not hidden from its caller. A card that holds a newer program's line is `newer_card` to whoever [`told_newer`] says is told of it, and `no_card` to anyone else. Last, a create's `from` is taken where its caller reads that card, as [`Asking::source`] says, and is else as a card that is not there.
 ///
 /// # Errors
 ///
@@ -148,6 +164,7 @@ pub(crate) async fn permitted<'a, Unit, G: Grants<Unit>>(
         command,
         caller,
         from: None,
+        own: self::card(own),
     };
     let resource = match resource(checking, card) {
         Ok(resource) => resource,
@@ -206,7 +223,7 @@ fn put(needs: Asked) -> (Vec<Permission>, Option<(Code, &'static str)>) {
     (vec![Permission::CardRead], Some(instead))
 }
 
-/// Holds a turn that sent the command of `checking` to what its guard allows of `resource`, and any other caller to nothing. Where the board of `resource` is closed, and the check says that the turn, `asking`, does not see `resource`, it is told so before its guard says anything, so that it learns nothing of a closed board but its own card's.
+/// Holds a turn that sent the command of `checking` to what its guard allows of `resource`, and of its own card as it creates one, and any other caller to nothing. Where the board of `resource` is closed, and the check says that the turn, `asking`, does not see `resource`, it is told so before its guard says anything, so that it learns nothing of a closed board but its own card's.
 ///
 /// # Errors
 ///
@@ -234,9 +251,9 @@ async fn held<Unit, G: Grants<Unit>>(
         }
     }
     let guarded = match named::makes(checking.command) {
-        Makes::Card(_) => {
-            guard(None, checking.caller).and_then(|()| newer(checking.own).map_or(Ok(()), Err))
-        }
+        Makes::Card(_) => guard(None, checking.caller)
+            .and_then(|()| newer(checking.own).map_or(Ok(()), Err))
+            .and_then(|()| guard(card(checking.own), checking.caller)),
         Makes::Nothing | Makes::Pieces(_) => guard(card(checking.read), checking.caller),
     };
     Ok((unit, guarded))

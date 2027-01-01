@@ -32,6 +32,7 @@ POST /v1/orgs/{org}/pools/{pool}/runner/retire
 GET /v1/orgs/{org}/turns/{card}/{turn}/card
 POST /v1/orgs/{org}/turns/{card}/{turn}/report
 POST /v1/orgs/{org}/turns/{card}/{turn}/end
+POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}
 
 [a text that is no token]
 401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The request shows no token of ours that this endpoint takes and the program keeps.","retryable":false},"fix":"Call with a live token of a type that this endpoint takes, a laptop's or an automation's: on this machine's own server, for the organisation `local`, the laptop's that `up` writes to the credentials file of whoever runs it, with the server's address; for an organisation that was made with a first token, that one, its first admin's, in the file that it was written to as the organisation was made; any other is a person's to give: ask whoever runs the server for a token.","next_actions":[]}
@@ -60,6 +61,7 @@ POST /v1/orgs/{org}/pools/{pool}/runner/retire
 GET /v1/orgs/{org}/turns/{card}/{turn}/card
 POST /v1/orgs/{org}/turns/{card}/{turn}/report
 POST /v1/orgs/{org}/turns/{card}/{turn}/end
+POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}
 
 [a token that has ended]
 401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"token_ended","class":"unauthenticated","message":"The request's token has ended.","retryable":false},"fix":"Call with a token of ours that has not ended: on this machine's own server, for the organisation `local`, the one that `up`, run again, writes in place of its own that ended; the first token that an organisation was made with is its first admin's, and no command writes another in its place yet; any other is a person's to give: ask whoever runs the server for a token.","next_actions":[]}
@@ -88,6 +90,7 @@ POST /v1/orgs/{org}/pools/{pool}/runner/retire
 GET /v1/orgs/{org}/turns/{card}/{turn}/card
 POST /v1/orgs/{org}/turns/{card}/{turn}/report
 POST /v1/orgs/{org}/turns/{card}/{turn}/end
+POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}
 
 [a path whose `{org}` is no text]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{board}`, a `{tag}`, a `{repository}` or a command of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation by its id, the card by its id or its key, the board, the tag and the repository by their ids, and the command by its name, as `GET /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/asks`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `GET /v1/orgs/{org}/boards`, `GET /v1/orgs/{org}/boards/{board}`, `GET /v1/orgs/{org}/tags`, `GET /v1/orgs/{org}/tags/{tag}`, `GET /v1/orgs/{org}/repositories`, `GET /v1/orgs/{org}/repositories/{repository}` and `GET /v1/orgs/{org}/policy` take them.","next_actions":[]}
@@ -111,23 +114,27 @@ POST /v1/orgs/{org}/pools/{pool}/runner/register
 POST /v1/orgs/{org}/pools/{pool}/runner/claim
 POST /v1/orgs/{org}/pools/{pool}/runner/return
 POST /v1/orgs/{org}/pools/{pool}/runner/retire
-422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}` or a `{turn}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation and the card each by its id, and the turn by its number, as `GET /v1/orgs/{org}/turns/{card}/{turn}/card`, `POST /v1/orgs/{org}/turns/{card}/{turn}/report` and `POST /v1/orgs/{org}/turns/{card}/{turn}/end` take them.","next_actions":[]}
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{turn}` or a `{command}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation and the card each by its id, the turn by its number, and a command by its name, as `GET /v1/orgs/{org}/turns/{card}/{turn}/card`, `POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}`, `POST /v1/orgs/{org}/turns/{card}/{turn}/report` and `POST /v1/orgs/{org}/turns/{card}/{turn}/end` take them.","next_actions":[]}
 GET /v1/orgs/{org}/turns/{card}/{turn}/card
 POST /v1/orgs/{org}/turns/{card}/{turn}/report
 POST /v1/orgs/{org}/turns/{card}/{turn}/end
+POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}
 
 [a path whose `{card}` is no text]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{board}`, a `{tag}`, a `{repository}` or a command of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation by its id, the card by its id or its key, the board, the tag and the repository by their ids, and the command by its name, as `GET /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/asks`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `GET /v1/orgs/{org}/boards`, `GET /v1/orgs/{org}/boards/{board}`, `GET /v1/orgs/{org}/tags`, `GET /v1/orgs/{org}/tags/{tag}`, `GET /v1/orgs/{org}/repositories`, `GET /v1/orgs/{org}/repositories/{repository}` and `GET /v1/orgs/{org}/policy` take them.","next_actions":[]}
 POST /v1/orgs/{org}/cards/{card}/{command}
 GET /v1/orgs/{org}/cards/{card}
-422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}` or a `{turn}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation and the card each by its id, and the turn by its number, as `GET /v1/orgs/{org}/turns/{card}/{turn}/card`, `POST /v1/orgs/{org}/turns/{card}/{turn}/report` and `POST /v1/orgs/{org}/turns/{card}/{turn}/end` take them.","next_actions":[]}
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{turn}` or a `{command}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation and the card each by its id, the turn by its number, and a command by its name, as `GET /v1/orgs/{org}/turns/{card}/{turn}/card`, `POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}`, `POST /v1/orgs/{org}/turns/{card}/{turn}/report` and `POST /v1/orgs/{org}/turns/{card}/{turn}/end` take them.","next_actions":[]}
 GET /v1/orgs/{org}/turns/{card}/{turn}/card
 POST /v1/orgs/{org}/turns/{card}/{turn}/report
 POST /v1/orgs/{org}/turns/{card}/{turn}/end
+POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}
 
 [a path whose `{command}` is no text]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{board}`, a `{tag}`, a `{repository}` or a command of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation by its id, the card by its id or its key, the board, the tag and the repository by their ids, and the command by its name, as `GET /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/asks`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `GET /v1/orgs/{org}/boards`, `GET /v1/orgs/{org}/boards/{board}`, `GET /v1/orgs/{org}/tags`, `GET /v1/orgs/{org}/tags/{tag}`, `GET /v1/orgs/{org}/repositories`, `GET /v1/orgs/{org}/repositories/{repository}` and `GET /v1/orgs/{org}/policy` take them.","next_actions":[]}
 POST /v1/orgs/{org}/cards/{card}/{command}
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{turn}` or a `{command}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation and the card each by its id, the turn by its number, and a command by its name, as `GET /v1/orgs/{org}/turns/{card}/{turn}/card`, `POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}`, `POST /v1/orgs/{org}/turns/{card}/{turn}/report` and `POST /v1/orgs/{org}/turns/{card}/{turn}/end` take them.","next_actions":[]}
+POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}
 
 [a path whose `{board}` is no text]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{board}`, a `{tag}`, a `{repository}` or a command of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation by its id, the card by its id or its key, the board, the tag and the repository by their ids, and the command by its name, as `GET /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/asks`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `GET /v1/orgs/{org}/boards`, `GET /v1/orgs/{org}/boards/{board}`, `GET /v1/orgs/{org}/tags`, `GET /v1/orgs/{org}/tags/{tag}`, `GET /v1/orgs/{org}/repositories`, `GET /v1/orgs/{org}/repositories/{repository}` and `GET /v1/orgs/{org}/policy` take them.","next_actions":[]}
@@ -150,10 +157,11 @@ POST /v1/orgs/{org}/pools/{pool}/runner/return
 POST /v1/orgs/{org}/pools/{pool}/runner/retire
 
 [a path whose `{turn}` is no text]
-422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}` or a `{turn}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation and the card each by its id, and the turn by its number, as `GET /v1/orgs/{org}/turns/{card}/{turn}/card`, `POST /v1/orgs/{org}/turns/{card}/{turn}/report` and `POST /v1/orgs/{org}/turns/{card}/{turn}/end` take them.","next_actions":[]}
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{turn}` or a `{command}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation and the card each by its id, the turn by its number, and a command by its name, as `GET /v1/orgs/{org}/turns/{card}/{turn}/card`, `POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}`, `POST /v1/orgs/{org}/turns/{card}/{turn}/report` and `POST /v1/orgs/{org}/turns/{card}/{turn}/end` take them.","next_actions":[]}
 GET /v1/orgs/{org}/turns/{card}/{turn}/card
 POST /v1/orgs/{org}/turns/{card}/{turn}/report
 POST /v1/orgs/{org}/turns/{card}/{turn}/end
+POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}
 
 [a making that does not say that it makes]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The request does not say that it makes an object and replaces none, as `If-None-Match: *` does, once and with no `If-Match`.","retryable":false},"fix":"Send the request with the header `If-None-Match: *` and with no `If-Match`: this endpoint makes an object of an id that none has, and replaces none.","next_actions":[]}
@@ -162,6 +170,7 @@ PUT /v1/orgs/{org}/pools/{pool}
 [a query of another name]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The command's query holds a name that the endpoint does not read: it holds `expect` alone, at most once, with the revision of the card that the command expects.","retryable":false},"fix":"Send the command with no query, or with `?expect=<revision>`, a whole number from 1, as the card view shows the card's `revision`.","next_actions":[]}
 POST /v1/orgs/{org}/cards/{card}/{command}
+POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The feed's query holds a name that the endpoint does not read: it holds `after`, with the number of a line, and `card`, with a card's id, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page with no query; for the next, with `?after=<seq>`, the `after` of the last page's end; and for one card's lines, with `card=<id>`, the card's id and not its key.","next_actions":[]}
 GET /v1/orgs/{org}/feed
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The list's query holds a name that the endpoint does not read: it holds `after`, with an object's id, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page with no query; for the next, with `?after=<id>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`.","next_actions":[]}
@@ -178,10 +187,12 @@ PUT /v1/orgs/{org}/pools/{pool}
 [a query that gives `expect` twice]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The command's query gives `expect` more than once: it holds `expect` alone, at most once, with the revision of the card that the command expects.","retryable":false},"fix":"Send the command with no query, or with `?expect=<revision>`, a whole number from 1, as the card view shows the card's `revision`.","next_actions":[]}
 POST /v1/orgs/{org}/cards/{card}/{command}
+POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}
 
 [a query that gives `expect` no value]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The command's query gives `expect` a value that is no revision: it holds `expect` alone, at most once, with the revision of the card that the command expects.","retryable":false},"fix":"Send the command with no query, or with `?expect=<revision>`, a whole number from 1, as the card view shows the card's `revision`.","next_actions":[]}
 POST /v1/orgs/{org}/cards/{card}/{command}
+POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}
 
 [a query that gives `after` twice]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The feed's query gives `after` more than once: it holds `after`, with the number of a line, and `card`, with a card's id, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page with no query; for the next, with `?after=<seq>`, the `after` of the last page's end; and for one card's lines, with `card=<id>`, the card's id and not its key.","next_actions":[]}
@@ -291,6 +302,7 @@ GET /v1/orgs/{org}/cards
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The body is not the arguments of `WORD`: it is no JSON: EOF while parsing a value at line 1 column 0.","retryable":false},"fix":"Send the arguments of `WORD` as JSON, as the contract `contracts/commands.json` states them.","next_actions":[]}
 POST /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards/{card}/{command}
+POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The body of the `WORD` is no JSON: EOF while parsing a value at line 1 column 0.","retryable":false},"fix":"Send the pool's `spec` as JSON, `{}` for a pool of one slot of each kind, as the contract `contracts/pools.json` states it.","next_actions":[]}
 PUT /v1/orgs/{org}/pools/{pool}
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The body of the `WORD` is no JSON: EOF while parsing a value at line 1 column 0.","retryable":false},"fix":"Send the call's fields as JSON, as the contract of a pool's calls states them.","next_actions":[]}
@@ -306,6 +318,7 @@ POST /v1/orgs/{org}/turns/{card}/{turn}/end
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The body holds more than 262144 bytes, the most that this endpoint reads.","retryable":false},"fix":"Send a body of 262144 bytes at most.","next_actions":[]}
 POST /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards/{card}/{command}
+POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}
 PUT /v1/orgs/{org}/pools/{pool}
 POST /v1/orgs/{org}/pools/{pool}/runner/register
 POST /v1/orgs/{org}/pools/{pool}/runner/claim
@@ -318,6 +331,7 @@ POST /v1/orgs/{org}/turns/{card}/{turn}/end
 100 Continue, 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The body was not read whole: it holds more than 262144 bytes, the most that this endpoint reads, or did not arrive whole.","retryable":false},"fix":"Send a body of 262144 bytes at most, whole.","next_actions":[]}
 POST /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards/{card}/{command}
+POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}
 PUT /v1/orgs/{org}/pools/{pool}
 POST /v1/orgs/{org}/pools/{pool}/runner/register
 POST /v1/orgs/{org}/pools/{pool}/runner/claim
@@ -330,6 +344,7 @@ POST /v1/orgs/{org}/turns/{card}/{turn}/end
 100 Continue, 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The body is not the arguments of `WORD`: it is no JSON: expected ident at line 1 column 2.","retryable":false},"fix":"Send the arguments of `WORD` as JSON, as the contract `contracts/commands.json` states them.","next_actions":[]}
 POST /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards/{card}/{command}
+POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}
 100 Continue, 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The body of the `WORD` is no JSON: expected ident at line 1 column 2.","retryable":false},"fix":"Send the pool's `spec` as JSON, `{}` for a pool of one slot of each kind, as the contract `contracts/pools.json` states it.","next_actions":[]}
 PUT /v1/orgs/{org}/pools/{pool}
 100 Continue, 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The body of the `WORD` is no JSON: expected ident at line 1 column 2.","retryable":false},"fix":"Send the call's fields as JSON, as the contract of a pool's calls states them.","next_actions":[]}

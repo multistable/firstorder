@@ -47,6 +47,14 @@ mod repository {
 }
 #[cfg(test)]
 mod serve;
+/// The skill that the program carries: its page, held to the program that it teaches, and `skill show`. What `skill install` writes is held by the built program's tests, which may read the disk.
+#[cfg(test)]
+mod skill {
+    mod page;
+    mod show;
+}
+#[cfg(test)]
+mod smoke;
 #[cfg(test)]
 mod up;
 #[cfg(test)]

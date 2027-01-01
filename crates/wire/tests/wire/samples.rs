@@ -25,7 +25,8 @@ use firstorder_wire::object::{
 use firstorder_wire::policy::{self, Checked, PolicyWhole, Tag};
 use firstorder_wire::{
     CaseAnswer, CaseAnswers, Code, Description, Envelope, Listing, NextAction, Outcome, Page,
-    Param, Problems, Raised, Readiness, Refusal, Sample, Saying, Scalar, Served, Up, generated,
+    Param, Problems, Raised, Readiness, Refusal, Sample, Saying, Scalar, Served, SkillInstalled,
+    SkillShown, Smoke, Unfinished, Up, generated,
 };
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -205,6 +206,15 @@ fn served() -> Vec<Served> {
         .to_vec()
 }
 
+/// Returns what `smoke` answers: each sample of a whole walk, and the refusal of each that failed.
+fn smoked() -> Vec<Value> {
+    let failed = Unfinished::samples();
+    let failed = failed
+        .iter()
+        .map(|walk| Refusal::new(Code::SmokeFailed, "It is not whole.").with_shape(walk));
+    envelopes(Smoke::samples(), failed.collect())
+}
+
 /// Returns each sample line of the feed, beside a refusal.
 fn feed() -> Vec<Value> {
     [
@@ -295,6 +305,8 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             envelopes(Description::samples(), vec![usage()]),
         ),
         plain::<Listing>("contracts/listing.json"),
+        plain::<SkillShown>("contracts/skill-show.json"),
+        plain::<SkillInstalled>("contracts/skill-install.json"),
         (
             "contracts/dev-cases.json",
             envelopes(vec![case_answers()], vec![usage()]),
@@ -313,6 +325,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/serve.json", envelopes(served(), vec![usage()])),
         ("contracts/serve-sayings.json", json_of(Saying::samples())),
         plain::<Up>("contracts/up.json"),
+        ("contracts/smoke.json", smoked()),
         ("contracts/ready.json", json_of(Readiness::samples())),
         plain::<CardView>("contracts/card-view.json"),
         plain::<CardsPage>("contracts/cards-page.json"),

@@ -28,7 +28,7 @@ use crate::serve::{LOCAL, LOOPBACK};
 const WORDS: &str = "Tapirwords";
 
 /// The word by which each endpoint of the table names itself in its answers, beside the endpoint's name. It is written by hand, from no row and no answer, so that an endpoint that is added fails the walk until its word stands here.
-const NAMED: [(&str, &str); 48] = [
+const NAMED: [(&str, &str); 76] = [
     ("cards.list", "cards"),
     ("cards.create", "create"),
     ("cards.edit", "edit"),
@@ -77,6 +77,34 @@ const NAMED: [(&str, &str); 48] = [
     ("turns.card", "card"),
     ("turns.report", "report"),
     ("turns.end", "end"),
+    ("turns.create", "create"),
+    ("turns.edit", "edit"),
+    ("turns.move", "move"),
+    ("turns.accept", "accept"),
+    ("turns.decline", "decline"),
+    ("turns.close", "close"),
+    ("turns.reopen", "reopen"),
+    ("turns.split", "split"),
+    ("turns.take", "take"),
+    ("turns.hand-back", "hand-back"),
+    ("turns.assign", "assign"),
+    ("turns.set-owner", "set-owner"),
+    ("turns.comment", "comment"),
+    ("turns.edit-comment", "edit-comment"),
+    ("turns.withdraw-comment", "withdraw-comment"),
+    ("turns.note", "note"),
+    ("turns.tag", "tag"),
+    ("turns.untag", "untag"),
+    ("turns.link", "link"),
+    ("turns.unlink", "unlink"),
+    ("turns.attach", "attach"),
+    ("turns.ask", "ask"),
+    ("turns.answer", "answer"),
+    ("turns.withdraw-ask", "withdraw-ask"),
+    ("turns.confirm-shown", "confirm-shown"),
+    ("turns.check", "check"),
+    ("turns.waive", "waive"),
+    ("turns.proof", "proof"),
 ];
 
 /// What a pool's calls take of a program, and its keys, of which there is none, since no call is ever made.

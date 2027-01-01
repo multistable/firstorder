@@ -7,10 +7,12 @@ use pg::TestDatabase;
 pub(crate) const GRANTED: [(&str, &str, &str); 32] = [
     // The program's start, which reads whether the tables fit its migrations.
     (TestDatabase::ROLES.callers, "access_migrations", "SELECT"),
-    // `actor`, as the first token keeps its person's actor.
+    // `actor`, as the first token keeps its person's actor; and `agent`, as a turn's request
+    // keeps the actor of its kind (of session) where the organisation has none.
     (TestDatabase::ROLES.callers, "actors", "INSERT"),
     // `actors`, as a request reads the policy in force; `live` and `keep_token`, which read a
-    // token's actor; and `signing_in`, `of_member` and `keep_binding`, which read a member's.
+    // token's actor; `signing_in`, `of_member` and `keep_binding`, which read a member's; and
+    // `agent`, which reads the one that it kept or found.
     (TestDatabase::ROLES.callers, "actors", "SELECT"),
     // `keep_grant`, as a member is given a role.
     (TestDatabase::ROLES.callers, "grants", "INSERT"),
