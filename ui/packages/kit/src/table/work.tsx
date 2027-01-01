@@ -12,10 +12,11 @@ export interface Count {
   readonly yours: boolean;
 }
 
-/** A row: the name and the address of what holds the pieces, and a count for each column, in their order. */
+/** A row: what holds the pieces, by the id that tells it from the others, its name and the address of its page where it has one to lead to, and a count for each column, in their order. */
 export interface WorkRow {
+  readonly id: string;
   readonly name: string;
-  readonly href: string;
+  readonly href?: string | undefined;
   readonly counts: readonly Count[];
 }
 
@@ -66,8 +67,8 @@ export function WorkTable({
         </tr>
       </thead>
       <tbody>
-        {rows.map(({ name, href, counts }) => (
-          <tr key={href}>
+        {rows.map(({ id, name, href, counts }) => (
+          <tr key={id}>
             <th scope="row">
               <LinkTo href={href}>{name}</LinkTo>
             </th>
@@ -83,8 +84,8 @@ export function WorkTable({
   ) : (
     <table className="k-table k-table--wrap">
       <tbody>
-        {rows.map(({ name, href, counts }) => (
-          <tr key={href}>
+        {rows.map(({ id, name, href, counts }) => (
+          <tr key={id}>
             {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- the parts that it holds say its words */}
             <td>
               <div className="col">

@@ -6,14 +6,14 @@ pub(super) mod shared;
 mod signed;
 pub(super) mod unlogged;
 
-use flow_domain::{Attempt, KeptAttempt};
+use flow_domain::{Attempt, KeptAttempt, Pool, Slots};
 use wire::Time;
 use wire::access::OrganisationId;
 
 use crate::suite::Stores;
 use crate::suite::given::{
     ORGANISATION, OTHER, a_pause, at, attempts_in, by_token, card, engine, offer, order,
-    organisation, pool_id, ready, sure, turn,
+    organisation, ready, sure, turn,
 };
 use crate::{Attempts, OfferTo, Store};
 
@@ -277,13 +277,13 @@ pub async fn a_second_unit_waits_for_the_lock_of_a_cards_attempts<S: Stores>(sto
     assert_eq!(read, offered);
 }
 
-/// An offer (of an attempt) goes to the organisation's default pool, the first one made, whatever its id and its slots; to none while the organisation is paused, which is answered before the pools are asked, or where it has no pool; and another organisation's pools and pause change nothing of it.
+/// An offer (of an attempt) goes to the organisation's default pool, the first one made, whatever its id and its slots, and is told them; to none while the organisation is paused, which is answered before the pools are asked, or where it has no pool; and another organisation's pools and pause change nothing of it.
 ///
-/// Scenario: `beta` makes the pool `zeta`. Where an offer goes is read in `acme` as it is; once `acme` is paused; once it has made, paused still, the pool `main` with no slot and then the pool `alpha` with two of a build; and once it is resumed. It is read in `beta` while `acme` is paused, and last.
+/// Scenario: `beta` makes the pool `zeta`. Where an offer goes is read in `acme` as it is; once `acme` is paused; once it has made, paused still, the pool `main` with no slot of a build and three of an investigation, and then the pool `alpha` with two of a build; and once it is resumed. It is read in `beta` while `acme` is paused, and last.
 ///
 /// Expected behavior:
-/// - `acme`'s goes nowhere for want of a pool, then nowhere twice for its pause, and then to `main`;
-/// - `beta`'s goes to `zeta` each time.
+/// - `acme`'s goes nowhere for want of a pool, then nowhere twice for its pause, and then to `main`, with its slots;
+/// - `beta`'s goes to `zeta`, with its slots, each time.
 ///
 /// # Panics
 ///
@@ -292,12 +292,20 @@ pub async fn an_offer_goes_to_the_first_pool_made_unless_the_organisation_is_pau
     stores: &S,
 ) {
     let (acme, beta) = (organisation(ORGANISATION), organisation(OTHER));
-    stores.make_pool(&beta, &by_token("zeta", 1)).await;
+    let zeta = by_token("zeta", 1);
+    let main = Pool {
+        slots: Slots {
+            build: 0,
+            investigate: 3,
+        },
+        ..by_token("main", 0)
+    };
+    stores.make_pool(&beta, &zeta).await;
 
     let mut ours = vec![goes(stores, &acme).await];
     stores.make_pause(&acme, Some(&a_pause())).await;
     ours.push(goes(stores, &acme).await);
-    stores.make_pool(&acme, &by_token("main", 0)).await;
+    stores.make_pool(&acme, &main).await;
     stores.make_pool(&acme, &by_token("alpha", 2)).await;
     ours.push(goes(stores, &acme).await);
     let mut theirs = vec![goes(stores, &beta).await];
@@ -305,9 +313,14 @@ pub async fn an_offer_goes_to_the_first_pool_made_unless_the_organisation_is_pau
     ours.push(goes(stores, &acme).await);
     theirs.push(goes(stores, &beta).await);
 
-    let (paused, main) = (OfferTo::Paused, OfferTo::Pool(pool_id("main")));
-    assert_eq!(ours, [OfferTo::NoPool, paused.clone(), paused, main]);
-    assert_eq!(theirs, vec![OfferTo::Pool(pool_id("zeta")); 2]);
+    let to = |Pool {
+                  id,
+                  slots,
+                  proof: _,
+              }| OfferTo::Pool { id, slots };
+    let paused = OfferTo::Paused;
+    assert_eq!(ours, [OfferTo::NoPool, paused.clone(), paused, to(main)]);
+    assert_eq!(theirs, vec![to(zeta); 2]);
 }
 
 /// Returns where an offer (of an attempt) goes in the organisation `id`, as a unit that writes nothing reads it.

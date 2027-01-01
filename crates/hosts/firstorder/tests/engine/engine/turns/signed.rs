@@ -66,6 +66,7 @@ impl Program {
             effects: parts.effects,
             access: parts.access,
             landing: parts.landing,
+            exchange: parts.exchange,
             signatures,
             organisation: parts.organisation,
             actor: parts.actor,

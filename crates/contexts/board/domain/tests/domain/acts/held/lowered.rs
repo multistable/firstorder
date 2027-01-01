@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What becomes of a turn's words once the policy lets its kind read less than it did: a card whose turns began before keeps the words of every later one of that kind held.
+//! What becomes of a turn's words once the policy lets its kind read less than it did: a card on which a turn began while its kind might read private data keeps the words of every later one of that kind held.
 
 use firstorder_board_domain::{Attempt, Card, Given, TurnsCard};
 use serde_json::json;

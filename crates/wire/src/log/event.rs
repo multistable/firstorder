@@ -9,13 +9,15 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::access::{
-    GrantGiven, GrantRevoked, IdentityBound, IdentityUnbound, OrgCreated, TokenEnded,
+    GrantGiven, GrantRevoked, IdentityBound, IdentityUnbound, InstallationBound, OrgCreated,
+    TokenEnded,
 };
 use crate::board::{
     AskAnswered, AskPut, AskShown, AskWithdrawn, CardAccepted, CardAssigned, CardClosed,
     CardCreated, CardDeclined, CardEdited, CardHandedBack, CardMoved, CardOwnerSet, CardReopened,
     CardSplit, CardTaken, CheckSet, CheckWaived, CommentAdded, CommentEdited, CommentWithdrawn,
-    FileAttached, LinkAdded, LinkRemoved, NoteAdded, ProofGiven, TagAdded, TagRemoved,
+    ConsultAsked, ConsultUnanswered, FileAttached, LinkAdded, LinkRemoved, NoteAdded, ProofGiven,
+    TagAdded, TagRemoved,
 };
 use crate::flow::{
     AttemptClaimed, AttemptLost, AttemptStarted, CardHandedOn, EffectFailed, PullClosed,
@@ -166,6 +168,15 @@ pub enum Event {
     /// A token was ended before its time, by its id.
     #[serde(rename = "token.ended")]
     TokenEnded(TokenEnded),
+    /// A build's turn put a question to an investigation of its own card.
+    #[serde(rename = "consult.asked")]
+    ConsultAsked(ConsultAsked),
+    /// The program said that no investigation answers a consult, and why.
+    #[serde(rename = "consult.unanswered")]
+    ConsultUnanswered(ConsultUnanswered),
+    /// An installation of the program's app was bound to the organisation, by a member's consent.
+    #[serde(rename = "installation.bound")]
+    InstallationBound(InstallationBound),
 }
 
 impl Event {
@@ -217,6 +228,9 @@ impl Event {
         ("effect.failed", NonZeroU16::MIN),
         ("proof.given", NonZeroU16::MIN),
         ("token.ended", NonZeroU16::MIN),
+        ("consult.asked", NonZeroU16::MIN),
+        ("consult.unanswered", NonZeroU16::MIN),
+        ("installation.bound", NonZeroU16::MIN),
     ];
 
     /// Returns the event's kind, as it is written.
@@ -280,6 +294,9 @@ impl Event {
             Self::EffectFailed(_) => Self::at::<43>(),
             Self::ProofGiven(_) => Self::at::<44>(),
             Self::TokenEnded(_) => Self::at::<45>(),
+            Self::ConsultAsked(_) => Self::at::<46>(),
+            Self::ConsultUnanswered(_) => Self::at::<47>(),
+            Self::InstallationBound(_) => Self::at::<48>(),
         }
     }
 
@@ -292,11 +309,9 @@ impl Event {
             *listed
         }
     }
-}
 
-impl Sample for Event {
-    /// Returns the samples of each kind's payload, in the order of the kinds.
-    fn samples() -> Vec<Self> {
+    /// Returns the samples of the payload of each kind before `turn.started`, which are of a card and of what stands on it, in the order of the kinds.
+    fn samples_of_a_card() -> Vec<Self> {
         let mut all = Vec::new();
         all.extend(CardCreated::samples().into_iter().map(Self::CardCreated));
         all.extend(CardEdited::samples().into_iter().map(Self::CardEdited));
@@ -336,6 +351,14 @@ impl Sample for Event {
         all.extend(AskWithdrawn::samples().into_iter().map(Self::AskWithdrawn));
         all.extend(CheckSet::samples().into_iter().map(Self::CheckSet));
         all.extend(CheckWaived::samples().into_iter().map(Self::CheckWaived));
+        all
+    }
+}
+
+impl Sample for Event {
+    /// Returns the samples of each kind's payload, in the order of the kinds.
+    fn samples() -> Vec<Self> {
+        let mut all = Self::samples_of_a_card();
         all.extend(TurnStarted::samples().into_iter().map(Self::TurnStarted));
         all.extend(AttemptLost::samples().into_iter().map(Self::AttemptLost));
         all.extend(TurnStopping::samples().into_iter().map(Self::TurnStopping));
@@ -376,6 +399,17 @@ impl Sample for Event {
         all.extend(EffectFailed::samples().into_iter().map(Self::EffectFailed));
         all.extend(ProofGiven::samples().into_iter().map(Self::ProofGiven));
         all.extend(TokenEnded::samples().into_iter().map(Self::TokenEnded));
+        all.extend(ConsultAsked::samples().into_iter().map(Self::ConsultAsked));
+        all.extend(
+            ConsultUnanswered::samples()
+                .into_iter()
+                .map(Self::ConsultUnanswered),
+        );
+        all.extend(
+            InstallationBound::samples()
+                .into_iter()
+                .map(Self::InstallationBound),
+        );
         all
     }
 }

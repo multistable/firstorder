@@ -52,7 +52,8 @@ pub(crate) const fn makes(command: &Command) -> Makes<'_> {
         | Command::ConfirmShown(_)
         | Command::Check(_)
         | Command::Waive(_)
-        | Command::Proof(_) => Makes::Nothing,
+        | Command::Proof(_)
+        | Command::Consult(_) => Makes::Nothing,
     }
 }
 

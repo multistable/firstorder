@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-// The adapter of Overview: its port, by the calls of the TypeScript client. It reads what waits for the
-// reader, sends what they do about it, and says for each project how many open pieces stand where, by the
-// server's own counts. What the server does not answer yet the caller gives, as `lacking.ts` names it, and
-// the app has none to give: so nothing in the app draws the page by it, and no link leads there.
+// The adapter of Overview: what keeps the page right, by the calls of the TypeScript client. It reads who
+// reads the page and what waits for them, sends what they do about it, and says for each project how many open
+// pieces stand where, by the server's own counts. What the server does not answer or do yet is absent from
+// the port, and the page draws nothing in its place.
+import type { CallerView } from "firstorder/contracts/caller";
 import type { KnownRole } from "firstorder/contracts/cards-page";
 import type { Credentials } from "firstorder/send";
 import type { RefusalDrawn } from "firstorder-kit/refusal";
 
-import { type Reading, type Send, unanswered } from "../../../shell/calls.ts";
+import type { Calls, Kept } from "../../../shell/again.ts";
+import { asksWhetherNew, type Send, unanswered } from "../../../shell/calls.ts";
 import type { OverviewPort, Project, Stands } from "../port.ts";
-import { actsOf, askedOf } from "./asks.ts";
-import type { Lacking } from "./lacking.ts";
-import { type Columns, type DayRead, readDay } from "./read.ts";
+import { actsOf, askedOf, Rows } from "./asks.ts";
+import { type BoardRead, type Columns, isAnyOpen } from "./boards.ts";
+import { type DayRead, isRefused, readCaller, readDay, readPlace } from "./read.ts";
 
-/** Whose work is read, and when. */
-export interface At {
-  readonly org: string;
-  readonly now: string;
-}
+/** The facts of the page: its port, but for what it has of its being read again. */
+export type Facts = Omit<OverviewPort, keyof Kept>;
 
 /** How many open pieces of a project stand in each of its columns. */
 type Counts = Omit<Project, "project" | "name" | "href">;
@@ -30,107 +29,136 @@ const ROLES: Readonly<Record<keyof Counts, readonly KnownRole[]>> = {
   landing: ["landing"],
 };
 
-/** Returns how many cards the server counts in all, in whatever role. */
-function sumOf(columns: Columns): number {
-  return columns.reduce((sum, { cards }) => sum + cards, 0);
-}
-
 /** Returns how many cards the server counts in some of the roles. */
 function among(columns: Columns, roles: readonly string[]): number {
-  return sumOf(columns.filter(({ role }) => roles.includes(role)));
+  return columns.reduce((sum, { role, cards }) => (roles.includes(role) ? sum + cards : sum), 0);
 }
 
-/** Returns how many of a project's open cards stand in each column. */
-function countsOf(columns: Columns): Counts {
+/** Returns the project that a board is, where a card of it is open, in whatever role: none else has a row. The page of a project is not built, so it has no address. */
+function projectOf({ id, name, columns }: BoardRead): readonly Project[] {
+  return isAnyOpen(columns)
+    ? [
+        {
+          project: id,
+          name,
+          waiting: among(columns, ROLES.waiting),
+          working: among(columns, ROLES.working),
+          person: among(columns, ROLES.person),
+          landing: among(columns, ROLES.landing),
+        },
+      ]
+    : [];
+}
+
+/**
+ * Returns how the page stands. It is the first day until a card was there that the reader may read, and it is
+ * not said to be where nothing can tell. Whether a repository is connected is told to an administrator alone,
+ * and the page where one is connected is not built, so the first day says nothing of it to anybody. Something
+ * that waits and has no words for the reader has no row, and the day says that it is so.
+ */
+function standsOf({ waiting, boards, isNew }: DayRead): Stands {
+  if (isNew) {
+    return { kind: "first-day" };
+  }
+  const asks = waiting.flatMap((one) => askedOf(one) ?? []);
   return {
-    waiting: among(columns, ROLES.waiting),
-    working: among(columns, ROLES.working),
-    person: among(columns, ROLES.person),
-    landing: among(columns, ROLES.landing),
+    kind: "today",
+    asks,
+    ...(asks.length === waiting.length ? {} : { unsaid: true }),
+    projects: boards.flatMap((board) => projectOf(board)),
   };
 }
 
-/** Returns whether two counts hold as many cards in each role, in one that the page does not know too. */
-function agree(some: Columns, others: Columns): boolean {
-  return [...some, ...others].every(({ role }) => among(some, [role]) === among(others, [role]));
+/** Returns what the bar says of whoever reads the page: the organisation by its name, or else by its id, and the person by theirs, or else by their address. */
+function frameOf({
+  organisation: { id, name = id, zone },
+  address,
+  actor,
+  name: reader = address ?? actor,
+}: CallerView): Pick<Facts, "organisation" | "reader" | "zone"> {
+  return { organisation: name, reader, zone };
 }
 
-/**
- * Returns each of the reader's projects that has an open card, with its counts; or nothing where the
- * projects together do not count in each role what the server counts over every board, since a card is then
- * on a board that is none of them, and no name is known to say that project by; or a project is on a board
- * that the policy hides, as `Lacking` says. A card that was opened or closed, or that took another role,
- * between the calls reads so too, until the day is read again.
- */
-function projectsOf(
-  { columns, ofBoards }: DayRead,
-  projects: Lacking["projects"],
-): readonly Project[] | undefined {
-  if (!agree(ofBoards.flat(), columns)) {
-    return undefined;
-  }
-  return projects.flatMap((project, at) => {
-    const own = ofBoards[at] ?? [];
-    return sumOf(own) === 0 ? [] : [{ ...project, ...countsOf(own) }];
-  });
+/** Returns the facts of the page while nothing of the day is read. */
+function unread(
+  frame: Pick<Facts, "organisation" | "reader" | "zone">,
+  acts: Facts["acts"],
+): Facts {
+  return { ...frame, stands: { kind: "reading" }, acts };
 }
 
-/**
- * Returns how the page stands, or nothing where no signed board draws how it does, as where one ask is such
- * that none draws it: it is not left out in silence. A day with no open card, by the count over every board
- * and by each project's own, is the first one only where no repository is connected, no piece was ever at
- * work and no ask waits; no board draws any other such day.
- */
-function standsOf(
-  read: DayRead,
-  { projects, connected, connect, everAtWork, pieceAt }: Lacking,
-): Stands | undefined {
-  const asks = read.waiting.map((one) => askedOf(one, pieceAt));
-  if (!asks.every((asked) => asked !== undefined)) {
-    return undefined;
-  }
-  if (sumOf(read.columns) === 0 && sumOf(read.ofBoards.flat()) === 0) {
-    const [first] = projects;
-    const begun = connected || everAtWork || asks.length > 0;
-    return begun || first === undefined
-      ? undefined
-      : { kind: "first-day", project: first.name, connect };
-  }
-  const counted = projectsOf(read, projects);
-  return counted === undefined ? undefined : { kind: "today", asks, projects: counted };
-}
-
-/** Reads what waits for the reader and the open work of an organisation, and gives Overview's port, whose acts `send` sends: the page's one sender, the same for each reading. */
-export async function overviewOf(
-  credentials: Credentials,
-  { org, now }: At,
-  send: Send,
-  lacking: Lacking,
-): Promise<Reading<OverviewPort>> {
-  let read: DayRead | RefusalDrawn;
+/** Returns what a call gives, or its refusal where nothing answered it. */
+async function answered<Given>(call: Promise<Given>): Promise<Given | RefusalDrawn> {
   try {
-    const boards = lacking.projects.map(({ project }) => project);
-    read = await readDay(credentials, org, boards);
+    return await call;
   } catch (error) {
-    return { kind: "refused", refused: unanswered(error) };
+    return unanswered(error);
   }
-  if (!("waiting" in read)) {
-    return { kind: "refused", refused: read };
-  }
-  const stands = standsOf(read, lacking);
-  if (stands === undefined) {
-    return { kind: "undrawn" };
-  }
-  const { organisation, reader, zone, search, paused } = lacking;
-  const port: OverviewPort = {
-    organisation,
-    reader,
-    zone,
-    now,
-    search,
-    ...(paused === undefined ? {} : { inForce: paused }),
-    stands,
-    acts: actsOf(credentials, org, read, send, lacking),
+}
+
+/** Returns what sends a page's acts, and tells the page's rows of the revision that each leaves its card at. */
+function telling(send: Send, { wrote }: Rows): Send {
+  return (command, to, sent, call) =>
+    send(command, to, sent, async (at, held) => {
+      const answer = await call(at, held);
+      if (answer.ok) {
+        wrote(to.card, answer.result.revision);
+      }
+      return answer;
+    });
+}
+
+/**
+ * Returns the facts of the page while nothing at all is read, and the calls that keep it right, all of them of
+ * one reader: another one has a page of their own, which this is called for anew. `send`, the page's one sender,
+ * sends its acts. Once nobody is signed in `leave` is called, with the organisation whose page it was, where
+ * that was ever known.
+ */
+export function overviewOf(
+  credentials: Credentials,
+  send: Send,
+  leave: (organisation: string | undefined) => void,
+): { readonly first: Facts; readonly calls: Omit<Calls<Facts>, "another"> } {
+  const rows = new Rows();
+  const isNew = asksWhetherNew(credentials);
+  const acting = telling(send, rows);
+  let org = "";
+  let frame: Pick<Facts, "organisation" | "reader" | "zone"> = {
+    organisation: undefined,
+    reader: undefined,
+    zone: "UTC",
   };
-  return { kind: "drawn", port };
+  const nothing = (): Facts => unread(frame, actsOf(credentials, org, [], acting));
+  return {
+    first: nothing(),
+    calls: {
+      who: async () => {
+        const caller = await answered(readCaller(credentials));
+        if (isRefused(caller)) {
+          return caller;
+        }
+        org = caller.organisation.id;
+        frame = frameOf(caller);
+        return { whose: { organisation: org, actor: caller.actor }, facts: nothing() };
+      },
+      whole: async () => {
+        const reading = rows.reading();
+        const day = await answered(readDay(credentials, org, isNew));
+        if (isRefused(day)) {
+          return { kind: "refused", refused: day };
+        }
+        const acts = actsOf(credentials, org, reading(day.waiting), acting);
+        return {
+          kind: "read",
+          facts: { ...frame, stands: standsOf(day), acts },
+          place: day.place,
+        };
+      },
+      place: () => answered(readPlace(credentials, org)),
+      looksAgain: rows.looksAgain,
+      signedOut: () => {
+        leave(org === "" ? undefined : org);
+      },
+    },
+  };
 }

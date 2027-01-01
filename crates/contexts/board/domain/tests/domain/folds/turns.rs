@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The folds of the flow's lines (of the log) about a card: each counts a revision, and changes nothing else of the card, but a turn's start, which the card keeps by the turn's number, with the most restricted data that a turn of its kind began under.
+//! The folds of the flow's lines (of the log) about a card: each counts a revision, and changes nothing else of the card, but a turn's start, which the card keeps by the turn's number, with the most restricted data that a turn of its kind began under, and that a consult went unanswered, whose fold is in `consults`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -14,7 +14,7 @@ use wire::log::Event;
 use super::{card, fold, later, revision};
 use crate::fixtures::{entry, id};
 
-/// A line of the flow's but a turn's start, `attempt.lost`, `turn.stopping`, `turn.ended`, `card.handed_on`, `pull.opened`, `pull.merged`, `pull.closed`, `attempt.claimed`, `attempt.started` or `effect.failed`, counts a revision and changes nothing else of the card.
+/// A line of the flow's but a turn's start and a consult's, `attempt.lost`, `turn.stopping`, `turn.ended`, `card.handed_on`, `pull.opened`, `pull.merged`, `pull.closed`, `attempt.claimed`, `attempt.started` or `effect.failed`, counts a revision and changes nothing else of the card.
 ///
 /// Scenario: each sample line of the flow's kinds is written by the program itself and folded into the card as it was.
 ///
@@ -95,7 +95,7 @@ fn a_card_keeps_the_line_that_each_of_its_turns_began_by() {
     );
 }
 
-/// A card keeps, for each kind of session, the most restricted data that its turns of that kind began under, which a later turn that began under less takes nothing from: so a policy that is lowered opens nothing of what an earlier one read.
+/// A card keeps, for each kind of session, the most restricted data that its turns of that kind began under, which a later turn that began under less takes nothing from: so a policy that is lowered opens nothing on a card where one began while it might read private data.
 ///
 /// Scenario: turns start on a card, each of a kind and under what its line says: none; an investigation under restricted data and then one under internal data; one under internal data and then one under confidential data; an investigation, and a build, whose line says nothing, as an older release wrote it; an investigation whose line names a classification, and a turn whose line names a kind, that this release does not know; and a build and an investigation, each under internal data.
 ///

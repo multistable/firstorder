@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Preview, Sent } from "../src/action/index.ts";
 import { Ask } from "../src/ask/index.ts";
 import { Event, Trace } from "../src/event/index.ts";
-import { Paragraph } from "../src/text/index.ts";
+import { following, Paragraph } from "../src/text/index.ts";
 import { wired } from "./helpers/page.ts";
 
 /** What stands for the browser's document: what has the focus, and what the page was moved to. */
@@ -140,6 +140,66 @@ test("an act on its way keeps the focus where its press stood", () => {
 
   expect(stood).toEqual(["the row", "the row", "the box"]);
   expect([row.tabIndex, page.moved]).toEqual([-1, []]);
+});
+
+/**
+ * What follows an ask that the reader's own answer took away takes up the focus that the ask had.
+ *
+ * Scenario: an ask, and a paragraph, each of which follows what is gone by an act of its own, are drawn three
+ * times: as nothing has the focus, as the page as a whole has it, and as it is in a box beyond, in which the
+ * reader writes on.
+ *
+ * Expected behavior:
+ * - the focus is on the words that follow, though the tab key passes over them and the page is not moved;
+ * - it stays in the box.
+ */
+test("what follows an answered ask takes up the focus, and takes it from nothing", () => {
+  const follows = [
+    () => (
+      <Ask wants="Your answer" waited="8 min" says="Is it this piece's?" follows={following()}>
+        Link it
+      </Ask>
+    ),
+    () => <Paragraph follows={following()}>Nothing needs you.</Paragraph>,
+  ];
+  const stood = follows.map((part) => {
+    const page: Page = { activeElement: null, moved: [] };
+    const [words, box] = [new Stand(page), new Stand(page)];
+    page.body = new Stand(page, words, box);
+    const taken = [null, page.body, box].map((last) => {
+      page.activeElement = last;
+      comes(part(), words);
+      return page.activeElement === words;
+    });
+    return [taken, page.activeElement === box, words.tabIndex, page.moved];
+  });
+
+  expect(stood).toEqual(follows.map(() => [[true, true, false], true, -1, []]));
+});
+
+/**
+ * An act gives the focus once, to what follows it first.
+ *
+ * Scenario: two asks follow one act, the second once the first is gone too, as somebody else answers it while
+ * nothing has the focus; and then the second follows an act of its own.
+ *
+ * Expected behavior:
+ * - the first takes the focus after the one act, and the second does not;
+ * - the second takes it after its own.
+ */
+test("an act gives the focus once", () => {
+  const page: Page = { activeElement: null, moved: [] };
+  const [first, second] = [new Stand(page), new Stand(page)];
+  const act = following();
+  const stood = [[first, act] as const, [second, act] as const, [second, following()] as const].map(
+    ([words, follows]) => {
+      page.activeElement = null;
+      comes(<Paragraph follows={follows}>Nothing needs you.</Paragraph>, words);
+      return page.activeElement === words;
+    },
+  );
+
+  expect(stood).toEqual([true, false, true]);
 });
 
 /**

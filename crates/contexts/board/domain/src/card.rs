@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The card as the log folds it: its fields, and the comments, tags, links, files, asks and checks on it.
+//! The card as the log folds it: its fields, and the comments, tags, links, files, asks, consults and checks on it.
 //!
 //! One field is set by no event yet, and replay leaves it empty until its event is declared: [`Card::brief`]. The board's page names it.
 
@@ -9,8 +9,8 @@ use std::num::NonZeroU32;
 use wire::access::Caller;
 use wire::board::{
     ActorId, Addressee, AskId, AskKind, AskPut, BoardId, CardId, CardType, ChannelId, CheckSet,
-    Closing, CommentId, FileAttached, FileId, HeldFor, Holder, LinkAdded, LinkId, OptionKey,
-    Priority, ProofGiven, Role, Seq, TagAdded, TagId, Via,
+    Closing, CommentId, ConsultId, FileAttached, FileId, HeldFor, Holder, LinkAdded, LinkId,
+    OptionKey, Priority, ProofGiven, Role, Seq, TagAdded, TagId, UnansweredWhy, Via,
 };
 use wire::flow::TurnNumber;
 use wire::{Open, Time};
@@ -74,6 +74,8 @@ pub struct Card {
     pub files: BTreeMap<FileId, FileAttached>,
     /// Its asks, by id.
     pub asks: BTreeMap<AskId, Ask>,
+    /// Its consults, by id, of which one at the most stands.
+    pub consults: BTreeMap<ConsultId, Consult>,
     /// Its checks, each named by its subject and its name.
     pub checks: Vec<Check>,
     /// Its proof, as it was last given, whole. Absent until one is given.
@@ -241,6 +243,40 @@ pub enum Settling {
     },
 }
 
+/// A consult on a card: a question that one of its builds put to an investigation of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Consult {
+    /// Who asked it: the actor of the organisation's builds.
+    pub asker: ActorId,
+    /// When.
+    pub at: Time,
+    /// What it asks, in the build's words.
+    pub question: String,
+    /// How it was settled, and when. Absent while it stands.
+    pub settled: Option<ConsultSettled>,
+}
+
+/// How a consult was settled, and when.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConsultSettled {
+    /// When: the time of the line that settled it.
+    pub at: Time,
+    /// How.
+    pub how: ConsultSettling,
+}
+
+/// How a consult was settled.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConsultSettling {
+    /// It went unanswered, as the program said.
+    Unanswered {
+        /// Why nothing answers it.
+        why: Open<UnansweredWhy>,
+    },
+    /// The card was closed while it stood.
+    CardClosed,
+}
+
 /// A check on a card: its latest state, and its setter.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Check {
@@ -276,6 +312,15 @@ impl Card {
             Open::Known(role) => Some(*role),
             Open::Unknown(_) => None,
         }
+    }
+
+    /// Returns the consult that stands on the card, if one does.
+    #[must_use]
+    pub fn standing_consult(&self) -> Option<ConsultId> {
+        self.consults
+            .iter()
+            .find(|(_, consult)| consult.settled.is_none())
+            .map(|(id, _)| *id)
     }
 
     /// Returns whether a person holds the card.

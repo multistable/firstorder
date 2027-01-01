@@ -218,5 +218,6 @@ fn formless(card: Option<&Card>, command: &Command, given: &Given) -> Option<&'s
         | Command::Resume(_) => Some("why it is done"),
         Command::Check(_) => Some("a check"),
         Command::Proof(_) => Some("a proof"),
+        Command::Consult(_) => Some("a question to an investigation"),
     }
 }

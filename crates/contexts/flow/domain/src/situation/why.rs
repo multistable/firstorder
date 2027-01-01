@@ -155,11 +155,17 @@ impl<'a> Known<'a> {
                 Step::Retire => Ok((CardState::Closed, since)),
                 Step::Begin(begin) => match self.pool()? {
                     None => of(AgentState::NowhereToRun),
+                    // No agent is called for it: the program says that the consult goes unanswered.
+                    Some(pool) if begin.finds_no_slot(pool.slots) => {
+                        Ok((CardState::NextStepOwed, since))
+                    }
                     Some(_) => match begin.occasion {
                         Occasion::Declined => Ok((CardState::DeclineUntold, since)),
-                        Occasion::First | Occasion::Reopened | Occasion::News => {
-                            of(AgentState::Calling)
-                        }
+                        Occasion::First
+                        | Occasion::Reopened
+                        | Occasion::News
+                        | Occasion::Consulted
+                        | Occasion::Unanswered => of(AgentState::Calling),
                     },
                 },
                 Step::Stop {
@@ -171,6 +177,7 @@ impl<'a> Known<'a> {
                     turn: _,
                     attempt: _,
                 }
+                | Step::Unanswered { consult: _ }
                 | Step::HandOn { turn: _ }
                 | Step::Move { to: _, why: _ } => Ok((CardState::NextStepOwed, since)),
                 Step::Wait { until: _ } => self.waits(judged.reason, since),
@@ -210,6 +217,7 @@ impl<'a> Known<'a> {
             Reason::LimitReached
             | Reason::Closed
             | Reason::TurnClaimed
+            | Reason::NoAnswer
             | Reason::HandOnOwed
             | Reason::MoveOwed
             | Reason::TurnOwed => CardState::NextStepOwed,
@@ -413,7 +421,7 @@ impl<'a> Known<'a> {
         })
     }
 
-    /// Returns the card's station: the kind of its agent while one has it, claimed and not known to be gone, else what the role of its column says. A card in working, or that needs a person, is where the kind of its last session is.
+    /// Returns the card's station: the kind of its agent while one has it, claimed and not known to be gone, else what the role of its column says. A card in working, or that needs a person, is where the kind of its last session is, but for one in which only answering turns ran, since none of them worked on the card.
     fn station(&self) -> Option<Station> {
         if self.situation.closed {
             return None;
@@ -429,9 +437,9 @@ impl<'a> Known<'a> {
             Open::Known(Role::Intake | Role::WaitingForYes) => Some(Station::Intake),
             Open::Known(Role::WaitingToStart) => Some(Station::Queue),
             Open::Known(Role::Working | Role::NeedsPerson) => {
-                let last = self.logged.run.sessions.last_key_value();
-                let kind = last.map(|(_, session)| &session.kind);
-                Some(match kind {
+                let mut sessions = self.logged.run.sessions.values().rev();
+                let last = sessions.find(|session| session.last_start.is_some());
+                Some(match last.map(|session| &session.kind) {
                     Some(Open::Known(kind)) => of_kind(*kind),
                     Some(Open::Unknown(_)) | None => Station::Build,
                 })
