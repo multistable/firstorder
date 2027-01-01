@@ -145,13 +145,13 @@ fn what_fails_again_each_time_is_refused_as_the_first_check_was() {
     }
 }
 
-/// What to do about each line is said once, in the order of the checks, and a command that mends one is offered alone.
+/// What to do about each line is said once, in the order of the checks, and a command that mends one is offered before `describe`.
 ///
 /// Scenario: `doctor` runs where nothing answers, at the address that a credentials file holds as `up` leaves it.
 ///
 /// Expected behavior:
 /// - its fix is that of the server's line and then that of the credential's;
-/// - it offers `up`, and nothing else.
+/// - it offers `up`, and then `describe`, as every refusal does last.
 #[test]
 fn a_refusal_says_what_to_do_about_each_line() {
     let server = Answering::new(vec![silence(), silence()]).filed(HERE, "local");
@@ -164,7 +164,7 @@ fn a_refusal_says_what_to_do_about_each_line() {
             "Run `firstorder up` in a git repository on this machine, and leave it running. Ask again once it answers."
         )
     );
-    assert_eq!(next_lines(&said), ["firstorder up"]);
+    assert_eq!(next_lines(&said), ["firstorder up", "firstorder describe"]);
 }
 
 /// Where no server is named, `doctor` answers as any command does, by the client's own refusal: it tells no line, and does not say to try again what would be refused again.

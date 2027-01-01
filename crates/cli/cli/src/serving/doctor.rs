@@ -109,7 +109,7 @@ impl Found {
     }
 }
 
-/// Answers `doctor` with what its form read of the words after its own: where there is no server to call, by the client's refusal, which says why, before any check; else it makes each check, or the one that the flag names, whatever another found, and gives what they found, or the refusal that [`refusal`] makes of it. A refusal's fix is what to do about each line, and it offers the command that mends each, or, where none has one, what [`offered`] offers.
+/// Answers `doctor` with what its form read of the words after its own: where there is no server to call, by the client's refusal, which says why, before any check; else it makes each check, or the one that the flag names, whatever another found, and gives what they found, or the refusal that [`refusal`] makes of it. A refusal's fix is what to do about each line, and it offers the command that mends each, and then what [`offered`] does.
 fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Doctor> {
     if let Err(stop) = program.transport.server() {
         return ended(&DOCTOR, given, Err(stop), |_| None);
@@ -143,9 +143,7 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Doctor> {
     if fixes.is_empty() {
         fixes.push(READ_THEM.to_owned());
     }
-    if next.is_empty() {
-        next = offered(&refusal, Some(DOCTOR.again(given)));
-    }
+    next.extend(offered(&refusal, Some(DOCTOR.again(given))));
     Refused::of(refusal, &fixes.join(" ")).offering(&DOCTOR, args, next)
 }
 

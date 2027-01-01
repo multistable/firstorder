@@ -96,7 +96,7 @@ fn a_database_that_is_away_is_a_fault_of_the_server() {
 ///
 /// Expected behavior:
 /// - each exits 6 `not_well`, its one line at `fail`, which says that nothing answers at that address;
-/// - the first line names `up`, which the answer offers and the program takes;
+/// - the first line names `up`, which the answer offers, before `describe`, and the program takes;
 /// - no other names a command, its fix is to ask whoever runs the server, and names the place that holds the address, and `up` is not offered.
 #[test]
 fn a_server_that_does_not_answer_is_mended_by_up_where_up_brought_it_up() {
@@ -126,7 +126,10 @@ fn a_server_that_does_not_answer_is_mended_by_up_where_up_brought_it_up() {
 
     let (said, line) = fault(HERE, unanswered().filed(HERE, "local"));
     assert_eq!(line["next"]["command"], json!("firstorder up"), "{line}");
-    assert_eq!(said["next_actions"][0], line["next"]);
+    assert_eq!(
+        said["next_actions"],
+        json!([line["next"], describe_action()])
+    );
     let words = shell_words(next_lines(&said)[0]).unwrap();
     assert!(takes(&words[1..]), "{said}");
     assert_eq!(

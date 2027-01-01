@@ -184,7 +184,10 @@ fn each_command_offers_lines_that_the_program_takes() {
     let shown = answered("card show ABC-1", &Server(None));
     assert_eq!(shown["next_actions"].as_array().map(Vec::len), Some(2));
     let silent = answered("doctor", &Server(Some(Code::Away)));
-    assert_eq!(next_lines(&silent), ["firstorder up"]);
+    assert_eq!(
+        next_lines(&silent),
+        ["firstorder up", "firstorder describe"]
+    );
 }
 
 /// The census refuses what is offered and that the program does not take.
