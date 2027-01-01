@@ -1,6 +1,6 @@
 Closed languages and their readers, which know no word of the program.
 
-The row `mechanisms`: `diffs/`, the diffs of git, in the package `firstorder-diffs`; `hidden-text/`, the characters that hide text, in the package `firstorder-hidden-text`; `sessions/`, a session's lines in segments and its seal, in the package `firstorder-sessions`; and `webhooks/`, webhooks as Standard Webhooks states them, in the package `firstorder-webhooks`; each with a hub of its own, which states its rules, its words and its commands, and joins the row's.
+The row `mechanisms`: `credential-text/`, the forms of credentials and which of them a text holds, in the package `firstorder-credential-text`; `diffs/`, the diffs of git, in the package `firstorder-diffs`; `hidden-text/`, the characters that hide text, in the package `firstorder-hidden-text`; `sessions/`, a session's lines in segments and its seal, in the package `firstorder-sessions`; and `webhooks/`, webhooks as Standard Webhooks states them, in the package `firstorder-webhooks`; each with a hub of its own, which states its rules, its words and its commands, and joins the row's.
 
 ## Rules
 
@@ -10,6 +10,7 @@ The row `mechanisms`: `diffs/`, the diffs of git, in the package `firstorder-dif
 ## Map
 
 <!-- begin generated map -->
+- [`credential-text/`](credential-text/AGENTS.md): credentials in a text: which of a closed list of forms a text holds, and where, told by its characters alone.
 - [`diffs/`](diffs/AGENTS.md): the diffs of git, read as git reads them. Today, a diff's two patch ids.
 - [`hidden-text/`](hidden-text/AGENTS.md): text that a reader does not see: the characters that change what a text says without showing themselves, which a person reading it on a screen would not see.
 - [`sessions/`](sessions/AGENTS.md): A session's lines in segments, and its seal: the rules that redact a line, and a seal's transcript, index and manifest, which nothing overwrites.

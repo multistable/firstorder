@@ -75,7 +75,7 @@ pub(super) const ROWS: &[Endpoint] = &[
         REPORT_AT,
         taken("ReportCall"),
         "ReportAnswered",
-        "Keeps what the turn does now and what the attempt whose token the request shows has spent so far, and that the attempt was heard to run, the first time. It answers whether the attempt is to stop, and does so too once the attempt is not live, where another endpoint refuses. While the attempt goes on, it gives a token anew once less than half of the life of the one that is shown is left. A spend that is less than an earlier report's leaves that one as it was.",
+        "Keeps what the turn does now, but words that hold a credential, and what the attempt whose token the request shows has spent so far, and that the attempt was heard to run, the first time. It answers whether the attempt is to stop, and does so too once the attempt is not live, where another endpoint refuses. While the attempt goes on, it gives a token anew once less than half of the life of the one that is shown is left. A spend that is less than an earlier report's leaves that one as it was.",
     ),
     asked(
         "end",

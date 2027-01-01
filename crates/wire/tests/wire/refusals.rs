@@ -60,6 +60,7 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::BadRef, "bad_ref", "invalid"),
     (Code::BadRequest, "bad_request", "invalid"),
     (Code::HoldsNul, "holds_nul", "invalid"),
+    (Code::Leak, "leak", "invalid"),
     (Code::BadKey, "bad_key", "invalid"),
     (Code::NewerCard, "newer_card", "conflict"),
     (Code::NotSignedIn, "not_signed_in", "unauthenticated"),
