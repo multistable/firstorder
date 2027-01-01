@@ -96,12 +96,12 @@ const FIXES: [(Code, u16, &str); 20] = [
     (
         Code::PersonOnly,
         403,
-        "Put an ask of the kind `acceptance` on the card, once, and go on with what does not wait for it.",
+        "Put an ask on the card, once, and go on with what does not wait for it: of the kind `acceptance` where the card needs its yes, and of the kind `question` for any other act that is a person's.",
     ),
     (
         Code::PersonAcceptance,
         409,
-        "Put an ask of the kind `acceptance` on the card, once, and go on with what does not wait for it.",
+        "Put an ask on the card, once, and go on with what does not wait for it: of the kind `acceptance` where the card needs its yes, and of the kind `question` for any other act that is a person's.",
     ),
     (
         Code::Duplicate,

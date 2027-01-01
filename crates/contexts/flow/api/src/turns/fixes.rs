@@ -17,7 +17,7 @@ const BAD_REF: &str = "Send no `attach`: no file can be attached yet, since noth
 const NOT_THE_TURNS: &str = "Leave it: the same command from a turn of this kind is refused again. Where the work needs it done, put an ask to a person on the card, once, and go on with what does not wait for it.";
 
 /// The fix of a command that is a person's own act, `person_only`, and of a move that accepts the card, `person_acceptance`: a person says yes, and the turn asks for it.
-const A_PERSONS: &str = "Put an ask of the kind `acceptance` on the card, once, and go on with what does not wait for it.";
+const A_PERSONS: &str = "Put an ask on the card, once, and go on with what does not wait for it: of the kind `acceptance` where the card needs its yes, and of the kind `question` for any other act that is a person's.";
 
 /// The fix of a command that changes nothing, or makes a thing anew.
 const THERE_ALREADY: &str = "Read the turn's card, and send nothing where it holds what was asked already; where the command makes a thing of an id that exists, make a new id for it, and send the command again under a new key.";
