@@ -60,6 +60,7 @@ mod view {
     mod asked;
     mod card;
     mod listed;
+    mod may;
     mod people;
     mod turn;
 
@@ -68,6 +69,7 @@ mod view {
         AskView, BriefView, CardView, CheckView, ClosedView, CommentView, Gate, Settling, Standing,
     };
     pub use listed::{CardFilter, CardsPage, ColumnCount, ListedCard};
+    pub use may::MayView;
     pub use people::{NamedActor, OnCard, Part};
     pub use turn::TurnCard;
 }
@@ -107,6 +109,6 @@ pub use role::Role;
 pub use tag::{AlsoPausedView, Pause, PausedView, Resume, Tag, TagAdded, TagRemoved, Untag};
 pub use view::{
     AskView, AskedCard, AsksPage, BriefView, CardFilter, CardView, CardsPage, CheckView,
-    ClosedView, ColumnCount, CommentView, Gate, ListedAsk, ListedCard, NamedActor, OnCard, Part,
-    Settling, Standing, TurnCard, UnreadableAsk, UnreadableWhy, Waiting,
+    ClosedView, ColumnCount, CommentView, Gate, ListedAsk, ListedCard, MayView, NamedActor, OnCard,
+    Part, Settling, Standing, TurnCard, UnreadableAsk, UnreadableWhy, Waiting,
 };

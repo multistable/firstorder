@@ -19,7 +19,7 @@ export interface TurnHost {
  */
 export interface TurnCard {
   /**
-   * The card, as the turn may read it, without its people, who stand beside it. Every text of it stands without hidden text, so that a mark that says that one holds some speaks of the text as it was given. A text that has no such mark is told without it too.
+   * The card, as the turn may read it, without its people, who stand beside it, and without what the turn may do on it, which its kind says. Every text of it stands without hidden text, so that a mark that says that one holds some speaks of the text as it was given. A text that has no such mark is told without it too.
    */
   card: CardView;
   /**

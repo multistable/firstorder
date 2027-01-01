@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use firstorder_board_domain::{Asked, asked, decide};
+use firstorder_board_domain::{Asked, asked, decide, of_a_card};
 use serde_json::json;
 use wire::Open;
 use wire::access::{Caller, Permission, Role as PersonRole, Surface};
@@ -176,6 +176,29 @@ fn every_command_asks_and_is_answered_as_the_golden_file_says() {
     let unwritten: Vec<_> = judged.difference(&golden).collect();
     let unjudged: Vec<_> = golden.difference(&judged).collect();
     assert_eq!((unwritten, unjudged), (Vec::new(), Vec::new()));
+}
+
+/// The permissions that are asked of somebody who acts on a card, or reads it, are those that its commands ask of some caller, and its two reads'.
+///
+/// Scenario: each case of the golden file whose card is there is sent by each of the thirteen callers.
+///
+/// Expected behavior:
+/// - the permissions of a card are each one that any of them is asked, with `card.read` and `private.read`, which no command asks, and no other: `card.create`, which is asked of a board, is not among them.
+#[test]
+fn the_permissions_of_a_card_are_those_that_its_commands_and_its_reads_ask() {
+    let mut expected = BTreeSet::from([Permission::CardRead, Permission::PrivateRead]);
+    for case in cases::every() {
+        let Some(card) = &case.card else { continue };
+        for caller in senders() {
+            let asks = asked(&case.command, Some(card), &caller, &case.given.tags);
+            if let Asked::Permissions { first, also } = asks {
+                expected.extend(also);
+                expected.insert(first);
+            }
+        }
+    }
+
+    assert_eq!(of_a_card(), expected);
 }
 
 /// A command that means no other act asks the permission of its endpoint first, and one whose endpoint asks a connector asks no permission.

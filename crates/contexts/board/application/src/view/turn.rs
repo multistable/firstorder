@@ -9,7 +9,7 @@ use wire::Refusal;
 use wire::access::{Caller, OrganisationId, Turn};
 use wire::board::{CardView, Seq, TurnCard};
 
-use super::{people, shown};
+use super::{people, read_for, viewed};
 use crate::commit::Sender;
 use crate::failed::{Doing, met};
 use crate::judging::Judging;
@@ -17,7 +17,7 @@ use crate::judging::Judging;
 /// The most lines of a card that one read of the store asks for.
 const MOST: u16 = 500;
 
-/// Returns what `turn`, of `organisation`, is told of its own card under `judging`: the card as [`view`](super::view()) answers it to the turn, so that private words are left out by the one rule that leaves them out for a person, and without its people; those people, beside it; and the number of the card's last line. It writes nothing.
+/// Returns what `turn`, of `organisation`, is told of its own card under `judging`: the card as [`view`](super::view()) answers it to the turn, so that private words are left out by the one rule that leaves them out for a person, and without its people, and without what the turn may do on it, which its kind says; those people, beside it; and the number of the card's last line. It writes nothing.
 ///
 /// # Errors
 ///
@@ -35,7 +35,8 @@ pub async fn turn_card<S: Store, A: Grants<S::Unit>>(
         organisation,
         caller: &caller,
     };
-    let card = shown(store, access, judging, &sender, &named).await?;
+    let (card, holding) = read_for(store, access, judging, &sender, &named).await?;
+    let card = viewed(card, judging, &sender, &holding)?;
     let through = last_line(store, &card)
         .await
         .map_err(|failure| met(failure, Doing::Reading))?;

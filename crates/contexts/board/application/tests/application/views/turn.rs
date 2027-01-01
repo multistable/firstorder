@@ -109,7 +109,7 @@ async fn told(store: &impl Store, kind: Kind) -> TurnCard {
 /// Scenario: a guest creates the card 1, whose owner is the first owner; it is assigned to an engineer; a writer comments on it for everyone, asks its engineer something and withdraws that ask; another engineer takes it; and two more pause it, one after the other. Then, under a policy that no longer names the writer, a build reads it, an investigation, and that other engineer, as a person does.
 ///
 /// Expected behavior:
-/// - each turn is told the card as the engineer views it, whole, but for its people, whom the turn's card does not hold;
+/// - each turn is told the card as the engineer views it, whole, but for its people, whom the turn's card does not hold, and for what the engineer may do on it;
 /// - the people beside the turn's card are those within the engineer's view;
 /// - the people are the owner, the holder, the guest as its reporter and its creator, the writer, its engineer, and the two who paused it, in the order of their ids: each with their name, but the writer, who has none; and the writer and the two who paused it with no part.
 #[tokio::test]
@@ -167,6 +167,7 @@ async fn a_turn_is_told_its_card_whole_and_whoever_it_names_by_name_and_part() {
     ];
     assert_eq!(viewed.people, people);
     let alone = CardView {
+        may: None,
         people: Vec::new(),
         ..viewed
     };

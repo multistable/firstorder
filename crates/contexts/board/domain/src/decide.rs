@@ -29,6 +29,7 @@ use who::Refused;
 pub(crate) use marks::{judged_as, may_set_by, names, new_tags};
 pub(crate) use who::{Who, actor, turn};
 
+pub use asks::answerable;
 pub use checks::NEVER_WAIVED;
 pub use moving::{gate, platform_moves_open};
 

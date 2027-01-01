@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use wire::Open;
 use wire::access::{Caller, Permission};
 use wire::board::{Answer, AskKind, Command, Create, Move, Role, SIGNOFF, TagId};
+use wire::endpoints::{CARD, declared};
 use wire::policy::PAUSED;
 
 use crate::card::Card;
@@ -29,6 +30,25 @@ pub enum Asked {
     Connector,
     /// It cannot be said, so whoever sends it is refused: it answers an ask of a sort that this program does not know, whose answer may be a person's own act, as a sign-off's is.
     Unknown,
+}
+
+/// The permissions that are asked of somebody who acts on a card, or reads it, and that the row of no endpoint names: those that [`asked`] asks in the place of an endpoint's, where the arguments of a command mean another act, and the one that a read of the card asks for its private words.
+const NO_ROWS: [Permission; 5] = [
+    Permission::CardTagGuarded,
+    Permission::CardVerdict,
+    Permission::CardSignoff,
+    Permission::CardWithdraw,
+    Permission::PrivateRead,
+];
+
+/// Returns every permission that is asked of whoever acts on a card that is there, or reads it: those that the rows of its endpoints name, in the program's one table of them, and the five of no row. One that no command and no read of a card asks is not among them, whoever holds it; and a command that is added to the table brings its own.
+#[must_use]
+pub fn of_a_card() -> BTreeSet<Permission> {
+    declared()
+        .filter(|endpoint| endpoint.address.path.starts_with(CARD))
+        .flat_map(|endpoint| endpoint.asks.permissions())
+        .chain(NO_ROWS)
+        .collect()
 }
 
 /// Returns what `command`, sent by `caller` to `card`, asks, where `tags` are the tags that the policy declares. The card is absent where the log holds none of that id, as for a create; any other command is then refused `no_card`, whatever it asks.
