@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The endpoint that says why a card waits, for whoever may read the card, at a page or through a laptop's token or an automation's, as the card's view is read.
 //!
-//! A request is read in the one order that `firstorder_http` states for every endpoint: the credential by its text, then whose it is, and then that the request holds no query. Which card the path names is read last, beside what the store holds, so that a card that its reader may not read is answered as one that is not there. It keeps nothing, so a request whose caller has gone is given up.
+//! A request is read in the one order that `firstorder_http` states for every endpoint that a credential opens: the credential by its text, then whose it is, and then that the request holds no query. Which card the path names is read last, beside what the store holds, so that a card that its reader may not read is answered as one that is not there. It keeps nothing, so a request whose caller has gone is given up.
 
 use axum::Router;
 use axum::extract::Request;
