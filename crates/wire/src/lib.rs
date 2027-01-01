@@ -78,8 +78,8 @@ pub mod endpoints {
     pub use boards::{BOARD_AT, BOARDS_AT};
     pub use caller::CALLER_AT;
     pub use cards::{
-        CARD, CARD_AT, COMMAND, COMMAND_AT, CREATE, CREATE_AT, EXPECT, KEY, LIMIT, TOKEN, commands,
-        create, read, revision,
+        CARD, CARD_AT, COMMAND, COMMAND_AT, CREATE, CREATE_AT, EXPECT, KEY, LIMIT, TOKEN, WHY,
+        WHY_AT, commands, create, read, revision,
     };
     pub use feed::{AFTER, FEED, FEED_AT, OF_CARD, after};
     pub use listed::{

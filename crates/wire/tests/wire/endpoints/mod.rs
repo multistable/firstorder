@@ -7,6 +7,7 @@ mod boards;
 mod caller;
 mod listed;
 mod turns;
+mod why;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -19,7 +20,7 @@ use serde_json::{Value, json};
 use crate::contracts::{API, schema};
 
 /// Each endpoint but those of a turn's commands, by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, but for `caller.read`, whose path names no organisation; and the permission that it holds, or none.
-const ROWS: [(&str, &str, &str, Option<&str>); 47] = [
+const ROWS: [(&str, &str, &str, Option<&str>); 48] = [
     ("caller.read", "GET", "", None),
     ("cards.list", "GET", "", Some("card.read")),
     ("cards.create", "POST", "", Some("card.create")),
@@ -111,6 +112,7 @@ const ROWS: [(&str, &str, &str, Option<&str>); 47] = [
     ("cards.waive", "POST", "/{card}/waive", Some("card.waive")),
     ("cards.proof", "POST", "/{card}/proof", Some("card.proof")),
     ("cards.read", "GET", "/{card}", Some("card.read")),
+    ("cards.why", "GET", "/{card}/why", Some("card.read")),
     ("asks.list", "GET", "", Some("card.read")),
     ("feed.read", "GET", "", Some("board.read")),
     ("settings.read", "GET", "", Some("settings.read")),
