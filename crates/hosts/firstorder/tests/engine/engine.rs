@@ -30,7 +30,7 @@ use flow_application::{
 use flow_infrastructure::{
     PostgresAttempts, PostgresCell as FlowCell, PostgresPools, PostgresStore as FlowStore,
 };
-use flow_processes::{Beat, Worked};
+use flow_processes::{Beat, Calls, Tried, Worked};
 use landing_application::testing::Scripted;
 use offers::{POOL, offered, order, stopped};
 use pg::{Bound, TestDatabase, Timeouts, Transaction};
@@ -238,6 +238,15 @@ fn each(beaten: Result<Beat, Failure>) -> Vec<(OrganisationId, Worked)> {
             .collect(),
         Beat::StandsBy => panic!("the engine stood by"),
     }
+}
+
+/// Waits for each of `calls` that is in flight, and returns what each brought back, in the order that they came.
+async fn back(calls: &mut Calls) -> Vec<Tried> {
+    let mut tried = Vec::new();
+    while let Some(back) = calls.back().await {
+        tried.push(back.tried);
+    }
+    tried
 }
 
 /// Returns the instant `seconds` after the tests' epoch, in microseconds since the Unix epoch, as a database's clock is fixed at it.

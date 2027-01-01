@@ -7,9 +7,10 @@ use axum::Router;
 use axum::extract::Request;
 use axum::response::Response;
 use firstorder_http::{
-    Asked, ELSEWHERE, PublicAddress, Stop, answered, body, ended, endpoint, makes, query, whose,
+    AGAIN, Asked, ELSEWHERE, PublicAddress, Stop, answered, body, ended, endpoint, makes, query,
+    whose,
 };
-use flow_application::{Failure, MakingAsked, NoBearer, NoSignIn, PoolMaker, sign_in_at, token_at};
+use flow_application::{MakingAsked, NoBearer, NoSignIn, PoolMaker, Unmade, sign_in_at, token_at};
 use wire::Code;
 use wire::access::OrganisationId;
 use wire::endpoints::{LIMIT, POOL_AT};
@@ -95,7 +96,7 @@ async fn made<C: PoolMaker>(
             *refusal,
             "Leave it to whoever holds `admin` at the organisation: their laptop's token makes its first pool, and no later one. A person makes each later pool signed in from a browser: at a program that is told of an issuer, or at `up`, by the address that it says at their terminal.",
         )),
-        Err(failure) => Err(unmade(&failure)),
+        Err(why) => Err(unmade(&why)),
     }
 }
 
@@ -115,12 +116,21 @@ fn unsigned(none: NoBearer) -> Stop {
     Stop::of(none.refusal(), fix)
 }
 
-/// The refusal of a making that failed as `failure`: one that may pass says what the pool's maker does where the pool was kept and its answer lost, since no endpoint shows a token twice.
-fn unmade(failure: &Failure) -> Stop {
-    let busy = Stop::new(
-        Code::Busy,
-        "The store did not answer in time, or the connection to it went, so the pool may have been made, or not.",
-        "Send the same request again once the store answers. A refusal `already_exists`, or `not_permitted` with `missing` as `ceiling` in its `details`, then says that the organisation has a pool. Where nobody else made one, this request did, and its token was shown to nobody: tell whoever runs this program, since no request gives a pool another token yet.",
-    );
-    failing(failure, busy)
+/// The refusal of a making that made no pool, or is not known to have made one, for the reason `why`. One whose answer was lost is `answer_lost`, and not `busy`, since no endpoint shows a token twice: where the pool was kept, the same request is refused, and its maker is told what that then means. One that failed before kept nothing, and may be sent again where its failure may pass.
+fn unmade(why: &Unmade) -> Stop {
+    match why {
+        Unmade::Unknown => Stop::new(
+            Code::AnswerLost,
+            "The making of the pool was sent to the store, and its answer was lost: the pool and its token may both have been kept, or neither, and which it was is not known.",
+            "Send the same request again once the store answers. A refusal `already_exists`, or `not_permitted` with `missing` as `ceiling` in its `details`, then says that the organisation has a pool. Where nobody else made one, this request did, and its token was shown to nobody: tell whoever runs the server, since no request gives a pool another token yet.",
+        ),
+        Unmade::Failed(failure) => {
+            let busy = Stop::new(
+                Code::Busy,
+                "The store did not answer in time, or the connection to it went, before the pool was kept, so nothing was kept.",
+                AGAIN,
+            );
+            failing(failure, busy)
+        }
+    }
 }

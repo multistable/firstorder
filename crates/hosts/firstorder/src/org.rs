@@ -13,10 +13,12 @@ use cli::{
 use flow_application::{Failure, Unmade};
 use pg::{Address, Bound, Database, DatabaseRoles, Transaction};
 use serde_json::Value;
-use wire::Code;
 use wire::access::{
     AutomationMade, Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations,
 };
+use wire::object::Id;
+use wire::policy::Email;
+use wire::{Code, Refusal};
 
 use crate::credentials::{self, Held, removed};
 use crate::database::Opener;
@@ -153,11 +155,13 @@ async fn created<B: Store<Unit = Transaction>>(
     tables::fitting(database, address, command).await?;
     let mut making = making(asked)?;
     making.policy.clone_from(&with.policy);
+    // The one act that judges the id also finishes the unit that keeps the token, so the file
+    // stands before either: a token is never kept that no file holds.
     let file = match &with.first_token {
         Some(FirstToken { file, server }) => {
             let (token, credentials) = credentials::made(&asked.id, server.clone())?;
             let held = Held::FirstToken(&credentials);
-            credentials::given(file, held, || there(file, &asked.id))?;
+            credentials::given(file, held, || there(file, &asked.id, address))?;
             making.token = Some(token);
             Some(file)
         }
@@ -173,7 +177,7 @@ async fn created<B: Store<Unit = Transaction>>(
         Err(Unmade::Unknown) if let Some(file) = file => {
             return Err(Uncreated::Unknown(unknown(file, &asked.id, address)));
         }
-        Err(unmade) => not_made(unmade, address, command),
+        Err(unmade) => not_made(unmade, &asked.id, address, command),
     };
     if let Some(file) = file {
         removed(file)?;
@@ -181,9 +185,9 @@ async fn created<B: Store<Unit = Transaction>>(
     Err(refused.into())
 }
 
-/// The refusal `usage` of `file`, the new file of `--first-token`, which exists already, as a run of `org create` for the organisation `id` whose answer was lost may have left it.
-fn there(file: &Path, id: &OrganisationId) -> Box<Refused> {
-    Refused::usage(
+/// The refusal `usage` of `file`, the new file of `--first-token`, which exists already, as a run of `org create` for the organisation `id` on the database at `address` whose answer was lost may have left it.
+fn there(file: &Path, id: &OrganisationId, address: &Address) -> Box<Refused> {
+    let refused = Refused::usage(
         &format!(
             "The file `{}` exists already, and the first token goes to a new file alone, so no organisation is made. An earlier `org create` may have made one and left its first admin's token there, and its answer been lost.",
             file.display()
@@ -191,13 +195,14 @@ fn there(file: &Path, id: &OrganisationId) -> Box<Refused> {
         &format!(
             "Run `org list`, and look for `{id}`: where it is listed and that file holds a token of its, call the server with that token; else give `--first-token` a file that does not exist."
         ),
-    )
+    );
+    details(refused, id, address, &[Also::File(file)])
 }
 
 /// The refusal `answer_lost` of a making of the organisation `id` whose answer was lost: the database at `address` went as the unit was being kept, so whether the organisation and its first admin's token were kept is not known, and `file`, which holds the token, is left. It is not `away`, since the file is there now, so that the same line is refused for it, whatever the database kept.
 fn unknown(file: &Path, id: &OrganisationId, address: &Address) -> Box<Refused> {
     let shown = file.display();
-    Refused::new(
+    let refused = Refused::new(
         Code::AnswerLost,
         &format!(
             "The making of the organisation `{id}` was sent to the database at `{address}`, and its answer was lost: the organisation and its first admin's token may both have been kept, or neither, and which it was is not known. The file `{shown}`, which holds that token, is left. The same line is not worth running again as it is: that file exists now, and a first token goes to a new file alone."
@@ -206,12 +211,8 @@ fn unknown(file: &Path, id: &OrganisationId, address: &Address) -> Box<Refused> 
             "Run `org list` on the same database, to its last page: where it lists `{id}`, the organisation is made, and the token in `{shown}` is its first admin's; where it does not, nothing was kept, so remove that file and run `{}` again.",
             ORG_CREATE.words
         ),
-    )
-    .told([
-        ("database", Value::from(address.to_string())),
-        ("organisation", Value::from(id.to_string())),
-        ("file", Value::from(shown.to_string())),
-    ])
+    );
+    details(refused, id, address, &[Also::File(file)])
 }
 
 /// Returns the making of the organisation `asked`, with the default policy alone and no first token: the platform's actor, its first admin where access keeps none, and the admin's grant, each with an id drawn at random.
@@ -248,7 +249,7 @@ pub(crate) async fn made(
 ) -> Result<MadeWhole<OrgCreated>, Box<Refused>> {
     whole(database, &making(asked)?, PostgresStore::new)
         .await
-        .map_err(|unmade| not_made(unmade, address, command))
+        .map_err(|unmade| not_made(unmade, &asked.id, address, command))
 }
 
 /// Makes the organisation of `making` whole on `database`, in one unit, by the flow's act, on access's store and the flow's and the board's, which `board` builds.
@@ -275,12 +276,23 @@ async fn whole<B: Store<Unit = Transaction>>(
     .await
 }
 
-/// Reads why an organisation was not made on the database at `address` for `command`, as [`unstored`] and [`unflowed`] read a store's failure; and a making whose answer was lost as `away`, since the same command again finds the organisation kept, or makes it.
-fn not_made(unmade: Unmade, address: &Address, command: &str) -> Box<Refused> {
+/// Reads why the organisation `id`, whose making left no file, was not made on the database at `address` for `command`, or is not known to be. A store's failure is read as [`unstored`] and [`unflowed`] read one. A making whose answer was lost is `away`, for the reason `making_lost`, since the same command again finds the organisation kept, or makes it.
+fn not_made(unmade: Unmade, id: &OrganisationId, address: &Address, command: &str) -> Box<Refused> {
     let doing = "The organisation's making";
     let failure = match unmade {
         Unmade::Failed(failure) => failure,
-        Unmade::Unknown => Failure::Board(board_application::Failure::Lost),
+        Unmade::Unknown => {
+            let says = format!(
+                "The making of the organisation `{id}` was sent to the database at `{address}`, and its answer was lost, so it is not known whether it was kept."
+            );
+            let refused = Refused::of(
+                Refusal::new(Code::Away, &says).with_reason("making_lost"),
+                &format!(
+                    "Run `{command}` again once this machine reaches the database: it makes the organisation where nothing was kept, and else finds it there, which `org create` says as `already_exists`."
+                ),
+            );
+            return details(refused, id, address, &[]);
+        }
     };
     match failure {
         Failure::Board(failure) => unstored(failure, address, doing, command),
@@ -310,13 +322,90 @@ pub(crate) const HOLDS_A_POLICY: &str = "is not made: its id already holds a pol
 
 /// The refusal `already_exists` of the id `id`, which the database at `address` holds already, for an organisation or for a policy alone, saying `why` of its organisation, with `fix`.
 pub(crate) fn taken(id: &OrganisationId, why: &str, fix: &str, address: &Address) -> Box<Refused> {
-    Refused::new(
+    let refused = Refused::new(
         Code::AlreadyExists,
         &format!("The organisation `{id}` {why}."),
         fix,
-    )
-    .told([
-        ("database", Value::from(address.to_string())),
-        ("organisation", Value::from(id.to_string())),
-    ])
+    );
+    details(refused, id, address, &[])
+}
+
+/// The refusal `no_organisation` of a command that acts in the organisation `id`, which the database at `address` does not keep, or keeps as removed. `so` says what is then not done, and `also` what the refusal is of beside the organisation.
+fn nowhere(id: &OrganisationId, address: &Address, so: &str, also: &[Also<'_>]) -> Box<Refused> {
+    let refused = Refused::new(
+        Code::NoOrganisation,
+        &format!(
+            "The database at `{address}` keeps no organisation `{id}`, or it was removed, so {so}."
+        ),
+        "Run `org list` on the same database, and name an organisation that it lists and does not say is removed.",
+    );
+    details(refused, id, address, also)
+}
+
+/// Returns why what `doing` names is not known to be done by `command`, whose unit ended on the database at `address` with `failure`, once `file` was written with the secret that the unit keeps. A lost answer leaves it unknown whether it was kept, and `lost` then says so, and what becomes of the file; after any other failure it is known that nothing was, and the file is removed.
+fn unfinished(
+    failure: board_application::Failure,
+    file: &Path,
+    address: &Address,
+    doing: &str,
+    command: &str,
+    lost: impl FnOnce() -> Box<Refused>,
+) -> Box<Refused> {
+    match failure {
+        board_application::Failure::Lost => lost(),
+        board_application::Failure::Busy(_)
+        | board_application::Failure::Raced
+        | board_application::Failure::Misused(_)
+        | board_application::Failure::Unread(_)
+        | board_application::Failure::Corrupt(_)
+        | board_application::Failure::AnotherStore {
+            code: _,
+            sentence: _,
+        } => match removed(file) {
+            Ok(()) => unstored(failure, address, doing, command),
+            Err(left) => left,
+        },
+    }
+}
+
+/// What a refusal of an act on an organisation is of, beside the database and the organisation.
+#[derive(Clone, Copy)]
+pub(crate) enum Also<'a> {
+    /// The automation of this id.
+    Automation(&'a Id),
+    /// The person at this address.
+    Person(&'a Email),
+    /// The new file that the line named, for a first token or a code.
+    File(&'a Path),
+}
+
+impl Also<'_> {
+    /// Returns the key that the fact has in a refusal's details, and its value.
+    fn told(self) -> (&'static str, String) {
+        match self {
+            Self::Automation(id) => ("automation", id.to_string()),
+            Self::Person(address) => ("person", address.to_string()),
+            Self::File(file) => ("file", file.display().to_string()),
+        }
+    }
+}
+
+/// Returns `refused` with its details, in place of any that it had: the database at `address`, the organisation `id`, and each of `also`. Every refusal of an act on an organisation is given them here, so that one fact has one key in each.
+pub(crate) fn details(
+    refused: Box<Refused>,
+    id: &OrganisationId,
+    address: &Address,
+    also: &[Also<'_>],
+) -> Box<Refused> {
+    let both = [
+        ("database", address.to_string()),
+        ("organisation", id.to_string()),
+    ];
+    let details = both
+        .into_iter()
+        .chain(also.iter().map(|also| also.told()))
+        .map(|(key, value)| (key.to_owned(), Value::from(value)))
+        .collect();
+    let Refused { refusal, fix } = *refused;
+    Refused::of(refusal.with_details(details), &fix)
 }

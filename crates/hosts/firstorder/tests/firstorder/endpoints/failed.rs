@@ -42,7 +42,7 @@ pub(super) fn line(endpoint: &str, code: &str) -> Value {
 /// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, with nothing said of its log; a live token of its pool `main` is kept, and then access's table of tokens is given another name by hand, so that Postgres refuses to look any token up. A card is read by the first token, and `register` is called by the pool's; and the program is stopped.
 ///
 /// Expected behavior:
-/// - each is answered 500 `bug`, whose sentence and `reason` say the code of its context's failure, `board_corrupt` and `access_corrupt`, and whose every other byte is as this test writes it, so that nothing of what Postgres said is in it;
+/// - each is answered 500 `bug`, whose sentence and `reason` say the code of access's failure, `access_corrupt`, since access's table is the one that Postgres refused, whichever context asked for it, and whose every other byte is as this test writes it, so that nothing of what Postgres said is in it;
 /// - standard error is two lines, each at `error`, with the organisation, the endpoint and that code, and nothing else.
 #[tokio::test]
 async fn a_request_that_the_store_failed_is_told_by_its_code_and_is_one_log_line() {
@@ -63,11 +63,11 @@ async fn a_request_that_the_store_failed_is_told_by_its_code_and_is_one_log_line
     let (_, _, errors) = stopped_with_errors(server.running, "TERM");
     test.remove().await.unwrap();
 
-    assert_eq!(read, (500, failed("card", "board_corrupt")));
+    assert_eq!(read, (500, failed("card", "access_corrupt")));
     assert_eq!(registered, (500, failed("register", "access_corrupt")));
     let lines: Vec<Value> = errors.iter().map(|line| logged(line)).collect();
     let expected = [
-        line("GET /v1/orgs/{org}/cards/{card}", "board_corrupt"),
+        line("GET /v1/orgs/{org}/cards/{card}", "access_corrupt"),
         line(
             "POST /v1/orgs/{org}/pools/{pool}/runner/register",
             "access_corrupt",

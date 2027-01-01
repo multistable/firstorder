@@ -1661,7 +1661,7 @@ export interface ProofGiven {
 }
 
 /**
- * The payload of `token.ended`: a token was ended before its time, and opens nothing from then on. Who ended it, and when, are the line's own actor and time.
+ * The payload of `token.ended`: a token was ended before its time, and opens no request that comes after. Who ended it, and when, are the line's own actor and time.
  */
 export interface TokenEnded {
   /**

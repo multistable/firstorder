@@ -238,7 +238,7 @@ async fn a_bound_member_is_given_no_other_code() {
 /// Scenario: `org invite acme` is run with a new file; then with a file that holds a line already; and then whoever has Grace's address signs in with the first code.
 ///
 /// Expected behavior:
-/// - the second run exits 2, refused `usage`, saying that the file exists already, that nobody is invited, and that a run that was cut short may have left a code there that opens nothing, with a fix that says when a code there is handed on, and names `--code`;
+/// - the second run exits 2, refused `usage`, saying that the file exists already, that nobody is invited, and that a run that was cut short may have left a code there that opens nothing, with a fix that says when a code there is handed on, and names `--code`, and the database, the organisation and the file in its details;
 /// - that file holds its line alone;
 /// - they are signed in as the first admin.
 #[tokio::test]
@@ -270,6 +270,12 @@ async fn a_file_that_exists_is_left_as_it_was_and_the_code_before_it_good() {
     assert_eq!(
         answer["fix"],
         "Hand on a code in that file only where the `org invite` that wrote it answered, and no later one made another; else give `--code` a file that does not exist."
+    );
+    let details = &answer["error"]["details"];
+    let database = details["database"].as_str().unwrap();
+    assert_eq!(
+        details,
+        &json!({"database": database, "organisation": "acme", "file": there.to_str().unwrap()})
     );
     assert_eq!(signed_in, Ok(admin));
 }
@@ -396,36 +402,75 @@ async fn the_first_of_two_admins_is_the_one_invited() {
     assert_eq!(second, Binding::Uninvited);
 }
 
-/// Whoever is not found is not invited: the first admin of an organisation that was never made, or was removed, and a member at an address that none has.
+/// Whoever is not found is not invited, and the refusal says what was not: the organisation, which is judged first, whether it was never made or was removed; and else its admin, or the member at the address.
 ///
-/// Scenario: `org invite` is run for `beta`, which nobody made; for `acme` with `--member` and Alan's address, which is no member's; and for `acme` once it is marked removed by hand.
+/// Scenario: `org invite` is run for `beta`, which nobody made, and for it with `--member` and Alan's address, which is no member's; for `acme` with that address, and with no `--member` once the one grant of `admin` is revoked by hand; and for `acme` once it is marked removed by hand, so that the organisation and its admin are both not found.
 ///
 /// Expected behavior:
-/// - each exits 2, refused `usage`, with a fix that says to run `org list` first, for an organisation that it does not say is removed, and names `--member`;
+/// - each run for `beta`, and the last for `acme`, exits 3, refused `no_organisation`, by the words and the fix of `automation create`, which say to run `org list`;
+/// - each other exits 2, refused `usage`, saying that no member has the address, or the role `admin`, by a fix that names `--member` and no `org list`;
+/// - each has the database and the organisation in its details;
 /// - no file is made.
 #[tokio::test]
 async fn whoever_is_not_found_is_not_invited() {
     let (test, _, folder) = created("invited nobody").await;
     let path = folder.join("code");
+    let no_member = |id| [id, "--member", "alan@example.com"];
 
-    let nowhere = invites(&test, &["beta"], &path);
-    let nobody = invites(&test, &["acme", "--member", "alan@example.com"], &path);
-    test.kept("UPDATE organisations SET removed = made WHERE id = 'acme'")
-        .await
-        .unwrap();
-    let removed = invites(&test, &["acme"], &path);
+    let mut met = vec![
+        invites(&test, &["beta"], &path),
+        invites(&test, &no_member("beta"), &path),
+        invites(&test, &no_member("acme"), &path),
+    ];
+    for change in [
+        "INSERT INTO revocations (org, id, revoked_by, at)
+            SELECT org, id, given_by, since FROM grants WHERE org = 'acme' AND role = 'admin'",
+        "UPDATE organisations SET removed = made WHERE id = 'acme'",
+    ] {
+        test.kept(change).await.unwrap();
+        met.push(invites(&test, &["acme"], &path));
+    }
     test.remove().await.unwrap();
 
-    for (exit, answer) in [nowhere, nobody, removed] {
-        assert_eq!(
-            (exit, &answer["error"]["code"]),
-            (Some(2), &json!("usage")),
-            "{answer}"
+    let told = met.into_iter().map(|(exit, answer)| {
+        let error = &answer["error"];
+        let database = error["details"]["database"].as_str().unwrap();
+        let said = error["message"].as_str().unwrap();
+        let said = said.replace(&format!("`{database}`"), "`DATABASE`");
+        json!([
+            exit,
+            error["code"],
+            error["details"]["organisation"],
+            said,
+            answer["fix"]
+        ])
+    });
+    let nowhere = |id: &str| {
+        let said = format!(
+            "The database at `DATABASE` keeps no organisation `{id}`, or it was removed, so nobody is invited."
         );
-        let fix = answer["fix"].as_str().unwrap();
-        let begins = "Run `org list` on the same database, and name an organisation that it lists and does not say is removed;";
-        assert!(fix.starts_with(begins), "{fix}");
-        assert!(fix.contains("`--member`"), "{fix}");
-    }
+        let fix = "Run `org list` on the same database, and name an organisation that it lists and does not say is removed.";
+        json!([3, "no_organisation", id, said, fix])
+    };
+    let nobody = |why: &str, fix: &str| {
+        let said = format!(
+            "Nobody is invited: no member of the organisation `acme`, on the database at `DATABASE`, {why}."
+        );
+        json!([2, "usage", "acme", said, fix])
+    };
+    let owed = [
+        nowhere("beta"),
+        nowhere("beta"),
+        nobody(
+            "has the address `alan@example.com`",
+            "Give `--member` the address of a member, or leave it out to invite its first admin.",
+        ),
+        nobody(
+            "holds the role `admin`",
+            "Name whom to invite by their address, in `--member`.",
+        ),
+        nowhere("acme"),
+    ];
+    assert_eq!(told.collect::<Vec<_>>(), owed);
     assert!(!path.exists(), "a file is made");
 }
