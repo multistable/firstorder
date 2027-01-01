@@ -48,7 +48,7 @@ pub struct Endpoint {
     pub answers_as: &'static str,
     /// What a caller needs to call it.
     pub asks: Asks,
-    /// What opens it: each credential that it takes, and it refuses every other. Whoever reads a credential is handed this list. Empty where a signature opens it, as [`Asks::Signature`] says: such an endpoint reads no credential, whatever its request shows.
+    /// What opens it: each credential that it takes, and it refuses every other. Whoever reads a token that the program keeps holds its type to this list. A browser's sign-in and an attempt's token are each read by code of its own, which the tests that ask every endpoint hold to it. Empty where a signature opens it, as [`Asks::Signature`] says: such an endpoint reads no credential, whatever its request shows.
     pub opened_by: &'static [Credential],
     /// The names that its query may hold, each at most once.
     pub query: &'static [Query],

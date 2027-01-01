@@ -84,7 +84,7 @@ impl Asked {
         self.at
     }
 
-    /// Returns each credential that opens the endpoint, as its row of the table says, to which whoever reads the request's credential holds it.
+    /// Returns each credential that opens the endpoint, as its row of the table says, to which whoever reads a token that the program keeps holds its type.
     #[must_use]
     pub const fn opened_by(&self) -> &'static [Credential] {
         self.opened_by
