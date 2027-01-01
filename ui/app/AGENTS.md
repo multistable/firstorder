@@ -31,12 +31,13 @@ Owns:
 
 - **app**: `ui/app/`, the web pages and what they share. Never the program, nor a part of it.
 - **page (of the app)**: what stands at one address of the table, whether it is built yet or not.
-- **address (of a page)**: a pattern of the table, as `/pieces/:piece`, whose words after `:` name what it holds.
+- **address (of a page)**: a pattern of the table, as `/pieces/:piece`, whose words after `:` name what it holds. An ask's is its piece's page with the ask in the fragment.
 - **state (of a page)**: a page with the data that one of its signed boards draws, named as `piece/question`. Another sense than the kit's state, and than a piece's.
 - **port (of a page)**: the type that says what a page draws and what it may do, in the page's own `port.ts`. Another sense than a context's port, which its `infrastructure` implements, and than a port that a program listens on.
 - **act (of a page)**: one of the calls that a page's port has, which ends as done or as the server's refusal.
 - **adapter (of a page)**: what gives a page's port by the TypeScript client's calls. Another sense than a context's.
-- **sender (of a page)**: what sends a page's commands, one for as long as the page lives: it makes the key of each, and keeps the key of one that may have been written though no answer says so. Another sense than board's, who sends a command to it, and than a delivery's.
+- **sender (of a page)**: what sends a page's commands, one for as long as the page lives: it makes the key of each, and keeps that of one that may have been written though no answer says so. Another sense than board's, and than a delivery's.
+- **sending**: said of an act from its press until the server answers it.
 - **signed board**: a board of `ui/design-system/canvases/screens/`, which the maintainer signed off as a screen. Its record is `sign-off.md` beside it.
 - **departure (from a board)**: markup that a page draws otherwise than its board, since a rule asks for it, and that is drawn alike.
 - **bundle**: `ui/bundle/files/`, the built app, which git does not hold.

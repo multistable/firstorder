@@ -15,6 +15,7 @@ mod mounted;
 #[path = "../../tests/shared/mounts.rs"]
 mod mounts;
 mod pages;
+mod paths;
 mod roles;
 mod unready;
 

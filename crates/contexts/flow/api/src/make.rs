@@ -7,8 +7,7 @@ use axum::Router;
 use axum::extract::Request;
 use axum::response::Response;
 use firstorder_http::{
-    Asked, ELSEWHERE, PublicAddress, Shown, Stop, answered, body, bug, ended, endpoint, makes,
-    query, shown, shows_nothing, signed_in_as_nobody,
+    Asked, ELSEWHERE, PublicAddress, Stop, answered, body, ended, endpoint, makes, query, whose,
 };
 use flow_application::{
     Failure, MakingAsked, NoBearer, NoSignIn, PoolMaker, laptop_token_at, sign_in_at,
@@ -19,7 +18,7 @@ use wire::endpoints::{LIMIT, POOL_AT};
 use wire::object::{Id, PoolSpec, Write};
 
 use crate::Named;
-use crate::http::{WHOSE_TOKEN, json, unlooked, unread};
+use crate::http::{WHOSE_TOKEN, failing, json, unlooked, unread};
 
 /// What to do about a body that is not the making of a pool.
 const FIELDS: &str = "Send the pool's `spec` as JSON, `{}` for a pool of one slot of each kind, as the contract `contracts/pools.json` states it.";
@@ -50,35 +49,36 @@ async fn made<C: PoolMaker>(
     public: Option<PublicAddress>,
 ) -> Result<Response, Stop> {
     let (head, sent) = request.into_parts();
+    let (org, makers) = (organisation.as_str(), &makers);
     let named = || {
         pool.parse::<Id>().map_err(|refusal| {
             let fix = "Name the pool in the address by an id of its own, of lower-case letters, digits and hyphens.";
             Stop::of(refusal, fix)
         })
     };
-    let (maker, by, pool) = match shown(&head.headers, public.as_ref())? {
-        Shown::SignIn(browser) => {
-            let cookie = browser.held()?;
-            let (organisation, secret) = sign_in_at(&organisation, cookie).map_err(nobody)?;
+    let (maker, by, pool) = whose(
+        &head.headers,
+        public.as_ref(),
+        |held| sign_in_at(org, held),
+        |(organisation, secret)| async move {
             let pool = named()?;
             let maker = makers(&organisation);
             let by = maker.maker_at_a_page(&secret).await;
             let by = by.map_err(|failure| unlooked(&failure, WHOSE_BROWSER))?;
-            (maker, by.map_err(nobody)?, pool)
-        }
-        Shown::Token(text) => {
-            let token = laptop_token_at(&organisation, Some(text)).map_err(unsigned)?;
+            Ok(by.map(|by| (maker, by, pool)))
+        },
+        NoSignIn::refusal,
+        |text| async move {
+            let token = laptop_token_at(org, Some(text)).map_err(unsigned)?;
             let pool = named()?;
             let maker = makers(token.organisation());
             let by = maker.maker_of(&token).await;
             let by = by.map_err(|failure| unlooked(&failure, WHOSE_TOKEN))?;
-            (maker, by.map_err(unsigned)?, pool)
-        }
-        Shown::Nothing => {
-            let refusal = NoBearer::Unknown.refusal();
-            return Err(shows_nothing(refusal, NO_LAPTOP, public.as_ref()));
-        }
-    };
+            Ok::<_, Stop>((maker, by.map_err(unsigned)?, pool))
+        },
+        (NoBearer::Unknown.refusal(), NO_LAPTOP),
+    )
+    .await?;
     makes(&head.headers)?;
     query(head.uri.query(), [], |wrong| {
         let message = format!("The query {wrong}: it reads none, so no pool was made.");
@@ -108,11 +108,6 @@ async fn made<C: PoolMaker>(
 /// What a store that did not answer had to say of a browser's sign-in.
 const WHOSE_BROWSER: &str = "whom the browser is signed in as";
 
-/// The refusal of a browser that is signed in as nobody there, for the reason `why`, in access's words.
-fn nobody(why: NoSignIn) -> Stop {
-    signed_in_as_nobody(why.refusal())
-}
-
 /// What to do about a request that shows no laptop's token that the program keeps.
 const NO_LAPTOP: &str = "Send the request with a live laptop's token of the organisation, whose text begins with `fo_laptop_`: a pool's token makes no pool, and nor does an automation's.";
 
@@ -128,12 +123,10 @@ fn unsigned(none: NoBearer) -> Stop {
 
 /// The refusal of a making that failed as `failure`: one that may pass says what the pool's maker does where the pool was kept and its answer lost, since no endpoint shows a token twice.
 fn unmade(failure: &Failure) -> Stop {
-    if !failure.may_pass() {
-        return bug(failure.code());
-    }
-    Stop::new(
+    let busy = Stop::new(
         Code::Busy,
         "The store did not answer in time, or the connection to it went, so the pool may have been made, or not.",
         "Send the same request again once the store answers. A refusal `already_exists`, or `not_permitted` with `missing` as `ceiling` in its `details`, then says that the organisation has a pool. Where nobody else made one, this request did, and its token was shown to nobody: tell whoever runs this program, since no request gives a pool another token yet.",
-    )
+    );
+    failing(failure, busy)
 }

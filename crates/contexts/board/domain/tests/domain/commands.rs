@@ -468,10 +468,7 @@ fn a_reopen_takes_a_done_card_back_to_working_and_a_dropped_one_back_to_intake()
         how: Closing::Merged,
         words: None,
     });
-    let drop = Command::Move(Move {
-        to: Role::Dropped,
-        cites: None,
-    });
+    let drop = Command::Move(Move { to: Role::Dropped });
     let mut seq = 10;
 
     let working = in_role(&bug().0, Role::Working);

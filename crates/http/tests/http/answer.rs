@@ -6,10 +6,13 @@ use std::collections::BTreeMap;
 use axum::body::to_bytes;
 use axum::http::{Method, Uri, header};
 use axum::response::Response;
-use firstorder_http::{Asked, Stop, answered, bug, lines, not_looked_up, nowhere, refused, unread};
+use firstorder_http::{
+    Asked, Failed, Stop, addresses, answered, bug, failed, judged, lines, not_looked_up, nowhere,
+    refused, unread,
+};
 use serde_json::json;
-use wire::Code;
-use wire::endpoints::COMMAND_AT;
+use wire::endpoints::{COMMAND_AT, Endpoint, declared};
+use wire::{Code, Open, Refusal};
 
 /// Returns the status of `response`, its media type, and its body as text.
 async fn read(response: Response) -> (u16, String, String) {
@@ -168,4 +171,92 @@ async fn a_token_that_was_not_looked_up_is_busy() {
 
     let body = r#"{"ok":false,"command":"edit","error":{"code":"busy","class":"transient","message":"The store did not answer in time, or the connection to it went, before it said whose the request's token is, so nothing that the request asks was done.","retryable":true},"fix":"Make the same request again once the store answers.","next_actions":[]}"#;
     assert_eq!(answer, object(503, body));
+}
+
+/// A failure is answered `busy`, in the words of whoever asks, where the same request may pass, and never else: one that no trying mends is a `bug`, by its code alone, so that nobody is asked to try it again.
+///
+/// Scenario: a request fails as `timed_out`, which may pass, and another as `refused`, which may not; each comes with the same words for a store that is busy.
+///
+/// Expected behavior:
+/// - the first is 503 `busy`, worth sending again, in those words, and its code is not told;
+/// - the second is 500 `bug`, not worth sending again, whose reason and sentence name its code, and which holds none of those words.
+#[tokio::test]
+async fn a_failure_that_may_not_pass_is_a_bug_and_never_busy() {
+    let busy = Stop::new(Code::Busy, "It may have been kept.", "Ask for it again.");
+    let of = |code, may_pass| failed(Failed { code, may_pass }, busy.clone());
+
+    let passing = stopped(of("timed_out", true)).await;
+    let lasting = stopped(of("refused", false)).await;
+
+    let body = r#"{"ok":false,"command":"edit","error":{"code":"busy","class":"transient","message":"It may have been kept.","retryable":true},"fix":"Ask for it again.","next_actions":[]}"#;
+    assert_eq!(passing, object(503, body));
+    let body = r#"{"ok":false,"command":"edit","error":{"code":"bug","class":"bug","message":"The request was not answered: it failed as `refused`.","retryable":false,"reason":"refused"},"fix":"Report the refusal, with the request that met it.","next_actions":[]}"#;
+    assert_eq!(lasting, object(500, body));
+}
+
+/// What a use case refused is answered in its own words, with what its code says to do about it; but a failure of a store's is answered as every failure is, and its sentence, which may hold what somebody wrote, is not said.
+///
+/// Scenario: a use case refuses with `no_card`; with a `bug` whose reason is the failure's code `timed_out`, and whose sentence holds the word `Flaky`; and with a `bug` of no reason; and the context says of `no_card` to name another, and of any other code to report it.
+///
+/// Expected behavior:
+/// - the first is refused in its sentence, with the context's fix;
+/// - the second is refused as the failure `timed_out`, in a sentence that does not hold the word;
+/// - the third is refused in its sentence, with what the context says of `bug`.
+#[test]
+fn a_use_cases_refusal_has_its_codes_fix_and_a_stores_failure_none_of_its_words() {
+    let fix = |code: &Open<Code>| {
+        if *code == Code::NoCard {
+            "Name another."
+        } else {
+            "Tell its maker."
+        }
+    };
+    let no_card = Refusal::new(Code::NoCard, "There is no card 1.");
+    let failed = Refusal::new(Code::Bug, "It timed out on Flaky.").with_reason("timed_out");
+    let broken = Refusal::new(Code::Bug, "The card has no title.");
+
+    let answers = [no_card, failed, broken].map(|refusal| judged(refusal, fix));
+
+    assert_eq!(
+        answers,
+        [
+            Stop::new(Code::NoCard, "There is no card 1.", "Name another."),
+            Stop::of(
+                Refusal::new(
+                    Code::Bug,
+                    "The request was not answered: it failed as `timed_out`."
+                )
+                .with_reason("timed_out"),
+                "Report the refusal, with the request that met it."
+            ),
+            Stop::new(Code::Bug, "The card has no title.", "Tell its maker."),
+        ]
+    );
+}
+
+/// The addresses of some rows of the table are named in the rows' order, each once, as a sentence names several things, or one.
+///
+/// Scenario: the addresses are named of the rows of the collections `deliveries`, `tags` and `cards`, each alone, and of no row.
+///
+/// Expected behavior:
+/// - each address stands in marks of its own, two joined by `and`, and more by commas with an `and` before the last;
+/// - the one address of every command on a card is named once;
+/// - no row has nothing named.
+#[test]
+fn the_addresses_of_rows_are_named_each_once_in_their_order() {
+    let of = |collection| {
+        let rows = declared().filter(|row: &&Endpoint| row.collection == collection);
+        addresses(rows)
+    };
+
+    assert_eq!(of("deliveries"), "`POST /v1/deliveries/{app}`");
+    assert_eq!(
+        of("tags"),
+        "`GET /v1/orgs/{org}/tags` and `GET /v1/orgs/{org}/tags/{tag}`"
+    );
+    assert_eq!(
+        of("cards"),
+        "`GET /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}` and `GET /v1/orgs/{org}/cards/{card}/why`"
+    );
+    assert_eq!(of("none"), "");
 }

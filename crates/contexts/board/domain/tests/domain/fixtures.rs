@@ -6,8 +6,8 @@ use std::num::NonZeroU32;
 use std::str::FromStr;
 
 use firstorder_board_domain::{
-    Attempt, Author, Card, Channel, Declared, Engineer, Given, Presence, Stop, Stored, Written,
-    decide, decide_platform, evolve,
+    Attempt, Card, Channel, Declared, Engineer, Given, Presence, Stop, Stored, Written, decide,
+    decide_platform, evolve,
 };
 use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole, Surface, Turn};
@@ -91,7 +91,6 @@ pub(crate) fn given() -> Given {
                 presence: Presence::Absent,
             },
         ],
-        cited: None,
         file: None,
     }
 }
@@ -184,14 +183,8 @@ pub(crate) fn short_of_the_gate() -> [Card; 3] {
     let mut seq = 10;
     let accept = Command::Accept(Accept {
         brief_revision: NonZeroU32::MIN,
-        cites: None,
     });
-    let to = |role| {
-        Command::Move(Move {
-            to: role,
-            cites: None,
-        })
-    };
+    let to = |role| Command::Move(Move { to: role });
     let reopen = Command::Reopen(Reopen {
         reason: "It came back.".to_owned(),
     });
@@ -311,19 +304,14 @@ pub(crate) fn paused(card: Card) -> Card {
     })
 }
 
-/// Returns what `command` by `caller` writes on `card`, with the cited words' author of the sort `by`, and the card that it folds into; or the code of its refusal.
+/// Returns what `command` by `caller` writes on `card`, and the card that it folds into; or the code of its refusal.
 pub(crate) fn decided(
     card: &Card,
     command: &Command,
     caller: &Caller,
-    by: Author,
 ) -> Result<(Vec<Event>, Card), Code> {
-    let given = Given {
-        cited: Some(by),
-        ..given()
-    };
-    let lines =
-        decide(Some(card), command, caller, &given, now()).map_err(|refusal| code_of(&refusal))?;
+    let lines = decide(Some(card), command, caller, &given(), now())
+        .map_err(|refusal| code_of(&refusal))?;
     Ok(folded(card, caller, lines))
 }
 

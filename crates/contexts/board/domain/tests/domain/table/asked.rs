@@ -7,7 +7,7 @@ use firstorder_board_domain::{Asked, asked, decide};
 use serde_json::json;
 use wire::Open;
 use wire::access::{Caller, Permission, Role as PersonRole, Surface};
-use wire::board::{ActorId, Addressee, Command, CommentId, Create, Role, SIGNOFF, TagAdded};
+use wire::board::{ActorId, Addressee, Command, Create, Role, SIGNOFF, TagAdded};
 use wire::endpoints::{Asks, declared as endpoints};
 
 use super::{TABLE, callers, card_for, command_for, marked};
@@ -82,7 +82,7 @@ fn named(is: impl Fn(ActorId) -> bool) -> String {
     }
 }
 
-/// Returns the line that opens `case` in the golden file: its name, and what access is to be told of its card.
+/// Returns the line that opens `case` in the golden file: its name, and what access is to be told of its card. No command cites a person's words, so each line says `cited=nobody`.
 fn opening(case: &Case) -> String {
     let Some(card) = &case.card else {
         let on = if json!(case.command)["args"]["board"].is_null() {
@@ -103,15 +103,11 @@ fn opening(case: &Case) -> String {
     } else {
         None
     };
-    let cites: Option<CommentId> =
-        serde_json::from_value(json!(case.command)["args"]["cites"].clone()).unwrap();
-    let author = cites.map(|comment| card.comments.get(&comment).unwrap().author);
     format!(
-        "[{}] on=card owner={} addressed={} cited={}",
+        "[{}] on=card owner={} addressed={} cited=nobody",
         case.name,
         named(|actor| actor == card.owner),
         named(|actor| to.as_ref().is_some_and(|to| card.addresses(to, actor))),
-        named(|actor| author == Some(actor)),
     )
 }
 
@@ -130,11 +126,11 @@ fn written(asked: &Asked) -> String {
 
 /// Every command asks of every sort of caller what the golden file says, and is answered by the board's own tables as it says.
 ///
-/// Scenario: each case of the golden file is sent by each of the thirteen callers: the rows of the command table; a create that takes its card, one on another board and creates with a tag; every move between two roles, one of a card that another owns, and those that cite a person's words; an acceptance and a waiver by whom they cite; a guarded tag by its setters; the tag `paused`, added, removed and created with; the edit and the withdrawal of a guest's own comment; an answer to each sort of ask; an ask's withdrawal by who asked it; and the checks `signoff` and `ci`.
+/// Scenario: each case of the golden file is sent by each of the thirteen callers: the rows of the command table; a create that takes its card, one on another board and creates with a tag; every move between two roles, and one of a card that another owns; a guarded tag by its setters; the tag `paused`, added, removed and created with; the edit and the withdrawal of a guest's own comment; an answer to each sort of ask; an ask's withdrawal by who asked it; and the checks `signoff` and `ci`.
 ///
 /// Expected behavior:
 /// - what each asks and the board's answer are the second and the third column of `asked.txt`, for its case, whose facts are its card's, and for its caller;
-/// - the file holds no other line: 140 cases, each with every caller once, two of them as [`LIKE`] says.
+/// - the file holds no other line: 130 cases, each with every caller once, two of them as [`LIKE`] says.
 #[test]
 fn every_command_asks_and_is_answered_as_the_golden_file_says() {
     let mut golden = Vec::new();
@@ -172,7 +168,7 @@ fn every_command_asks_and_is_answered_as_the_golden_file_says() {
         }
     }
 
-    assert_eq!(golden.len(), 140 * NAMES.len());
+    assert_eq!(golden.len(), 130 * NAMES.len());
     let golden = golden.into_iter();
     let golden: BTreeSet<String> = golden
         .map(|(case, caller, answer)| format!("{case} {caller} | {answer}"))
@@ -191,7 +187,7 @@ fn every_command_asks_and_is_answered_as_the_golden_file_says() {
 /// - `confirm-shown` asks a connector alone, as its endpoint does.
 #[test]
 fn a_command_that_means_no_other_act_asks_its_endpoints_permission_first() {
-    let plain_move = moving(Role::Working, Role::NeedsPerson, None);
+    let plain_move = moving(Role::Working, Role::NeedsPerson);
     let mut permissions = 0;
     for (name, _) in TABLE {
         let (command, card) = if *name == "move" {

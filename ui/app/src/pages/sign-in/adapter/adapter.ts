@@ -44,7 +44,12 @@ async function joins(
       parts: {},
       body,
     });
-    return answer.ok ? await goes(answer.result.address) : written(answer);
+    if (answer.ok) {
+      return await goes(answer.result.address);
+    }
+    // here alone what to do next speaks to the person who reads it, since no program signs in by this page
+    const { fix } = answer;
+    return { ...written(answer), ...(fix === undefined ? {} : { fix }) };
   } catch (error) {
     return { message: error instanceof Error ? error.message : String(error) };
   }

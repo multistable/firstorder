@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Checks: a named condition on a card, its state set by people, a build or the platform, and its waiver. One guard judges both commands: `check` never waives, only the actor that first set a check sets its state after, no check is named `proof`, and the three checks that board knows by name are never an agent's to set, nor let go by anyone.
+//! Checks: a named condition on a card, its state set by people, a build or the platform, and its waiver, an engineer's alone. One guard judges both commands: `check` never waives, only the actor that first set a check sets its state after, no check is named `proof`, and the three checks that board knows by name are never an agent's to set, nor let go by anyone.
 
 use wire::access::{Caller, Role as PersonRole};
 use wire::board::{
@@ -8,11 +8,9 @@ use wire::board::{
 use wire::log::Event;
 use wire::{Code, Open};
 
-use super::citing::{on_card, waiver_refusal};
 use super::who::{Refused, Who, actor, may, refuse, words};
-use crate::card::{Card, Standing};
-use crate::citation::{Cited, judge_waiver_citation};
-use crate::given::{Author, Given};
+use crate::card::Card;
+use crate::given::Given;
 use crate::tags::in_effect;
 
 /// The three checks that board knows by name, continuous integration, a sign-off and an approval: no agent sets them, and no one waives them or says that they are not needed.
@@ -135,7 +133,7 @@ fn may_say(
         return Err(refuse(
             Code::BadRequest,
             &format!(
-                "`check` never sets `waived`: a check is let go by `waive`, which takes the check's subject, its name, `{name}`, and a reason. An engineer sends `waive`, or a build's turn that cites an engineer's words; any other caller asks an engineer."
+                "`check` never sets `waived`: a check is let go by `waive`, which takes the check's subject, its name, `{name}`, and a reason. An engineer sends `waive`; any other caller asks an engineer."
             ),
         ));
     }
@@ -176,37 +174,9 @@ fn signs_off(card: &Card, caller: &Caller) -> bool {
     }
 }
 
-/// Decides a waiver: by an engineer, whose citation, where they send one, must stand on the card and is not recorded; or by a build that cites an engineer's words, which the waiver records.
-pub(super) fn waive(
-    card: &Card,
-    command: &Waive,
-    caller: &Caller,
-    given: &Given,
-) -> Result<Vec<Event>, Refused> {
-    let who = Who::of(caller);
-    let cites = if who == Who::Build {
-        let cited = command
-            .cites
-            .and_then(|comment| card.comments.get(&comment))
-            .filter(|words| words.standing == Standing::Stands)
-            .map(|words| Cited {
-                author: words.author,
-                by: given.cited.unwrap_or(Author::Agent),
-                at: words.at,
-            });
-        if command.cites.is_none() {
-            return Err(refuse(
-                Code::PersonOnly,
-                "Only a person waives a check, or a build that cites an engineer's words.",
-            ));
-        }
-        judge_waiver_citation(cited.as_ref()).map_err(waiver_refusal)?;
-        command.cites
-    } else {
-        may(who, &[Who::Engineer], "waive a check")?;
-        on_card(card, command.cites)?;
-        None
-    };
+/// Decides a waiver, by an engineer.
+pub(super) fn waive(card: &Card, command: &Waive, caller: &Caller) -> Result<Vec<Event>, Refused> {
+    may(Who::of(caller), &[Who::Engineer], "waive a check")?;
     let Some(on) = card
         .checks
         .iter()
@@ -233,6 +203,6 @@ pub(super) fn waive(
         check: command.check.clone(),
         subject: Open::Known(command.subject),
         reason: command.reason.clone(),
-        cites,
+        cites: None,
     })])
 }

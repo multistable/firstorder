@@ -9,7 +9,7 @@ use axum::extract::Request;
 use axum::http::header::SET_COOKIE;
 use axum::response::Response;
 use firstorder_http::{
-    Asked, Cookie, Named, PublicAddress, Stop, answered, body, from_our_page, query,
+    Asked, Cookie, Named, PublicAddress, Stop, Why, answered, body, from_our_page, json, query,
 };
 use serde::{Deserialize, Serialize};
 use wire::Code;
@@ -32,17 +32,24 @@ pub(crate) struct Shown {
     pub(crate) code: String,
 }
 
-/// Returns what `request` sends for a person who shows a code, where it comes from a page of the program's own, at `public`.
+/// What to do about a body that is not what a page sends.
+const FIELDS: &str = "Send one object of JSON, with the organisation's id as `organisation`, the code that the person shows as `code`, each a text, and nothing beside them.";
+
+/// Returns what `request`, which asks what was `asked`, sends for a person who shows a code, where it comes from a page of the program's own, at `public`.
 ///
 /// # Errors
 ///
 /// `bad_request` where it does not come from such a page, or its body is not what a page sends.
-pub(crate) async fn shown(public: &PublicAddress, request: Request) -> Result<Shown, Stop> {
+pub(crate) async fn shown(
+    public: &PublicAddress,
+    asked: &Asked,
+    request: Request,
+) -> Result<Shown, Stop> {
     let (head, sent) = request.into_parts();
     from_our_page(&head.headers, public)?;
     let sent = body(&head.headers, sent, LIMIT).await?;
-    // What the reader of JSON says of a body may hold a word of it, and so the code: it is told to nobody.
-    serde_json::from_slice(&sent).map_err(|_| misread())
+    // What the reader says of a body may hold a word of it, and so the code: it is told to nobody.
+    json(asked, &sent, Why::Withheld, FIELDS)
 }
 
 /// What a page is answered.
@@ -102,7 +109,7 @@ where
     B: Browsers,
     M: Fn(&OrganisationId) -> B + Send + Sync,
 {
-    let Shown { organisation, code } = shown(&parts.signs_in.public, request).await?;
+    let Shown { organisation, code } = shown(&parts.signs_in.public, &asked, request).await?;
     let organisation: Option<OrganisationId> = organisation.parse().ok();
     let begun = match (&organisation, InvitationCode::read(&code)) {
         (None, _) => Err(NotBegun::NoId),
@@ -156,14 +163,5 @@ fn misnamed(what: &str) -> Stop {
         Code::BadRequest,
         &format!("The query {what}."),
         "Give the id of the organisation to sign in to, once, as `org`, and nothing beside it.",
-    )
-}
-
-/// The refusal of a request to begin whose body is not what a page sends.
-fn misread() -> Stop {
-    Stop::new(
-        Code::BadRequest,
-        "The body is not what this endpoint takes.",
-        "Send one object of JSON, with the organisation's id as `organisation`, the code that the person shows as `code`, each a text, and nothing beside them.",
     )
 }

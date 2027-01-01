@@ -29,10 +29,10 @@ const TAKEN: Partial<CardView> = {
 /**
  * A tag that holds a piece is told among what happened to it, and no other tag is.
  *
- * Scenario: a card is made, then given the tag `billing`, then paused, then stopped, a line for each.
+ * Scenario: a card is made, then given the tag `billing`, then paused, then put aside, a line for each.
  *
  * Expected behavior:
- * - that it was paused is told with its instant and who did it, and that it was stopped with its instant;
+ * - that it was paused, and that it was put aside, are each told with their instant and who did it;
  * - `billing` is not told, since no signed board draws such a line.
  */
 test("a tag that holds a piece is told among what happened", async () => {
@@ -45,13 +45,13 @@ test("a tag that holds a piece is told among what happened", async () => {
     CREATED,
     line(2, PEOPLE.mira, "tag.added", { tag: "billing", plain: true }),
     line(3, PEOPLE.mira, "tag.added", { tag: "paused", plain: false }),
-    line(4, PEOPLE.agent, "tag.added", { tag: "quarantined", plain: false }),
+    line(4, PEOPLE.jun, "tag.added", { tag: "quarantined", plain: false }),
   ]);
 
   expect(activity).toEqual([
     { kind: "created", at: "2026-12-10T09:01:00Z", by: "Mira Okafor" },
     { kind: "paused", at: "2026-12-10T09:03:00Z", by: "Mira Okafor" },
-    { kind: "quarantined", at: "2026-12-10T09:04:00Z" },
+    { kind: "quarantined", at: "2026-12-10T09:04:00Z", by: "Jun Hale" },
   ]);
 });
 
