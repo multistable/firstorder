@@ -68,9 +68,20 @@ fn a_split_is_offered_again_without_its_titles() {
     assert!(!said.to_string().contains("Secret"), "{said}");
 }
 
-/// A value of `--pieces` that is no list of pieces is refused before any call, with how to write one, and with nothing of it said back; an id that the caller gives a piece is refused too, and never dropped, since the run makes each, and so is a second title of one piece, which would make no card.
+/// Returns `card split` refused for a value of `--pieces` that is no list of pieces.
+pub(super) fn no_pieces() -> RefusedLine {
+    RefusedLine::new(
+        (2, "usage"),
+        "This line gives `--pieces` a value that is no JSON list of the pieces of a split.",
+        r#"Give `card split` `--pieces` a JSON list with an object for each piece, one at least, which holds its `title` and nothing else, as `[{"title":"Read the export"}]`, in one word of the line: the run makes each piece's id."#,
+    )
+    .detailing(json!({"argument": "--pieces"}))
+    .printing(json!({"card": "ABC-1"}))
+}
+
+/// A value of `--pieces` that is no list of pieces is refused before any call, with how to write one, and with nothing of it said back; so is a second title of one piece, which would make no card. An id that the caller gives a piece is refused by its name, as `sent` holds.
 ///
-/// Scenario: `card split` of the card `ABC-1` is run with a text that is no JSON, an object, an empty list, a list of a list, a list of a text, and lists of a piece with no title, with a title that is a number, with an id beside its title, and with two titles, each but the empty one holding `Secret`, against a server that answers nothing.
+/// Scenario: `card split` of the card `ABC-1` is run with a text that is no JSON, an object, an empty list, a list of a list, a list of a text, and lists of a piece with no title, with a title that is a number, and with two titles, each but the empty one holding `Secret`, against a server that answers nothing.
 ///
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, naming `--pieces`, by the sentence and the fix written here;
@@ -78,14 +89,6 @@ fn a_split_is_offered_again_without_its_titles() {
 /// - no call is made.
 #[test]
 fn a_value_that_is_no_list_of_pieces_is_refused_before_any_call() {
-    let refused = RefusedLine::new(
-        (2, "usage"),
-        "This line gives `--pieces` a value that is no JSON list of the pieces of a split.",
-        r#"Give `card split` `--pieces` a JSON list with an object for each piece, one at least, which holds its `title` and nothing else, as `[{"title":"Read the export"}]`, in one word of the line: the run makes each piece's id."#,
-    )
-    .detailing(json!({"argument": "--pieces"}))
-    .printing(json!({"card": "ABC-1"}));
-
     assert_refused_before_any_call(
         [
             "Secret",
@@ -95,14 +98,8 @@ fn a_value_that_is_no_list_of_pieces_is_refused_before_any_call() {
             r#"["Secret"]"#,
             r#"[{"name":"Secret"}]"#,
             r#"[{"title":"Secret"},{"title":7}]"#,
-            r#"[{"card":"0190f7a0-1d2b-7c3d-8e4f-5a6b7c8d9e0f","title":"Secret"}]"#,
             r#"[{"title":"Read","title":"Secret"}]"#,
         ]
-        .map(|pieces| {
-            (
-                format!("card split ABC-1 --pieces '{pieces}'"),
-                refused.clone(),
-            )
-        }),
+        .map(|pieces| (format!("card split ABC-1 --pieces '{pieces}'"), no_pieces())),
     );
 }

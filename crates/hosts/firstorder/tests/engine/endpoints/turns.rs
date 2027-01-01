@@ -9,14 +9,12 @@ use std::net::SocketAddr;
 use std::sync::mpsc::{Receiver, channel};
 
 use access_domain::TokenType;
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use flow_api::turn_endpoints;
 use flow_application::{Failure, NotLive};
 use serde_json::{Value, json};
-use wire::access::OrganisationId;
+use wire::access::{KeyId, OrganisationId, Signature};
 use wire::board::TurnCard;
-use wire::{Code, Refusal, Sample as _};
+use wire::{AttemptText, Code, Refusal, Sample as _};
 
 use super::refusal;
 use crate::asking::{KEY, Known, before_its_body, get, served, token};
@@ -43,9 +41,12 @@ fn shown(org: &str, key: &str, ends: &str) -> String {
 /// Returns the text of a token of the attempt 1 of the turn 1 of the card `card`, of the organisation `org`, which ends at `ends` and which the key `key` signed, as [`shown`] returns that of [`CARD`]'s.
 fn shown_of(card: &str, org: &str, key: &str, ends: &str) -> String {
     let says = json!({ "card": card, "turn": 1, "attempt": 1, "kind": "build", "ends": ends });
-    let says = URL_SAFE_NO_PAD.encode(says.to_string());
-    let signature = URL_SAFE_NO_PAD.encode([1; 64]);
-    format!("fo_attempt_{org}_{key}.{says}.{signature}")
+    let text = AttemptText {
+        organisation: org.parse().unwrap(),
+        key: KeyId::read(key).unwrap(),
+        says: says.to_string().into_bytes(),
+    };
+    text.signed(&Signature::new([1; 64]))
 }
 
 /// Returns the token of the attempt that lasts, of the organisation `local`.

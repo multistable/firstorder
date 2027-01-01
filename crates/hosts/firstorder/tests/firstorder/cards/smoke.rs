@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `smoke` of the built program over a served one whose organisation has no pool, so that no walk passes there: how it fails, with an engine and with none; that a signal ends it; and that its card is closed each time.
+//! `smoke` of the built program over a served one whose organisation has no pool, so that no walk passes there: how it fails, with an engine and with none; that a signal ends it; and that its card is closed each time. And how long it waits, beside the times of the flow that the command line's prose gives.
 
+use std::time::Duration;
+
+use cli::testing::longest_wait;
+use flow_domain::{LAPSES_AFTER_MINUTES, LEASE_SECONDS, RENEW_SECONDS};
 use serde_json::{Value, json};
+use wire::Step;
 
 use super::served::{commanded, commanding};
 use crate::calls::{Served, served};
@@ -50,6 +55,33 @@ fn assert_failed(
     let role = &shown["result"]["role"];
     assert_eq!(role, "done", "{shown}");
     assert!(error["details"]["closed"].is_u64(), "{answer}");
+}
+
+/// A walk waits for its turn to begin for longer than another engine may take to follow one that stopped, and ends before a claim of its attempt could lapse, so that it neither fails a card that the next engine would have begun nor waits for an attempt that is given up.
+///
+/// Scenario: the longest wait of each step of a walk is read beside how long flow's lease lasts, how far apart an engine's beats begin, and how long after it was last heard of a claim lapses.
+///
+/// Expected behavior:
+/// - the wait for the turn's beginning is longer than the lease and one beat together;
+/// - the six waits together are shorter than a claim's lapse.
+#[test]
+fn a_walk_outwaits_the_engines_lease_and_ends_before_a_claim_lapses() {
+    let another_begins = Duration::from_secs((LEASE_SECONDS + RENEW_SECONDS).into());
+    let lapses = Duration::from_mins(LAPSES_AFTER_MINUTES.into());
+    let steps = [
+        Step::Created,
+        Step::Begun,
+        Step::Claimed,
+        Step::Started,
+        Step::Ended,
+        Step::Closed,
+    ];
+
+    let begun = longest_wait(Step::Begun);
+    let walk: Duration = steps.into_iter().map(longest_wait).sum();
+
+    assert!(begun > another_begins, "{begun:?} {another_begins:?}");
+    assert!(walk < lapses, "{walk:?} {lapses:?}");
 }
 
 /// A walk over a server that begins no turn fails at that step, whether its engine is stopped or its organisation has no pool, and leaves no card open.

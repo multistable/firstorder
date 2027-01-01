@@ -101,7 +101,7 @@ const FIXES: [(Code, u16, &str); 21] = [
     (
         Code::NotOnCard,
         422,
-        "Cite a comment of the turn's card that a person wrote",
+        "Read the turn's card, cite a comment of it that a person wrote",
     ),
     (
         Code::NotCitable,
@@ -111,14 +111,18 @@ const FIXES: [(Code, u16, &str); 21] = [
     (
         Code::Duplicate,
         409,
-        "Send nothing where the card holds what was asked already",
+        "Read the turn's card, and send nothing where it holds",
     ),
     (
         Code::NoSuchMove,
         409,
         "Read the turn's card, and send what its role allows now",
     ),
-    (Code::Held, 409, "Send it no more: the card stands paused"),
+    (
+        Code::Held,
+        409,
+        "Read the turn's card, and send it nothing more: it stands paused",
+    ),
     (
         Code::ReservedTag,
         422,
