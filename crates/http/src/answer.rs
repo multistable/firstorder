@@ -117,7 +117,7 @@ pub struct Failed<'a> {
     pub may_pass: bool,
 }
 
-/// Returns the refusal of a request that failed as `failure`: `busy`, in the words of whoever asks, which say what may have been done of the request and what to do about it, where the failure may pass; and [`bug`], by the failure's code alone, where it may not, since a request that is sent again then fails again. The one place that tells the two apart, so that no caller is asked to try again what no trying mends.
+/// Returns the refusal of a request that failed as `failure`: `busy`, in the words of whoever asks, which say what may have been done of the request and what to do about it, where the failure may pass; and [`bug`], by the failure's code alone, where it may not, since a request that is sent again then fails again. It is for an `api` that is handed its failure as one. Access, which sorts its failures by more sides than these two, and the board, which words them in its use cases, give [`bug`] for what may not pass.
 #[must_use]
 pub fn failed(failure: Failed<'_>, busy: Stop) -> Stop {
     if failure.may_pass {
