@@ -79,7 +79,6 @@ fn onward(card: &str, code: StateCode) -> Vec<NextAction> {
         StateCode::AtWork
         | StateCode::Taken
         | StateCode::Paused
-        | StateCode::Quarantined
         | StateCode::HeldByTag
         | StateCode::AwaitsYes
         | StateCode::Closed => vec![show(card)],

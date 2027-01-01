@@ -22,9 +22,13 @@ use crate::engine::arrivals::reference;
 use crate::engine::claims::begun;
 use crate::engine::{at, line};
 use StateCode::{
-    Asked, AwaitsSignoff, AwaitsYes, DeclineUntold, HandedOn, HeldByTag, Landing, NoYes,
-    NobodyAccepts, NothingNew, Paused, PutToAPerson, Quarantined, Taken,
+    Asked, AwaitsSignoff, AwaitsYes, Calling, DeclineUntold, HandedOn, HeldByTag, Landing, NoYes,
+    NobodyAccepts, NothingNew, Paused, PutToAPerson, Taken,
 };
+
+/// A tag that a team declares for a rule of its own, and that holds turns.
+const THEIR_OWN: &str =
+    "\n[tag.quarantined]\nmeans = \"Put aside by our own rule.\"\nhold = { what = \"turns\" }\n";
 
 /// Returns the move of `card` from `from` into `to` that its agent makes, which is no news.
 fn moved(card: CardId, from: Role, to: Role) -> Line {
@@ -108,7 +112,7 @@ type Scene = (
 );
 
 /// Each state of a card that only a person's act, or anyone's words, takes it out of.
-const SCENES: [Scene; 15] = [
+const SCENES: [Scene; 14] = [
     (
         Taken,
         |card| {
@@ -123,12 +127,6 @@ const SCENES: [Scene; 15] = [
         |card| looked_at(card, [tagged(card, "paused")]),
         WaitsOn::Engineer,
         Some("paused"),
-    ),
-    (
-        Quarantined,
-        |card| looked_at(card, [tagged(card, "quarantined")]),
-        WaitsOn::Engineer,
-        Some("quarantined"),
     ),
     (
         HeldByTag,
@@ -220,7 +218,7 @@ const SCENES: [Scene; 15] = [
 
 /// A card that waits for people is told so where the engine's next step of it is to wait for a line (of the log), and is told whom it waits on by their role, and by which row of the policy where one decides it.
 ///
-/// Scenario: a card is brought to each state of [`SCENES`] by its lines: taken; held by the tags `paused`, `quarantined` and `night`; looked at, with no yes; barred by the tag `frozen`; moved into working with no yes; put to a person; asking its reporter; handed on; built; accepted, closed as not planned, opened again and looked at, and accepted, moved back to wait for a yes and looked at, each with the yes that the board keeps; and built and moved to await a sign-off, and to land. Grace asks why each waits, and the engine advances it.
+/// Scenario: a card is brought to each state of [`SCENES`] by its lines: taken; held by the tags `paused` and `night`; looked at, with no yes; barred by the tag `frozen`; moved into working with no yes; put to a person; asking its reporter; handed on; built; accepted, closed as not planned, opened again and looked at, and accepted, moved back to wait for a yes and looked at, each with the yes that the board keeps; and built and moved to await a sign-off, and to land. Grace asks why each waits, and the engine advances it.
 ///
 /// Expected behavior:
 /// - each is told by the code, the role and the policy's id that stand beside its lines, the id with the number of the policy in force, the second;
@@ -294,6 +292,45 @@ async fn a_declined_card_is_told_as_a_persons_until_they_hand_it_back() {
         [
             (Taken, AN_ENGINEER, Advanced::Retired),
             (DeclineUntold, THE_PROGRAM, tells),
+        ]
+    );
+}
+
+/// A tag that a team declares of its own, under the name `quarantined` as under any other, holds a card's turns as the policy says of it, and is told as what holds the card, as any tag but `paused` is.
+///
+/// Scenario: a policy that declares `quarantined` with a hold of turns is kept, a card's build is owed, and a person puts that tag on the card. Grace asks why it waits, and the engine advances it; the tag is taken off, and both do so once more.
+///
+/// Expected behavior:
+/// - first the card is held by a tag, `quarantined`, by its row of the policy, and waits on an engineer; and the engine waits for a line;
+/// - then an agent is being called, and the turn begins.
+#[tokio::test]
+async fn a_tag_of_a_teams_own_holds_a_cards_turns_and_is_told_as_what_holds_it() {
+    let (both, lease) = begun(2).await;
+    let mut program = both.read_by_grace(lease, 1).await;
+    let mut files = super::read_by_grace();
+    let tags = files.get_mut("tags.toml").unwrap();
+    tags.push_str(THEIR_OWN);
+    let number = program.both.keep(&files).await;
+    let card = program.waiting().await;
+
+    program.tagged(card, "quarantined").await;
+    let rule = program.why(card).await.policy;
+    let mut seen = vec![program.told_then_advanced(card).await];
+    program.untagged(card, "quarantined").await;
+    seen.push(program.told_then_advanced(card).await);
+    program.both.remove().await;
+
+    let quarantined = PolicyRow {
+        rule: "quarantined".to_owned(),
+        number,
+    };
+    assert_eq!(rule, Some(quarantined));
+    let begins = Advanced::Turned(Turned::Began(reference(1, 1)));
+    assert_eq!(
+        seen,
+        [
+            (HeldByTag, AN_ENGINEER, Advanced::Waits { until: None }),
+            (Calling, THE_PROGRAM, begins),
         ]
     );
 }

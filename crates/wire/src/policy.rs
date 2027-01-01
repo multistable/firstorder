@@ -22,7 +22,7 @@ mod tags;
 pub use boards::{Board, BoardEntry, BoardName, Boards, Column, Type, default_board};
 pub use changed::{ChangedObject, PolicyChanged};
 pub use checked::{Checked, Disagreeing, Over};
-pub use default::{PAUSED, QUARANTINED, default_policy};
+pub use default::{PAUSED, default_policy};
 pub use files::{Policy, PolicyFile};
 pub use limits::{LeastToStart, Limits, TurnLimits};
 pub use people::{Email, Identity, People, Person};

@@ -1,6 +1,6 @@
 # A person's own agent pauses what its person may, and lets go on only what its person stopped
 
-Status: accepted
+Status: narrowed by 2027-01-01-the-program-pauses-a-card-by-the-same-line-as-a-person.md
 
 ## Context
 
