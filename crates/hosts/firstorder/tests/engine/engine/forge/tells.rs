@@ -4,15 +4,15 @@
 use access_application::{App, ConsentCode, ConsentOutcome, Installation, NewConsent};
 use access_ports::suite::actor;
 use flow_application::Failed;
-use flow_processes::{Rotation, beat};
+use flow_processes::{Calls, Rotation, beat};
 use landing_application::testing::ScriptedExchange;
 use landing_application::{Owned, Unowned};
 use serde_json::{Value, json};
 use tracing::Level;
 use wire::access::ConsentId;
 
-use super::super::Both;
 use super::super::organisations::Outside;
+use super::super::{Both, back};
 use super::{Stands, exchanging, theirs};
 use crate::captured::Captured;
 
@@ -131,7 +131,7 @@ async fn an_asking_that_fails_for_no_fault_of_the_persons_is_one_log_line() {
     assert_eq!(second, [1, 2, 8].map(misconfigured));
 }
 
-/// A consent's code is nowhere but in the consent's own row, and there only while the consent waits: no log line at any level, no answer of a beat and no failure writes it, nor whom the forge knows the account as, nor which organisation has an installation that is bound elsewhere.
+/// A consent's code is nowhere but in the consent's own row, and there only while the consent waits: no log line at any level, no answer of a beat or of a call and no failure writes it, nor whom the forge knows the account as, nor which organisation has an installation that is bound elsewhere.
 ///
 /// Scenario: four members each bring back a consent at 5 s, and one of them brings back his again, which is refused. The engine beats at 50 s over a forge that says that the first two installations are the person's, the second of which another organisation, `beta`, has already; that the code of the third is worth nothing; and that it cannot be reached for the fourth, which it says each time until that ends as lost at 410 s. Every line that the program, its stores and their driver log is kept.
 ///
@@ -176,11 +176,12 @@ async fn nothing_but_the_row_of_a_consent_that_waits_holds_its_code() {
         both.brought(5, &consent_of(n)).await.unwrap();
     }
     said.push(format!("{:?}", both.brought(6, &consent_of(4)).await));
-    let (mine, rest, rotation) = (&mut None, &mut None, &mut Rotation::default());
+    let mut calls = Calls::default();
+    let (mine, rotation) = (&mut None, &mut Rotation::default());
     for seconds in [50, 60, 110, 210, 410] {
         let engine = both.engine(seconds, &outside);
-        let beaten = Box::pin(beat(&engine, mine, rest, rotation)).await;
-        said.push(format!("{beaten:?}"));
+        let beaten = Box::pin(beat(&engine, mine, &mut calls, rotation)).await;
+        said.push(format!("{beaten:?} {:?}", back(&mut calls).await));
         if seconds == 50 {
             let alone = both.empty.kept("SELECT in_the_consents_alone()").await;
             alone.unwrap();

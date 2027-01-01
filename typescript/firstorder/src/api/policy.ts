@@ -6,7 +6,7 @@ import type * as policy from "../contracts/policy.ts";
 import { type Credentials, send } from "../send.ts";
 import type * as parameters from "./parameters.ts";
 
-/** Reads the policy in force whole: its number, and the text of each of its files as it was written, comments among it. A file that was never given is absent. After `policy.read` it asks `member.read`, `repository.read` and `settings.read` at the organisation, in this order, and it is refused by the first of the four that its caller lacks, so that it answers every file or none. It asks the permission `policy.read`. */
+/** Reads the policy in force whole: its number, and the text of each of its files as it was written, comments among it. A file that was never given is absent. It asks each of its permissions at the organisation, and is refused by the first that its caller lacks, so that it answers every file or none. It asks the permissions `policy.read`, `member.read`, `repository.read` and `settings.read`, in this order. */
 export function read(
   credentials: Credentials,
   at: parameters.Org,

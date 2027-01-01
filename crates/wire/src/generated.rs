@@ -145,11 +145,29 @@ pub fn generated() -> Vec<Generated> {
     files
 }
 
-/// What a reader of what the program writes does with a value of a set that may grow that it does not know.
-const KEPT: &str = "A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it.";
+/// What a contract says is done with what it does not know, each a sentence.
+#[derive(Clone, Copy)]
+struct Unknown {
+    /// Of a value of a set that may grow.
+    value: &'static str,
+    /// Of a field of an object that is a case of a sum that may grow.
+    field: &'static str,
+}
 
-/// What the program does with a command that holds a value of a set that it does not know.
-const REFUSED: &str =
+/// What a reader of what the program writes does with what it does not know.
+const KEPT: Unknown = Unknown {
+    value: "A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it.",
+    field: FIELD_KEPT,
+};
+
+/// What the program does with a command that holds what it does not know: one sentence, whether that is a value or a field.
+const REFUSED: Unknown = Unknown {
+    value: REFUSED_UNKNOWN,
+    field: REFUSED_UNKNOWN,
+};
+
+/// The sentence of [`REFUSED`].
+const REFUSED_UNKNOWN: &str =
     "A command that holds a value that the program does not know is refused as invalid.";
 
 /// Returns the schema of an entry of the log, whose event is published as a sum that may grow: its `kind` any text, and its `payload` the definition named for its kind.
@@ -167,12 +185,6 @@ fn commands() -> Map<String, Value> {
     let mut root = schema::<Command>();
     by_case(&mut root, "command", "args");
     open_within(&mut root, "Target", "form", "locator");
-    if let Some(Value::String(says)) = root
-        .get_mut("$defs")
-        .and_then(|definitions| definitions.pointer_mut("/ProofSaid/description"))
-    {
-        *says = says.replace(FIELD_KEPT, REFUSED);
-    }
     root.values_mut().for_each(bounded);
     said(root, REFUSED)
 }
@@ -393,23 +405,28 @@ fn beside(sum: &mut Map<String, Value>, own: &Value, tag: &str) {
     sum.insert("required".to_owned(), Value::Array(required));
 }
 
-/// Gives each set that may grow in `root`, at any depth, the sentence `unknown`, which says what is done with a value that it does not know, where its own description says nothing of one before its known values, whose sentences may say it of something else. The sentence goes before the known values.
-fn said(mut root: Map<String, Value>, unknown: &str) -> Map<String, Value> {
-    fn tell(value: &mut Value, unknown: &str) {
+/// Gives each set that may grow in `root`, at any depth, the sentence of `unknown` that says what is done with a value that it does not know, where its own description says nothing of one before its known values, whose sentences may say it of something else. The sentence goes before the known values. And wherever a description in `root` says [`FIELD_KEPT`], which opens a sum for a reader, it says the sentence of `unknown` of a field in its place.
+fn said(mut root: Map<String, Value>, unknown: Unknown) -> Map<String, Value> {
+    fn tell(value: &mut Value, unknown: Unknown) {
         match value {
             Value::Object(object) => {
+                if let Some(Value::String(says)) = object.get_mut("description")
+                    && says.contains(FIELD_KEPT)
+                {
+                    *says = says.replace(FIELD_KEPT, unknown.field);
+                }
                 if object.contains_key("x-known-values") {
                     let own = object.get("description").and_then(Value::as_str);
                     let before =
                         own.map(|own| own.split_once(KNOWN).map_or(own, |(before, _)| before));
                     if !before.is_some_and(|before| before.contains("does not know")) {
                         let sentence = own.map_or_else(
-                            || unknown.to_owned(),
+                            || unknown.value.to_owned(),
                             |own| match own.split_once(KNOWN) {
                                 Some((before, known)) => {
-                                    format!("{before}{unknown} {KNOWN}{known}")
+                                    format!("{before}{} {KNOWN}{known}", unknown.value)
                                 }
-                                None => format!("{own} {unknown}"),
+                                None => format!("{own} {}", unknown.value),
                             },
                         );
                         object.insert("description".to_owned(), sentence.into());

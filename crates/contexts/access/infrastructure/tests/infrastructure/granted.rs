@@ -4,7 +4,7 @@
 use pg::TestDatabase;
 
 /// What access's migrations grant to anyone but the tables' owner, each a database role, a table and a privilege, in their order: what each store call of a database role needs, and nothing else.
-pub(crate) const GRANTED: [(&str, &str, &str); 46] = [
+pub(crate) const GRANTED: [(&str, &str, &str); 47] = [
     // The program's start, which reads whether the tables fit its migrations.
     (TestDatabase::ROLES.callers, "access_migrations", "SELECT"),
     // `actor`, as the first token keeps its person's actor; and `agent`, as a turn's request
@@ -63,9 +63,10 @@ pub(crate) const GRANTED: [(&str, &str, &str); 46] = [
     ),
     // `signing_in` and `of_member`, which find members alone.
     (TestDatabase::ROLES.callers, "members", "SELECT"),
-    // `token` and `route`, which read whether the organisation was removed; `signing_in` and
-    // `of_member`, which find no member of one that was, `keep_request`, which keeps no
-    // request for one, and `sign_in`, which finds no sign-in of one.
+    // `token` and `route`, which read whether the organisation was removed;
+    // `organisation_is_there`, which reads whether it is kept too; `signing_in` and
+    // `of_member`, which find no member of one that was removed, `keep_request`, which keeps
+    // no request for one, and `sign_in`, which finds no sign-in of one.
     (TestDatabase::ROLES.callers, "organisations", "SELECT"),
     // `revoke_grant`, as a grant is revoked.
     (TestDatabase::ROLES.callers, "revocations", "INSERT"),
@@ -98,9 +99,11 @@ pub(crate) const GRANTED: [(&str, &str, &str); 46] = [
     (TestDatabase::ROLES.callers, "sign_ins.used", "UPDATE"),
     // `keep_token`, as the first token is kept, and a pool's as the pool is made.
     (TestDatabase::ROLES.callers, "tokens", "INSERT"),
-    // `token`, as a request's token is read; and `live`, as the first token asks whether
-    // an owner holds one.
+    // `token`, as a request's token is read; `live`, as the first token asks whether an
+    // owner holds one; and `kept_token` and `end_token`, as one is ended by its id.
     (TestDatabase::ROLES.callers, "tokens", "SELECT"),
+    // `end_token`, which moves when a token ends, and never whose it is or when it was made.
+    (TestDatabase::ROLES.callers, "tokens.ends", "UPDATE"),
     // The program's start, which reads whether the tables fit its migrations.
     (TestDatabase::ROLES.platform, "access_migrations", "SELECT"),
     // `platform`, as the platform keeps its own actor.

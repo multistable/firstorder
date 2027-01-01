@@ -19,7 +19,8 @@ mod withdrawers;
 
 pub use asked::{Asked, asked};
 pub use card::{
-    Ask, Brief, Card, Check, Closed, Comment, Decision, Settled, Settling, Standing, Stop,
+    Ask, Brief, Card, Check, Closed, Comment, Consult, ConsultSettled, ConsultSettling, Decision,
+    Settled, Settling, Standing, Stop,
 };
 pub use decide::{
     NEVER_WAIVED, Written, decide, decide_platform, gate, guard, platform_moves_open,
@@ -27,8 +28,8 @@ pub use decide::{
 pub use etag::etag;
 pub use evolve::{Listed, WaitingAsk, closing_role, evolve, listed, replay, waiting, waits_for};
 pub use given::{
-    Acceptance, Channel, Data, Declared, Engineer, Given, MayRead, OwnedBy, Presence, Required,
-    Route, Setter, Stored, TagType, TurnsCard, may_own,
+    Acceptance, Channel, Declared, Engineer, Given, MayRead, OwnedBy, Presence, Required, Route,
+    Setter, Stored, TagType, TurnsCard, may_own,
 };
 pub use moves::{
     AGENT_MOVES, AgentFacts, AgentRow, Attempt, Condition, Gate, Held, PLATFORM_MOVES, PlatformRow,

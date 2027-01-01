@@ -3,7 +3,7 @@
 
 use board_ports::Store as _;
 use flow_application::{Failing, Failure, LeaseNumber, Store as _, keep_failure};
-use flow_processes::{Rotation, beat};
+use flow_processes::{Calls, Rotation, beat};
 use landing_application::testing::Scripted;
 use wire::Time;
 use wire::board::CardId;
@@ -63,11 +63,11 @@ async fn fifty_cards_that_always_fail_hold_back_no_other_past_the_second_beat() 
     }
     board.finish(unit).await.unwrap();
 
-    let (mut mine, mut rest, mut rotation) = (Some(lease), None, Rotation::default());
+    let (mut mine, mut calls, mut rotation) = (Some(lease), Calls::default(), Rotation::default());
     let mut beats = Vec::new();
     for seconds in [10, 11] {
         let engine = both.engine(seconds, &Scripted::default());
-        let beaten = beat(&engine, &mut mine, &mut rest, &mut rotation).await;
+        let beaten = beat(&engine, &mut mine, &mut calls, &mut rotation).await;
         let [(_, worked)] = <[_; 1]>::try_from(each(beaten)).unwrap();
         beats.push(worked.advanced);
     }

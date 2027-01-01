@@ -3,7 +3,7 @@
 
 use std::future::Future;
 
-use flow_domain::KeptAttempt;
+use flow_domain::{KeptAttempt, Slots};
 use wire::Time;
 use wire::board::CardId;
 use wire::flow::{AttemptRef, SignedOrder, TurnNumber, WorkOrder};
@@ -17,8 +17,13 @@ pub const NOT_THE_ATTEMPTS_ORGANISATIONS: &str = "A unit came that is not bound 
 /// Where the organisation's next offer (of an attempt) goes, or what holds it back.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OfferTo {
-    /// To the pool of this id.
-    Pool(Id),
+    /// To this pool.
+    Pool {
+        /// Its id.
+        id: Id,
+        /// How many turns of each kind of session it runs at once.
+        slots: Slots,
+    },
     /// Nowhere: the organisation is paused.
     Paused,
     /// Nowhere: the organisation has no pool.
@@ -60,7 +65,7 @@ pub trait Attempts: Send + Sync {
         card: CardId,
     ) -> impl Future<Output = Result<(Self::Unit, Vec<KeptAttempt>), Failure>> + Send;
 
-    /// Returns where an offer (of an attempt) goes now: to the organisation's default pool, the first one made, whatever its slots; or nowhere, since the organisation is paused, which is answered first, or has no pool. It locks nothing: a claim judges the pause again, under its lock.
+    /// Returns where an offer (of an attempt) goes now: to the organisation's default pool, the first one made, whatever its slots, which come beside its id; or nowhere, since the organisation is paused, which is answered first, or has no pool. It locks nothing: a claim judges the pause again, under its lock.
     ///
     /// # Errors
     ///

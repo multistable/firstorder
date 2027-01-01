@@ -12,9 +12,9 @@ use wire::Sample;
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Addressee, Answer, Ask, AskKind, AskOption, Assign, Attach, Check, CheckState, Close,
-    Closing, Command, Comment, ConfirmShown, Create, Decline, Edit, EditComment, HandBack, Link,
-    LinkKind, Move, Need, Note, Pause, Piece, Priority, Proof, Reopen, Resume, SetOwner, Split,
-    Subject, Tag, Take, Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
+    Closing, Command, Comment, ConfirmShown, Consult, Create, Decline, Edit, EditComment, HandBack,
+    Link, LinkKind, Move, Need, Note, Pause, Piece, Priority, Proof, Reopen, Resume, SetOwner,
+    Split, Subject, Tag, Take, Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
 };
 use wire::log::Entry;
 
@@ -22,8 +22,8 @@ use crate::fixtures::{
     a_bug, a_file, ada, card_id, engineer, entry, grace, id, now, pausable, person, reporter, turn,
 };
 
-/// The board's 28 kinds of entry, as the published language writes them.
-const KINDS: [&str; 28] = [
+/// The board's 29 kinds of entry, as the published language writes them.
+const KINDS: [&str; 29] = [
     "card.created",
     "card.edited",
     "card.moved",
@@ -52,6 +52,7 @@ const KINDS: [&str; 28] = [
     "check.set",
     "check.waived",
     "proof.given",
+    "consult.asked",
 ];
 
 /// Returns the given facts of the logs: the tests' board, with file 500 in the store.
@@ -133,7 +134,7 @@ fn card_commands() -> impl Strategy<Value = Command> {
     ]
 }
 
-/// Returns the commands of words on a card: comment, edit or withdraw a comment, note, ask, confirm that an ask was shown, answer and withdraw an ask.
+/// Returns the commands of words on a card: comment, edit or withdraw a comment, note, ask, confirm that an ask was shown, answer and withdraw an ask, and consult.
 fn word_commands() -> impl Strategy<Value = Command> {
     let comment = 0_u128..4;
     let ask = 0_u128..3;
@@ -191,9 +192,13 @@ fn word_commands() -> impl Strategy<Value = Command> {
             option: Some("no".parse().unwrap()),
             words: None,
         })),
-        ask.prop_map(|n| Command::WithdrawAsk(WithdrawAsk {
+        ask.clone().prop_map(|n| Command::WithdrawAsk(WithdrawAsk {
             ask: id(700 + n),
             reason: "Answered in a comment.".to_owned(),
+        })),
+        ask.prop_map(|n| Command::Consult(Consult {
+            consult: id(800 + n),
+            question: "Does any export hold a policy with no end date?".to_owned(),
         })),
     ]
 }
@@ -308,12 +313,12 @@ proptest! {
     }
 }
 
-/// The property's logs write every one of the board's 28 kinds of entry, so that each kind is written to the store, read back and replayed.
+/// The property's logs write every one of the board's 29 kinds of entry, so that each kind is written to the store, read back and replayed.
 ///
 /// Scenario: 300 logs are drawn by the property's generator with a fixed seed, and decided as the property decides them.
 ///
 /// Expected behavior:
-/// - the kinds of the lines that they write about their card are, between them, the board's 28.
+/// - the kinds of the lines that they write about their card are, between them, the board's 29.
 #[test]
 fn the_propertys_logs_write_every_kind_of_entry() {
     let mut runner = TestRunner::deterministic();

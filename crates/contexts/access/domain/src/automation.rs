@@ -67,18 +67,14 @@ pub const fn automation_holds(permission: Permission) -> bool {
         | Permission::CardAsk
         | Permission::CardCheck
         | Permission::CardProof
-        | Permission::CardRestart
         | Permission::CardAccept
         | Permission::CardDecline
         | Permission::CardWaive
         | Permission::CardRaise
-        | Permission::CardStop
         | Permission::CardPause
         | Permission::CardRedact
         | Permission::CardTagGuarded
         | Permission::CardVerdict
-        | Permission::CardQuarantine
-        | Permission::CardClear
         | Permission::CardPass
         | Permission::CardSignoff
         | Permission::CardWithdraw

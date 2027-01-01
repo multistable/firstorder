@@ -103,7 +103,7 @@ fn each_refusal_of_a_yes_that_no_person_gives_says_that_a_person_accepts() {
             ),
             (
                 Code::PersonAcceptance,
-                "A move into waiting to start accepts the card, which only a person does, never an agent."
+                "A person moves a card into waiting to start, never an agent: out of a role that waits for a yes, that move accepts it."
                     .to_owned()
             ),
         ]

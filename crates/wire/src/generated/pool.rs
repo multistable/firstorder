@@ -1,25 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The contracts of a pool: the work order that a claim hands its runner (of a pool), the four calls that the runner makes, what the turn host of an attempt says and is answered, and the bodies of the arrivals that the inbox holds of its attempts.
+//! The contracts of a pool: the work order that a claim hands its runner (of a pool), the four calls that the runner makes, what the turn host of an attempt says and is answered, the bodies of the arrivals that the inbox holds of its attempts, and the values of its sessions.
 
 use schemars::JsonSchema;
 use serde_json::{Map, Value};
 
-use super::{Generated, KEPT, bounded, own_bounded, referred, said, schema};
+use super::{Generated, KEPT, bounded, own_bounded, referred, said, schema, schema_as_read};
 use crate::board::{CardView, TurnCard};
 use crate::flow::{
     Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndCall, EndedArrival, GoneArrival,
-    RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer, ReturnArrival, ReturnCall,
-    StartedArrival, WorkOrder,
+    PoolSessions, RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer, ReturnArrival,
+    ReturnCall, StartedArrival, WorkOrder,
 };
 use crate::{Answered, Refused};
 
-/// Returns the files of a pool: the work order, its four calls, what the turn host of an attempt says and is answered, and the bodies of the arrivals.
-pub(super) fn files() -> [Generated; 4] {
+/// Returns the files of a pool: the work order, its four calls, what the turn host of an attempt says and is answered, the bodies of the arrivals, and the values of its sessions, as they are read, since the program reads that file and writes none.
+pub(super) fn files() -> [Generated; 5] {
     [
         Generated::of("contracts/work-order.json", work_order()),
         Generated::of("contracts/pool-runner.json", runner()),
         Generated::of("contracts/turn-host.json", turn_host()),
         Generated::of("contracts/attempt-arrivals.json", arrivals()),
+        Generated::of(
+            "contracts/pool-sessions.json",
+            schema_as_read::<PoolSessions>(),
+        ),
     ]
 }
 

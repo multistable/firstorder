@@ -7,7 +7,7 @@ use flow_application::{
     advance, hold_lease, make_unsigned_due,
 };
 use flow_infrastructure::PostgresCell;
-use flow_processes::{NotAdvanced, Rotation, beat};
+use flow_processes::{Calls, NotAdvanced, Rotation, beat};
 use landing_application::testing::Scripted;
 use wire::access::{KeyId, KnownKeys, Signature, Signatures, Unsigned};
 use wire::board::CardId;
@@ -96,7 +96,8 @@ impl Program {
     async fn beats(&mut self, seconds: u32, mine: &mut Option<LeaseNumber>) -> Answers {
         self.seconds = seconds;
         let engine = self.both.engine(seconds, &Scripted::default());
-        let beaten = beat(&engine, mine, &mut None, &mut Rotation::default()).await;
+        let (mut calls, rotation) = (Calls::default(), &mut Rotation::default());
+        let beaten = beat(&engine, mine, &mut calls, rotation).await;
         let worked = each(beaten).into_iter();
         worked.flat_map(|(_, did)| did.advanced).collect()
     }

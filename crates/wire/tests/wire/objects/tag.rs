@@ -22,7 +22,7 @@ fn written() -> Vec<Value> {
 /// Scenario: the samples, which are the tags of the policy's tests as objects, are each written, checked against the definition `Tag` of the contract and read again; the spec of `channel-night`, which gives every field, is read whole, and then that of `good-first`, which gives its meaning alone.
 ///
 /// Expected behavior:
-/// - they are the six tags, in the order of their ids; each is admitted by the contract, and reads as the one that was written;
+/// - they are the five tags, in the order of their ids; each is admitted by the contract, and reads as the one that was written;
 /// - the first spec is what this test writes out, field by field, as the file of the policy's tests gives it;
 /// - the second is its meaning and nothing else.
 #[test]
@@ -45,8 +45,7 @@ fn a_tags_spec_is_written_as_the_policy_writes_it() {
             "channel-night",
             "good-first",
             "paused",
-            "product",
-            "quarantined"
+            "product"
         ]
     );
     assert_eq!(

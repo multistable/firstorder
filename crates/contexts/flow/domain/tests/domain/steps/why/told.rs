@@ -122,14 +122,6 @@ pub(super) const TOLD: [Told; CODES] = [
         (70, Some(4)),
     ),
     (
-        StateCode::Quarantined,
-        "The card is set apart for a person to look at. No agent works on it until an engineer clears it.",
-        Some(WaitsOn::Engineer),
-        Some(Station::Intake),
-        Some("quarantined"),
-        (70, Some(4)),
-    ),
-    (
         StateCode::HeldByTag,
         "The tag \"night\" keeps agents off the card. One can work on it again once the tag is taken off.",
         Some(WaitsOn::Engineer),
@@ -171,7 +163,7 @@ pub(super) const TOLD: [Told; CODES] = [
     ),
     (
         StateCode::PutToAPerson,
-        "The card waits for a person, and no comment brings an agent. An engineer moves it on.",
+        "The card waits for a person, and no comment brings an agent. An engineer moves it on once it has its yes, where it needs one.",
         Some(WaitsOn::Engineer),
         Some(Station::Build),
         None,
@@ -203,7 +195,7 @@ pub(super) const TOLD: [Told; CODES] = [
     ),
     (
         StateCode::AwaitsSignoff,
-        "The card waits for a person's sign-off, and no comment brings an agent. An engineer moves it on.",
+        "The card waits for a person's sign-off, and no comment brings an agent. An engineer signs it off, and then moves it on.",
         Some(WaitsOn::Engineer),
         Some(Station::Verify),
         None,
@@ -252,7 +244,7 @@ pub(super) const TOLD: [Told; CODES] = [
 ];
 
 /// How many codes there are: one for each arm of [`number`]. A code that is added owes this count, a number there, a row of [`TOLD`], and a card in `states` that reaches it.
-pub(super) const CODES: usize = 29;
+pub(super) const CODES: usize = 28;
 
 /// Returns the number of `code`, from 0. It names each, so that one that is added stops the build here.
 pub(super) const fn number(code: StateCode) -> usize {
@@ -270,21 +262,20 @@ pub(super) const fn number(code: StateCode) -> usize {
         StateCode::Stopping => 10,
         StateCode::Taken => 11,
         StateCode::Paused => 12,
-        StateCode::Quarantined => 13,
-        StateCode::HeldByTag => 14,
-        StateCode::DeclineUntold => 15,
-        StateCode::AwaitsYes => 16,
-        StateCode::NobodyAccepts => 17,
-        StateCode::NoYes => 18,
-        StateCode::PutToAPerson => 19,
-        StateCode::Asked => 20,
-        StateCode::HandedOn => 21,
-        StateCode::NothingNew => 22,
-        StateCode::AwaitsSignoff => 23,
-        StateCode::Landing => 24,
-        StateCode::Late => 25,
-        StateCode::StoodStill => 26,
-        StateCode::NextStepOwed => 27,
-        StateCode::Closed => 28,
+        StateCode::HeldByTag => 13,
+        StateCode::DeclineUntold => 14,
+        StateCode::AwaitsYes => 15,
+        StateCode::NobodyAccepts => 16,
+        StateCode::NoYes => 17,
+        StateCode::PutToAPerson => 18,
+        StateCode::Asked => 19,
+        StateCode::HandedOn => 20,
+        StateCode::NothingNew => 21,
+        StateCode::AwaitsSignoff => 22,
+        StateCode::Landing => 23,
+        StateCode::Late => 24,
+        StateCode::StoodStill => 25,
+        StateCode::NextStepOwed => 26,
+        StateCode::Closed => 27,
     }
 }

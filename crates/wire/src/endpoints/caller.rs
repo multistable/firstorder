@@ -18,6 +18,7 @@ pub(super) const ROWS: &[Endpoint] = &[Endpoint {
     collection: "caller",
     act: "read",
     address: CALLER_AT,
+    answers_as: "caller",
     asks: Asks::Themselves,
     opened_by: PEOPLE_AND_AUTOMATIONS,
     query: &[],
@@ -27,4 +28,5 @@ pub(super) const ROWS: &[Endpoint] = &[Endpoint {
         definition: "Answered",
     }),
     says: "Tells a caller who they are, by the credential that they showed: its organisation, with the name and the zone that the organisation goes by; the caller's sort; their actor, with a person's name and address; and when the credential ends. Its path names no organisation, since the credential's own is the one that it answers for. It says nothing of anybody else, and nothing of what the caller may do.",
+    sent_by: None,
 }];

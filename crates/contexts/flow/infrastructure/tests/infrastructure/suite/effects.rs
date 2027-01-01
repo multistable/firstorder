@@ -212,7 +212,7 @@ async fn an_effect_that_is_owed_by_what_owes_none_of_its_kind_is_corrupt() {
 
 /// The migration that lets a consent owe an effect leaves each that a card owes as it was, on a database that the release before it wrote; and from then on a row names one of the two that owe, and never neither nor both.
 ///
-/// Scenario: an empty database runs the flow's migrations before the twentieth, and the card 1 of `acme` owes by hand a reading, in the row 1, due at 0 s, with one try. Every migration is then run, and the effects due at 1 s are read; and a row that names no one, and one that names the card 2 and the consent 2, are each kept by hand.
+/// Scenario: an empty database runs the flow's migrations before the twenty-first, and the card 1 of `acme` owes by hand a reading, in the row 1, due at 0 s, with one try. Every migration is then run, and the effects due at 1 s are read; and a row that names no one, and one that names the card 2 and the consent 2, are each kept by hand.
 ///
 /// Expected behavior:
 /// - the card's reading is due, with its id, its try and its due time;
@@ -220,7 +220,7 @@ async fn an_effect_that_is_owed_by_what_owes_none_of_its_kind_is_corrupt() {
 #[tokio::test]
 async fn a_cards_effect_stands_as_it_was_once_a_consent_may_owe_one() {
     let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
-    empty.migrated_below(20).await.unwrap();
+    empty.migrated_below(21).await.unwrap();
     empty
         .kept_in(
             ORGANISATION,

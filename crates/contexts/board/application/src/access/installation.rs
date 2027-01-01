@@ -14,7 +14,7 @@ use crate::judging::Judging;
 ///
 /// # Errors
 ///
-/// The store's failure, access's as the board's store words the same case: [`Failure::Corrupt`] where the consent's member is no member of the organisation, or a consent of its id is kept already; and the rest as each of the two calls says.
+/// The store's failure, and access's by access's own code: [`Failure::AnotherStore`], of `access_corrupt`, where the consent's member is no member of the organisation, or a consent of its id is kept already; and the rest as each of the two calls says.
 pub async fn keep_consent<S, A>(
     board: &S,
     access: &A,

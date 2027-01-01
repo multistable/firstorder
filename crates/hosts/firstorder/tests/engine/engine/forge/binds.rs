@@ -7,7 +7,7 @@ use access_application::ConsentOutcome;
 use access_ports::suite::actor;
 use board_ports::ArrivalKind;
 use flow_application::{EffectKey, EngineParts, Performed, perform};
-use flow_processes::{Rotation, beat};
+use flow_processes::{Calls, Rotation, beat};
 use landing_application::testing::pull;
 use landing_application::{AppExchange, Failed, ForgeCode, InstallationId, Unowned};
 use serde_json::json;
@@ -20,7 +20,7 @@ use wire::log::{Entry, Event};
 use super::super::effects::{linked, scripted};
 use super::super::organisations::Outside;
 use super::super::stalled::Stop;
-use super::super::{Both, at};
+use super::super::{Both, at, back};
 use super::{Stands, exchanging, theirs};
 use crate::by_hand::told;
 use crate::policy::policy;
@@ -80,7 +80,7 @@ async fn a_consent_binds_its_installation_once_to_the_organisation_that_keeps_it
 
 /// The route of an installation, the line that says that it is bound, the outcome of its consent and the end of what the consent owed are kept together, or none of them is, whichever call an engine dies at.
 ///
-/// Scenario: for each call of an engine's, from the outside's answer on until the unit that binds is kept, another member brings back a consent of another installation, 1 000 s after the one before; an engine beats 10 s later, over a forge that says that each is the person's, and dies at that call.
+/// Scenario: for each call of an engine's, from the outside's answer on until the unit that binds is kept, another member brings back a consent of another installation, 1 000 s after the one before; an engine beats 10 s later, over a forge that says that each is the person's, and dies at that call. What it leaves owed is ended by another, 300 s after the consent came back, so that the next dies in the midst of no binding but its own.
 ///
 /// Expected behavior:
 /// - right after each death but the last, the consent waits and owes its binding still, its installation is nobody's, and the log says nothing of it;
@@ -103,6 +103,7 @@ async fn a_binding_is_kept_whole_or_not_at_all() {
         };
         deaths.push(call);
         kept.push((start, both.stands(consent, n.into()).await));
+        both.works_over(None, &[start + 300], &outside).await;
     }
     let organisation = both.organisation.clone();
     both.remove().await;
@@ -250,16 +251,21 @@ async fn a_consent_is_bound_while_the_forge_rests() {
     };
     both.written(6, &[linked(made, 1)]).await;
 
-    let (mine, rest, rotation) = (&mut None, &mut None, &mut Rotation::default());
+    let mut calls = Calls::default();
+    let (mine, rotation) = (&mut None, &mut Rotation::default());
     let first = both.engine(10, &outside);
-    Box::pin(beat(&first, mine, rest, rotation)).await.unwrap();
-    let mut resting = vec![*rest];
+    let beating = Box::pin(beat(&first, mine, &mut calls, rotation));
+    drop(beating.await.unwrap());
+    back(&mut calls).await;
+    let mut resting = vec![calls.rest()];
     let consent = both.brings(55, 1, 42).await;
     let mut stands = Vec::new();
     for seconds in [60, 110] {
         let engine = both.engine(seconds, &outside);
-        Box::pin(beat(&engine, mine, rest, rotation)).await.unwrap();
-        resting.push(*rest);
+        let beating = Box::pin(beat(&engine, mine, &mut calls, rotation));
+        drop(beating.await.unwrap());
+        back(&mut calls).await;
+        resting.push(calls.rest());
         stands.push(both.stands(consent, 42).await);
     }
     let bound = Stands::bound(&both.organisation, 110);

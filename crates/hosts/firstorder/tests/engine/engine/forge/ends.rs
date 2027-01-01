@@ -16,7 +16,7 @@ const UNREAD: &str = "INSERT INTO policies (org, number, files)
 
 /// Each answer of the forge but that the installation is the person's ends the consent by its own outcome; and a code that the forge did not take is asked of again, where its code may still be good by then, and else the consent ends as lost.
 ///
-/// Scenario: ten members each bring back at 5 s a consent of an installation of their own, and the engine beats at 10 s, over a forge that gives each code another answer: that the account is not the person's; that the installation is not among theirs; that the code is worth nothing; that the members are not to be read; that the person's email address is not shown to be theirs; that the app's settings are not taken; that the forge cannot be reached; that it takes no question before 60 s, or before 606 s, past the ten minutes for which the engine sends a code; and that it failed once it had taken the code.
+/// Scenario: ten members each bring back at 5 s a consent of an installation of their own, and the engine beats twice at 10 s, since it asks eight at once at the most, over a forge that gives each code another answer: that the account is not the person's; that the installation is not among theirs; that the code is worth nothing; that the members are not to be read; that the person's email address is not shown to be theirs; that the app's settings are not taken; that the forge cannot be reached; that it takes no question before 60 s, or before 606 s, past the ten minutes for which the engine sends a code; and that it failed once it had taken the code.
 ///
 /// Expected behavior:
 /// - the first two consents end as not theirs, which says no more of an installation that is not listed, the third as lost, and the fourth and the fifth each by its own outcome, all at 10 s;
@@ -62,7 +62,7 @@ async fn each_answer_of_the_forge_ends_the_consent_or_has_it_wait() {
         brought.push(both.brings(5, n, n.into()).await);
     }
 
-    both.works_over(None, &[10], &outside).await;
+    both.works_over(None, &[10, 10], &outside).await;
     let mut left = Vec::new();
     for ((n, (answer, expected)), consent) in each().zip(brought) {
         let stands = both.stands(consent, n.into()).await;

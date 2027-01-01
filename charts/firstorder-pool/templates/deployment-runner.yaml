@@ -23,6 +23,10 @@ spec:
       {{- include "firstorder-pool.selector" $runner | nindent 6 }}
   template:
     metadata:
+      # A change of the sessions' values changes the rule of admission with them, and starts no pod
+      # again by itself: by their digest here, it starts the pool's runner again.
+      annotations:
+        checksum/sessions: {{ include "firstorder-pool.sessions.values" . | sha256sum | quote }}
       labels:
         {{- include "firstorder-pool.selector" $runner | nindent 8 }}
     spec:

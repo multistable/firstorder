@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The log lines of an effect (an act owed outside) that failed, or whose try was late.
+//! The log lines of an effect (an act owed outside) that failed, or whose try was late, and of a call that was left as the engine stopped.
 
-use flow_application::{EffectKey, Failure};
+use flow_application::{EffectId, EffectKey, EffectKind, Failure};
 use flow_processes::{FailedTry, NotPerformed, Told};
 use serde_json::json;
 
@@ -87,4 +87,31 @@ fn the_line_of_an_effect_that_a_consent_owes_names_the_consent() {
         }),
     ];
     assert_eq!((answered, lines), (vec![None, None], expected));
+}
+
+/// The log line of a call that was left as the engine stopped names the effect by its id and its kind, with its organisation, so that a person finds its row, and nothing of what it asked.
+///
+/// Scenario: the engine's loop tells that the calls of two effects that the organisation owes, a reading of a card's pulls and a binding of an installation, were left.
+///
+/// Expected behavior:
+/// - each is one log line at `warn` of the program's own target, `engine.perform` with the outcome `left`, the organisation's id, as `org`, the effect's, in the form that the store writes it, and its kind, `read_pulls` and `bind_installation`, with nothing else;
+/// - neither is anything that the program says to its caller.
+#[test]
+fn a_left_calls_line_names_the_effect_by_its_id_and_its_kind() {
+    let kinds = [EffectKind::ReadPulls, EffectKind::BindInstallation];
+
+    let (answered, lines) = written(&kinds.map(|kind| Told::Left {
+        organisation: ORG.parse().unwrap(),
+        effect: EffectId::numbered(0x0194_2f3b_0000_7000_8000_0000_0000_00ef),
+        kind,
+    }));
+
+    let expected = ["read_pulls", "bind_installation"].map(|kind| {
+        json!({
+            "level": "WARN", "target": ENGINE,
+            "event": "engine.perform", "outcome": "left",
+            "org": ORG, "effect": "01942f3b-0000-7000-8000-0000000000ef", "kind": kind,
+        })
+    });
+    assert_eq!((answered, lines), (vec![None, None], expected.to_vec()));
 }

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What each kind of entry folds into: one test for each of the board's 28 kinds, and one over all of the flow's, each a card written by hand, one line, and the card that the fold must give, written by hand too; the replay of whole logs; an old log, whose lines cite a person's words; what a list of cards tells of a card, as its lines fold; which of its asks an act settles; and whom each of its asks waits for.
+//! What each kind of entry folds into: one test for each of the board's 29 kinds, a consult's in `consults`, and one over the flow's, each a card written by hand, one line, and the card that the fold must give, written by hand too; the replay of whole logs; an old log, whose lines cite a person's words; what a list of cards tells of a card, as its lines fold; which of its asks an act settles; and whom each of its asks waits for.
 
 #[cfg(test)]
 mod card;
 #[cfg(test)]
 mod cited;
+#[cfg(test)]
+mod consults;
 #[cfg(test)]
 mod listed;
 #[cfg(test)]
@@ -25,7 +27,7 @@ mod words;
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use firstorder_board_domain::{Card, Decision, evolve};
+use firstorder_board_domain::{Card, Decision, MayRead, evolve};
 use wire::access::Caller;
 use wire::board::{Holder, Priority, Role};
 use wire::log::Event;
@@ -72,10 +74,12 @@ pub(crate) fn card() -> Card {
         comments: BTreeMap::new(),
         files: BTreeMap::new(),
         asks: BTreeMap::new(),
+        consults: BTreeMap::new(),
         checks: Vec::new(),
         proof: None,
         brief: None,
         turns: BTreeMap::new(),
+        began_under: MayRead::OF_NO_TURN,
     }
 }
 

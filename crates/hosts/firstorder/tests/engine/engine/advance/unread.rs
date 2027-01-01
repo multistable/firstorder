@@ -7,7 +7,9 @@ use std::time::Duration;
 
 use board_ports::suite::ByHand;
 use flow_application::{Advanced, Failing, Failure, Following};
-use flow_processes::{Beat, Every, NotAdvanced, Rotation, Told, Worked, beat, run};
+use flow_processes::{
+    Beat, Calls, Every, HandedOut, NotAdvanced, Rotation, Told, Worked, beat, run,
+};
 use landing_application::testing::Scripted;
 use wire::board::{CardId, Seq};
 
@@ -41,14 +43,14 @@ fn unread(line: u64, since: u32) -> NotAdvanced {
     }
 }
 
-/// Returns what a portion of a beat did that took no arrival and performed no effect, `followed` and then `advanced`.
+/// Returns what a portion of a beat did that took no arrival and handed out no effect, `followed` and then `advanced`.
 fn worked(followed: Following, advanced: Vec<(CardId, Result<Advanced, NotAdvanced>)>) -> Worked {
     Worked {
         taken: vec![],
         set_aside: None,
         followed,
         advanced,
-        performed: Ok(vec![]),
+        handed: HandedOut::To(vec![]),
     }
 }
 
@@ -65,7 +67,7 @@ async fn a_line_that_does_not_read_stops_its_card_alone() {
     let mut both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
     both.created(5, 2).await;
-    let (mut mine, mut rest, mut rotation) = (Some(lease), None, Rotation::default());
+    let (mut mine, mut calls, mut rotation) = (Some(lease), Calls::default(), Rotation::default());
     let mut beats = Vec::new();
     for seconds in [6, 10, 19, 20] {
         if seconds == 10 {
@@ -81,7 +83,7 @@ async fn a_line_that_does_not_read_stops_its_card_alone() {
             both.noted(8, card(2)).await;
         }
         let engine = both.engine(seconds, &Scripted::default());
-        let beaten = beat(&engine, &mut mine, &mut rest, &mut rotation).await;
+        let beaten = beat(&engine, &mut mine, &mut calls, &mut rotation).await;
         // The unit that failed the card 1 was dropped, and a later beat looks at the card again.
         both.until_free().await;
         match beaten.unwrap() {

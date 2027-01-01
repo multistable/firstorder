@@ -3,7 +3,9 @@
 
 use std::collections::BTreeMap;
 
-use firstorder_board_domain::{Attempt, Card, Channel, Given, OwnedBy, TurnsCard, decide, may_own};
+use firstorder_board_domain::{
+    Attempt, Card, Channel, Given, MayRead, OwnedBy, TurnsCard, decide, may_own,
+};
 use serde_json::{Value, json};
 use wire::Code;
 use wire::access::{Caller, Kind, Role as PersonRole};
@@ -234,6 +236,7 @@ fn a_card_that_a_turn_files_takes_the_people_of_the_turns_own() {
     given.turns_card = Some(TurnsCard {
         reporter: reporter(),
         owner: *guest().actor(),
+        began_under: MayRead::OF_NO_TURN,
     });
     let investigation = turn(Kind::Investigate, Attempt::Live);
 

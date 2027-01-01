@@ -9,11 +9,12 @@ use axum::response::Response;
 use firstorder_http::{
     Asked, CommandSent, PublicAddress, Stop, answered, command, endpoint, whole,
 };
-use flow_application::{Acting, TurnCalls};
+use flow_application::{Acting, TurnCalls, Untold};
+use wire::CONSULT_STANDS;
 use wire::access::{OrganisationId, Signatures};
 use wire::endpoints::TURN_COMMAND_AT;
 
-use super::fixes::turns_fix;
+use super::fixes::{ONE_CONSULT_STANDS, turns_fix};
 use super::{IS_LIVE, entered, unread, untold};
 use crate::http::unlooked;
 
@@ -27,17 +28,12 @@ where
     M: Fn(&OrganisationId) -> C + Clone + Send + Sync + 'static,
     S: Signatures + Clone + 'static,
 {
-    endpoint(
-        TURN_COMMAND_AT,
-        |named: &OfCommand| &named.3,
-        unread,
-        move |asked, named, request| {
-            whole(
-                asked.clone(),
-                sent(asked, named, request, signatures, hosts, public),
-            )
-        },
-    )
+    endpoint(TURN_COMMAND_AT, unread, move |asked, named, request| {
+        whole(
+            asked.clone(),
+            sent(asked, named, request, signatures, hosts, public),
+        )
+    })
 }
 
 /// Sends the command that was `asked`, with the arguments that are the body of `request`, for an attempt of the turn that the path names, on what `hosts` gives for the organisation of its token, which `signatures` knows, and returns the answer. `public` is as [`turn_endpoints`](super::turn_endpoints) says.
@@ -65,5 +61,20 @@ async fn sent<C: TurnCalls>(
     };
     let committed = hosts.act(&bearer, &acting).await;
     let committed = committed.map_err(|failure| unlooked(&failure, IS_LIVE))?;
-    answered(&asked, committed.map_err(|why| untold(why, turns_fix))?)
+    answered(&asked, committed.map_err(refused)?)
+}
+
+/// The refusal of a command that a turn sent, for the reason `why`, as [`untold`] gives it, with what a turn does about the refusal's code; and, of a consult while another stands, whose code many a command is refused by, with what the turn does about that one.
+fn refused(why: Untold) -> Stop {
+    let stands = match &why {
+        Untold::Refused(refusal) => refusal.reason() == Some(CONSULT_STANDS),
+        Untold::NotLive(_) => false,
+    };
+    untold(why, |code| {
+        if stands {
+            ONE_CONSULT_STANDS
+        } else {
+            turns_fix(code)
+        }
+    })
 }

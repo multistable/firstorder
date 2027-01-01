@@ -9,10 +9,10 @@ use wire::log::Event;
 use super::{Card, asked, building, heard, line, new, over, tagged, untagged};
 use crate::fixtures::{Log, begun, ended, into, moved, sample};
 
-/// Returns a card in `role` with the log `log`, under a policy whose tags `night`, `paused` and `quarantined` hold turns.
+/// Returns a card in `role` with the log `log`, under a policy whose tags `night`, `paused` and `zeal` hold turns.
 fn card(log: Log, role: Role) -> Card {
     let mut card = Card::new(log, role);
-    card.detail.holds = ["night", "paused", "quarantined"]
+    card.detail.holds = ["night", "paused", "zeal"]
         .map(|id| id.parse().unwrap())
         .to_vec();
     card
@@ -42,12 +42,12 @@ fn taken_and_back(log: Log, then: Option<Event>) -> Log {
     log.person(80, sample("card.handed_back"))
 }
 
-/// Of several tags that hold a card's turns, the one is told whose sentence stays true while the others stand: `quarantined` before `paused`, and either before any other, whose sentence says that an agent can work on the card again once that tag is off.
+/// Of several tags that hold a card's turns, the one is told whose sentence stays true while the others stand: `paused` before any other, whose sentence says that an agent can work on the card again once that tag is off.
 ///
-/// Scenario: a card that was looked at carries, by their ids, `night` and `paused`; those two and `quarantined`; `paused` and `quarantined`; and `night` and `zeal`. Each tag was put on it ten seconds after the one before, the first 40 seconds after noon.
+/// Scenario: a card that was looked at carries, by their ids, `night` and `paused`; those two and `zeal`; `paused` and `zeal`; and `night` and `zeal`. Each tag was put on it ten seconds after the one before, the first 40 seconds after noon.
 ///
 /// Expected behavior:
-/// - they are told as paused, quarantined, quarantined, and held by `night`, each with that tag as what decides it, and since it was put on.
+/// - the first three are told as paused, and the last as held by `night`, each with that tag as what decides it, and since it was put on.
 #[test]
 fn of_several_holds_the_one_whose_sentence_stays_true_is_told() {
     let told = |ids: &[&str]| {
@@ -67,12 +67,12 @@ fn of_several_holds_the_one_whose_sentence_stays_true_is_told() {
         expected(StateCode::Paused, "paused", line(50, 5))
     );
     assert_eq!(
-        told(&["night", "paused", "quarantined"]),
-        expected(StateCode::Quarantined, "quarantined", line(60, 6))
+        told(&["night", "paused", "zeal"]),
+        expected(StateCode::Paused, "paused", line(50, 5))
     );
     assert_eq!(
-        told(&["paused", "quarantined"]),
-        expected(StateCode::Quarantined, "quarantined", line(50, 5))
+        told(&["paused", "zeal"]),
+        expected(StateCode::Paused, "paused", line(40, 4))
     );
     assert_eq!(
         told(&["night", "zeal"]),
@@ -146,7 +146,7 @@ fn let_go() -> Vec<(Card, (StateCode, Since))> {
         ),
         (asks, (StateCode::Asked, line(80, 6))),
         (
-            card(on_and_off(handed, "quarantined"), Role::Working),
+            card(on_and_off(handed, "zeal"), Role::Working),
             (StateCode::HandedOn, line(80, 6)),
         ),
         (barred, (StateCode::NobodyAccepts, line(80, 6))),

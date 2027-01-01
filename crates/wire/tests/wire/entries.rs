@@ -2,6 +2,8 @@
 //! The log's entries and their events against `contracts/events.json`.
 
 #[cfg(test)]
+mod consults;
+#[cfg(test)]
 mod feed;
 #[cfg(test)]
 mod identity;
@@ -19,6 +21,8 @@ mod older;
 mod policy_changed;
 #[cfg(test)]
 mod proofs;
+#[cfg(test)]
+mod token_ended;
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
@@ -78,6 +82,9 @@ const KINDS: &[&str] = &[
     "identity.unbound",
     "effect.failed",
     "proof.given",
+    "token.ended",
+    "consult.asked",
+    "consult.unanswered",
     "installation.bound",
 ];
 
@@ -287,7 +294,7 @@ fn a_line_has_a_whole_spot_or_none() {
 /// Expected behavior:
 /// - the schema, or the definition of its kind for a value in a payload, admits each `newer`, and the type reads each and writes it back as it came;
 /// - the schema, or that definition, and the type each refuse each 5, which is no text;
-/// - the samples hold 114 such values: the 72 lines' `via`, and 42 in their payloads.
+/// - the samples hold 129 such values: the 79 lines' `via`, and 50 in their payloads.
 #[test]
 fn a_reader_keeps_each_value_that_it_does_not_know() {
     let root = schema(EVENTS);
@@ -335,7 +342,7 @@ fn a_reader_keeps_each_value_that_it_does_not_know() {
             planted += 1;
         }
     }
-    assert_eq!(planted, 114);
+    assert_eq!(planted, 129);
 }
 
 /// A link's target is a card, by its id, or a thing outside the board, by its address; a reader keeps a target of another form, and refuses a malformed one.

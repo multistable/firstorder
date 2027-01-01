@@ -3,10 +3,16 @@
 
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
+use std::iter::successors;
 use std::time::Duration;
+
+use client::Unbelieved;
 
 /// The cluster's own word for a name that nothing has.
 const NOT_FOUND: &str = "NotFound";
+
+/// What a person is to look at where what answers is not believed to be the cluster: each place that a cluster gives a pod its own address and authority by, and what else a certificate is judged by.
+const LOOK_AT: &str = "See that `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT` in the runner's pod are the address of the cluster's own API, with nothing before it that shows a certificate of its own; that `/var/run/secrets/kubernetes.io/serviceaccount/ca.crt` there holds the authority that signed that API's certificate; that this certificate has not ended, and have it renewed if it has; and that the clock of the pod's machine is right. Then start the runner again.";
 
 /// Why a cluster did not do what it was asked, or did not say what it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,6 +28,8 @@ pub enum ClusterFailure {
     },
     /// The cluster is away: no whole answer came; or one that says that the cluster could not answer now, at 408, 429 or a 5xx; or one that no cluster gives, as a page at 404, or a yes that names nothing. It is not known whether the call took effect. It holds why, as a person would say it after a colon.
     Away(String),
+    /// What answered over TLS is not believed to be the cluster, so nothing was sent to it. It holds why. Most of what causes it lasts until a person mends it. An authority that was replaced passes by itself within minutes, since the library keeps the one that it read for up to a minute, and so does a clock that is set right; and it ends the runner all the same, since whatever keeps the runner running starts it again, and a start reads both anew.
+    Unbelieved(Unbelieved),
     /// The cluster listed a part of what the pool has there, since it is more than one list asks for.
     NotWhole,
     /// This process has no cluster to ask. It holds why, as [`Away`](Self::Away) does.
@@ -47,15 +55,31 @@ impl ClusterFailure {
         Self::Away(format!("its answer has no {what}"))
     }
 
-    /// Whether it is not known that the call did nothing: every failure but a refusal.
+    /// Whether it is not known that the call did nothing: every failure but a refusal, and a call that was sent to nobody.
     pub(super) const fn is_unknown(&self) -> bool {
         match self {
             Self::Refused {
                 code: _,
                 reason: _,
                 sentence: _,
-            } => false,
+            }
+            | Self::Unbelieved(_) => false,
             Self::Away(_) | Self::NotWhole | Self::Outside(_) => true,
+        }
+    }
+
+    /// Returns what a person is to look at, where the failure may last until one mends it.
+    pub(super) const fn fix(&self) -> Option<&'static str> {
+        match self {
+            Self::Unbelieved(_) => Some(LOOK_AT),
+            Self::Refused {
+                code: _,
+                reason: _,
+                sentence: _,
+            }
+            | Self::Away(_)
+            | Self::NotWhole
+            | Self::Outside(_) => None,
         }
     }
 
@@ -68,6 +92,7 @@ impl ClusterFailure {
                 sentence: _,
             } => code.to_string(),
             Self::Away(_) => "away".to_owned(),
+            Self::Unbelieved(_) => "unbelieved".to_owned(),
             Self::NotWhole => "not_whole".to_owned(),
             Self::Outside(_) => "outside".to_owned(),
         }
@@ -91,7 +116,7 @@ impl ClusterFailure {
                 reason: word,
                 sentence: _,
             } => *refused == code && word == reason,
-            Self::Away(_) | Self::NotWhole | Self::Outside(_) => false,
+            Self::Away(_) | Self::Unbelieved(_) | Self::NotWhole | Self::Outside(_) => false,
         }
     }
 
@@ -107,16 +132,18 @@ impl ClusterFailure {
                 reason,
                 sentence: None,
             },
-            other @ (Self::Away(_) | Self::NotWhole | Self::Outside(_)) => other,
+            other @ (Self::Away(_) | Self::Unbelieved(_) | Self::NotWhole | Self::Outside(_)) => {
+                other
+            }
         }
     }
 }
 
 impl From<kube::Error> for ClusterFailure {
-    /// Reads the library's failure: a refusal is one only by a status that says that nothing was done, and all else is away, since a call that broke may have taken effect.
+    /// Reads the library's failure: a refusal is one only by a status that says that nothing was done, a handshake that failed is unbelieved where it says so, and all else is away, since a call that broke may have taken effect.
     fn from(error: kube::Error) -> Self {
         let kube::Error::Api(status) = error else {
-            return Self::Away(root(&error));
+            return unbelieved(&error).map_or_else(|| Self::Away(root(&error)), Self::Unbelieved);
         };
         match status.code {
             code @ (408 | 429) => Self::Away(format!("it answered {code}")),
@@ -134,13 +161,21 @@ impl From<kube::Error> for ClusterFailure {
     }
 }
 
+/// Returns why what answered is not believed to be the cluster, where `error` ended the handshake and says so. None where it ended a connection that stood, which breaks by some of the same failures once the cluster may have heard the call.
+fn unbelieved(error: &(dyn Error + 'static)) -> Option<Unbelieved> {
+    // The library of HTTP is handed a connection once its handshake is done, and its failures are of one that stood.
+    let stood = causes(error).any(<dyn Error>::is::<hyper::Error>);
+    Unbelieved::within(error).filter(|_| !stood)
+}
+
 /// Returns what is at the root of `error`, in its own words: the library's wrap them.
 fn root(error: &(dyn Error + 'static)) -> String {
-    let mut root = error;
-    while let Some(source) = root.source() {
-        root = source;
-    }
-    root.to_string()
+    causes(error).last().unwrap_or(error).to_string()
+}
+
+/// Returns `error`, and then the source of each, down to the root.
+fn causes<'a>(error: &'a (dyn Error + 'static)) -> impl Iterator<Item = &'a (dyn Error + 'static)> {
+    successors(Some(error), |&error| error.source())
 }
 
 impl Display for ClusterFailure {
@@ -164,6 +199,22 @@ impl Display for ClusterFailure {
                 formatter,
                 "The cluster gave no answer to go by, and the call may have taken effect: {why}."
             ),
+            Self::Unbelieved(why) => {
+                formatter.write_str(
+                    "What answered is not believed to be the cluster, and nothing was sent to it: ",
+                )?;
+                match why {
+                    Unbelieved::Authority => formatter.write_str(
+                        "no authority that the cluster gives its pods vouches for its certificate.",
+                    ),
+                    Unbelieved::Date => formatter.write_str(
+                        "its certificate has ended, or has not begun, by this machine's clock.",
+                    ),
+                    Unbelieved::Name(words)
+                    | Unbelieved::Certificate(words)
+                    | Unbelieved::Unspoken(words) => write!(formatter, "{words}."),
+                }
+            }
             Self::NotWhole => formatter.write_str(
                 "The cluster holds more of the pool than one list asks for, and listed a part.",
             ),

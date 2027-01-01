@@ -111,6 +111,13 @@ const fn opening(occasion: &Open<Occasion>) -> &'static str {
         }
         Open::Known(Occasion::Reopened) => "The card was opened again.",
         Open::Known(Occasion::News) => "News came on the card.",
+        // The question is a build's words: the card holds it as such, and no order does.
+        Open::Known(Occasion::Consulted) => {
+            "A build of the card asked an investigation a question, by a consult that stands on the card."
+        }
+        Open::Known(Occasion::Unanswered) => {
+            "The question that the card's last build asked went unanswered."
+        }
         Open::Unknown(_) => "The card's turn goes on.",
     }
 }

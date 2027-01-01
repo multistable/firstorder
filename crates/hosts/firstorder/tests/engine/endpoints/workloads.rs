@@ -15,7 +15,7 @@ use crate::asking::{address, before_its_body, post};
 /// Expected behavior:
 /// - the first is 200 and is handed on, once the token is judged for that pool;
 /// - the second, the third and the last two are 401 `not_signed_in`, in one sentence with one fix, byte for byte;
-/// - the fourth is 503 `away`, which may be made again, and says that whoever runs the program finds the case in its log;
+/// - the fourth is 503 `away`, for the reason `no_issuer`, which may be made again, and says that whoever runs the program finds the case in its log;
 /// - no other call is handed on.
 #[tokio::test]
 async fn what_a_signed_token_proves_is_answered_and_never_why_it_proves_nothing() {
@@ -41,6 +41,7 @@ async fn what_a_signed_token_proves_is_answered_and_never_why_it_proves_nothing(
         "code": "away",
         "class": "transient",
         "message": "The issuer that vouches for the pool's runner cannot be asked now, so nothing that the request asks was done.",
+        "reason": "no_issuer",
         "retryable": true,
     });
     let fix = "Make the same call again later; while it stays so, whoever runs the program finds in its log which case it is.";

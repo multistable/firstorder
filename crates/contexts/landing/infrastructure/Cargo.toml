@@ -44,14 +44,13 @@ wire.workspace = true
 [dev-dependencies]
 # The suite that the adapter is held to, as every forge is.
 landing-ports = { workspace = true, features = ["suite"] }
-# The stand-in in memory for GitHub, by which the tests of a forge token ask.
+# The stand-in in memory for GitHub, which answers as each test writes.
 outward = { workspace = true, features = ["test-server"] }
 # The files that the reader of a workflow may not panic on.
 proptest.workspace = true
-# A test's runtime; a server that answers a body shorter than it said, or a byte at a time,
-# which the stand-in cannot; and `test-util`, a clock that moves by itself where every task
-# waits, so that no test waits out the longest wait.
-tokio = { workspace = true, features = ["io-util", "net", "test-util"] }
+# A test's runtime, and `test-util`, a clock that moves by itself where every task waits, so that
+# no test waits out the longest wait.
+tokio = { workspace = true, features = ["test-util"] }
 # The spans that a test's layer is told of.
 tracing.workspace = true
 # A layer that keeps the spans that a test's calls open, as the program's logger would see them, and

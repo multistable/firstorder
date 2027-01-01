@@ -31,7 +31,7 @@ where
     answers(stop).await
 }
 
-/// Runs `engine` alone: says that it beats, and beats until what `stops` gives ends; it then waits for the beat in flight and the give-back of its lease, together, for `bound` at most, as [`beside`] says. It is given no socket, so that it listens nowhere. It calls `stops` before it says its line, as [`run`](super::run) does, and where that line did not go out it ends before it beats, as a server does before it serves.
+/// Runs `engine` alone: says that it beats, and beats until what `stops` gives ends; it then waits for the beat and the calls in flight and the give-back of its lease, together, for `bound` at most, as [`beside`] says. It is given no socket, so that it listens nowhere. It calls `stops` before it says its line, as [`run`](super::run) does, and where that line did not go out it ends before it beats, as a server does before it serves.
 ///
 /// # Errors
 ///

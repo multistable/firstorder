@@ -6,6 +6,8 @@ mod boards;
 #[cfg(test)]
 mod default;
 #[cfg(test)]
+mod kinds;
+#[cfg(test)]
 mod limits;
 #[cfg(test)]
 mod repositories;
@@ -16,7 +18,8 @@ use firstorder_wire::Sample;
 use firstorder_wire::access::Kind;
 use firstorder_wire::object::SettingsSpec;
 use firstorder_wire::policy::{
-    Acceptance, ActorName, Boards, Email, Limits, People, Repositories, Requirement, Setter, Tags,
+    Acceptance, ActorName, Boards, Email, Kinds, Limits, People, Repositories, Requirement, Setter,
+    Tags,
 };
 use schemars::generate::SchemaSettings;
 use serde::de::DeserializeOwned;
@@ -100,10 +103,6 @@ means = "A small change for a newcomer."
 [tag.paused]
 means = "Paused by a person."
 hold = { what = "turns" }
-
-[tag.quarantined]
-means = "Put aside until an engineer has looked."
-hold = { what = "turns" }
 "#;
 
 /// The repositories file that the second sample of [`Repositories`] is.
@@ -144,6 +143,9 @@ working_days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturda
 zone = "Europe/London"
 unseen_ask_after_hours = 6
 "#;
+
+/// The kinds file that the second sample of [`Kinds`] is.
+const KINDS: &str = "[kind.investigate]\nmay_read = \"internal\"\n";
 
 /// Returns the refusal's message of reading `text` as a `T`, which must be refused.
 fn refused<T: DeserializeOwned + std::fmt::Debug>(text: &str) -> String {
@@ -233,7 +235,7 @@ fn one_tag(line: &str) -> String {
 
 /// Each file of the policy reads as written, and a key left out means what its type says.
 ///
-/// Scenario: a board file that leaves out whether its board is hidden, a people file of three people, a tags file in which one tag has every effect and the others leave them out, a repositories file of three repositories, the last of which names its apply, a limits file that says the least that a turn may start with, a settings file that gives the working days and the hours of an ask, and one that gives every setting, with the seven days, are each read; then an empty repositories file.
+/// Scenario: a board file that leaves out whether its board is hidden, a people file of three people, a tags file in which one tag has every effect and the others leave them out, a repositories file of three repositories, the last of which names its apply, a limits file that says the least that a turn may start with, a settings file that gives the working days and the hours of an ask, one that gives every setting, with the seven days, and a kinds file that lets an investigation read internal data, are each read; then an empty repositories file.
 ///
 /// Expected behavior:
 /// - each reads as its type's sample, the board shown, the tags that leave out `set_by`, `require` and `fake` with none, the least a dollar and a half, the first settings with no name and no zone, and the second with all four, each day as its name;
@@ -269,6 +271,7 @@ fn each_file_reads_as_written() {
         toml::from_str::<SettingsSpec>(EVERY_SETTING).unwrap(),
         SettingsSpec::samples()[2]
     );
+    assert_eq!(toml::from_str::<Kinds>(KINDS).unwrap(), Kinds::samples()[1]);
 }
 
 /// A misspelt key refuses its whole file, so that a misspelt rule is never read as no rule.
@@ -354,11 +357,11 @@ fn an_email_address_is_published_as_a_text_that_is_not_empty() {
 
 /// A key that no type knows refuses its whole file in every table of it, so that a rule written in the wrong place is never read as no rule.
 ///
-/// Scenario: in each table of the six sample files but the one whose keys are names, a board's types, a key of its own is planted in turn, and the file is read. The table of the declared tags is among them: a key planted there holds an underscore, so it is no tag's id.
+/// Scenario: in each table of the seven sample files but the one whose keys are names, a board's types, a key of its own is planted in turn, and the file is read. The table of the declared tags is among them: a key planted there holds an underscore, so it is no tag's id.
 ///
 /// Expected behavior:
 /// - each planting is refused, and its refusal names the planted key;
-/// - the board file holds 14 such tables, the people file 4, the tags file 20, the repositories file 4, the limits file 2 and the settings file 1.
+/// - the board file holds 14 such tables, the people file 4, the tags file 18, the repositories file 4, the limits file 2, the settings file 1 and the kinds file 3.
 #[test]
 fn a_key_planted_in_any_table_refuses_its_file() {
     assert_eq!(
@@ -369,8 +372,9 @@ fn a_key_planted_in_any_table_refuses_its_file() {
             plant_in_each_table::<Repositories>(REPOSITORIES),
             plant_in_each_table::<Limits>(LIMITS),
             plant_in_each_table::<SettingsSpec>(SETTINGS),
+            plant_in_each_table::<Kinds>(KINDS),
         ],
-        [14, 4, 20, 4, 2, 1]
+        [14, 4, 18, 4, 2, 1, 3]
     );
 }
 

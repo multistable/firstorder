@@ -17,7 +17,7 @@ use crate::by_hand::told;
 /// Scenario: a member brings back at 5 s a consent of the installation 42. Then a consent is brought back for somebody who is no member of the organisation, and another under the first one's id.
 ///
 /// Expected behavior:
-/// - each of the last two is refused as corrupt;
+/// - each of the last two is refused by the code of access's store, `access_corrupt`;
 /// - the inbox holds one arrival, the first consent's;
 /// - that consent waits as it was brought, kept at 5 s.
 #[tokio::test]
@@ -40,14 +40,22 @@ async fn a_consent_and_what_tells_of_it_are_kept_both_or_neither() {
 
     for answer in refused {
         match answer {
-            Err(Failure::Corrupt(_)) => {}
+            Err(Failure::AnotherStore {
+                code: "access_corrupt",
+                sentence: _,
+            }) => {}
             Ok(())
             | Err(
                 Failure::Busy(_)
                 | Failure::Lost
                 | Failure::Raced
                 | Failure::Misused(_)
-                | Failure::Unread(_),
+                | Failure::Unread(_)
+                | Failure::Corrupt(_)
+                | Failure::AnotherStore {
+                    code: _,
+                    sentence: _,
+                },
             ) => panic!("the consent was kept, or refused as another: {answer:?}"),
         }
     }

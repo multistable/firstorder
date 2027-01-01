@@ -5,12 +5,12 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use access_application::Email;
-use board_domain::{Data, Engineer, MayRead, Presence, decide, evolve};
+use board_domain::{Engineer, MayRead, Presence, decide, evolve};
 use board_ports::Facts;
-use wire::access::{Caller, Kind, Role, Surface};
+use wire::access::{Caller, Classification, Role, Surface};
 use wire::board::{ActorId, Assign, Command, PolicyNumber};
 use wire::log::Entry;
-use wire::policy::{Hold, People, Person, Policy, Stops, Tag};
+use wire::policy::{Hold, Kinds, People, Person, Policy, Stops, Tag};
 use wire::{Code, Open, Sample};
 
 use super::{first_owner, judging_of, one};
@@ -330,22 +330,33 @@ fn a_card_is_assigned_to_whoever_stands_in_the_round_robin_alone() {
     assert_eq!(met, [[None, refused.clone()], [refused, None]]);
 }
 
-/// In every policy, an investigation may read private data, and so has its words held, and a build internal data alone: a team says nothing for it, since no file of the policy says it yet.
+/// What each kind of a turn may read is what the policy in force says, and the program's own where that says nothing of it: internal data for a build and restricted data for an investigation, so that a team that says nothing has an investigation's words held.
 ///
-/// Scenario: a policy of no person, in an organisation with no admin, is taken in force.
+/// Scenario: a policy that says nothing of a kind is taken in force, and then one that lets an investigation read internal data.
 ///
 /// Expected behavior:
-/// - a build reads internal data;
-/// - an investigation reads private data.
+/// - under the first a build may read internal data, and an investigation restricted data;
+/// - under the second each may read internal data.
 #[test]
-fn an_investigation_reads_private_data_in_every_policy_and_a_build_none() {
-    let judging = judged_by(people(Vec::new()), &BTreeMap::new(), &[]);
-
-    let may_read = MayRead {
-        build: Data::Internal,
-        investigate: Data::Private,
+fn what_each_kind_may_read_is_what_the_policy_says() {
+    let under = |kinds| {
+        let policy = Policy {
+            kinds,
+            ..Policy::samples().remove(0)
+        };
+        let number = PolicyNumber::new(NonZeroU32::MIN);
+        judging_of(number, &policy, &BTreeMap::new(), &[]).may_read
     };
-    assert_eq!(judging.may_read, may_read);
-    let of_each = [Kind::Build, Kind::Investigate].map(|kind| judging.may_read.of(kind));
-    assert_eq!(of_each, [Data::Internal, Data::Private]);
+
+    let [unsaid, lowered] = Kinds::samples().try_into().unwrap();
+
+    let may_read = |build, investigate| MayRead { build, investigate };
+    assert_eq!(
+        under(unsaid),
+        may_read(Classification::Internal, Classification::Restricted)
+    );
+    assert_eq!(
+        under(lowered),
+        may_read(Classification::Internal, Classification::Internal)
+    );
 }

@@ -8,7 +8,7 @@ use std::num::NonZeroU32;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::access::Kind;
+use crate::access::{Classification, Kind};
 use crate::board::Seq;
 use crate::flow::{AttemptNumber, SessionNumber, Spend, TurnNumber, UsdMicros};
 use crate::sample::Sample;
@@ -19,7 +19,7 @@ use crate::{Grows, Open};
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
 pub enum Occasion {
-    /// It is the card's first turn of its kind.
+    /// It is the card's first turn of its kind, but for those that a consult began, which work on a build's question and not on the card.
     First,
     /// It tells the card's reporter that a person declined the card.
     Declined,
@@ -27,6 +27,10 @@ pub enum Occasion {
     Reopened,
     /// News woke its session.
     News,
+    /// A build of the card asked an investigation a question, by a consult that stands.
+    Consulted,
+    /// The question that the card's last build asked went unanswered, and the build goes on without an answer.
+    Unanswered,
 }
 
 impl Grows for Occasion {}
@@ -86,6 +90,9 @@ pub struct TurnStarted {
     pub kind: Open<Kind>,
     /// Why it began.
     pub occasion: Open<Occasion>,
+    /// The most restricted data that the policy let its kind read as it began. Absent, the line says nothing of it, as an earlier program wrote each, and it is then what every policy gave the kind: internal data for a build, and restricted data for an investigation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub may_read: Option<Open<Classification>>,
 }
 
 /// The payload of `attempt.lost`: an attempt of a turn was lost, whatever took it, and the turn goes on with its next attempt.
@@ -122,19 +129,26 @@ pub struct TurnEnded {
     pub how: Open<Ending>,
     /// What the whole turn cost, over all of its attempts.
     pub spend: Spend,
-    /// The `seq` of a line (of the log) that its session is known to have read through. Present, the session's read through moves to it. Absent, the end tells nothing new of what the session read, and it stays where it stood. An end that brought no result names none.
+    /// The `seq` of a line (of the log) that its session is known to have read through. Present, the session's read through moves to it, unless a consult began the turn, which then leaves the session where it stood. Absent, the end tells nothing new of what the session read, and it stays where it stood. An end that brought no result names none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read_through: Option<Seq>,
 }
 
 impl Sample for TurnStarted {
+    /// Returns an investigation that may read restricted data; and the same, of which the line does not say what it may read.
     fn samples() -> Vec<Self> {
-        vec![Self {
+        let said = Self {
             turn: TurnNumber::new(NonZeroU32::MIN),
             session: SessionNumber::new(NonZeroU32::MIN),
             kind: Kind::Investigate.into(),
             occasion: Occasion::First.into(),
-        }]
+            may_read: Some(Classification::Restricted.into()),
+        };
+        let unsaid = Self {
+            may_read: None,
+            ..said.clone()
+        };
+        vec![said, unsaid]
     }
 }
 

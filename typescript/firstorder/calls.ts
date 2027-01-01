@@ -2,8 +2,9 @@
 // Writes the calls of the TypeScript client from the document of the endpoints,
 // `contracts/api.json`: a module for each collection, with a function for each of its endpoints,
 // and `parameters.ts`, with a type for each parameter that the endpoints share. The commands of a
-// collection stand in a module of their own, `cards-commands.ts` beside `cards.ts`, and the
-// collection's module passes them on, so that it gives each call of its collection.
+// collection stand in a module of their own, `cards-commands.ts` beside `cards.ts`, and those past
+// what one module holds in the next, `cards-commands-2.ts`; the collection's module passes them on,
+// so that it gives each call of its collection.
 //
 // A function takes the credentials, the endpoint's parameters as the fields of one object where it
 // lists any, and the body where it takes one, each of the type that its contract's module declares; it
@@ -27,6 +28,9 @@ const PARAMETERS = "parameters.ts";
 
 /** The contract that states what each command is made with. */
 const COMMANDS = "commands.json";
+
+/** How many commands one module holds at most: as many as fit in the lines that a file of code may have. */
+const HELD = 30;
 
 /** How a reference to a shared parameter opens. */
 const SHARED = "#/components/parameters/";
@@ -148,25 +152,41 @@ function content(node: unknown, media: string): unknown {
   return within(node, "content", media, "schema");
 }
 
-/** What an endpoint's function says of the permissions that its security scheme lists, by the scheme: a laptop's token or an automation's is asked one at most, and a pool's token and an attempt's none, since the endpoint's own sentence says that the pool's runner, or the attempt's turn host, calls it. */
-const SCHEMES: Record<string, (permissions: unknown[]) => string | undefined> = {
-  token: (permissions) =>
-    permissions.map((one) => ` It asks the permission \`${String(one)}\`.`).join(""),
-  pool: (permissions) => (permissions.length === 0 ? "" : undefined),
-  attempt: (permissions) => (permissions.length === 0 ? "" : undefined),
+/** Whether a credential of each security scheme may hold a permission: a pool's token and an attempt's hold none, and the endpoint's own sentence says who alone calls it. */
+const SCHEMES: Record<string, boolean> = {
+  laptop: true,
+  automation: true,
+  "sign-in": true,
+  pool: false,
+  attempt: false,
 };
 
-/** Returns what an endpoint does, and the permission that it asks where it asks one, as its function's comment says them; or fails where it names no one scheme that is read here. */
+/** Returns what a function's comment says of the permissions that its endpoint asks, in the order in which they are asked; nothing where it asks none. */
+function asking(permissions: string[]): string {
+  const each = permissions.map((one) => `\`${one}\``);
+  const last = each.pop();
+  if (last === undefined) {
+    return "";
+  }
+  return each.length === 0
+    ? ` It asks the permission ${last}.`
+    : ` It asks the permissions ${each.join(", ")} and ${last}, in this order.`;
+}
+
+/** Returns what an endpoint does, and the permissions that it asks where it asks any, as its function's comment says them; or fails where what opens it is not said by choices of one scheme each that is read here, every one of which asks the same. */
 function said(operation: unknown, what: string): string {
   const says = text(within(operation, "description"), `the sentence of ${what}`);
   const security = within(operation, "security");
-  const schemes = Array.isArray(security) && security.length === 1 ? entries(security[0]) : [];
-  const [[scheme, permissions] = ["", undefined], ...others] = schemes;
-  const asks =
-    others.length === 0 && Array.isArray(permissions) && Object.hasOwn(SCHEMES, scheme)
-      ? SCHEMES[scheme]?.(permissions)
+  const choices = Array.isArray(security) ? security.map((choice) => entries(choice)) : [];
+  const asked = choices.map(([[scheme, permissions] = ["", undefined], ...others]) => {
+    const read = others.length === 0 && Array.isArray(permissions);
+    const holds = Object.hasOwn(SCHEMES, scheme) ? SCHEMES[scheme] : undefined;
+    return read && (holds === true || (holds === false && permissions.length === 0))
+      ? asking(permissions.map(String))
       : undefined;
-  if (asks === undefined) {
+  });
+  const [asks] = asked;
+  if (asks === undefined || asked.some((one) => one !== asks)) {
     throw new TypeError(`\`${DOCUMENT}\` does not say what ${what} asks of its caller`);
   }
   return `${says}${asks}`;
@@ -277,6 +297,14 @@ function grouped(document: unknown): Map<string, Endpoint[]> {
   return all;
 }
 
+/** Returns the modules that hold the commands of a collection, each by its name with the endpoints that it holds: in the document's order, and no more in one than a module may hold. */
+function beside(collection: string, commands: Endpoint[]): [string, Endpoint[]][] {
+  return Array.from({ length: Math.ceil(commands.length / HELD) }, (_none, at) => [
+    `${collection}-commands${at === 0 ? "" : `-${at + 1}`}.ts`,
+    commands.slice(at * HELD, (at + 1) * HELD),
+  ]);
+}
+
 /** Returns each module of the calls, by its path, laid out as every file of the package is; or none where the contracts hold no document of the endpoints. */
 export async function calls(place: Place): Promise<Map<string, string>> {
   const at = new URL(`${place.schemas}${DOCUMENT}`, place.root);
@@ -309,11 +337,14 @@ export async function calls(place: Place): Promise<Map<string, string>> {
       // oxlint-disable-next-line eslint/no-await-in-loop -- the modules are in the document's order
       parts.push(...(await functions(module(), others, shared)));
     }
-    if (commands.length > 0) {
-      const beside = `${collection}-commands.ts`;
+    const passed: string[] = [];
+    for (const [name, held] of beside(collection, commands)) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- the modules are in the document's order
-      await keep(beside, await functions(module(), commands, shared));
-      parts.push(`/** Each command of the collection. */\nexport * from "./${beside}";`);
+      await keep(name, await functions(module(), held, shared));
+      passed.push(`export * from "./${name}";`);
+    }
+    if (passed.length > 0) {
+      parts.push(`/** Each command of the collection. */\n${passed.join("\n")}`);
     }
     // oxlint-disable-next-line eslint/no-await-in-loop -- the modules are in the document's order
     await keep(`${collection}.ts`, parts);

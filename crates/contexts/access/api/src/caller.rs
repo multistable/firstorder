@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use access_application::{
-    Callers, Failure, Names, NoBearer, NoSignIn, TokenType, caller_by_sign_in, caller_by_token,
-    own_sign_in, own_token,
+    Callers, Failure, Names, NoBearer, NoSignIn, caller_by_sign_in, caller_by_token, own_sign_in,
+    own_token,
 };
 use axum::Router;
 use axum::extract::Request;
@@ -21,9 +21,6 @@ use wire::endpoints::CALLER_AT;
 use crate::told::Told;
 use crate::unread;
 use crate::why::store;
-
-/// The types of token that open the endpoint.
-const TAKES: [TokenType; 2] = [TokenType::Laptop, TokenType::Automation];
 
 /// What the endpoint reads of one organisation.
 pub struct CallersOwn<S, N> {
@@ -49,7 +46,7 @@ where
             told(own, public.as_ref(), &working, &headers).await
         })
     };
-    endpoint(CALLER_AT, |(): &()| "caller", unread, work)
+    endpoint(CALLER_AT, unread, work)
 }
 
 /// Returns the answer to what was `asked`: who calls, by the one credential that `headers` show.
@@ -74,7 +71,7 @@ async fn told<S: Callers, N: Names>(
         },
         NoSignIn::refusal,
         |text| async move {
-            let token = own_token(Some(text), &TAKES).map_err(no_bearer)?;
+            let token = own_token(Some(text), asked.opened_by()).map_err(no_bearer)?;
             let CallersOwn { access, names } = own(token.organisation());
             let told = caller_by_token(&access, &names, &token).await;
             let told = told.map_err(|failure| not_told(&failure))?;

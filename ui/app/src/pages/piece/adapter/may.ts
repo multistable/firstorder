@@ -28,7 +28,8 @@ export function mayOf(
       resume: held("card.pause"),
       takeOver: held("card.take"),
       handBack: held("card.take"),
-      restart: held("card.restart"),
+      // no permission of it is published until its command comes
+      restart: false,
       close: held(waitsForYes(card) ? "card.decline" : "card.close"),
       reopen: held("card.reopen"),
       comment: held("card.comment"),

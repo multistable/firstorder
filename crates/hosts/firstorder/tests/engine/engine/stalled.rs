@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine killed and frozen in process: stores that pass every call to the real ones, and make the engine wait at one that the test names, so that a beat dropped there is an engine killed there, and one let go later is an engine that froze there. The stores are in `stores`, the clauses of the engine killed in `killed`, and those of the engine frozen in `frozen`; each asserts on what the database kept, and none on what a beat answered. The clauses of an effect (an act owed outside), in the tests of the effects, and the tests of a consent kill and freeze an engine by the same stores, over an outside of their own.
+//! The engine killed and frozen in process: stores that pass every call to the real ones, and make the engine wait at one that the test names, in its beat or in a call that the beat handed out, so that a beat dropped there, with its calls, is an engine killed there, and one let go later is an engine that froze there. The stores are in `stores`, the clauses of the engine killed in `killed`, and those of the engine frozen in `frozen`; each asserts on what the database kept, and none on what a beat answered. The clauses of an effect (an act owed outside), in the tests of the effects, and the tests of a consent kill and freeze an engine by the same stores, over an outside of their own.
 //!
 //! An instant is one between two calls. The engine writes nothing of its own between them, so for the database the instant after a call is the one before the next. An engine that dies while a statement runs is not made here.
 
@@ -15,11 +15,11 @@ use board_application::{Read, read_card};
 use board_infrastructure::PostgresCell as BoardCell;
 use board_ports::Store as _;
 use flow_application::{
-    Cell as _, CellParts, EffectKey, Engine as _, Failure, InOrganisation as _, KeptEffect,
-    LeaseNumber, Performed,
+    Cell as _, CellParts, EffectKey, Engine, Failure, InOrganisation as _, KeptEffect, LeaseNumber,
+    Performed,
 };
 use flow_infrastructure::PostgresCell as FlowCell;
-use flow_processes::{Rotation, beat};
+use flow_processes::{Calls, Rotation, beat};
 use landing_application::testing::Scripted;
 use wire::Open;
 use wire::board::{CardId, Role};
@@ -28,7 +28,7 @@ pub(super) use self::stores::Stop;
 use self::stores::{Stall, Stalled};
 use super::advance::accepted;
 use super::organisations::{Outside, Within};
-use super::{Both, MANY};
+use super::{Both, MANY, back};
 
 /// A time, in seconds after the tests' epoch, that is after every time of a test: a card due at any time is due by it.
 const EVER: u32 = 1_000_000;
@@ -146,6 +146,18 @@ const FINISHED: Kept = Kept {
     unfollowed: 0,
 };
 
+/// Has `engine`, whose lease is numbered `mine` or that has none, beat once, beside `calls`, and waits for the calls in flight then, those that the beat handed out among them: what the engine does of its own is done once this ends. What the beat answers is not asked, but that it did not fail.
+async fn beats_through<E: Engine<Within: 'static>>(
+    engine: &E,
+    mine: &mut Option<LeaseNumber>,
+    calls: &mut Calls,
+    rotation: &mut Rotation,
+) -> Result<(), Failure> {
+    let beaten = beat(engine, mine, calls, rotation).await;
+    back(calls).await;
+    beaten.map(drop)
+}
+
 impl Both {
     /// Creates a card in intake at `seconds`, which a person accepts a second later, and returns it.
     async fn yes(&mut self, seconds: u32) -> CardId {
@@ -223,12 +235,12 @@ impl Both {
         }
     }
 
-    /// Has one engine, whose lease is numbered `mine` or that has none, beat at each of `beats`, in seconds, to the end of each, and returns the calls that its last beat made of its stores. What a beat answers is not asked: the test reads what was kept.
+    /// Has one engine, whose lease is numbered `mine` or that has none, beat at each of `beats`, in seconds, to the end of each and of the calls that it handed out, and returns the calls that the last made of its stores. What a beat answers is not asked: the test reads what was kept.
     async fn works(&self, mine: Option<LeaseNumber>, beats: &[u32]) -> Vec<&'static str> {
         self.works_over(mine, beats, Outside::default()).await
     }
 
-    /// Has one engine beat as [`Both::works`] does, over `outside`, and returns the calls that its last beat made of its stores.
+    /// Has one engine beat as [`Both::works`] does, over `outside`, and returns the calls that its last beat made of its stores, with those of what it handed out.
     pub(super) async fn works_over(
         &self,
         mut mine: Option<LeaseNumber>,
@@ -236,13 +248,13 @@ impl Both {
         outside: impl Into<Outside>,
     ) -> Vec<&'static str> {
         let outside = outside.into();
-        let (rest, rotation) = (&mut None, &mut Rotation::default());
+        let (handed, rotation) = (&mut Calls::default(), &mut Rotation::default());
         let mut calls = Vec::new();
         for &seconds in beats {
             let stall = Stall::at(Stop::Nowhere);
             let engine = self.stalled_over(seconds, &stall, &outside);
-            let beating = Box::pin(beat(&engine, &mut mine, rest, rotation));
-            drop(beating.await.unwrap());
+            let beating = Box::pin(beats_through(&engine, &mut mine, handed, rotation));
+            beating.await.unwrap();
             calls = stall.calls();
         }
         calls
@@ -276,14 +288,14 @@ impl Both {
         Moving(calls)
     }
 
-    /// Has an engine with no lease beat at `seconds`, and kills it at `stop`: its beat is dropped there, with every unit that it holds. Waits until `card`, the one that it works on, is free of its lock, and returns the last call that it made, or none where its beat ended before the stop.
+    /// Has an engine with no lease beat at `seconds`, and kills it at `stop`: its beat is dropped there, or the call that it handed out, with every unit that it holds. Waits until `card`, the one that it works on, is free of its lock, and returns the last call that it made of its stores, or none where it was done before the stop.
     async fn killed(&self, seconds: u32, card: CardId, stop: Stop) -> Option<&'static str> {
         let owes = EffectKey::ReadPulls(card);
         self.killed_over(seconds, owes, stop, Outside::default())
             .await
     }
 
-    /// Has an engine beat and kills it as [`Both::killed`] does, over `outside`, waits until whoever owes the effect known by `key` is free of its lock, and returns the last call that it made, or none where its beat ended before the stop.
+    /// Has an engine beat and kills it as [`Both::killed`] does, over `outside`, waits until whoever owes the effect known by `key` is free of its lock, and returns the last call that it made of its stores, or none where it was done before the stop.
     pub(super) async fn killed_over(
         &self,
         seconds: u32,
@@ -293,11 +305,15 @@ impl Both {
     ) -> Option<&'static str> {
         let stall = Stall::at(stop);
         let engine = self.stalled_over(seconds, &stall, outside);
-        let (mine, rest, rotation) = (&mut None, &mut None, &mut Rotation::default());
+        // The calls are the beat's own here, so that they die with it.
+        let living = async {
+            let (mut calls, mut rotation) = (Calls::default(), Rotation::default());
+            Box::pin(beats_through(&engine, &mut None, &mut calls, &mut rotation)).await
+        };
         let last = tokio::select! {
             biased;
             () = stall.reached() => stall.calls().pop(),
-            _ = Box::pin(beat(&engine, mine, rest, rotation)) => None,
+            _ = living => None,
         };
         // Either lock waits for the dead engine's rollback. Its unit is finished, and not dropped, since a dropped one is rolled back later, by a task of the driver's.
         match key {
@@ -312,7 +328,7 @@ impl Both {
         last
     }
 
-    /// Has an engine, whose lease is numbered `mine` or that has none, beat at `seconds`, freezes it at `stop`, lets it go once `meanwhile` has ended, waits for the end of its beat, and returns what `meanwhile` answered. What the beat answers is not asked: the test reads what was kept.
+    /// Has an engine, whose lease is numbered `mine` or that has none, beat at `seconds`, freezes it at `stop`, lets it go once `meanwhile` has ended, waits for the end of its beat and of the calls that it handed out, and returns what `meanwhile` answered. What the beat answers is not asked: the test reads what was kept.
     async fn frozen<T>(
         &self,
         seconds: u32,
@@ -335,8 +351,8 @@ impl Both {
     ) -> T {
         let stall = Stall::at(stop);
         let engine = self.stalled_over(seconds, &stall, outside);
-        let (rest, rotation) = (&mut None, &mut Rotation::default());
-        let mut beating = Box::pin(beat(&engine, &mut mine, rest, rotation));
+        let (calls, rotation) = (&mut Calls::default(), &mut Rotation::default());
+        let mut beating = Box::pin(beats_through(&engine, &mut mine, calls, rotation));
         tokio::select! {
             biased;
             () = stall.reached() => {}

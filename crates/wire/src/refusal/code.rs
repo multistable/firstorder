@@ -80,7 +80,7 @@ pub enum Code {
     AlreadyPaused,
     /// It is not paused, so there is nothing to resume.
     NotPaused,
-    /// What the command would add is on the card already.
+    /// What the command would add is on the card already. Where a build's turn asks a question while one of its card's stands, `reason` says so: `consult_stands`.
     Duplicate,
     /// A limit of the policy is reached.
     OverCap,
@@ -96,11 +96,11 @@ pub enum Code {
     ReopenWindow,
     /// A person moves a card into that role, never an agent.
     PersonColumn,
-    /// A move to waiting to start accepts the card, which only a person does.
+    /// A person moves a card into waiting to start, never an agent: out of a role that waits for a yes, that move accepts it.
     PersonAcceptance,
     /// The platform moves a card into that role, never an agent.
     PlatformColumn,
-    /// The card has not passed the gate: it stands in a role that waits for a yes.
+    /// The card lacks the yes that what was asked waits for: it stands in a role that waits for one, or its type waits for one and nobody has said it.
     BeforeAcceptance,
     /// Nothing opens what was asked of the card as it stands.
     NoSuchMove,
@@ -108,7 +108,7 @@ pub enum Code {
     Stale,
     /// The key was given before with another command, and a key names one command: send this one under a new key.
     KeyReused,
-    /// The card holds a line that a newer program wrote, of a kind or a shape that this program does not know, so this program neither shows the card nor decides anything on it.
+    /// A newer program wrote something that this one does not know: a line of the card, which this program then neither shows nor decides anything on; the sort of the ask that is answered; or the kind of the turn that asks.
     NewerCard,
     /// The address to listen on is held by another program.
     AddressTaken,
@@ -116,7 +116,7 @@ pub enum Code {
     DatabaseDown,
     /// A write would make an object whose id another object holds already.
     AlreadyExists,
-    /// The making of an organisation with a first token, or of an automation, was sent, and its answer was lost: it may have been made and its token kept, or nothing was kept, and which it was is not known. The token's file is left, and the same line again makes nothing while that file is there: the fix says how to see which it was.
+    /// What was asked was sent, and its answer was lost: it may have been done and kept, with the secret that it made, or nothing was kept, and which it was is not known. Where it was kept, the same again does not give what was asked: the fix says how to see which it was.
     AnswerLost,
     /// The request shows no token of ours that its endpoint takes and the program keeps: none, one that does not read as a token, one of another type than the endpoint takes, or one that the program does not know. Or, at an endpoint that takes the forge's signature in a token's place, it carries none, or one that is not the forge's of the body that arrived. Or a person who signs in from a browser was not signed in: their browser did not come back from the issuer as the one that asked, or what the issuer gave does not say who they are, or there is no such organisation, or it has nobody whom they could be signed in as, or their invitation's code is wrong or missing. Which of these it was is never said: they start again, see that the organisation's id is right, and, if it goes on, ask an admin of it. Or the code that a page shows at `up` signs nobody in, and the message says why: it was used already; or it is not the one that `up` said, or its minute is over, which two are told alike; or this `up` said none. Its person stops `up`, runs it again and opens the address that it says. Or the request shows a browser's sign-in that has ended, or never was one, which its message says: its person signs in again.
     NotSignedIn,
@@ -154,7 +154,7 @@ pub enum Code {
     TooLong,
     /// A reference is malformed, or names something of the wrong sort.
     BadRef,
-    /// The request is one that the program cannot take as it is written, where a command line would have been refused before any request left: a `check` that says `waived`, a `split` with no piece, or, in the order that an endpoint reads a request, a path or a method that no endpoint holds, a command that the program does not know, a body past its endpoint's limit, or a body that is not the command's. Or it holds words of an agent whose words are held, and has no private form to keep them in, as a new card has none. Or a delivery of a forge's carries no id or no name of its event, or an id that is longer than the program keeps. Or it shows two credentials, a token and a browser's sign-in or two tokens; or it is a request by the sign-in of a person's browser, or one by which a page signs its person in or out, that does not say that it comes from a page of the program's own, or a sign-in by an issuer, at a program that is told of none. The message says which, and what to send instead.
+    /// The request is one that the program cannot take as it is written, where a command line would have been refused before any request left: a `check` that says `waived`, a `split` with no piece, or, in the order that an endpoint reads a request, a path or a method that no endpoint holds, a part of its path that is no text, a command that the program does not know, a making that does not say `If-None-Match: *`, a query that its endpoint does not read, a body past its endpoint's limit, or a body that is not the command's. Or it holds words of an agent whose words are held, and has no private form to keep them in, as a new card has none. Or a delivery of a forge's carries no id or no name of its event, or an id that is longer than the program keeps. Or it shows two credentials, a token and a browser's sign-in or two tokens; or it is a request by the sign-in of a person's browser, or one by which a page signs its person in or out, that does not say that it comes from a page of the program's own, or a sign-in by an issuer, at a program that is told of none. The message says which, and what to send instead.
     BadRequest,
     /// A text of the request's body holds a NUL character, which the program's store keeps in no text.
     HoldsNul,
@@ -212,9 +212,9 @@ pub enum Code {
     NoRoute,
     /// A write does not hold: a field that it does not know, or a value that does not read; `details` lists its problems, each where it is.
     Invalid,
-    /// Something that the program needs in order to answer, the database, the server that it calls, the issuer that people sign in at or the one that vouches for a pool's runner, cannot be reached now or did not answer in time; a refusal names the first two by their host, with its port or its database's name, and never by a user or a password. Of a call of the server, `reason` says `no_connection` where nothing took it, and `late` where no answer came in its time. Or a signal stopped `up` before it served, and the same line again goes on from what it made. Or a member's invitation was sent, and its answer was lost, which `reason` says, `invitation_lost`: the file of its code is removed, and the same line again makes another code. Or no check of `doctor` found a fault, and one read nothing that the same line may read when it is run again; `details` says what each check found. Where none may, the code is that of the first such check's own refusal, with the same `details`.
+    /// Something that the program needs in order to answer, the database, the server that it calls, the issuer that people sign in at or the one that vouches for a pool's runner, cannot be reached now or did not answer in time; a refusal names the first two by their host, with its port or its database's name, and never by a user or a password. Or an act was stopped, or its answer was lost, and the same line again ends as was asked, or says that it was done. Where there is a finer cause, `reason` says which: `no_connection`, where nothing took a call of the server; `late`, where no answer to one came in its time; `no_issuer`, where an issuer cannot be asked, or does not answer as one; `no_credentials`, where the cloud gave the program no credentials for its database; `not_fetched`, where the archive of the Postgres that `up` runs was not fetched; `stopped`, where a signal stopped `up` before it served, and the same line again goes on from what it made; `making_lost`, where the making of an organisation with no token was sent and its answer was lost, and the same line again makes it, or finds it there; `invitation_lost`, where a member's invitation was sent and its answer was lost, so the file of its code is removed, and the same line again makes another code; `unread`, where no check of `doctor` found a fault, and one read nothing that the same line may read when it is run again. Of `unread`, `details` says what each check found; where the same line may read nothing more, the code is that of the first such check's own refusal, with the same `details`.
     Away,
-    /// The program failed, and its trace says where.
+    /// The program failed, or what its store keeps does not read, as a line of a log. Where the refusal holds a `reason` or `details`, they say which; else the program's trace says where.
     Bug,
     /// The command line names no command, or gives one what it does not take: a word, a value that does not read, or an address that cannot be listened on or that its database's server refuses.
     Usage,

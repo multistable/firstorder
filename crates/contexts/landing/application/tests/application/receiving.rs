@@ -10,7 +10,7 @@ use firstorder_landing_application::Failure;
 /// Scenario: each failure of a taking in is asked for its code, and whether it may pass, each case of the two stores' within it, but the board's store's two ways to be busy, which are one case here.
 ///
 /// Expected behavior:
-/// - each has the code that this test writes beside it, where a line of the log that does not read is one that the board's store holds and that does not read;
+/// - each has the code that this test writes beside it, where a line of the log that does not read is one that the board's store holds and that does not read, and what access's store failed with in the board's unit is access's;
 /// - a store that was busy or lost may pass, and no other may.
 #[test]
 fn a_store_that_was_busy_or_lost_alone_may_pass() {
@@ -51,6 +51,14 @@ fn a_store_that_was_busy_or_lost_alone_may_pass() {
         (
             Failure::Board(Board::Corrupt(unread())),
             "board_corrupt",
+            false,
+        ),
+        (
+            Failure::Board(Board::AnotherStore {
+                code: "access_corrupt",
+                sentence: unread(),
+            }),
+            "access_corrupt",
             false,
         ),
     ];

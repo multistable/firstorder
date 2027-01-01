@@ -7,7 +7,7 @@ use pg::Transaction;
 use wire::board::CardId;
 
 use super::{PostgresAttempts, of_card};
-use crate::columns::time;
+use crate::columns::{slots, time};
 use crate::failures::of;
 use crate::fleet::missing;
 
@@ -75,17 +75,4 @@ impl Readers for PostgresAttempts {
         };
         Ok((unit, unlogged))
     }
-}
-
-/// Returns the slots of a kind of session that the row of a pool holds as `count`. The pool is not named, since what is read here is told of a card.
-///
-/// # Errors
-///
-/// [`Failure::Corrupt`] where it is no count of slots: below 0, or past what a count holds.
-fn slots(count: i32) -> Result<u16, Failure> {
-    u16::try_from(count).map_err(|_| {
-        Failure::Corrupt(format!(
-            "A pool keeps {count} slots of a kind, which is no count of slots."
-        ))
-    })
 }

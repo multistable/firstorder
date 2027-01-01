@@ -193,6 +193,43 @@ async fn a_run_that_grants_the_platform_where_an_offer_goes_untold_is_refused_an
     assert_eq!(codes, vec![Some("42501".to_owned()); 2]);
 }
 
+/// The migration that grants the platform's database role the read of a pool's slots is refused, on a database that ran those before it, where its run is not told that role's name; and it keeps nothing, so that a later run told it grants that read, and no change of them.
+///
+/// Scenario: an empty database runs the flow's migrations before the twentieth, told both names; then every migration, told only the callers'; then the versions that ran are read; then every migration is run, told both, after which the platform's database role reads by hand, bound to `acme`, the slots of its pools, of which it has none, and changes them.
+///
+/// Expected behavior:
+/// - the second run is refused, with the code of a raised exception, `P0001`, and the sentence that says what to tell it, and the history holds those before the twentieth;
+/// - the third runs; the read is let through, and the change is refused, with the code of a right not held, `42501`.
+#[tokio::test]
+async fn a_run_that_grants_the_platform_a_pools_slots_untold_is_refused_and_keeps_nothing() {
+    let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
+    empty.migrated_below(20).await.unwrap();
+    let before = empty.versions().await.unwrap();
+    let callers = &TestDatabase::ROLES.told()[..1];
+    let untold = pg::migrate(empty.database(), HISTORY, sqlx::migrate!(), callers).await;
+    let versions = empty.versions().await.unwrap();
+    migrate(empty.database(), TestDatabase::ROLES)
+        .await
+        .unwrap();
+    let mut answered = Vec::new();
+    for asked in ["SELECT slots FROM pools", "UPDATE pools SET slots = '{}'"] {
+        let mut unit = ours(empty.served()).begin().await.unwrap();
+        let asked = sqlx::query(asked).execute(unit.connection()).await;
+        answered.push(match asked {
+            Ok(done) => Ok(done.rows_affected()),
+            Err(error) => Err(TestDatabase::code(&Postgres::of(&error))),
+        });
+    }
+    empty.remove().await.unwrap();
+
+    assert_eq!(untold, Err(Unmigrated::Failed(Postgres::Reported {
+        code: Some("P0001".to_owned()),
+        words: "The flow's migrations grant the platform's database role the read of how many slots a pool has, and were not told its name: tell the run each, as the settings `firstorder.callers` and `firstorder.platform`, which the flow's `migrate` sets from its `DatabaseRoles`.".to_owned(),
+    })));
+    assert_eq!(versions, before);
+    assert_eq!(answered, [Ok(0), Err("42501".to_owned())]);
+}
+
 /// The migration that grants the platform's database role the write of when a claim lapsed is refused, on a database that ran those before it, where its run is not told that role's name; and it keeps nothing, so that a later run told it keeps an arrival's failures too, which the callers' database role does not read.
 ///
 /// Scenario: an empty database runs the flow's migrations before the tenth, told both names; then every migration, told only the callers'; then the versions that ran are read; then every migration is run, told both, after which the callers' database role reads by hand, bound to `acme`, how often an arrival failed.

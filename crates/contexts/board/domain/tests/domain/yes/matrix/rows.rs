@@ -45,7 +45,11 @@ pub(super) const FROM_INTAKE: &[(&str, &str)] = &[
     ),
     (
         "move into working or landing",
-        "card.moved=awaited not_yours card.moved=awaited card.moved=awaited not_yours card.moved=awaited before_acceptance not_yours not_yours",
+        "before_acceptance not_yours before_acceptance before_acceptance not_yours before_acceptance before_acceptance not_yours not_yours",
+    ),
+    (
+        "move into working or landing, after a yes",
+        "card.moved=accepted not_yours card.moved=accepted card.moved=accepted not_yours card.moved=accepted before_acceptance not_yours not_yours",
     ),
     (
         "move into needs a person",
@@ -57,7 +61,11 @@ pub(super) const FROM_INTAKE: &[(&str, &str)] = &[
     ),
     (
         "move into done",
-        "card.moved=awaited not_yours card.moved=awaited card.moved=awaited not_yours card.moved=awaited platform_column not_yours not_yours",
+        "before_acceptance not_yours before_acceptance before_acceptance not_yours before_acceptance platform_column not_yours not_yours",
+    ),
+    (
+        "move into done, after a yes",
+        "card.moved=accepted not_yours card.moved=accepted card.moved=accepted not_yours card.moved=accepted platform_column not_yours not_yours",
     ),
     (
         "move into dropped",
@@ -176,7 +184,11 @@ pub(super) const FROM_WAITING: &[(&str, &str)] = &[
     ),
     (
         "move into working or landing",
-        "card.moved=awaited not_yours card.moved=awaited card.moved=awaited not_yours card.moved=awaited before_acceptance not_yours not_yours",
+        "before_acceptance not_yours before_acceptance before_acceptance not_yours before_acceptance before_acceptance not_yours not_yours",
+    ),
+    (
+        "move into working or landing, after a yes",
+        "card.moved=accepted not_yours card.moved=accepted card.moved=accepted not_yours card.moved=accepted before_acceptance not_yours not_yours",
     ),
     (
         "move into needs a person",
@@ -188,7 +200,11 @@ pub(super) const FROM_WAITING: &[(&str, &str)] = &[
     ),
     (
         "move into done",
-        "card.moved=awaited not_yours card.moved=awaited card.moved=awaited not_yours card.moved=awaited platform_column not_yours not_yours",
+        "before_acceptance not_yours before_acceptance before_acceptance not_yours before_acceptance platform_column not_yours not_yours",
+    ),
+    (
+        "move into done, after a yes",
+        "card.moved=accepted not_yours card.moved=accepted card.moved=accepted not_yours card.moved=accepted platform_column not_yours not_yours",
     ),
     (
         "move into dropped",

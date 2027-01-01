@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 
 use super::cards::CARDS;
 use super::table::{Address, Answers, Asks, Credential, Endpoint, Method, Shape, Takes};
+use crate::access::Kind;
 
 /// The contract that publishes what a turn host says, and what it is answered.
 const CONTRACT: &str = "turn-host.json";
@@ -38,7 +39,36 @@ pub const END_AT: Address = Address {
 /// What opens an endpoint of a turn host: the token of the attempt that it runs, and no other.
 const AN_ATTEMPT: &[Credential] = &[Credential::Attempt];
 
-/// The rows of the commands that a turn sends: one for each command that the cards' rows hold, in their order, which takes and answers what that one does, so that a command that is added is a turn's to send too. Which of them a turn may send is no row's to say: whoever judges a person's judges a turn's.
+/// What the row of a command says of who sends it where a turn is always refused it, as [`ever_a_turns`] finds.
+const NEVER_A_TURNS: &str =
+    "A turn is always refused it: no kind of session declares that its turns may send it.";
+
+/// What the row of `consult` says of who sends it. Both kinds (of session) declare the permission that it asks, by which each puts an ask, so the permission does not say it.
+const A_BUILDS_ALONE: &str =
+    "A build's turn alone sends it: an investigation's is refused it each time, `not_yours`.";
+
+/// Returns what the row of the command `act`, whose row among the cards' asks `asks`, says of who sends it: that a turn is always refused it, where no kind (of session) declares it; that a build's turn alone sends it, of a consult; and else nothing, since the permission says it.
+fn who_sends(act: &str, asks: Asks) -> Option<&'static str> {
+    if ever_a_turns(asks) {
+        (act == "consult").then_some(A_BUILDS_ALONE)
+    } else {
+        Some(NEVER_A_TURNS)
+    }
+}
+
+/// Returns whether a turn of some kind (of session) may send the command whose row among the cards' asks `asks`: where that is a permission, whether a kind declares it, as the one table of what each declares says; and never where a connector alone sends it. Whether one turn may is judged when it sends it, as a person's command is.
+fn ever_a_turns(asks: Asks) -> bool {
+    match asks {
+        Asks::Permissions { first: _, also: _ } => Kind::ALL.into_iter().any(|kind| {
+            let declared = kind.declares();
+            let asked = asks.permissions();
+            asked.iter().all(|permission| declared.contains(permission))
+        }),
+        Asks::Connector | Asks::Pool | Asks::Attempt | Asks::Themselves | Asks::Signature => false,
+    }
+}
+
+/// The rows of the commands that a turn sends: one for each command that the cards' rows hold, in their order, which takes and answers what that one does, so that a command that is added is a turn's to send too. Each says who sends it in words of a turn's, as [`who_sends`] gives them.
 static SENT: LazyLock<Vec<Endpoint>> = LazyLock::new(|| {
     let of_a_card = CARDS.iter().copied();
     let commands = of_a_card.filter(|row| match row.takes {
@@ -51,6 +81,7 @@ static SENT: LazyLock<Vec<Endpoint>> = LazyLock::new(|| {
             address: TURN_COMMAND_AT,
             asks: Asks::Attempt,
             opened_by: AN_ATTEMPT,
+            sent_by: who_sends(row.act, row.asks),
             ..row
         })
         .collect()
@@ -68,7 +99,7 @@ pub(super) const ROWS: &[Endpoint] = &[
         TURN_CARD_AT,
         Takes::Nothing,
         "CardAnswered",
-        "Answers the card that the turn works on, as the turn may read it, with the people whom it names and the number of its last line, as often as it is asked while the attempt whose token the request shows is live. Private words for somebody else are left out. Every text is told without the characters that hide text, by the one list that the crate `hidden-text` holds: a character that shows nothing and is not on it is told as it stands. The title, the body, a comment and an ask, with what settled it, each stand beside a mark where the text held some as it was given; any other text has no mark. It keeps nothing. It is refused `not_live` once the program asked the attempt to go, or holds that its claim lapsed, or that it is gone.",
+        "Answers the card that the turn works on, as the turn may read it, with the people whom it names and the number of its last line, as often as it is asked while the attempt whose token the request shows is live. Private words for somebody else are left out. Every text is told without the characters that hide text, by the one list that the crate `hidden-text` holds: a character that shows nothing and is not on it is told as it stands. The title, the body, a comment, a consult's question and an ask, with what settled it, each stand beside a mark where the text held some as it was given; any other text has no mark. It keeps nothing. It is refused `not_live` once the program asked the attempt to go, or holds that its claim lapsed, or that it is gone.",
     ),
     asked(
         "report",
@@ -106,6 +137,7 @@ const fn asked(
         collection: "turns",
         act,
         address,
+        answers_as: act,
         asks: Asks::Attempt,
         opened_by: AN_ATTEMPT,
         query: &[],
@@ -115,5 +147,6 @@ const fn asked(
             definition: answered,
         }),
         says,
+        sent_by: None,
     }
 }

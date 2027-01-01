@@ -38,13 +38,7 @@ impl Failure {
     #[must_use]
     pub const fn may_pass(&self) -> bool {
         match self {
-            Self::Board(failure) => match failure {
-                board_application::Failure::Busy(_) | board_application::Failure::Lost => true,
-                board_application::Failure::Raced
-                | board_application::Failure::Misused(_)
-                | board_application::Failure::Unread(_)
-                | board_application::Failure::Corrupt(_) => false,
-            },
+            Self::Board(failure) => failure.may_pass(),
             Self::HeadBusy => true,
             Self::Flow(failure) => match failure {
                 flow_ports::Failure::Busy | flow_ports::Failure::Lost => true,
@@ -52,11 +46,7 @@ impl Failure {
                 | flow_ports::Failure::Misused(_)
                 | flow_ports::Failure::Corrupt(_) => false,
             },
-            Self::Access(failure) => match failure {
-                access_application::Failure::Busy | access_application::Failure::Lost => true,
-                access_application::Failure::Misused(_)
-                | access_application::Failure::Corrupt(_) => false,
-            },
+            Self::Access(failure) => failure.may_pass(),
             Self::NoSuchCard(_)
             | Self::Refused(_)
             | Self::NoActor
@@ -66,7 +56,7 @@ impl Failure {
         }
     }
 
-    /// Returns the failure's code, a word that names its case, the store's case within it: what a line about the failure says of it. A line of the board's log that does not read has the board's `board_corrupt`.
+    /// Returns the failure's code, a word that names its case, the store's case within it: what a line about the failure says of it. A line of the board's log that does not read has the board's `board_corrupt`, and what access's store failed with in a unit of the board's has access's own.
     #[must_use]
     pub const fn code(&self) -> &'static str {
         match self {
@@ -79,12 +69,7 @@ impl Failure {
                 flow_ports::Failure::Misused(_) => "flow_misused",
                 flow_ports::Failure::Corrupt(_) => "flow_corrupt",
             },
-            Self::Access(failure) => match failure {
-                access_application::Failure::Busy => "access_busy",
-                access_application::Failure::Lost => "access_lost",
-                access_application::Failure::Misused(_) => "access_misused",
-                access_application::Failure::Corrupt(_) => "access_corrupt",
-            },
+            Self::Access(failure) => failure.code(),
             Self::NoSuchCard(_) => "no_such_card",
             Self::Refused(_) => "refused",
             Self::NoActor => "no_actor",

@@ -14,8 +14,8 @@ use firstorder_wire::board::{
 };
 use firstorder_wire::flow::{
     Acknowledged, CardWhy, ClaimAnswer, ClaimCall, ClaimedArrival, EndCall, EndedArrival,
-    GoneArrival, RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer, ReturnArrival,
-    ReturnCall, StartedArrival, WorkOrder,
+    GoneArrival, PoolSessions, RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer,
+    ReturnArrival, ReturnCall, StartedArrival, WorkOrder,
 };
 use firstorder_wire::landing::{DeliveryAnswer, DeliveryArrival, ForgeAnswers};
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
@@ -314,6 +314,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         .filter_map(ReplayFound::refusal)
         .collect();
     let details = Map::from_iter([("closest".to_owned(), json!(["describe"]))]);
+    let organisation: OrganisationId = "organisation".parse().unwrap();
     vec![
         (
             "contracts/describe.json",
@@ -354,10 +355,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         plain::<OrgInvited>("contracts/org-invite.json"),
         plain::<Organisations>("contracts/org-list.json"),
         plain::<AutomationMade>("contracts/automation-create.json"),
-        (
-            "contracts/organisation-id.json",
-            json_of(["organisation".parse::<OrganisationId>().unwrap()]),
-        ),
+        ("contracts/organisation-id.json", json_of([organisation])),
         plain::<CallerView>("contracts/caller.json"),
         ("contracts/permissions.json", json_of(Permission::ALL)),
         plain::<Page<PublishedPermission>>("contracts/permission-list.json"),
@@ -372,6 +370,10 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/pool-runner.json", pool_calls()),
         ("contracts/turn-host.json", turn_hosts()),
         ("contracts/attempt-arrivals.json", arrivals()),
+        (
+            "contracts/pool-sessions.json",
+            json_of(PoolSessions::samples()),
+        ),
         (
             "contracts/delivery-arrival.json",
             json_of(DeliveryArrival::samples()),

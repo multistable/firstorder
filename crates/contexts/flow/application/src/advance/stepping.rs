@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine takes the step that the flow decides of a card: it moves the card, or offers its turn's attempt, stops the turn, ends it at its limit and hands the card on, each with the line that it is, or marks that a claim lapsed, in the unit that locked the card and its attempts and is fenced.
+//! The engine takes the step that the flow decides of a card: it moves the card, or offers its turn's attempt, stops the turn, ends it at its limit, says that a consult went unanswered and hands the card on, each with the line that it is, or marks that a claim lapsed, in the unit that locked the card and its attempts and is fenced.
 
-use board_application::{Act, Card, Judging, Store, TurnLine, act, platform_moves_open};
+use board_application::{Act, Card, Judging, Store, TurnLine, act, gate, platform_moves_open};
 use flow_domain::{
-    Attempt, Begin, HandedOnFor, JudgedStep, KeptAttempt, Run, Running, Step, StopLine, Turn,
-    judge_step, limit_line, start_line, stop_line,
+    Attempt, Begin, HandedOnFor, JudgedStep, KeptAttempt, Run, Running, Slots, Step, StopLine,
+    Turn, judge_step, limit_line, start_line, stop_line,
 };
 use flow_ports::{Attempts, Failure as Flow, OfferTo};
 use wire::Time;
-use wire::board::{ActorId, CardId, PlatformCommand, Seq, Why};
+use wire::board::{
+    ActorId, CardId, ConsultId, ConsultUnanswered, PlatformCommand, Seq, UnansweredWhy, Why,
+};
 use wire::flow::{AttemptNumber, AttemptRef, CardHandedOn, Ending, TurnNumber};
 use wire::log::Entry;
+use wire::object::Id;
 
 use super::ordering::{Offered, work_order};
 use super::{Advanced, Turned, Unable, unwritten};
@@ -118,28 +121,41 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A, S> Stepping<'_, B, F, T, E,
                 turn: _,
                 attempt: _,
             } => self.end(unit).await?,
+            Step::Unanswered { consult } => {
+                let why = UnansweredWhy::TurnEnded;
+                self.unanswered(unit, consult, why).await?
+            }
             Step::HandOn { turn } => self.hand_on(unit, turn).await?,
         };
         Ok((unit, Due::At(None), advanced))
     }
 
-    /// Begins the turn `begin`: offers its first attempt, and writes its start. It is left where the offer goes nowhere.
+    /// Begins the turn `begin`: offers its first attempt, and writes its start. It is left where the offer goes nowhere. The investigation of a consult is not begun where the pool that its offer goes to has no slot for one: no claim would ever take it, so the consult goes unanswered instead, and the build that asked goes on.
     async fn begin(
         &self,
         unit: B::Unit,
         begin: Begin,
     ) -> Result<(B::Unit, Due, Advanced), Failure> {
-        let attempt = self.named(begin.turn, AttemptNumber::FIRST);
-        let offered = Offered::first(attempt, &begin);
-        let unit = match self.offer(unit, offered).await? {
-            (unit, None) => unit,
-            (unit, Some(why)) => {
+        let (unit, pool) = self.pool(unit).await?;
+        let (pool, slots) = match pool {
+            Ok(found) => found,
+            Err(why) => {
                 let step = Step::Begin(begin);
                 let due = Due::unoffered(why, None);
                 return Ok((unit, due, Advanced::Left { step, why }));
             }
         };
-        let line = TurnLine::Started(start_line(&begin));
+        let consult = self.card.standing_consult();
+        if let Some(consult) = consult.filter(|_| begin.finds_no_slot(slots)) {
+            let why = UnansweredWhy::NoSlot;
+            let (unit, unanswered) = self.unanswered(unit, consult, why).await?;
+            return Ok((unit, Due::At(None), unanswered));
+        }
+        let attempt = self.named(begin.turn, AttemptNumber::FIRST);
+        let offered = Offered::first(attempt, &begin);
+        let unit = self.offer(unit, pool, offered).await?;
+        let may_read = self.judging.may_read.of(begin.kind);
+        let line = TurnLine::Started(start_line(&begin, may_read));
         let (unit, _) = self.told(unit, line).await?;
         let turned = Advanced::Turned(Turned::Began(attempt));
         Ok((unit, Due::At(None), turned))
@@ -156,14 +172,17 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A, S> Stepping<'_, B, F, T, E,
         let session = self.run.sessions.get(&running.session);
         let kind = session.ok_or_else(apart)?.kind.clone();
         let offered = Offered::next(attempt, running, kind, self.at);
-        let (unit, held) = self.offer(unit, offered).await?;
-        Ok(match held {
-            None => {
-                let offered = Advanced::Turned(Turned::Offered(attempt));
-                (unit, Due::At(until), offered)
+        let (unit, pool) = self.pool(unit).await?;
+        let pool = match pool {
+            Ok((pool, _)) => pool,
+            Err(why) => {
+                let due = Due::unoffered(why, until);
+                return Ok((unit, due, Advanced::Waits { until }));
             }
-            Some(why) => (unit, Due::unoffered(why, until), Advanced::Waits { until }),
-        })
+        };
+        let unit = self.offer(unit, pool, offered).await?;
+        let offered = Advanced::Turned(Turned::Offered(attempt));
+        Ok((unit, Due::At(until), offered))
     }
 
     /// Marks that the claim of `attempt` lapsed, which asks the attempt to go. No line says that: its loss does, once it is known to be gone. The card waits until `until`, which is returned too.
@@ -180,12 +199,20 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A, S> Stepping<'_, B, F, T, E,
         Ok((unit, Due::At(until), lapsed))
     }
 
-    /// Offers `offered` in `unit`, where an offer (of an attempt) goes; or returns why it goes nowhere, and writes nothing.
-    async fn offer(
-        &self,
-        unit: B::Unit,
-        offered: Offered,
-    ) -> Result<(B::Unit, Option<Unable>), Failure> {
+    /// Returns the pool that an offer (of an attempt) goes to as `unit` reads it, with its slots, or why it goes nowhere.
+    async fn pool(&self, unit: B::Unit) -> Result<(B::Unit, Result<(Id, Slots), Unable>), Failure> {
+        let to = self.parts.attempts.offer_to(unit).await;
+        let (unit, to) = to.map_err(Failure::Flow)?;
+        let pool = match to {
+            OfferTo::Pool { id, slots } => Ok((id, slots)),
+            OfferTo::Paused => Err(Unable::Paused),
+            OfferTo::NoPool => Err(Unable::NoPool),
+        };
+        Ok((unit, pool))
+    }
+
+    /// Offers `offered` to `pool` in `unit`.
+    async fn offer(&self, unit: B::Unit, pool: Id, offered: Offered) -> Result<B::Unit, Failure> {
         let EngineParts {
             board,
             flow: _,
@@ -198,17 +225,10 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A, S> Stepping<'_, B, F, T, E,
             actor: _,
             signatures: _,
         } = self.parts;
-        let to = attempts.offer_to(unit).await;
-        let (unit, to) = to.map_err(Failure::Flow)?;
-        let pool = match to {
-            OfferTo::Pool(pool) => pool,
-            OfferTo::Paused => return Ok((unit, Some(Unable::Paused))),
-            OfferTo::NoPool => return Ok((unit, Some(Unable::NoPool))),
-        };
         let org = organisation.clone();
         let order = work_order(org, pool, self.card, self.judging, offered, self.at);
         match offer(board, attempts, unit, &order).await? {
-            Offering::Offered(unit) => Ok((unit, None)),
+            Offering::Offered(unit) => Ok(unit),
             // The unit found no attempt of the card under its lock, so another unit's is kept meanwhile: the next look finds it.
             Offering::Stands => Err(Failure::Flow(Flow::Busy)),
         }
@@ -261,6 +281,21 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A, S> Stepping<'_, B, F, T, E,
         Ok((unit, Advanced::Turned(ended)))
     }
 
+    /// Says that `consult`, which stands on the card, went unanswered, for `why`: the line settles it, and owes the card the build that goes on without an answer.
+    async fn unanswered(
+        &self,
+        unit: B::Unit,
+        consult: ConsultId,
+        why: UnansweredWhy,
+    ) -> Result<(B::Unit, Advanced), Failure> {
+        let line = TurnLine::Unanswered(ConsultUnanswered {
+            consult,
+            why: why.into(),
+        });
+        let (unit, _) = self.told(unit, line).await?;
+        Ok((unit, Advanced::Turned(Turned::Unanswered(consult))))
+    }
+
     /// Hands the card on, as the end of `turn` owes: writes the line, with what ended the turn, and then makes the platform's move for it where the board offers it on the card, since no later step sends that move.
     async fn hand_on(
         &self,
@@ -279,10 +314,13 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A, S> Stepping<'_, B, F, T, E,
         let Some(card) = card else {
             return Ok((unit, handed_on));
         };
-        let handing = platform_moves_open(&card).into_iter().find(|command| {
-            let PlatformCommand::Move { to: _, why } = command;
-            *why == Why::HandedOn
-        });
+        let handing = gate(&card, self.judging)
+            .into_iter()
+            .flat_map(|gate| platform_moves_open(&card, gate))
+            .find(|command| {
+                let PlatformCommand::Move { to: _, why } = command;
+                *why == Why::HandedOn
+            });
         let unit = match handing {
             Some(command) => self.moved(unit, &card, command).await?,
             None => unit,
