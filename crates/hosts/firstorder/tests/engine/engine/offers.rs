@@ -8,7 +8,7 @@ use flow_application::{
     AfterStop, Attempts, LeaseNumber, Pausing, Resuming, Store as _, pause, resume, stop,
 };
 use pg::Transaction;
-use wire::access::{KeyId, Kind, Signature, Signatures, Unsigned};
+use wire::access::{KeyId, Kind, KnownKeys, Signature, Signatures, Unsigned};
 use wire::board::ActorId;
 use wire::flow::{SignedOrder, WorkOrder};
 use wire::{Sample, Time};
@@ -70,7 +70,9 @@ impl Signatures for EngineKey {
         let signed = (!self.is_away).then(|| Self::of(message));
         ready(signed.ok_or(Unsigned))
     }
+}
 
+impl KnownKeys for EngineKey {
     fn holds(&self, key: &KeyId, message: &[u8], signature: &Signature) -> bool {
         *key == self.id && *signature == Self::of(message)
     }

@@ -5,7 +5,6 @@ mod files;
 
 use std::fmt::{self, Debug, Formatter};
 use std::future::{Future, ready};
-use std::iter;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -21,7 +20,7 @@ use ring::signature::{
 use rustls_pki_types::pem::PemObject;
 use rustls_pki_types::{PrivatePkcs8KeyDer, SubjectPublicKeyInfoDer};
 use sha2::{Digest, Sha256};
-use wire::access::{KeyId, Signature, Signatures, Unsigned};
+use wire::access::{KeyId, KnownKeys, Signature, Signatures, Unsigned};
 
 use files::Half;
 pub(super) use files::Signer;
@@ -135,16 +134,14 @@ impl Signatures for Keys {
         let bytes = signed.and_then(|signed| signed.as_ref().try_into().ok());
         ready(bytes.map(Signature::new).ok_or(Unsigned))
     }
+}
 
+impl KnownKeys for Keys {
     fn holds(&self, key: &KeyId, message: &[u8], signature: &Signature) -> bool {
-        iter::once(&self.0.own)
-            .chain(&self.0.other)
-            .find(|half| half.id == *key)
-            .is_some_and(|half| {
-                UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, &half.point)
-                    .verify(message, signature.bytes())
-                    .is_ok()
-            })
+        let other = self.0.other.iter();
+        other
+            .chain([&self.0.own])
+            .any(|half| half.holds(key, message, signature))
     }
 }
 
@@ -160,7 +157,7 @@ impl Debug for Keys {
     }
 }
 
-/// The public half of a key, with the id that it gives the key.
+/// The public half of a key, with the id that it gives the key: the one way in which this program checks a signature, for whoever holds no more of the key.
 struct PublicHalf {
     /// The key's id.
     id: KeyId,
@@ -200,5 +197,12 @@ impl PublicHalf {
             id: KeyId::read(&URL_SAFE_NO_PAD.encode(Sha256::digest(named)))?,
             point: point.to_vec(),
         })
+    }
+}
+
+impl KnownKeys for PublicHalf {
+    fn holds(&self, key: &KeyId, message: &[u8], signature: &Signature) -> bool {
+        let by = UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, &self.point);
+        *key == self.id && by.verify(message, signature.bytes()).is_ok()
     }
 }

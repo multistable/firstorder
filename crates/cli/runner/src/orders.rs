@@ -1,27 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Whose word a runner takes for a work order: that of the engine that signed it, by the key that the runner was given, or, where it was given none, that of the program that hands it the claim.
 
-use std::fmt::Debug;
+use std::fmt::{self, Debug, Formatter};
 use std::sync::Arc;
 
-use wire::access::{KeyId, Signature};
+use wire::access::KnownKeys;
 use wire::flow::HandedClaim;
 
 use crate::WhyUnstarted;
 
-/// The key that signs the work orders of a cell's engine, by which a signature is checked and none is made. Whoever runs a pool gives it to the pool's runner, and never the program that hands the runner its claims, since it tells what that program wrote itself.
-pub trait OrderKey: Debug + Send + Sync {
-    /// Returns whether `signature` is one of `message`, byte for byte, by the key whose id is `key`, where that is this one.
-    fn holds(&self, key: &KeyId, message: &[u8], signature: &Signature) -> bool;
-}
-
 /// What a runner starts an attempt from, a closed set.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub enum Orders {
-    /// The work order that its engine signed, by this key, and nothing that its claim holds beside it but the attempt's token.
-    SignedBy(Arc<dyn OrderKey>),
+    /// The work order that its engine signed, by the key that this knows, and nothing that its claim holds beside it but the attempt's token. Whoever runs a pool gives the pool's runner that key, and never the program that hands the runner its claims, since it tells what that program wrote itself.
+    SignedBy(Arc<dyn KnownKeys>),
     /// The work order as the program handed it, with no check of who wrote it, since the runner was given no key.
     Unchecked,
+}
+
+/// Which of the two it is, and nothing of a key.
+impl Debug for Orders {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::SignedBy(_) => "SignedBy",
+            Self::Unchecked => "Unchecked",
+        })
+    }
 }
 
 impl Orders {

@@ -11,7 +11,7 @@ use axum::Router;
 use firstorder_http::testing::of_http_alone;
 use serde_json::Value;
 use tokio::net::TcpListener;
-use wire::access::{KeyId, Signature, Signatures, Unsigned};
+use wire::access::{KeyId, KnownKeys, Signature, Signatures, Unsigned};
 
 /// The longest that a test waits for what it asked: past it the test fails by its own words, since the runner ends it only a second later.
 pub(crate) const WAIT: Duration = Duration::from_secs(3);
@@ -55,7 +55,9 @@ impl Signatures for Known {
         let made = Signature::new([1; 64]);
         ready(self.signs.then_some(made).ok_or(Unsigned))
     }
+}
 
+impl KnownKeys for Known {
     fn holds(&self, key: &KeyId, _: &[u8], signature: &Signature) -> bool {
         *key == self.key && *signature.bytes() == [1; 64]
     }

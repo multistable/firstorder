@@ -4,7 +4,7 @@ The crate `runner/`, the package `firstorder-runner`, of the row `cli`, whose [h
 
 ## Rules
 
-- **What stands outside a runner stands behind a trait of its own, and nothing else does:** the program, `ProgramCalls`; the place where the pool runs turns, `Launcher`; and the engine's key, `OrderKey`, which checks a work order and signs none. Each is earned by the outside world, as [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md) asks. The first is made over the crate `client`, which alone names the library of HTTP; the third is given by whatever starts a runner. What every launcher must do is its suite, which each launcher's tests call. Held by review.
+- **What stands outside a runner stands behind a trait, and nothing else does:** the program, `ProgramCalls`; the place where the pool runs turns, `Launcher`; and the engine's key, wire's `KnownKeys`, which checks a work order and signs none. Each is earned by the outside world, as [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md) asks. The first is made over the crate `client`, which alone names the library of HTTP; the third is given by whatever starts a runner. What every launcher must do is its suite, which each one's tests call. Held by review.
 - **A runner keeps nothing from one round to the next, and its launcher knows what the pool holds from the pool alone,** so that a runner that starts again, or takes another's place, goes on from there. Held by `a_new_runner_on_the_same_pool_makes_the_same_next_call`, and by the suite.
 - **An attempt's first process on a machine is the built program as its supervisor, and no shell,** a role and no command, which `main` takes from the name that the program is started under, `SUPERVISOR`. It alone signals the attempt's group of processes, only while it has not collected the program that leads it, and it starts the file that was named, or nothing. Held by SEC-001, `the_supervisors_name_reaches_no_command` and `a_file_of_no_known_form_never_begins_and_no_shell_runs_it`, and by review.
 - **On a machine, whether an attempt runs is told by the lock on its output, and never by a process's number,** and `src/machine/folder.rs` says what its program can spoil. One whose folder is shut stands as one that runs, and a person is told of it by one log line at `error` for as long as its launcher finds it shut. Held by `an_ending_that_is_no_plain_file_of_the_supervisors_is_silent` and `an_attempt_whose_folder_is_shut_is_held_still`, and the lock by review.
@@ -28,7 +28,7 @@ The crate `runner/`, the package `firstorder-runner`, of the row `cli`, whose [h
 <!-- end generated map -->
 - [`src/runner.rs`](src/runner.rs): `Runner`, one round, and its `Outcome`.
 - [`src/rounds.rs`](src/rounds.rs): the loop, `Runner::run`, its end and log lines.
-- [`src/orders.rs`](src/orders.rs): what a runner starts an attempt from, `Orders`, and `OrderKey`.
+- [`src/orders.rs`](src/orders.rs): what a runner starts an attempt from, `Orders`.
 - [`src/calls.rs`](src/calls.rs): `ProgramCalls` and `Unanswered`.
 - [`src/http.rs`](src/http.rs): `ProgramOverHttp`, and the bound of a call.
 - [`src/launcher.rs`](src/launcher.rs): `Launcher`, and its failure.
