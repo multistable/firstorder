@@ -13,9 +13,9 @@ use crate::Email;
 use crate::people::Hidden;
 
 /// How many seconds ahead of the program's time an identity token may say that it was issued, since two clocks differ.
-const AHEAD: u32 = 60;
+pub(crate) const AHEAD: u32 = 60;
 
-/// An issuer: whom a cell trusts to say who a person is, by its name. Two names are one issuer only where each character is the same: neither is folded, trimmed or read as an address.
+/// An issuer: whom a cell trusts to say who a person is, or which workload a program is, by its name. Two names are one issuer only where each character is the same: neither is folded, trimmed or read as an address.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Issuer(String);
 
@@ -43,7 +43,7 @@ impl Issuer {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotAnIssuer;
 
-/// The subject (of an identity): the issuer's own id for a person, which it gives nobody else, 1 to 255 characters of ASCII, its case kept: `OpenID` Connect Core 1.0, section 2. Its `Debug` writes the type alone, and so does that of whatever holds one.
+/// The subject (of an identity): the issuer's own id for a person, or for a workload, which it gives nobody else, 1 to 255 characters of ASCII, its case kept: `OpenID` Connect Core 1.0, section 2. Its `Debug` writes the type alone, and so does that of whatever holds one.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Subject(String);
 

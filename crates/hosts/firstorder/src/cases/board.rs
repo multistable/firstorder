@@ -5,14 +5,11 @@
 
 use std::num::NonZeroU32;
 
-use board_domain::{
-    AgentFacts, Attempt, Author, Cited, Citing, Engineer, Entering, Gate, Presence, Withdrawers,
-};
+use board_domain::{AgentFacts, Attempt, Engineer, Entering, Gate, Presence};
 use cli::Ruled;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use wire::access::Role as PersonRole;
-use wire::board::{ActorId, CheckState, CommentId, Grounds, Holder, Role};
+use wire::board::{ActorId, CheckState, Holder, Role};
 use wire::{Code, Time};
 
 use super::answer;
@@ -59,26 +56,8 @@ struct Facts {
     signoff: Option<wire::Open<CheckState>>,
     /// When the card was closed.
     closed_at: Option<Time>,
-    /// The comment that the move cites.
-    cited: Option<CitedComment>,
-    /// Who asked for the card.
-    reporter: ActorId,
-    /// Who owns the card. Absent where its reporter does.
-    owner: Option<ActorId>,
     /// The reopen window, in whole days.
     reopen_within_days: u32,
-}
-
-/// A cited comment, as the agent's table reads it.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CitedComment {
-    /// The comment.
-    comment: CommentId,
-    /// Who wrote it.
-    author: ActorId,
-    /// What sort of actor wrote it.
-    by: ByWord,
 }
 
 /// A gate, as a case writes it.
@@ -101,62 +80,6 @@ enum AttemptWord {
     Live,
     /// See [`Attempt::Ended`].
     Ended,
-}
-
-/// The arguments of `board.citation`.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Citation {
-    /// The role that the move enters.
-    to: Role,
-    /// The cited comment. Absent where it is not on the card.
-    cited: Option<CitedWords>,
-    /// Who asked for the card.
-    reporter: ActorId,
-    /// Who owns the card. Absent where its reporter does.
-    owner: Option<ActorId>,
-    /// When the card's brief was handed in.
-    brief_at: Option<Time>,
-}
-
-/// A cited comment, as the citation's rule reads it.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CitedWords {
-    /// Who wrote it.
-    author: ActorId,
-    /// What sort of actor wrote it.
-    by: ByWord,
-    /// When it was written.
-    at: Time,
-}
-
-/// What sort of actor wrote a comment, as a case writes it.
-#[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum ByWord {
-    /// A person whose role is owner.
-    Owner,
-    /// A person whose role is engineer.
-    Engineer,
-    /// A person whose role is reporter.
-    Reporter,
-    /// A person whose role is guest.
-    Guest,
-    /// An agent.
-    Agent,
-    /// An extension.
-    Extension,
-    /// The platform.
-    Platform,
-}
-
-/// The arguments of `board.citable`.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Citable {
-    /// The role that the move enters.
-    to: Role,
 }
 
 /// The arguments of `board.engineer_for`.
@@ -222,9 +145,12 @@ struct Reassignee {
 /// Answers `board.agent_move`.
 pub(super) fn agent_move(case: &Value) -> Ruled {
     answer(case, |args: AgentMove| {
-        let verdict =
-            board_domain::judge_agent_move(args.from, args.to, &facts(args.facts), args.now);
-        judged(verdict.map(|grounds| cites(&grounds)))
+        judged(board_domain::judge_agent_move(
+            args.from,
+            args.to,
+            &facts(args.facts),
+            args.now,
+        ))
     })
 }
 
@@ -235,31 +161,9 @@ pub(super) fn agent_moves(case: &Value) -> Ruled {
         Value::Array(
             choices
                 .into_iter()
-                .map(|(to, verdict)| json!([to, judged(verdict.map(|grounds| cites(&grounds)))]))
+                .map(|(to, verdict)| json!([to, judged(verdict)]))
                 .collect(),
         )
-    })
-}
-
-/// Answers `board.citation`.
-pub(super) fn citation(case: &Value) -> Ruled {
-    answer(case, |args: Citation| {
-        let cited = args.cited.map(|words| Cited {
-            author: words.author,
-            by: author(words.by),
-            at: words.at,
-        });
-        let withdrawers = withdrawers(args.reporter, args.owner);
-        let verdict =
-            board_domain::judge_citation(args.to, cited.as_ref(), &withdrawers, args.brief_at);
-        judged(verdict.map(|()| None))
-    })
-}
-
-/// Answers `board.citable`.
-pub(super) fn citable(case: &Value) -> Ruled {
-    answer(case, |args: Citable| {
-        Value::Bool(board_domain::citable(args.to))
     })
 }
 
@@ -293,13 +197,10 @@ pub(super) fn reassignee(case: &Value) -> Ruled {
     })
 }
 
-/// Writes a judgement: allowed, with the comment it cites where it cites one, or refused with its code.
-fn judged(verdict: Result<Option<CommentId>, Code>) -> Value {
+/// Writes a judgement: allowed, or refused with its code.
+fn judged(verdict: Result<(), Code>) -> Value {
     match verdict {
-        Ok(cited) => match cited {
-            Some(comment) => json!({"allowed": {"cites": comment}}),
-            None => json!({"allowed": {}}),
-        },
+        Ok(()) => json!({"allowed": {}}),
         Err(code) => json!({"refused": code}),
     }
 }
@@ -316,21 +217,7 @@ fn facts(facts: Facts) -> AgentFacts {
         brief: facts.brief,
         signoff: facts.signoff,
         closed_at: facts.closed_at,
-        cited: facts.cited.map(|cited| Citing {
-            comment: cited.comment,
-            author: cited.author,
-            by: author(cited.by),
-        }),
-        withdrawers: withdrawers(facts.reporter, facts.owner),
         reopen_within_days: facts.reopen_within_days,
-    }
-}
-
-/// Returns who may withdraw a card that `reporter` asked for and `owner` owns, or its reporter where the case names no owner.
-fn withdrawers(reporter: ActorId, owner: Option<ActorId>) -> Withdrawers {
-    Withdrawers {
-        reporter,
-        owner: owner.unwrap_or(reporter),
     }
 }
 
@@ -340,19 +227,6 @@ const fn gate(word: GateWord) -> Gate {
         GateWord::Gated => Gate::Gated,
         GateWord::Ungated => Gate::Ungated,
         GateWord::Untyped => Gate::Untyped,
-    }
-}
-
-/// Reads the sort of a comment's author.
-const fn author(word: ByWord) -> Author {
-    match word {
-        ByWord::Owner => Author::Person(PersonRole::Owner),
-        ByWord::Engineer => Author::Person(PersonRole::Engineer),
-        ByWord::Reporter => Author::Person(PersonRole::Reporter),
-        ByWord::Guest => Author::Person(PersonRole::Guest),
-        ByWord::Agent => Author::Agent,
-        ByWord::Extension => Author::Extension,
-        ByWord::Platform => Author::Platform,
     }
 }
 
@@ -368,12 +242,4 @@ fn engineers(words: Vec<EngineerWords>) -> Vec<Engineer> {
             },
         })
         .collect()
-}
-
-/// Returns the comment that a move's grounds cite, where they cite one.
-const fn cites(grounds: &Grounds) -> Option<CommentId> {
-    match grounds {
-        Grounds::Cited(comment) => Some(*comment),
-        Grounds::Platform(_) | Grounds::Own => None,
-    }
 }

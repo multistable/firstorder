@@ -45,7 +45,7 @@ const NO_ENDPOINT: &str = "No endpoint of the board's refuses with this code tod
 /// The fix of a refusal that only a person's own session may lift, which a browser that they signed in from has and no token is.
 pub(crate) const A_PERSON: &str = "Leave it to a person, who does it signed in from a browser, by an address of their own, where the program knows its public address: no token that this door reads is such a session, and a laptop's, the owner's own among them, is an agent's.";
 
-/// The fix of `no_comment`, and of `not_on_card`, whose words are a comment.
+/// The fix of `no_comment`.
 const NO_COMMENT: &str = "Name a comment that the card holds, by an id that its card view lists under `comments`, and send the command again under a new key.";
 
 /// The fix of `no_ask`.
@@ -110,7 +110,7 @@ const NOT_PERMITTED: (&str, &str) = (
 const NEVER_WAIVABLE: &str = "Send nothing: no one waives the check or says that it is not needed, and it settles as its own runs say.";
 
 /// The fix of `not_an_engineer`.
-const NOT_AN_ENGINEER: &str = "Name a person whom the policy in force lists as an `engineer`: assign the card to one, or cite words that one wrote, for which an `owner`'s serve too, and those of whoever holds `admin` at the organisation; and send the command again under a new key.";
+const NOT_AN_ENGINEER: &str = "Name a person whom the policy in force lists as an `engineer`, and send the command again under a new key.";
 
 /// The fix of `not_an_owner`.
 const NOT_AN_OWNER: &str = "Name a person whom the policy in force lists as an `owner`, an `engineer` or a `reporter`, or who holds `admin` at the organisation, and send the command again under a new key.";
@@ -181,6 +181,7 @@ macro_rules! unmet {
             | Code::PersonColumn
             | Code::PlatformColumn
             | Code::NotCitable
+            | Code::NotOnCard
             | Code::NotAPerson
             | Code::BeforeBrief
             | Code::NotTheReporter
@@ -228,7 +229,7 @@ macro_rules! unmet {
 const fn known(code: Code, doing: Doing) -> &'static str {
     match code {
         Code::NoCard => of(doing, NO_CARD),
-        Code::NoComment | Code::NotOnCard => NO_COMMENT,
+        Code::NoComment => NO_COMMENT,
         Code::NoAsk => NO_ASK,
         Code::NoLink => NO_LINK,
         Code::NoTag => NO_TAG,

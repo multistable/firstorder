@@ -73,13 +73,14 @@ pub fn laptop_token_at(org: &str, shown: Option<&str>) -> Result<Token, NoBearer
     token_at(org, shown, &[TokenType::Laptop])
 }
 
-impl<A, B, P, M, S> PoolMaker for PoolParts<A, B, P, M, S>
+impl<A, B, P, M, S, I> PoolMaker for PoolParts<A, B, P, M, S, I>
 where
     A: SignIns<Unit = B::Unit>,
     B: Store,
     P: Pools<Unit = B::Unit>,
     M: Means,
     S: Signatures,
+    I: Send + Sync,
 {
     async fn maker_of(&self, token: &Token) -> Result<Result<SignedIn, NoBearer>, Failure> {
         let found = actor_of(&self.access, token).await;
@@ -101,13 +102,14 @@ where
     }
 }
 
-impl<A, B, P, M, S> PoolParts<A, B, P, M, S>
+impl<A, B, P, M, S, I> PoolParts<A, B, P, M, S, I>
 where
     A: Access<Unit = B::Unit>,
     B: Store,
     P: Pools<Unit = B::Unit>,
     M: Means,
     S: Signatures,
+    I: Send + Sync,
 {
     /// Makes the pool `id` as `spec` writes it, with one slot of each kind of session where it states none, and a token by which the pool proves itself, for the caller that `asking` gives under the policy in force, where they may make it.
     ///
@@ -137,7 +139,6 @@ where
             organisation: &self.organisation,
             caller: &caller,
             listed: &judging.listed,
-            cites: None,
             board: None,
         };
         let later = has.then_some(Target::Organisation);

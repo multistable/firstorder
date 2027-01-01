@@ -11,7 +11,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use board_infrastructure::PostgresStore;
 use board_infrastructure::testing::{DatabaseRole, Empty, bound_to};
 use firstorder_board_application::{
-    Addressed, Declared, Judging, Sender, Sent, Store, access, follow, keep_policy_files,
+    Addressed, Data, Declared, Judging, MayRead, Sender, Sent, Store, access, follow,
+    keep_policy_files,
 };
 use wire::Refusal;
 use wire::access::{At, Caller, GrantGiven, GrantId, OrganisationId, Role, Surface, To};
@@ -121,7 +122,13 @@ pub(crate) async fn kept(boards: &[&str]) -> Empty {
     empty
 }
 
-/// Returns the policy that states `boards`, the first that the store keeps, as its caller holds it: the person of [`person`] an engineer, and the one of [`first_owner`] its owner.
+/// What the turns of a team may read whose policy lets an investigation read internal data alone, as a build does: none of its words is held.
+const INTERNAL_ALONE: MayRead = MayRead {
+    build: Data::Internal,
+    investigate: Data::Internal,
+};
+
+/// Returns the policy that states `boards`, the first that the store keeps, as its caller holds it: the person of [`person`] an engineer, and the one of [`first_owner`] its owner; and every turn one that reads internal data alone, so that none of its words is held.
 pub(crate) fn judging(boards: &[&str]) -> Judging {
     let policy = Policy::read(&files(boards)).unwrap();
     Judging {
@@ -131,6 +138,7 @@ pub(crate) fn judging(boards: &[&str]) -> Judging {
         boards: policy.boards.in_force(default_board()),
         tags: BTreeMap::new(),
         engineers: Vec::new(),
+        may_read: INTERNAL_ALONE,
         listed: BTreeMap::from([(person(), Role::Engineer), (first_owner(), Role::Owner)]),
         roles: BTreeMap::from([(person(), Role::Engineer), (first_owner(), Role::Owner)]),
         first_owner: Some(first_owner()),

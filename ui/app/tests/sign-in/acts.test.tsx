@@ -12,8 +12,10 @@ import {
   signedOut,
 } from "../../src/pages/sign-in/invented.ts";
 import type { SignInPort } from "../../src/pages/sign-in/port.ts";
+import { partsAs } from "../helpers/markup.ts";
 import { kept, told } from "../helpers/page.tsx";
 import { enter, press, pressesOf, write } from "../helpers/presses.ts";
+import { still } from "../helpers/sign-in.tsx";
 
 /** What was done to the page: the calls of the port, where each act was taken, and each change of what the page holds. */
 interface Did {
@@ -83,6 +85,26 @@ test("each press is its own call of the port", () => {
     [[["signIn"]], [["join"]], [["goOn", "Quillmoor"]], [["cancel"]], [["signIn"]]].map(
       (calls) => ({ calls, taken: ["presses"], changes: [] }),
     ),
+  );
+});
+
+/**
+ * While the act of the page is sending, its mark stands in the place of its presses.
+ *
+ * Scenario: each state that has an act is drawn while it is sending.
+ *
+ * Expected behavior:
+ * - none has a press, Cancel beside Continue among them, and each says the act and that it is sending, once.
+ */
+test("while the act is sending, its mark takes the place of the presses", () => {
+  const sending = { at: "presses", act: "join" } as const;
+  const pages = [signedOut, firstSignIn, choosing, commandLine].map((port) =>
+    Body({ port, width: "desk", holding: still({ sending }) }),
+  );
+
+  expect(pages.map((page) => pressesOf(page))).toEqual([[], [], [], []]);
+  expect(pages.map((page) => partsAs(page, "k-sent").map((lines) => lines.at(-1)))).toEqual(
+    pages.map(() => ['"join\u00A0· sending"']),
   );
 });
 

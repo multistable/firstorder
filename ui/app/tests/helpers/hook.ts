@@ -32,29 +32,41 @@ export async function does(something: () => void): Promise<void> {
   });
 }
 
+/** A hook that runs: its value as it was last drawn, and what runs it again with something else. */
+export interface Running<Given, Value> {
+  readonly now: () => Value;
+  readonly give: (next: Given) => Promise<void>;
+}
+
 /**
- * Runs a hook, and returns what gives its value as it was last drawn. It sets two globals for React,
- * which the test puts back as it ends: that its changes are made by `does`, and a window with no frame.
+ * Runs a hook with what it is first given. It sets two globals for React, which the test puts back as it
+ * ends: that its changes are made by `does`, and a window with no frame.
  */
-export async function running<Value>(hook: () => Value): Promise<() => Value> {
+export async function running<Given, Value>(
+  hook: (given: Given) => Value,
+  first: Given,
+): Promise<Running<Given, Value>> {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("window", { HTMLIFrameElement: Object });
-  const given: Value[] = [];
+  const values: Value[] = [];
   /** Keeps what the hook gives, and draws nothing. */
-  function Runs(): null {
-    given.push(hook());
+  function Runs({ given }: { readonly given: Given }): null {
+    values.push(hook(given));
     return null;
   }
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- it stands for an element, as far as React reads one
   const root = createRoot(element() as HTMLElement);
-  await does(() => {
-    root.render(createElement(Runs));
-  });
-  return () => {
-    const last = given.at(-1);
+  const give = (given: Given): Promise<void> =>
+    does(() => {
+      root.render(createElement(Runs, { given }));
+    });
+  await give(first);
+  const now = (): Value => {
+    const last = values.at(-1);
     if (last === undefined) {
       throw new NotDrawn();
     }
     return last;
   };
+  return { now, give };
 }

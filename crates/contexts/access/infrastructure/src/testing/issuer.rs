@@ -75,6 +75,13 @@ impl StandIn {
         stand_in
     }
 
+    /// Returns a stand-in for the issuer of a cluster, which publishes the key of `signer` and describes itself as [`StandIn::vouches`] says.
+    pub async fn of_a_cluster(signer: &Signer) -> Self {
+        let stand_in = Self::publishing(&[signer.published()]).await;
+        stand_in.vouches();
+        stand_in
+    }
+
     /// Has the stand-in answer `answer` at `at`, one of its three paths, from now on.
     ///
     /// # Panics
@@ -145,6 +152,31 @@ impl StandIn {
             *own = json!(text.replace(&self.address(), at));
         }
         self.answers(DESCRIPTION, answer(200, &described));
+    }
+
+    /// Has the stand-in describe itself from now on as a cluster does, which vouches for the programs that it runs and signs nobody in: it says where its keys are, and of signing in a text that is no address, and nothing of a code.
+    pub fn vouches(&self) {
+        let name = self.address();
+        let described = json!({
+            "issuer": name,
+            "authorization_endpoint": "urn:kubernetes:programmatic_authorization",
+            "jwks_uri": format!("{name}{KEYS}"),
+            "response_types_supported": ["id_token"],
+        });
+        self.answers(DESCRIPTION, answer(200, &described));
+    }
+
+    /// Returns the claims of a token that the stand-in gives the workload `subject` for `audience`, as a cluster writes them: issued at `issued`, a number of seconds since the Unix epoch, taken from then on, and ending an hour later.
+    #[must_use]
+    pub fn workload(&self, subject: &str, audience: &str, issued: i64) -> Value {
+        json!({
+            "iss": self.address(),
+            "sub": subject,
+            "aud": [audience],
+            "iat": issued,
+            "nbf": issued,
+            "exp": issued + 3600,
+        })
     }
 
     /// Returns what a cell that trusts the stand-in expects of its tokens, as [`expected`] says.

@@ -40,6 +40,7 @@ mod tests {
     use std::num::NonZeroU32;
 
     use access_application::{Failure, Grants, Target};
+    use board_domain::MayRead;
     use wire::access::{Caller, GrantGiven, OrganisationId, Permission};
     use wire::board::{ActorId, PolicyNumber};
     use wire::endpoints::POLICY_ASKS;
@@ -86,6 +87,7 @@ mod tests {
             boards: Vec::new(),
             tags: BTreeMap::new(),
             engineers: Vec::new(),
+            may_read: MayRead::OF_THE_PROGRAM,
             listed: BTreeMap::new(),
             roles: BTreeMap::new(),
             first_owner: None,

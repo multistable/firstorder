@@ -141,7 +141,7 @@ fn the_commands_are_the_briefs_each_with_a_definition() {
 ///
 /// Expected behavior:
 /// - the kind has a field of the same name, of the same definition;
-/// - every command is paired, in the order of the brief, and 25 such arguments are found.
+/// - every command is paired, in the order of the brief, and 21 such arguments are found.
 #[test]
 fn a_command_names_each_thing_as_its_event_does() {
     let commands = schema(COMMANDS);
@@ -173,7 +173,7 @@ fn a_command_names_each_thing_as_its_event_does() {
             named += 1;
         }
     }
-    assert_eq!(named, 25);
+    assert_eq!(named, 21);
 }
 
 /// A command with every argument that it may leave out left out is written with none of them.
@@ -198,7 +198,7 @@ fn each_command_with_its_optional_arguments_left_out_writes_none_of_them() {
     }
 }
 
-/// A command reads past a field that it does not know, which a newer caller may send.
+/// A command reads past a field that it does not know, which a newer caller may send, but for the four that once took a person's words, as the test after this one says.
 ///
 /// Scenario: the sample of `note` is given a field that no program knows yet, and read.
 ///
@@ -218,6 +218,37 @@ fn a_command_reads_past_a_field_that_it_does_not_know() {
         serde_json::from_value::<Command>(newer).unwrap(),
         serde_json::from_value::<Command>(note).unwrap()
     );
+}
+
+/// A command that cites a person's words is refused as it is read, and never taken with its citation passed over in silence: nobody acts by what another wrote.
+///
+/// Scenario: `move`, `accept`, `decline` and `waive` are each given, beside the arguments of their sample, the id of a comment as `cites`; each is read as an endpoint reads it, with the citation and without it, and held to its command's definition.
+///
+/// Expected behavior:
+/// - with the citation, each is refused by a sentence that says that it does not know the field `cites`, and no definition admits it;
+/// - without it, each is read, and admitted.
+#[test]
+fn a_command_that_cites_a_persons_words_is_refused_as_it_is_read() {
+    let root = schema(COMMANDS);
+    for name in ["move", "accept", "decline", "waive"] {
+        let plain = written()
+            .into_iter()
+            .find(|command| command["command"] == name)
+            .unwrap()["args"]
+            .clone();
+        let mut citing = plain.clone();
+        citing["cites"] = json!("00000000-0000-0000-0000-000000000015");
+
+        let refused = endpoints::read(name, citing.to_string().as_bytes()).unwrap_err();
+        assert!(
+            refused.starts_with("unknown field `cites`, expected "),
+            "{name}: {refused}"
+        );
+        assert!(!admits(&definition(&root, name), &citing), "{name}");
+        let read = endpoints::read(name, plain.to_string().as_bytes());
+        assert!(read.is_ok(), "{name}: {read:?}");
+        assert!(admits(&definition(&root, name), &plain), "{name}");
+    }
 }
 
 /// A command that names a tag by a text that is no slug is refused as it is read, by the sentence of every id that is a slug, and its definition refuses it alike: an endpoint reads a request's body so, before the board judges anything.

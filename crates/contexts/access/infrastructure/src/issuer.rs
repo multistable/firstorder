@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An issuer that speaks `OpenID` Connect, asked over HTTPS: where a browser goes to be signed in, and what the code that it brings back is worth. Each question to it is the program's one call outward for it, never made a second time by itself, and a span of its own; nothing here writes a log line.
+//! An issuer that speaks `OpenID` Connect, asked over HTTPS: where a browser goes to be signed in, and what the code that it brings back is worth; and, of each that vouches for workloads, whether it signed a token. Each question to an issuer is the program's one call outward for it, never made a second time by itself, and a span of its own; nothing here writes a log line.
 //!
-//! What an issuer says of itself, its description and its keys, is read once for all who ask and kept in memory, by readings that are the program's own and no asker's. The one clock that is read is the runtime's own, which says how long an answer has taken and how long ago the keys were read again, and never what the time is.
+//! What an issuer says of itself, its description and its keys, is read once for all who ask and held in memory for an hour, by readings that are the program's own and no asker's. The one clock that is read is the runtime's own, which says how long an answer has taken and how long ago each of the two was read, and never what the time is.
 
+mod clusters;
 mod description;
 mod keys;
+mod reader;
 mod reading;
 mod token;
 
 use std::fmt::{self, Display, Formatter};
-use std::sync::Arc;
 use std::time::Duration;
 
 use access_domain::sign_in::{self, Asked, Claims, Expected, Verifier};
@@ -28,13 +29,13 @@ use serde::Deserialize;
 use tokio::time::{Instant, timeout_at};
 use tracing::{Instrument as _, Span};
 
+pub use clusters::ClusterIssuers;
+use description::Description;
 pub use description::safe_address;
-use description::{Description, well_known};
-use keys::Keys;
-use reading::Kept;
+use reader::Reader;
 use token::Token;
 
-/// How long a person waits for the issuer at the most, however many questions what they ask comes to and whatever reading they wait for, with nothing on their screen; and how long a reading has to its end, whoever waits for it.
+/// How long a person, or a workload, waits for the issuer at the most, however many questions what they ask comes to and whatever reading they wait for, with nothing on their screen; and how long a reading has to its end, whoever waits for it.
 const LONGEST: Duration = Duration::from_secs(10);
 
 /// How many bytes of an answer are read. A description, a set of keys and one person's tokens are each a few thousand; past this an answer is no issuer's, and the program's memory is not its sender's to fill.
@@ -46,20 +47,12 @@ const SCOPE: &str = "openid email";
 /// An issuer that speaks `OpenID` Connect, which knows this program as a client with no secret, one that proves by a verifier that it began what it ends.
 #[derive(Debug)]
 pub struct OpenIdIssuer {
-    /// Its name, which its description must give, character by character.
-    name: sign_in::Issuer,
     /// This program, by the id that it knows it by.
     client: sign_in::Client,
     /// The address that it sends a browser back to, character by character as it was given it.
     back: String,
-    /// The address at which it describes itself.
-    well_known: Uri,
-    /// What asks it.
-    asker: Asker,
-    /// Its description.
-    description: Kept<Description>,
-    /// Its keys.
-    keys: Kept<Keys>,
+    /// What reads it.
+    reader: Reader<Description>,
 }
 
 /// What asks an issuer over HTTP: a client that follows no redirect, keeps no connection and asks nothing a second time. A clone is another handle on the same one.
@@ -106,40 +99,11 @@ impl OpenIdIssuer {
     ///
     /// The case of [`Unbuilt`] that holds.
     pub fn new(expected: &Expected, back: String) -> Result<Self, Unbuilt> {
-        let well_known = well_known(&expected.issuer).ok_or(Unbuilt::Address)?;
-        let connector = HttpsConnectorBuilder::new()
-            .with_provider_and_native_roots(crypto())
-            .map_err(|error| Unbuilt::Roots(error.to_string()))?
-            .https_or_http()
-            .enable_http1()
-            .build();
-        let asking = legacy::Client::builder(TokioExecutor::new())
-            .retry_canceled_requests(false)
-            .pool_max_idle_per_host(0)
-            .build(connector);
         Ok(Self {
-            name: expected.issuer.clone(),
             client: expected.client.clone(),
             back,
-            well_known,
-            asker: Asker(asking),
-            description: Kept::nothing(),
-            keys: Kept::nothing(),
+            reader: Reader::new(expected.issuer.clone(), Description::read)?,
         })
-    }
-
-    /// Returns the issuer's description, by the reading that others wait for or by one of its own, where the program does not hold it yet.
-    async fn description(&self) -> Result<Arc<Description>, Away> {
-        self.description
-            .first(|by| {
-                let asker = self.asker.clone();
-                let (at, name) = (self.well_known.clone(), self.name.clone());
-                async move {
-                    let body = asker.read(&at, by).await?;
-                    Description::read(&body, &name).ok_or(Away::Unreadable)
-                }
-            })
-            .await
     }
 
     /// Returns the identity token that the issuer gives for `code` and `verifier`, as it is written.
@@ -166,7 +130,7 @@ impl OpenIdIssuer {
             CONTENT_TYPE,
             HeaderValue::from_static("application/x-www-form-urlencoded"),
         );
-        let answer = self.asker.asked(request, by).await?;
+        let answer = self.reader.asker.asked(request, by).await?;
         let body = answer.body?;
         if !answer.status.is_success() {
             return Err(refused(&body));
@@ -174,44 +138,28 @@ impl OpenIdIssuer {
         let given: Given = serde_json::from_slice(&body).map_err(|_| Away::Unreadable)?;
         Ok(given.id_token)
     }
-
-    /// Returns what `token` says, where one of the issuer's keys signed it. Where none of those that the program holds is known to be the token's, they are read again, or were within the minute, and the token is judged by what was read then, once more and no further.
-    async fn claims(
-        &self,
-        description: &Description,
-        token: &Token<'_>,
-    ) -> Result<Claims, NotExchanged> {
-        let keys = self
-            .keys
-            .first(|by| self.published(description, by))
-            .await?;
-        match token.claims(&keys) {
-            Err(why) if token.may_be_of_a_later_key(why) => {
-                let keys = self
-                    .keys
-                    .again(|by| self.published(description, by))
-                    .await?;
-                Ok(token.claims(&keys)?)
-            }
-            told => Ok(told?),
-        }
-    }
-
-    /// Returns the reading, which ends by `by`, of the keys that the issuer publishes now. It holds nothing of this adapter's own, since it may outlast whoever asked for it.
-    fn published(
-        &self,
-        description: &Description,
-        by: Instant,
-    ) -> impl Future<Output = Result<Keys, Away>> + Send + use<> {
-        let (asker, at) = (self.asker.clone(), description.keys.clone());
-        async move {
-            let body = asker.read(&at, by).await?;
-            Keys::read(&body).ok_or(Away::Unreadable)
-        }
-    }
 }
 
 impl Asker {
+    /// Returns what asks an issuer, whose server the machine's own roots of trust vouch for.
+    ///
+    /// # Errors
+    ///
+    /// [`Unbuilt::Roots`] where these are not read.
+    fn new() -> Result<Self, Unbuilt> {
+        let connector = HttpsConnectorBuilder::new()
+            .with_provider_and_native_roots(crypto())
+            .map_err(|error| Unbuilt::Roots(error.to_string()))?
+            .https_or_http()
+            .enable_http1()
+            .build();
+        let asking = legacy::Client::builder(TokioExecutor::new())
+            .retry_canceled_requests(false)
+            .pool_max_idle_per_host(0)
+            .build(connector);
+        Ok(Self(asking))
+    }
+
     /// Returns what the issuer holds at `address`.
     async fn read(&self, address: &Uri, by: Instant) -> Result<Vec<u8>, Away> {
         let mut request = Request::new(String::new());
@@ -278,7 +226,7 @@ impl Asker {
 impl Issuer for OpenIdIssuer {
     async fn begin(&self, asked: &Asked) -> Result<SignInAddress, Away> {
         let by = Instant::now() + LONGEST;
-        let address = &within(by, self.description()).await?.sign_in;
+        let address = &within(by, self.reader.description()).await?.sign_in;
         let query = Serializer::new(String::new())
             .extend_pairs([
                 ("response_type", "code"),
@@ -302,9 +250,13 @@ impl Issuer for OpenIdIssuer {
     ) -> Result<Claims, NotExchanged> {
         let by = Instant::now() + LONGEST;
         within(by, async {
-            let description = self.description().await?;
+            let description = self.reader.description().await?;
             let token = self.token(&description, code, verifier, by).await?;
-            self.claims(&description, &Token::read(&token)?).await
+            let token = Token::read(&token)?;
+            let said = self
+                .reader
+                .signed::<NotExchanged>(&description.keys, &token);
+            Ok(said.await?.claims()?)
         })
         .await
     }

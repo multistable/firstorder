@@ -12,7 +12,7 @@ use board_ports::{Failure, KeptReceipt, Read, Store};
 use sha2::{Digest as _, Sha256};
 use wire::access::{Caller, OrganisationId};
 use wire::board::{ActorId, CardId, CardKey, Command, CommandKey, Committed, Receipt};
-use wire::log::Entry;
+use wire::log::{Entry, Event};
 use wire::{Code, Open, Refusal};
 
 use crate::act::permitted::{Checking, Permitted, card, permitted};
@@ -49,7 +49,7 @@ impl From<Failure> for Stop {
     }
 }
 
-/// Who sends a command: all that a door knows of them, to which the board adds, for access's check, what it alone reads: whom the policy lists, the person whose words a turn cites and the board of a turn's card.
+/// Who sends a command: all that a door knows of them, to which the board adds, for access's check, what it alone reads: whom the policy lists and the board of a turn's card.
 #[derive(Clone, Copy, Debug)]
 pub struct Sender<'a> {
     /// The organisation that the caller's credential names.
@@ -229,7 +229,8 @@ async fn attempt<S: Store, A: Grants<S::Unit>>(
         // The unit wrote nothing, and is dropped.
         return Err(Stop::Raced);
     }
-    let (unit, now) = store.now(unit).await?;
+    // The receipt of a refusal keeps the unit's time too, which is read before it.
+    let (unit, _) = store.now(unit).await?;
     let checking = Checking {
         judging,
         organisation: sender.organisation,
@@ -239,7 +240,6 @@ async fn attempt<S: Store, A: Grants<S::Unit>>(
         read: locked.read.as_ref(),
         own: locked.own.as_ref(),
         from: from.as_ref(),
-        now,
     };
     let (unit, checked) = permitted(access, unit, &checking)
         .await
@@ -392,7 +392,7 @@ fn refused_first(
     })
 }
 
-/// Returns what a command to `card` committed with `entries`, the lines that it wrote: the card's revision after them, or before them where none is the card's, `read`'s.
+/// Returns what a command to `card` committed with `entries`, the lines that it wrote: the card's revision after them, or before them where none is the card's, `read`'s; and, where the words of one are held, that they are.
 fn committed(card: CardId, read: Option<&Card>, entries: &[Entry]) -> Committed {
     let revision = entries
         .iter()
@@ -409,5 +409,17 @@ fn committed(card: CardId, read: Option<&Card>, entries: &[Entry]) -> Committed 
         card,
         revision,
         seqs: entries.iter().map(|entry| entry.seq).collect(),
+        held: entries
+            .iter()
+            .any(holds)
+            .then(|| Committed::HELD.to_owned()),
     }
+}
+
+/// Returns whether the line `entry` holds words that are held, and that wait for the card's engineer: every one that is held is an ask, or is put as one beside its comment.
+fn holds(entry: &Entry) -> bool {
+    if let Event::AskPut(put) = &entry.event {
+        return put.held_for.is_some();
+    }
+    false
 }

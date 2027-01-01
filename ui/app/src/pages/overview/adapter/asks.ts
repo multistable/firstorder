@@ -6,7 +6,7 @@ import { ASK_KIND_VALUES, type ListedAsk, type Waiting } from "firstorder/contra
 import type { Check, KnownCheckState, KnownSubject } from "firstorder/contracts/commands";
 import type { Credentials } from "firstorder/send";
 
-import { actsOn, type CardActs, optionsOf, type Send } from "../../../shell/calls.ts";
+import { actsOn, type CardActs, optionsOf, type Send, type To } from "../../../shell/calls.ts";
 import type { Done } from "../../../shell/port.ts";
 import type { Acts, Asked, Wants } from "../port.ts";
 import type { Lacking } from "./lacking.ts";
@@ -15,7 +15,8 @@ import type { DayRead } from "./read.ts";
 /**
  * Returns what an ask wants of the reader, or nothing where no signed board of the page draws it: a trial;
  * a kind that the contract does not know; an ask whose words are left out, and its kind with them; and a
- * question that offers no answer, which words of the reader's own would answer.
+ * question that offers no answer, which words of the reader's own would answer. An agent's words that
+ * are held want nothing either, though a board draws them, since no command passes them on.
  */
 function wantsOf(ask: ListedAsk): Wants | undefined {
   switch (ASK_KIND_VALUES.find((known) => known === ask.kind)) {
@@ -26,6 +27,7 @@ function wantsOf(ask: ListedAsk): Wants | undefined {
     case "signoff":
       return { kind: "sign-off" };
     case "trial":
+    case "held":
     case undefined:
       return undefined;
   }
@@ -63,6 +65,8 @@ const SIGNED_OFF = {
 /** What an act on an ask is sent by, all of it of the one ask that the page named. */
 interface Named {
   readonly ask: ListedAsk;
+  /** Its card, as the page read it. */
+  readonly to: To;
   /** The revision by which its card's brief is accepted, where that is what it asks for. */
   readonly brief: number | undefined;
   /** The acts that more than one page takes, on its card. */
@@ -85,8 +89,8 @@ export function actsOf(
   const asks = new Map<string, Named>();
   for (const { ask, brief } of waiting) {
     if (ask !== undefined) {
-      const on = actsOn(credentials, { org, card: ask.card.id }, send);
-      asks.set(nameOf(ask), { ask, brief, on });
+      const to = { org, card: ask.card.id, revision: ask.card.revision };
+      asks.set(nameOf(ask), { ask, to, brief, on: actsOn(credentials, to, send) });
     }
   }
   const by = (name: string, act: (named: Named) => Done): Done => {
@@ -99,12 +103,9 @@ export function actsOf(
     // own too, and they look again. A sign-off that is pinned to the patches that were seen takes its
     // place, once landing builds one.
     signOff: (name) =>
-      by(name, ({ ask: { card } }) =>
-        send(
-          "sign off",
-          { org, card: card.id },
-          { ...SIGNED_OFF, expect: card.revision },
-          (at, { expect, ...check }) => cards.check(credentials, { ...at, expect }, check),
+      by(name, ({ ask: { card }, to }) =>
+        send("sign off", to, { ...SIGNED_OFF, expect: card.revision }, (at, { expect, ...check }) =>
+          cards.check(credentials, { ...at, expect }, check),
         ),
       ),
     accept: (name) =>

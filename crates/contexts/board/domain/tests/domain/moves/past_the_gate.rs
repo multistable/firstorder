@@ -22,12 +22,9 @@ fn decided(
         .map_err(|refused| (code_of(&refused), refused.to_string()))
 }
 
-/// Returns an agent's move into `role`, citing nothing.
+/// Returns a move into `role`.
 fn to(role: Role) -> Command {
-    Command::Move(Move {
-        to: role,
-        cites: None,
-    })
+    Command::Move(Move { to: role })
 }
 
 /// An agent's move out of a role that waits for a yes into accepted work, where no row of its table opens it, is refused whatever was decided of the card, by a sentence said of the card refused: it stands short of the gate, and the mover's table opens no move of it from there. An ungated card in intake is short of the gate too, and passes it by the row for ungated cards, without a yes.

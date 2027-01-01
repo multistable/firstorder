@@ -13,7 +13,7 @@ import type { SignInPort } from "./port.ts";
 /** The page, in whichever of its states the port says. */
 export function SignInPage({ port }: { readonly port: SignInPort }): ReactElement {
   const { width, theme } = useFit();
-  const holding = useHolding<Held, ActPlace>(AT_FIRST);
+  const holding = useHolding<Held, ActPlace>(port, AT_FIRST);
   return (
     <Ground width={width} theme={theme} lit={false}>
       <Body port={port} width={width} holding={holding} />
