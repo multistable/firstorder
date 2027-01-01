@@ -23,8 +23,8 @@ use firstorder_wire::object::{BoardSpec, Object, PoolSpec, SettingsSpec, Write, 
 use firstorder_wire::policy::{self, Checked, PolicyWhole, Tag};
 use firstorder_wire::{
     CaseAnswer, CaseAnswers, Code, Description, Envelope, Listing, NextAction, Outcome, Page,
-    Param, Problems, Raised, Readiness, Refusal, Sample, Saying, Scalar, Served, Smoke, Unfinished,
-    Up, generated,
+    Param, Problems, Raised, Readiness, Refusal, Sample, Saying, Scalar, Served, SkillInstalled,
+    SkillShown, Smoke, Unfinished, Up, generated,
 };
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -303,6 +303,8 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             envelopes(Description::samples(), vec![usage()]),
         ),
         plain::<Listing>("contracts/listing.json"),
+        plain::<SkillShown>("contracts/skill-show.json"),
+        plain::<SkillInstalled>("contracts/skill-install.json"),
         (
             "contracts/dev-cases.json",
             envelopes(vec![case_answers()], vec![usage()]),
