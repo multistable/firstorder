@@ -128,7 +128,10 @@ fn worded(values: Values, example: Option<String>, fresh: String) -> String {
     }
 }
 
-/// Returns the lines that give `command` each argument that its form takes, one line for each flag of its either where it takes one: each value as [`worded`] gives it, of what the command's own examples write, and of UUIDs counted down from the last, which no sample of the published language holds and every id and name of it reads.
+/// Each flag of an either, with a flag that its leaf refuses beside it, which goes with the other one alone.
+const NOT_BESIDE: [(&str, &str); 2] = [("--body", "--file"), ("--pass", "--reply-to")];
+
+/// Returns the lines that give `command` each argument that its form takes, one line for each flag of its either where it takes one, without those that [`NOT_BESIDE`] says: each value as [`worded`] gives it, of what the command's own examples write, and of UUIDs counted down from the last, which no sample of the published language holds and every id and name of it reads.
 fn whole(command: &Command) -> Vec<String> {
     let mut made = u128::MAX;
     let mut value = |values: Values, example: Option<String>| {
@@ -137,7 +140,12 @@ fn whole(command: &Command) -> Vec<String> {
     };
     let left_out = command.form.either.map_or_else(
         || vec![None],
-        |either| vec![Some(either.other), Some(either.one)],
+        |either| {
+            vec![
+                Some((either.one, either.other)),
+                Some((either.other, either.one)),
+            ]
+        },
     );
     left_out
         .into_iter()
@@ -151,7 +159,10 @@ fn whole(command: &Command) -> Vec<String> {
                 line = format!("{line} {}", value(place.values, None));
             }
             for flag in command.form.flags {
-                if Some(flag.name) == left_out {
+                let refused = left_out.is_some_and(|(given, other)| {
+                    flag.name == other || NOT_BESIDE.contains(&(given, flag.name))
+                });
+                if refused {
                     continue;
                 }
                 line = match flag.takes {
@@ -246,7 +257,7 @@ fn unprinted(command: &Command, line: &str) -> (Vec<String>, usize) {
 
 /// Each card command prints each argument that its line gave, under its name and as it was typed, but one that its form withholds, which no part of its answer holds; so that an agent that keeps the answer alone knows what was asked, and a new card command is held from the change that lists it.
 ///
-/// Scenario: for each command of the list whose words open with `card`, each of its examples, and the lines that give every argument that its form takes, one for each flag of its either, are run under a new key against a server that answers what a command committed; and so are the latter with `é`, which is no key, as their key, which stands last. A line whose values do not all read is refused before the server is called, and is held as the others.
+/// Scenario: for each command of the list whose words open with `card`, each of its examples, and the lines that give every argument that its form takes, one for each flag of its either and without what goes with the other one alone, are run under a new key against a server that answers what a command committed; and so are the latter with `é`, which is no key, as their key, which stands last. A line whose values do not all read is refused before the server is called, and is held as the others.
 ///
 /// Expected behavior:
 /// - each answer prints under `args` each argument of its line, and an either's under the either's name with the flag that was given;
@@ -291,7 +302,7 @@ fn each_card_command_prints_each_argument_that_its_line_gave() {
     assert!(held.contains(&"card create") && held.contains(&"card link"));
 }
 
-/// Each word by place and each flag of a card command whose value may be any text and holds no words of a card: what names a card, a board, a kind of link, a thing outside, a type of card, a check, where to read more of one, or an option of an ask, and a command's key. An option's key is a name that its asker makes, and its text is withheld. What is here is printed and offered again as it was typed; any other is withheld, or is held to how it is written, as an id and a revision are.
+/// Each word by place and each flag of a card command whose value may be any text and holds no words of a card: what names a card, a board, a kind of link, a thing outside, a type of card, a check, where to read more of one, or an option of an ask, a file to read, and a command's key. An option's key is a name that its asker makes, and its text is withheld. What is here is printed and offered again as it was typed; any other is withheld, or is held to how it is written, as an id and a revision are.
 const NO_WORDS: &[&str] = &[
     "card",
     "--board",
@@ -303,6 +314,7 @@ const NO_WORDS: &[&str] = &[
     "--recommend",
     "--default",
     "--option",
+    "--file",
     "--key",
 ];
 
