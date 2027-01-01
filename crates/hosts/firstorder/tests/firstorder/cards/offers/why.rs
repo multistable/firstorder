@@ -13,11 +13,11 @@ use client::testing::{Answering, response};
 use pg::Bound;
 use serde_json::{Value, json};
 use wire::Sample;
-use wire::access::{Caller, Role, Surface};
+use wire::access::{ActorId, Caller, Role, Surface};
 use wire::board::Command;
 use wire::flow::{CardWhy, StateCode};
 
-use crate::calls::{CARD, create, kept_token, read, served};
+use crate::calls::{CARD, by, create, http, kept_token, pairs, served};
 use crate::cards::served::commanded;
 use crate::policy::folder;
 use crate::serve::{LOCAL, fresh, local};
@@ -93,14 +93,26 @@ fn brought(code: StateCode) -> Vec<(&'static str, Value)> {
     }
 }
 
-/// Creates the card `card` of `local`, of no type, by `token`, asked of `listen`, and brings it to where `code` says that it stands, as [`brought`] does: each command is its reporter's, the organisation's first admin at a page, so that whoever's laptop runs an offered line afterwards made none of the card's stops; and it is done on the database that `bound` is bound on as the program's own commands are, since a laptop's token puts no tag on a card that the policy declares.
-async fn stands(listen: SocketAddr, token: &str, bound: &Bound, card: &str, code: StateCode) {
+/// Returns the actor of the person whose token is `token`, as the program that listens at `listen` tells them.
+fn actor(listen: SocketAddr, token: &str) -> ActorId {
+    let (_, told) = http(listen, "GET", "/v1/caller", &pairs(&by(token, None)), "");
+    serde_json::from_value(told["result"]["actor"].clone()).unwrap()
+}
+
+/// Creates the card `card` of `local`, of no type, by `token`, asked of `listen`, and has `admin` bring it to where `code` says that it stands, as [`brought`] does, at a page: so whoever's laptop runs an offered line afterwards reported the card, and made none of its stops. Each command is done on the database that `bound` is bound on as the program's own are, since a laptop's token puts no tag on a card that the policy declares.
+async fn stands(
+    listen: SocketAddr,
+    token: &str,
+    admin: ActorId,
+    bound: &Bound,
+    card: &str,
+    code: StateCode,
+) {
     let key = format!("create-{card}");
     let (status, answer) = create(listen, token, &key, card, "fo", "Export the log");
     assert_eq!(status, 200, "{answer}");
-    let (_, view) = read(listen, token, card);
     let caller = Caller::Person {
-        actor: serde_json::from_value(view["result"]["reporter"].clone()).unwrap(),
+        actor: admin,
         role: Role::Owner,
         surface: Surface::Page,
     };
@@ -125,9 +137,9 @@ async fn stands(listen: SocketAddr, token: &str, bound: &Bound, card: &str, code
     }
 }
 
-/// The board takes each line that `card why` offers, as it stands once its placeholder is filled by any value that it lists, of the laptop of an engineer who made none of the card's stops, on a card that stands in the column, in the hands or under the tag that its state names: so whoever runs what is offered is not refused for it.
+/// The board takes each line that `card why` offers, as it stands once its placeholder is filled by any value that it lists, of the laptop of an engineer who reported the card and made none of its stops, on a card that stands in the column, in the hands or under the tag that its state names: so whoever runs what is offered is not refused for it.
 ///
-/// Scenario: the program's front serves the organisation `local`, made on an empty test database with a policy that lists Alan as an engineer, and in which a tag says that nobody accepts its card. Grace is its first admin. For each code that the contract publishes, `card why` is answered with it by a stand-in server; for each line that it offers then, by each value that the line's placeholder takes, a card of its own is created, and brought by Grace at a page to where the code says that it stands; and the line is run on that card by the built program, by the token of Alan's laptop.
+/// Scenario: the program's front serves the organisation `local`, made on an empty test database with a policy that lists Alan as an engineer, and in which a tag says that nobody accepts its card. Grace is its first admin. For each code that the contract publishes, `card why` is answered with it by a stand-in server; for each line that it offers then, by each value that the line's placeholder takes, Alan's laptop creates a card, and Grace brings it at a page to where the code says that it stands; and the line is run on that card by the built program, by the token of that laptop.
 ///
 /// Expected behavior:
 /// - each line is done, and none is refused;
@@ -147,7 +159,7 @@ async fn each_line_that_is_offered_is_one_that_the_board_takes_of_an_engineers_l
     let mut server = served(&test, &policy, "offers why", &[]);
     let bound = local(&test);
     let laptop = kept_token(&bound, LOCAL, "alan@example.com").await;
-    let admin = replace(&mut server.token, laptop);
+    let admin = actor(server.listen, &replace(&mut server.token, laptop));
     let contract: Value = serde_json::from_str(CARD_WHY).unwrap();
     let codes = contract["$defs"]["StateCode"]["examples"].clone();
     let codes: Vec<StateCode> = serde_json::from_value(codes).unwrap();
@@ -158,7 +170,7 @@ async fn each_line_that_is_offered_is_one_that_the_board_takes_of_an_engineers_l
         .flat_map(|code| offered(code).into_iter().map(move |line| (code, line)));
     for (n, (code, line)) in lines.enumerate() {
         let card = format!("00000000-0000-4000-8000-{n:012}");
-        stands(server.listen, &admin, &bound, &card, code).await;
+        stands(server.listen, &server.token, admin, &bound, &card, code).await;
         let line = line.replace(CARD, &card);
         let words: Vec<&str> = line.split(' ').skip(1).collect();
         let (exit, said) = commanded(&server, &words);
