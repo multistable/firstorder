@@ -47,6 +47,8 @@ pub(crate) enum Marked {
     Asked(AskId),
     /// A yes, a no or a duplicate link, which the platform's move follows.
     Decided,
+    /// A yes, by `card.accepted`.
+    Accepted,
     /// A no, by `card.declined` or by a move that declines.
     Declined,
     /// A pull of its opened, or merged.
@@ -101,7 +103,8 @@ impl Marks {
         let declined = |declines: bool| declines.then_some(Marked::Declined);
         let (what, too) = match Said::of(&entry.event) {
             Said::Turn(event) => (turned(event), None),
-            Said::Accepted | Said::Duplicate => (Some(Marked::Decided), None),
+            Said::Accepted => (Some(Marked::Decided), Some(Marked::Accepted)),
+            Said::Duplicate => (Some(Marked::Decided), None),
             Said::Declined => (Some(Marked::Decided), declined(true)),
             Said::Moved(moved) => (
                 Some(Marked::Moved),

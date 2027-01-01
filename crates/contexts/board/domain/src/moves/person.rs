@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A person's moves: an engineer moves a card anywhere, and anyone else only withdraws one that they reported or own. A move that means an act is judged as that act: into waiting to start accepts, into dropped declines and into done closes, so that a drag and a press are judged alike; but the move into dropped by the card's reporter or its owner withdraws it, and is no decline.
+//! A person's moves: an engineer moves a card anywhere but past a yes that it lacks, which is judged of every move apart, and anyone else only withdraws one that they reported or own. A move that means an act is judged as that act: into waiting to start accepts, into dropped declines and into done closes, so that a drag and a press are judged alike; but the move into dropped by the card's reporter or its owner withdraws it, and is no decline.
 
 use wire::Code;
 use wire::access::Role as PersonRole;

@@ -78,7 +78,7 @@ const OFFERS: [(&str, &[&str]); 28] = [
         &["card comment ABC-1 --body <body>", "card take ABC-1"],
     ),
     ("nothing_new", &["card comment ABC-1 --body <body>"]),
-    ("awaits_signoff", &["card move ABC-1 <role>"]),
+    ("awaits_signoff", &["card show ABC-1"]),
     ("landing", &["card close ABC-1 --how <how>"]),
     ("late", &[]),
     ("stood_still", &[]),
