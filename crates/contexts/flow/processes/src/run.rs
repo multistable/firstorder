@@ -34,7 +34,7 @@ pub enum NotTaken {
 /// Why the try of an effect that a card owes did not do what it was to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotPerformed {
-    /// The forge itself failed the reading of the card's pulls, so, and the engine asks it nothing until its rest ends: once a rest, whatever became of the try after that, which is told after it.
+    /// The forge itself failed the reading of the card's pulls, so, and the engine reads no card's until its rest ends: once a rest, whatever became of the try after that, which is told after it.
     NotRead(Failed),
     /// It failed so, or panicked, with why that was not kept, where it was to be and was not: the effect is due again after as long as it has been failing, from the try's end where a try began.
     Failed(FailedTry),
@@ -111,11 +111,11 @@ pub enum Told {
     },
     /// The beat failed, as given, before any organisation's portion, or as it renewed its lease, after which it took up nothing more: told each time, and the next beat tries again.
     Failed(Failure),
-    /// An effect that the organisation's card owes was not performed: told each time. The card is due as it was.
+    /// An effect that the organisation owes, by a card of it or a consent, was not performed: told each time. The card is due as it was.
     NotPerformed {
         /// The organisation.
         organisation: OrganisationId,
-        /// The effect, by its key, which names the card.
+        /// The effect, by its key, which names who owes it.
         effect: EffectKey,
         /// Why it was not.
         why: NotPerformed,

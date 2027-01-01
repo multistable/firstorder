@@ -13,11 +13,11 @@ mod tests;
 pub enum Failure {
     /// The board's store failed: beginning or finishing the unit, reading its time, the feed or every organisation's head, or keeping the platform's actor.
     Board(board_application::Failure),
-    /// The board's store was busy as the advance of a card, or the try of an effect that a card owes, came to write its lines: another unit held the head of the organisation's log for longer than the lock is waited for. The card's own lock was given, and every other advance and try of the organisation that writes a line would wait for the same head.
+    /// The board's store was busy as the advance of a card, or the try of an effect, came to write its lines: another unit held the head of the organisation's log for longer than the lock is waited for. The card's own lock was given, and every other advance and try of the organisation that writes a line would wait for the same head.
     HeadBusy,
     /// The flow's store failed.
     Flow(flow_ports::Failure),
-    /// Access's store failed as a pool's token, or its maker's, was looked up, or as a pool's maker was judged and its token kept.
+    /// Access's store failed as a pool's token, or its maker's, was looked up, as a pool's maker was judged and its token kept, or as a consent was read, bound by or ended.
     Access(access_application::Failure),
     /// The flow's store holds a due time for a card that the board does not hold, or an arrival names one.
     NoSuchCard(CardId),
@@ -29,7 +29,7 @@ pub enum Failure {
     NoToken,
     /// The engine could not have the work order of an offer (of an attempt) signed. The offer stands, as the advance's unit kept it, and no claim finds it until a later advance of its card has the order signed.
     NoSignature,
-    /// A card's advance panicked, or the taking of an arrival, or the try of an effect that a card owes. The engine's loop answers it, where it caught the panic; no use case does. The unit that the advance, the taking or the try held then keeps nothing, but where the panic came once the database was asked to keep it, which leaves it unknown whether the unit was kept.
+    /// A card's advance panicked, or the taking of an arrival, or the try of an effect. The engine's loop answers it, where it caught the panic; no use case does. The unit that the advance, the taking or the try held then keeps nothing, but where the panic came once the database was asked to keep it, which leaves it unknown whether the unit was kept.
     Panicked,
 }
 

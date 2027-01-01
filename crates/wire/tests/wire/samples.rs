@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use firstorder_wire::access::{
-    AutomationMade, CallerView, Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations,
-    Permission, PublishedPermission,
+    AutomationMade, CallerView, ConsentArrival, Migrated, OrgCreated, OrgInvited, OrganisationId,
+    Organisations, Permission, PublishedPermission,
 };
 use firstorder_wire::board::plan::Plan;
 use firstorder_wire::board::{
@@ -375,6 +375,10 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         (
             "contracts/delivery-arrival.json",
             json_of(DeliveryArrival::samples()),
+        ),
+        (
+            "contracts/consent-arrival.json",
+            json_of(ConsentArrival::samples()),
         ),
         plain::<DeliveryAnswer>("contracts/deliveries.json"),
         (

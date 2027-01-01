@@ -2,6 +2,7 @@
 //! The engine advances a card that is due: it takes the one step that the flow decides of the card, where nothing holds it back, and keeps when the card is next due, and whether it owes the reading of its pulls.
 
 mod aside;
+mod consent;
 mod delivery;
 mod filling;
 mod ordering;

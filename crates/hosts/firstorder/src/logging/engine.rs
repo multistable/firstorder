@@ -122,22 +122,27 @@ fn not_advanced(organisation: &OrganisationId, card: CardId, why: &NotAdvanced) 
     );
 }
 
-/// Writes the log line, at `warn`, of `effect`, which `organisation` owes and which was not performed, for `why`: it names the card that owes it. One whose try was late has no code, since nothing failed that has one. A failure that was to be kept and was not is one line too, which holds the code of that second failure as `unkept`.
+/// Writes the log line, at `warn`, of `effect`, which `organisation` owes and which was not performed, for `why`: it names the card that owes it, or the consent, and has no field of the other. One whose try was late has no code, since nothing failed that has one. A failure that was to be kept and was not is one line too, which holds the code of that second failure as `unkept`.
 fn not_performed(organisation: &OrganisationId, effect: EffectKey, why: &NotPerformed) {
-    let EffectKey::ReadPulls(card) = effect;
+    let (card, consent) = match effect {
+        EffectKey::ReadPulls(card) => (Some(display(card)), None),
+        EffectKey::BindInstallation(consent) => (None, Some(display(consent))),
+    };
     match why {
         NotPerformed::NotRead(failed) => tracing::warn!(
             event = "engine.read",
             outcome = "failed",
             org = %organisation,
-            card = %card,
+            card,
+            consent,
             code = read_code(*failed)
         ),
         NotPerformed::Failed(failed) => tracing::warn!(
             event = "engine.perform",
             outcome = "failed",
             org = %organisation,
-            card = %card,
+            card,
+            consent,
             code = failed.failure.code(),
             unkept = failed.unkept.as_ref().map(Failure::code)
         ),
@@ -145,7 +150,8 @@ fn not_performed(organisation: &OrganisationId, effect: EffectKey, why: &NotPerf
             event = "engine.perform",
             outcome = "late",
             org = %organisation,
-            card = %card
+            card,
+            consent
         ),
     }
 }

@@ -156,7 +156,10 @@ impl InOrganisation for Within {
     ) -> impl Future<Output = Result<Performed, Failure>> + Send {
         let mut owing = self.script.owing.iter();
         let owing = owing.find(|owing| owing.effect.id == effect).unwrap();
-        let EffectKey::ReadPulls(card) = owing.effect.key;
+        let card = match owing.effect.key {
+            EffectKey::ReadPulls(card) => card,
+            EffectKey::BindInstallation(_) => panic!("a script has a card owe each effect"),
+        };
         self.script
             .called(Some(&self.organisation), Call::Perform(effect, card));
         let resting = self.script.resting.iter();

@@ -53,6 +53,17 @@ pub(super) trait Kind: Sync {
     /// The store's failure.
     fn hold(&self, unit: Self::Unit) -> impl Future<Output = Result<Locked<Self>, Failure>> + Send;
 
+    /// Returns `held`, what the unit's lock read, as it stands once the last try of the effect is known to be one that nothing settled, which may have done the act: as it was, where the act may be done again; and, of an act that may not, as the unit then leaves it, which owes the act no more. The unit that begins a try asks this before its look, where there was such a try and the next may begin.
+    ///
+    /// # Errors
+    ///
+    /// The store's failure.
+    fn unsettled(
+        &self,
+        unit: Self::Unit,
+        held: Self::Held,
+    ) -> impl Future<Output = Result<Locked<Self>, Failure>> + Send;
+
     /// Judges by `judging`, the policy in force, whether the act is owed, given `held`, what the unit's lock read, and returns what it finds: none where the act is owed no more. Each of the two units asks this once it has locked the effect, the one that begins a try before the outside is called, and the one that settles it before [`Kind::record`], which is handed what that one found: so the two never judge apart.
     ///
     /// # Errors
