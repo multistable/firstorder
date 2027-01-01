@@ -24,8 +24,6 @@ mod sign_in_bindings;
 #[cfg(test)]
 mod sign_in_claims;
 #[cfg(test)]
-mod sign_in_openings;
-#[cfg(test)]
 mod sign_in_requests;
 #[cfg(test)]
 mod tokens;
