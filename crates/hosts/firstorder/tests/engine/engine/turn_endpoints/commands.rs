@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's commands as a turn sends them over HTTP, by the token of its attempt: which are taken of a turn of each kind (of session), against the golden file `sent.txt`; whose the lines are that they write, and what they name; and what is refused before the board is asked. What the endpoint reads of a request, and what each refusal says to do, is in the test target's own `endpoints/turns/commands.rs`.
+//! The board's commands as a turn sends them over HTTP, by the token of its attempt: which are taken of a turn of each kind (of session), against the golden file `sent.txt`; whose the lines are that they write, and what they name; and what is refused before the board is asked; and, in `persons`, whether the ask that a turn is told to put leads to an act that is a person's. What the endpoint reads of a request, and what each refusal says to do, is in the test target's own `endpoints/turns/commands.rs`.
+
+mod persons;
 
 use std::collections::BTreeMap;
 use std::convert::identity;

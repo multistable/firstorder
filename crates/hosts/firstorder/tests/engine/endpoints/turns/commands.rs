@@ -76,6 +76,9 @@ async fn each_command_of_a_turn_is_handed_on_whole() {
     assert_eq!(asked, handed.collect::<Vec<_>>());
 }
 
+/// The whole fix of an act that is a person's own. That each kind of ask that it names is the one that leads to the act, the engine's own `turn_endpoints/commands/persons.rs` asks the program.
+const A_PERSONS: &str = "Do not send it again: from a turn it is refused, whatever anybody answers. Put one ask on the card, unless the card holds one for it already, for a person to do the act themselves, by its name, and go on with what does not wait for it. Its kind is `acceptance` for the card's yes or no, `signoff` for its sign-off, `trial` for a trial's verdict, and `question` for any other act; it is to `engineer`, or to `everyone` where the card has no engineer. Of `ci` ask nothing: landing settles it.";
+
 /// A code by which the board refuses a command, for each thing that a turn may do about one, with the status of its answer and how the fix opens.
 const FIXES: [(Code, u16, &str); 20] = [
     (
@@ -93,16 +96,8 @@ const FIXES: [(Code, u16, &str); 20] = [
         403,
         "Leave it: the same command from a turn of this kind",
     ),
-    (
-        Code::PersonOnly,
-        403,
-        "Put an ask on the card, once, and go on with what does not wait for it: of the kind `acceptance` where the card needs its yes, and of the kind `question` for any other act that is a person's.",
-    ),
-    (
-        Code::PersonAcceptance,
-        409,
-        "Put an ask on the card, once, and go on with what does not wait for it: of the kind `acceptance` where the card needs its yes, and of the kind `question` for any other act that is a person's.",
-    ),
+    (Code::PersonOnly, 403, A_PERSONS),
+    (Code::PersonAcceptance, 409, A_PERSONS),
     (
         Code::Duplicate,
         409,

@@ -16,8 +16,8 @@ const BAD_REF: &str = "Send no `attach`: no file can be attached yet, since noth
 /// The fix of a command that no turn of its kind sends as it stands.
 const NOT_THE_TURNS: &str = "Leave it: the same command from a turn of this kind is refused again. Where the work needs it done, put an ask to a person on the card, once, and go on with what does not wait for it.";
 
-/// The fix of a command that is a person's own act, `person_only`, and of a move that accepts the card, `person_acceptance`: a person says yes, and the turn asks for it.
-const A_PERSONS: &str = "Put an ask on the card, once, and go on with what does not wait for it: of the kind `acceptance` where the card needs its yes, and of the kind `question` for any other act that is a person's.";
+/// The fix of a command that is a person's own act, `person_only`, and of a move that accepts the card, `person_acceptance`. An answer to an ask does none of these acts but a trial's verdict, so the ask is for the person to do the act, and its kind is the one that the act settles, where board's law 79 has an act settle one.
+const A_PERSONS: &str = "Do not send it again: from a turn it is refused, whatever anybody answers. Put one ask on the card, unless the card holds one for it already, for a person to do the act themselves, by its name, and go on with what does not wait for it. Its kind is `acceptance` for the card's yes or no, `signoff` for its sign-off, `trial` for a trial's verdict, and `question` for any other act; it is to `engineer`, or to `everyone` where the card has no engineer. Of `ci` ask nothing: landing settles it.";
 
 /// The fix of a command that changes nothing, or makes a thing anew.
 const THERE_ALREADY: &str = "Read the turn's card, and send nothing where it holds what was asked already; where the command makes a thing of an id that exists, make a new id for it, and send the command again under a new key.";
