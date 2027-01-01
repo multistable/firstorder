@@ -248,11 +248,11 @@ fn an_ask_or_an_answer_that_a_line_does_not_make_is_refused_before_any_call() {
 }
 
 /// Returns `card ask` refused for a value of `--options` that is no list of options, with no argument printed.
-fn no_options() -> RefusedLine {
+pub(super) fn no_options() -> RefusedLine {
     RefusedLine::new(
         (2, "usage"),
         "This line gives `--options` a value that is no JSON list of the options of an ask.",
-        r#"Give `card ask` `--options` a JSON list with an object for each option, its `key`, which is not empty, and its `text`, as `[{"key":"keep","text":"Keep it"}]`, in one word of the line; or leave `--options` out, so that words answer the ask."#,
+        r#"Give `card ask` `--options` a JSON list with an object for each option, which holds its `key`, which is not empty, its `text` and nothing else, as `[{"key":"keep","text":"Keep it"}]`, in one word of the line; or leave `--options` out, so that words answer the ask."#,
     )
     .detailing(json!({"argument": "--options"}))
 }

@@ -11,6 +11,9 @@ use crate::run::Run;
 /// The floor (of a card's reads), in minutes: the longest that a card with a pull not yet merged waits for its next read once a read reached every link of it, so that a pull that changes with no line of the card's is found within it.
 pub const READ_EVERY_MINUTES: u32 = 15;
 
+/// How long deliveries (of the forge) gather, in seconds, before the reading that they bring forward: a delivery that is taken makes a card's reading due this long after it, and one that is taken meanwhile changes nothing, so that however many a pull's move sends, and however many whoever writes on the pull sends besides, a card costs one reading in that time at the most.
+pub const DELIVERIES_GATHER_SECONDS: u32 = 60;
+
 /// Returns whether the pull that `link` ties to the card of `run` is due a read: where the run holds no state of it, or holds it open or closed, since a closed pull may be opened again; a merged pull is final, and never read again.
 #[must_use]
 pub fn due_a_read(run: &Run, link: &LinkId) -> bool {

@@ -118,7 +118,7 @@ export function reopen(
   });
 }
 
-/** Splits a card's work among new cards. It asks the permission `card.split`. */
+/** Splits a card's work among new cards. A paused card is refused `held`: it is split once it is resumed. It asks the permission `card.split`. */
 export function split(
   credentials: Credentials,
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
@@ -262,7 +262,7 @@ export function note(
   });
 }
 
-/** Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop. It asks the permission `card.tag`. */
+/** Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop. The tag `paused` asks `card.tag` of everyone, and is refused `reserved_tag` to every caller whom the check lets through: `pause` puts it on. It asks the permission `card.tag`. */
 export function tag(
   credentials: Credentials,
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
@@ -278,7 +278,7 @@ export function tag(
   });
 }
 
-/** Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop; and so does one that the policy declares and the card does not carry. It asks the permission `card.tag`. */
+/** Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop; and so does one that the policy declares and the card does not carry. The tag `paused` asks `card.tag` of everyone, and is refused `reserved_tag` to every caller whom the check lets through: `resume` takes it off. It asks the permission `card.tag`. */
 export function untag(
   credentials: Credentials,
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
@@ -287,6 +287,38 @@ export function untag(
   return send(credentials, {
     method: "POST",
     path: "/v1/orgs/{org}/cards/{card}/untag",
+    parts: { org: at.org, card: at.card },
+    headers: { "idempotency-key": at.key },
+    query: { expect: at.expect },
+    body,
+  });
+}
+
+/** Pauses a card, so that none of its turns runs until it is resumed. It puts the tag `paused` on the card. An engineer sends it, or an agent on their laptop, and never a turn. It asks the permission `card.pause`. */
+export function pause(
+  credentials: Credentials,
+  at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
+  body: commands.Pause,
+): Promise<committed.Answered | committed.Refused> {
+  return send(credentials, {
+    method: "POST",
+    path: "/v1/orgs/{org}/cards/{card}/pause",
+    parts: { org: at.org, card: at.card },
+    headers: { "idempotency-key": at.key },
+    query: { expect: at.expect },
+    body,
+  });
+}
+
+/** Resumes a paused card, whose work goes on where it stood. It takes the tag `paused` off the card. An engineer sends it, whoever paused the card; an agent on their laptop is refused it, `person_only`, where anybody but that engineer paused it, or the program; and never a turn. It asks the permission `card.pause`. */
+export function resume(
+  credentials: Credentials,
+  at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
+  body: commands.Resume,
+): Promise<committed.Answered | committed.Refused> {
+  return send(credentials, {
+    method: "POST",
+    path: "/v1/orgs/{org}/cards/{card}/resume",
     parts: { org: at.org, card: at.card },
     headers: { "idempotency-key": at.key },
     query: { expect: at.expect },

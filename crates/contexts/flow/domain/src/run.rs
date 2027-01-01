@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use wire::Open;
-use wire::board::{ActorId, CardMoved, LinkId, Why};
+use wire::board::{ActorId, CardMoved, LinkId, Seq, TagId, Why};
 use wire::flow::{Occasion, SessionNumber, UsdMicros};
 use wire::landing::PullState;
 use wire::log::Entry;
@@ -14,7 +14,7 @@ use crate::said::{Said, declines};
 use crate::session::{Session, opened, read};
 use crate::turn::{Moved, Turn, TurnEvent};
 
-/// What the program keeps of one card's progress, folded from the card's log: its sessions, its turn, what its turns have cost, its news that wakes, the state (of a pull) that its last pull line (of the log) of each link holds, whether it was handed on since its last turn ended, the card's reporter and its owner, and what its lines (of the log) still owe.
+/// What the program keeps of one card's progress, folded from the card's log: its sessions, its turn, what its turns have cost, its news that wakes, the state (of a pull) that its last pull line (of the log) of each link holds, the line (of the log) that last put each of its tags on it, whether it was handed on since its last turn ended, the card's reporter and its owner, and what its lines (of the log) still owe.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Run {
     /// The card's sessions, each by its number.
@@ -29,6 +29,8 @@ pub struct Run {
     pub follows: Follows,
     /// The state (of a pull) that the card's last pull line (of the log) of each link holds, by the link that ties the pull to the card, until the link is removed.
     pub pulls: BTreeMap<LinkId, PullState>,
+    /// The line (of the log) that last put each tag on the card, by the tag, until the tag is removed.
+    pub tagged: BTreeMap<TagId, Seq>,
     /// The turn that a line (of the log) owes the card with no news: the telling of a decline, or a reopen's, until a turn begins for it.
     pub owed: Option<Owed>,
     /// Whether the card was handed on since its last turn ended.
@@ -200,12 +202,9 @@ pub fn fold(run: Run, entry: &Entry) -> Run {
             pulls.remove(link);
             Run { pulls, ..run }
         }
-        Said::Taken
-        | Said::HandedBack
-        | Said::Tagged(_)
-        | Said::Untagged(_)
-        | Said::Asked(_)
-        | Said::Nothing => run,
+        Said::Tagged(tag) => tagged(run, tag, Some(entry.seq)),
+        Said::Untagged(tag) => tagged(run, tag, None),
+        Said::Taken | Said::HandedBack | Said::Asked(_) | Said::Nothing => run,
     }
 }
 
@@ -224,6 +223,16 @@ fn found(run: Run, link: &LinkId, state: &PullState) -> Run {
         pulls,
         ..run
     }
+}
+
+/// Folds into `run` that the line (of the log) `seq` put `tag` on the card, or, where there is none, that the card carries `tag` no more.
+fn tagged(run: Run, tag: &TagId, seq: Option<Seq>) -> Run {
+    let mut tagged = run.tagged;
+    match seq {
+        Some(seq) => tagged.insert(tag.clone(), seq),
+        None => tagged.remove(tag),
+    };
+    Run { tagged, ..run }
 }
 
 /// Folds `moved`, a move of the card by `actor`, into `run`: nothing before it is left to follow, and a move that says a no owes what a no does.

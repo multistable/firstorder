@@ -24,6 +24,8 @@ withdraw-comment | ok | ok
 note | ok | ok
 tag | ok | bad_request
 untag | ok | no_tag
+pause | not_permitted | not_permitted
+resume | not_permitted | not_permitted
 link | ok | bad_request
 unlink | ok | no_link
 attach | bad_ref | bad_ref

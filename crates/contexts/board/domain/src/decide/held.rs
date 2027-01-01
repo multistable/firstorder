@@ -207,9 +207,12 @@ fn formless(card: Option<&Card>, command: &Command, given: &Given) -> Option<&'s
         Command::Unlink(_) => Some("why a link is taken away"),
         Command::Attach(_) => Some("a file"),
         Command::Answer(_) => Some("an answer"),
-        Command::Decline(_) | Command::Close(_) | Command::Reopen(_) | Command::Waive(_) => {
-            Some("why it is done")
-        }
+        Command::Decline(_)
+        | Command::Close(_)
+        | Command::Reopen(_)
+        | Command::Waive(_)
+        | Command::Pause(_)
+        | Command::Resume(_) => Some("why it is done"),
         Command::Check(_) => Some("a check"),
         Command::Proof(_) => Some("a proof"),
     }

@@ -138,8 +138,6 @@ export function lacking(called: string[] = []): Lacking {
     // the ask `k-1` and the comment `m-5` reached the agent, and nothing else did
     reached: (words) => (["k-1", "m-5"].includes(words) ? "2026-12-10T09:30:00Z" : undefined),
     search: () => Promise.resolve([]),
-    pause: act("pause"),
-    resume: act("resume"),
     clear: act("clear"),
   };
 }

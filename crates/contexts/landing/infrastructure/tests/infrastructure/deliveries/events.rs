@@ -53,7 +53,7 @@ fn a_pulls_event_says_what_was_done_to_it_at_its_latest_commit() {
             read("pull_request", &body),
             Said::Pull {
                 pull: pull(),
-                latest: commit(COMMIT),
+                latest: Some(commit(COMMIT)),
                 act
             },
             "{action}, merged: {merged}"
@@ -65,7 +65,7 @@ fn a_pulls_event_says_what_was_done_to_it_at_its_latest_commit() {
         read("pull_request", &titled),
         Said::Pull {
             pull: pull(),
-            latest: commit(COMMIT),
+            latest: Some(commit(COMMIT)),
             act: PullAct::Updated
         }
     );
@@ -83,16 +83,16 @@ fn a_pulls_event_says_what_was_done_to_it_at_its_latest_commit() {
 fn what_is_said_on_a_pull_names_the_account_that_did_it() {
     let review = |act| Said::Review {
         pull: pull(),
-        by: sender(),
+        by: Some(sender()),
         act,
     };
     let comment = || Said::Comment {
         pull: pull(),
-        by: sender(),
+        by: Some(sender()),
     };
     let thread = |act| Said::Thread {
         pull: pull(),
-        by: sender(),
+        by: Some(sender()),
         act,
     };
     let in_a_thread = "pull_request_review_comment";
@@ -139,7 +139,7 @@ fn what_is_said_on_a_pull_names_the_account_that_did_it() {
             ReviewAct::Given,
         ),
     ] {
-        let pull = pull();
+        let (pull, by) = (pull(), Some(by));
 
         assert_eq!(
             read(
@@ -300,7 +300,7 @@ fn a_push_says_its_branch_its_ends_and_the_account_that_pushed() {
                 repository: REPOSITORY.parse().unwrap(),
                 to,
                 act,
-                by
+                by: Some(by)
             },
             "{changed:?}"
         );

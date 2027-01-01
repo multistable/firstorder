@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::{
     ActorId, Addressee, AskId, AskPut, BoardId, CardCreated, CardId, CardKey, CardType, ChannelId,
-    CheckSet, Closing, CommentId, FileAttached, HeldFor, Holder, LinkAdded, OptionKey, Prefix,
-    Priority, ProofGiven, Role, Seq, TagAdded, Via,
+    CheckSet, Closing, CommentId, FileAttached, HeldFor, Holder, LinkAdded, OptionKey, PausedView,
+    Prefix, Priority, ProofGiven, Role, Seq, TagAdded, Via,
 };
 use crate::sample::Sample;
 use crate::{Grows, Open, Time};
@@ -68,6 +68,9 @@ pub struct CardView {
     pub pieces: Vec<CardId>,
     /// Its tags, in the order of their ids.
     pub tags: Vec<TagAdded>,
+    /// Who paused it, and when, for as long as it stands paused. Absent where it does not, and from the answer of an earlier program, which did not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paused: Option<PausedView>,
     /// Its links, in the order of their ids.
     pub links: Vec<LinkAdded>,
     /// Its comments, in the order of their ids.
@@ -313,7 +316,7 @@ impl Sample for TurnCard {
 }
 
 impl Sample for CardView {
-    /// Returns a closed card with a comment, a tag, a link, a file, an ask, a check, a proof and a brief, whose title, body, first comment and first ask each hold hidden text, and an open one that leaves out each field that it may.
+    /// Returns a closed card that is paused, with a comment, a link, a file, an ask, a check, a proof and a brief, whose title, body, first comment and first ask each hold hidden text, and an open one that leaves out each field that it may.
     fn samples() -> Vec<Self> {
         let open = Self {
             id: CardId::numbered(1),
@@ -337,6 +340,7 @@ impl Sample for CardView {
             closed: None,
             pieces: Vec::new(),
             tags: Vec::new(),
+            paused: None,
             links: Vec::new(),
             comments: Vec::new(),
             files: Vec::new(),
@@ -362,6 +366,7 @@ impl Sample for CardView {
             }),
             pieces: vec![CardId::numbered(11)],
             tags: TagAdded::samples(),
+            paused: PausedView::samples().into_iter().next(),
             links: LinkAdded::samples(),
             comments: comments(),
             files: FileAttached::samples(),

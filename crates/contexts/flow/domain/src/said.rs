@@ -49,9 +49,9 @@ pub(crate) enum Said<'a> {
     Taken,
     /// The card was handed back to the program: the marks alone keep it, as they keep its taking.
     HandedBack,
-    /// This tag was added to the card: the marks alone keep it, since the board says which tags are in effect.
+    /// This tag was added to the card: a hold that it brings, now or by a later policy, is named by this line. The marks keep it too; the board says which tags are in effect.
     Tagged(&'a TagId),
-    /// This tag was taken off the card: the marks alone keep it, as they keep its adding.
+    /// This tag was taken off the card: the marks keep it too, as they keep its adding.
     Untagged(&'a TagId),
     /// This ask was put on the card: the marks alone keep it, since the board says which asks are open.
     Asked(&'a AskId),

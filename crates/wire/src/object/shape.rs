@@ -141,6 +141,8 @@ pub struct ManagedBy {
 pub enum Source {
     /// The program, which gives it.
     Binary,
+    /// The forge that holds the repository, which alone says the value: it is absent until the program has read it there.
+    Forge,
 }
 
 impl Grows for Source {}
@@ -148,7 +150,7 @@ impl Grows for Source {}
 /// A value in force that a spec leaves out, and where it comes from.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct InForce {
-    /// The value, as the field of the spec would write it. Absent where it is read from its source only when it is needed.
+    /// The value, as the field of the spec would write it. Absent where the source alone knows it and the program has not read it there.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<Value>,
     /// Where it comes from.

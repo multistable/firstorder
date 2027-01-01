@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use wire::board::Via;
 
 use super::browsers::{Answered, Browser, Cell, PUBLIC};
-use crate::calls::{CARD, OTHER, by, cards_of, http, kept_token, pairs};
+use crate::calls::{CARD, OTHER, by, cards_of, http, kept_token, kept_token_of, pairs};
 use crate::organisations::{acme, files, log};
 use crate::policy::folder;
 
@@ -100,6 +100,84 @@ async fn a_persons_own_act_is_done_from_a_page_and_refused_to_their_laptop() {
         written,
         expected.map(|(kind, via)| json!([kind, via, admin]))
     );
+}
+
+/// An engineer beside the people of the folder's own.
+const ADA: &str = r#"
+[[person]]
+email = "ada@example.com"
+name = "Ada"
+role = "engineer"
+"#;
+
+/// A card that somebody else paused is resumed by a person's own act, from a page that they signed in from, and by no agent on their laptop, which is told whose the pause is and to leave it to a person.
+///
+/// Scenario: the policy of `acme` lists Ada, an engineer, beside Grace, who is signed in from a browser, and a laptop's token of each is kept. From a page Grace creates the card 1, and Ada's laptop pauses it. Grace's laptop reads the card, and sends `resume` to it; and then she sends it from the page.
+///
+/// Expected behavior:
+/// - the card tells that Ada paused it, through a laptop;
+/// - Grace's laptop is refused the resume, 403 `person_only`, in the sentence and with the fix that this test writes out;
+/// - from the page it is 200, and the log's last two lines are the pause's, by Ada through a laptop, and the resume's, by Grace through the page.
+#[tokio::test]
+async fn what_somebody_else_paused_is_resumed_from_a_page_and_refused_to_a_laptop() {
+    let cell = Cell::of("paused by another").await;
+    let mut browser = Browser::default();
+    browser.signs_grace_in(&cell).await;
+    let folder = folder("paused by another", "OPS", "grace@example.com");
+    let mut policy = files(&folder);
+    policy.get_mut("people.toml").unwrap().push_str(ADA);
+    cell.is_under(&policy).await;
+    let bound = cell.bound();
+    let adas = kept_token_of(&bound, "acme", "ada@example.com", &[8; 32]).await;
+    let graces = kept_token(&bound, "acme", "grace@example.com").await;
+    let by_laptop = |token: &str, method, path: &str, key| {
+        let shown = by(token, key);
+        http(cell.listen, method, path, &pairs(&shown), "{}")
+    };
+
+    let one = card(CARD, "fo", &[]);
+    let created = sends(&mut browser, &cell, "1", &cards_of("acme"), &one);
+    let paused = by_laptop(&adas, "POST", &to("pause"), Some("2"));
+    let read = format!("{}/{CARD}", cards_of("acme"));
+    let (_, told) = by_laptop(&graces, "GET", &read, None);
+    let (status, refused) = by_laptop(&graces, "POST", &to("resume"), Some("3"));
+    let resumed = sends(&mut browser, &cell, "4", &to("resume"), &json!({}));
+    let lines = log(cell.test.as_ref().unwrap(), &acme()).await;
+    let admin = cell.admin;
+    cell.told().await;
+
+    assert_eq!(created.status(), 200, "{}", created.0);
+    assert_eq!(paused.0, 200, "{paused:?}");
+    assert_eq!(
+        (status, &refused["error"]["code"]),
+        (403, &json!("person_only"))
+    );
+    assert_eq!(
+        [&refused["error"]["message"], &refused["fix"]],
+        [
+            "The pause is somebody else's, and an agent ends only one that its own person made.",
+            "Leave it to a person, who resumes the card, signed in from a browser, by an address of their own, where the program knows its public address: no token that this door reads is such a session, and a laptop's, the owner's own among them, is an agent's.",
+        ]
+    );
+    assert_eq!(resumed.status(), 200, "{}", resumed.0);
+    let [.., pause, resume] = lines.as_slice() else {
+        panic!("a pause's line and a resume's: {lines:?}")
+    };
+    let said = &told["result"]["paused"];
+    assert_eq!(
+        [&said["by"], &said["via"], &said["at"]],
+        [&json!(pause.actor), &json!("laptop"), &json!(pause.at)]
+    );
+    assert_ne!(pause.actor, admin);
+    let wrote = [pause, resume].map(|line| json!([json!(line)["kind"], line.via]));
+    assert_eq!(
+        wrote,
+        [
+            json!(["tag.added", "laptop"]),
+            json!(["tag.removed", "page"])
+        ]
+    );
+    assert_eq!(resume.actor, admin);
 }
 
 /// A person is told at a page why a card waits, as their laptop is told it.

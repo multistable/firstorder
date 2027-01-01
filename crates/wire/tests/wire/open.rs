@@ -2,7 +2,8 @@
 //! Each set that may grow, as every contract publishes it: open, saying what is done with a value that it does not know, and each set that is published closed named as closed; and a line that `serve`, `up` or `smoke` says, whose contract keeps a case that it does not know.
 
 use firstorder_wire::board::Role;
-use firstorder_wire::{Code, Sample, Saying, Walked, generated};
+use firstorder_wire::{Code, OpenAt, Sample, Saying, Time, Walked, generated};
+use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use crate::contracts::{EVENTS, SERVE_SAYINGS, admits, definition, schema};
@@ -43,6 +44,7 @@ const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/boards.json", &["Holds"]),
     ("contracts/settings.json", &["Envelope", "Weekday", "Holds"]),
     ("contracts/tags.json", &["Holds"]),
+    ("contracts/repositories.json", &["Holds"]),
     ("contracts/pools.json", &["Holds"]),
     ("contracts/plan.json", &["Size"]),
     ("contracts/work-order.json", &["ConversationStart"]),
@@ -96,8 +98,14 @@ fn told(node: &Value) -> Vec<&Value> {
         .collect()
 }
 
+/// Returns what the description `said` of a set says before its known values.
+fn own(said: &str) -> &str {
+    said.split_once("Known values: ")
+        .map_or(said, |(own, _)| own)
+}
+
 /// How many sets that may grow each contract tells, in the order in which the crate writes them.
-const OPEN: [(&str, usize); 46] = [
+const OPEN: [(&str, usize); 48] = [
     ("contracts/describe.json", 4),
     ("contracts/listing.json", 0),
     ("contracts/skill-show.json", 0),
@@ -135,6 +143,7 @@ const OPEN: [(&str, usize); 46] = [
     ("contracts/boards.json", 3),
     ("contracts/settings.json", 2),
     ("contracts/tags.json", 5),
+    ("contracts/repositories.json", 3),
     ("contracts/pools.json", 2),
     ("contracts/plan.json", 2),
     ("contracts/work-order.json", 2),
@@ -142,6 +151,7 @@ const OPEN: [(&str, usize); 46] = [
     ("contracts/turn-host.json", 1),
     ("contracts/attempt-arrivals.json", 2),
     ("contracts/delivery-arrival.json", 0),
+    ("contracts/deliveries.json", 1),
     ("contracts/api.json", 0),
     ("contracts/refusal.json", 2),
 ];
@@ -173,8 +183,7 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             assert!(admits(set, &json!("newer")), "{name}: {set}");
             let said = set["description"].as_str().unwrap_or_default();
             let known = set["x-known-values"].as_object().unwrap();
-            let (own, _) = said.split_once("Known values: ").unwrap_or((said, ""));
-            assert!(own.contains("does not know"), "{name}: {set}");
+            assert!(own(said).contains("does not know"), "{name}: {set}");
             assert_eq!(
                 set["examples"],
                 Value::from(known.keys().cloned().collect::<Vec<_>>()),
@@ -326,6 +335,44 @@ fn a_line_that_serve_says_is_sorted_by_what_it_says() {
     assert!(admits(&root, &beating));
     assert!(admits(&root, &json!({"said": "standing_by"})));
     assert!(!admits(&root, &json!({"address": "127.0.0.1:54321"})));
+}
+
+/// The line by which `up` says where its person signs in holds the whole address and when it ends, and nothing prints the address but the line itself.
+///
+/// Scenario: a line whose address holds the code `a-code` after its `#` is written as `up` says it, and by `Debug`, plainly and in its alternate form; the definition that the contract names for the case is then given the line's fields, and those fields with each one left out in turn.
+///
+/// Expected behavior:
+/// - it is written with the address and the time beside `"said":"opens"`, and the contract admits it;
+/// - the definition admits the two fields, and refuses them with either left out;
+/// - neither text of `Debug` holds the code.
+#[test]
+fn the_line_that_says_where_up_opens_shows_its_address_in_the_line_alone() {
+    let root = schema(SERVE_SAYINGS);
+    let case = definition(&root, "Saying.opens");
+    let address = "http://127.0.0.1:54321/sign-in?org=local#a-code";
+    let ends = Time::from(Timestamp::constant(1_797_667_200, 0));
+    let fields = json!({"address": address, "ends": ends});
+
+    let saying = Saying::Opens(OpenAt {
+        address: address.to_owned(),
+        ends,
+    });
+    let line = serde_json::to_value(&saying).unwrap();
+
+    assert_eq!(
+        line,
+        json!({"said": "opens", "address": address, "ends": ends})
+    );
+    assert!(admits(&root, &line));
+    assert!(admits(&case, &fields));
+    for name in ["address", "ends"] {
+        let mut without = fields.clone();
+        without.as_object_mut().unwrap().remove(name);
+        assert!(!admits(&case, &without), "{name}");
+    }
+    for printed in [format!("{saying:?}"), format!("{saying:#?}")] {
+        assert!(!printed.contains("a-code"), "{printed}");
+    }
 }
 
 /// A line that `smoke` says names its step beside the line of the log that shows it, and its contract asks for each of the three.

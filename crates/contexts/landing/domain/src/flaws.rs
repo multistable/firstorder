@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What keeps the pulls of a card from being one change that may merge, as law 4 of landing's page states.
+//! What keeps the pulls of a card from being one change that may merge, as laws 4 and 27 of landing's page state.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -7,7 +7,7 @@ use wire::landing::{Account, Login, OpenPull, PullNumber, PullRead, PullRef, Rep
 use wire::policy::Repositories;
 
 use crate::account::ours;
-use crate::policy::naming;
+use crate::policy::{naming, requires_unknown};
 use crate::pulls::{Pulled, Pulls};
 use crate::who_acts::WhoActs;
 
@@ -28,6 +28,8 @@ pub enum Flaw {
     Fork(PullRef),
     /// An open pull that a bot opened, and not the program.
     OtherBot(PullRef),
+    /// An open pull in a repository of which `repositories.toml` does not say which statuses it requires, so that what the pull must pass is not known.
+    RequiredUnknown(PullRef),
     /// A pull closed without merging, in a repository that holds no other pull of the change that is open, merged or unread.
     Closed(PullRef),
     /// Two or more pulls open in one repository that `repositories.toml` names.
@@ -55,6 +57,7 @@ impl Flaw {
             | Self::OtherBase(_)
             | Self::Fork(_)
             | Self::OtherBot(_)
+            | Self::RequiredUnknown(_)
             | Self::Closed(_) => WhoActs::Person,
         }
     }
@@ -101,7 +104,7 @@ pub fn flaws(pulls: &Pulls, table: &Repositories, program: &Login) -> Vec<Flaw> 
                 vec![Flaw::Unnamed(pull.clone())]
             }
             Pulled::Unread => vec![Flaw::Unread(pull.clone())],
-            Pulled::Read(PullRead::Open(open)) => marks(open, program),
+            Pulled::Read(PullRead::Open(open)) => marks(open, table, program),
             Pulled::Read(PullRead::Closed { pull: _ }) if !holding.contains(&pull.repository) => {
                 vec![Flaw::Closed(pull.clone())]
             }
@@ -134,8 +137,8 @@ pub fn flaws(pulls: &Pulls, table: &Repositories, program: &Login) -> Vec<Flaw> 
     each.chain(several).collect()
 }
 
-/// Returns the flaws of `open`, an open pull in a repository that the policy names, in this order: a draft, another base, a fork, and another bot's.
-fn marks(open: &OpenPull, program: &Login) -> Vec<Flaw> {
+/// Returns the flaws of `open`, an open pull in a repository that `table` names, in this order: a draft, another base, a fork, another bot's, and one of which what it must pass is not known.
+fn marks(open: &OpenPull, table: &Repositories, program: &Login) -> Vec<Flaw> {
     let pull = &open.pull;
     [
         open.draft.then(|| Flaw::Draft(pull.clone())),
@@ -145,6 +148,7 @@ fn marks(open: &OpenPull, program: &Login) -> Vec<Flaw> {
             Account::Bot(_) => (!ours(&open.author, program)).then(|| Flaw::OtherBot(pull.clone())),
             Account::Person(_) => None,
         },
+        requires_unknown(table, &pull.repository).then(|| Flaw::RequiredUnknown(pull.clone())),
     ]
     .into_iter()
     .flatten()

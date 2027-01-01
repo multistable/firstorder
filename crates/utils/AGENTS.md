@@ -9,7 +9,7 @@ Each crate of the row has a hub of its own, which states the rules, the words an
 ## Map
 
 <!-- begin generated map -->
-- [`aws/`](aws/AGENTS.md): what the program asks of AWS, through its SDK: a database's login token, signed for a login with the credentials and at the time that its caller gives; a key's signature of a digest by the key service, as the service gives it and in the fixed form that a JSON web token signed with ES256 carries, and the key's public key; and the chain that finds a workload's credentials.
+- [`aws/`](aws/AGENTS.md): what the program asks of AWS, through its SDK: a database's login token, signed for a login with the credentials and at the time that its caller gives; a key's signature of a digest by the key service, as the service gives it and, for one of ECDSA, in the fixed form that a JSON web token signed with ES256 carries, and the key's public key; and the chain that finds a workload's credentials.
 - [`objects/`](objects/AGENTS.md): A store of objects, each by its key: put, which overwrites or creates only where the key is absent; get; head; list, in the order of the keys; and delete; in memory and in a folder of the machine's, with an empty folder for each test.
 - [`outward/`](outward/AGENTS.md): A call to an outside system over HTTP: one question and its answer, within a longest wait and a greatest answer that every caller gives.
 - [`pages/`](pages/AGENTS.md): the built files of the program's pages, embedded when the program is built. It holds them and draws nothing.

@@ -9,7 +9,7 @@ use wire::{Code, Effect, Envelope, Level, NextAction, Open, Param};
 
 use crate::answers::{Answer, Program, misread};
 use crate::card::asks::answer::CARD_ANSWER;
-use crate::card::{NAMING_AN_ASK, ask_of, called, show};
+use crate::card::{NAMING_AN_ASK, ask_of, called, of_the_turn, show};
 use crate::commands::Command;
 use crate::words::{Form, Given, Place, Places, Unread};
 
@@ -49,9 +49,12 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<AskView>> {
     let next = shown
         .as_ref()
         .ok()
+        // No turn answers an ask: a person does.
+        .filter(|_| of_the_turn(program).is_none())
         .and_then(|shown| answering(card, &shown.value))
         .unwrap_or_else(|| show(card));
     called(
+        program,
         &ASK_SHOW,
         card,
         shown,

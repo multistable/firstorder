@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The one order in which every endpoint of the table reads a request, held at each by requests that break a step of it and every later one: each is refused for the first that it breaks. The whole answer to a request that breaks one alone is the golden file's.
+//! The one order in which every endpoint of the table reads a request, held at each by requests that break a step of it and every later one: each is refused for the first that it breaks. The whole answer to a request that breaks one alone is the golden file's. The endpoint that a forge calls has another order, since its caller's signature is of the body: it is left out here, and its order is held in the test target `engine`, in `engine/arrivals/received.rs`.
 
-use wire::endpoints::{Endpoint, LIMIT, Takes, declared};
+use wire::endpoints::{Asks, Endpoint, LIMIT, Takes, declared};
 
 use super::{filled, shown};
 use crate::calls::table::{asked, making};
@@ -92,7 +92,7 @@ impl Step {
             ),
             Self::Pool => match endpoint.takes {
                 Takes::Make(_) => (("422 bad_ref", "is no object's id"), names("{pool}")),
-                Takes::Nothing | Takes::Command(_) | Takes::Call(_) => {
+                Takes::Nothing | Takes::Command(_) | Takes::Call(_) | Takes::Delivery => {
                     (("404 no_pool", "names no pool"), names("{pool}"))
                 }
             },
@@ -103,7 +103,7 @@ impl Step {
                 ("422 bad_key", "holds no key"),
                 match endpoint.takes {
                     Takes::Command(_) => true,
-                    Takes::Nothing | Takes::Call(_) | Takes::Make(_) => false,
+                    Takes::Nothing | Takes::Call(_) | Takes::Make(_) | Takes::Delivery => false,
                 },
             ),
             Self::Makes => (
@@ -159,11 +159,12 @@ fn read(answer: &str) -> (String, String) {
     )
 }
 
-/// Every endpoint reads a request in one order, and refuses it for the first step that it breaks: the text of its path, its token's text, the organisation that its path names, the id of the pool or the turn that it names, whose the token is and whether it has ended, the command's name, its key, that it makes an object, its query, the length that it states of its body, and its body.
+/// Every endpoint that takes a token reads a request in one order, and refuses it for the first step that it breaks: the text of its path, its token's text, the organisation that its path names, the id of the pool or the turn that it names, whose the token is and whether it has ended, the command's name, its key, that it makes an object, its query, the length that it states of its body, and its body.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and a pool `main` is made there; the laptop, the pool and an attempt each have a live token and one that has ended; for each row of the table of the endpoints, and for each step that it has, one request is sent that breaks that step and every later one that the row has, of these: its body is no JSON; the body is a byte longer than the limit, and states so; its query holds a name that none does; it does not say that it makes an object; it has no key; its command is none; its token has ended; its turn is another than its token's; its pool's id is none; its path names the organisation `beta`, which there is none of; it shows no token; its `{org}` is no text of UTF-8. A body is sent once the program asks for it.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and a pool `main` is made there; the laptop, the pool and an attempt each have a live token and one that has ended; for each row of the table of the endpoints but those that take no token, and for each step that it has, one request is sent that breaks that step and every later one that the row has, of these: its body is no JSON; the body is a byte longer than the limit, and states so; its query holds a name that none does; it does not say that it makes an object; it has no key; its command is none; its token has ended; its turn is another than its token's; its pool's id is none; its path names the organisation `beta`, which there is none of; it shows no token; its `{org}` is no text of UTF-8. A body is sent once the program asks for it.
 ///
 /// Expected behavior:
+/// - `deliveries.receive` alone is left out, since it takes no token;
 /// - each is refused for the step that comes first, by that step's status, code and sentence;
 /// - the program asks for the body of the one that breaks the last step alone, and of no other;
 /// - the endpoint by which a turn sends a command takes ten of the twelve steps, the one that sends a command to a card and the one that makes a pool take nine, each that a pool's runner (of a pool) calls takes seven, and so do a turn host's report and its end, the read of a turn's card takes five, the read of the settings takes four, and the read of who calls takes two, the text of its token and whose that is, since its path names nothing.
@@ -175,9 +176,11 @@ async fn every_endpoint_refuses_a_request_for_the_first_step_that_it_breaks() {
     let (live, ended) = shown(&test, &server.token).await;
 
     let (mut wrong, mut taken) = (Vec::new(), Vec::new());
-    for endpoint in declared() {
+    let (left_out, rows): (Vec<_>, Vec<_>) =
+        declared().partition(|row| row.asks == Asks::Signature);
+    for endpoint in rows {
         let request = asked(endpoint).unwrap();
-        let ended = ended.to(request.asks);
+        let [live, ended] = [&live, &ended].map(|shown| shown.to(request.asks).unwrap());
         let steps: Vec<_> = Step::ORDER
             .into_iter()
             .filter_map(|step| Some((step, step.refusal(endpoint)?)))
@@ -189,7 +192,7 @@ async fn every_endpoint_refuses_a_request_for_the_first_step_that_it_breaks() {
                 turn: "1",
                 command: endpoint.act,
                 query: "",
-                token: Some(live.to(request.asks)),
+                token: Some(live),
                 key: request.key.as_deref(),
                 makes: making(request.takes),
                 body: request.body.clone(),
@@ -226,6 +229,8 @@ async fn every_endpoint_refuses_a_request_for_the_first_step_that_it_breaks() {
     test.remove().await.unwrap();
 
     assert_eq!(wrong, Vec::<String>::new());
+    let left_out: Vec<String> = left_out.iter().map(|row| row.name()).collect();
+    assert_eq!(left_out, ["deliveries.receive"]);
     for held in [
         ("turns.comment", 10),
         ("cards.comment", 9),

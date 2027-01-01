@@ -182,9 +182,20 @@ fn a_check_that_a_line_does_not_name_is_refused_before_any_call() {
     ]);
 }
 
-/// A value of `--entries` that is no list of entries is refused before any call, with how to write one, and with nothing of it said back: neither a run nor a reason is ever guessed, and nothing that an entry says is dropped.
+/// Returns `card proof` refused for a value of `--entries` that is no list of entries.
+pub(super) fn no_entries() -> RefusedLine {
+    RefusedLine::new(
+        (2, "usage"),
+        "This line gives `--entries` a value that is no JSON list of the entries of a proof.",
+        r#"Give `card proof` `--entries` a JSON list with an object for each repository, one at least, in one word of the line: its `repository`, as `owner/name`, and under `said` either `ran`, with the `commit` whole, the `command` and how it `ended`, `passed` or `failed`, as `[{"repository":"example/widgets","said":{"ran":{"commit":"4b825dc642cb6eb9a060e54bf8d69288fbee4904","command":"just verify","ended":"passed"}}}]`; or `not_run`, with the `reason` and, where there is one, the `commit`. An entry holds nothing beside these."#,
+    )
+    .detailing(json!({"argument": "--entries"}))
+    .printing(json!({"card": "ABC-1"}))
+}
+
+/// A value of `--entries` that is no list of entries is refused before any call, with how to write one, and with nothing of it said back: neither a run nor a reason is ever guessed. What an entry says beside its fields is refused by its name, as `sent` holds.
 ///
-/// Scenario: `card proof` of the card `ABC-1` is run with a text that is no JSON, an empty list, a list of a text, and lists of an entry that says nothing, that says that something ran and that nothing did, whose run has no end, one that is none, or a commit cut short, and whose repository has no owner; then with a run that says beside its end that a part was skipped, and with a reason beside a commit whose name is misspelt, `comit`. Each but the empty list holds `Secret`, and the server answers nothing.
+/// Scenario: `card proof` of the card `ABC-1` is run with a text that is no JSON, an empty list, a list of a text, and lists of an entry that says nothing, that says that something ran and that nothing did, whose run has no end, one that is none, or a commit cut short, whose repository has no owner, and whose commit is null. Each but the empty list holds `Secret`, and the server answers nothing.
 ///
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, naming `--entries`, by the sentence and the fix written here;
@@ -192,19 +203,10 @@ fn a_check_that_a_line_does_not_name_is_refused_before_any_call() {
 /// - no call is made.
 #[test]
 fn a_value_that_is_no_list_of_entries_is_refused_before_any_call() {
-    let refused = RefusedLine::new(
-        (2, "usage"),
-        "This line gives `--entries` a value that is no JSON list of the entries of a proof.",
-        r#"Give `card proof` `--entries` a JSON list with an object for each repository, one at least, in one word of the line: its `repository`, as `owner/name`, and under `said` either `ran`, with the `commit` whole, the `command` and how it `ended`, `passed` or `failed`, as `[{"repository":"example/widgets","said":{"ran":{"commit":"4b825dc642cb6eb9a060e54bf8d69288fbee4904","command":"just verify","ended":"passed"}}}]`; or `not_run`, with the `reason` and, where there is one, the `commit`. An entry holds nothing beside these."#,
-    )
-    .detailing(json!({"argument": "--entries"}))
-    .printing(json!({"card": "ABC-1"}));
     let of = |repository: &str, said: Value| json!([{"repository": repository, "said": said}]);
     let ran = |commit: &str, ended: &str| json!({"ran": {"commit": commit, "command": "Secret", "ended": ended}});
     let both = json!({"ran": ran(COMMIT, "passed")["ran"], "not_run": {"reason": "Secret"}});
-    let mut in_part = ran(COMMIT, "passed");
-    in_part["ran"]["skipped"] = json!(["the browser suite"]);
-    let misspelt = json!({"not_run": {"reason": "Secret", "comit": COMMIT}});
+    let of_none = json!({"not_run": {"reason": "Secret", "commit": null}});
     let widgets = "example/widgets";
 
     assert_refused_before_any_call(
@@ -221,13 +223,12 @@ fn a_value_that_is_no_list_of_entries_is_refused_before_any_call() {
             of(widgets, ran(COMMIT, "skipped")),
             of(widgets, ran("4b825dc", "passed")),
             of("widgets", ran(COMMIT, "passed")),
-            of(widgets, in_part),
-            of(widgets, misspelt),
+            of(widgets, of_none),
         ]
         .map(|entries| {
             (
                 format!("card proof ABC-1 --entries '{entries}'"),
-                refused.clone(),
+                no_entries(),
             )
         }),
     );

@@ -54,6 +54,7 @@ async fn the_first_pool_has_the_engine_offer_what_waited_for_it_and_no_later_one
     let tag = TagAdded {
         tag: TagId::try_from("paused".to_owned()).unwrap(),
         plain: false,
+        reason: None,
     };
     let [started, _] = investigation(card(3), Ending::Completed);
     both.within("beta");

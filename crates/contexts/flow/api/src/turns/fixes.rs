@@ -17,20 +17,23 @@ const BAD_REF: &str = "Send no `attach`: no file can be attached yet, since noth
 const NOT_THE_TURNS: &str = "Leave it: the same command from a turn of this kind is refused again. Where the work needs it done, put an ask to a person on the card, once, and go on with what does not wait for it.";
 
 /// The fix of a command that cites words that do not serve.
-const CITED: &str = "Cite a comment of the turn's card that a person wrote who may do this themselves, and send the command again under a new key; where the card holds none, put an ask to a person.";
+const CITED: &str = "Read the turn's card, cite a comment of it that a person wrote who may do this themselves, and send the command again under a new key; where the card holds none, put an ask to a person.";
 
 /// The fix of `not_citable`, which no other words mend: the move takes no citation.
 const NOT_CITABLE: &str =
     "Send the move with no `cites`, under a new key: no one's words are cited for it.";
 
 /// The fix of a command that changes nothing, or makes a thing anew.
-const THERE_ALREADY: &str = "Send nothing where the card holds what was asked already, as a read of it shows; where the command makes a thing of an id that exists, make a new id for it, and send the command again under a new key.";
+const THERE_ALREADY: &str = "Read the turn's card, and send nothing where it holds what was asked already; where the command makes a thing of an id that exists, make a new id for it, and send the command again under a new key.";
 
 /// The fix of a command that its card does not take now.
 const NOT_NOW: &str = "Read the turn's card, and send what its role allows now, under a new key.";
 
 /// The fix of `taken`.
 const TAKEN: &str = "Send the card nothing more: a person holds it until they hand it back, and what runs the attempt is told to stop.";
+
+/// The fix of `held`, which a build meets that splits its card once somebody paused it.
+const HELD: &str = "Read the turn's card, and send it nothing more: it stands paused until somebody resumes it, and what runs the attempt is told to stop.";
 
 /// The fix of `tag_conflict`.
 const TAG_CONFLICT: &str = "Keep one of the two tags that the refusal names: leave the other out, or take it off first where the turn may, and send the command again under a new key.";
@@ -57,15 +60,16 @@ const NEWER_CARD: &str = "Send it again once the server runs a program as new as
 /// The fix of `busy`.
 const BUSY: &str = "Send the same command again, under the same key, once the store answers: nothing is kept of it twice.";
 
-/// Returns what a turn does about a refusal of `code` that the board gives a command of its. A code that no turn meets there is reported, as one that this program does not know is.
-pub(super) const fn fix(code: &Open<Code>) -> &'static str {
+/// Returns what a turn does about a refusal of `code` that the board gives a command of its. A code that no turn meets there is reported, as one that this program does not know is. A fix that sends the turn to its card says to read it, by the words `read the turn's card`, by which the program's test holds what the command line offers a turn beside it.
+#[must_use]
+pub const fn turns_fix(code: &Open<Code>) -> &'static str {
     match code {
         Open::Known(code) => known(*code),
         Open::Unknown(_) => REPORT,
     }
 }
 
-/// Returns what a turn does about a refusal of `code`, one that this program knows, as [`fix`] says.
+/// Returns what a turn does about a refusal of `code`, one that this program knows, as [`turns_fix`] says.
 const fn known(code: Code) -> &'static str {
     match code {
         Code::NoCard
@@ -83,6 +87,7 @@ const fn known(code: Code) -> &'static str {
         | Code::NotYours
         | Code::NotPermitted
         | Code::ReopenWindow
+        | Code::ReservedTag
         | Code::NeverWaivable => NOT_THE_TURNS,
         Code::NotCitable => NOT_CITABLE,
         Code::NotOnCard
@@ -93,6 +98,7 @@ const fn known(code: Code) -> &'static str {
         Code::AlreadySettled | Code::Duplicate => THERE_ALREADY,
         Code::BeforeAcceptance | Code::BeforeBrief | Code::NoBrief | Code::NoSuchMove => NOT_NOW,
         Code::Taken => TAKEN,
+        Code::Held => HELD,
         Code::TagConflict => TAG_CONFLICT,
         Code::Stale => STALE,
         Code::KeyReused => KEY_REUSED,
@@ -110,8 +116,10 @@ const fn known(code: Code) -> &'static str {
         | Code::NoPool
         | Code::NoTurn
         | Code::HoldsNul
+        | Code::NoRoute
         | Code::Away
-        | Code::Held
+        | Code::AlreadyPaused
+        | Code::NotPaused
         | Code::NotLive
         | Code::TooLong
         | Code::AddressTaken

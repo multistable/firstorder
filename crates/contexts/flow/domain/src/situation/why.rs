@@ -169,6 +169,7 @@ impl<'a> Known<'a> {
                 Step::Stop {
                     turn: _,
                     attempt: _,
+                    cause: _,
                 } => Ok(self.stopping(since)),
                 Step::End {
                     turn: _,

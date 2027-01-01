@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Law 4's first clause: a change's pulls are distinct, so the maker of its pulls refuses one named twice.
+//! Law 4's first clause: a change's pulls are distinct, so the maker of its pulls refuses one named twice. What came on one of them since it was last told is in `came`.
+
+mod came;
 
 use firstorder_landing_domain::{NamedTwice, Pulls};
 use serde_json::json;

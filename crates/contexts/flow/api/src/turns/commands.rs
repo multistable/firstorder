@@ -16,7 +16,7 @@ use wire::access::{OrganisationId, Signatures};
 use wire::board::{Command, CommandKey};
 use wire::endpoints::{EXPECT, KEY, LIMIT, TURN_COMMAND_AT, revision};
 
-use super::fixes::{BAD_KEY, fix};
+use super::fixes::{BAD_KEY, turns_fix};
 use super::{entered, undone, unread, untold};
 
 /// The texts by which a path names an organisation, a card of its, a turn of that card, and the command that the turn sends.
@@ -83,7 +83,7 @@ async fn sent<C: TurnCalls>(
     };
     let committed = hosts.act(&bearer, &acting).await;
     let committed = committed.map_err(|failure| undone(&failure))?;
-    answered(&asked, committed.map_err(|why| untold(why, fix))?)
+    answered(&asked, committed.map_err(|why| untold(why, turns_fix))?)
 }
 
 /// The refusal of a command that this program does not know, with those that it knows. Which of them the turn may send is the check's to say.

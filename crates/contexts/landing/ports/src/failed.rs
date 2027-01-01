@@ -4,7 +4,7 @@
 use wire::Time;
 use wire::landing::ForgeFailure;
 
-/// The failure (of the forge) that ended an asking: the forge itself failed, as against a pull that is missing, which is that pull's own answer and ends nothing. A closed set: each says whether asking again may answer, as the failure (of the forge) of the same name says.
+/// The failure (of the forge) that ended an asking: the forge itself failed, as against a pull that is missing, which is that pull's own answer and ends nothing. A question for a forge token, and one that revokes it, fail so too. A closed set: each says whether asking again may answer, as the failure (of the forge) of the same name says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failed {
     /// The forge refused the program's credentials.

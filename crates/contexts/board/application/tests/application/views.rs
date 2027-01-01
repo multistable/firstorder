@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's view, as each caller reads it: private words for their writer, whom they are for, the card's engineer among them, and whoever holds `private.read` on its board; and the card's channel, its owner and its proof, for everyone. Who may read a card of a board that the policy closes, and one that a newer program wrote, is in `closed`. Who is told an agent's words that are held, whichever way they read the card, is in `held`. Which of its texts hide something is in `hidden`, the feed's pages, as each caller reads them, in `feed`, the list of the open cards in `listed`, and that of the asks that wait in `asked`. What it tells of an ask that is settled is in `settled`, and what a turn is told of its own card in `turn`.
+//! A card's view, as each caller reads it: private words for their writer, whom they are for, the card's engineer among them, and whoever holds `private.read` on its board; and the card's channel, its owner, its proof and who paused it, for everyone. Who may read a card of a board that the policy closes, and one that a newer program wrote, is in `closed`. Who is told an agent's words that are held, whichever way they read the card, is in `held`. Which of its texts hide something is in `hidden`, the feed's pages, as each caller reads them, in `feed`, the list of the open cards in `listed`, and that of the asks that wait in `asked`. What it tells of an ask that is settled is in `settled`, and what a turn is told of its own card in `turn`.
 
 mod asked;
 mod closed;
@@ -11,9 +11,13 @@ mod settled;
 mod turn;
 
 use firstorder_board_application::{Engineer, Judging, Presence, Store};
+use serde_json::json;
 use wire::Sample;
 use wire::access::{Caller, Role, Surface};
-use wire::board::{ActorId, Addressee, Ask, Assign, CardView, Command, Comment, Proof, ProofGiven};
+use wire::board::{
+    ActorId, Addressee, Ask, Assign, CardView, Command, Comment, Pause, Proof, ProofGiven, Resume,
+    Via,
+};
 
 use crate::given::{self, Granted, comment_id, commit, create, judging, kept, sent};
 
@@ -280,6 +284,68 @@ async fn a_card_shows_its_last_proof_to_whoever_reads_it() {
 
     let [two, one, _] = ProofGiven::samples().try_into().unwrap();
     assert_eq!(shown, [None, Some(two), Some(one.clone()), Some(one)]);
+}
+
+/// A card's view says who paused the card, through which door and when, to whoever reads it, for as long as it stands paused.
+///
+/// Scenario: the person of the tests creates the card 1; their laptop pauses it for a reason, and pauses it again; and they resume it. The card is viewed by a reporter who is nobody to it before the pause, after it and after the resume.
+///
+/// Expected behavior:
+/// - before the pause and after the resume, the view says that nobody paused it;
+/// - between them, it says that the laptop's person did, through a laptop, at the time that the second pause is told; and its tag `paused` holds the reason.
+#[tokio::test]
+async fn a_card_says_who_paused_it_for_as_long_as_it_stands_paused() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    sent(&store, given::card(1), &create(1, None), "create-1")
+        .await
+        .unwrap();
+    let third = ActorId::numbered(0xe003);
+    let mut reading = reading(&[third]);
+    reading.tags = [given::paused_tag()].into();
+    let laptop = Caller::Laptop {
+        actor: given::person(),
+        role: Role::Engineer,
+    };
+    let reason = Some("The brief is wrong.".to_owned());
+    let pause = Command::Pause(Pause {
+        reason: reason.clone(),
+    });
+    let resume = Command::Resume(Resume { reason: None });
+    let sends = async |caller: &Caller, command: &Command, key: &str| {
+        let key = given::key(key);
+        commit(
+            &store,
+            &reading,
+            given::card(1),
+            command,
+            caller,
+            &key,
+            None,
+        )
+        .await
+    };
+
+    let before = viewed(&store, &reading, third).await.paused;
+    sends(&laptop, &pause, "pause").await.unwrap();
+    let stands = viewed(&store, &reading, third).await;
+    let again = sends(&laptop, &pause, "again").await.unwrap_err();
+    sends(&given::caller(), &resume, "resume").await.unwrap();
+    let after = viewed(&store, &reading, third).await.paused;
+    empty.remove().await.unwrap();
+
+    assert_eq!((before, after), (None, None));
+    let paused = stands.paused.unwrap();
+    assert_eq!(
+        (paused.by, paused.via),
+        (given::person(), Via::Laptop.into())
+    );
+    assert_eq!(
+        json!(again)["details"]["since"],
+        json!(paused.at),
+        "{again:?}"
+    );
+    assert_eq!(stands.tags[0].reason, reason);
 }
 
 /// Returns the card 1 as the laptop of `reader` views it under `reading`, where nobody holds a grant but the one that the policy implies.

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A program that a test started: killed and reaped on whatever path the test takes, and waited for within a bound, so that no test leaves one running.
 
+use std::fs::File;
 use std::io::{BufRead as _, BufReader, Read};
 use std::process::{Child, ChildStdin, Command, Output, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use nix::pty::openpty;
 use serde_json::Value;
 
 /// The variables of a caller's environment that the program reads, which no program that a test starts inherits: a test sets those that it asks for. They are each variable that the program names, the two that name the region that a database's token is signed for, the folders where it looks for its credentials file, those where `up` keeps a Postgres of its own, the user's name, which `up` reads, the proxies that the client is built to take none of, and the file and the folder of the authorities that it believes in place of the machine's.
@@ -118,11 +120,25 @@ impl Running {
     /// Starts `command`, whose standard output is piped, and reads its lines as they come.
     pub(crate) fn reading(command: &mut Command) -> Self {
         let mut child = begun(command);
-        let out = BufReader::new(child.stdout.take().unwrap());
+        let out = child.stdout.take().unwrap();
+        Self::saying(child, out)
+    }
+
+    /// Starts `command`, whose standard output is a terminal that the test holds the other end of, as that of a person is who runs it by hand, and reads its lines as they come, each without the return that a terminal adds to it.
+    pub(crate) fn at_a_terminal(command: &mut Command) -> Self {
+        let ends = openpty(None, None).unwrap();
+        let child = begun(command.stdout(Stdio::from(ends.slave)));
+        // The command keeps its end open, and the output closes once nobody holds it.
+        command.stdout(Stdio::null());
+        Self::saying(child, File::from(ends.master))
+    }
+
+    /// Returns `child`, whose lines are read from `out` as they come.
+    fn saying(child: Child, out: impl Read + Send + 'static) -> Self {
         let (tell, lines) = mpsc::channel();
         thread::spawn(move || {
-            for line in out.lines().map_while(Result::ok) {
-                if tell.send(line).is_err() {
+            for line in BufReader::new(out).lines().map_while(Result::ok) {
+                if tell.send(line.trim_end_matches('\r').to_owned()).is_err() {
                     break;
                 }
             }

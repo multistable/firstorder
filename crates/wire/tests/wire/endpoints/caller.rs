@@ -14,7 +14,7 @@ use crate::contracts::{API, schema};
 /// Expected behavior:
 /// - it takes no parameter and no body, is under the scheme of a laptop's token and an automation's with no permission, and answers what the caller's contract states;
 /// - its description says that the credential's own organisation is the one that it answers for, that it says nothing of anybody else, and that whoever calls asks of themselves alone;
-/// - the document says that it is the one endpoint whose path names no organisation.
+/// - the document says that it is the one endpoint that a credential opens whose path names no organisation.
 #[test]
 fn the_contract_holds_the_read_of_who_calls() {
     let api = schema(API);
@@ -38,7 +38,7 @@ fn the_contract_holds_the_read_of_who_calls() {
     }
     assert!(
         document.contains(
-            "which is the one endpoint whose path names no organisation, since it answers for the credential's own."
+            "which is the one endpoint that a credential opens whose path names no organisation, since it answers for the credential's own."
         ),
         "{document}"
     );

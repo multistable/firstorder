@@ -123,13 +123,20 @@ pub(super) fn tagged(card: CardId, id: &str) -> Line {
         Event::TagAdded(TagAdded {
             tag: tag(id),
             plain: false,
+            reason: None,
         }),
     )
 }
 
 /// Returns a line that removes the tag `id` from `card`.
 pub(super) fn untagged(card: CardId, id: &str) -> Line {
-    line(card, Event::TagRemoved(TagRemoved { tag: tag(id) }))
+    line(
+        card,
+        Event::TagRemoved(TagRemoved {
+            tag: tag(id),
+            reason: None,
+        }),
+    )
 }
 
 /// Returns a line that splits `card` into `pieces`.
