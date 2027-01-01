@@ -1,18 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a runner asks of a cluster, over the cluster in memory: the Job and the Secret that it makes, what it is told of one Job and of every attempt, and how a Job is removed. `standing` holds how an attempt's standing is read from what the cluster shows, and `unheard` what a call comes to that the cluster refuses or does not answer whole.
+//! What a runner asks of a cluster, over the cluster in memory: the Job and the Secret that it makes, what it is told of one Job and of every attempt, and how a Job is removed. `job` holds the Job whole, `listed` what the list tells beside its attempts, `standing` how an attempt's standing is read from what the cluster shows, `unheard` what a call comes to that the cluster refuses or does not answer whole, `launcher` the launcher that makes these calls, `suite` that launcher to the suite of every launcher, `dying` what is left where its runner dies, `waits` how long it waits and what it tells a person, and `admitted` the Job that it makes to the chart's rule.
 
+mod admitted;
+mod dying;
+mod job;
+mod launcher;
+mod listed;
 mod standing;
+mod suite;
 mod unheard;
+mod waits;
 
-use std::num::NonZeroU32;
+use std::sync::LazyLock;
 
-use firstorder_runner::testing::{ClusterInMemory, ClusterPlay};
+use firstorder_runner::testing::{ClusterInMemory, ClusterPlay, sessions};
 use firstorder_runner::{
-    Cluster, ClusterFailure, ClusterPool, Held, JobSeen, JobSession, JobUid, Making, Removal,
-    SecretFiles, Standing,
+    Cluster, ClusterFailure, ClusterPool, Held, JobSeen, JobSession, JobUid, Making, PoolName,
+    Removal, SecretFiles, Sessions, Standing,
 };
 use serde_json::{Value, json};
-use wire::board::Seconds;
+use wire::Sample;
+use wire::flow::WorkOrder;
 
 use crate::made::attempt;
 
@@ -28,24 +36,37 @@ const PODS: &str = "/api/v1/namespaces/sessions/pods";
 /// The path of the pool's Secrets.
 const SECRETS: &str = "/api/v1/namespaces/sessions/secrets";
 
-/// The image that each session runs.
-const IMAGE: &str = "registry.example/sessions/build@sha256:ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb";
+/// What the pool's sessions are given.
+static SESSIONS: LazyLock<Sessions> = LazyLock::new(sessions);
 
 /// Returns the pool `main` of `acme`, whose attempts run in the namespace `sessions`.
 fn pool() -> ClusterPool {
     ClusterPool {
         namespace: "sessions".to_owned(),
-        organisation: "acme".parse().unwrap(),
-        pool: "main".parse().unwrap(),
+        pool: PoolName {
+            organisation: "acme".parse().unwrap(),
+            id: "main".parse().unwrap(),
+        },
     }
 }
 
-/// Returns a session of [`IMAGE`] that may run for four hours.
-fn session() -> JobSession {
-    JobSession {
-        image: IMAGE.to_owned(),
-        longest: Seconds::new(NonZeroU32::new(14_400).unwrap()),
-    }
+/// Returns the session of an order that builds, and that gives it `minutes`.
+fn session_of(minutes: u32) -> JobSession<'static> {
+    let mut order = WorkOrder::samples().remove(0);
+    order.limits.minutes = minutes.try_into().unwrap();
+    SESSIONS.session(&order).unwrap()
+}
+
+/// Returns the session of an order that builds, and that gives it an hour.
+fn session() -> JobSession<'static> {
+    session_of(60)
+}
+
+/// Returns every attempt that `cluster` has, in the order of their cards, each with how it stands.
+async fn held(cluster: &Cluster) -> Result<Vec<Held>, ClusterFailure> {
+    let mut held: Vec<_> = cluster.held().await?.attempts;
+    held.sort_by_key(|seen| seen.held.attempt.card);
+    Ok(held.into_iter().map(|seen| seen.held).collect())
 }
 
 /// Returns two of an attempt's files: its order, and when it was claimed.
@@ -89,74 +110,6 @@ fn crashed() -> Value {
     json!({"phase": "Failed", "containerStatuses": [
         {"name": "session", "state": {"terminated": {"exitCode": 1, "startedAt": "2026-12-19T11:00:00Z"}}},
     ]})
-}
-
-/// An attempt's Job runs its session once, as nobody, with no right in the cluster, and is never started again; it is named for its attempt, says which that is by its labels, and waits for the attempt's Secret.
-///
-/// Scenario: a runner of the pool `main` of `acme` makes the Job of card 1's attempt, for a session of four hours at most, in a cluster that has nothing.
-///
-/// Expected behavior:
-/// - the cluster was asked once, to make a Job in the pool's namespace, and the Job is this one, whole;
-/// - the runner is told that it was made.
-#[tokio::test]
-async fn an_attempts_job_runs_its_session_once() {
-    let cluster = ClusterInMemory::default();
-
-    let made = cluster
-        .asked_by(pool())
-        .make_job(attempt(1), &session())
-        .await;
-
-    let asked = cluster.asked();
-    assert_eq!(asked.len(), 1);
-    assert_eq!((&*asked[0].method, &*asked[0].path), ("POST", JOBS));
-    assert_eq!(
-        asked[0].body,
-        json!({
-            "apiVersion": "batch/v1",
-            "kind": "Job",
-            "metadata": {"name": NAME, "namespace": "sessions", "labels": labels(1)},
-            "spec": {
-                "backoffLimit": 0,
-                "parallelism": 1,
-                "completions": 1,
-                "activeDeadlineSeconds": 14_400,
-                "ttlSecondsAfterFinished": 3_600,
-                "podFailurePolicy": {"rules": [{
-                    "action": "FailJob",
-                    "onPodConditions": [{"type": "DisruptionTarget", "status": "True"}],
-                }]},
-                "template": {
-                    "metadata": {"labels": labels(1)},
-                    "spec": {
-                        "automountServiceAccountToken": false,
-                        "enableServiceLinks": false,
-                        "restartPolicy": "Never",
-                        "activeDeadlineSeconds": 14_400,
-                        "terminationGracePeriodSeconds": 180,
-                        "securityContext": {
-                            "runAsNonRoot": true,
-                            "runAsUser": 65_532,
-                            "runAsGroup": 65_532,
-                            "seccompProfile": {"type": "RuntimeDefault"},
-                        },
-                        "containers": [{
-                            "name": "session",
-                            "image": IMAGE,
-                            "securityContext": {
-                                "allowPrivilegeEscalation": false,
-                                "capabilities": {"drop": ["ALL"]},
-                                "readOnlyRootFilesystem": true,
-                            },
-                            "volumeMounts": [{"name": "order", "mountPath": "/run/order", "readOnly": true}],
-                        }],
-                        "volumes": [{"name": "order", "secret": {"secretName": NAME}}],
-                    },
-                },
-            },
-        })
-    );
-    assert!(matches!(made, Ok(Making::Made(_))), "{made:?}");
 }
 
 /// An attempt's Secret has its Job's name, holds the files that its session reads, belongs to that Job and to no other that has the name, and cannot be changed; and no text that says what it is holds a file.
@@ -328,7 +281,7 @@ async fn a_job_is_removed_by_its_uid_and_after_its_pod() {
 async fn the_list_is_every_attempt_that_has_a_job() {
     let cluster = ClusterInMemory::default();
     let asked_by = cluster.asked_by(pool());
-    let none = asked_by.held().await;
+    let none = held(&asked_by).await;
     let asked = cluster.asked();
     for (card, pod) in [(1, running()), (2, crashed()), (3, running())] {
         let uid = made(&asked_by, card).await;
@@ -347,9 +300,8 @@ async fn the_list_is_every_attempt_that_has_a_job() {
         cluster.put(&format!("{JOBS}/{name}"), job);
     }
 
-    let mut held = asked_by.held().await.unwrap();
+    let held = held(&asked_by).await.unwrap();
 
-    held.sort_by_key(|held| held.attempt.card);
     assert_eq!(none, Ok(Vec::new()));
     let calls: Vec<_> = asked
         .iter()
@@ -404,7 +356,7 @@ async fn a_pod_that_outlives_its_job_is_an_attempt_that_runs() {
         cluster.put(&format!("{PODS}/{name}"), pod);
     };
     left("left-1", labels(1), Some("gone"), running());
-    let alone = asked_by.held().await;
+    let alone = held(&asked_by).await;
     let job = asked_by.job(attempt(1)).await;
 
     let uid = made(&asked_by, 4).await;
@@ -415,9 +367,8 @@ async fn a_pod_that_outlives_its_job_is_an_attempt_that_runs() {
     left("left-4", labels(4), Some("gone"), running());
     let of_the_pool = json!({"firstorder-organisation": "acme", "firstorder-pool": "main"});
     left("another", of_the_pool, None, running());
-    let mut beside = asked_by.held().await.unwrap();
+    let beside = held(&asked_by).await.unwrap();
 
-    beside.sort_by_key(|held| held.attempt.card);
     let runs = |card| Held {
         attempt: attempt(card),
         standing: Standing::Runs,
@@ -454,7 +405,7 @@ async fn a_list_that_is_not_whole_is_a_failure() {
                 labelled(format!("other-{which}")),
             );
         }
-        lists.push(asked_by.held().await);
+        lists.push(held(&asked_by).await);
     }
 
     let whole = Ok(vec![Held {
@@ -463,28 +414,4 @@ async fn a_list_that_is_not_whole_is_a_failure() {
     }]);
     let part = Err(ClusterFailure::NotWhole);
     assert_eq!(lists, [whole.clone(), part.clone(), whole, part]);
-}
-
-/// A Job that has the name of an attempt's, and labels that do not say that attempt, fails the list whole, since it is not known what runs under that name.
-///
-/// Scenario: a pool has card 2's attempt, and beside it a Job that somebody else made, with the pool's labels and the name of card 1's attempt.
-///
-/// Expected behavior:
-/// - the list fails, with the name of that Job.
-#[tokio::test]
-async fn a_strange_job_under_an_attempts_name_fails_the_list() {
-    let cluster = ClusterInMemory::default();
-    let asked_by = cluster.asked_by(pool());
-    made(&asked_by, 2).await;
-    cluster.put(
-        &format!("{JOBS}/{NAME}"),
-        json!({"metadata": {
-            "name": NAME,
-            "labels": {"firstorder-organisation": "acme", "firstorder-pool": "main"},
-        }}),
-    );
-
-    let held = asked_by.held().await;
-
-    assert_eq!(held, Err(ClusterFailure::Strange(NAME.to_owned())));
 }

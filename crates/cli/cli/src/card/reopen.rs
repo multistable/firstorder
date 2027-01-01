@@ -13,7 +13,7 @@ use crate::words::{Flag, Form, Given, Place, Places, Unread};
 /// A closed card opened again, on the server. No later command puts it back whole: a card closed again is closed at a new time.
 pub(crate) const CARD_REOPEN: Command = Command {
     words: "card reopen",
-    says: "Reopen the closed card named after these words, by its id or the card's key, saying why by `--reason`, so that a card that was done goes back to working and one that was dropped to intake, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the reopen wrote.",
+    says: "Reopen the closed card named after these words, by its id or the card's key, saying why by `--reason`, so that a card that was done goes back to working and one that was dropped to intake, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the reopen wrote. An agent on an engineer's laptop reopens what that engineer closed, and a card that anybody else or the program closed is reopened by a person, signed in from a browser.",
     effect: Effect::Writes,
     reversible: false,
     external: false,

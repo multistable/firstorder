@@ -317,11 +317,11 @@ export interface TagAdded {
 export type TagId = string;
 
 /**
- * Who paused a card, and when. Why, where they said it, is the `reason` of the card's tag `paused`.
+ * Who paused a card first, and when, and who paused it as well. Why the first did, where they said it, is the `reason` of the card's tag `paused`.
  */
 export interface PausedView {
   /**
-   * Who paused it: the person, where an agent on their laptop did. An agent on a laptop resumes the card where this is its own person, and is refused where it is anybody else.
+   * Who paused it first: the person, where an agent on their laptop did. An agent on a laptop resumes the card where this is its own person and nobody paused it as well, and is refused otherwise; a person resumes it, whoever paused it.
    */
   by: ActorId;
   /**
@@ -332,6 +332,10 @@ export interface PausedView {
    * When.
    */
   at: Time;
+  /**
+   * Who paused it as well, while it stood paused, each once and in their order. One resume ends every pause of the card. Absent where nobody did.
+   */
+  also?: AlsoPausedView[];
 }
 
 /**
@@ -358,6 +362,28 @@ export const VIA_VALUES = [
  * A value of `Via` that its contract knows.
  */
 export type KnownVia = (typeof VIA_VALUES)[number];
+
+/**
+ * Who paused a card that stood paused already, when and why.
+ */
+export interface AlsoPausedView {
+  /**
+   * Who paused it: the person, where an agent on their laptop did.
+   */
+  by: ActorId;
+  /**
+   * The door that they came through: `engine` where the program paused the card by itself.
+   */
+  via: Via;
+  /**
+   * When.
+   */
+  at: Time;
+  /**
+   * Why, in words, as their pause gave. Absent where it gave none.
+   */
+  reason?: string;
+}
 
 /**
  * The payload of `link.added`.

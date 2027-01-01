@@ -9,7 +9,7 @@ use wire::board::{CardClosed, CardMoved, CardReopened, Closing, Grounds, Role, W
 use wire::log::Event;
 
 use super::{card, fold, later, revision};
-use crate::fixtures::{at, engineer, id, person, reporter};
+use crate::fixtures::{at, engineer, id, person, reporter, stop};
 
 /// Returns `card.moved` from `from` into `to`, on the mover's own grounds.
 fn moved(from: Role, to: Role) -> Event {
@@ -36,12 +36,12 @@ fn standing(role: Role, decision: Decision, closed: Option<Closed>) -> Card {
 ///
 /// Expected behavior:
 /// - the first is in waiting to start and accepted with no brief, open;
-/// - the second is in dropped and declined, closed at the line's time with no `how`;
-/// - the third is in done, closed at the line's time with no `how`, and still accepted;
+/// - the second is in dropped and declined, closed by the line's actor, through its door and at its time, with no `how` and no reason;
+/// - the third is in done, closed so too, and still accepted;
 /// - the fourth is in working and open;
 /// - the fifth is in waiting to start and accepted with no brief;
 /// - the sixth is in waiting to start and still accepted at revision 3 of the brief;
-/// - the seventh is in dropped and declined, closed at the line's time with no `how`;
+/// - the seventh is in dropped and declined, closed as the second is;
 /// - each is at revision 2.
 #[test]
 fn card_moved_enters_its_role_and_means_its_act() {
@@ -52,11 +52,11 @@ fn card_moved_enters_its_role_and_means_its_act() {
         brief_revision: Some(revision(3)),
     };
     let closed_now = Some(Closed {
-        at: later(),
+        stop: stop(&engineer(), later(), None),
         how: None,
     });
     let morning = Some(Closed {
-        at: at("2026-12-19T09:00:00Z"),
+        stop: stop(&engineer(), at("2026-12-19T09:00:00Z"), None),
         how: Some(Open::Known(Closing::Merged)),
     });
     let cases = [
@@ -116,7 +116,7 @@ fn card_moved_enters_its_role_and_means_its_act() {
 /// Scenario: a card that awaits a decision moves from intake into dropped: by its reporter, on their own grounds; by the platform, because the reporter withdrew it; and by the platform, because a person declined it.
 ///
 /// Expected behavior:
-/// - after each it is in dropped, closed at the line's time with no `how`, at revision 2, and still awaits a decision.
+/// - after each it is in dropped, closed by whoever moved it, through their door and at the line's time, with no `how`, at revision 2, and still awaits a decision.
 #[test]
 fn the_reporters_move_into_dropped_withdraws_the_card_and_the_platforms_decides_nothing() {
     let start = standing(Role::Intake, Decision::Awaited, None);
@@ -128,13 +128,13 @@ fn the_reporters_move_into_dropped_withdraws_the_card_and_the_platforms_decides_
             grounds: Grounds::Platform(Open::Known(why)),
         })
     };
-    let ended = Card {
+    let ended = |by: &Caller| Card {
         revision: revision(2),
         ..standing(
             Role::Dropped,
             Decision::Awaited,
             Some(Closed {
-                at: later(),
+                stop: stop(by, later(), None),
                 how: None,
             }),
         )
@@ -150,7 +150,7 @@ fn the_reporters_move_into_dropped_withdraws_the_card_and_the_platforms_decides_
     ] {
         assert_eq!(
             fold(Some(start.clone()), &by, &line),
-            Some(ended.clone()),
+            Some(ended(&by)),
             "{line:?}"
         );
     }
@@ -161,7 +161,7 @@ fn the_reporters_move_into_dropped_withdraws_the_card_and_the_platforms_decides_
 /// Scenario: a working card is closed as merged; another as not planned; another with a `how` that a newer program wrote.
 ///
 /// Expected behavior:
-/// - the first is in done, closed at the line's time as merged;
+/// - the first is in done, closed as merged, by the line's actor, through its door, at its time and for its words;
 /// - the second is in dropped, closed as not planned;
 /// - the third stays working, closed with the `how` as it came;
 /// - each is at revision 2, its decision untouched.
@@ -176,7 +176,7 @@ fn card_closed_enters_the_role_that_its_how_names() {
     };
     let at_later = |how| {
         Some(Closed {
-            at: later(),
+            stop: stop(&engineer(), later(), Some("Shipped.")),
             how: Some(how),
         })
     };
@@ -216,7 +216,7 @@ fn card_reopened_takes_done_to_working_and_dropped_to_intake() {
         brief_revision: None,
     };
     let closed = Some(Closed {
-        at: at("2026-12-19T09:00:00Z"),
+        stop: stop(&engineer(), at("2026-12-19T09:00:00Z"), None),
         how: None,
     });
     let reopened = Event::CardReopened(CardReopened {

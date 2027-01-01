@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The cluster that a test hands a runner: a small model of a cluster's API, which keeps the objects that it is given, and whose controllers the test plays. It stands where the connection to a cluster does, so that what a runner's calls write and read is what they would write to a cluster and read from one. That a real cluster answers so is shown by a trial, and by no test.
+//! The cluster that a test hands a runner: a small model of a cluster's API, which keeps the objects that it is given, and whose controllers the test plays, or play themselves, as `controllers` says. It stands where the connection to a cluster does, so that what a runner's calls write and read is what they would write to a cluster and read from one. That a real cluster answers so is shown by a trial, and by no test.
+
+mod controllers;
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use wire::flow::AttemptRef;
 
+use self::controllers::Controllers;
 use crate::cluster::{Answer, Asked, Close, Cluster, ClusterPool};
+use crate::suite::Fault;
 
 /// What becomes of one call of a cluster in memory.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -18,6 +23,10 @@ pub enum ClusterPlay {
     Repeat,
     /// The call is lost: the cluster does not act on it, and no answer comes.
     LoseTheCall,
+    /// No answer comes, and the cluster acts on it once the test says so, by [`ClusterInMemory::act_late`].
+    ActLate,
+    /// The Job that the call names is gone, and another one has its name, before the cluster acts on the call and answers it.
+    AnswerAnother,
     /// The cluster acts on it, and no answer comes.
     LoseTheAnswer,
     /// The cluster acts on it, half of its answer comes, and the connection breaks.
@@ -50,9 +59,60 @@ struct Kept {
     plays: VecDeque<ClusterPlay>,
     /// Every request, in order, one that was lost among them.
     asked: Vec<Asked>,
+    /// The requests that are on their way still, in order.
+    late: Vec<Asked>,
+    /// How long each answer takes.
+    takes: Duration,
+    /// What plays the cluster's controllers, where the test does not.
+    controllers: Option<Controllers>,
 }
 
 impl ClusterInMemory {
+    /// Returns a cluster that has nothing and that plays itself: a Job that is made gets its pod, whose session begins once its Secret is there and runs until the test ends it, and a Job that is removed goes a while after that.
+    #[must_use]
+    pub fn controlled() -> Self {
+        let cluster = Self::default();
+        cluster.kept().controllers = Some(Controllers::default());
+        cluster
+    }
+
+    /// Makes the calls of a cluster that plays itself fail where a launcher is to fail at each of `faults`, and nowhere else, from now on.
+    pub fn fail_at(&self, faults: Vec<Fault>) {
+        if let Some(controllers) = &mut self.kept().controllers {
+            controllers.faults = faults;
+        }
+    }
+
+    /// Returns what each session of `attempt` that began was given, in order: the files of its Secret, each by its name.
+    #[must_use]
+    pub fn begun(&self, attempt: AttemptRef) -> Vec<BTreeMap<String, Vec<u8>>> {
+        let kept = self.kept();
+        let begun = kept.controllers.iter().flat_map(|one| &one.begun);
+        begun
+            .filter(|(labels, _)| labelled(labels, attempt))
+            .map(|(_, files)| files.clone())
+            .collect()
+    }
+
+    /// Whether something of `attempt` runs.
+    #[must_use]
+    pub fn runs(&self, attempt: AttemptRef) -> bool {
+        self.kept().runs(attempt)
+    }
+
+    /// Makes each answer take `long` from now on, by the clock of the runtime that it comes on.
+    pub fn answer_after(&self, long: Duration) {
+        self.kept().takes = long;
+    }
+
+    /// Has the cluster act now, in order, on each call that [`ClusterPlay::ActLate`] kept back.
+    pub fn act_late(&self) {
+        let mut kept = self.kept();
+        for asked in std::mem::take(&mut kept.late) {
+            kept.act(&asked);
+        }
+    }
+
     /// Returns this cluster as the runner of `pool` asks it.
     #[must_use]
     pub fn asked_by(&self, pool: ClusterPool) -> Cluster {
@@ -76,6 +136,17 @@ impl ClusterInMemory {
         self.kept().objects.insert(path.to_owned(), object);
     }
 
+    /// Returns the object at `path`, where there is one.
+    #[must_use]
+    pub fn object(&self, path: &str) -> Option<Value> {
+        self.kept().objects.get(path).cloned()
+    }
+
+    /// Takes the object at `path` away, and nothing that it owns, as somebody may who is not the runner.
+    pub fn take(&self, path: &str) {
+        self.kept().objects.remove(path);
+    }
+
     /// Returns the path of each object that it keeps, in order.
     #[must_use]
     pub fn paths(&self) -> Vec<String> {
@@ -88,26 +159,11 @@ impl ClusterInMemory {
         let Some((path, mut shown)) = kept.job(attempt) else {
             return;
         };
-        let owner = shown.pointer("/metadata/uid").cloned();
-        let labels = shown.pointer("/spec/template/metadata/labels").cloned();
         if let Some(fields) = shown.as_object_mut() {
             fields.insert("status".to_owned(), job);
         }
-        kept.objects.insert(path.clone(), shown);
-        let pod = path.replace("/apis/batch/v1/", "/api/v1/");
-        let pod = pod.replace("/jobs/", "/pods/");
-        kept.objects.retain(|path, _| !path.starts_with(&pod));
-        for (which, status) in pods.into_iter().enumerate() {
-            let shown = json!({
-                "metadata": {
-                    "name": format!("{which}"),
-                    "labels": labels,
-                    "ownerReferences": [{"apiVersion": "batch/v1", "kind": "Job", "name": "", "uid": owner}],
-                },
-                "status": status,
-            });
-            kept.objects.insert(format!("{pod}-{which}"), shown);
-        }
+        kept.objects.insert(path.clone(), shown.clone());
+        kept.pods(&path, &shown, pods);
     }
 
     /// Lets the Job of `attempt` go, where it is being removed, as a cluster does once the Job's pod is gone, and whatever the Job owns with it.
@@ -116,13 +172,9 @@ impl ClusterInMemory {
         let Some((path, job)) = kept.job(attempt) else {
             return;
         };
-        if job.pointer("/metadata/deletionTimestamp").is_none() {
-            return;
+        if job.pointer("/metadata/deletionTimestamp").is_some() {
+            kept.release(&path);
         }
-        let uid = job.pointer("/metadata/uid");
-        kept.objects.remove(&path);
-        kept.objects
-            .retain(|_, object| object.pointer("/metadata/ownerReferences/0/uid") != uid);
     }
 
     /// Returns what it keeps, to be read or changed.
@@ -135,8 +187,18 @@ impl ClusterInMemory {
         let mut kept = self.kept();
         kept.asked.push(asked.clone());
         let play = kept.plays.pop_front().unwrap_or(ClusterPlay::Answer);
+        let after = kept.takes;
+        let whole = |answer| whole(answer, after);
         let close = match play {
             ClusterPlay::LoseTheCall => return None,
+            ClusterPlay::ActLate => {
+                kept.late.push(asked.clone());
+                return None;
+            }
+            ClusterPlay::AnswerAnother => {
+                kept.replace(&asked.path);
+                return Some(whole(kept.act(asked)));
+            }
             ClusterPlay::LoseTheAnswer => {
                 kept.act(asked);
                 return None;
@@ -149,6 +211,7 @@ impl ClusterInMemory {
                     status,
                     text: text.to_owned(),
                     close: Close::Whole,
+                    after,
                 });
             }
             ClusterPlay::Answer => return Some(whole(kept.act(asked))),
@@ -166,6 +229,7 @@ impl ClusterInMemory {
             status,
             text: text.chars().take(half).collect(),
             close,
+            after,
         })
     }
 }
@@ -173,16 +237,9 @@ impl ClusterInMemory {
 impl Kept {
     /// Returns the Job of `attempt`, by its labels, and the path of its address.
     fn job(&self, attempt: AttemptRef) -> Option<(String, Value)> {
-        let labels = [
-            ("card", attempt.card.to_string()),
-            ("turn", attempt.turn.to_string()),
-            ("attempt", attempt.attempt.to_string()),
-        ];
         let is_its = |object: &Value| {
-            labels.iter().all(|(label, value)| {
-                let label = format!("/metadata/labels/firstorder-{label}");
-                object.pointer(&label) == Some(&json!(value))
-            })
+            let labels = object.pointer("/metadata/labels");
+            labels.is_some_and(|labels| labelled(labels, attempt))
         };
         self.objects
             .iter()
@@ -190,8 +247,55 @@ impl Kept {
             .map(|(path, job)| (path.clone(), job.clone()))
     }
 
+    /// Shows a pod of `job`, at `path`, for each status in `pods`, in place of those that were shown before.
+    fn pods(&mut self, path: &str, job: &Value, pods: Vec<Value>) {
+        let owner = job.pointer("/metadata/uid");
+        let labels = job.pointer("/spec/template/metadata/labels");
+        let pod = path.replace("/apis/batch/v1/", "/api/v1/");
+        let pod = pod.replace("/jobs/", "/pods/");
+        self.objects.retain(|path, _| !path.starts_with(&pod));
+        for (which, status) in pods.into_iter().enumerate() {
+            let path = format!("{pod}-{which}");
+            let shown = json!({
+                "metadata": {
+                    "name": path.rsplit('/').next(),
+                    "labels": labels,
+                    "ownerReferences": [{"apiVersion": "batch/v1", "kind": "Job", "name": "", "uid": owner}],
+                },
+                "status": status,
+            });
+            self.objects.insert(path, shown);
+        }
+    }
+
+    /// Removes the Job at `path`, and whatever it owns with it.
+    fn release(&mut self, path: &str) {
+        let Some(job) = self.objects.remove(path) else {
+            return;
+        };
+        let uid = job.pointer("/metadata/uid");
+        self.objects
+            .retain(|_, object| object.pointer("/metadata/ownerReferences/0/uid") != uid);
+    }
+
+    /// Puts another Job in the place of the one at `path`, where there is one: it has its name and its labels, and a uid of its own.
+    fn replace(&mut self, path: &str) {
+        self.made += 1;
+        let uid = json!(format!("uid-{}", self.made));
+        if let Some(job) = self.objects.get_mut(path) {
+            set(job, "uid", uid);
+        }
+    }
+
     /// Acts on `asked`, and returns the status and the body of the answer.
     fn act(&mut self, asked: &Asked) -> (u16, Value) {
+        let answer = self.fault(asked).unwrap_or_else(|| self.answer(asked));
+        self.control(asked);
+        answer
+    }
+
+    /// Does what `asked` asks, where nothing makes it fail, and returns the status and the body of the answer.
+    fn answer(&mut self, asked: &Asked) -> (u16, Value) {
         let path = &asked.path;
         match asked.method.as_str() {
             "POST" => self.make(path, asked.body.clone()),
@@ -279,12 +383,24 @@ fn set(object: &mut Value, name: &str, value: Value) {
     }
 }
 
-/// Returns `answer`, its status and its body, as one that comes whole.
-fn whole((status, body): (u16, Value)) -> Answer {
+/// Whether `labels` name `attempt`.
+fn labelled(labels: &Value, attempt: AttemptRef) -> bool {
+    [
+        ("firstorder-card", attempt.card.to_string()),
+        ("firstorder-turn", attempt.turn.to_string()),
+        ("firstorder-attempt", attempt.attempt.to_string()),
+    ]
+    .iter()
+    .all(|(label, value)| labels.get(label) == Some(&json!(value)))
+}
+
+/// Returns `answer`, its status and its body, as one that comes whole, `after` it was asked for.
+fn whole((status, body): (u16, Value), after: Duration) -> Answer {
     Answer {
         status,
         text: body.to_string(),
         close: Close::Whole,
+        after,
     }
 }
 

@@ -16,11 +16,11 @@ use wire::access::{Caller, Connector, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Addressee, Answer, Ask, AskKind, AskOption, AskWithdrawn, Assign, Attach, Check,
     CheckState, Close, Closing, Command, Comment, ConfirmShown, Decline, Edit, EditComment,
-    HandBack, Holder, Link, LinkKind, Need, Note, Pause, Piece, Proof, Reopen, Resume, SetOwner,
-    Split, Subject, Tag, Take, Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
+    HandBack, Link, LinkKind, Need, Note, Pause, Piece, Proof, Reopen, Resume, SetOwner, Split,
+    Subject, Tag, Take, Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
 };
 use wire::log::Event;
-use wire::{Code, Open, Sample};
+use wire::{Code, Sample};
 
 use crate::fixtures::{
     a_file, ada, apply, bug, create_bug, engineer, given, grace, id, in_role, now, pausable,
@@ -52,7 +52,7 @@ const TABLE: &[(&str, &str)] = &[
     ),
     (
         "reopen",
-        "ok ok not_yours not_yours ok not_yours not_yours not_yours not_yours not_yours ok",
+        "ok ok not_yours not_yours person_only not_yours not_yours not_yours not_yours not_yours ok",
     ),
     (
         "split",
@@ -64,7 +64,7 @@ const TABLE: &[(&str, &str)] = &[
     ),
     (
         "hand_back",
-        "ok ok not_yours not_yours ok not_yours taken taken not_yours not_yours ok",
+        "ok ok not_yours not_yours person_only not_yours taken taken not_yours not_yours ok",
     ),
     (
         "assign",
@@ -361,21 +361,20 @@ fn pending_lint() -> Command {
     })
 }
 
-/// Returns the card that the row `name` is sent to: none for a create, the marked bug closed by grace for a reopen, held by her for a hand back, in working for a split, since a card that waits for a yes is not split, paused for a resume, else the marked bug.
+/// Returns the card that the row `name` is sent to: none for a create, the marked bug closed by grace for a reopen, taken by her for a hand back, in working for a split, since a card that waits for a yes is not split, paused for a resume, else the marked bug.
 fn card_for(name: &str) -> Option<Card> {
     let card = marked();
+    let stopped_by_grace = |card, stop| {
+        let (stop, grace) = (
+            card_command(stop).unwrap(),
+            person(grace(), PersonRole::Engineer),
+        );
+        apply(Some(card), &stop, &grace, now(), &mut 20).0
+    };
     match name {
         "create" => None,
-        "reopen" => {
-            let mut seq = 20;
-            let close = card_command("close").unwrap();
-            let closer = person(grace(), PersonRole::Engineer);
-            apply(Some(card), &close, &closer, now(), &mut seq).0
-        }
-        "hand_back" => Some(Card {
-            holder: Open::Known(Holder::Person { actor: grace() }),
-            ..card
-        }),
+        "reopen" => stopped_by_grace(card, "close"),
+        "hand_back" => stopped_by_grace(card, "take"),
         "split" => Some(in_role(&card, wire::board::Role::Working)),
         "resume" => Some(paused(card)),
         _ => Some(card),
@@ -409,7 +408,7 @@ fn met_by_each(card: Option<&Card>, command: &Command, given: &Given) -> String 
 ///
 /// Expected behavior:
 /// - each command meets, from each sort of caller, what its row of `TABLE` says: `ok` from the callers that its row of the page's command table names, and a refusal from every other;
-/// - so ada's laptop reopens the bug that grace closed, and hands back the one that grace holds, since neither command asks whose the stop was.
+/// - so ada's laptop is refused `person_only` when it reopens the bug that grace closed, and when it hands back the one that grace holds, since each asks whose the stop was.
 #[test]
 fn the_command_table_gives_each_command_to_its_callers() {
     assert_eq!(TABLE.len(), 30);

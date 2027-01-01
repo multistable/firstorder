@@ -5,11 +5,11 @@
 
 use axum::http::{Method, Uri};
 use axum::response::Response;
-use firstorder_http::{Asked, Stop, answered, bug, refused};
+use firstorder_http::{Asked, Failed, Stop, addresses, answered, refused};
 use landing_application::{Failure, Received, Unverified};
 use tracing::field::display;
 use wire::Code;
-use wire::endpoints::DELIVERY_AT;
+use wire::endpoints::declared;
 use wire::landing::{DeliveryAnswer, DeliveryOutcome};
 
 use crate::{DELIVERIES_AT_ONCE, DELIVERY_SECONDS};
@@ -106,18 +106,20 @@ fn no_route(installation: u64) -> Stop {
     )
 }
 
-/// Refuses the delivery of what was `asked`, which `failure` kept from being taken in: `busy` for a failure that may pass, and `bug` for any other, by its code alone.
+/// Refuses the delivery of what was `asked`, which `failure` kept from being taken in, and writes its line with the failure's code, but of one that may not pass, whose one line is [`refused`]'s.
 fn failed(asked: &Asked, failure: &Failure) -> Response {
-    let code = failure.code();
-    if failure.may_pass() {
-        let stop = Stop::new(
-            Code::Busy,
-            "The store did not answer in time, or the connection to it went, so the delivery may have been kept, or not.",
-            "Have the forge send the same delivery again once the store answers: nothing is kept of it twice.",
-        );
-        return stopped(asked, code, stop);
+    let (code, may_pass) = (failure.code(), failure.may_pass());
+    let busy = Stop::new(
+        Code::Busy,
+        "The store did not answer in time, or the connection to it went, so the delivery may have been kept, or not.",
+        "Have the forge send the same delivery again once the store answers: nothing is kept of it twice.",
+    );
+    let stop = firstorder_http::failed(Failed { code, may_pass }, busy);
+    if may_pass {
+        stopped(asked, code, stop)
+    } else {
+        refused(asked, stop)
     }
-    refused(asked, bug(code))
 }
 
 /// Refuses the delivery of what was `asked`, whose body was not read, as `stop` says: it is longer than one may be, or did not arrive whole.
@@ -154,6 +156,9 @@ pub(crate) fn unread(method: &Method, uri: &Uri) -> Response {
         method,
         uri,
         "an `{app}`",
-        &format!("Name the app by its word, as `{DELIVERY_AT}` takes it."),
+        &format!(
+            "Name the app by its word, as {} takes it.",
+            addresses(declared().filter(|row| row.collection == "deliveries"))
+        ),
     )
 }

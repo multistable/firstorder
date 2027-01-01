@@ -10,7 +10,7 @@ use wire::log::Event;
 use wire::{Code, Open, Time};
 
 use super::decision::judge_yes;
-use super::who::{Refused, Who, actor, may, refuse};
+use super::who::{Refused, Who, actor, lets_go_on, may, refuse};
 use crate::card::{Card, Decision};
 use crate::given::Given;
 use crate::moves::{
@@ -89,7 +89,7 @@ pub(super) fn move_card(
     Ok(moved(card, from, to, Grounds::Own, mover(caller), given))
 }
 
-/// Judges a person's move into `to`, or their laptop's, with the act that it means: a laptop never accepts, declines or withdraws the card, which its person does.
+/// Judges a person's move into `to`, or their laptop's, with the act that it means: a laptop never accepts, declines or withdraws the card, which its person does, and moves a closed one only where it may reopen it, as [`lets_go_on`] says.
 fn person_move(card: &Card, to: Role, caller: &Caller, from: Role) -> Result<(), Refused> {
     let who = Who::of(caller);
     if who.agent() {
@@ -125,7 +125,10 @@ fn person_move(card: &Card, to: Role, caller: &Caller, from: Role) -> Result<(),
         | Who::Platform => wire::access::Role::Reporter,
     };
     judge_person_move(from, to, role, &actor(caller), &card.withdrawers())
-        .map_err(|code| move_refusal(code, from, to))
+        .map_err(|code| move_refusal(code, from, to))?;
+    // A closed card that moves is opened again, or closed anew as its mover's.
+    let closes = card.closed.iter().map(|closed| &closed.stop);
+    lets_go_on(closes, caller, "close")
 }
 
 /// Decides the platform's own move.
@@ -221,7 +224,7 @@ fn facts(card: &Card, given: &Given, attempt: Attempt) -> AgentFacts {
         holder: card.holder.clone(),
         brief: card.brief.map(|brief| brief.revision),
         signoff: signoff.map(|on| on.set.state.clone()),
-        closed_at: card.closed.as_ref().map(|closed| closed.at),
+        closed_at: card.closed.as_ref().map(|closed| closed.stop.at),
         reopen_within_days: given.board.reopen_within_days,
     }
 }

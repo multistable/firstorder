@@ -7,6 +7,8 @@ mod failure;
 #[cfg(feature = "testing")]
 mod in_memory;
 mod job;
+mod launcher;
+mod session;
 mod standing;
 
 use std::time::Duration;
@@ -28,7 +30,9 @@ pub use failure::ClusterFailure;
 pub use in_memory::Asked;
 #[cfg(feature = "testing")]
 pub(crate) use in_memory::{Answer, Close};
-pub use job::{ClusterPool, JobSession, JobUid, SecretFiles};
+pub use job::{ClusterPool, JobUid, SecretFiles};
+pub use launcher::ClusterLauncher;
+pub use session::{JobSession, KindSession, Sessions, Toleration};
 
 /// The longest that one call of a cluster may take, from opening its connection to the last byte of its answer. The library gives a call no longest wait of its own.
 const LONGEST_WAIT: Duration = Duration::from_secs(10);
@@ -65,6 +69,37 @@ pub enum Removal {
     Underway,
     /// No Job has the name, so nothing was removed. A pod of the attempt may still run, as [`JobSeen::NotThere`] says.
     NotThere,
+}
+
+/// What a cluster has of one pool.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PoolSeen {
+    /// Every attempt of the pool, each once.
+    pub attempts: Vec<AttemptSeen>,
+    /// The name of each Job that has the pool's labels and is no attempt's: one by which the pool tries itself, or one that somebody else made.
+    pub passed_over: Vec<String>,
+}
+
+/// An attempt that a cluster has, and what of it is there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AttemptSeen {
+    /// The attempt, and how it stands.
+    pub held: Held,
+    /// Its Job. None where that is gone, and a pod of its is not over: no runner can end that one.
+    pub job: Option<JobUid>,
+    /// The pod of its whose session has not begun, where there is one.
+    pub unbegun: Option<Unbegun>,
+}
+
+/// A pod whose session has not begun, by its name.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Unbegun {
+    /// No machine took it yet. Its Job is there, and ends it at its deadline or by its removal.
+    Waits(String),
+    /// No machine took it yet, and its Job is gone, so that nothing ends it but a person who removes it.
+    Left(String),
+    /// A machine took it, so that its own deadline ends it, its Job gone or not. Its session waits for what it starts from: its attempt's Secret, its image, or a Secret of its kind.
+    Taken(String),
 }
 
 /// A cluster, as the runner of one pool asks it. Its calls are made on a runtime of tokio's, on which it was made too.
@@ -118,7 +153,7 @@ impl Cluster {
     pub async fn make_job(
         &self,
         attempt: AttemptRef,
-        session: &JobSession,
+        session: &JobSession<'_>,
     ) -> Result<Making<JobUid>, ClusterFailure> {
         let job = self.pool.job(attempt, session);
         let jobs = self.api::<Job>();
@@ -194,37 +229,53 @@ impl Cluster {
         })
     }
 
-    /// Returns every attempt of the pool that the cluster has, and how each stands by what it shows: each that has a Job, one that is being removed among them; and each that has no Job any more and a pod that is not over, which runs, since whoever removed the Job left it. A Job whose name is of another form than an attempt's is no attempt, nor is a pod whose labels name none, and both are left alone.
+    /// Returns what the cluster has of the pool: every attempt, and how each stands by what it shows. That is each that has a Job, one that is being removed among them; and each that has no Job any more and a pod that is not over, which runs, since whoever removed the Job left it. A Job with the pool's labels that is no attempt's, by its labels and its name together, is named and left alone, and hides no attempt; a pod whose labels name none is left alone too.
     ///
     /// # Errors
     ///
-    /// Returns why they could not all be read: a list did not come, or came in part; or a Job that has an attempt's name is not that attempt's by its labels. Those that could be read are never returned alone.
-    pub async fn held(&self) -> Result<Vec<Held>, ClusterFailure> {
+    /// Returns why they could not all be read: a list did not come, or came in part. Those that could be read are never returned alone.
+    pub async fn held(&self) -> Result<PoolSeen, ClusterFailure> {
         // The Jobs first: one that is made after they were listed is held by its pod.
         let jobs = self.listed::<Job>().await?;
         let pods = self.listed::<Pod>().await?;
-        let mut held = Vec::new();
+        let (mut seen, mut own) = (PoolSeen::default(), Vec::new());
         for job in &jobs {
-            if let Some(attempt) = self.pool.attempt_named(job)? {
-                let standing = standing::of(job, &pods);
-                held.push(Held { attempt, standing });
-            }
+            let Some(attempt) = self.pool.attempt(job) else {
+                seen.passed_over.extend(job.metadata.name.clone());
+                continue;
+            };
+            let standing = standing::of(job, &pods);
+            own.push(job);
+            seen.attempts.push(AttemptSeen {
+                held: Held { attempt, standing },
+                job: Some(JobUid::of(job)?),
+                unbegun: standing::unbegun_of(job, &pods),
+            });
         }
         for pod in &pods {
-            if !standing::outlives_its_job(pod, &jobs) {
+            if !standing::outlives_its_job(pod, &own) {
                 continue;
             }
             let Some(attempt) = self.pool.attempt_of_pod(pod) else {
                 continue;
             };
             let standing = Standing::Runs;
+            let left = standing::unbegun(pod, Unbegun::Left);
             // Its Job may have been made anew, beside a pod of the one before.
-            match held.iter_mut().find(|held| held.attempt == attempt) {
-                Some(held) => held.standing = standing,
-                None => held.push(Held { attempt, standing }),
+            let mut attempts = seen.attempts.iter_mut();
+            match attempts.find(|seen| seen.held.attempt == attempt) {
+                Some(seen) => {
+                    seen.held.standing = standing;
+                    seen.unbegun = left.or(seen.unbegun.take());
+                }
+                None => seen.attempts.push(AttemptSeen {
+                    held: Held { attempt, standing },
+                    job: None,
+                    unbegun: left,
+                }),
             }
         }
-        Ok(held)
+        Ok(seen)
     }
 
     /// Removes the Job of `attempt` whose uid is `uid`, and no other that has its name. It removes the Job's pod first, and the Job stays in the cluster until that pod is gone, so that the Job is no longer there only once nothing of it runs.

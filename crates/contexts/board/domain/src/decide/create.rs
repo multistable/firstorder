@@ -206,7 +206,7 @@ pub(super) fn split(card: &Card, command: &Split, caller: &Caller) -> Result<Vec
             ),
         ));
     }
-    if card.paused.is_some() {
+    if !card.pauses.is_empty() {
         return Err(refuse(
             Code::Held,
             "The card is paused, and a paused card is not split: it is split once it is resumed.",

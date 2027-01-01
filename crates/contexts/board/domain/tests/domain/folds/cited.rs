@@ -83,7 +83,7 @@ fn left(kind: &str, payload: &serde_json::Value) -> Left {
     (
         card.known_role(),
         card.decision,
-        card.closed.map(|closed| closed.at),
+        card.closed.map(|closed| closed.stop.at),
         card.checks[0].set.state.clone(),
         card.asks[&id(71)]
             .settled

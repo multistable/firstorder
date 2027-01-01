@@ -45,7 +45,7 @@ Held by `broken_intra_doc_links`, `private_intra_doc_links`, `bare_urls` and `re
 - A comment says nothing of how the code came to be: no history, no name of a person, no "new" and no "old". The commits hold that.
 - A setting says why beside it, as each lint of the root [`Cargo.toml`](../../../../Cargo.toml) does.
 
-Held by review.
+Held by review. STRUCT-010 asks a model, as advice, whether what is said above a function and within it is true of its code.
 
 ## Text that follows another project's
 

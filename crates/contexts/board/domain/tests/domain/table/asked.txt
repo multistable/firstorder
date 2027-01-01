@@ -527,7 +527,8 @@ reporter reporters_laptop build investigation extension platform | card.close | 
 guest | card.close | not_yours | no_card | another code
 
 [reopen] on=card owner=reporter addressed=nobody cited=nobody
-engineer owner engineers_laptop connector | card.reopen | ok | ok | -
+engineer owner connector | card.reopen | ok | ok | -
+engineers_laptop | card.reopen | person_only | ok | the check allows, the board refuses
 reporter reporters_laptop build investigation extension platform | card.reopen | not_yours | not_permitted | another code
 guest | card.reopen | not_yours | no_card | another code
 
@@ -542,7 +543,8 @@ reporter reporters_laptop build investigation extension platform | card.take | n
 guest | card.take | not_yours | no_card | another code
 
 [hand_back] on=card owner=reporter addressed=nobody cited=nobody
-engineer owner engineers_laptop connector | card.take | ok | ok | -
+engineer owner connector | card.take | ok | ok | -
+engineers_laptop | card.take | person_only | ok | the check allows, the board refuses
 reporter reporters_laptop extension platform | card.take | not_yours | not_permitted | another code
 guest | card.take | not_yours | no_card | another code
 build investigation | card.take | taken | taken | -

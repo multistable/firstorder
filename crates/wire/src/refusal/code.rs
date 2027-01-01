@@ -75,7 +75,7 @@ pub enum Code {
     Held,
     /// The ask is settled already: answered, withdrawn or defaulted.
     AlreadySettled,
-    /// It is paused already, so a pause writes nothing; `details` says since when, `since`, by whom, `by`, and why, `reason`, where the pause said it.
+    /// Whoever asks the pause paused it already, themselves or by an agent of theirs, so it writes nothing; `details` says since when, `since`, by whom, `by`, and why, `reason`, where that pause said it.
     AlreadyPaused,
     /// It is not paused, so there is nothing to resume.
     NotPaused,
@@ -123,7 +123,7 @@ pub enum Code {
     TokenEnded,
     /// The card, or what was asked of it, is another's.
     NotYours,
-    /// Only a person may ask this, never an agent.
+    /// Only a person may ask this, never an agent. Where it would let a card go on that somebody else paused, took or closed, or the program, `details` says since when, `since`, by whom, `by`, and why, `reason`, where the stop said it.
     PersonOnly,
     /// No grant or relation gives the caller what was asked, or their credential does not hold it, whoever they are; `details` names the permission, the step that refused and the roles whose holders can grant it.
     NotPermitted,

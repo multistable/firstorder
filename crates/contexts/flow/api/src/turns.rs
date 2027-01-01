@@ -15,19 +15,21 @@ use axum::http::{HeaderMap, Method, Uri};
 use axum::middleware::map_response;
 use axum::response::Response;
 use firstorder_http::{
-    Asked, ELSEWHERE, PublicAddress, REPORT, Stop, answered, body, bug, ended, endpoint, shown,
+    Asked, ELSEWHERE, PublicAddress, Stop, addresses, answered, body, ended, endpoint, judged,
+    shown,
 };
 use flow_application::{
-    AttemptBearer, Failure, NoAttempt, NoBearer, NotLive, SignedAttempt, TurnCalls, Unhidden,
-    Untold, attempt_of,
+    AttemptBearer, NoAttempt, NoBearer, NotLive, SignedAttempt, TurnCalls, Unhidden, Untold,
+    attempt_of,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use wire::access::{OrganisationId, Signatures};
-use wire::endpoints::{Address, END_AT, LIMIT, REPORT_AT, TURN_CARD_AT, TURN_COMMAND_AT};
+use wire::endpoints::{Address, END_AT, LIMIT, REPORT_AT, TURN_CARD_AT, declared};
 use wire::{Code, Open, Refusal};
 
-use crate::http::{failed, read_by};
+use crate::fixes::of_a_turns_card;
+use crate::http::{failed, read_by, unlooked};
 
 pub use fixes::turns_fix;
 
@@ -120,8 +122,8 @@ async fn taken<C: TurnCalls>(
     match act {
         Act::Card => {
             let card = hosts.card(&bearer).await;
-            let card = card.map_err(|failure| undone(&failure))?;
-            answered(&asked, card.map_err(|why| untold(why, unread_card))?)
+            let card = card.map_err(|failure| unlooked(&failure, IS_LIVE))?;
+            answered(&asked, card.map_err(|why| untold(why, of_a_turns_card))?)
         }
         Act::Report => {
             let report = told(&asked, &head.headers, sent).await?;
@@ -140,7 +142,7 @@ async fn taken<C: TurnCalls>(
 ///
 /// # Errors
 ///
-/// What [`shown`] refuses, `bad_request` where the headers show two credentials, and what [`signed`] does, each with no store asked; what [`unproven`] does of a token that has ended; and what [`undone`] does, where the store did not say its time.
+/// What [`shown`] refuses, `bad_request` where the headers show two credentials, and what [`signed`] does, each with no store asked; what [`unproven`] does of a token that has ended; and what [`unlooked`] does, where the store did not say its time.
 async fn entered<C: TurnCalls>(
     named: &OfTurn,
     headers: &HeaderMap,
@@ -153,7 +155,7 @@ async fn entered<C: TurnCalls>(
     let hosts = hosts(signed.organisation());
     let lasting = hosts.lasting(signed).await;
     let bearer = lasting
-        .map_err(|failure| undone(&failure))?
+        .map_err(|failure| unlooked(&failure, IS_LIVE))?
         .map_err(unproven)?;
     Ok((hosts, bearer))
 }
@@ -197,54 +199,28 @@ fn signed(
 
 /// Answers a request of `method` to `uri`, whose path one of the endpoints of a turn host holds, and whose `{org}`, `{card}`, `{turn}` or `{command}` is no text once its percent-encoding is read: `bad_request`, before anything else is read.
 fn unread(method: &Method, uri: &Uri) -> Response {
+    let mut rows: Vec<_> = declared().filter(|row| row.collection == "turns").collect();
+    // What a turn itself asks for stands first, its card and then its commands, and what its host tells of it last.
+    rows.sort_by_key(|row| matches!(row.address, REPORT_AT | END_AT));
     firstorder_http::unread(
         method,
         uri,
         "an `{org}`, a `{card}`, a `{turn}` or a `{command}`",
         &format!(
-            "Name the organisation and the card each by its id, the turn by its number, and a command by its name, as `{TURN_CARD_AT}`, `{TURN_COMMAND_AT}`, `{REPORT_AT}` and `{END_AT}` take them."
+            "Name the organisation and the card each by its id, the turn by its number, and a command by its name, as {} take them.",
+            addresses(rows)
         ),
     )
 }
 
-/// The refusal of a turn host's request whose store failed as `failure`, as the end of its token was judged or as its attempt was asked for: `busy` for a failure that may pass, in words that are true of both, and `bug` for any other, by its code alone. It is for what wrote nothing yet: the judging of a token's end, the read of a card, and a command that did not reach the board. A report or an end that failed may have been kept, and is refused by [`failed`].
-fn undone(failure: &Failure) -> Stop {
-    if failure.may_pass() {
-        return Stop::new(
-            Code::Busy,
-            "The store did not answer in time, or the connection to it went, before it said that the token lasts and its attempt is live, so nothing that the request asks was done.",
-            AGAIN,
-        );
-    }
-    bug(failure.code())
-}
+/// What a store that did not answer had to say of a turn host's request, as [`unlooked`] words it, while nothing of it was written: as the end of its token was judged, and as its attempt was asked for, by the read of a card and by a command that did not reach the board. A report or an end that failed may have been kept, and is refused by [`failed`].
+const IS_LIVE: &str = "that the token lasts and its attempt is live";
 
-/// What to do about a request that read nothing, since a store was busy.
-const AGAIN: &str = "Make the same request again once the store answers.";
-
-/// The refusal of a turn that is not told its card, or of a command that it sent, for the reason `why`: that its attempt is not live, before anything else; or what the board refused, in the board's words and with what `fix` says to do about its code, where a failure of a store's is answered as [`bug`] says.
+/// The refusal of a turn that is not told its card, or of a command that it sent, for the reason `why`: that its attempt is not live, before anything else; or what the board refused, in the board's words and with what `fix` says to do about its code, as [`judged`] answers it.
 fn untold(why: Untold, fix: impl Fn(&Open<Code>) -> &'static str) -> Stop {
-    let refusal = match why {
-        Untold::NotLive(why) => return not_live(why),
-        Untold::Refused(refusal) => refusal,
-    };
-    let code = refusal.code();
-    if code == Code::Bug
-        && let Some(failure) = refusal.reason()
-    {
-        return bug(failure);
-    }
-    Stop::of(*refusal, fix(&code))
-}
-
-/// Returns what to do about a refusal of `code` that the read of a turn's card meets.
-fn unread_card(code: &Open<Code>) -> &'static str {
-    if *code == Code::Busy {
-        AGAIN
-    } else if *code == Code::NewerCard {
-        "Ask again once the server runs a program as new as the one that wrote what the refusal names."
-    } else {
-        REPORT
+    match why {
+        Untold::NotLive(why) => not_live(why),
+        Untold::Refused(refusal) => judged(*refusal, fix),
     }
 }
 

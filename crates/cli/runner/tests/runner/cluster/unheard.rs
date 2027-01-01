@@ -232,10 +232,6 @@ fn each_failure_is_a_sentence_for_a_person() {
             "The cluster holds more of the pool than one list asks for, and listed a part.",
         ),
         (
-            ClusterFailure::Strange("fo-1".to_owned()),
-            "The Job `fo-1` has the name of an attempt's, and its labels name no such attempt, so somebody else made it.",
-        ),
-        (
             ClusterFailure::Outside("no such file".to_owned()),
             "This process has no cluster to ask, by what a cluster gives a pod: no such file.",
         ),
