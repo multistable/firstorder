@@ -142,18 +142,12 @@ impl Outside for OnMachine<'_> {
     }
 
     fn calling_with(&self, token: &AttemptToken) -> Http {
-        let server = Server::given(&self.machine.server, text(token), "the attempt's launcher");
+        let token = token.as_str().to_owned();
+        let server = Server::given(&self.machine.server, token, "the attempt's launcher");
         Http::new(server, CALL)
     }
 
     fn keep(&self, token: &AttemptToken) -> io::Result<()> {
-        renewed(&self.machine.own, &text(token))
+        renewed(&self.machine.own, token.as_str())
     }
-}
-
-/// Returns the text of `token`, which its `Debug` keeps out and its written form alone holds.
-fn text(token: &AttemptToken) -> String {
-    serde_json::to_value(token)
-        .and_then(serde_json::from_value)
-        .unwrap_or_default()
 }

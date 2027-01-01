@@ -2,17 +2,17 @@
 //! The loop of a runner: it registers, goes round until something ends it, and writes a log line for what went wrong on the way.
 
 use client::Stop;
-use wire::Time;
 use wire::flow::AttemptRef;
+use wire::{Code, Open, Time};
 
-use crate::{Halt, Launcher, Orders, Outcome, ProgramCalls, Runner, Unanswered};
+use crate::{Halt, Launcher, Orders, Outcome, PoolCall, ProgramCalls, Runner, Unanswered};
 
 /// How the runner's last call or round went, by which its caller says when the next may begin.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Went {
     /// Nothing failed: the next may begin at once, since a `claim` waits for its answer where the program answers it.
     Well,
-    /// Something failed: the program did not answer, failed at the call, or refused what may be tried again; the pool could not be read; an attempt could not be removed; or a claim was not started, which was handed back and is not tried again. The next is to begin after a rest, so that a failure that lasts is not tried without end.
+    /// Something failed: the program did not answer, failed at the call, or refused what may be tried again; the pool could not be read; an attempt could not be handed back, or not removed; or a claim was not started, which was handed back and is not tried again. The next is to begin after a rest, so that a failure that lasts is not tried without end.
     Amiss,
 }
 
@@ -45,7 +45,7 @@ impl Runner {
     ///
     /// A runner that was given no key to check its work orders by says so first, once, by a log line at `warn`, the event `runner.orders` with the outcome `unchecked`, since it then starts whatever the program hands it.
     ///
-    /// It keeps nothing of a round. What went wrong is a log line at `warn`, each time, but what ends the loop, which its caller is handed. An attempt that cannot be removed is no line at `error`, though until it is gone the pool may start nothing: nothing here tells a removal that fails once from one that a person must mend.
+    /// It keeps nothing of a round. What went wrong is a log line at `warn`, each time, but what ends the loop, which its caller is handed. An attempt that cannot be removed is no line at `error`, though until it is gone its pool may start no other of its card: nothing here tells a removal that fails once from one that a person must mend.
     #[must_use]
     pub fn run(
         &self,
@@ -59,8 +59,8 @@ impl Runner {
             Orders::Unchecked => tracing::warn!(
                 event = "runner.orders",
                 outcome = "unchecked",
-                org = %self.org,
-                pool = %self.pool
+                org = %self.pool.organisation,
+                pool = %self.pool.id
             ),
         }
         let mut registered = false;
@@ -70,7 +70,7 @@ impl Runner {
                 self.tell(&outcome);
                 match outcome.halted {
                     None => went(&outcome),
-                    Some(Halt::Unanswered(why)) => match self.unanswered(why) {
+                    Some(Halt::Unanswered(call, why)) => match self.unanswered(call, why) {
                         Ok(went) => went,
                         Err(stop) => return Finished::Refused(stop),
                     },
@@ -82,7 +82,7 @@ impl Runner {
                         registered = true;
                         Went::Well
                     }
-                    Err(why) => match self.unanswered(why) {
+                    Err(why) => match self.unanswered(PoolCall::Register, why) {
                         Ok(went) => went,
                         Err(stop) => return Finished::Refused(stop),
                     },
@@ -104,14 +104,15 @@ impl Runner {
         }
     }
 
-    /// Returns how a call that brought no answer to act on went, having written its log line, or the refusal that ends the loop, which its caller is handed and which writes none. The line says the call by its code: `away`, or a refusal's own.
-    fn unanswered(&self, why: Unanswered) -> Result<Went, Box<Stop>> {
+    /// Returns how `call`, which brought no answer to act on, went, having written its log line, or the refusal that ends the loop, which its caller is handed and which writes none. The line says which call it was, and the code of what came: `away`, or a refusal's own.
+    fn unanswered(&self, call: PoolCall, why: Unanswered) -> Result<Went, Box<Stop>> {
         let code = why.passing()?;
         tracing::warn!(
             event = "runner.call",
             outcome = "failed",
-            org = %self.org,
-            pool = %self.pool,
+            org = %self.pool.organisation,
+            pool = %self.pool.id,
+            call = %call,
             code
         );
         Ok(Went::Amiss)
@@ -123,8 +124,25 @@ impl Runner {
             tracing::warn!(
                 event = "runner.list",
                 outcome = "failed",
-                org = %self.org,
-                pool = %self.pool
+                org = %self.pool.organisation,
+                pool = %self.pool.id
+            );
+        }
+        for AttemptRef {
+            card,
+            turn,
+            attempt,
+        } in &outcome.unreturned
+        {
+            tracing::warn!(
+                event = "runner.return",
+                outcome = "failed",
+                org = %self.pool.organisation,
+                pool = %self.pool.id,
+                card = %card,
+                turn = %turn,
+                attempt = %attempt,
+                code = %Open::Known(Code::Bug)
             );
         }
         for unremoved in &outcome.unremoved {
@@ -136,8 +154,8 @@ impl Runner {
             tracing::warn!(
                 event = "runner.remove",
                 outcome = "failed",
-                org = %self.org,
-                pool = %self.pool,
+                org = %self.pool.organisation,
+                pool = %self.pool.id,
                 card = %card,
                 turn = %turn,
                 attempt = %attempt
@@ -152,12 +170,12 @@ impl Runner {
             tracing::warn!(
                 event = "runner.start",
                 outcome = "failed",
-                org = %self.org,
-                pool = %self.pool,
+                org = %self.pool.organisation,
+                pool = %self.pool.id,
                 card = %card,
                 turn = %turn,
                 attempt = %attempt,
-                code = %unstarted.why.code()
+                code = %Open::Known(unstarted.why)
             );
         }
     }
@@ -165,7 +183,11 @@ impl Runner {
 
 /// Returns how a round that went to its end and came to `outcome` went.
 const fn went(outcome: &Outcome) -> Went {
-    if outcome.unlisted.is_none() && outcome.unremoved.is_empty() && outcome.unstarted.is_empty() {
+    if outcome.unlisted.is_none()
+        && outcome.unreturned.is_empty()
+        && outcome.unremoved.is_empty()
+        && outcome.unstarted.is_empty()
+    {
         Went::Well
     } else {
         Went::Amiss

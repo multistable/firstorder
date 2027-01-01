@@ -13,7 +13,7 @@ use base64::engine::general_purpose::STANDARD;
 use ring::rand::SystemRandom;
 use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
 use serde_json::{Value, json};
-use wire::access::{KeyId, Signature, Signatures};
+use wire::access::{KeyId, KnownKeys as _, Signature, Signatures as _};
 
 use super::{Keys, PUBLIC_HALF, Signer};
 use crate::captured::Captured;

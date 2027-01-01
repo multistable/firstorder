@@ -9,7 +9,7 @@ use flow_application::{
 use flow_infrastructure::PostgresCell;
 use flow_processes::{NotAdvanced, Rotation, beat};
 use landing_application::testing::Scripted;
-use wire::access::{KeyId, Signature, Signatures, Unsigned};
+use wire::access::{KeyId, KnownKeys, Signature, Signatures, Unsigned};
 use wire::board::CardId;
 use wire::flow::{HandedClaim, ReturnedLoss, WorkOrder};
 
@@ -42,7 +42,9 @@ impl Signatures for Overtaken {
         assert!(hold_lease(&self.cell, None).await.unwrap().is_some());
         self.key.sign(message).await
     }
+}
 
+impl KnownKeys for Overtaken {
     fn holds(&self, key: &KeyId, message: &[u8], signature: &Signature) -> bool {
         self.key.holds(key, message, signature)
     }
