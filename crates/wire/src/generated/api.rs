@@ -46,7 +46,7 @@ pub(super) fn api() -> Value {
         "info": {
             "title": "firstorder",
             "version": VERSION,
-            "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform, or a pool's runner, or a turn host, whose turn's commands are judged by the permission of the same command to a card. One asks more than the one that is listed of it, whatever its caller sends: the read of the whole policy, whose description names each permission that it asks. A shape that another contract of this folder publishes is referred to there, by the contract's file.",
+            "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform, or a pool's runner, or a turn host, whose turn's commands are judged by the permission of the same command to a card, or where whoever calls asks who they are themselves, which is the one endpoint whose path names no organisation, since it answers for the credential's own. One asks more than the one that is listed of it, whatever its caller sends: the read of the whole policy, whose description names each permission that it asks. A shape that another contract of this folder publishes is referred to there, by the contract's file.",
         },
         "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
         "paths": paths,
@@ -56,7 +56,7 @@ pub(super) fn api() -> Value {
                 SCHEME: {
                     "type": "http",
                     "scheme": "bearer",
-                    "description": "The caller's token, a laptop's or an automation's: no other type of token is taken under this scheme, and an endpoint that takes a laptop's alone says so. Where people sign in to the program from a browser, the cookie of such a sign-in opens each endpoint of this scheme too, in the token's place: the program's own pages show it, no client does, a request that shows both is refused, and so is a request by it that does not say that it comes from such a page. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it, or, of the read of the whole policy, the first of those that its description names. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and so is the making of a pool, and each read, the feed's line by line: `docs/spec/access.md` says what else judges who may act on a card.",
+                    "description": "The caller's token, a laptop's or an automation's: no other type of token is taken under this scheme, and an endpoint that takes a laptop's alone says so. Where people sign in to the program from a browser, the cookie of such a sign-in opens each endpoint of this scheme too, in the token's place: the program's own pages show it, no client does, a request that shows both is refused, and so is a request by it that does not say that it comes from such a page. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it, or, of the read of the whole policy, the first of those that its description names. Where the list is empty the endpoint asks none, and its description says who alone calls it, or that whoever calls asks of themselves alone. Each command is judged by its permission, and so is the making of a pool, and each read but a caller's of themselves, the feed's line by line: `docs/spec/access.md` says what else judges who may act on a card.",
                 },
                 POOL: {
                     "type": "http",
@@ -90,6 +90,11 @@ fn asked(endpoint: &Endpoint) -> (Value, String) {
             ),
         ),
         Asks::Attempt => (ATTEMPT, json!([]), Some(by_a_turn(endpoint.takes))),
+        Asks::Themselves => (
+            SCHEME,
+            json!([]),
+            Some("Whoever calls asks of themselves alone, and it asks no permission."),
+        ),
     };
     let says = calls.map_or_else(
         || endpoint.says.to_owned(),
@@ -171,7 +176,9 @@ fn body(endpoint: &Endpoint) -> Option<Value> {
                 Asks::Pool => format!(
                     " The id that its `runner` gives is {LONGEST_RUNNER} characters at most."
                 ),
-                Asks::Attempt | Asks::Connector | Asks::Permission(_) => String::new(),
+                Asks::Attempt | Asks::Connector | Asks::Themselves | Asks::Permission(_) => {
+                    String::new()
+                }
             };
             (shape, "What the call says", longest)
         }

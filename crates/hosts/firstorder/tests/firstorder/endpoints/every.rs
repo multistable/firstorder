@@ -163,6 +163,34 @@ fn faults(name: &str, takes: Takes, answers: &Answers) -> Vec<String> {
     faults
 }
 
+/// Returns what is wrong with `answers`, those of the endpoint `name`, whose path names no organisation, so that no token is another organisation's there, each fault as a sentence: each token is answered for its own organisation, whatever the other shows, and `busy` once the database is gone.
+fn unheld(name: &str, answers: &Answers) -> Vec<String> {
+    let told = [
+        &answers.theirs,
+        &answers.own,
+        &answers.gone,
+        &answers.own_gone,
+    ];
+    let told = told.map(|answer| {
+        let (status, answer) = parsed(answer);
+        let (id, code) = (
+            &answer["result"]["organisation"]["id"],
+            &answer["error"]["code"],
+        );
+        json!([status, id, code])
+    });
+    let gone = json!([503, null, "busy"]);
+    let expected = [
+        json!([200, BETA, null]),
+        json!([200, LOCAL, null]),
+        gone.clone(),
+        gone,
+    ];
+    let wrong = told != expected;
+    let said = format!("`{name}`: a token is not answered for its own organisation: {told:?}");
+    wrong.then_some(said).into_iter().collect()
+}
+
 /// Returns what is wrong with `answers`, each beside the request that got it by another organisation's live token of a type that its endpoint does not take, each fault as a sentence: each is to be `not_signed_in`, whatever the token's organisation is.
 fn mistyped(answers: &[(&Asked, String)]) -> Vec<String> {
     let each = answers.iter();
@@ -186,7 +214,7 @@ fn lines(answer: &str) -> Vec<&str> {
     lines
 }
 
-/// A live token of another organisation is refused at every endpoint that the table declares, before the database is asked anything: one of each type that the endpoint takes in the same bytes at each, and one of any other type as no token is.
+/// A live token of another organisation is refused at every endpoint that the table declares, before the database is asked anything: one of each type that the endpoint takes in the same bytes at each, and one of any other type as no token is. At the one endpoint whose path names no organisation, no token is another organisation's, and each is answered for its own.
 ///
 /// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the organisation `beta` is made, with a laptop's live token of its own, which reads `beta`'s settings; the card 1, a pool `main` and an automation are made in each of the two, each with a live token of its own, and an attempt is offered to each pool, whose claim is handed the attempt's token; in `beta` the pool's registers a runner, the automation's reads the settings and the attempt's its card; for each row of the table of the endpoints, one request that the endpoint reads is made from the row, at the address of `local` and of what it holds; `beta`'s token of each type that the endpoint takes, a laptop's and an automation's, a laptop's alone, a pool's or an attempt's, sends each, and then its token of each other type does, and the card 1 is read; then `local`'s of each type that the endpoint takes sends each; last, the test database is removed, and `beta`'s send each again, and then `local`'s.
 ///
@@ -194,6 +222,7 @@ fn lines(answer: &str) -> Vec<&str> {
 /// - a request is made for every row of the table, and there is one row at least;
 /// - `beta`'s four tokens are live: the laptop's and the automation's read `beta`'s settings, the pool's registers its runner, and the attempt's reads its card, each 200;
 /// - each endpoint of `local` answers each that it takes, with the database and without it, by one refusal, 404 `no_organisation`, in every byte but the time and the word by which the endpoint names itself, and each other by 401 `not_signed_in`;
+/// - the endpoint whose path names no organisation answers `beta`'s for `beta` and `local`'s for `local`, each 200, and 503 `busy` without the database, and each token that it does not take by 401 `not_signed_in` too;
 /// - no request of `beta`'s tokens changed the card 1, which is at its revision 1;
 /// - `local`'s own tokens are refused by no endpoint for the form of the request, so each was refused to `beta`'s for its token alone.
 #[tokio::test]
@@ -262,7 +291,11 @@ async fn a_live_token_of_another_organisation_is_refused_alike_at_every_endpoint
             own,
             own_gone,
         };
-        found.extend(faults(&request.name, request.takes, &answers));
+        found.extend(if request.names_its_organisation {
+            faults(&request.name, request.takes, &answers)
+        } else {
+            unheld(&request.name, &answers)
+        });
     }
     assert_ne!(requests, Vec::<Asked>::new());
     assert_eq!(
@@ -307,6 +340,7 @@ fn a_row_that_no_request_is_made_from_is_said() {
                 Credential::Automation,
                 Credential::SignIn,
             ],
+            names_its_organisation: true,
             method: "POST".to_owned(),
             path: "/v1/orgs/local/cards/00000000-0000-4000-8000-000000000001/reopen".to_owned(),
             takes: row.takes,
@@ -320,6 +354,7 @@ fn a_row_that_no_request_is_made_from_is_said() {
             name: "pools.runner-return".to_owned(),
             asks: Asks::Pool,
             opened_by: &[Credential::Pool],
+            names_its_organisation: true,
             method: "POST".to_owned(),
             path: "/v1/orgs/local/pools/main/runner/return".to_owned(),
             takes: returning.takes,

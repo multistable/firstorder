@@ -20,9 +20,11 @@ use crate::running::{Running, line};
 use crate::serve::{LOCAL, fresh, local};
 
 /// The client's code that no type of this crate knows, named so that a change to it owes these tests.
-const _: [&str; 12] = [
+const _: [&str; 15] = [
     include_str!("../../../../../../typescript/firstorder/src/api/asks.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/boards.ts"),
+    include_str!("../../../../../../typescript/firstorder/src/api/caller.ts"),
+    include_str!("../../../../../../typescript/firstorder/src/api/cards-commands.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/cards.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/feed.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/policy.ts"),
@@ -30,6 +32,7 @@ const _: [&str; 12] = [
     include_str!("../../../../../../typescript/firstorder/src/api/repositories.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/settings.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/tags.ts"),
+    include_str!("../../../../../../typescript/firstorder/src/api/turns-commands.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/turns.ts"),
     include_str!("../../../../../../typescript/firstorder/src/send.ts"),
     include_str!("../../../../../../typescript/firstorder/tests/call.ts"),
@@ -141,7 +144,7 @@ async fn the_typescript_client_calls_each_endpoint_of_the_table() {
     let pools = runners::token(&bound, LOCAL, "main", 1).await;
     let attempts = signed(LOCAL, OTHER, FAR);
     let shown = |endpoint: &Endpoint| match endpoint.asks {
-        Asks::Permission(_) | Asks::Connector => server.token.as_str(),
+        Asks::Permission(_) | Asks::Connector | Asks::Themselves => server.token.as_str(),
         Asks::Pool => pools.as_str(),
         Asks::Attempt => attempts.as_str(),
     };

@@ -11,7 +11,7 @@ use wire::board::{
     AsksPage, CardFilter, CardId, CardView, CardsPage, Command, CommandKey, Committed, Create, Seq,
 };
 use wire::flow::{
-    Acknowledged, ClaimAnswer, ClaimCall, EndCall, RegisterCall, ReportAnswer, ReportCall,
+    Acknowledged, CardWhy, ClaimAnswer, ClaimCall, EndCall, RegisterCall, ReportAnswer, ReportCall,
     RetireCall, ReturnAnswer, ReturnCall, TurnNumber,
 };
 use wire::object::{Id, Object};
@@ -96,6 +96,15 @@ impl<'a> Client<'a> {
     /// As [`create`](Self::create).
     pub fn card(&self, card: &str) -> Result<Read<CardView>, Box<Stop>> {
         self.called(&Call::Read { card })
+    }
+
+    /// Returns why the card waits that `card` names, by its id or its key.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create).
+    pub fn why(&self, card: &str) -> Result<Read<CardWhy>, Box<Stop>> {
+        self.called(&Call::Why { card })
     }
 
     /// Returns a page of the open cards that the caller reads, narrowed by `filter`, `limit` of them at the most: the newest first, from the one after that which the line `after` created, or from the newest where it is absent; and beside it the counts of the whole list.

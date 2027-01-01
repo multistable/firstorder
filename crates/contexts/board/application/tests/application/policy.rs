@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The policy in force, as the store keeps a program's policy files at its start, and as it is told whole.
+//! The policy in force, as the store keeps a program's policy files at its start, as it is told whole, and as it names whoever asks access who they are.
 
+mod names;
 mod shown;
 
 use std::num::NonZeroU32;

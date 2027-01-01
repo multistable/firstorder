@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use firstorder_wire::access::{
-    AutomationMade, Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations, Permission,
-    PublishedPermission,
+    AutomationMade, CallerView, Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations,
+    Permission, PublishedPermission,
 };
 use firstorder_wire::board::plan::Plan;
 use firstorder_wire::board::{
@@ -13,9 +13,9 @@ use firstorder_wire::board::{
     TurnCard,
 };
 use firstorder_wire::flow::{
-    Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndCall, EndedArrival, GoneArrival,
-    RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer, ReturnArrival, ReturnCall,
-    StartedArrival, WorkOrder,
+    Acknowledged, CardWhy, ClaimAnswer, ClaimCall, ClaimedArrival, EndCall, EndedArrival,
+    GoneArrival, RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer, ReturnArrival,
+    ReturnCall, StartedArrival, WorkOrder,
 };
 use firstorder_wire::landing::{DeliveryArrival, ForgeAnswers};
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
@@ -288,12 +288,17 @@ fn arrivals() -> Vec<Value> {
     .concat()
 }
 
-/// Returns, for each file that the crate generates but the API's document, by its path, what the program writes of the file's root: each sample of the root, or of the result of its envelope, in an answer beside a refusal that holds the details that the contract states.
-fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
-    let bad_policy = Problems::samples()
+/// Returns each sample of what the check of a policy answers, beside each refusal of one.
+fn checked() -> Vec<Value> {
+    let refusals = Problems::samples()
         .iter()
         .filter_map(|problems| policy::refusal(&problems.problems))
         .collect();
+    envelopes(Checked::samples(), refusals)
+}
+
+/// Returns, for each file that the crate generates but the API's document, by its path, what the program writes of the file's root: each sample of the root, or of the result of its envelope, in an answer beside a refusal that holds the details that the contract states.
+fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
     let found = ReplayFound::samples()
         .iter()
         .filter_map(ReplayFound::refusal)
@@ -317,10 +322,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ),
         ("contracts/events.json", json_of(Entry::samples())),
         ("contracts/commands.json", json_of(Command::samples())),
-        (
-            "contracts/policy-check.json",
-            envelopes(Checked::samples(), bad_policy),
-        ),
+        ("contracts/policy-check.json", checked()),
         ("contracts/receipt.json", json_of(Receipt::samples())),
         ("contracts/serve.json", envelopes(served(), vec![usage()])),
         ("contracts/serve-sayings.json", json_of(Saying::samples())),
@@ -328,6 +330,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/smoke.json", smoked()),
         ("contracts/ready.json", json_of(Readiness::samples())),
         plain::<CardView>("contracts/card-view.json"),
+        plain::<CardWhy>("contracts/card-why.json"),
         plain::<CardsPage>("contracts/cards-page.json"),
         plain::<AsksPage>("contracts/asks-page.json"),
         plain::<AskView>("contracts/ask-view.json"),
@@ -347,6 +350,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             "contracts/organisation-id.json",
             json_of(["organisation".parse::<OrganisationId>().unwrap()]),
         ),
+        plain::<CallerView>("contracts/caller.json"),
         ("contracts/permissions.json", json_of(Permission::ALL)),
         plain::<Page<PublishedPermission>>("contracts/permission-list.json"),
         plain::<PolicyWhole>("contracts/policy.json"),

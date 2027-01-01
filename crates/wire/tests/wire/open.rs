@@ -24,6 +24,7 @@ const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/up.json", &["Envelope"]),
     ("contracts/smoke.json", &["Envelope"]),
     ("contracts/card-view.json", &["Envelope"]),
+    ("contracts/card-why.json", &["Envelope"]),
     ("contracts/cards-page.json", &["Envelope"]),
     ("contracts/asks-page.json", &["Envelope"]),
     ("contracts/ask-view.json", &["Envelope"]),
@@ -36,6 +37,7 @@ const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/org-invite.json", &["Envelope"]),
     ("contracts/org-list.json", &["Envelope"]),
     ("contracts/automation-create.json", &["Envelope"]),
+    ("contracts/caller.json", &["Envelope"]),
     ("contracts/permission-list.json", &["Envelope"]),
     ("contracts/policy.json", &["Envelope"]),
     ("contracts/boards.json", &["Holds"]),
@@ -101,6 +103,57 @@ fn own(said: &str) -> &str {
         .map_or(said, |(own, _)| own)
 }
 
+/// How many sets that may grow each contract tells, in the order in which the crate writes them.
+const OPEN: [(&str, usize); 47] = [
+    ("contracts/describe.json", 4),
+    ("contracts/listing.json", 0),
+    ("contracts/skill-show.json", 0),
+    ("contracts/skill-install.json", 0),
+    ("contracts/dev-cases.json", 0),
+    ("contracts/dev-read.json", 1),
+    ("contracts/events.json", 23),
+    ("contracts/commands.json", 11),
+    ("contracts/policy-check.json", 3),
+    ("contracts/receipt.json", 0),
+    ("contracts/serve.json", 0),
+    ("contracts/serve-sayings.json", 2),
+    ("contracts/up.json", 0),
+    ("contracts/smoke.json", 1),
+    ("contracts/ready.json", 0),
+    ("contracts/card-view.json", 16),
+    ("contracts/card-why.json", 3),
+    ("contracts/cards-page.json", 2),
+    ("contracts/asks-page.json", 3),
+    ("contracts/ask-view.json", 4),
+    ("contracts/committed.json", 0),
+    ("contracts/feed.json", 3),
+    ("contracts/feed-page.json", 0),
+    ("contracts/dev-replay.json", 1),
+    ("contracts/migrate.json", 0),
+    ("contracts/org-create.json", 0),
+    ("contracts/org-invite.json", 0),
+    ("contracts/org-list.json", 0),
+    ("contracts/automation-create.json", 0),
+    ("contracts/organisation-id.json", 0),
+    ("contracts/caller.json", 1),
+    ("contracts/permissions.json", 1),
+    ("contracts/permission-list.json", 1),
+    ("contracts/policy.json", 0),
+    ("contracts/boards.json", 3),
+    ("contracts/settings.json", 2),
+    ("contracts/tags.json", 5),
+    ("contracts/repositories.json", 3),
+    ("contracts/pools.json", 2),
+    ("contracts/plan.json", 2),
+    ("contracts/work-order.json", 2),
+    ("contracts/pool-runner.json", 1),
+    ("contracts/turn-host.json", 1),
+    ("contracts/attempt-arrivals.json", 2),
+    ("contracts/delivery-arrival.json", 0),
+    ("contracts/api.json", 0),
+    ("contracts/refusal.json", 2),
+];
+
 /// Each set that may grow is open in every contract, and every closed set is one that is named closed.
 ///
 /// Scenario: each contract that the crate writes, as `generated` lists them, has its closed definitions listed, and each schema in it that tells known values is given a value that no program knows. The files' test holds each to its committed text.
@@ -109,7 +162,7 @@ fn own(said: &str) -> &str {
 /// - each contract publishes closed only the sets named closed for it, and each contract named closed is one that the crate writes;
 /// - each schema that tells known values is any text, lists no values, admits `newer`, and says what is done with a value that it does not know, before its known values;
 /// - it gives its known values as `examples`, in their order, and its description gives each with its sentence;
-/// - each contract holds as many of such schemas as the list at the test's end counts for it. A set is counted where it is told, and a contract that refers to another's counts none for it: so a refusal's code and class count for the contract of a refusal alone.
+/// - each contract holds as many of such schemas as [`OPEN`] counts for it. A set is counted where it is told, and a contract that refers to another's counts none for it: so a refusal's code and class count for the contract of a refusal alone.
 #[test]
 fn each_set_that_may_grow_is_open_in_every_contract() {
     let mut counts = Vec::new();
@@ -144,56 +197,7 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
     for (path, _) in CLOSED {
         assert!(files.iter().any(|file| file.path == *path), "{path}");
     }
-    assert_eq!(
-        counts,
-        [
-            ("contracts/describe.json", 4),
-            ("contracts/listing.json", 0),
-            ("contracts/skill-show.json", 0),
-            ("contracts/skill-install.json", 0),
-            ("contracts/dev-cases.json", 0),
-            ("contracts/dev-read.json", 1),
-            ("contracts/events.json", 23),
-            ("contracts/commands.json", 11),
-            ("contracts/policy-check.json", 3),
-            ("contracts/receipt.json", 0),
-            ("contracts/serve.json", 0),
-            ("contracts/serve-sayings.json", 2),
-            ("contracts/up.json", 0),
-            ("contracts/smoke.json", 1),
-            ("contracts/ready.json", 0),
-            ("contracts/card-view.json", 16),
-            ("contracts/cards-page.json", 2),
-            ("contracts/asks-page.json", 3),
-            ("contracts/ask-view.json", 4),
-            ("contracts/committed.json", 0),
-            ("contracts/feed.json", 3),
-            ("contracts/feed-page.json", 0),
-            ("contracts/dev-replay.json", 1),
-            ("contracts/migrate.json", 0),
-            ("contracts/org-create.json", 0),
-            ("contracts/org-invite.json", 0),
-            ("contracts/org-list.json", 0),
-            ("contracts/automation-create.json", 0),
-            ("contracts/organisation-id.json", 0),
-            ("contracts/permissions.json", 1),
-            ("contracts/permission-list.json", 1),
-            ("contracts/policy.json", 0),
-            ("contracts/boards.json", 3),
-            ("contracts/settings.json", 2),
-            ("contracts/tags.json", 5),
-            ("contracts/repositories.json", 3),
-            ("contracts/pools.json", 2),
-            ("contracts/plan.json", 2),
-            ("contracts/work-order.json", 2),
-            ("contracts/pool-runner.json", 1),
-            ("contracts/turn-host.json", 1),
-            ("contracts/attempt-arrivals.json", 2),
-            ("contracts/delivery-arrival.json", 0),
-            ("contracts/api.json", 0),
-            ("contracts/refusal.json", 2)
-        ]
-    );
+    assert_eq!(counts, OPEN);
 }
 
 /// A set published closed that is not named closed is found, whether it lists its values or is a union of them, and whether it is a definition or the root.

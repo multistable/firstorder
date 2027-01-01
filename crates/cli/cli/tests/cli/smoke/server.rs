@@ -208,6 +208,7 @@ impl Transport for Server {
                 self.page(after.map_or(0, |seq| seq.get().get()))
             }
             Call::Read { card: _ }
+            | Call::Why { card: _ }
             | Call::List {
                 filter: _,
                 after: _,

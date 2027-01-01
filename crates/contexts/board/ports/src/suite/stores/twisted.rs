@@ -6,9 +6,9 @@ use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::{Mutex, PoisonError};
 
 use crate::{
-    Arrival, ArrivalNumber, Chained, Facts, Failure, Followed, Inbox, KeptArrival, KeptObject,
-    KeptPolicy, KeptReceipt, Line, ListReader, ListedAsks, ListedCards, Locking, Paged,
-    PolicyAndObject, PolicyAndObjects, Read, Replay, Store, Wanted,
+    Arrival, ArrivalNumber, CardNamed, Chained, Facts, Failure, Followed, Inbox, KeptArrival,
+    KeptObject, KeptPolicy, KeptReceipt, Line, ListReader, ListedAsks, ListedCards, Locking, Paged,
+    PolicyAndObject, PolicyAndObjects, Read, Replay, Store, Wanted, WithLines,
 };
 use wire::Time;
 use wire::board::{
@@ -280,6 +280,28 @@ impl<S: Store> Store for Twisted<S> {
         object: &KeptObject,
     ) -> Result<S::Unit, Failure> {
         self.store.keep_object(unit, collection, id, object).await
+    }
+
+    async fn begin_on(&self, named: &CardNamed) -> Result<(S::Unit, Option<WithLines>), Failure> {
+        let (unit, read) = self.store.begin_on(named).await?;
+        self.finish_held().await?;
+        let twisted = match (&self.twist, named) {
+            (Twist::Newer, CardNamed::Numbered(board, _)) => Some(WithLines {
+                read: newer(board.clone()),
+                lines: Vec::new(),
+            }),
+            (Twist::Newer, CardNamed::Id(_))
+            | (
+                Twist::FinishedAfterTheRead(_)
+                | Twist::KeptAfterThePolicy(_)
+                | Twist::Kept(_)
+                | Twist::KeptThenLost
+                | Twist::DroppedThenLost
+                | Twist::FailedAtNow(_),
+                CardNamed::Id(_) | CardNamed::Numbered(_, _),
+            ) => read,
+        };
+        Ok((unit, twisted))
     }
 
     async fn read_card(&self, card: CardId) -> Result<Option<Read>, Failure> {

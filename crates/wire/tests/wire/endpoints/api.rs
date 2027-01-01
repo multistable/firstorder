@@ -61,7 +61,7 @@ fn published(document: &Value) -> Vec<(String, String)> {
 /// - `cards.edit` is what this test writes out: its sentence, its permission under the one scheme, its organisation, its card, its key and its query, its body's definition, and its answer and its refusal, by the contract that holds each;
 /// - `cards.read` takes no key, no query and no body, and answers the card's view;
 /// - `cards.confirm-shown` lists no permission, and says who alone calls it;
-/// - the three schemes are each a bearer's token, a laptop's or an automation's, a pool's, and an attempt's, and the first says that an endpoint that takes a laptop's alone says so, that a browser's sign-in opens what it does, that each command is judged by its permission, and so is the making of a pool, and each read, the feed's line by line.
+/// - the three schemes are each a bearer's token, a laptop's or an automation's, a pool's, and an attempt's, and the first says that an endpoint that takes a laptop's alone says so, that a browser's sign-in opens what it does, that each command is judged by its permission, and so is the making of a pool, and each read but a caller's of themselves, the feed's line by line.
 #[test]
 fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
     let api = schema(API);
@@ -140,7 +140,7 @@ fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
     for said in [
         "a laptop's or an automation's: no other type of token is taken under this scheme, and an endpoint that takes a laptop's alone says so.",
         "Where people sign in to the program from a browser, the cookie of such a sign-in opens each endpoint of this scheme too, in the token's place: ",
-        "Each command is judged by its permission, and so is the making of a pool, and each read, the feed's line by line: ",
+        "Each command is judged by its permission, and so is the making of a pool, and each read but a caller's of themselves, the feed's line by line: ",
     ] {
         let token = schemes["token"]["description"].as_str().unwrap();
         assert!(token.contains(said), "{schemes}");
