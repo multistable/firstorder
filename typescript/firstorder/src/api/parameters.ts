@@ -38,6 +38,16 @@ export interface Tag {
   tag: string;
 }
 
+/** The app that the delivery is told to, by the name of its forge: `github`. */
+export interface App {
+  app: string;
+}
+
+/** The repository, by its id, and never by its name at the forge. */
+export interface Repository {
+  repository: string;
+}
+
 /** The command's key, which the caller makes at random for each command: 1 to 255 visible ASCII characters. The same command sent again under it is answered as it was the first time, and writes nothing. */
 export interface Key {
   key: string;

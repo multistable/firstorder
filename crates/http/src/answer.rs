@@ -107,7 +107,7 @@ pub fn bug(code: &str) -> Stop {
 
 /// Returns the refusal of a request whose work, in a task of its own, did not end, as `error` says; none stands for a task that is gone. It is a `bug`, whose sentence says whether the work panicked or was cancelled, and never the panic's own words, which may hold a value from outside.
 #[must_use]
-pub fn unended(error: Option<&JoinError>) -> Stop {
+pub(crate) fn unended(error: Option<&JoinError>) -> Stop {
     if error.is_some_and(JoinError::is_panic) {
         broken("panicked", "The request's work did not end: it panicked.")
     } else {
@@ -239,3 +239,6 @@ fn response(status: StatusCode, media: &'static str, text: Vec<u8>) -> Response 
         .insert(header::CONTENT_TYPE, HeaderValue::from_static(media));
     response
 }
+
+#[cfg(test)]
+mod tests;

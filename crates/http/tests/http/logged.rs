@@ -5,7 +5,7 @@ use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
 
 use axum::http::Uri;
-use firstorder_http::{Asked, Stop, bug, refused, unended};
+use firstorder_http::{Asked, Stop, bug, refused};
 use serde_json::{Value, json};
 use tracing::Level;
 use tracing::subscriber::with_default;
@@ -79,17 +79,18 @@ fn line(org: Option<&str>, code: &str) -> Value {
 
 /// A request that the program failed is one log line, at `error`, with the organisation, the endpoint and the failure's code, and nothing else of the request or of the refusal.
 ///
-/// Scenario: a request to `/v1/orgs/acme/things/Tapirwords?key=Okapiwords` is refused by a `bug` of the code `store_corrupt`; by the refusal of work that is gone; and by a `bug` of a sentence of marked words, which names no reason.
+/// Scenario: a request to `/v1/orgs/acme/things/Tapirwords?key=Okapiwords` is refused by a `bug` of the code `store_corrupt`; by a `bug` that names the reason `cancelled`, as one of work that is gone does; and by a `bug` of a sentence of marked words, which names no reason.
 ///
 /// Expected behavior:
 /// - each is one line, of the organisation `acme` and of the address at which the endpoint is mounted, with the codes `store_corrupt`, `cancelled` and `bug`;
 /// - no line holds more, so none holds a marked word.
 #[test]
 fn a_request_that_the_program_failed_is_one_line() {
+    let gone = Refusal::new(Code::Bug, "The work is gone.").with_reason("cancelled");
     let worded = Refusal::new(Code::Bug, "Zebuwords were on the card.");
     let stops = vec![
         bug("store_corrupt"),
-        unended(None),
+        Stop::of(gone, "Report it."),
         Stop::of(worded, "Report it."),
     ];
 

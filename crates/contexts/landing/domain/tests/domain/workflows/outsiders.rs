@@ -52,6 +52,7 @@ fn a_workflow_that_outsiders_can_start_is_warned_of_by_each_such_start() {
         PULL,
         push(BranchFilter::Every),
         Start::BranchMade,
+        Start::Deployed,
         Start::Other,
     ] {
         let (none, _) = judged(workflow(std::slice::from_ref(&start), &[job("label")]));

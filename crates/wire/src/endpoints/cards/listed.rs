@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The endpoint that lists an organisation's open cards: where a router mounts it, the names that its query may hold, how a holder is written there and read, and its row of the table.
 
-use super::cards::CREATE;
-use super::table::{
-    Address, Answers, Asks, Endpoint, Method, PEOPLE_AND_AUTOMATIONS, Query, Shape, Takes,
-};
+use super::CREATE;
 use crate::access::Permission;
 use crate::board::Holder;
+use crate::endpoints::table::{
+    Address, Answers, Asks, Endpoint, Method, PEOPLE_AND_AUTOMATIONS, Query, Shape, Takes,
+};
 
 /// Where a router mounts the read that lists the open cards of the organisation that `{org}` names, a page at a time, with no body: the path that a create is sent to.
 pub const CARDS_AT: Address = Address {
@@ -59,7 +59,7 @@ pub fn written_holder(holder: Holder) -> String {
 }
 
 /// The rows of the endpoints that list cards: the list of the open ones.
-pub(super) const ROWS: &[Endpoint] = &[Endpoint {
+pub(in crate::endpoints) const ROWS: &[Endpoint] = &[Endpoint {
     collection: "cards",
     act: "list",
     address: CARDS_AT,

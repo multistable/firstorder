@@ -122,7 +122,7 @@ async fn an_arrival_for_a_card_that_holds_an_unread_line_is_set_aside_at_its_thi
     assert_eq!((next, claims), (Ok(taken(2)), 1));
 }
 
-/// What is no failure of the next arrival's is not counted as one: that the lease is another's, or that the policy in force does not read, by which what is told of an attempt fails for the policy and not for itself.
+/// What is no failure of the next arrival's is not counted as one: that the lease is another's, or that the policy in force does not read, since nothing that is told of an attempt can be taken then, whatever it says.
 ///
 /// Scenario: the attempt of a card is told to be claimed, and the arrival's body is written by hand as `{}`. The engine fails to take it twice, and keeps each failure; it keeps one more for a lease that another engine's followed; then, for that later lease, one while the last policy kept, which is written by hand, does not read. One that reads is then kept, and the engine fails once more.
 ///
@@ -386,7 +386,7 @@ async fn an_arrival_set_aside_is_taken_once_a_person_moves_the_place_back() {
 /// Expected behavior:
 /// - the three failures under the policy that does not read set nothing aside, and the place stays at none, so that the second waits;
 /// - of the three after them, the first two set nothing aside, and the third sets the arrival 1 aside;
-/// - the second is taken, and dropped as unreadable, by its event's name;
+/// - the second is taken, and dropped as unreadable, by its event's name and for no field;
 /// - the arrival 1 is the first that the inbox holds and none took.
 #[tokio::test]
 async fn a_delivery_whose_arrivals_body_does_not_read_is_set_aside() {
@@ -404,7 +404,10 @@ async fn a_delivery_whose_arrivals_body_does_not_read_is_set_aside() {
     let left = both.next().await;
     both.remove().await;
 
-    let unreadable = Dropped::Unreadable("push".parse().unwrap());
+    let unreadable = Dropped::Unreadable {
+        event: "push".parse().unwrap(),
+        field: None,
+    };
     assert_eq!(uncounted, [(None, 0); 3]);
     assert_eq!(failed, set_aside(1));
     assert_eq!((next, left), (Ok(Taking::Dropped(unreadable)), Some(1)));

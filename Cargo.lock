@@ -1195,6 +1195,7 @@ dependencies = [
  "firstorder-flow-ports",
  "firstorder-flow-processes",
  "firstorder-http",
+ "firstorder-landing-api",
  "firstorder-landing-application",
  "firstorder-landing-domain",
  "firstorder-landing-infrastructure",
@@ -1524,6 +1525,7 @@ dependencies = [
  "axum",
  "firstorder-http",
  "firstorder-wire",
+ "http-body",
  "percent-encoding",
  "serde",
  "serde_json",
@@ -1533,13 +1535,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "firstorder-landing-api"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "axum",
+ "firstorder-http",
+ "firstorder-landing-application",
+ "firstorder-landing-domain",
+ "firstorder-wire",
+ "http-body",
+ "serde_json",
+ "tokio",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "firstorder-landing-application"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "firstorder-access-application",
+ "firstorder-board-application",
  "firstorder-landing-application",
  "firstorder-landing-domain",
  "firstorder-landing-ports",
  "firstorder-wire",
+ "http",
  "serde_json",
  "tokio",
 ]
@@ -1567,7 +1589,9 @@ dependencies = [
  "http",
  "jiff 1.1.0",
  "octocrab",
+ "proptest",
  "serde",
+ "serde-saphyr 3.0.0",
  "serde_json",
  "tokio",
  "tracing",
@@ -1581,6 +1605,7 @@ version = "0.1.0-alpha.1"
 dependencies = [
  "firstorder-landing-domain",
  "firstorder-wire",
+ "http",
 ]
 
 [[package]]

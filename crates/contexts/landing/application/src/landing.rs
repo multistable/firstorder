@@ -73,12 +73,7 @@ impl Landing {
     /// Hears `delivery`, a delivery that the forge sent, and says which pull something was done to. It asks the forge nothing, and says nothing of what was done: what the pull is now, the forge alone says.
     #[must_use]
     pub fn hear(&self, delivery: &DeliveryArrival) -> Heard {
-        match self.forge.say(&delivery.event, &delivery.body) {
-            Ok(said) => said.pull().cloned().map_or(Heard::NoPull, Heard::Pull),
-            Err(Unreadable::NoObject | Unreadable::Missing(_) | Unreadable::Misshapen(_)) => {
-                Heard::Unreadable
-            }
-        }
+        Heard::of(self.forge.say(&delivery.event, &delivery.body))
     }
 }
 

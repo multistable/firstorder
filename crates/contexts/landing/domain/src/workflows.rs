@@ -63,6 +63,8 @@ pub enum Start {
     BranchMade,
     /// Something that people who may not write to the repository can do.
     Outsiders(OutsiderStart),
+    /// Something was deployed, or what became of a deployment was told. The run has the code that is deployed, with the repository's secrets and its token, and the file does not say whose that is: where a team deploys each branch that is pushed, for people to look at, it is an agent's too. So whether a branch starts the workflow is not judged.
+    Deployed,
     /// Anything else that the program knows, such as a timer or a call by another workflow: no branch starts it by itself, and nobody from outside does.
     Other,
 }
@@ -216,7 +218,13 @@ impl SecretName {
         let whole = name
             .chars()
             .all(|letter| letter.is_ascii_alphanumeric() || letter == '_');
-        (opens && whole && name != RUN_TOKEN).then_some(Self(name))
+        (opens && whole && !Self::is_run_token(text)).then_some(Self(name))
+    }
+
+    /// Returns whether `text` names the run's own token, in any case. Whatever reads a workflow asks this first, since a name that is none of a secret's for another reason may still stand for one.
+    #[must_use]
+    pub fn is_run_token(text: &str) -> bool {
+        text.eq_ignore_ascii_case(RUN_TOKEN)
     }
 
     /// Returns the name in capitals.

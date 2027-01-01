@@ -11,12 +11,12 @@ use crate::fixtures::{COMMIT, PROGRAM, bot, person, table};
 mod claims;
 mod strays;
 
-/// The id of the card whose footing the tests give, written as its branch's name holds it.
-const CARD: &str = "00000000-0000-0000-0000-00000000000c";
+/// The key of the card whose footing the tests give.
+const CARD: &str = "FO-12";
 
-/// Returns the branch named `fo/team/<id>`, as the program names the branch of the card whose id is written `id`.
-fn branch(id: &str) -> BranchName {
-    format!("fo/team/{id}").parse().unwrap()
+/// Returns the branch named `fo/<key>`, as the program names the branch of the card whose key is written `key`.
+fn branch(key: &str) -> BranchName {
+    format!("fo/{key}").parse().unwrap()
 }
 
 /// Returns the merged state, with the commit that the merge made.
@@ -56,11 +56,10 @@ fn says(pull: PullFound, text: &str) -> PullFound {
     }
 }
 
-/// Returns the footing of card `FO-12` for a pull: its branch is named for its id, the pull's author may write to the repository, no session of the kind `build` was at work on it there at the pull's opening, the push that made its latest commit set off no tripwire, no link of it ever held the pull, and it never asked about it.
+/// Returns the footing of card `FO-12` for a pull: the pull's author may write to the repository, no session of the kind `build` was at work on it there at the pull's opening, the push that made its latest commit set off no tripwire, no link of it ever held the pull, and it never asked about it.
 fn footing() -> Footing {
     Footing {
-        key: "FO-12".parse().unwrap(),
-        branch: branch(CARD),
+        key: CARD.parse().unwrap(),
         may_write: true,
         ran: false,
         tripped: false,
@@ -135,7 +134,7 @@ fn a_pull_that_a_live_link_of_the_card_holds_is_its_own_by_the_way_that_it_was_l
         ..found()
     };
     let elsewhere = PullFound {
-        branch: branch("00000000-0000-0000-0000-00000000001e"),
+        branch: branch("FO-30"),
         ..found()
     };
 

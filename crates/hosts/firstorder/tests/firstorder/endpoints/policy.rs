@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The read of the whole policy, as `serve` answers it: the files as they were given, which pass `policy check` in a folder of their own; and to whom it is answered, its own organisation's caller alone, where they hold each of the four permissions that it asks; and the command that prints it, `policy show`. Which policy judges a command whose body comes later than its head is in `judged`, and the reads of the boards that a policy states, each as an object, are in `boards`.
+//! The read of the whole policy, as `serve` answers it: the files as they were given, which pass `policy check` in a folder of their own; and to whom it is answered, its own organisation's caller alone, where they hold each of the four permissions that it asks; and the command that prints it, `policy show`. Which policy judges a command whose body comes later than its head is in `judged`, and the reads of what a policy states, each as an object, are in `boards` and in `repositories`.
 
 mod boards;
 mod judged;
+mod repositories;
 
 use std::fs;
 
