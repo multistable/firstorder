@@ -218,6 +218,7 @@ impl<'a> Known<'a> {
             // Each of these comes with a step of its own, which is no wait.
             Reason::LimitReached
             | Reason::Closed
+            | Reason::Paused
             | Reason::TurnClaimed
             | Reason::NoAnswer
             | Reason::HandOnOwed

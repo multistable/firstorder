@@ -11,10 +11,10 @@ use flow_ports::{Attempts, Failure, KeptOffer, NOT_THE_ATTEMPTS_ORGANISATIONS, O
 use pg::{Bound, Failure as Postgres, Transaction};
 use uuid::Uuid;
 use wire::Time;
-use wire::board::CardId;
+use wire::board::{CardId, Seq};
 use wire::flow::{AttemptNumber, AttemptRef, SignedOrder, TurnNumber, UsdMicros, WorkOrder};
 
-use crate::columns::{time, written};
+use crate::columns::{pause_line, time, written};
 use crate::failures::{of, read};
 use crate::offers;
 use crate::steps::{ATTEMPTS, fenced};
@@ -106,6 +106,21 @@ impl Attempts for PostgresAttempts {
         let org = self.ours(&unit)?;
         let to = offers::offer_to(&mut unit, org).await?;
         Ok((unit, to))
+    }
+
+    async fn pause_line(
+        &self,
+        mut unit: Transaction,
+    ) -> Result<(Transaction, Option<Seq>), Failure> {
+        let org = self.ours(&unit)?;
+        let line = sqlx::query_scalar!(
+            "SELECT paused_line FROM organisation_flow WHERE org = $1",
+            org
+        )
+        .fetch_optional(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        Ok((unit, line.flatten().map(pause_line).transpose()?))
     }
 
     async fn keep_offer(

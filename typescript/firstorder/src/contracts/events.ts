@@ -39,7 +39,7 @@ export interface Entry {
    */
   cause?: Seq;
   /**
-   * Which case this is, from a set that may grow. The definition named for it is what `payload` holds. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `card.created`: A card was created. `card.edited`: A card's title, body, type or priority changed. `card.moved`: A card moved from one role to another. `card.accepted`: A person accepted a card, and its work may begin. `card.declined`: A person declined a card. `card.closed`: A card was closed. `card.reopened`: A closed card was opened again. `card.split`: A card's work was split among new cards. `card.taken`: A person took a card, and the program stopped acting on it. `card.handed_back`: A person handed a card back to the program. `card.assigned`: A card was given an engineer. `comment.added`: Words were added to a card. `comment.edited`: A comment was written again. `comment.withdrawn`: A comment was withdrawn. `note.added`: An agent noted a step that it took, for people to see. `tag.added`: A tag was added to a card. `tag.removed`: A tag was taken away from a card. `link.added`: A card was tied to a thing outside it, or to another card. `link.removed`: A link was taken away. `file.attached`: A file was attached to a card. `ask.put`: An ask was put to a person. `ask.shown`: An ask reached its addressee. `ask.answered`: An ask was answered. `ask.withdrawn`: An ask was withdrawn. `check.set`: A check was set, or its state changed. `check.waived`: A check was waived. `turn.started`: A turn began, in a session of its card. `attempt.lost`: An attempt of a turn went without a result, and the turn goes on with its next. `turn.stopping`: The program asked a turn to stop. `turn.ended`: A turn ended. `card.handed_on`: The program handed a card to a person, since its work on it could go no further. `pull.opened`: The engine found open a pull that a link ties to the card. `pull.merged`: The engine found merged a pull that a link ties to the card. `pull.closed`: The engine found closed without merging a pull that a link ties to the card. `attempt.claimed`: A pool claimed an attempt of a turn. `attempt.started`: An attempt of a turn was heard to run. `grant.given`: A role was given to a member, at the organisation or at one board. `grant.revoked`: A grant was revoked. `card.owner_set`: A card was given another owner. `org.created`: An organisation was made, with its first admin. `policy.changed`: Objects of the policy were written or removed, and the policy took its next number. `identity.bound`: A member was bound to the identity by which they sign in. `identity.unbound`: A member was unbound from the identity by which they signed in. `effect.failed`: An act that the program owes outside for a card has failed for an hour, and the program goes on trying. `proof.given`: A card's proof was given: what whoever gave it says ran on the card's change, one entry for each repository that it names. `token.ended`: A token was ended before its time, by its id. `consult.asked`: A build's turn put a question to an investigation of its own card. `consult.unanswered`: The program said that no investigation answers a consult, and why. `installation.bound`: An installation of the program's app was bound to the organisation, by a member's consent.
+   * Which case this is, from a set that may grow. The definition named for it is what `payload` holds. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `card.created`: A card was created. `card.edited`: A card's title, body, type or priority changed. `card.moved`: A card moved from one role to another. `card.accepted`: A person accepted a card, and its work may begin. `card.declined`: A person declined a card. `card.closed`: A card was closed. `card.reopened`: A closed card was opened again. `card.split`: A card's work was split among new cards. `card.taken`: A person took a card, and the program stopped acting on it. `card.handed_back`: A person handed a card back to the program. `card.assigned`: A card was given an engineer. `comment.added`: Words were added to a card. `comment.edited`: A comment was written again. `comment.withdrawn`: A comment was withdrawn. `note.added`: An agent noted a step that it took, for people to see. `tag.added`: A tag was added to a card. `tag.removed`: A tag was taken away from a card. `link.added`: A card was tied to a thing outside it, or to another card. `link.removed`: A link was taken away. `file.attached`: A file was attached to a card. `ask.put`: An ask was put to a person. `ask.shown`: An ask reached its addressee. `ask.answered`: An ask was answered. `ask.withdrawn`: An ask was withdrawn. `check.set`: A check was set, or its state changed. `check.waived`: A check was waived. `turn.started`: A turn began, in a session of its card. `attempt.lost`: An attempt of a turn went without a result, and the turn goes on with its next. `turn.stopping`: The program asked a turn to stop. `turn.ended`: A turn ended. `card.handed_on`: The program handed a card to a person, since its work on it could go no further. `pull.opened`: The engine found open a pull that a link ties to the card. `pull.merged`: The engine found merged a pull that a link ties to the card. `pull.closed`: The engine found closed without merging a pull that a link ties to the card. `attempt.claimed`: A pool claimed an attempt of a turn. `attempt.started`: An attempt of a turn was heard to run. `grant.given`: A role was given to a member, at the organisation or at one board. `grant.revoked`: A grant was revoked. `card.owner_set`: A card was given another owner. `org.created`: An organisation was made, with its first admin. `policy.changed`: Objects of the policy were written or removed, and the policy took its next number. `identity.bound`: A member was bound to the identity by which they sign in. `identity.unbound`: A member was unbound from the identity by which they signed in. `effect.failed`: An act that the program owes outside for a card has failed for an hour, and the program goes on trying. `proof.given`: A card's proof was given: what whoever gave it says ran on the card's change, one entry for each repository that it names. `token.ended`: A token was ended before its time, by its id. `consult.asked`: A build's turn put a question to an investigation of its own card. `consult.unanswered`: The program said that no investigation answers a consult, and why. `installation.bound`: An installation of the program's app was bound to the organisation, by a member's consent. `org.paused`: A person paused the organisation: no turn of it begins, and each that runs is stopped, until it is resumed. `org.resumed`: A person resumed an organisation that was paused.
    */
   kind: string;
   /**
@@ -1440,7 +1440,7 @@ export interface AttemptLost {
 }
 
 /**
- * The payload of `turn.stopping`: the program asked a turn to stop. Its entry's `cause` names the line (of the log) that led to it, where its writer names one: the engine names the line that put the hold on the card, where a hold of turns stops the turn, and none where anything else does.
+ * The payload of `turn.stopping`: the program asked a turn to stop. Its entry's `cause` names the line (of the log) that led to it, where its writer names one: the engine names the line that put the hold on the card, where a hold of turns stops the turn, that of the organisation's pause, where the pause alone does, and none where anything else does.
  */
 export interface TurnStopping {
   /**
@@ -1747,6 +1747,26 @@ export interface InstallationBound {
    * The installation, by the number that the service gives it, as the service writes it.
    */
   installation: string;
+}
+
+/**
+ * The payload of `org.paused`: a person paused the organisation. Until it is resumed, no turn of it begins, and each that runs is stopped.
+ */
+export interface OrgPaused {
+  /**
+   * Why, in their own words. Absent where they gave no reason.
+   */
+  reason?: string;
+}
+
+/**
+ * The payload of `org.resumed`: a person resumed the organisation, which was paused. Its turns may begin again.
+ */
+export interface OrgResumed {
+  /**
+   * Why, in their own words. Absent where they gave no reason.
+   */
+  reason?: string;
 }
 
 /**

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT (extract(epoch FROM paused_since) * 1000000)::bigint AS since, paused_by, paused_why\n        FROM organisation_flow WHERE org = $1 FOR UPDATE",
+  "query": "SELECT (extract(epoch FROM paused_since) * 1000000)::bigint AS since, paused_by, paused_why, paused_line\n        FROM organisation_flow WHERE org = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -30,6 +30,17 @@
             "name": "paused_why"
           }
         }
+      },
+      {
+        "ordinal": 3,
+        "name": "paused_line",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "organisation_flow",
+            "name": "paused_line"
+          }
+        }
       }
     ],
     "parameters": {
@@ -40,8 +51,9 @@
     "nullable": [
       null,
       true,
+      true,
       true
     ]
   },
-  "hash": "ddd5c6ad639de37e1b4f830065a9283f6ff7fec4f49787e98a8bcff844d15f9b"
+  "hash": "785fc9233676dea10bc4a26cccd64a76ab4dda801db8077302e2d32c7bd7691e"
 }

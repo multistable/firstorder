@@ -13,10 +13,10 @@ use crate::suite::given::{
 use crate::{Attempts, Failure, NOT_THE_ATTEMPTS_ORGANISATIONS, Pools, Store, TurnHosts};
 
 /// What a unit that shares an attempt reads of it: where it is, and since when it is stopped.
-type Read = Option<(Attempt, Option<Time>)>;
+pub(super) type Read = Option<(Attempt, Option<Time>)>;
 
 /// Returns what a unit of the organisation `id` that shares `attempt` reads of it, as a turn host's request does; the unit writes nothing, and ends here.
-async fn read<S: Stores>(stores: &S, id: &OrganisationId, attempt: AttemptRef) -> Read {
+pub(super) async fn read<S: Stores>(stores: &S, id: &OrganisationId, attempt: AttemptRef) -> Read {
     let unit = stores.begin_for_a_host(id).await;
     let shared = stores.hosts_of(id).share_attempt(unit, attempt).await;
     let (unit, kept) = sure(shared, "share_attempt");
@@ -28,7 +28,7 @@ async fn read<S: Stores>(stores: &S, id: &OrganisationId, attempt: AttemptRef) -
 }
 
 /// Stops `attempt` of the organisation `id` at `since`, in a unit of the engine's of that time.
-async fn stop<S: Stores>(
+pub(super) async fn stop<S: Stores>(
     stores: &S,
     id: &OrganisationId,
     number: LeaseNumber,
@@ -42,7 +42,7 @@ async fn stop<S: Stores>(
 }
 
 /// Offers `order`'s attempt in the organisation `id` at 1 s, and has it claimed.
-pub(super) async fn handed_out<S: Stores>(
+pub(in crate::suite) async fn handed_out<S: Stores>(
     stores: &S,
     id: &OrganisationId,
     number: LeaseNumber,

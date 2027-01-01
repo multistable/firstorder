@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE runs\n        SET due_at = LEAST(due_at, timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond'),\n            held_back_at = NULL\n        WHERE org = $1 AND held_back_at IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e54ab98f6dc51a8d123e6f4104f85bec71fac9fc0e23e5a761c0c0cb79fb14ea"
+}

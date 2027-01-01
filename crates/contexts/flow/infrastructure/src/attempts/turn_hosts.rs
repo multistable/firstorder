@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The turn hosts' side of the store on Postgres: one attempt's row, shared, or locked alone with what a report keeps on it.
+//! The turn hosts' side of the store on Postgres: one attempt's row, shared, or locked alone with what a report keeps on it, that it was answered to stop among it.
 
 use flow_domain::KeptAttempt;
 use flow_ports::{Failure, TurnHosts};
@@ -141,6 +141,40 @@ impl TurnHosts for PostgresAttempts {
         found(
             kept.rows_affected(),
             "`keep_report` came for an attempt that the store does not keep as one that a pool claimed.",
+        )?;
+        Ok(unit)
+    }
+
+    async fn mark_stopped(
+        &self,
+        mut unit: Transaction,
+        attempt: AttemptRef,
+        since: Time,
+    ) -> Result<Transaction, Failure> {
+        let org = self.ours(&unit)?;
+        if !unit.taken(ATTEMPTS, &alone(attempt)) {
+            return Err(Failure::Misused(
+                "`mark_stopped` came in a unit that has not locked the attempt alone.",
+            ));
+        }
+        let since = written(since)?;
+        let marked = sqlx::query!(
+            "UPDATE attempts
+            SET stopped_at = coalesce(stopped_at, timestamptz 'epoch' + $5::bigint * interval '1 second' + $6::bigint * interval '1 microsecond')
+            WHERE org = $1 AND card = $2 AND turn = $3 AND attempt = $4 AND runner IS NOT NULL",
+            org,
+            attempt.card.as_uuid(),
+            i64::from(attempt.turn.get().get()),
+            i64::from(attempt.attempt.get().get()),
+            since.seconds,
+            since.micros
+        )
+        .execute(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        found(
+            marked.rows_affected(),
+            "`mark_stopped` came for an attempt that the store does not keep as one that a pool claimed.",
         )?;
         Ok(unit)
     }

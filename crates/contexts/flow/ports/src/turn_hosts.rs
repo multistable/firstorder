@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The turn hosts' side of the store: the one attempt that a turn host runs, held as it is while a request of its is judged, and what it reports, in a unit of the board's store.
+//! The turn hosts' side of the store: the one attempt that a turn host runs, held as it is while a request of its is judged, what it reports, and that a report was answered to stop, in a unit of the board's store.
 
 use std::future::Future;
 
@@ -53,5 +53,17 @@ pub trait TurnHosts: Send + Sync {
         attempt: AttemptRef,
         report: &ReportCall,
         at: Time,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Keeps `since` as when `attempt`, which the unit locked alone, was stopped, where it was not stopped before; one that was stays stopped since then. It is what a report keeps that the organisation's pause answers to stop, before the engine stops the turn: the attempt is leaving from then on, for the engine as for its turn host.
+    ///
+    /// # Errors
+    ///
+    /// As [`TurnHosts::keep_report`] fails.
+    fn mark_stopped(
+        &self,
+        unit: Self::Unit,
+        attempt: AttemptRef,
+        since: Time,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 }

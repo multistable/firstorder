@@ -32,5 +32,5 @@ Status: narrowed by 2026-12-31-an-agent-lets-go-on-what-its-person-stopped.md
 ## Consequences
 
 - An agent is to read why a card waits from a closed set of reasons, as a person will on a screen.
-- A pause that commits while a card is being judged is seen when the engine next takes up that card, and a line that changes a pause makes every card under it due.
+- A pause that commits while a card is being judged is seen when the engine next takes up that card. The line of an organisation's pause makes due every card of which an attempt stands, and that of its resuming every card whose turn the pause kept back; a tag that pauses a card, or is taken from it, makes that card due by its own line.
 - Its home is the board's page, [`docs/spec/board.md`](../spec/board.md), and flow's page, [`docs/spec/flow.md`](../spec/flow.md).

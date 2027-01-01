@@ -41,9 +41,9 @@ const CARDS: [Case; 10] = [
         None,
     ),
     (
-        "of an organisation that is paused, so due at no time",
-        "INSERT INTO organisation_flow (org, paused_since, paused_by, paused_why) VALUES ('acme', '2026-12-20 10:00:00+00', '00000000-0000-0000-0000-0000000000a0', 'Not today.');
-        INSERT INTO runs (org, card, due_at) VALUES ('acme', '00000000-0000-0000-0000-000000000001', NULL)",
+        "kept back at 3 s by the pause of its organisation, so due at no time",
+        "INSERT INTO organisation_flow (org, paused_since, paused_by, paused_why, paused_line) VALUES ('acme', '2026-12-20 10:00:00+00', '00000000-0000-0000-0000-0000000000a0', 'Not today.', 7);
+        INSERT INTO runs (org, card, due_at, held_back_at) VALUES ('acme', '00000000-0000-0000-0000-000000000001', NULL, '2026-12-20 10:00:03+00')",
         None,
     ),
     (
@@ -194,7 +194,7 @@ async fn the_callers_read_since_when_the_oldest_work_of_every_organisation_is_du
 
 /// What a renewal writes as the oldest card due is a time exactly where the engine itself reads a card as due, whatever the way in which the engine left it.
 ///
-/// Scenario: on an empty database of the flow's shape, the cell's side claims a lease at 0 s. For each way in which the engine leaves a card, one of `acme` is kept so by hand: due at 10 s; put off until a microsecond after; failing, and to be tried again at 60 s; left alone; of an organisation that is paused; and five that waited for a pool, the third from 9 s and the others from 3 s: one where there is none; and, where the first was made at 7 s, one put off until 60 s, one due at no time, one due from 5 s and one due from 8 s. At 10 s the lease is renewed; since when the oldest card is due is read as the callers' database role; and the store of `acme` reads its cards due, and the cell's side which organisations hold any. The rows are then removed.
+/// Scenario: on an empty database of the flow's shape, the cell's side claims a lease at 0 s. For each way in which the engine leaves a card, one of `acme` is kept so by hand: due at 10 s; put off until a microsecond after; failing, and to be tried again at 60 s; left alone; kept back at 3 s by the pause of its organisation; and five that waited for a pool, the third from 9 s and the others from 3 s: one where there is none; and, where the first was made at 7 s, one put off until 60 s, one due at no time, one due from 5 s and one due from 8 s. At 10 s the lease is renewed; since when the oldest card is due is read as the callers' database role; and the store of `acme` reads its cards due, and the cell's side which organisations hold any. The rows are then removed.
 ///
 /// Expected behavior:
 /// - each card that is due has the time from which it is, and no other has one;

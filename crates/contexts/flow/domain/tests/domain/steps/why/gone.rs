@@ -103,9 +103,9 @@ fn an_attempt_that_is_waited_out_waits_on_an_admin_once_its_pool_is_offline() {
     for (card, code, since) in held_up() {
         let calls = of_a_pool_heard(&card, Some(NOW - 119));
         assert_eq!(told(&calls), (code, Some(WaitsOn::Program), since));
-        let mut silent = of_a_pool_heard(&card, Some(NOW - 120));
+        let silent = of_a_pool_heard(&card, Some(NOW - 120));
         assert_eq!(told(&silent), offline(time(NOW - 120)), "{code:?}");
-        silent.unlogged.paused_since = Some(at(50));
+        let silent = silent.in_a_paused_organisation();
         assert_eq!(told(&silent), offline(time(NOW - 120)), "{code:?}");
         let never = of_a_pool_heard(&card, None);
         assert_eq!(told(&never), offline(time(20)), "{code:?}");
