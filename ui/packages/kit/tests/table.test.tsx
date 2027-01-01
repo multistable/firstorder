@@ -78,6 +78,7 @@ const HEADS = ["Waiting", "Working", "Needs a person", "Landing"];
 /** Returns the rows of a table of projects, whose need of a person is the reader's own on the board `yours`. */
 function rows(board: keyof typeof WORK): readonly WorkRow[] {
   return WORK[board].map(([name, waiting, working, person, landing]) => ({
+    id: name,
     name,
     href: `#page-project/${name.toLowerCase()}`,
     counts: [
@@ -121,6 +122,27 @@ test("every table is drawn as the signed boards draw it", () => {
   ]);
 
   expect(drawn).toEqual(boards("k-table"));
+});
+
+/**
+ * What holds the pieces is no link where it has no page to lead to, and its row is as it was else.
+ *
+ * Scenario: the projects of an ordinary day are drawn at both widths with no address.
+ *
+ * Expected behavior:
+ * - each table is the one of the same projects with their addresses, but for the links, whose words stand.
+ */
+test("a project with no address is drawn by its name, with no link", () => {
+  const drawn = (["desk", "phone"] as const).map((width) => {
+    const [linked, plain] = [
+      rows("yours"),
+      rows("yours").map(({ href: _href, ...row }) => row),
+    ].map((all) => parts([<WorkTable key={width} width={width} heads={HEADS} rows={all} />]));
+    return [linked?.join("").replaceAll(/<\/?a(?: [^>]*)?>/gu, ""), plain?.join("")];
+  });
+
+  expect(drawn.map(([linked]) => linked)).toEqual(drawn.map(([, plain]) => plain));
+  expect(drawn.flat().join("")).not.toContain("href");
 });
 
 /**

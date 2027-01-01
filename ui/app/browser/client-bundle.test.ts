@@ -7,15 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import type { CardView } from "firstorder/contracts/card-view";
 import type { FeedItem } from "firstorder/contracts/feed";
-import {
-  type Browser,
-  built,
-  confined,
-  open,
-  ORIGIN,
-  type Page,
-  started,
-} from "firstorder-ui-tools/browser";
+import { type Browser, open, ORIGIN, type Page, started } from "firstorder-ui-tools/browser";
 import { build } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
@@ -29,10 +21,9 @@ import {
   reading,
   REFUSED,
 } from "../tests/helpers/card.ts";
+import { served } from "./served.ts";
 
 const ROOT = new URL("../../../", import.meta.url);
-/** What the app is built into. */
-const FILES = new URL("ui/bundle/files/", ROOT);
 
 /** The entry was not built into one script. */
 class NoScript extends Error {}
@@ -94,39 +85,12 @@ async function drawn({
   asked: Asked[];
   wrong: string[];
 }> {
-  const asked: Asked[] = [];
-  const wrong: string[] = [];
-  const context = await confined(browser, {
-    viewport: { width, height: 900 },
-    theme,
-    answers: built(FILES, "index.html"),
-    tell: (address) => {
-      wrong.push(`asks for ${address}`);
-    },
-  });
-  context.on("weberror", (thrown) => {
-    wrong.push(thrown.error().message);
-  });
-  const answers = reading(card, lines);
-  await context.route(`${ORIGIN}/v1/**`, async (route) => {
-    const request = route.request();
-    const url = new URL(request.url());
-    const one = {
-      to: `${request.method()} ${url.pathname}${url.search}`,
-      body: request.postDataJSON() as unknown,
-      key: await request.headerValue("idempotency-key"),
-    };
-    asked.push(one);
-    const answer = one.to.endsWith("/take") ? REFUSED : answers(one);
-    await route.fulfill(
-      Array.isArray(answer)
-        ? {
-            contentType: "application/x-ndjson",
-            body: answer.map((item) => `${JSON.stringify(item)}\n`).join(""),
-          }
-        : { status: answer === REFUSED ? 409 : 200, json: answer },
-    );
-  });
+  const reads = reading(card, lines);
+  const { context, asked, wrong } = await served(
+    browser,
+    (one) => (one.to.endsWith("/take") ? REFUSED : reads(one)),
+    { viewport: { width, height: 900 }, theme },
+  );
   const page = await open(context, `${ORIGIN}/pieces/PLT-28${search}${fragment}`);
   await page.addScriptTag({ type: "module", content: script });
   await page.getByRole("heading", { name: CARD.title }).waitFor();
