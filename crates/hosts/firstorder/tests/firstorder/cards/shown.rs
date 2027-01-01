@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a served program answers of a card beside the card itself, and the built program's `card show` prints: by what name people call those whom it names, as the policy in force writes them, and what its reader may do on it.
+//! What a served program answers of a card beside the card itself, and the built program's `card show` prints in full: by what name people call those whom it names, as the policy in force writes them, and what its reader may do on it.
 
 use serde_json::{Value, json};
 
@@ -9,7 +9,7 @@ use crate::policy::folder;
 use crate::schema::admitted;
 use crate::serve::{LOCAL, fresh, local};
 
-/// Serves the organisation `local`, made on an empty test database with a first token, Grace's, the policy's owner, under the name `name`; keeps a laptop's token for Rosa, whom the policy does not list; has her create a card, by which Grace is its owner, and Grace comment on it; and returns the card as Rosa reads it over HTTP and as the built program's `card show` prints it for Grace.
+/// Serves the organisation `local`, made on an empty test database with a first token, Grace's, the policy's owner, under the name `name`; keeps a laptop's token for Rosa, whom the policy does not list; has her create a card, by which Grace is its owner, and Grace comment on it; and returns the card as Rosa reads it over HTTP and as the built program's `card show` prints it in full for Grace.
 async fn read_by_both(name: &str) -> [Value; 2] {
     let test = fresh().await;
     let policy = folder(name, "OPS", "grace@example.com");
@@ -27,7 +27,7 @@ async fn read_by_both(name: &str) -> [Value; 2] {
     );
 
     let (_, rosas) = read(listen, &rosa, CARD);
-    let (_, graces) = commanded(&server, &["card", "show", CARD]);
+    let (_, graces) = commanded(&server, &["card", "show", CARD, "--detail", "full"]);
     drop(server);
     test.remove().await.unwrap();
 

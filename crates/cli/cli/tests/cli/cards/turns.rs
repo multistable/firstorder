@@ -39,10 +39,11 @@ fn ran(line: &str, server: &Answering) -> Value {
 
 /// `card show` of a turn's own card prints what it prints to a person who reads the same card, and a turn is told of no other card.
 ///
-/// Scenario: `card show` of the card of a sample runs as a person, of a server that answers the card's view; and as that card's turn, of one that answers what the turn is told. It then runs as that turn with another card, and `ask show` with the turn's card by its key.
+/// Scenario: `card show` of the card of a sample runs as a person, of a server that answers the card's view; and as that card's turn, of one that answers what the turn is told, without `--detail full` and with it. It then runs as that turn with another card, and `ask show` with the turn's card by its key.
 ///
 /// Expected behavior:
 /// - the two lines printed are the same, and each exits 0;
+/// - `--detail full` is taken and prints the turn the same card, which the server tells it with nothing of what it may do;
 /// - each of the other two is `no_turn`, calls nothing, and offers `card show` of the turn's own card by its id, which its fix says too, and then `describe`.
 #[test]
 fn a_turns_card_show_prints_what_a_persons_does_and_shows_no_other_card() {
@@ -52,12 +53,17 @@ fn a_turns_card_show_prints_what_a_persons_does_and_shows_no_other_card() {
 
     let of_a_person = answered(&line, &recording(vec![Ok(answering(&told.card))]));
     let of_a_turn = answered(&line, &to_a_turn(&own, answering(&told)));
+    let in_full = answered(
+        &format!("{line} --detail full"),
+        &to_a_turn(&own, answering(&told)),
+    );
 
     assert_eq!(of_a_turn, of_a_person);
     assert_eq!(
         (of_a_turn.0, &of_a_turn.1["result"]),
         (0, &json!(told.card))
     );
+    assert_eq!((in_full.0, &in_full.1["result"]), (0, &json!(told.card)));
     for line in [
         format!("card show {ASK}"),
         format!("ask show {key} --ask {ASK}"),
