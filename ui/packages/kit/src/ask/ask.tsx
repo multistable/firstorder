@@ -6,7 +6,16 @@ import type { ReactElement, ReactNode } from "react";
 import { LinkTo } from "../action/index.ts";
 import { type RefusalDrawn, RefusalLine } from "../refusal/index.ts";
 import { Mark } from "../state/index.ts";
-import { Fact, Facts, givenFocus, Paragraph, PieceKey, styled, type Width } from "../text/index.ts";
+import {
+  Fact,
+  Facts,
+  type Follows,
+  givenFocus,
+  Paragraph,
+  PieceKey,
+  styled,
+  type Width,
+} from "../text/index.ts";
 
 /** What waits for the reader, a list. It holds each `Ask`. An `id` is what a link to it names. */
 export function Asks({
@@ -71,8 +80,8 @@ type About =
  * beneath its question, whose answers are to be given still; of one that is `over`, which takes none of them
  * any more, it stands in the question's place (DS-KIT-003). Its wait is hatched where the server is `out` of
  * reach (DS-COND-001). One that a press brings in, or that the page was opened at, is `broughtIn`: its words
- * take the focus as it comes, and none of its answers does. One that `follows` an ask which the reader's own
- * answer took away takes the focus where that had it.
+ * take the focus as it comes, and none of its answers does. One that follows an ask which an answer of the
+ * reader's took away is given what `follows` that answer, and takes the focus where that ask had it.
  */
 export function Ask({
   thing,
@@ -84,7 +93,7 @@ export function Ask({
   refused,
   over = false,
   broughtIn = false,
-  follows = false,
+  follows,
   children,
 }: About & {
   readonly wants: string;
@@ -94,7 +103,7 @@ export function Ask({
   readonly refused?: RefusalDrawn | undefined;
   readonly over?: boolean;
   readonly broughtIn?: boolean;
-  readonly follows?: boolean;
+  readonly follows?: Follows | undefined;
   readonly children: ReactNode;
 }): ReactElement {
   return (

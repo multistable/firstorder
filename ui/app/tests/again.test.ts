@@ -453,7 +453,7 @@ test("a page that is drawn has what its frame says of its being read again", asy
   await draws(EVERY);
   stood.push(now());
   server.refuses = false;
-  now().readAgain?.();
+  now().readAgain?.("41");
   await draws(0);
   stood.push(now());
 

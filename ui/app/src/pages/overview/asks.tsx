@@ -3,18 +3,15 @@
 // answer, the first of them until the reader asks for the rest.
 import { type ButtonLook, LinkPress } from "firstorder-kit/action";
 import { Ask, Asks } from "firstorder-kit/ask";
-import { Paragraph, SectionHead } from "firstorder-kit/text";
+import { type Follows, following, Paragraph, SectionHead } from "firstorder-kit/text";
 import type { ReactElement } from "react";
 
-import { Answers, isOver, refusedAt, takes, turns } from "../../shell/holding.tsx";
+import { Answers, does, isOver, refusedAt, takes, turns } from "../../shell/holding.tsx";
 import type { Answer, Done } from "../../shell/port.ts";
 import { between } from "../../shell/when.ts";
-import { BUTTONS, type Drawn, isAway } from "./drawn.ts";
+import { BUTTONS, type Drawn, FIRST, type Held, isAway } from "./drawn.ts";
 import type { Asked } from "./port.ts";
 import { wanted } from "./words.ts";
-
-/** How many asks the page draws at first. */
-const FIRST = 3;
 
 /** Returns the asks round one, the nearest first: those after it, and then those ahead of it. */
 function round(asks: readonly Asked[], { ask }: Asked): readonly Asked["ask"][] {
@@ -26,18 +23,23 @@ function round(asks: readonly Asked[], { ask }: Asked): readonly Asked["ask"][] 
 /** What the answers of an ask are made from: the page, and every ask that waits with it. */
 type Among = Drawn & { readonly asks: readonly Asked[] };
 
-/** Returns the answers that an ask takes, but for an act that the port does not have. */
+/** Returns the answers that an ask takes, but for an act that the port does not have. Once one is done the ask that is next has the focus, and no longer one that a press brought in. */
 function answers(asked: Asked, { asks, port, holding }: Among): readonly Answer[] {
-  const { ask, wants } = asked;
+  const { ask, card: of, wants } = asked;
   const { signOff, accept, raise, takeOver, answer, passOn, write } = port.acts;
-  const spent = { next: round(asks, asked) };
+  const leaves = (): Partial<Held> => ({
+    next: { asks: round(asks, asked), follows: following() },
+    brought: undefined,
+  });
   const taken = (
     word: string,
     look: ButtonLook,
     named: string,
     send: (() => Done) | undefined,
   ): readonly Answer[] =>
-    send === undefined ? [] : [{ word, look, press: takes(holding, ask, { named, send, spent }) }];
+    send === undefined
+      ? []
+      : [{ word, look, press: takes(holding, ask, { named, send, leaves, of }) }];
   const opens = (word: string): readonly Answer[] =>
     write === undefined
       ? []
@@ -45,9 +47,9 @@ function answers(asked: Asked, { asks, port, holding }: Among): readonly Answer[
           {
             word,
             look: "quiet",
-            press: () => {
+            press: does(holding, () => {
               write(ask);
-            },
+            }),
           },
         ];
   switch (wants.kind) {
@@ -94,7 +96,7 @@ function One({
 }: Among & {
   readonly asked: Asked;
   readonly broughtIn: boolean;
-  readonly follows: boolean;
+  readonly follows: Follows | undefined;
 }): ReactElement {
   const { port, width, holding } = among;
   const taken = answers(asked, among);
@@ -114,6 +116,7 @@ function One({
       {taken.length === 0 ? null : (
         <Answers
           at={asked.ask}
+          of={asked.card}
           answers={taken}
           holding={holding}
           port={port}
@@ -129,7 +132,7 @@ export function NeedsYou({ asks, holding, ...page }: Among): ReactElement {
   const { all, brought, next } = holding.held;
   const behind = asks.slice(FIRST);
   const drawn = all ? asks : asks.slice(0, FIRST);
-  const following = next?.find((name) => drawn.some(({ ask }) => ask === name));
+  const after = next?.asks.find((name) => drawn.some(({ ask }) => ask === name));
   return (
     <section className="col">
       <SectionHead>Needs you</SectionHead>
@@ -139,7 +142,7 @@ export function NeedsYou({ asks, holding, ...page }: Among): ReactElement {
             key={asked.ask}
             asked={asked}
             broughtIn={asked.ask === brought}
-            follows={asked.ask === following}
+            follows={asked.ask === after ? next?.follows : undefined}
             asks={asks}
             holding={holding}
             {...page}

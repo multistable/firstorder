@@ -11,6 +11,7 @@ import { type Browser, open, type Page, started } from "firstorder-ui-tools/brow
 import { afterAll, beforeAll, expect, test } from "vitest";
 
 import { ADDRESSES } from "../src/shell/addresses.ts";
+import { STILL } from "../src/shell/holding.tsx";
 import { type Running, runs } from "./program/running.ts";
 
 const ROOT = new URL("../../../", import.meta.url);
@@ -264,6 +265,8 @@ test("whoever signs in sees what waits for them, and it goes as it is answered",
   await question.waitFor(SHOWN);
   await laptop.answers(piece, ask);
   await question.waitFor({ state: "detached", ...SHOWN });
+  // a press is taken once the rows have stood still, and this page has the clock of the machine
+  await page.waitForTimeout(2 * STILL);
   await brief.getByRole("button", { name: "Accept" }).click();
   await brief.waitFor({ state: "detached", ...SHOWN });
   await page.getByText("Nothing needs you.").waitFor();

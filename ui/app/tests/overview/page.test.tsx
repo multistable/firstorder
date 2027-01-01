@@ -213,6 +213,7 @@ function project(name: string, waiting: number, person: number): Project {
 function askOf(name: string, at: number): Asked {
   return {
     ask: String(at),
+    card: `c-${String(at)}`,
     project: name.toLowerCase(),
     thing: { kind: "piece", key: "SRC-1", title: "Find an order by its buyer", href: "/SRC-1" },
     wants: { kind: "sign-off" },

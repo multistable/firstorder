@@ -96,8 +96,8 @@ const WANTS = [
  * Expected behavior:
  * - the question has its answers in their order, with the one that is recommended said so;
  * - the acceptance and the sign-off are each said to be what they are;
- * - each has the piece's key and title, its project's id, when it was put and its words, and is named by the
- *   number of its line. Its page is not built, so there is no address of it.
+ * - each has the piece's key and title, its card's id and its project's, when it was put and its words, and is
+ *   named by the number of its line. Its page is not built, so there is no address of it.
  */
 test.for(WANTS)("an ask that is %s is given with what it wants", async ([, asked, wants]) => {
   const { reading } = await read([asked]);
@@ -105,6 +105,7 @@ test.for(WANTS)("an ask that is %s is given with what it wants", async ([, asked
   expect(asksOf(reading)).toEqual([
     {
       ask: "1",
+      card: "c-1",
       project: "platform",
       thing: { kind: "piece", key: "QUI-1", title: "Move the billing store" },
       wants,

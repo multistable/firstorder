@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // What each part of Overview is drawn from: the port, the page's width and what the page holds.
-import type { Width } from "firstorder-kit/text";
+import type { Follows, Width } from "firstorder-kit/text";
 
 import type { Holding } from "../../shell/holding.tsx";
 import type { Asked, OverviewPort } from "./port.ts";
@@ -14,8 +14,11 @@ export interface Held {
   readonly all: boolean;
   /** The first ask that a press of the reader's brought in, which takes the focus. */
   readonly brought: Asked["ask"] | undefined;
-  /** The asks that stood round the one that the reader answered last, the nearest first, those after it before those ahead of it: once it is gone, the first of them that is still there takes the focus that it had. */
-  readonly next?: readonly Asked["ask"][];
+  /**
+   * The asks that stood round the one that the reader answered last, the nearest first, those after it before
+   * those ahead of it, and what gives the focus that it had to the first of them that is still there.
+   */
+  readonly next?: { readonly asks: readonly Asked["ask"][]; readonly follows: Follows };
 }
 
 /** What the page holds at first. */
@@ -29,6 +32,19 @@ export interface Drawn {
   readonly port: OverviewPort;
   readonly width: Width;
   readonly holding: Holding<Held, ActPlace>;
+}
+
+/** How many asks the page draws at first. */
+export const FIRST = 3;
+
+/** Returns what moves the rows of the page as it comes, goes or moves: each ask that the page draws, and the line under the bar that stands over them. */
+export function rowsOf(
+  { stands, inForce }: OverviewPort,
+  { all }: Pick<Held, "all">,
+): readonly string[] {
+  const asks = stands.kind === "today" ? stands.asks : [];
+  const names = (all ? asks : asks.slice(0, FIRST)).map(({ ask }) => ask);
+  return [inForce?.kind ?? "", ...names];
 }
 
 /** Returns whether something waits for the reader, whether the page has its words or not. */

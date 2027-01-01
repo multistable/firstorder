@@ -35,16 +35,31 @@ export function takenUp(element: HTMLElement | null): void {
   }
 }
 
-/** How words may take the focus: as a press brought them in, or as what stood before them is gone by the reader's own act, and the focus with it. */
+/** What gives words the focus that an act of the reader's took away with what it was taken on. */
+export type Follows = (element: HTMLElement | null) => void;
+
+/**
+ * Returns what gives the focus once, for one act, to the words that it is given to first, where nothing has it
+ * by then. React gives an element to a function that it was not given before alone, so words that took the focus
+ * after an earlier act take it again only by a function that is this act's own.
+ */
+export function following(): Follows {
+  let isGiven = false;
+  return (element) => {
+    if (element !== null && !isGiven) {
+      isGiven = true;
+      takenUp(element);
+    }
+  };
+}
+
+/** How words may take the focus: as a press brought them in, or as what stood before them is gone by an act of the reader's, which gives what `follows` it. */
 export interface Arrives {
   readonly broughtIn: boolean;
-  readonly follows: boolean;
+  readonly follows: Follows | undefined;
 }
 
 /** Returns what gives words the focus in the way that they arrive, as React's `ref`; and nothing for words that the page draws by itself. */
-export function givenFocus({ broughtIn, follows }: Arrives): typeof brought | undefined {
-  if (broughtIn) {
-    return brought;
-  }
-  return follows ? takenUp : undefined;
+export function givenFocus({ broughtIn, follows }: Arrives): Follows | undefined {
+  return broughtIn ? brought : follows;
 }

@@ -427,17 +427,17 @@ test.for(REFUSALS)(
  * Scenario: an answer was refused since the piece moved on, and the press that stands in the answers' place is taken.
  *
  * Expected behavior:
- * - the port is asked to read again, once, and none of its acts is called;
+ * - the port is asked to read again, once, at that ask, and none of its acts is called;
  * - the page is told that the refusal at that ask goes, and nothing else of what it holds changes.
  */
 test("Read it again reads the page again", () => {
-  const reads = vi.fn<() => void>();
+  const reads = vi.fn<(at: string) => void>();
   const { port, calls } = recorded({ ...question, readAgain: reads });
   const { holding, taken, changes } = told<Held, ActPlace>(AT_FIRST);
-  const refusal = { at: "ask refunds-day", refused: LATE } as const;
+  const refusal = new Map([["ask refunds-day" as const, { refused: LATE, of: undefined }]]);
   press(Body({ port, width: "desk", holding: { ...holding, refusal } }), "Read it again");
 
-  expect(reads).toHaveBeenCalledTimes(1);
+  expect(reads.mock.calls).toEqual([["ask refunds-day"]]);
   expect([...calls, ...taken]).toEqual([]);
   expect(changes).toEqual([[{}, "ask refunds-day"]]);
 });

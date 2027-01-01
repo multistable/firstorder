@@ -6,7 +6,7 @@ import { expect, test, vi } from "vitest";
 import { Body } from "../../src/pages/overview/body.tsx";
 import { type ActPlace, AT_FIRST, type Drawn, type Held } from "../../src/pages/overview/drawn.ts";
 import { offline, today, unfolded } from "../../src/pages/overview/invented.ts";
-import { partsAs } from "../helpers/markup.ts";
+import { partsAs, wordsOf } from "../helpers/markup.ts";
 import { framed, still } from "../helpers/overview.tsx";
 import { kept, told } from "../helpers/page.tsx";
 import { focusedIn, press, pressesOf } from "../helpers/presses.ts";
@@ -99,6 +99,33 @@ test("while an answer is sending, its mark takes the place of its own ask's pres
   ]);
 });
 
+/**
+ * While an answer to one ask of a piece is sending, the answers of its other asks are off and say why, and those of
+ * every other piece can be given.
+ *
+ * Scenario: every ask of the ordinary day is drawn, of which the first and the last are of one piece, while the
+ * sign-off of the first is sending.
+ *
+ * Expected behavior:
+ * - of the last ask no answer is a press; each stands in its place, and under them stands why, once;
+ * - the page has every other press that it has with nothing on its way, but those of the first ask.
+ */
+test("while an answer about a piece is sending, its other asks are off, with the reason", () => {
+  const sending = { at: "limits-sign-off", act: "sign-off", of: "c-29" };
+  const day = Body({ port: today, width: "desk", holding: still(unfolded) });
+  const page = Body({ port: today, width: "desk", holding: still(unfolded, { sending }) });
+
+  const own = new Set(["Link it", "Not this piece"]);
+  const others = pressesOf(day).filter((word) => !own.has(word));
+  expect(others).toHaveLength(pressesOf(day).length - own.size);
+  expect(others.slice(0, 2)).toEqual(["Sign off", "Ask for changes"]);
+  expect(pressesOf(page)).toEqual(others.slice(2));
+  expect(wordsOf(page)).toContain(
+    "Link it Not this piece Another act on this piece is on its way. Once it has ended you can answer.",
+  );
+  expect(partsAs(page, "k-off")).toHaveLength(1);
+});
+
 /** Returns whether the words of each ask that the page draws take the focus as they come. */
 function focused(held: Held): boolean[] {
   return focusedIn(Body({ port: today, width: "desk", holding: still(held) }), "k-item-body");
@@ -146,26 +173,28 @@ test("Ask for changes and Edit open what the port gives for them", () => {
 });
 
 /** Returns the page with the asks of the ordinary day that are left once some are gone, as the answer to one leaves it. */
-function after(answered: string, gone: readonly string[]): ReactNode {
-  const { holding, taken } = told<Held, ActPlace>(AT_FIRST);
+function after(answered: string, gone: readonly string[], held: Held = AT_FIRST): ReactNode {
+  const { holding, taken } = told<Held, ActPlace>(held);
   press(Body({ port: today, width: "desk", holding }), answered);
   const [, , spent] = taken[0] ?? [];
   const { stands } = today;
   const asks = stands.kind === "today" ? stands.asks.filter(({ ask }) => !gone.includes(ask)) : [];
   const port: Drawn["port"] = { ...today, stands: { kind: "today", asks, projects: [] } };
-  return Body({ port, width: "desk", holding: still({ ...AT_FIRST, ...spent }) });
+  return Body({ port, width: "desk", holding: still({ ...held, ...spent }) });
 }
 
 /**
  * Once the reader's own answer took its ask away, the next one has the focus.
  *
  * Scenario: the first ask of the ordinary day is answered and gone; the third, the last that is drawn; the second,
- * as somebody else answered the third meanwhile; and the last of all. Then the only ask of the day is answered.
+ * as somebody else answered the third meanwhile; and the last of all. Then the only ask of the day is answered. And
+ * the first is answered after a press had brought in another.
  *
  * Expected behavior:
  * - the ask that takes the place of the one that is gone has the focus: the next after it that is still there,
  *   and else the nearest before it;
- * - where none is left the words that nothing needs the reader have it.
+ * - where none is left the words that nothing needs the reader have it;
+ * - the ask that a press had brought in has it no more.
  */
 test("the ask after one that was answered has the focus once it is gone", () => {
   const all = ["limits-sign-off", "postgres-revision-4", "workers-budget", "refunds-day"];
@@ -177,6 +206,7 @@ test("the ask after one that was answered has the focus once it is gone", () => 
     after("Raise to $250", [...all.slice(2), ...last]),
   ].map((page) => focusedIn(page, "k-item-body"));
   const none = after("Sign off", [...all, ...last]);
+  const brought = after("Sign off", all.slice(0, 1), { all: true, brought: "refunds-day" });
 
   expect(focus).toEqual([
     [true, false, false],
@@ -185,6 +215,7 @@ test("the ask after one that was answered has the focus once it is gone", () => 
     [false, true],
   ]);
   expect(focusedIn(none, "k-text-m now")).toEqual([true]);
+  expect(focusedIn(brought, "k-item-body")).toEqual([true, false, false, false, false]);
   expect(focusedIn(Body({ port: today, width: "desk", holding: still() }), "k-item-body")).toEqual([
     false,
     false,

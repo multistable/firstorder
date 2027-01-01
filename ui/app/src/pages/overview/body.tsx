@@ -38,7 +38,7 @@ function Needs({
     return <NeedsYou asks={asks} {...drawn} />;
   }
   return waits(drawn.port) ? null : (
-    <Paragraph follows={drawn.holding.held.next !== undefined}>Nothing needs you.</Paragraph>
+    <Paragraph follows={drawn.holding.held.next?.follows}>Nothing needs you.</Paragraph>
   );
 }
 

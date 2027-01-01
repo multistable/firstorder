@@ -47,6 +47,7 @@ function standsOf(reading: Read<Facts>): Stands | string {
 function signOff(number: number, project: string): Asked {
   return {
     ask: String(number),
+    card: `c-${String(number)}`,
     project,
     thing: { kind: "piece", key: `QUI-${String(number)}`, title: "Move the billing store" },
     wants: { kind: "sign-off" },

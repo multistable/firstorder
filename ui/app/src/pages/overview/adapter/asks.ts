@@ -42,9 +42,10 @@ export function askedOf({ ask }: Waiting): Asked | undefined {
   if (ask?.question === undefined) {
     return undefined;
   }
-  const { key, title, board } = ask.card;
+  const { id, key, title, board } = ask.card;
   return {
     ask: nameOf(ask),
+    card: id,
     project: board,
     thing: { kind: "piece", key, title },
     wants: wantsOf(ask),

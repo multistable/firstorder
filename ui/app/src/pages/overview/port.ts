@@ -42,6 +42,8 @@ export interface Today {
 export interface Asked {
   /** The page's name for it, by which the page keeps its place and takes each act on it. No two asks of a page have one name. It is not the ask's id, which another card's ask may have too. */
   readonly ask: string;
+  /** The card that it stands on, by its id: two asks of a page may be of one. */
+  readonly card: string;
   /** The project that it is of, by its id. */
   readonly project: string;
   readonly thing: Thing;

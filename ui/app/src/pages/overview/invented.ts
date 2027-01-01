@@ -59,6 +59,7 @@ const LIMITS = {
 const ASKS: readonly Asked[] = [
   {
     ask: "limits-sign-off",
+    card: "c-29",
     project: "platform",
     thing: LIMITS,
     wants: { kind: "sign-off" },
@@ -67,6 +68,7 @@ const ASKS: readonly Asked[] = [
   },
   {
     ask: "postgres-revision-4",
+    card: "c-7",
     project: "platform",
     thing: { kind: "plan", title: "Move to Postgres 17", revision: 4, href: "#page-plan/PLT-7" },
     wants: { kind: "acceptance" },
@@ -75,6 +77,7 @@ const ASKS: readonly Asked[] = [
   },
   {
     ask: "workers-budget",
+    card: "c-46",
     project: "platform",
     thing: {
       kind: "piece",
@@ -88,6 +91,7 @@ const ASKS: readonly Asked[] = [
   },
   {
     ask: "refunds-day",
+    card: "c-12",
     project: "insights",
     thing: {
       kind: "piece",
@@ -107,6 +111,7 @@ const ASKS: readonly Asked[] = [
   },
   {
     ask: "currency-reply",
+    card: "c-20",
     project: "storefront",
     thing: {
       kind: "piece",
@@ -120,6 +125,7 @@ const ASKS: readonly Asked[] = [
   },
   {
     ask: "limits-pull-request",
+    card: "c-29",
     project: "platform",
     thing: LIMITS,
     wants: {
