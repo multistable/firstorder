@@ -104,6 +104,12 @@ wire = { package = "firstorder-wire", path = "crates/wire" }
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 sha1 = { version = "0.11.0", default-features = false }
 serde_json = { version = "1.0.154", default-features = false, features = ["preserve_order", "std"] }
+# The reader of YAML, which is safe code alone: `deserialize`, its reader and none of its
+# writer. It runs nothing for a tag; it refuses a key given twice, and a merge of one map into
+# another where it is asked to; and it counts what an alias repeats against bounds that its
+# caller sets. Left out: `include`, `include_fs` and `properties`, by which a file could name
+# another file or a variable to be read into it.
+serde-saphyr = { version = "3.0.0", default-features = false, features = ["deserialize"] }
 # Postgres's driver, which only the crates that its line of `deny.toml` lists may name:
 # `postgres`, the one database; `runtime-tokio`, the runtime that it runs on; `macros`,
 # the queries that are checked against the schema as they are built; `migrate`, each

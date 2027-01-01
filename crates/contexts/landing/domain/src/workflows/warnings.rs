@@ -88,6 +88,8 @@ pub enum Unjudged {
     Whole,
     /// Whether a push to an agent's branch starts it, by the branches that it names, where something is warned of if one does, and the branch sets off no other start that is not narrowed by files.
     Branches,
+    /// Whether an agent's branch is what is deployed, where a deployment starts it, something is warned of if it is, and the branch sets off no other start that is not narrowed by files.
+    Deployed,
     /// Which files a branch has to change to start it, where it is warned of for a branch and each start that the branch sets off is narrowed by files: those warnings hold of a branch that changes such a file.
     Files,
     /// Whether what this job checks out is a pull request's code, since it is worked out as the job runs, where people who may not write to the repository can start the workflow, by these starts.
@@ -98,7 +100,7 @@ pub enum Unjudged {
 
 /// Returns what is warned of the workflows of a repository, where an agent's branch is `branch`, and what of them could not be judged. The answer is the same whatever the order of the workflows, of their starts and of their jobs.
 ///
-/// An agent's branch starts a workflow, with its own code in reach, by a push that its filter lets through, by a pull request, and by being made. Nothing here says what a job's script does with what it is given, whether a job's own condition keeps it from running, or what the settings of the repository add or take away.
+/// An agent's branch starts a workflow, with its own code in reach, by a push that its filter lets through, by a pull request, and by being made; whether it does by being deployed is not judged. Nothing here says what a job's script does with what it is given, whether a job's own condition keeps it from running, or what the settings of the repository add or take away.
 #[must_use]
 pub fn warnings(workflows: &Workflows, branch: &BranchName) -> Warnings {
     let read = match workflows {
@@ -133,14 +135,15 @@ fn judge(workflow: &Workflow, branch: &BranchName) -> (Vec<Warned>, Vec<NotJudge
     let to_branch = to_branch(workflow);
     let starts = workflow.starts.iter();
     let whatever_files = reach(starts.clone().filter(|start| !narrowed(start)), branch);
-    let unread = starts
+    let open: BTreeSet<Unjudged> = starts
         .clone()
-        .any(|start| reach(std::iter::once(start), branch) == Reach::NotJudged);
+        .filter_map(|start| left_open(start, branch))
+        .collect();
     let reach = reach(starts, branch);
     let started = !warned.is_empty() || reach != Reach::NotReached;
     // Whether something said of the branch hangs on what could not be judged: nothing does where the branch starts the workflow whatever files it changes.
     let hangs = !to_branch.is_empty() && whatever_files != Reach::Reached;
-    unjudged.extend((hangs && unread).then_some(Unjudged::Branches));
+    unjudged.extend(open.into_iter().filter(|_| hangs));
     unjudged.extend((hangs && reach == Reach::Reached).then_some(Unjudged::Files));
     if reach == Reach::Reached {
         warned.extend(to_branch);
@@ -161,16 +164,28 @@ fn reach<'a>(starts: impl Iterator<Item = &'a Start>, branch: &BranchName) -> Re
     let each = starts.map(|start| match start {
         Start::Push(filter, _) => filter.reaches(branch),
         Start::Pull(_) | Start::BranchMade => Reach::Reached,
+        Start::Deployed => Reach::NotJudged,
         Start::Outsiders(_) | Start::Other => Reach::NotReached,
     });
     each.max().unwrap_or(Reach::NotReached)
+}
+
+/// Returns what could not be judged of whether the branch `branch` makes `start`, none where it could be.
+fn left_open(start: &Start, branch: &BranchName) -> Option<Unjudged> {
+    match start {
+        Start::Push(filter, _) => {
+            (filter.reaches(branch) == Reach::NotJudged).then_some(Unjudged::Branches)
+        }
+        Start::Deployed => Some(Unjudged::Deployed),
+        Start::Pull(_) | Start::BranchMade | Start::Outsiders(_) | Start::Other => None,
+    }
 }
 
 /// Returns whether the workflow narrows `start` by the files that are changed.
 fn narrowed(start: &Start) -> bool {
     match start {
         Start::Push(_, files) | Start::Pull(files) => *files == FileFilter::Narrowed,
-        Start::BranchMade | Start::Outsiders(_) | Start::Other => false,
+        Start::BranchMade | Start::Outsiders(_) | Start::Deployed | Start::Other => false,
     }
 }
 
@@ -181,7 +196,11 @@ fn to_outsiders(workflow: &Workflow) -> (Vec<Warned>, Vec<Unjudged>) {
         .iter()
         .filter_map(|start| match start {
             Start::Outsiders(start) => Some(*start),
-            Start::Push(_, _) | Start::Pull(_) | Start::BranchMade | Start::Other => None,
+            Start::Push(_, _)
+            | Start::Pull(_)
+            | Start::BranchMade
+            | Start::Deployed
+            | Start::Other => None,
         })
         .collect();
     if starts.is_empty() {
