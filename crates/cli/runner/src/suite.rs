@@ -395,7 +395,7 @@ pub const fn attempt(card: u128) -> AttemptRef {
     }
 }
 
-/// Returns the claim of `attempt`, with a token that is that attempt's alone. Its work order is the first sample's, for that attempt, and can be used.
+/// Returns the claim of `attempt`, with a token that is that attempt's alone. Its work order is the first sample's, for that attempt, and can be used; and so is what stands beside it as the text that an engine signed, whose signature is written as one and is of no key, since no launcher checks one.
 #[must_use]
 pub fn claim(attempt: AttemptRef) -> HandedClaim {
     claim_with(attempt, |_| {})
@@ -431,6 +431,11 @@ pub fn claim_with(attempt: AttemptRef, change: impl FnOnce(&mut Value)) -> Hande
             "attempt": attempt,
             "attempt_token": format!("the-token-of-{card}-{}-{}", json!(turn), json!(attempt)),
             "work_order": order,
+            "signed_order": {
+                "text": order.to_string(),
+                "key": "k".repeat(43),
+                "signature": "A".repeat(86),
+            },
         }))
         .ok()
     });

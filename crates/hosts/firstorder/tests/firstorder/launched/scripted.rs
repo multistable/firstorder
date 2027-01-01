@@ -185,19 +185,19 @@ async fn a_pool_plays_a_scripted_turn_to_its_end() {
     let address = format!("http://{}", server.listen);
     let launcher = scripted(&machine, &address, &[]);
     let program = Server::given(&address, own, "the pool's file").unwrap();
+    let program = ProgramOverHttp::new(program, POOL.parse().unwrap());
     let runner = Runner {
         id: "runner-1".parse().unwrap(),
         version: "1.2.3".parse().unwrap(),
         build: "1a2b3c4".parse().unwrap(),
-        org: LOCAL.parse().unwrap(),
-        pool: POOL.parse().unwrap(),
+        pool: program.pool().clone(),
         waits: Seconds::new(NonZeroU32::MIN),
         orders: Orders::Unchecked,
     };
     let mut registered = false;
 
     let ended = runner.run(
-        &ProgramOverHttp::new(program, POOL.parse().unwrap()),
+        &program,
         &launcher,
         || order.not_after,
         |_| {

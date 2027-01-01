@@ -5,9 +5,7 @@ use std::fmt::{self, Debug, Formatter};
 use std::sync::Arc;
 
 use wire::access::KnownKeys;
-use wire::flow::HandedClaim;
-
-use crate::WhyUnstarted;
+use wire::flow::{HandedClaim, WhyNeverStarted};
 
 /// What a runner starts an attempt from, a closed set.
 #[derive(Clone)]
@@ -34,20 +32,19 @@ impl Orders {
     /// # Errors
     ///
     /// Returns why no order of `claim` is known for the engine's: it has none that is signed, the signature does not hold, or what was signed is no JSON object.
-    pub(crate) fn of(&self, claim: &HandedClaim) -> Result<HandedClaim, WhyUnstarted> {
+    pub(crate) fn of(&self, claim: &HandedClaim) -> Result<HandedClaim, WhyNeverStarted> {
         let key = match self {
             Self::SignedBy(key) => key,
             Self::Unchecked => return Ok(claim.clone()),
         };
         let signed = claim.signed_order.as_ref();
-        let signed = signed.ok_or(WhyUnstarted::Unsigned)?;
+        let signed = signed.ok_or(WhyNeverStarted::Unsigned)?;
         let text = signed.text.as_bytes();
         signed
             .signed_by()
             .filter(|(by, signature)| key.holds(by, text, signature))
-            .ok_or(WhyUnstarted::WrongSignature)?;
-        let work_order = serde_json::from_slice(text)
-            .map_err(|error| WhyUnstarted::Unreadable(error.to_string()))?;
+            .ok_or(WhyNeverStarted::WrongSignature)?;
+        let work_order = serde_json::from_slice(text).map_err(|_| WhyNeverStarted::Unreadable)?;
         Ok(HandedClaim {
             work_order,
             claimed: None,

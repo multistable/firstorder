@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a round does with an attempt that ended by itself: it returns one that was lost, and removes each only once the program knows of it.
 
+use client::Stop;
 use firstorder_runner::testing::{Act, Fault, LauncherInMemory, Play, ProgramOfAPool};
-use firstorder_runner::{Halt, Outcome, Unanswered, Unremoved};
-use wire::flow::ReturnedLoss;
+use firstorder_runner::{Halt, Outcome, PoolCall, Unanswered, Unremoved, Unstarted};
+use wire::flow::{ReturnedLoss, WhyNeverStarted};
 
 use crate::answers::holding_two;
 use crate::made::{attempt, claim, last_time, lists, returns, runner};
@@ -19,12 +20,17 @@ fn could_not_remove() -> Outcome {
     }
 }
 
-/// Returns what a round came to that halted at a call that nothing answered.
-fn away() -> Outcome {
+/// Returns what a round came to that halted at `call`, which nothing answered.
+fn away(call: PoolCall) -> Outcome {
     Outcome {
-        halted: Some(Halt::Unanswered(Unanswered::Away)),
+        halted: Some(Halt::Unanswered(call, Unanswered::Away)),
         ..Outcome::default()
     }
+}
+
+/// Returns the play by which the program meets a fault of its own.
+fn a_bug() -> Play {
+    Play::Return(Err(Unanswered::Refused(Box::new(Stop::bug("It broke.")))))
 }
 
 /// An attempt that was lost is returned as it was lost, and removed once its return was taken, and never before.
@@ -50,13 +56,99 @@ fn a_lost_attempt_is_removed_only_once_its_return_was_taken() {
     let claims_unheard = lists(&program).len();
     let heard = runner().round(&program, &launcher, last_time);
 
-    assert_eq!(unheard, [away(), away()]);
+    assert_eq!(unheard, [PoolCall::Return; 2].map(away));
     assert_eq!(done_unheard, []);
     assert_eq!(claims_unheard, claims_before);
     assert_eq!(heard, Outcome::default());
     assert_eq!(launcher.acts()[2..], [Act::Removed(attempt(1))]);
     assert_eq!(lists(&program)[claims_before..], [Some(vec![attempt(2)])]);
     assert_eq!(returns(&program), [(attempt(1), ReturnedLoss::Crashed); 3]);
+}
+
+/// A return that the program answers with a fault of its own stops nothing else, though it lasts: the round goes on to its `claim`, which names the attempt, and the attempt is held until its return is taken.
+///
+/// Scenario: a pool holds card 1's and card 2's attempts, and both crash; card 3's attempt is offered, and card 4's, which cannot be started. The program answers each return of card 1's with a `bug`, and, in the second round, that of card 4's too. The runner goes round twice, and then once more, where the program meets no fault.
+///
+/// Expected behavior:
+/// - the first round returns card 1's attempt and card 2's, removes card 2's alone, and names card 1's in its `claim` and as one that it could not hand back; it starts card 3's;
+/// - card 4's, whose return met the fault, is one that it could not hand back too;
+/// - the next round meets the fault again, and goes on all the same;
+/// - the last removes card 1's.
+#[test]
+fn a_return_that_fails_for_good_stops_no_claim() {
+    let (program, launcher) = holding_two();
+    launcher.lose(attempt(1), ReturnedLoss::Crashed);
+    launcher.lose(attempt(2), ReturnedLoss::Crashed);
+    program.offer(claim(3));
+    program.offer(claim(4));
+    launcher.fail_at(vec![Fault::Starting(attempt(4))]);
+    let claims_before = lists(&program).len();
+
+    program.play(vec![a_bug(), Play::Answer, Play::Answer, a_bug()]);
+    let first = runner().round(&program, &launcher, last_time);
+    let started = launcher.acts()[2..].to_vec();
+    program.play(vec![a_bug()]);
+    let second = runner().round(&program, &launcher, last_time);
+    let third = runner().round(&program, &launcher, last_time);
+
+    let unstarted = vec![Unstarted {
+        attempt: attempt(4),
+        why: WhyNeverStarted::LauncherFailed,
+    }];
+    assert_eq!(
+        first,
+        Outcome {
+            unreturned: vec![attempt(1), attempt(4)],
+            unstarted: unstarted.clone(),
+            ..Outcome::default()
+        }
+    );
+    assert_eq!(started, [Act::Removed(attempt(2)), Act::Started(claim(3))]);
+    assert_eq!(
+        second,
+        Outcome {
+            unreturned: vec![attempt(1)],
+            unstarted,
+            ..Outcome::default()
+        }
+    );
+    assert_eq!(third, Outcome::default());
+    assert_eq!(launcher.acts()[4..], [Act::Removed(attempt(1))]);
+    let named = [vec![1], vec![1, 3], vec![3]];
+    assert_eq!(
+        lists(&program)[claims_before..],
+        named.map(|cards| Some(cards.into_iter().map(attempt).collect()))
+    );
+}
+
+/// A round returns nothing more once a minute of it is over, before its `claim`, and makes that: what was lost waits for the next round, and is named.
+///
+/// Scenario: a pool holds card 1's and card 2's attempts, and both crash; each removal takes a minute; the runner goes round twice.
+///
+/// Expected behavior:
+/// - the first round returns and removes card 1's alone, and its `claim` names card 2's;
+/// - the second returns and removes card 2's;
+/// - nothing went wrong in either.
+#[test]
+fn a_round_returns_nothing_after_a_minute_and_goes_on_to_its_claim() {
+    let (program, launcher) = holding_two();
+    launcher.lose(attempt(1), ReturnedLoss::Crashed);
+    launcher.lose(attempt(2), ReturnedLoss::Crashed);
+    let claims_before = lists(&program).len();
+    let began = last_time().minus_seconds(3600);
+    let now = || began.plus_seconds(60 * u32::try_from(launcher.acts().len()).unwrap());
+
+    let rounds = [(); 2].map(|()| runner().round(&program, &launcher, now));
+
+    assert_eq!(rounds, [Outcome::default(), Outcome::default()]);
+    assert_eq!(
+        returns(&program),
+        [1, 2].map(|card| (attempt(card), ReturnedLoss::Crashed))
+    );
+    assert_eq!(
+        lists(&program)[claims_before..],
+        [Some(vec![attempt(2)]), Some(vec![])]
+    );
 }
 
 /// Each way in which an attempt is lost is returned as the launcher said it.
@@ -107,7 +199,7 @@ fn an_attempt_that_ended_is_removed_only_once_a_call_that_named_it_was_answered(
     let done_heard = launcher.acts();
     let _ = runner().round(&program, &launcher, last_time);
 
-    assert_eq!(unheard, away());
+    assert_eq!(unheard, away(PoolCall::Claim));
     assert_eq!(done_unheard, [Act::Started(claim(1))]);
     assert_eq!(heard, Outcome::default());
     assert_eq!(

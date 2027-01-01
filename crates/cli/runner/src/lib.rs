@@ -16,7 +16,7 @@ pub mod suite;
 #[cfg(feature = "testing")]
 pub mod testing;
 
-pub use calls::{ProgramCalls, Unanswered};
+pub use calls::{PoolCall, ProgramCalls, Unanswered};
 pub use cluster::{
     Cluster, ClusterFailure, ClusterPool, JobSeen, JobSession, JobUid, Making, Removal, SecretFiles,
 };
@@ -25,4 +25,4 @@ pub use launcher::{Held, Launcher, LauncherFailure, Standing};
 pub use machine::{Ending, MachineLauncher, Process, Program, SUPERVISOR, Waits, supervise};
 pub use orders::Orders;
 pub use rounds::{Finished, Went, Word};
-pub use runner::{Halt, Outcome, Runner, Unremoved, Unstarted, WhyUnstarted};
+pub use runner::{Halt, Outcome, PoolName, Runner, Unremoved, Unstarted};
