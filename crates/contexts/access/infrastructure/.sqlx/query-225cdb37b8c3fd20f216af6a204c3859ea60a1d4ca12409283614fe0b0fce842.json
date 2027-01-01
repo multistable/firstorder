@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT actors.email, (extract(epoch FROM LEAST(\n                sign_ins.used + $3::bigint * interval '1 second',\n                sign_ins.made + $4::bigint * interval '1 second'\n            )) * 1000000)::bigint AS \"ends!\"\n            FROM sign_ins\n            JOIN actors ON actors.org = sign_ins.org AND actors.id = sign_ins.member\n            WHERE sign_ins.org = $1::text AND sign_ins.secret = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "actors",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "ends!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "225cdb37b8c3fd20f216af6a204c3859ea60a1d4ca12409283614fe0b0fce842"
+}

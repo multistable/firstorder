@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// What the piece's page draws or does and the server answers in no way that the TypeScript client
-// has. While this holds anything the page is not built for a reader and no link leads to it: the app
-// has no value of this type to give the adapter. A field goes with the change that answers it.
+// What the piece's page draws or does and its adapter does not get from the server yet: most of it the
+// server answers in no way that the TypeScript client has, and where it does, the field says which call
+// gives it. While this holds anything the page is not built for a reader and no link leads to it: the app
+// has no value of this type to give the adapter. A field goes with the change by which the adapter asks for it.
 //
 // Restart and the trace are not among them, since the page stands without either: the adapter gives no
 // `restart`, and says that the work is not traced, so that the page draws neither.
@@ -25,9 +26,9 @@ import type { Within } from "firstorder-kit/frame";
 
 import type { Done, FramePort } from "../../../shell/port.ts";
 
-/** What the adapter cannot read, nor ask for. */
+/** What the adapter is given, since it does not get it from the server yet. */
 export interface Lacking {
-  /** The actor that reads the page: no endpoint says who its caller is. */
+  /** The actor that reads the page: `GET /v1/caller` says it, and the adapter does not ask it yet. */
   readonly reader: string;
   /** A person's name, by their actor's id: no endpoint reads the organisation's people. */
   readonly name: (actor: string) => string;
