@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the whole router that `serve` serves mounts at the address of `--listen`, which no caller could show, since a request finds only the path that it asks for. No program runs and no database is asked.
+//! What the whole router that `serve` serves mounts at the address of `--listen`, which no caller could show, since a request finds only the path that it asks for. No program runs and no database is asked. And what each context's endpoints say of their own addresses, held to the same table.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ::pages::FILES;
 use access_api::{BACK, LOGIN, LOGOUT, PAGE};
 use access_infrastructure::PostgresRoutes;
 use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::handler::Handler;
+use axum::http::Request;
+use axum::routing::any_service;
 use board_infrastructure::PostgresStore;
 use landing_application::ReceivingParts;
 use landing_infrastructure::deliveries::Secret;
-use pg::Database;
+use pg::{Database, TestDatabase};
+use serde_json::Value;
 use wire::access::OrganisationId;
+use wire::endpoints::declared;
 
 use super::mounts::{addresses, mounted, unasked};
 use crate::serve::signing::{Keys, Signer};
@@ -149,4 +155,48 @@ fn a_path_mounted_under_every_method_is_seen() {
     owed.insert("any /planted".to_owned());
 
     assert_eq!(mounted(&planted), owed);
+}
+
+/// Returns the addresses that `fix` names in marks, each by its method and its path.
+fn named(fix: &str) -> BTreeSet<String> {
+    fix.split('`')
+        .filter(|text| text.contains(" /"))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Whoever sends a path whose parts are no text is told every address of the context that holds it, and none of another's, so that an address that the table gains is named as soon as it is mounted.
+///
+/// Scenario: the router that `serve` serves, on an empty test database that it never asks, is sent, for each row of the table whose path has parts, its path with the byte `%FF` in the place of each; and the rows are told apart by the fix that they are answered with.
+///
+/// Expected behavior:
+/// - each is refused 422, by one of five fixes: the board's, a pool's, that of why a card waits, a turn host's and that of the forge's deliveries;
+/// - each fix names the address of each row that is answered with it, by its method and its path, and no other.
+#[tokio::test]
+async fn a_path_that_is_no_text_is_told_each_address_of_its_context_and_no_other() {
+    let test = TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
+    let router = whole().with_state(test.database().clone());
+    let mut answered: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+
+    for row in declared().filter(|row| row.address.path.contains('{')) {
+        let address = row.address.to_string();
+        let (method, path) = address.split_once(' ').unwrap();
+        let parts = path.split('/');
+        let spoilt = parts.map(|part| if part.starts_with('{') { "%FF" } else { part });
+        let path = spoilt.collect::<Vec<_>>().join("/");
+        let request = Request::builder().method(method).uri(path);
+        let request = request.body(Body::empty()).unwrap();
+        let answer = any_service(router.clone()).call(request, ()).await;
+        assert_eq!(answer.status(), 422, "{address}");
+        let body = to_bytes(answer.into_body(), usize::MAX).await.unwrap();
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        let fix = body["fix"].as_str().unwrap().to_owned();
+        answered.entry(fix).or_default().insert(address);
+    }
+    test.remove().await.unwrap();
+
+    assert_eq!(answered.len(), 5, "{answered:#?}");
+    for (fix, addresses) in answered {
+        assert_eq!(named(&fix), addresses);
+    }
 }

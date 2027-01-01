@@ -119,7 +119,7 @@ where
     M: Fn(&OrganisationId) -> B + Send + Sync,
 {
     let public = &parts.opens.public;
-    let Shown { organisation, code } = shown(public, request).await?;
+    let Shown { organisation, code } = shown(public, &asked, request).await?;
     let organisation: Option<OrganisationId> = organisation.parse().ok();
     let taken = match (&organisation, OpeningCode::read(&code)) {
         (Some(organisation), Ok(code)) => {
