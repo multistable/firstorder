@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the list of a pool tells beside how each attempt stands: the Jobs that are no attempt's, and the pods that no machine took.
+//! What the list of a pool tells beside how each attempt stands: the Jobs that are no attempt's, and the pods whose session has not begun.
 
 use firstorder_runner::testing::ClusterInMemory;
-use firstorder_runner::{AttemptSeen, Untaken};
+use firstorder_runner::{AttemptSeen, Unbegun};
 use serde_json::json;
 
 use super::{JOBS, NAME, PODS, labels, made, pool, running};
@@ -47,32 +47,36 @@ async fn a_job_that_is_no_attempts_is_passed_over_and_named() {
     assert_eq!(seen.passed_over, [NAME, "nightly", "self-test"]);
 }
 
-/// The list tells each pod that no machine took yet, by its name, and whether its Job is there, which ends it, or is gone, so that a person must.
+/// The list tells each pod whose session has not begun, by its name: that a machine took it, or that none did; and then whether its Job is there, which ends it, or is gone, so that a person must.
 ///
-/// Scenario: a pool has five attempts, each with its Job. Card 1's pod has said nothing; card 2's is said to have no machine; card 3's has one, and waits for its image; card 4's runs; and card 5's has one, and the pod of its Job before, which is gone, has none. And beside them a pod of card 6's, which has no machine, and whose Job is gone.
+/// Scenario: a pool has six attempts, each with its Job. Card 1's pod has said nothing; card 2's is said to have no machine; card 3's has one, and waits for its image; card 4's runs; card 5's has one, and the pod of its Job before, which is gone, has none; and card 6's has one, and was over before its session began. And beside them two pods whose Jobs are gone: card 7's, which has no machine, and card 8's, which has one.
 ///
 /// Expected behavior:
-/// - the pods of cards 1 and 2 wait, and the older one of card 5's and that of card 6's are left;
+/// - the pods of cards 1 and 2 wait, and the older one of card 5's and that of card 7's are left;
+/// - those of cards 3 and 8 were taken;
 /// - no other attempt has such a pod.
 #[tokio::test]
-async fn a_pod_that_no_machine_took_is_told_with_its_attempt() {
+async fn a_pod_whose_session_has_not_begun_is_told_with_its_attempt() {
     let cluster = ClusterInMemory::default();
     let asked_by = cluster.asked_by(pool());
     let scheduled = |said: &str| json!({"phase": "Pending", "conditions": [{"type": "PodScheduled", "status": said}]});
+    let mut over = scheduled("True");
+    over["phase"] = json!("Failed");
     for (card, pod) in [
         (1, json!({})),
         (2, scheduled("False")),
         (3, scheduled("True")),
         (4, running()),
         (5, scheduled("True")),
+        (6, over),
     ] {
         made(&asked_by, card).await;
         cluster.show(attempt(card), json!({}), vec![pod]);
     }
-    for card in [5, 6] {
+    for (card, has_a_machine) in [(5, "False"), (7, "False"), (8, "True")] {
         let pod = json!({
             "metadata": {"name": format!("left-{card}"), "labels": labels(card)},
-            "status": scheduled("False"),
+            "status": scheduled(has_a_machine),
         });
         cluster.put(&format!("{PODS}/left-{card}"), pod);
     }
@@ -80,11 +84,20 @@ async fn a_pod_that_no_machine_took_is_told_with_its_attempt() {
     let mut seen = asked_by.held().await.unwrap().attempts;
 
     seen.sort_by_key(|one| one.held.attempt.card);
-    let waits = |one: &AttemptSeen| match one.untaken.clone()? {
-        Untaken::Waits(pod) => Some(("waits", pod.starts_with("fo-"))),
-        Untaken::Left(pod) => Some(("left", pod.starts_with("left-"))),
+    let told = |one: &AttemptSeen| {
+        let (how, pod) = match one.unbegun.clone()? {
+            Unbegun::Waits(pod) => ("waits", pod),
+            Unbegun::Left(pod) => ("left", pod),
+            Unbegun::Taken(pod) => ("taken", pod),
+        };
+        Some((how, pod.starts_with("left-")))
     };
-    let told: Vec<_> = seen.iter().map(waits).collect();
-    let (waits, left) = (Some(("waits", true)), Some(("left", true)));
-    assert_eq!(told, [waits, waits, None, None, left, left]);
+    let told: Vec<_> = seen.iter().map(told).collect();
+    let waits = Some(("waits", false));
+    let (left, taken) = (Some(("left", true)), Some(("taken", false)));
+    let without_its_job = Some(("taken", true));
+    assert_eq!(
+        told,
+        [waits, waits, taken, None, left, None, left, without_its_job]
+    );
 }

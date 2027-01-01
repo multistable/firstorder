@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The launcher over a cluster: each attempt is a Job in the namespace of the pool's sessions, with a Secret that holds what the attempt starts from.
 //!
-//! **No attempt has two Jobs,** since both would have its one name: where the answer to a making never came, the same making is asked again, and a name that is taken is the answer to the first. **The Job is made before its Secret,** which names the Job as its owner, and nothing of the attempt runs before its Secret is there. So a runner that dies between the two leaves a Job that never begins, which the next list names, and no token that nobody can find.
+//! **No attempt has two Jobs,** since both would have its one name: where the answer to a making never came, the same making is asked again, and a name that is taken is the answer to the first. **The Job is made before its Secret,** which names the Job as its owner, and nothing of the attempt runs before its Secret is there. So a runner that dies between the two leaves no token that nobody can find, but a Job whose session never begins. The next list names that attempt as one that runs, since no time that passes ends one, and so its claim is not handed out again: it holds its card until its Job's deadline, or until its turn is stopped, and a person is told of it.
 //!
 //! What a start came to may stay unknown, where a cluster answers nothing. Then the start says that it started, and the next list tells: an attempt that it does not hold is claimed again as the same one, while one that is handed back as never started counts against its turn, and could still begin.
 
@@ -15,7 +15,7 @@ use wire::flow::{AttemptRef, HandedClaim, HandedOrder, WorkOrder};
 
 use super::{
     Cluster, ClusterFailure, ClusterPool, JobSeen, JobSession, JobUid, Making, PoolSeen,
-    SecretFiles, Sessions, Untaken,
+    SecretFiles, Sessions, Unbegun,
 };
 use crate::{Held, Launcher, LauncherFailure};
 
@@ -36,7 +36,7 @@ const GONE: Duration = Duration::from_secs(5);
 /// How often a removal asks meanwhile.
 const AGAIN: Duration = Duration::from_secs(1);
 
-/// How long a pod may wait for a machine before a person is told.
+/// How long a pod may wait for a machine before a person is told, and how long its session may then take to begin.
 const TOLD_AFTER: Duration = Duration::from_secs(600);
 
 /// The launcher over a cluster. It asks the cluster on a runtime of its own, and each thing that it is asked returns once the cluster has answered.
@@ -54,8 +54,8 @@ pub struct ClusterLauncher {
 /// What a person was told of the pool, for as long as it is so.
 #[derive(Debug, Default)]
 struct Told {
-    /// Each pod that no machine took: since when it is seen so, and whether a person was told.
-    untaken: BTreeMap<Untaken, (Instant, bool)>,
+    /// Each pod whose session has not begun: since when it is seen as it is, and whether a person was told.
+    unbegun: BTreeMap<Unbegun, (Instant, bool)>,
     /// Each Job that is no attempt's, by its name.
     passed_over: BTreeSet<String>,
 }
@@ -210,7 +210,7 @@ impl ClusterLauncher {
         })
     }
 
-    /// Writes one log line at `warn` for what a person is to know of `seen`, once for as long as it is so: each Job that is no attempt's, and each pod that no machine took in [`TOLD_AFTER`].
+    /// Writes one log line at `warn` for what a person is to know of `seen`, once for as long as it is so: each Job that is no attempt's, and each pod that no machine took in [`TOLD_AFTER`], or whose session has not begun in as long since one did.
     fn tell(&self, seen: &PoolSeen) {
         let now = {
             let _within = self.runtime.enter();
@@ -227,20 +227,20 @@ impl ClusterLauncher {
             );
         }
         told.passed_over = passed_over;
-        let mut untaken = BTreeMap::new();
+        let mut unbegun = BTreeMap::new();
         for one in &seen.attempts {
-            let Some(pod) = &one.untaken else {
+            let Some(pod) = &one.unbegun else {
                 continue;
             };
-            let before = told.untaken.get(pod).copied();
+            let before = told.unbegun.get(pod).copied();
             let (since, mut is_told) = before.unwrap_or((now, false));
             if !is_told && now.duration_since(since) >= TOLD_AFTER {
                 tell_of(one.held.attempt, pod);
                 is_told = true;
             }
-            untaken.insert(pod.clone(), (since, is_told));
+            unbegun.insert(pod.clone(), (since, is_told));
         }
-        told.untaken = untaken;
+        told.unbegun = unbegun;
     }
 }
 
@@ -336,15 +336,15 @@ fn tell_failed<T>(call: &str, answer: &Result<T, ClusterFailure>) {
     }
 }
 
-/// Writes the log line of `pod`, which no machine took, and is of `attempt`.
-fn tell_of(attempt: AttemptRef, pod: &Untaken) {
+/// Writes the log line of `pod`, whose session has not begun, and is of `attempt`.
+fn tell_of(attempt: AttemptRef, pod: &Unbegun) {
     let AttemptRef {
         card,
         turn,
         attempt,
     } = attempt;
     match pod {
-        Untaken::Waits(pod) => tracing::warn!(
+        Unbegun::Waits(pod) => tracing::warn!(
             event = "launcher.pod",
             outcome = "untaken",
             card = %card,
@@ -353,7 +353,7 @@ fn tell_of(attempt: AttemptRef, pod: &Untaken) {
             pod = %pod,
             "No machine took an attempt's pod in ten minutes. It waits until its Job's deadline, or until its turn is stopped: see that a machine of the sessions has room for it."
         ),
-        Untaken::Left(pod) => tracing::warn!(
+        Unbegun::Left(pod) => tracing::warn!(
             event = "launcher.pod",
             outcome = "left",
             card = %card,
@@ -361,6 +361,15 @@ fn tell_of(attempt: AttemptRef, pod: &Untaken) {
             attempt = %attempt,
             pod = %pod,
             "No machine took an attempt's pod, and somebody removed its Job, so nothing ends it. Remove the pod: until then no claim of its card is started."
+        ),
+        Unbegun::Taken(pod) => tracing::warn!(
+            event = "launcher.pod",
+            outcome = "unbegun",
+            card = %card,
+            turn = %turn,
+            attempt = %attempt,
+            pod = %pod,
+            "A machine took an attempt's pod, and its session has not begun in ten minutes. See that its image can be pulled and says its user by a number that is not 0, and that each Secret of its kind is there. Where the attempt's own Secret, of its Job's name, is not there, nobody makes it again: stop the turn. Its deadline ends the pod at the latest."
         ),
     }
 }

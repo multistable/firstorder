@@ -87,17 +87,19 @@ pub struct AttemptSeen {
     pub held: Held,
     /// Its Job. None where that is gone, and a pod of its is not over: no runner can end that one.
     pub job: Option<JobUid>,
-    /// The pod of its that no machine took yet, where there is one.
-    pub untaken: Option<Untaken>,
+    /// The pod of its whose session has not begun, where there is one.
+    pub unbegun: Option<Unbegun>,
 }
 
-/// A pod that no machine took yet, by its name.
+/// A pod whose session has not begun, by its name.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Untaken {
-    /// Its Job is there, and ends it at its deadline or by its removal.
+pub enum Unbegun {
+    /// No machine took it yet. Its Job is there, and ends it at its deadline or by its removal.
     Waits(String),
-    /// Its Job is gone, so that nothing ends it but a person who removes it.
+    /// No machine took it yet, and its Job is gone, so that nothing ends it but a person who removes it.
     Left(String),
+    /// A machine took it, so that its own deadline ends it, its Job gone or not. Its session waits for what it starts from: its attempt's Secret, its image, or a Secret of its kind.
+    Taken(String),
 }
 
 /// A cluster, as the runner of one pool asks it. Its calls are made on a runtime of tokio's, on which it was made too.
@@ -247,7 +249,7 @@ impl Cluster {
             seen.attempts.push(AttemptSeen {
                 held: Held { attempt, standing },
                 job: Some(JobUid::of(job)?),
-                untaken: standing::untaken_of(job, &pods).map(Untaken::Waits),
+                unbegun: standing::unbegun_of(job, &pods),
             });
         }
         for pod in &pods {
@@ -258,18 +260,18 @@ impl Cluster {
                 continue;
             };
             let standing = Standing::Runs;
-            let left = standing::untaken(pod).map(Untaken::Left);
+            let left = standing::unbegun(pod, Unbegun::Left);
             // Its Job may have been made anew, beside a pod of the one before.
             let mut attempts = seen.attempts.iter_mut();
             match attempts.find(|seen| seen.held.attempt == attempt) {
                 Some(seen) => {
                     seen.held.standing = standing;
-                    seen.untaken = left.or(seen.untaken.take());
+                    seen.unbegun = left.or(seen.unbegun.take());
                 }
                 None => seen.attempts.push(AttemptSeen {
                     held: Held { attempt, standing },
                     job: None,
-                    untaken: left,
+                    unbegun: left,
                 }),
             }
         }

@@ -19,7 +19,7 @@ pub mod testing;
 pub use calls::{PoolCall, ProgramCalls, Unanswered};
 pub use cluster::{
     AttemptSeen, Cluster, ClusterFailure, ClusterLauncher, ClusterPool, JobSeen, JobSession,
-    JobUid, KindSession, Making, PoolSeen, Removal, SecretFiles, Sessions, Toleration, Untaken,
+    JobUid, KindSession, Making, PoolSeen, Removal, SecretFiles, Sessions, Toleration, Unbegun,
 };
 pub use http::ProgramOverHttp;
 pub use launcher::{Held, Launcher, LauncherFailure, Standing};

@@ -5,12 +5,12 @@ use std::time::Duration;
 
 use firstorder_runner::suite::{End, Fault, PoolUnderTest as _};
 use firstorder_runner::testing::{ClusterInMemory, ClusterPlay, ProgramOfAPool};
-use firstorder_runner::{Launcher, Outcome};
+use firstorder_runner::{Held, Launcher, Outcome, Standing};
 use serde_json::{Value, json};
 use wire::flow::HandedClaim;
 
 use super::suite::OverACluster;
-use super::{JOBS, PODS, labels};
+use super::{JOBS, PODS, labels, running};
 use crate::logged::written;
 use crate::made::{attempt, claim, claim_with, last_time, runner};
 
@@ -123,6 +123,25 @@ fn no_machine() -> Value {
     ]})
 }
 
+/// Returns the log line of `pod`, which is of card 1's attempt, as `outcome` says, without its words.
+fn told_of(outcome: &str, pod: &str) -> Value {
+    json!({
+        "level": "WARN", "event": "launcher.pod", "outcome": outcome,
+        "card": attempt(1).card, "turn": "1", "attempt": "1", "pod": pod,
+    })
+}
+
+/// Returns `lines` without the words of each, none of which are the cluster's own.
+fn but_their_words(lines: &[Value]) -> Vec<Value> {
+    let without = |line: &Value| {
+        let mut line = line.clone();
+        let words = line.as_object_mut().unwrap().remove("message").unwrap();
+        assert!(!words.to_string().contains("own words"), "{words}");
+        line
+    };
+    lines.iter().map(without).collect()
+}
+
 /// A person is told once of a pod that no machine took in ten minutes, once more where its Job is gone and nobody else ends it, and once of a Job that is no attempt's.
 ///
 /// Scenario: a pool holds card 1's attempt, whose pod no machine takes, and a Job of another name with the pool's labels. It is listed at once, after nine minutes, after ten and after eleven. Then somebody removes the Job of the attempt, and leaves its pod; the pool is listed then, after ten minutes more and after eleven; and the other Job goes, is made again, and the pool is listed after each.
@@ -163,34 +182,69 @@ fn a_person_is_told_once_of_what_waits_and_of_what_is_no_attempts() {
     let passed_over = json!({
         "level": "WARN", "event": "launcher.job", "outcome": "passed_over", "job": "nightly",
     });
-    let untaken = |outcome: &str, pod: &str| {
-        json!({
-            "level": "WARN", "event": "launcher.pod", "outcome": outcome,
-            "card": attempt(1).card, "turn": "1", "attempt": "1", "pod": pod,
-        })
-    };
-    let but_their_words = |lines: &[Value]| -> Vec<Value> {
-        let without = |line: &Value| {
-            let mut line = line.clone();
-            let words = line.as_object_mut().unwrap().remove("message").unwrap();
-            assert!(!words.to_string().contains("nodes"), "{words}");
-            line
-        };
-        lines.iter().map(without).collect()
-    };
     let pod = format!("{}-0", super::NAME);
     let waits = waits.each_ref().map(|lines| but_their_words(lines));
     let expected = [
         vec![passed_over.clone()],
         vec![],
-        vec![untaken("untaken", &pod)],
+        vec![told_of("untaken", &pod)],
         vec![],
     ];
     assert_eq!(waits, expected);
     let left = left.each_ref().map(|lines| but_their_words(lines));
-    assert_eq!(left, [vec![], vec![untaken("left", "left")], vec![]]);
+    assert_eq!(left, [vec![], vec![told_of("left", "left")], vec![]]);
     assert_eq!(gone, Vec::<Value>::new());
     assert_eq!(but_their_words(&anew), [passed_over]);
+}
+
+/// A person is told once of a session that has not begun ten minutes after a machine took its pod, as where its Secret was never made, and no more once it begins: the list says of it that it runs all along.
+///
+/// Scenario: a pool holds card 1's attempt, whose pod no machine takes, and card 2's, which runs. It is listed at once, and after nine minutes. Then a machine takes card 1's pod, which waits there; the pool is listed then, after nine minutes, after ten and after eleven. Then card 1's session begins, and the pool is listed then, and after ten minutes more.
+///
+/// Expected behavior:
+/// - the list ten minutes after the machine took the pod writes one line, at `warn`, with the attempt and its pod, and no word of what the cluster said;
+/// - no other list writes any, and each says that both attempts run.
+#[test]
+fn a_person_is_told_once_of_a_session_that_does_not_begin() {
+    let pool = OverACluster::over(ClusterInMemory::default());
+    for card in [1, 2] {
+        pool.launcher.start(&claim(card)).unwrap();
+        pool.cluster.show(attempt(card), json!({}), vec![running()]);
+    }
+    let waiting =
+        json!({"reason": "CreateContainerConfigError", "message": "the cluster's own words"});
+    let taken = json!({
+        "phase": "Pending",
+        "conditions": [{"type": "PodScheduled", "status": "True"}],
+        "containerStatuses": [{"name": "session", "state": {"waiting": waiting}}],
+    });
+    let both = [1, 2].map(|card| Held {
+        attempt: attempt(card),
+        standing: Standing::Runs,
+    });
+    let lists = |after: u64| {
+        pool.let_pass(Duration::from_mins(after));
+        written(|| {
+            let mut held = pool.launcher.held().unwrap();
+            held.sort_by_key(|one| one.attempt.card);
+            assert_eq!(held, both, "after {after} more minutes");
+        })
+    };
+    let shown = |status: Value, after: &[u64]| -> Vec<Vec<Value>> {
+        pool.cluster.show(attempt(1), json!({}), vec![status]);
+        let lines = after.iter().map(|after| lists(*after));
+        lines.map(|lines| but_their_words(&lines)).collect()
+    };
+
+    let untaken = shown(no_machine(), &[0, 9]);
+    let unbegun = shown(taken, &[0, 9, 1, 1]);
+    let begun = shown(running(), &[0, 10]);
+
+    let none = Vec::<Value>::new();
+    let told = vec![told_of("unbegun", &format!("{}-0", super::NAME))];
+    assert_eq!(untaken, [none.clone(), none.clone()]);
+    assert_eq!(unbegun, [none.clone(), none.clone(), told, none.clone()]);
+    assert_eq!(begun, [none.clone(), none]);
 }
 
 /// Each call of the cluster that failed is one line, which names the call, with a code and no word of the cluster's; and nothing that an attempt starts from is in a line, or in what the launcher says of a failure: no token, no order and no signature.

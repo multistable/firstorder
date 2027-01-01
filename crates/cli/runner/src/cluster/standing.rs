@@ -8,6 +8,7 @@ use k8s_openapi::api::core::v1::{ContainerState, Pod, PodStatus};
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
 use wire::flow::ReturnedLoss;
 
+use super::Unbegun;
 use super::job::TAKEN_BACK;
 use super::session::SESSION;
 use crate::Standing;
@@ -32,17 +33,27 @@ pub(super) fn outlives_its_job(pod: &Pod, jobs: &[&Job]) -> bool {
     !pod.status.as_ref().is_some_and(is_over) && !jobs.iter().any(|job| is_of(pod, job))
 }
 
-/// Returns the name of the pod of `job` in `pods` that no machine took yet, where there is one.
-pub(super) fn untaken_of(job: &Job, pods: &[Pod]) -> Option<String> {
-    pods.iter().filter(|pod| is_of(pod, job)).find_map(untaken)
+/// Returns the pod of `job` in `pods` whose session has not begun, where there is one.
+pub(super) fn unbegun_of(job: &Job, pods: &[Pod]) -> Option<Unbegun> {
+    let mut own = pods.iter().filter(|pod| is_of(pod, job));
+    own.find_map(|pod| unbegun(pod, Unbegun::Waits))
 }
 
-/// Returns the name of `pod` where no machine took it yet: it has not begun, and its status does not say that it has its node.
-pub(super) fn untaken(pod: &Pod) -> Option<String> {
-    let status = pod.status.as_ref();
-    let phase = status.and_then(|status| status.phase.as_deref());
-    let waits = matches!(phase, None | Some("Pending")) && !status.is_some_and(has_a_node);
-    waits.then(|| pod.metadata.name.clone()).flatten()
+/// Returns `pod` where it is not over and its session has not begun: as one that a machine took, where its status says so, and as `untaken` says where it does not.
+pub(super) fn unbegun(pod: &Pod, untaken: impl Fn(String) -> Unbegun) -> Option<Unbegun> {
+    let nothing = PodStatus::default();
+    let status = pod.status.as_ref().unwrap_or(&nothing);
+    let waits = match Session::of(status) {
+        Session::NotBegun => !is_over(status),
+        Session::Runs | Session::Exited(_) => false,
+    };
+    let name = pod.metadata.name.clone().filter(|_| waits)?;
+    let taken = has_a_node(status) || !matches!(status.phase.as_deref(), None | Some("Pending"));
+    Some(if taken {
+        Unbegun::Taken(name)
+    } else {
+        untaken(name)
+    })
 }
 
 /// Whether `job` made `pod`.
