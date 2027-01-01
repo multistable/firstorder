@@ -248,7 +248,7 @@ fn smoked() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the schema of what `doctor` answers, with the `details` of its refusal `not_well`, and of the `away` that says that a whole check read nothing, stated as `Doctor`, as its result is, and every definition bounded but the envelope's scalar, as [`own_bounded`] says. Another `away` of the command's names no check, and its `details` are not stated.
+/// Returns the schema of what `doctor` answers, with the `details` of its refusal `not_well`, and of the one, whatever its code, that says that a whole check read nothing, stated as `Doctor`, as its result is, and every definition bounded but the envelope's scalar, as [`own_bounded`] says. Any other refusal of the command's names no check, and its `details` are not stated.
 fn looked() -> Map<String, Value> {
     let mut root = schema::<Envelope<Doctor>>();
     let unread =

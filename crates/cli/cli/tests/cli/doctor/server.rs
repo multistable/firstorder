@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The check `server` of `doctor`: what it says of a server that is ready, of one that lacks its database, of none, of one that does not answer in time, and of what is no server of ours.
 
-use client::testing::{Answering, response};
+use client::testing::Answering;
 use client::{Response, Stop};
 use firstorder_cli::takes;
 use firstorder_cli::testing::{describe_action, next_lines, shell_words};
-use serde_json::json;
+use serde_json::{Value, json};
 use wire::Code;
 
-use super::asked::{HERE, answered, late, readiness, silence};
+use super::asked::{Answer, HERE, answered, late, readiness, silence};
 
 /// A server that is ready is told by its address, its version and its build, beside this program's own version.
 ///
@@ -175,52 +175,107 @@ fn a_server_that_does_not_answer_in_time_is_mended_by_no_command() {
     assert_eq!(said["next_actions"], json!([describe_action()]));
 }
 
-/// What answers and is no server of ours leaves the server unread, which is neither a fault of it nor a sign that all is well, and so does a connection that ended before an answer.
+/// Returns what answers with `status` and a page that is no server's of ours, of which the transport says `code`.
+fn page(status: u16, code: Code) -> Response {
+    Response {
+        status,
+        body: b"<html>Another program</html>".to_vec(),
+        unread: unread(code),
+    }
+}
+
+/// Returns what the transport says, by `code`, where what came is no answer of a server of ours.
+fn unread(code: Code) -> Stop {
+    Stop::new(code, "No envelope.", "Mend the address.")
+}
+
+/// Runs `doctor --check server` against a server that answers `answer`, and returns the exit status, the refusal without its details, and the lines to run next, once its one line is seen to be unread, about the check, in the transport's words, and its fix to be the transport's.
+fn left_unread(answer: Answer) -> (u8, Value, Vec<String>) {
+    let server = Answering::new(vec![answer]).at(HERE);
+
+    let (exit, mut said) = answered("doctor --check server", &server);
+
+    let error = said["error"].as_object_mut().unwrap();
+    let details = error.remove("details").unwrap();
+    assert_eq!(
+        details["checks"][0]["lines"],
+        json!([{
+            "level": "not_known",
+            "about": "server",
+            "says": "Server could not be read: No envelope. That is no sign that all is well.",
+        }])
+    );
+    assert_eq!(said["fix"], json!("Mend the address."));
+    let next = next_lines(&said).into_iter().map(ToOwned::to_owned);
+    (exit, said["error"].clone(), next.collect())
+}
+
+/// What may be a server of ours that answers later leaves the server unread, which is neither a fault of it nor a sign that all is well, and the same line is offered again.
 ///
-/// Scenario: `doctor --check server` runs against a page that answers 200; against one that answers 503; against a server of ours that answers 500; where the call could not be made; and where the connection ended before an answer.
+/// Scenario: `doctor --check server` runs against a page that answers 503, as a gateway does; against a server of ours that answers 500; and where the connection ended before an answer: of each, the transport says `away`.
 ///
 /// Expected behavior:
-/// - each exits 7 `away`, its one line at `not_known`, about the check, in the words of the transport;
-/// - each has the transport's fix, and offers the same line again and then `describe`.
+/// - each exits 7 `away`, its one line at `not_known`, in the words of the transport, and by its fix;
+/// - each offers the same line again and then `describe`.
 #[test]
-fn what_is_no_server_of_ours_leaves_it_unread() {
-    let page = |status| {
-        Ok(Response {
-            status,
-            ..response(b"<html>Another program</html>".to_vec())
-        })
+fn what_may_answer_later_leaves_the_server_unread() {
+    let later = Response {
+        unread: unread(Code::Away),
+        ..readiness(500)
     };
-    let stop = |code| Box::new(Stop::new(code, "No envelope.", "Mend the address."));
     let answers = [
-        page(200),
-        page(503),
-        Ok(readiness(500)),
-        Err(stop(Code::Usage)),
-        Err(stop(Code::Away)),
+        Ok(page(503, Code::Away)),
+        Ok(later),
+        Err(Box::new(unread(Code::Away))),
     ];
 
     for answer in answers {
-        let server = Answering::new(vec![answer]).at(HERE);
+        let (exit, error, next) = left_unread(answer);
 
-        let (exit, said) = answered("doctor --check server", &server);
-
-        assert_eq!((exit, &said["error"]["code"]), (7, &json!("away")));
+        assert_eq!(exit, 7, "{error}");
         assert_eq!(
-            said["error"]["message"],
-            json!("No fault was found, and nothing could be read of `server`.")
+            error,
+            json!({
+                "code": "away",
+                "class": "transient",
+                "message": "No fault was found, and nothing could be read of `server`.",
+                "retryable": true,
+            })
         );
         assert_eq!(
-            said["error"]["details"]["checks"][0]["lines"],
-            json!([{
-                "level": "not_known",
-                "about": "server",
-                "says": "Server could not be read: No envelope. That is no sign that all is well.",
-            }])
-        );
-        assert_eq!(said["fix"], json!("Mend the address."));
-        assert_eq!(
-            next_lines(&said),
+            next,
             ["firstorder doctor --check server", "firstorder describe"]
         );
+    }
+}
+
+/// What is no server of ours, and what no call reaches as it is named, leaves the server unread by the refusal that the call met, since the same line meets it again each time.
+///
+/// Scenario: `doctor --check server` runs against a page that answers 200; and where the call could not be made, as where the server's certificate is not believed: of each, the transport says `usage`.
+///
+/// Expected behavior:
+/// - each exits 2 `usage`, in the transport's sentence and then the one that says what was not read, its one line at `not_known`, by the transport's fix;
+/// - none says to run the same line again: each offers `describe` alone.
+#[test]
+fn what_is_no_server_of_ours_is_refused_as_the_call_was() {
+    let answers = [
+        Ok(page(200, Code::Usage)),
+        Err(Box::new(unread(Code::Usage))),
+    ];
+
+    for answer in answers {
+        let (exit, error, next) = left_unread(answer);
+
+        assert_eq!(exit, 2, "{error}");
+        assert_eq!(
+            error,
+            json!({
+                "code": "usage",
+                "class": "usage",
+                "message": "No envelope. No fault was found, and nothing could be read of `server`.",
+                "retryable": false,
+            })
+        );
+        assert_eq!(next, ["firstorder describe"]);
     }
 }

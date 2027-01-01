@@ -78,19 +78,28 @@ fn an_attempts_token_that_the_server_does_not_take_is_a_fault() {
 ///
 /// Expected behavior:
 /// - each asks for the turn's own card alone;
-/// - each exits 7 `away`, its one line at `not_known`, in the words of whoever refused.
+/// - each leaves its one line at `not_known`, in the words of whoever refused;
+/// - the first two exit 7 `away`, and the last 4 `newer_card`, as the read was refused, since the same line meets it again.
 #[test]
 fn a_server_that_does_not_say_leaves_an_attempts_token_unread() {
     let cases = [
-        (silence(), "The server did not answer."),
-        (Ok(refuses(Code::Busy)), "The server's sentence."),
-        (Ok(refuses(Code::NewerCard)), "The server's sentence."),
+        (silence(), "The server did not answer.", (7, "away")),
+        (
+            Ok(refuses(Code::Busy)),
+            "The server's sentence.",
+            (7, "away"),
+        ),
+        (
+            Ok(refuses(Code::NewerCard)),
+            "The server's sentence.",
+            (4, "newer_card"),
+        ),
     ];
 
-    for (answer, why) in cases {
+    for (answer, why, (status, code)) in cases {
         let (exit, said) = asked_by_a_turn(answer);
 
-        assert_eq!((exit, &said["error"]["code"]), (7, &json!("away")));
+        assert_eq!((exit, &said["error"]["code"]), (status, &json!(code)));
         assert_eq!(
             of_the_credential(&said, "/error/details"),
             json!({
