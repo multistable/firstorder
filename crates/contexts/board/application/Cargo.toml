@@ -16,11 +16,15 @@ workspace = true
 access-application.workspace = true
 board-domain.workspace = true
 board-ports.workspace = true
+# Which credentials the texts of a command hold.
+credential-text.workspace = true
 hidden-text.workspace = true
 serde = { version = "1.0.228", default-features = false, features = ["std"] }
 serde_json.workspace = true
 # The id under which a command's key holds that a card's key names no card for its caller.
 sha2 = { version = "0.11.3", default-features = false }
+# The one log line of a command that is refused since it holds a credential.
+tracing.workspace = true
 wire.workspace = true
 
 [dev-dependencies]
@@ -29,3 +33,5 @@ board-ports = { workspace = true, features = ["suite"] }
 board-infrastructure = { workspace = true, features = ["testing"] }
 proptest.workspace = true
 tokio.workspace = true
+# The test's own logger, by which a test reads that log line.
+tracing-subscriber.workspace = true
