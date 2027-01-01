@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Checks: a named condition on a card, its state set by people, a build or the platform, and its waiver, an engineer's alone. One guard judges both commands: `check` never waives, only the actor that first set a check sets its state after, no check is named `proof`, and the three checks that board knows by name are never an agent's to set, nor let go by anyone.
+//! Checks: a named condition on a card, its state set by people, a build or the platform, and its waiver, an engineer's alone. One guard judges both commands: `check` never waives, only the actor that first set a check sets its state after, but for a sign-off, no check is named `proof`, and the three checks that board knows by name are never an agent's to set, nor let go by anyone.
 
 use wire::access::{Caller, Role as PersonRole};
 use wire::board::{
@@ -91,7 +91,7 @@ pub(super) fn check(
 ///
 /// # Errors
 ///
-/// Returns, in this order: `never_waivable` where one of the three checks that board knows by name would be waived or said not needed; `person_only` where an agent would set one of them, in any state; `not_yours` where any caller but the card's engineer or an owner would set `signoff`; `bad_request` where `check` would waive; and `not_yours` where `check` would set the state of a check that another actor first set.
+/// Returns, in this order: `never_waivable` where one of the three checks that board knows by name would be waived or said not needed; `person_only` where an agent would set one of them, in any state; `not_yours` where any caller but the card's engineer or an owner would set `signoff`; `bad_request` where `check` would waive; and `not_yours` where `check` would set the state of a check that another actor first set, but for `signoff`, which nobody runs.
 fn may_say(
     card: &Card,
     name: &CheckName,
@@ -142,7 +142,10 @@ fn may_say(
         .iter()
         .find(|on| on.set.check == *name && on.set.subject == Open::Known(subject))
         .map(|on| on.setter);
-    if saying == Saying::Set && setter.is_some_and(|setter| setter != actor(caller)) {
+    // A sign-off is run by nobody: whoever may sign off, as is judged above, settles it, whoever set it first.
+    let another_runs =
+        name.as_str() != SIGNOFF && setter.is_some_and(|setter| setter != actor(caller));
+    if saying == Saying::Set && another_runs {
         return Err(refuse(
             Code::NotYours,
             &format!(

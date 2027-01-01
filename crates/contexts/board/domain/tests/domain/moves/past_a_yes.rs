@@ -9,9 +9,10 @@ use firstorder_board_domain::{
 };
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
-    Accept, CheckState, Close, Closing, Command, HandBack, Holder, Move, PlatformCommand, Role,
-    Take,
+    Accept, CardAccepted, CheckState, Close, Closing, Command, HandBack, Holder, Move,
+    PlatformCommand, Reopen, Role, Take,
 };
+use wire::log::Event;
 use wire::{Code, Open};
 
 use super::signoff::by_signoff;
@@ -123,6 +124,13 @@ const fn into(to: Role) -> Command {
     Command::Move(Move { to })
 }
 
+/// Returns an engineer's yes, of a card that has no brief.
+const fn accept() -> Command {
+    Command::Accept(Accept {
+        brief_revision: NonZeroU32::MIN,
+    })
+}
+
 /// No move carries a card past a yes that it lacks, whoever sends it: a card whose type waits for a yes, that has none and that no person holds, goes into none of waiting to start, working, landing and done; and a card whose sign-off is open goes into neither landing nor done.
 ///
 /// Scenario: each card of [`cards`] is moved into every role but its own by each of the thirteen callers of the golden file, and by the platform for each code of its table. What is written is folded, and the card that it gives is held to what it lacks where it then stands.
@@ -223,9 +231,7 @@ fn a_card_that_is_handed_back_with_no_yes_waits_for_one_where_it_stands() {
             .map(|_| ())
             .map_err(|refusal| (code_of(&refusal), refusal.to_string()))
     };
-    let accept = Command::Accept(Accept {
-        brief_revision: NonZeroU32::MIN,
-    });
+    let accept = accept();
     let close = Command::Close(Close {
         how: Closing::Answer,
         words: None,
@@ -265,4 +271,77 @@ fn a_card_that_is_handed_back_with_no_yes_waits_for_one_where_it_stands() {
             "The card is closed: only an open card is accepted, so reopen it first.".to_owned()
         ))
     );
+}
+
+/// An engineer accepts an open card in whatever role it stands, and it stays there.
+///
+/// Scenario: ada accepts the bug, with nothing decided, in each role but done and dropped.
+///
+/// Expected behavior:
+/// - each of the seven yeses writes `card.accepted` and nothing else, and leaves the card accepted in the role that it stood in.
+#[test]
+fn an_engineer_accepts_an_open_card_in_every_role_and_it_stays_there() {
+    let open = ROLES.map(|role| {
+        let closed = [Role::Done, Role::Dropped].contains(&role);
+        (!closed).then_some(role)
+    });
+    let roles: Vec<Role> = open.into_iter().flatten().collect();
+
+    let met = roles.iter().map(|role| {
+        let (events, card) = decided(&in_role(&bug().0, *role), &accept(), &engineer()).unwrap();
+        (events, card.known_role(), card.decision)
+    });
+
+    let written = Event::CardAccepted(CardAccepted {
+        brief_revision: None,
+        cites: None,
+    });
+    let yes = Decision::Accepted {
+        brief_revision: None,
+    };
+    let expected = roles
+        .iter()
+        .map(|role| (vec![written.clone()], Some(*role), yes));
+    assert_eq!(roles.len(), 7);
+    assert_eq!(met.collect::<Vec<_>>(), expected.collect::<Vec<_>>());
+}
+
+/// The refusal of a closed card that lacks its yes names what works: the card is opened again, or moved into waiting for a yes, and then accepted.
+///
+/// Scenario: ada closes the bug in working, with nothing decided, as answered, into done, and as not planned, into dropped. She moves each into waiting to start; then she reopens it, or moves it into waiting for a yes, accepts it, and moves it there again.
+///
+/// Expected behavior:
+/// - from done and from dropped, the first move is refused `before_acceptance`, in the sentence that this test writes out;
+/// - either way, the card is then accepted, and her second move is made.
+#[test]
+fn a_closed_card_with_no_yes_is_told_to_be_opened_before_it_is_accepted() {
+    let starts = into(Role::WaitingToStart);
+    let hers = |card: &Card, command: &Command| decided(card, command, &engineer()).unwrap().1;
+    let reopen = Command::Reopen(Reopen {
+        reason: "It came back.".to_owned(),
+    });
+    let working = in_role(&bug().0, Role::Working);
+
+    for (how, role) in [
+        (Closing::Answer, Role::Done),
+        (Closing::NotPlanned, Role::Dropped),
+    ] {
+        let closed = hers(&working, &Command::Close(Close { how, words: None }));
+        let refusal = decide(Some(&closed), &starts, &engineer(), &given(), now()).unwrap_err();
+        let on = [&reopen, &into(Role::WaitingForYes)].map(|first| {
+            let accepted = hers(&hers(&closed, first), &accept());
+            hers(&accepted, &starts).known_role()
+        });
+
+        assert_eq!(closed.known_role(), Some(role));
+        assert_eq!(
+            (code_of(&refusal), refusal.to_string()),
+            (
+                Code::BeforeAcceptance,
+                "No person has said yes to this card, and it is closed, so no move takes it into waiting to start: an engineer reopens it, or moves it into waiting for a yes, and then accepts it, by `accept`.".to_owned()
+            ),
+            "{role:?}"
+        );
+        assert_eq!(on, [Some(Role::WaitingToStart); 2], "{role:?}");
+    }
 }

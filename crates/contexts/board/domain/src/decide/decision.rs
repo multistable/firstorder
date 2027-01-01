@@ -106,18 +106,22 @@ pub(super) fn past_a_yes(card: &Card, to: Role, gate: Gate) -> Result<(), Refuse
     }
 }
 
-/// Judges a move into `to` by the card's acceptance: a card that a person holds needs none, and nor does one whose type waits for none.
+/// Judges a move into `to` by the card's acceptance: a card that a person holds needs none, and nor does one whose type waits for none. The refusal of a closed card says to open it first, since only an open card is accepted.
 fn past_acceptance(card: &Card, to: Role, gate: Gate) -> Result<(), Refused> {
     if gate != Gate::Gated || accepted(card) || card.held_by_a_person() {
         return Ok(());
     }
-    Err(refuse(
-        Code::BeforeAcceptance,
-        &format!(
-            "No person has said yes to this card, so no move takes it into {}: an engineer says it, by `accept`.",
-            said(to)
-        ),
-    ))
+    let to = said(to);
+    let sentence = if card.closed.is_some() {
+        format!(
+            "No person has said yes to this card, and it is closed, so no move takes it into {to}: an engineer reopens it, or moves it into waiting for a yes, and then accepts it, by `accept`."
+        )
+    } else {
+        format!(
+            "No person has said yes to this card, so no move takes it into {to}: an engineer says it, by `accept`."
+        )
+    };
+    Err(refuse(Code::BeforeAcceptance, &sentence))
 }
 
 /// Judges a move into `to` by the card's sign-off: one that the card does not have holds nothing.
