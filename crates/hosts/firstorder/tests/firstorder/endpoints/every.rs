@@ -344,7 +344,10 @@ fn a_row_that_no_request_is_made_from_is_said() {
         asked(&row),
         Ok(Asked {
             name: "cards.reopen".to_owned(),
-            asks: Asks::Permission(Permission::CardReopen),
+            asks: Asks::Permissions {
+                first: Permission::CardReopen,
+                also: &[],
+            },
             opened_by: &[
                 Credential::Laptop,
                 Credential::Automation,
@@ -429,10 +432,8 @@ fn an_endpoint_that_answers_anothers_token_otherwise_is_found() {
     };
     let head = "404 Not Found\r\ncontent-type: application/json\r\nconnection: close";
     let body = REFUSED.replace("WORD", "edit");
-    let (right, own) = (
-        of(head, &body),
-        of("200 OK", r#"{"ok":true,"command":"edit"}"#),
-    );
+    let right = of(head, &body);
+    let own = of("200 OK", r#"{"ok":true,"command":"edit"}"#);
     let lined = of(
         "200 OK\r\ncontent-type: application/x-ndjson",
         "{\"end\":{}}\n",

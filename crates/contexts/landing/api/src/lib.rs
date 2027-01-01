@@ -25,7 +25,7 @@ use firstorder_http::{Asked, body, ended, filter};
 use landing_application::Receiving;
 use tower::limit::GlobalConcurrencyLimitLayer;
 use tower::timeout::TimeoutLayer;
-use wire::endpoints::{DELIVERY_AT, DELIVERY_LIMIT};
+use wire::endpoints::{DELIVERY, DELIVERY_AT, DELIVERY_LIMIT};
 
 use crate::answer::{late, no_such_app, said, too_long, unread};
 
@@ -34,9 +34,6 @@ pub const DELIVERIES_AT_ONCE: usize = 32;
 
 /// The longest that a delivery is held, in seconds, from its arrival until it is answered: the wait for one of the [`DELIVERIES_AT_ONCE`] places, the reading of its body and the keeping of it together. The forge itself waits no longer for an answer.
 pub const DELIVERY_SECONDS: u64 = 10;
-
-/// The name by which the endpoint's answer says what was asked of it.
-const NAME: &str = "receive";
 
 /// Returns the endpoint alone, with no answer of its own to any other path. It hands each delivery of the app that `receiving` takes in to it, its headers and its body as they arrived; and where there is none, it takes no app's.
 pub fn endpoint<R: Receiving + 'static>(receiving: Option<R>) -> Router {
@@ -59,7 +56,7 @@ pub fn endpoint<R: Receiving + 'static>(receiving: Option<R>) -> Router {
 
 /// Returns what a request to `uri` asks.
 fn asked(uri: &Uri) -> Asked {
-    Asked::new(NAME, DELIVERY_AT, uri)
+    Asked::new(DELIVERY.answers_as, DELIVERY_AT, uri)
 }
 
 /// Answers a delivery where the program takes no app's in, whichever its path names.

@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 
+use super::by_people_and_automations;
 use crate::contracts::{API, schema};
 
 /// The two reads of the boards are published as one that lists them a page at a time and one that names a board, each answered as the boards' own contract says, and each saying which permission an automation is asked in the place of the one that is listed.
@@ -39,7 +40,7 @@ fn the_contract_holds_the_two_reads_of_the_boards() {
             .collect();
         let said = read["description"].as_str().unwrap();
         assert_eq!(read["parameters"], json!(taken), "{path}");
-        assert_eq!(read["security"], json!([{"token": ["board.read"]}]));
+        assert_eq!(read["security"], by_people_and_automations(&["board.read"]));
         assert!(said.contains("automation") && said.contains("`board.manage`"));
         assert_eq!(read.get("requestBody"), None);
         assert_eq!(
