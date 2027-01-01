@@ -2,6 +2,7 @@
 //! The query of a read of the feed, of one of the list of asks, of one of a list of objects and of one of the list of cards, as the transport writes each. Held here since a test of this row opens no socket, so no caller can show the path that a call is made to.
 
 use wire::board::{ActorId, CardFilter, CardId, Holder, Role, Seq};
+use wire::object::Id;
 
 use super::{asked, narrowed, paged};
 
@@ -68,10 +69,10 @@ fn a_read_of_the_list_of_asks_asks_for_its_card_and_its_page() {
 /// - the second holds `limit` alone.
 #[test]
 fn a_read_of_a_list_of_objects_asks_for_its_page() {
-    let core = "core".to_owned();
+    let core: Id = "core".parse().unwrap();
 
-    assert_eq!(paged(Some(core), 20), "?after=core&limit=20");
-    assert_eq!(paged(None, 100), "?limit=100");
+    assert_eq!(paged(Some(&core), 20), "?after=core&limit=20");
+    assert_eq!(paged(None::<&Id>, 100), "?limit=100");
 }
 
 /// A read of the list of cards asks for each of what narrows it, under the name that the endpoint reads, and for nothing that is not given; and a value holds no character that a query sets apart.
