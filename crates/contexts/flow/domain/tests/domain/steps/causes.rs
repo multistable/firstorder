@@ -97,7 +97,7 @@ fn a_hold_put_on_again_while_it_stands_stops_no_turn_twice() {
 
 /// A stop by a hold of turns names the line (of the log) that put the hold's tag on the card in effect, the first that did since the tag was last off it, and of several holds the earliest; and a stop for anything else names none.
 ///
-/// Scenario: a build's turn goes, by the line 1. On one card `heavy`, which holds nothing, is added by the line 2 and `paused` by the line 3; on one `quarantined` is added by the line 2 and `paused` by the line 3, and both hold its turns, in the order of their ids, `paused` first; on one `paused` is added by the line 2, removed by the line 3 and added again by the line 4; on one `paused` is added by the line 2 and again, as a second person's pause adds it, by the line 3; and on one `paused` is added plain by the line 2, which holds nothing, and in effect by the line 3. A card whose turns `paused` holds, by the line 2, is held by a person too, and one is done too. Each is asked its step a minute after noon.
+/// Scenario: a build's turn goes, by the line 1. On one card `heavy`, which holds nothing, is added by the line 2 and `paused` by the line 3; on one `zeal` is added by the line 2 and `paused` by the line 3, and both hold its turns, in the order of their ids, `paused` first; on one `paused` is added by the line 2, removed by the line 3 and added again by the line 4; on one `paused` is added by the line 2 and again, as a second person's pause adds it, by the line 3; and on one `paused` is added plain by the line 2, which holds nothing, and in effect by the line 3. A card whose turns `paused` holds, by the line 2, is held by a person too, and one is done too. Each is asked its step a minute after noon.
 ///
 /// Expected behavior:
 /// - each stops the turn 1 at its first attempt;
@@ -124,8 +124,8 @@ fn a_stop_names_the_line_that_put_on_the_hold_that_stops_the_turn() {
         ),
         (
             "beside an earlier hold",
-            with(&[added("quarantined"), added("paused")]),
-            working(&["paused", "quarantined"]),
+            with(&[added("zeal"), added("paused")]),
+            working(&["paused", "zeal"]),
             Some(2),
         ),
         (
