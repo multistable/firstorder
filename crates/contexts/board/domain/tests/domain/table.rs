@@ -365,7 +365,7 @@ fn pending_lint() -> Command {
     })
 }
 
-/// Returns the card that the row `name` is sent to: none for a create, the marked bug closed for a reopen, held by grace for a hand back, in working for a split, since a card that waits for a yes is not split, paused for a resume, else the marked bug.
+/// Returns the card that the row `name` is sent to: none for a create, the marked bug closed by grace for a reopen, held by her for a hand back, in working for a split, since a card that waits for a yes is not split, paused for a resume, else the marked bug.
 fn card_for(name: &str) -> Option<Card> {
     let card = marked();
     match name {
@@ -373,7 +373,8 @@ fn card_for(name: &str) -> Option<Card> {
         "reopen" => {
             let mut seq = 20;
             let close = card_command("close").unwrap();
-            apply(Some(card), &close, &engineer(), now(), &mut seq).0
+            let closer = person(grace(), PersonRole::Engineer);
+            apply(Some(card), &close, &closer, now(), &mut seq).0
         }
         "hand_back" => Some(Card {
             holder: Open::Known(Holder::Person { actor: grace() }),
@@ -414,10 +415,11 @@ fn met_by_each(card: Option<&Card>, command: &Command, given: &Given) -> String 
 
 /// Each command is sent by the callers that its row of the command table names, and by no other.
 ///
-/// Scenario: the bug in intake carries ada's comment and the reporter's, a plain tag, a link, ada's ask to everyone and a check that a build's turn set. Each sort of caller sends each of the 30 commands to it, to no card for a create, to the bug closed for a reopen, to the bug that grace holds for a hand back, to the bug in working for a split and to the bug paused for a resume, each citing the words that its act needs.
+/// Scenario: the bug in intake carries ada's comment and the reporter's, a plain tag, a link, ada's ask to everyone and a check that a build's turn set. Each sort of caller sends each of the 30 commands to it, to no card for a create, to the bug that grace closed for a reopen, to the bug that grace holds for a hand back, to the bug in working for a split and to the bug paused for a resume, each citing the words that its act needs.
 ///
 /// Expected behavior:
-/// - each command meets, from each sort of caller, what its row of `TABLE` says: `ok` from the callers that its row of the page's command table names, and a refusal from every other.
+/// - each command meets, from each sort of caller, what its row of `TABLE` says: `ok` from the callers that its row of the page's command table names, and a refusal from every other;
+/// - so ada's laptop reopens the bug that grace closed, and hands back the one that grace holds, since neither command asks whose the stop was.
 #[test]
 fn the_command_table_gives_each_command_to_its_callers() {
     assert_eq!(TABLE.len(), 30);
