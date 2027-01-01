@@ -2,8 +2,9 @@
 //! A person signed in from a browser, on the board's side: each whole unit of the board's store in which access's use cases of signing in write, and the line of the log that a member's first sign-in is owed, appended in the unit that keeps it.
 
 use access_application::{
-    Asked, Browsers, Claims, Draws, Expected, InvitationCode, KeptSignIn, NotReturned, NotSignedIn,
-    Return, Returned, SignInSecret, SignIns, admitted, ask, returned, sign_out,
+    Asked, Browsers, Claims, Draws, Expected, InvitationCode, KeptSignIn, NotOpened, NotReturned,
+    NotSignedIn, Once, OpeningCode, Return, Returned, SignInSecret, SignIns, admitted, ask, opened,
+    returned, sign_out,
 };
 use board_ports::{Failure, Line, Store, Unread};
 use wire::access::{IdentityBound, OrganisationId};
@@ -68,6 +69,20 @@ where
             None => unit,
         };
         unkept.keep(&self.access, unit).await.map(Ok)
+    }
+
+    /// Access's sign-in finishes the unit itself, as it does for [`admitted`](Self::admitted). No line is owed for it, since nothing changes of whom the member is bound to.
+    async fn opened(
+        &self,
+        once: &Once,
+        code: &OpeningCode,
+        random: &[u8; 32],
+    ) -> Result<Result<KeptSignIn, NotOpened>, access_application::Failure> {
+        let unit = self.board.begin().await.map_err(board_failed)?;
+        match opened(&self.access, unit, once, code, random).await? {
+            Ok((unit, unkept)) => unkept.keep(&self.access, unit).await.map(Ok),
+            Err(refused) => Ok(Err(refused)),
+        }
     }
 
     async fn sign_out(&self, secret: &SignInSecret) -> Result<(), access_application::Failure> {

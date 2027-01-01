@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A member invited to sign in, and one unbound from the identity that signs them in: each judged on the member as the store reads them under the tokens' lock, and kept in the same unit, so that of two at once the second is judged on what the first kept. The line of the log that access owes is returned, and never appended.
+//! A member invited to sign in, and one unbound from the identity that signs them in: each judged on the member as the store reads them under the tokens' lock, and kept in the same unit, so that of two at once the second is judged on what the first kept. The line of the log that access owes is returned, and never appended. Beside them, in a module of its own, the person who runs `up`, signed in once by the code that it says.
+
+mod once;
 
 use access_domain::check::{Resource, Target};
 use access_domain::sign_in::{self, Binding, Invitation, InvitationCode, Member, NotBound};
@@ -9,6 +11,8 @@ use wire::access::{IdentityUnbound, Permission};
 use wire::board::ActorId;
 
 use crate::check::{Asker, Refused, permitted};
+
+pub use once::{Once, opened, opening};
 
 /// Why a member was not invited: nothing was written.
 #[derive(Clone, Debug, PartialEq, Eq)]

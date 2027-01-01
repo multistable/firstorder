@@ -22,7 +22,7 @@ async fn signed_against(status: u16, body: &str) -> Option<Failure> {
 ///
 /// Expected behavior:
 /// - a refusal of the credentials, or of what their identity may do, is denied;
-/// - a key that is missing, disabled, waiting, or for another use is unusable;
+/// - a key that is missing, disabled, waiting, for another use, or of another type is unusable;
 /// - a refusal that says that the service cannot answer now is unavailable.
 #[tokio::test]
 async fn each_code_of_a_refusal_says_its_failure() {
