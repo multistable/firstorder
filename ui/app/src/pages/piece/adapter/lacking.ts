@@ -32,7 +32,7 @@ export interface Lacking {
   readonly reader: string;
   /** A person's name, by their actor's id: no endpoint reads the organisation's people. */
   readonly name: (actor: string) => string;
-  /** What holds the piece: a card names its board by id, no endpoint reads a board's name, and no field of a card names its plan. */
+  /** What holds the piece: a card names its board by id, whose name `GET /v1/orgs/{org}/boards/{board}` says, and the adapter does not ask it yet; and no field of a card names its plan. */
   readonly within: readonly Within[];
   /** The money, in whole dollars, which no card's view holds. */
   readonly spend: number;
