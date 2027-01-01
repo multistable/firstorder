@@ -6,7 +6,15 @@ import { Ask, Asks } from "firstorder-kit/ask";
 import { LabelledLines } from "firstorder-kit/field";
 import type { ReactNode } from "react";
 
-import { Presses, RefusedAt, takes, turns, writes } from "../../shell/holding.tsx";
+import {
+  Answers,
+  Presses,
+  RefusedAt,
+  refusedAt,
+  takes,
+  turns,
+  writes,
+} from "../../shell/holding.tsx";
 import type { Answer, Done } from "../../shell/port.ts";
 import { between } from "../../shell/when.ts";
 import { BUTTONS, type Drawn } from "./drawn.ts";
@@ -87,20 +95,22 @@ export function Waits(drawn: Drawn): ReactNode {
   const { port, width, holding } = drawn;
   const waits = waiting(drawn);
   return waits === undefined ? null : (
-    <>
-      <Asks>
-        <Ask wants={waits.wants} waited={between(waits.since, port.now)} says={waits.says}>
-          <Presses at="ask" sending={holding.sending}>
-            {waits.answers.map(({ word, look, press }) => (
-              <Button key={word} look={look} size={BUTTONS[width]} onPress={press}>
-                {word}
-              </Button>
-            ))}
-          </Presses>
-        </Ask>
-      </Asks>
-      <RefusedAt at="ask" refusal={holding.refusal} />
-    </>
+    <Asks>
+      <Ask
+        wants={waits.wants}
+        waited={between(waits.since, port.now)}
+        says={waits.says}
+        refused={refusedAt(holding, "ask")}
+      >
+        <Answers
+          at="ask"
+          answers={waits.answers}
+          holding={holding}
+          port={port}
+          size={BUTTONS[width]}
+        />
+      </Ask>
+    </Asks>
   );
 }
 

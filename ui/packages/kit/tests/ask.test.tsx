@@ -5,6 +5,7 @@ import { expect, test } from "vitest";
 
 import { Button } from "../src/action/index.ts";
 import { Ask, Asks, type Thing } from "../src/ask/index.ts";
+import { RefusalLine } from "../src/refusal/index.ts";
 import type { Width } from "../src/text/index.ts";
 import { boards, parts, press } from "./helpers/page.ts";
 
@@ -177,4 +178,32 @@ test("every ask is drawn as the signed boards draw it", () => {
 
   expect(drawn).toHaveLength(12);
   expect(drawn).toEqual(boards("k-items"));
+});
+
+/** The refusal of an answer that came too late. */
+const LATE = { message: "The ask is settled already.", code: "already_settled" };
+
+/** Returns an ask whose answer was refused so, or was not. */
+function asking(refused?: typeof LATE): string {
+  return parts([
+    <Ask key="ask" wants="Your answer" waited="8 min" says="By day?" refused={refused}>
+      By day
+    </Ask>,
+  ]).join("");
+}
+
+/**
+ * The refusal of an answer stands in the place of its ask's own line.
+ *
+ * Scenario: an ask is drawn as its answer was refused, and as it was not.
+ *
+ * Expected behavior:
+ * - the two are the same but for the line of its question, in whose place stands the refusal's.
+ */
+test("the refusal of an answer takes the place of its ask's own line", () => {
+  const question = '<p class="k-text-s now">By day?</p>';
+  const refusal = parts([<RefusalLine key="refusal" refused={LATE} />]).join("");
+
+  expect(asking()).toContain(question);
+  expect(asking(LATE)).toBe(asking().replace(question, refusal));
 });

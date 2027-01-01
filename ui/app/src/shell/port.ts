@@ -20,6 +20,8 @@ export interface FramePort {
   readonly search: (words: string) => Promise<readonly Found[] | RefusalDrawn>;
   /** What is in force for everyone, where something is. */
   readonly inForce?: InForce;
+  /** Reads what the page shows once more, which is a new port. Given where the page can be read again while it stands open. */
+  readonly readAgain?: () => void;
 }
 
 /** What is in force for everyone on every page (DS-ATTN-002). */

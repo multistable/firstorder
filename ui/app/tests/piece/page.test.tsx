@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The page of a piece, held by its markup to its signed boards, as the list of departures has a page draw
 // them, and what the page adds to them once its reader opens something.
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { Body } from "../../src/pages/piece/body.tsx";
 import {
@@ -18,8 +18,8 @@ import {
 import type { Piece, PiecePort } from "../../src/pages/piece/port.ts";
 import { boardAt, pageAs, partsAs, partsAt, wordsOf } from "../helpers/markup.ts";
 import { DARK } from "../helpers/page.tsx";
-import { framed, still } from "../helpers/piece.tsx";
-import { keysIn } from "../helpers/presses.ts";
+import { framed, recorded, still } from "../helpers/piece.tsx";
+import { keysIn, press } from "../helpers/presses.ts";
 
 /**
  * The height of a page that is laid out as one screen. A board writes that of the window that it was
@@ -246,8 +246,8 @@ test("another person of the reader's name is not you", () => {
 /**
  * A refusal stands where its act was taken, and says what the server wrote and no word of the page's.
  *
- * Scenario: the page is drawn four times with one refusal: of an act of the head, of an answer, of the
- * second step of Close and of a comment.
+ * Scenario: the page is drawn three times with one refusal: of an act of the head, of the second step of
+ * Close and of a comment.
  *
  * Expected behavior:
  * - each page holds one alert more than the page without it, whose words are the refusal's own;
@@ -256,24 +256,24 @@ test("another person of the reader's name is not you", () => {
  */
 test("a refusal says the server's words, where the act was taken", () => {
   const refused = {
-    message: "The ask is settled already.",
-    code: "already_settled",
+    message: "It is paused already.",
+    code: "already_paused",
     class: "conflict",
     retryable: false,
-    fix: "Read the card again.",
+    details: { since: "11:34", by: "Jun Hale" },
   };
   const alert = [
     "div role=alert",
     "div .k-problem",
     "div .k-problem-head",
     "span .k-problem-title",
-    '"The ask is settled already."',
+    '"It is paused already."',
     "span .k-problem-meta",
-    '"conflict · already_settled · retryable: no"',
-    "span .k-problem-fix",
-    '"Read the card again."',
+    '"conflict · already_paused · retryable: no"',
+    "span .k-problem-meta",
+    '"since: 11:34 · by: Jun Hale"',
   ];
-  const before = (["head", "ask", "closing", "comment"] as const).map((at) => {
+  const before = (["head", "closing", "comment"] as const).map((at) => {
     const closing = at === "closing";
     const without = pageAs(framed(question, "desk", still({ closing })));
     const page = pageAs(framed(question, "desk", still({ closing }, { refusal: { at, refused } })));
@@ -285,8 +285,90 @@ test("a refusal says the server's words, where the act was taken", () => {
 
   expect(before).toEqual([
     ["head", '"More"', "div .grid"],
-    ["ask", '"By the day they were made"', "p .k-text-m .now"],
     ["closing", "textarea .k-input .k-input--multi rows=2", "div .k-preview-acts"],
     ["comment", '"Send"', "aside .col"],
   ]);
+});
+
+/** The refusal of an answer that came too late, which is of no use to send again. */
+const LATE = {
+  message: "The ask is settled already.",
+  code: "already_settled",
+  class: "conflict",
+  retryable: false,
+};
+
+/** Reads nothing again: a page that is only drawn is pressed by nobody. */
+function readAgain(): void {
+  // no test presses what it draws so
+}
+
+/** The code of that refusal as the ask's line says it. */
+const CODE = ["span .k-mono-s .note", '"already_settled"'];
+
+/** The press that reads the page again, and the two answers of the question. */
+const AGAIN = ["button .k-button .k-button--quiet .k-button--small type=button", '"Read it again"'];
+const BOTH = [
+  "button .k-button .k-button--person .k-button--small type=button",
+  '"By the day they settled"',
+  "button .k-button .k-button--quiet .k-button--small type=button",
+  '"By the day they were made"',
+];
+
+/** Each way that an answer is refused, on a page that can be read again or not: the refusal, what its line says after the message, and the presses that the ask has. */
+const REFUSALS = [
+  ["for good", { ...question, readAgain }, LATE, CODE, AGAIN],
+  ["for good, on a page that cannot be read again", question, LATE, CODE, BOTH],
+  ["by none, since nothing answered", { ...question, readAgain }, { message: "No." }, [], BOTH],
+] as const;
+
+/**
+ * The refusal of an answer stands in the ask itself, in the place of its question, with the next move.
+ *
+ * Scenario: the page that asks its reader something is drawn with their answer refused: for good, from a
+ * port that can be read again and from one that cannot; and then where nothing answered.
+ *
+ * Expected behavior:
+ * - the ask is as it was before the answer, but that the line of the question is the refusal's message in
+ *   bold, with its code where it has one, and that it is read out;
+ * - where the answer is of no use to send again and the page can be read again, one press stands in the place
+ *   of the answers, which reads it again; else the answers stand, to be pressed again.
+ */
+test.for(REFUSALS)(
+  "an answer that was refused %s is drawn in its ask",
+  ([, port, refused, code, presses]) => {
+    const holding = still({}, { refusal: { at: "ask", refused } });
+    const page = Body({ port, width: "desk", holding });
+    const asks = partsAs(framed(question, "desk"), "k-item").flat();
+    const line = asks.findIndex((one) => one.startsWith('"Count the refunds')) - 1;
+
+    expect(partsAs(page, "k-item").flat()).toEqual([
+      ...asks.slice(0, line),
+      "p .k-text-s .now role=alert",
+      "b",
+      `"${refused.message}"`,
+      ...code,
+      "div .k-item-acts",
+      ...presses,
+    ]);
+    expect(partsAs(page, "k-problem")).toEqual([]);
+  },
+);
+
+/**
+ * The press "Read it again" reads the page again, and takes no act.
+ *
+ * Scenario: an answer was refused for good, and the press that stands in the answers' place is taken.
+ *
+ * Expected behavior:
+ * - the port is asked to read again, once, and none of its acts is called.
+ */
+test("Read it again reads the page again", () => {
+  const reads = vi.fn<() => void>();
+  const { port, calls } = recorded({ ...question, readAgain: reads });
+  const holding = still({}, { refusal: { at: "ask", refused: LATE } });
+  press(Body({ port, width: "desk", holding }), "Read it again");
+
+  expect(reads).toHaveBeenCalledTimes(1);
+  expect(calls).toEqual([]);
 });

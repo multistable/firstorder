@@ -3,11 +3,11 @@
 // its press to the server's answer the act is sending, which a mark says in the place of its presses; what
 // follows goes by that answer and never before it, and a refusal stands where the act was taken, in the
 // server's own words.
-import { Sent } from "firstorder-kit/action";
+import { Button, Sent, type Size } from "firstorder-kit/action";
 import { Refusal, type RefusalDrawn } from "firstorder-kit/refusal";
 import { type ChangeEventHandler, type ReactNode, useRef, useState } from "react";
 
-import type { Done } from "./port.ts";
+import type { Answer, Done, FramePort } from "./port.ts";
 
 /** An act as a page takes it. */
 export interface Act<Held> {
@@ -136,6 +136,55 @@ export function Presses<ActPlace extends string>({
   return sending?.at === at ? <Sent act={sending.act} /> : children;
 }
 
+/** Returns what refused the act that was taken at a place, where it was refused. */
+export function refusedAt<ActPlace extends string>(
+  { refusal }: Pick<Holding<unknown, ActPlace>, "refusal">,
+  at: ActPlace,
+): RefusalDrawn | undefined {
+  return refusal?.at === at ? refusal.refused : undefined;
+}
+
+/**
+ * The answers of an ask, each a button; the mark of one while it is sending; and, once one was refused that
+ * is of no use to send again, the one press that reads the page again, where its port gives that. Where the
+ * port gives none the answers stay, and so they do where nothing answered: the same press is then what to
+ * do next.
+ */
+export function Answers<ActPlace extends string>({
+  at,
+  answers,
+  holding,
+  port: { inForce, readAgain },
+  size,
+}: {
+  readonly at: ActPlace;
+  readonly answers: readonly Answer[];
+  readonly holding: Pick<Holding<unknown, ActPlace>, "sending" | "refusal">;
+  readonly port: Pick<FramePort, "inForce" | "readAgain">;
+  readonly size: Size;
+}): ReactNode {
+  const over = refusedAt(holding, at)?.retryable === false;
+  const offered: readonly Answer[] =
+    over && readAgain !== undefined
+      ? [{ word: "Read it again", look: "quiet", press: readAgain }]
+      : answers;
+  return (
+    <Presses at={at} sending={holding.sending}>
+      {offered.map(({ word, look, press }) => (
+        <Button
+          key={word}
+          look={look}
+          size={size}
+          out={inForce?.kind === "out-of-reach"}
+          onPress={press}
+        >
+          {word}
+        </Button>
+      ))}
+    </Presses>
+  );
+}
+
 /** The refusal of an act that was taken at a place, read out as it comes in; nothing where none was. */
 export function RefusedAt<ActPlace extends string>({
   at,
@@ -144,9 +193,10 @@ export function RefusedAt<ActPlace extends string>({
   readonly at: ActPlace;
   readonly refusal: Holding<unknown, ActPlace>["refusal"];
 }): ReactNode {
-  return refusal?.at === at ? (
+  const refused = refusedAt({ refusal }, at);
+  return refused === undefined ? null : (
     <div role="alert">
-      <Refusal refused={refusal.refused} />
+      <Refusal refused={refused} />
     </div>
-  ) : null;
+  );
 }

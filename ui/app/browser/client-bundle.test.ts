@@ -168,7 +168,6 @@ test("the page reads an answer and a refusal through the client", async () => {
   expect(refused.split(/\n+/u)).toEqual([
     "A hold on the card stops it.",
     "conflict · held · retryable: no",
-    "Clear the hold first.",
   ]);
   expect(wrong).toEqual([]);
 });

@@ -186,36 +186,30 @@ test("the line under the bar says the day where it is not today", () => {
 });
 
 /**
- * A refusal stands under the ask whose answer was refused, and says what the server wrote and no word of the
- * page's.
+ * A refusal stands in the ask whose answer was refused, in the place of its own line, and says what the
+ * server wrote and no word of the page's.
  *
  * Scenario: the page is drawn with a refusal of the acceptance, which is the second of its asks.
  *
  * Expected behavior:
- * - the page holds one alert more than the page without it, whose words are the refusal's own;
- * - it stands right under that ask, after its two answers and before the next ask.
+ * - the page is as it was without it, but for the line of that ask, which is the refusal's message in bold
+ *   and its code, and which is read out: its answers stand, and the other asks are as they were.
  */
-test("a refusal stands under the ask whose answer was refused", () => {
+test("a refusal stands in the ask whose answer was refused", () => {
   const refused = { message: "The plan was revised since.", code: "stale_revision" };
-  const alert = [
-    "li",
-    "div role=alert",
-    "div .k-problem",
-    "div .k-problem-head",
-    "span .k-problem-title",
-    '"The plan was revised since."',
-    "span .k-problem-meta",
-    '"stale_revision"',
-  ];
   const refusal = { at: "postgres-revision-4", refused };
-  const page = pageAs(framed(today, "desk", still(undefined, { refusal })));
-  const stands = page.indexOf("div role=alert") - 1;
+  const without = pageAs(framed(today, "desk"));
+  const line = without.findIndex((one) => one.startsWith('"The suite ran clean on 17')) - 1;
 
-  expect(page.slice(stands, stands + alert.length)).toEqual(alert);
-  expect(page.toSpliced(stands, alert.length)).toEqual(pageAs(framed(today, "desk")));
-  expect(page.slice(0, stands).filter((line) => line === "li .k-item")).toHaveLength(2);
-  expect([page[stands - 1], page[stands + alert.length]]).toEqual([
-    '"Ask for changes"',
-    "li .k-item",
-  ]);
+  expect(pageAs(framed(today, "desk", still(undefined, { refusal })))).toEqual(
+    without.toSpliced(
+      line,
+      2,
+      "p .k-text-s .now role=alert",
+      "b",
+      '"The plan was revised since."',
+      "span .k-mono-s .note",
+      '"stale_revision"',
+    ),
+  );
 });

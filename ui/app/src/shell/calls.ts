@@ -19,21 +19,32 @@ export type Reading<Port> =
   | { readonly kind: "refused"; readonly refused: RefusalDrawn }
   | { readonly kind: "undrawn" };
 
-/** Returns a refusal of the server's as a page shows it, with not a word changed. */
-export function written({
-  error,
-  fix,
-}: {
-  readonly error: Refusal;
-  readonly fix?: string;
-}): RefusalDrawn {
-  const { code, class: kind, message, retryable } = error;
+/** Returns a detail of a refusal in one line: a text as it is, several things one after the other, and anything else as JSON. */
+function lined(detail: unknown): string {
+  if (Array.isArray(detail)) {
+    return detail.map((one: unknown) => lined(one)).join(", ");
+  }
+  return typeof detail === "string" ? detail : JSON.stringify(detail);
+}
+
+/**
+ * Returns a refusal of the server's as a page shows it, with not a word changed. What the server says to do
+ * about it is left out: it speaks to a program, of keys and of revisions, and a page's reader has neither.
+ */
+export function written({ error }: { readonly error: Refusal }): RefusalDrawn {
+  const { code, class: kind, message, retryable, details } = error;
   return {
     message,
     code,
     retryable,
     ...(kind === undefined ? {} : { class: kind }),
-    ...(fix === undefined ? {} : { fix }),
+    ...(details === undefined
+      ? {}
+      : {
+          details: Object.fromEntries(
+            Object.entries(details).map(([name, detail]) => [name, lined(detail)]),
+          ),
+        }),
   };
 }
 

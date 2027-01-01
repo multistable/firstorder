@@ -4,6 +4,7 @@
 import type { ReactElement, ReactNode } from "react";
 
 import { LinkTo } from "../action/index.ts";
+import { type RefusalDrawn, RefusalLine } from "../refusal/index.ts";
 import { Mark } from "../state/index.ts";
 import { brought, Fact, Facts, Paragraph, PieceKey, styled, type Width } from "../text/index.ts";
 
@@ -66,8 +67,9 @@ type About =
 
 /**
  * One that waits: what it is about, what it wants, how long it has waited, its question or its reason, then
- * a `Button` for each answer. Its wait is hatched where the server is `out` of reach (DS-COND-001). One that
- * a press brings in is `broughtIn`, and takes the focus as it comes.
+ * a `Button` for each answer. Where its answer was `refused`, that stands in the place of its question
+ * (DS-KIT-003). Its wait is hatched where the server is `out` of reach (DS-COND-001). One that a press
+ * brings in is `broughtIn`, and takes the focus as it comes.
  */
 export function Ask({
   thing,
@@ -76,6 +78,7 @@ export function Ask({
   waited,
   out = false,
   says,
+  refused,
   broughtIn = false,
   children,
 }: About & {
@@ -83,6 +86,7 @@ export function Ask({
   readonly waited: string;
   readonly out?: boolean;
   readonly says: string;
+  readonly refused?: RefusalDrawn | undefined;
   readonly broughtIn?: boolean;
   readonly children: ReactNode;
 }): ReactElement {
@@ -110,7 +114,11 @@ export function Ask({
             </Fact>
           </Facts>
         </div>
-        <Paragraph textStyle="s">{says}</Paragraph>
+        {refused === undefined ? (
+          <Paragraph textStyle="s">{says}</Paragraph>
+        ) : (
+          <RefusalLine refused={refused} />
+        )}
       </div>
       <div className="k-item-acts">{children}</div>
     </li>

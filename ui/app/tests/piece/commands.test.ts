@@ -123,7 +123,8 @@ test("Close on a piece that waits for a yes declines it", async () => {
  * third is refused again; then the card itself cannot be read, once refused and once not answered.
  *
  * Expected behavior:
- * - the refusals have the server's message, code, class and mend, not a word changed;
+ * - the refusals have the server's message, code and class, not a word changed, and not its mend, which
+ *   speaks to a program;
  * - what was not answered says so, and nothing thrown reaches the page;
  * - the act that was not answered is sent again under the same key, and one that was answered is not.
  */
@@ -143,7 +144,6 @@ test("a refusal is the server's own, and a call with no answer keeps its key", a
     code: "held",
     class: "conflict",
     retryable: false,
-    fix: "Clear the hold first.",
   };
   const silent = { message: "Nothing answered the call." };
   expect(ended).toEqual([
@@ -156,6 +156,46 @@ test("a refusal is the server's own, and a call with no answer keeps its key", a
   const [first, second, third] = asked.map(({ key }) => key);
   expect(second).toBe(first);
   expect(third).not.toBe(second);
+});
+
+/** Returns a refusal as the server writes one that has these details. */
+function detailed(code: string, details: object): object {
+  return { ...REFUSED, error: { ...REFUSED.error, code, details } };
+}
+
+/**
+ * The facts of a refusal are given each in one line, those of a pause as the page says an instant and a person.
+ *
+ * Scenario: a pause is refused, since Tomás Reyes paused the piece at 09:12 for a reason; then one is refused
+ * with no facts, as of an older program; then the piece is taken over, which the reader may not do. The page
+ * says its instants in Tokyo's zone.
+ *
+ * Expected behavior:
+ * - the first has since when in that zone, by whom by their name, and the reason as it was written;
+ * - the second has none, and the third each of its own as the server wrote it, several roles in one line, and
+ *   an instant and an id among them too, since there they say something of another sort.
+ */
+test("a refusal's facts are given in one line each", async () => {
+  const { port } = await read(CARD, [CREATED], { spec: { zone: "Asia/Tokyo" } });
+  const at = "2026-12-10T09:12:00Z";
+  serve(
+    inTurn(
+      detailed("already_paused", { since: at, by: PEOPLE.tomas, reason: "The window is shut" }),
+      detailed("already_paused", {}),
+      detailed("not_permitted", { permission: "card.take", ask: ["admin", "owner"], by: at }),
+    ),
+  );
+  const ended = [
+    await port.acts.pause(),
+    await port.acts.pause(),
+    await port.acts.takeOver(),
+  ] as const;
+
+  expect(ended).toMatchObject([
+    { details: { since: "18:12", by: "Tomás Reyes", reason: "The window is shut" } },
+    { details: {} },
+    { details: { permission: "card.take", ask: "admin, owner", by: at } },
+  ]);
 });
 
 /**

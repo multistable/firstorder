@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // What waits for the reader of Overview: each ask with the thing that it is about and a press for each
 // answer, the first of them until the reader asks for the rest.
-import { Button, type ButtonLook, LinkPress } from "firstorder-kit/action";
+import { type ButtonLook, LinkPress } from "firstorder-kit/action";
 import { Ask, Asks } from "firstorder-kit/ask";
 import { Paragraph, SectionHead } from "firstorder-kit/text";
-import { Fragment, type ReactElement } from "react";
+import type { ReactElement } from "react";
 
-import { Presses, RefusedAt, takes, turns } from "../../shell/holding.tsx";
+import { Answers, refusedAt, takes, turns } from "../../shell/holding.tsx";
 import type { Answer, Done } from "../../shell/port.ts";
 import { between } from "../../shell/when.ts";
 import { BUTTONS, type Drawn } from "./drawn.ts";
@@ -54,7 +54,7 @@ function answers({ ask, wants }: Asked, { port, holding }: Drawn): readonly Answ
   }
 }
 
-/** The section Needs you: the asks that waited longest, and the press that brings in those behind them, or puts them back. A refusal stands under the ask whose answer was refused. While the server is out of reach none can be answered. */
+/** The section Needs you: the asks that waited longest, and the press that brings in those behind them, or puts them back. A refusal stands in the ask whose answer was refused, in the place of its line. While the server is out of reach none can be answered. */
 export function NeedsYou({
   asks,
   port,
@@ -69,30 +69,25 @@ export function NeedsYou({
       <SectionHead>Needs you</SectionHead>
       <Asks id="needs-you">
         {(all ? asks : asks.slice(0, FIRST)).map((asked) => (
-          <Fragment key={asked.ask}>
-            <Ask
-              thing={asked.thing}
-              width={width}
-              wants={wanted(asked.wants)}
-              waited={between(asked.asked, port.now)}
-              out={out}
-              says={asked.says}
-              broughtIn={asked.ask === brought}
-            >
-              <Presses at={asked.ask} sending={holding.sending}>
-                {answers(asked, { port, width, holding }).map(({ word, look, press }) => (
-                  <Button key={word} look={look} size={BUTTONS[width]} out={out} onPress={press}>
-                    {word}
-                  </Button>
-                ))}
-              </Presses>
-            </Ask>
-            {holding.refusal?.at === asked.ask ? (
-              <li>
-                <RefusedAt at={asked.ask} refusal={holding.refusal} />
-              </li>
-            ) : null}
-          </Fragment>
+          <Ask
+            key={asked.ask}
+            thing={asked.thing}
+            width={width}
+            wants={wanted(asked.wants)}
+            waited={between(asked.asked, port.now)}
+            out={out}
+            says={asked.says}
+            refused={refusedAt(holding, asked.ask)}
+            broughtIn={asked.ask === brought}
+          >
+            <Answers
+              at={asked.ask}
+              answers={answers(asked, { port, width, holding })}
+              holding={holding}
+              port={port}
+              size={BUTTONS[width]}
+            />
+          </Ask>
         ))}
       </Asks>
       {behind.length === 0 ? null : (
