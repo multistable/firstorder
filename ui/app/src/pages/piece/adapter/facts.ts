@@ -2,11 +2,10 @@
 // What the page says of a piece, from its card as it was read.
 import type { CardView } from "firstorder/contracts/card-view";
 
-import type { Brief, Piece, Standing } from "../port.ts";
+import type { Asking, Brief, Piece } from "../port.ts";
 import { activityOf } from "./activity.ts";
-import type { Lacking } from "./lacking.ts";
 import type { PieceRead } from "./read.ts";
-import { askedAs, type Open } from "./standing.ts";
+import { standingOf } from "./standing.ts";
 
 /** Returns a card's brief, or what it asks for while no brief is handed in, by its paragraphs. */
 function briefOf({ body, brief, comments }: CardView): Brief {
@@ -15,27 +14,25 @@ function briefOf({ body, brief, comments }: CardView): Brief {
   return { opens, rest };
 }
 
-/** Returns what the page says of a card that stands so, and of whose asks it draws one, at which it was opened or not. */
+/** Returns what the page says of a card, of whose asks it draws one: that at which it was opened, or else the one that it asks. */
 export function pieceFrom(
   read: PieceRead,
-  standing: Standing,
-  { ask, opened }: Readonly<Record<"ask" | "opened", Open | undefined>>,
-  lacking: Lacking,
+  { asks, opened }: Readonly<Record<"asks" | "opened", Asking | undefined>>,
 ): Piece {
-  const { card } = read;
-  const { name, within, spend, limit } = lacking;
+  const { card, board, names } = read;
+  const standing = standingOf(read);
   return {
     key: card.key,
     title: card.title,
-    within,
+    within: board === undefined ? [] : [{ name: board }],
     brief: briefOf(card),
-    owner: card.owner === undefined ? undefined : name(card.owner),
-    engineer: card.engineer === undefined ? undefined : name(card.engineer),
-    money: { spend, limit },
+    owner: card.owner === undefined ? undefined : names.given(card.owner),
+    engineer: card.engineer === undefined ? undefined : names.given(card.engineer),
     standing,
-    asks: ask === undefined ? undefined : askedAs(ask),
-    opened: opened === undefined ? undefined : askedAs(opened),
-    ...activityOf({ read, standing, ask, lacking }),
+    asks,
+    opened,
+    activity: activityOf({ read, standing, ask: opened ?? asks }),
+    earlier: false,
     traced: false,
     checks: card.checks.map(({ set }) => ({
       check: set.check,

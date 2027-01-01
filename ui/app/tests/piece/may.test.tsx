@@ -204,6 +204,26 @@ test.for(ASKS)("whoever does not hold %s lacks the acts that ask it", async (row
 });
 
 /**
+ * Whoever holds nothing on a card may do nothing on it, and their role is said to be none.
+ *
+ * Scenario: a card that waits to start is read by somebody to whom no grant gives a role there; and a card of a
+ * server that does not say what its reader may do is read.
+ *
+ * Expected behavior:
+ * - both may take no act of the page's that a role holds, by the role `none`.
+ */
+test("whoever has no role may take no act", async () => {
+  const { may: _may, ...silent } = CARD;
+  const granted = await read({ ...CARD, may: { holds: [], answers: [] } }, [CREATED]);
+  const untold = await read(silent, [CREATED]);
+  const given = [granted.port, untold.port];
+
+  const { answer: _answer, restart: _restart, ...acts } = granted.port.may.holds;
+  expect(given.map(({ may }) => may.role)).toEqual(["none", "none"]);
+  expect(given.map((port) => lacks(port))).toEqual([Object.keys(acts), Object.keys(acts)]);
+});
+
+/**
  * Whoever a question is put to may answer it, though their role holds no permission to answer.
  *
  * Scenario: a card whose question waits for everyone is read by a member, who may do no more than read, and

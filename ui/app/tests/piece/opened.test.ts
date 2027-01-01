@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// A piece that is read at the address of one of its asks: which ask the page is given, that nothing but a
-// reading is asked of the server, and to which ask an answer then goes.
-import type { AskView, CardView } from "firstorder/contracts/card-view";
+// What a piece asks of its reader: which of its open asks the page is given, and of a piece that is read at the
+// address of one of them, that it is that one, that nothing but a reading is asked of the server, and to which
+// ask an answer then goes.
+import type { AskView, CardView, KnownPart } from "firstorder/contracts/card-view";
 import type { FeedItem } from "firstorder/contracts/feed";
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -29,6 +30,93 @@ const PUT: readonly FeedItem[] = [
 /** A card that rests on the second of them, and is read by its engineer. */
 const RESTS: CardView = { ...CARD, role: "needs_person", asks: [...ASKS] };
 
+/** What a page has of a question that waits for its reader, and of one that does not: the ask before them, and what it tells among what happened. */
+const THEIRS = ["k-2", []] as const;
+const ANOTHERS = [undefined, ["When?"]] as const;
+
+/** Who an ask is for, a reader's parts in the piece, and what their page has of it. */
+const FOR: readonly (readonly [string, readonly KnownPart[], typeof THEIRS | typeof ANOTHERS])[] = [
+  ["everyone", ["owner"], THEIRS],
+  ["everyone", ["reporter", "creator"], THEIRS],
+  ["everyone", ["holder"], THEIRS],
+  ["everyone", ["engineer"], THEIRS],
+  ["everyone", ["creator"], ANOTHERS],
+  ["everyone", [], ANOTHERS],
+  ["reporter", ["reporter"], THEIRS],
+  ["reporter", ["owner", "engineer"], ANOTHERS],
+  ["engineer", ["engineer"], THEIRS],
+  ["engineer", ["reporter", "owner", "holder"], ANOTHERS],
+  ["duplicate_reporters", ["reporter"], ANOTHERS],
+];
+
+/**
+ * An ask is said to wait for its reader only where it does, by their part in the piece.
+ *
+ * Scenario: a card has one open question, for everyone, for its reporter, for its engineer and for the reporters of
+ * its duplicates, and is read by somebody who has the parts given, or none.
+ *
+ * Expected behavior:
+ * - whoever the question is for has it before them, and one to everyone is for whoever owns, reported, holds or
+ *   builds the card, and not for whoever only made it or reads it;
+ * - to every other it is told among what happened, as anything that somebody asked.
+ */
+test.for(FOR)("an ask for %s, to a reader who is its %s", async ([to, parts, has]) => {
+  const { port } = await read(
+    {
+      ...CARD,
+      people: [{ actor: PEOPLE.jun, name: "Jun Hale", parts: [...parts] }],
+      asks: [ask("k-2", "question", "When?", { to })],
+    },
+    [line(2, PEOPLE.agent, "ask.put", { ask: "k-2" })],
+  );
+
+  expect([port.piece.asks?.ask, told(port)]).toEqual(has);
+});
+
+/** Open asks of a card's engineer, in the order in which they were put, and the one that the page draws. */
+const DRAWN: readonly (readonly [string, readonly AskView[], string | undefined])[] = [
+  [
+    "one that holds its work up, put after one that does not",
+    [
+      ask("k-1", "question", "Which name?", { blocking: false }),
+      ask("k-2", "question", "When?"),
+      ask("k-3", "question", "By day?"),
+    ],
+    "k-2",
+  ],
+  [
+    "the older of two that hold nothing up",
+    [
+      ask("k-1", "question", "Which name?", { blocking: false }),
+      ask("k-2", "question", "When?", { blocking: false }),
+    ],
+    "k-1",
+  ],
+  ["the yes to its brief", [ask("k-5", "acceptance", "It is small.")], "k-5"],
+  [
+    "none, of a sign-off and of agent's words that are held, which no board of a piece draws",
+    [ask("k-1", "signoff", "Its checks passed."), ask("k-2", "held", "It is done.")],
+    undefined,
+  ],
+];
+
+/**
+ * Of several asks that wait for the reader, the page draws the one that holds the piece's work up.
+ *
+ * Scenario: a card has three open questions, the first of which blocks nothing; two that block nothing; an open
+ * ask for the yes to its brief, in no role that waits for one; and a sign-off and held words alone.
+ *
+ * Expected behavior:
+ * - the page is given the first of those that block, or else the first of all, and the yes to the brief as any;
+ * - what no board of a piece draws is not given, and no other word takes its place.
+ */
+test.for(DRAWN)("a piece asks %s", async ([, asks, drawn]) => {
+  const lines = asks.map((one, at) => line(at + 2, PEOPLE.agent, "ask.put", { ask: one.ask }));
+  const { port } = await read({ ...CARD, asks: [...asks] }, lines);
+
+  expect(port.piece.asks?.ask).toBe(drawn);
+});
+
 /** Returns the questions that the page tells among what happened. */
 function told({ piece }: PiecePort): string[] {
   return piece.activity.flatMap((entry) => (entry.kind === "asked" ? [entry.says] : []));
@@ -50,11 +138,9 @@ test("the page opened at an ask's address asks it, and only reads", async () => 
   const { port, asked } = await read(RESTS, PUT, { ask: "k-1" });
 
   expect(asked).toEqual(ever.asked);
-  expect(asked.map(({ to, key }) => [to.split(" ")[0], key])).toEqual([
-    ["GET", null],
-    ["GET", null],
-    ["GET", null],
-  ]);
+  expect(new Set(asked.map(({ to, key }) => [to.split(" ")[0], key].join(" ")))).toEqual(
+    new Set(["GET "]),
+  );
   expect(port.piece.opened).toMatchObject({ kind: "question", question: "Which name?" });
   expect(port.piece.standing).toEqual(ever.port.piece.standing);
   expect([told(ever.port), told(port)]).toEqual([
@@ -68,7 +154,19 @@ const NAMES: readonly (readonly [string, string, CardView])[] = [
   ["an ask that is settled already", "k-3", RESTS],
   ["an ask that is another person's", "k-4", RESTS],
   ["what no ask of the piece is called", "k-9", RESTS],
-  ["the yes to a brief that has one", "k-5", { ...RESTS, role: "waiting_for_yes" }],
+  [
+    "the yes to a brief that has one",
+    "k-5",
+    {
+      ...RESTS,
+      asks: [...ASKS.slice(0, 4), ask("k-5", "acceptance", "Yes?", { settled: "answered" })],
+    },
+  ],
+  [
+    "a question that offers no answer",
+    "k-6",
+    { ...RESTS, asks: [...ASKS, ask("k-6", "question", "Why?", { options: [] })] },
+  ],
   [
     "an ask of a piece that closed since",
     "k-1",
@@ -80,8 +178,8 @@ const NAMES: readonly (readonly [string, string, CardView])[] = [
  * An address that names no ask which waits for the reader opens the page as ever.
  *
  * Scenario: a card is read at the address of an ask that is settled, of another person's, of none that it
- * has, of the yes to its brief once that was given, and of a question that was open when the piece closed;
- * and each time as ever.
+ * has, of the yes to its brief once that was given, of a question that words alone would answer, and of one that
+ * was open when the piece closed; and each time as ever.
  *
  * Expected behavior:
  * - the page says of the piece what it says as ever, and was opened at no ask.
@@ -111,17 +209,19 @@ test.for(NAMES)("the address of %s opens the page as ever", async ([, name, card
  *   revision, each once.
  */
 test("the answer goes to the ask that the page was opened at", async () => {
-  const tag = { tag: "paused", plain: false };
-  const card = { ...RESTS, role: "waiting_for_yes", tags: [tag] };
-  const lines = [...PUT, line(7, PEOPLE.mira, "tag.added", tag)];
-  const first = await read(card, lines, { ask: "k-1" });
+  const why = { code: "paused", says: "The card is paused." };
+  const paused = { by: PEOPLE.mira, via: "page", at: "2026-12-10T09:07:00Z" };
+  const card = { ...RESTS, paused };
+  const first = await read(card, PUT, { why, ask: "k-1" });
   await first.port.acts.answer("night");
-  const second = await read(card, lines, { ask: "k-5" });
+  const second = await read(card, PUT, { why, ask: "k-5" });
   await second.port.acts.accept();
 
   expect(first.port.piece.standing).toMatchObject({ kind: "paused" });
   expect(second.port.piece.opened).toMatchObject({ kind: "brief", why: "It is small." });
-  const sent = [first, second].map(({ asked }) => asked.slice(3).map(({ to, body }) => [to, body]));
+  const sent = [first, second].map(({ asked }) =>
+    asked.filter(({ to }) => to.startsWith("POST")).map(({ to, body }) => [to, body]),
+  );
   expect(sent).toEqual([
     [["POST /v1/orgs/quillmoor/cards/c-28/answer", { ask: "k-1", option: "night" }]],
     [["POST /v1/orgs/quillmoor/cards/c-28/accept", { brief_revision: 3 }]],

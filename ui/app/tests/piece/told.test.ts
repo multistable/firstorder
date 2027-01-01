@@ -1,70 +1,98 @@
 // SPDX-License-Identifier: Apache-2.0
-// What the piece's adapter tells of what happened: which lines, by whom, and what it says of an agent.
+// What the piece's adapter tells of what happened: which lines, by whom, and what it leaves out.
 import type { CardView } from "firstorder/contracts/card-view";
 import type { FeedItem } from "firstorder/contracts/feed";
 import { afterEach, expect, test, vi } from "vitest";
 
 import type { Entry } from "../../src/pages/piece/port.ts";
-import { ask, CARD, comment, CREATED, line, PEOPLE } from "../helpers/card.ts";
+import {
+  ask,
+  type Beside,
+  CALLER,
+  CARD,
+  comment,
+  CREATED,
+  IN_LINE,
+  line,
+  PEOPLE,
+  type Why,
+} from "../helpers/card.ts";
+import { wordsOf } from "../helpers/markup.ts";
+import { framed } from "../helpers/piece.tsx";
 import { read } from "../helpers/read.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** Returns what the page is given of what happened to a card, by what it holds beside `CARD` and its lines. */
+/** That an agent works on a card, in the server's words: nothing stands after its last line then. */
+const AT_WORK: Why = { code: "at_work", says: "An agent is at work on the card." };
+
+/** Returns what the page is given of what happened to a card, by what it holds beside `CARD`, its lines, and what the server says beside them, which is that an agent works on it where nothing is given. */
 async function told(
   holds: Partial<CardView>,
   lines: readonly FeedItem[],
+  beside: Beside = {},
 ): Promise<readonly Entry[]> {
-  const { port } = await read({ ...CARD, ...holds }, lines);
+  const { port } = await read({ ...CARD, ...holds }, lines, { why: AT_WORK, ...beside });
   return port.piece.activity;
 }
 
-/** A card that its reader took over. */
-const TAKEN: Partial<CardView> = {
-  holder: { who: "person", actor: PEOPLE.jun } as CardView["holder"],
-};
+/** Returns that somebody paused the card, or let it go, at as many minutes after 09:00 as given. */
+function tagged(minute: number, actor: string, kind = "tag.added", tag = "paused"): FeedItem {
+  return line(minute, actor, kind, { tag, plain: false });
+}
 
 /**
- * A tag that holds a piece is told among what happened to it, and no other tag is.
+ * That somebody paused a piece, or took it over, is told while it stands so, and no longer.
  *
- * Scenario: a card is made, then given the tag `billing`, then paused, then put aside, a line for each.
+ * Scenario: Tomás paused a card, and let it go; Mira paused it, and Jun after her, as it stands. Somebody put the
+ * tag `quarantined` on it, which the program took off. Jun took it over, and handed it back; Mira took it over, and
+ * holds it.
  *
  * Expected behavior:
- * - that it was paused is told with its instant and who did it;
- * - `billing` is not told, nor that it was put aside, since no signed board draws such a line.
+ * - the two pauses by which it stands paused are told, each with its instant and who did it, and the first is not;
+ * - Mira's taking over is told, and Jun's is not;
+ * - no other tag is told, since no signed board draws such a line.
  */
-test("a tag that holds a piece is told among what happened", async () => {
-  const tags = [
-    { tag: "billing", plain: true },
-    { tag: "paused", plain: false },
-    { tag: "quarantined", plain: false },
-  ];
-  const activity = await told({ tags }, [
+test("a pause and a taking over are told while the piece stands so", async () => {
+  const by = { via: "page", at: "2026-12-10T09:04:00Z" };
+  const paused = {
+    ...by,
+    by: PEOPLE.mira,
+    also: [{ ...by, by: PEOPLE.jun, at: "2026-12-10T09:05:00Z" }],
+  };
+  const holder = { who: "person", actor: PEOPLE.mira } as CardView["holder"];
+  const activity = await told({ paused, holder }, [
     CREATED,
-    line(2, PEOPLE.mira, "tag.added", { tag: "billing", plain: true }),
-    line(3, PEOPLE.mira, "tag.added", { tag: "paused", plain: false }),
-    line(4, PEOPLE.jun, "tag.added", { tag: "quarantined", plain: false }),
+    tagged(2, PEOPLE.tomas),
+    tagged(3, PEOPLE.tomas, "tag.removed"),
+    tagged(4, PEOPLE.mira),
+    tagged(5, PEOPLE.jun),
+    tagged(6, PEOPLE.tomas, "tag.added", "quarantined"),
+    line(7, PEOPLE.jun, "card.taken"),
+    line(8, PEOPLE.jun, "card.handed_back"),
+    line(9, PEOPLE.mira, "card.taken"),
   ]);
 
   expect(activity).toEqual([
     { kind: "created", at: "2026-12-10T09:01:00Z", by: "Mira Okafor" },
-    { kind: "paused", at: "2026-12-10T09:03:00Z", by: "Mira Okafor" },
+    { kind: "paused", at: "2026-12-10T09:04:00Z", by: "Mira Okafor" },
+    { kind: "paused", at: "2026-12-10T09:05:00Z", by: "Jun Hale" },
+    { kind: "taken-over", at: "2026-12-10T09:09:00Z", by: "Mira Okafor" },
   ]);
 });
 
 /**
- * A long log is read to its end, a page at a time, and the page draws the last six of its lines that its
- * reader may read.
+ * A long log is read to its end, a page at a time, and the page is given each of its lines that its reader may
+ * read.
  *
  * Scenario: a card that waits to start has eight notes of its agent, and then one that is private, whose
  * words its reader may not read, which the feed answers in two pages.
  *
  * Expected behavior:
  * - the second page is asked for after the end of the first;
- * - the last six of the eight are drawn, and more stand earlier; the private one is not;
- * - nothing says that no agent has started it, since one wrote the notes.
+ * - the page has the eight, and nothing that stands earlier; the private one is not among them.
  */
 test("a long log is read a page at a time", async () => {
   const notes = Array.from({ length: 8 }, (_, at) =>
@@ -80,10 +108,12 @@ test("a long log is read a page at a time", async () => {
     kind: "note.added",
     to: "engineer",
   };
-  const { port, asked } = await read(CARD, [...notes, withheld], { most: 5 });
+  const { port, asked } = await read(CARD, [...notes, withheld], { most: 5, why: AT_WORK });
 
   expect(asked.at(-1)?.to).toBe("GET /v1/orgs/quillmoor/feed?after=5&card=c-28");
   expect(port.piece.activity).toEqual([
+    { kind: "note", at: "2026-12-10T09:01:00Z", says: "Note 1" },
+    { kind: "note", at: "2026-12-10T09:02:00Z", says: "Note 2" },
     { kind: "note", at: "2026-12-10T09:03:00Z", says: "Note 3" },
     { kind: "note", at: "2026-12-10T09:04:00Z", says: "Note 4" },
     { kind: "note", at: "2026-12-10T09:05:00Z", says: "Note 5" },
@@ -91,56 +121,22 @@ test("a long log is read a page at a time", async () => {
     { kind: "note", at: "2026-12-10T09:07:00Z", says: "Note 7" },
     { kind: "note", at: "2026-12-10T09:08:00Z", says: "Note 8" },
   ]);
-  expect(port.piece.earlier).toBe(true);
+  expect(port.piece.earlier).toBe(false);
 });
 
-/** What is said last of a piece that no agent worked on, while it waits to start and once its reader took it over. */
-const NOBODY = [[{ kind: "unstarted", says: "No agent has started it yet." }], []];
-
-/** What is said last of one that an agent worked on. */
-const AN_AGENT = [[], [{ kind: "saved", branch: "saved/PLT-28" }]];
-
-/** Returns a line about a turn, which the engine writes as the platform. */
-function engines(kind: string, payload: FeedItem["payload"] = {}): FeedItem {
-  return { ...line(2, "a-platform", kind, payload), via: "engine" };
-}
-
-/** Lines that say that an agent worked on a piece, each alone, and three that say no such thing: a person's; that a turn started, which is written as the turn is offered; and that one ended because it was asked to stop, which it may have been before any agent ran. */
-const LINES: readonly (readonly [string, FeedItem, typeof NOBODY | typeof AN_AGENT])[] = [
-  ["a person's comment", line(2, PEOPLE.jun, "comment.added", { comment: "m-1" }), NOBODY],
-  ["the start of a turn", engines("turn.started"), NOBODY],
-  ["the end of a turn that was stopped", engines("turn.ended", { how: "stopped" }), NOBODY],
-  ["the end of a turn that did its work", engines("turn.ended", { how: "completed" }), AN_AGENT],
-  ["the start of an attempt", engines("attempt.started"), AN_AGENT],
-  [
-    "a note from a person's laptop",
-    { ...line(2, PEOPLE.jun, "note.added", { text: "Reading" }), via: "laptop" },
-    AN_AGENT,
-  ],
-  ["a turn's brief", line(2, PEOPLE.agent, "comment.added", { comment: "m-brief" }), AN_AGENT],
-];
-
 /**
- * That no agent has started a piece is said only where no line says that one did, and where an agent's
- * work is saved only where one worked.
+ * Of a piece that is in line, what stands last is why its work does not begin, in the server's words.
  *
- * Scenario: a card that waits to start, and one that its reader took over, are read with one line beside
- * the one that made them: a person's comment, the start of a turn, the end of one that was stopped and
- * of one that did its work, the start of an attempt, a note, or a brief that a turn wrote.
+ * Scenario: a card that is in line is read, and the same card once an agent is at work on it.
  *
  * Expected behavior:
- * - after the person's comment, the start of a turn, which no agent may have taken yet, and the end of one
- *   that was stopped, which none may ever have taken, the first says that no agent has started it, and the
- *   second says nothing of saved work;
- * - after any other, the end of a turn that did its work among them, of which no report may have come, the
- *   first does not say so, and the second says where the agent's work is saved.
+ * - after its one line the first has the server's sentence, as it came, and the second has nothing.
  */
-test.for(LINES)("what is said of an agent after %s", async ([, one, said]) => {
-  const given = [await told({}, [CREATED, one]), await told(TAKEN, [CREATED, one])];
+test("a piece in line says why after what happened", async () => {
+  const given = [await told({}, [CREATED], { why: IN_LINE }), await told({}, [CREATED])];
 
-  expect(
-    given.map((entries) => entries.filter(({ kind }) => ["unstarted", "saved"].includes(kind))),
-  ).toEqual(said);
+  const made = { kind: "created", at: "2026-12-10T09:01:00Z", by: "Mira Okafor" };
+  expect(given).toEqual([[made, { kind: "unstarted", says: IN_LINE.says }], [made]]);
 });
 
 /**
@@ -163,13 +159,9 @@ test("a note from a laptop is told as that person's agent's", async () => {
   ]);
 });
 
-/** A comment of Tomás Reyes's as it is told: as his, with when it reached the agent, or as an agent's. */
+/** A comment of Tomás Reyes's as it is told: as his, or as an agent's. */
 const WRITTEN = { kind: "comment", at: "2026-12-10T09:02:00Z", says: "Mind the lag." };
-const HIS = {
-  ...WRITTEN,
-  by: { kind: "person", name: "Tomás Reyes" },
-  reached: "2026-12-10T09:30:00Z",
-};
+const HIS = { ...WRITTEN, by: { kind: "person", name: "Tomás Reyes" } };
 const THE_AGENTS = { ...WRITTEN, by: { kind: "agent" } };
 
 /** How the comment is told that came through each door. */
@@ -182,21 +174,22 @@ const DOORS: readonly (readonly [string, readonly object[]])[] = [
   ["turn", [THE_AGENTS]],
   ["a door of a newer program's", [THE_AGENTS]],
   ["extension", []],
+  ["automation", []],
   ["engine", []],
 ];
 
 /**
  * Words are told as a person's or as an agent's, by the door that they came through.
  *
- * Scenario: a comment that reached the agent is read, as it came through each door that the server
- * knows, and through one that it may add.
+ * Scenario: a comment is read, as it came through each door that the server knows, and through one that it may
+ * add.
  *
  * Expected behavior:
- * - through the page, the command line and a connector it is told as the person's, with their name and
- *   when it reached the agent;
+ * - through the page, the command line and a connector it is told as the person's, with their name;
  * - through a turn, and a door that is not known, it is told as the agent's, and through a laptop as the
- *   agent's of the person whose laptop it is, and neither says that it reached the agent;
- * - an extension's and the platform's are left out, since no signed board says how one is told.
+ *   agent's of the person whose laptop it is;
+ * - an extension's, an automation's and the platform's are left out, since no signed board says how one is told;
+ * - none says whether it reached the agent, which the server does not tell.
  */
 test.for(DOORS)("words that came through %s are told as their writer's", async ([via, as]) => {
   const activity = await told(
@@ -210,7 +203,7 @@ test.for(DOORS)("words that came through %s are told as their writer's", async (
 /**
  * A question is told with who asked it, and whom, whether it is settled or open.
  *
- * Scenario: a paused card has three questions, none of which stands at the head of its page: its agent
+ * Scenario: a card has three questions, none of which waits for its reader, who has no part in it: its agent
  * asked its engineer one, which is answered; Tomás Reyes asked its reporter another, and its agent asked
  * everyone a third, and both are open. Its agent also asks for its brief to be accepted.
  *
@@ -221,7 +214,6 @@ test.for(DOORS)("words that came through %s are told as their writer's", async (
 test("a question that does not stand at the head is told, by who asked it", async () => {
   const activity = await told(
     {
-      tags: [{ tag: "paused", plain: false }],
       asks: [
         ask("k-1", "question", "By day?", { settled: "answered" }),
         { ...ask("k-2", "question", "Which replica?", { to: "reporter" }), asker: PEOPLE.tomas },
@@ -234,8 +226,8 @@ test("a question that does not stand at the head is told, by who asked it", asyn
       line(2, PEOPLE.tomas, "ask.put", { ask: "k-2" }),
       line(3, PEOPLE.agent, "ask.put", { ask: "k-3" }),
       line(4, PEOPLE.agent, "ask.put", { ask: "k-4" }),
-      line(5, PEOPLE.jun, "tag.added", { tag: "paused", plain: false }),
     ],
+    { caller: { ...CALLER, actor: PEOPLE.namesake } },
   );
 
   const agent = { kind: "agent" };
@@ -249,7 +241,6 @@ test("a question that does not stand at the head is told, by who asked it", asyn
       says: "Which replica?",
     },
     { kind: "asked", at: "2026-12-10T09:03:00Z", by: agent, to: undefined, says: "When?" },
-    { kind: "paused", at: "2026-12-10T09:05:00Z", by: "Jun Hale" },
   ]);
 });
 
@@ -277,6 +268,7 @@ test("a second open question is told below the first", async () => {
       line(1, PEOPLE.agent, "ask.put", { ask: "k-1" }),
       line(2, PEOPLE.agent, "ask.put", { ask: "k-2" }),
     ],
+    { why: AT_WORK },
   );
 
   expect(port.piece.asks).toMatchObject({ kind: "question", question: "When?" });
@@ -289,4 +281,98 @@ test("a second open question is told below the first", async () => {
       says: "Which name?",
     },
   ]);
+});
+
+/**
+ * Whoever has no name is said by their part in the piece, and nobody by an id.
+ *
+ * Scenario: the policy names neither who asked for a card nor its engineer, nor Tomás, who has no part in it. Each
+ * wrote a comment, and so did Mira's namesake, whom the feed alone names; and the page is read by another.
+ *
+ * Expected behavior:
+ * - the first two are said by their parts, and Tomás as somebody; the fourth by the name that the feed gives;
+ * - the page has no id, and no owner and no engineer, whom it has no name for.
+ */
+test("who has no name is said by their part, and never by an id", async () => {
+  const wrote = [PEOPLE.mira, PEOPLE.jun, PEOPLE.tomas, PEOPLE.namesake];
+  const { port } = await read(
+    {
+      ...CARD,
+      people: [
+        { actor: PEOPLE.jun, parts: ["engineer"] },
+        { actor: PEOPLE.mira, parts: ["reporter", "owner"] },
+        { actor: PEOPLE.tomas, parts: [] },
+      ],
+      comments: wrote.map((actor, at) => comment(`m-${String(at)}`, actor, "Mind the lag.")),
+    },
+    [
+      CREATED,
+      ...wrote.map((by, at) => line(at + 2, by, "comment.added", { comment: `m-${String(at)}` })),
+    ],
+    {
+      why: AT_WORK,
+      caller: { ...CALLER, actor: "a-noor", name: "Noor Ali" },
+      named: [{ actor: PEOPLE.namesake, name: "June Hale" }],
+    },
+  );
+
+  expect(port.piece.activity).toMatchObject([
+    { kind: "created", by: "The reporter" },
+    { by: { kind: "part", name: "The reporter" } },
+    { by: { kind: "part", name: "The engineer" } },
+    { by: { kind: "part", name: "Somebody" } },
+    { by: { kind: "person", name: "June Hale" } },
+  ]);
+  expect([port.piece.owner, port.piece.engineer]).toEqual([undefined, undefined]);
+  expect(JSON.stringify(port)).not.toMatch(/a-(?:mira|jun|tomas|noor)/u);
+});
+
+/** Words that no page draws as anybody's: each is private, or held for the engineer. */
+const HIDDEN = "The margin is nine percent.";
+
+/**
+ * Words that are private or held back are on no page, and no mark says so but the server's own sentence.
+ *
+ * Scenario: a card has a private comment, a private note, a private question and its private answer, and an agent's
+ * comment that is held for the engineer. It is read by somebody who may not read the private words, as the server
+ * answers them; and by the engineer, to whom it gives every word, and for whom nothing waits but a question of
+ * another kind.
+ *
+ * Expected behavior:
+ * - both pages have the server's sentence, which says that an ask is open;
+ * - neither has the words anywhere, nor an entry for any of them, nor an ask.
+ */
+test("private and held words are on no page, and leave no mark", async () => {
+  const why = { code: "asked", says: "An ask on the card is open. It waits for an answer." };
+  const to = "reporter";
+  const mine = { ...comment("m-1", PEOPLE.mira, HIDDEN), to, private: true };
+  const held_for = { to: "everyone", private: false };
+  const held = { ...comment("m-2", PEOPLE.agent, HIDDEN), to: "engineer", private: true, held_for };
+  const question = { ...ask("k-1", "question", HIDDEN, { to, private: true }), private: true };
+  const { body: _body, ...silent } = mine;
+  const { put: _put, ...wordless } = question;
+  const [noted, left] = [
+    { text: HIDDEN, private: true },
+    { ask: "k-1", words: HIDDEN },
+  ];
+  const lines = [
+    line(2, PEOPLE.mira, "comment.added", { comment: "m-1" }),
+    line(3, PEOPLE.agent, "comment.added", { comment: "m-2" }),
+    line(4, PEOPLE.agent, "note.added", noted),
+    line(5, PEOPLE.agent, "ask.put", { ask: "k-1" }),
+    line(6, PEOPLE.mira, "ask.answered", left),
+  ];
+  const bare = lines.map(({ payload: _payload, ...one }) => ({ ...one, to }));
+  const guest = { caller: { ...CALLER, actor: PEOPLE.tomas, name: "Tomás Reyes" }, why };
+  const pages = [
+    await read({ ...CARD, comments: [silent], asks: [wordless] }, bare, guest),
+    await read({ ...CARD, comments: [mine, held], asks: [question] }, lines, { why }),
+  ];
+
+  for (const { port } of pages) {
+    expect(port.piece).toMatchObject({ standing: { kind: "said", says: why.says }, activity: [] });
+    expect(port.piece.asks).toBeUndefined();
+    expect(wordsOf(framed(port, "desk"))).toContain(why.says);
+    expect(JSON.stringify(port)).not.toContain(HIDDEN);
+  }
 });

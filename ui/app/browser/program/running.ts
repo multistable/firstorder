@@ -12,18 +12,29 @@ import { createInterface } from "node:readline";
 import * as cards from "firstorder/api/cards";
 import type { KnownAddressee, KnownAskKind, KnownNeed } from "firstorder/contracts/commands";
 import type { Answered, Refused } from "firstorder/contracts/committed";
+import type { Refusal } from "firstorder/contracts/refusal";
 
 /** The program did not say what it owes, or refused a call of the laptop's. */
 class Failed extends Error {}
 
 /** What the test does as the laptop of the person who runs `up`: what an agent on it may do, which is to take no yes of theirs. */
 export interface Laptop {
-  /** Makes a piece, and returns its id. */
-  readonly makes: (title: string) => Promise<string>;
+  /** Makes a piece, which says what it asks for where that is given, and returns its id. */
+  readonly makes: (title: string, body?: string) => Promise<string>;
   /** Puts an ask on a piece, for everyone on it, and returns the ask's id. */
   readonly asks: (card: string, kind: KnownAskKind, question: string) => Promise<string>;
   /** Answers a question on a piece. */
   readonly answers: (card: string, ask: string) => Promise<void>;
+  /** Writes a comment on a piece, for everyone on it. */
+  readonly comments: (card: string, body: string) => Promise<void>;
+  /** Pauses a piece. */
+  readonly pauses: (card: string) => Promise<void>;
+  /** Returns a piece's key. */
+  readonly keyOf: (card: string) => Promise<string>;
+  /** Returns the sentence by which the program says where a piece stands. */
+  readonly standing: (card: string) => Promise<string>;
+  /** Returns what the program says of a piece that it does not show. */
+  readonly refusal: (card: string) => Promise<string>;
 }
 
 /** `up` as it runs. */
@@ -49,6 +60,18 @@ function taken(answer: Answered | Refused): void {
   }
 }
 
+/** Returns what a call read, or fails where it was refused. */
+function read<Result>(
+  answer:
+    | { readonly ok: true; readonly result: Result }
+    | { readonly ok: false; readonly error: Refusal },
+): Result {
+  if (!answer.ok) {
+    throw new Failed(answer.error.message);
+  }
+  return answer.result;
+}
+
 /** Returns where a command about a piece goes, under a key of its own. */
 function at(card: string): { readonly org: string; readonly card: string; readonly key: string } {
   return { org: ORG, card, key: crypto.randomUUID() };
@@ -62,9 +85,9 @@ function laptopOf(url: string, file: string): Laptop {
   }
   const credentials = { url, token };
   return {
-    makes: async (title) => {
+    makes: async (title, body = "") => {
       const id = crypto.randomUUID();
-      const made = { id, title, board: "main", tags: [] };
+      const made = { id, title, body, board: "main", tags: [] };
       taken(await cards.create(credentials, { org: ORG, key: crypto.randomUUID() }, made));
       return id;
     },
@@ -85,6 +108,21 @@ function laptopOf(url: string, file: string): Laptop {
     },
     answers: async (card, ask) => {
       taken(await cards.answer(credentials, at(card), { ask, option: ANSWER.key }));
+    },
+    comments: async (card, body) => {
+      taken(await cards.comment(credentials, at(card), { comment: crypto.randomUUID(), body }));
+    },
+    pauses: async (card) => {
+      taken(await cards.pause(credentials, at(card), {}));
+    },
+    keyOf: async (card) => read(await cards.read(credentials, { org: ORG, card })).key,
+    standing: async (card) => read(await cards.why(credentials, { org: ORG, card })).says,
+    refusal: async (card) => {
+      const answer = await cards.read(credentials, { org: ORG, card });
+      if (answer.ok) {
+        throw new Failed("the program shows a piece that the test did not make");
+      }
+      return answer.error.message;
     },
   };
 }

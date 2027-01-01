@@ -27,14 +27,14 @@ async function readPlace(
   return page.ok ? page.result.place : written(page);
 }
 
-/** Reads everything that waits for the reader, a page of its list at a time, with where the log stood as the first was read; or gives the refusal of the page that was refused. */
+/** Reads everything that waits for the reader, or each open ask of one card, whomever it is for, a page of the list at a time, with where the log stood as the first was read; or gives the refusal of the page that was refused. */
 export async function waitingOf(
   credentials: Credentials,
-  org: string,
+  at: { readonly org: string; readonly asksOfCard?: string },
 ): Promise<
   { readonly waiting: readonly Waiting[]; readonly place: number | undefined } | RefusalDrawn
 > {
-  const first = await inTime(asks.list(credentials, { org }));
+  const first = await inTime(asks.list(credentials, at));
   if (!first.ok) {
     return written(first);
   }
@@ -42,7 +42,7 @@ export async function waitingOf(
   let { after } = first.result;
   while (after !== undefined) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- a page says after which ask the next one begins
-    const page = await inTime(asks.list(credentials, { org, afterAsk: after }));
+    const page = await inTime(asks.list(credentials, { ...at, afterAsk: after }));
     if (!page.ok) {
       return written(page);
     }
@@ -54,6 +54,13 @@ export async function waitingOf(
 
 /** What the bar says of whoever reads a page. */
 type Bar = Pick<FramePort, "organisation" | "reader" | "zone">;
+
+/** For whom a page was last read: their organisation and they themselves, each by its id, which is empty until that was read, with what the bar says of the two. */
+export interface Reader {
+  readonly org: string;
+  readonly actor: string;
+  readonly frame: Bar;
+}
 
 /** Returns what the bar says of whoever reads the page: the organisation by its name, or else by its id, and the person by theirs, or else by their address. */
 function frameOf({
@@ -67,9 +74,9 @@ function frameOf({
 
 /**
  * Returns what a page has of its reader, for whom it `shows` its facts while nothing but that is read: those
- * facts of nobody yet; the organisation that the page was last read for, by its id, with what the bar says; and
- * the calls of the page that are of its reader alone. Once they are signed in no more `leave` is called, with the
- * organisation whose page it was, where that was ever known.
+ * facts of nobody yet; for whom the page was last read; and the calls of the page that are of its reader alone.
+ * Once they are signed in no more `leave` is called, with the organisation whose page it was, where that was ever
+ * known.
  */
 export function readFor<Facts>(
   credentials: Credentials,
@@ -77,14 +84,14 @@ export function readFor<Facts>(
   shows: (org: string, frame: Bar) => Facts,
 ): {
   readonly first: Facts;
-  readonly reader: () => { readonly org: string; readonly frame: Bar };
+  readonly reader: () => Reader;
   readonly calls: Pick<Calls<Facts>, "who" | "place" | "signedOut">;
 } {
-  let org = "";
+  let [org, actor] = ["", ""];
   let frame: Bar = { organisation: undefined, reader: undefined, zone: "UTC" };
   return {
     first: shows(org, frame),
-    reader: () => ({ org, frame }),
+    reader: () => ({ org, actor, frame }),
     calls: {
       who: async () => {
         const read = await answered(readCaller(credentials));
@@ -92,8 +99,9 @@ export function readFor<Facts>(
           return read;
         }
         org = read.organisation.id;
+        ({ actor } = read);
         frame = frameOf(read);
-        return { whose: { organisation: org, actor: read.actor }, facts: shows(org, frame) };
+        return { whose: { organisation: org, actor }, facts: shows(org, frame) };
       },
       place: () => answered(readPlace(credentials, org)),
       signedOut: () => {

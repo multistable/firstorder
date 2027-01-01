@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the adapter of every page calls the server with, by the TypeScript client: the lines about a card,
-// what a reading gives, what a refusal and a fault become, the sender of the page's commands, and what more
-// than one page reads of an ask or sends about a card.
+// what a refusal and a fault become, the sender of the page's commands, and what more than one page reads of
+// an ask or sends about a card.
 import * as cards from "firstorder/api/cards";
 import * as feed from "firstorder/api/feed";
 import type { AskPut, CardView } from "firstorder/contracts/card-view";
 import type { Answered, Committed, Refused } from "firstorder/contracts/committed";
-import type { FeedItem } from "firstorder/contracts/feed";
+import type { FeedItem, NamedActor } from "firstorder/contracts/feed";
 import type { Refusal } from "firstorder/contracts/refusal";
 import { type Credentials, Unanswered } from "firstorder/send";
 import type { RefusalDrawn } from "firstorder-kit/refusal";
 
 import type { Done, Option } from "./port.ts";
-
-/** What a reading gives: the page's port, the refusal of a call, or that what was read stands in a way that no signed board draws, or that boards draw and no endpoint answers whole yet. */
-export type Reading<Port> =
-  | { readonly kind: "drawn"; readonly port: Port }
-  | { readonly kind: "refused"; readonly refused: RefusalDrawn }
-  | { readonly kind: "undrawn" };
 
 /** Returns a detail of a refusal in one line: a text as it is, several things one after the other, and anything else as JSON. */
 function lined(detail: unknown): string {
@@ -91,6 +85,18 @@ export function isOfTheCard({ retryable, code }: RefusalDrawn): boolean {
   return retryable !== true && !OF_THE_READER.has(code);
 }
 
+/** Reads one thing that holds up nothing else of its page: gives it, or nothing where the server refuses that thing alone; or gives a refusal of any other sort. */
+export async function alone<Result>(
+  call: Promise<{ readonly ok: true; readonly result: Result } | Refused>,
+): Promise<{ readonly read?: Result } | RefusalDrawn> {
+  const answer = await inTime(call);
+  if (answer.ok) {
+    return { read: answer.result };
+  }
+  const refused = written(answer);
+  return isOfTheCard(refused) ? {} : refused;
+}
+
 /** Where in the feed a page of it is read, and whether it is the lines about one card or every line. */
 interface FeedAt {
   readonly org: string;
@@ -101,6 +107,8 @@ interface FeedAt {
 /** A page of the feed, as far as it was read. */
 interface FeedRead {
   readonly lines: readonly FeedItem[];
+  /** Whoever did what the lines say, and has a name. */
+  readonly people: readonly NamedActor[];
   /** Whether it was read to a line that is enough, and no further. */
   readonly isEnough: boolean;
   /** Whether another page stands after it, and the line after which that one begins. */
@@ -119,28 +127,34 @@ async function feedPage(
     return written(page);
   }
   const lines: FeedItem[] = [];
+  const people: NamedActor[] = [];
   let [isMore, next] = [false, after];
   for await (const { item, end } of page) {
     if (item !== undefined) {
       lines.push(item);
       if (enough(item)) {
-        return { lines, isEnough: true, isMore, after: next };
+        return { lines, people, isEnough: true, isMore, after: next };
       }
     }
     if (end !== undefined) {
       [isMore, next] = [end.why === "limit", end.after];
+      people.push(...(end.people ?? []));
     }
   }
-  return { lines, isEnough: false, isMore, after: next };
+  return { lines, people, isEnough: false, isMore, after: next };
 }
+
+/** The lines about a card, the oldest first, with whoever did what they say and has a name. */
+export type Lines = Pick<FeedRead, "lines" | "people">;
 
 /** Reads every line about a card, or gives the refusal of the page that was refused. */
 export async function linesOf(
   credentials: Credentials,
   org: string,
   card: string,
-): Promise<FeedItem[] | RefusalDrawn> {
+): Promise<Lines | RefusalDrawn> {
   const lines: FeedItem[] = [];
+  const people: NamedActor[] = [];
   let after: number | undefined;
   for (;;) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- a page says where the next one begins
@@ -149,8 +163,9 @@ export async function linesOf(
       return page;
     }
     lines.push(...page.lines);
+    people.push(...page.people);
     if (!page.isMore) {
-      return lines;
+      return { lines, people };
     }
     ({ after } = page);
   }

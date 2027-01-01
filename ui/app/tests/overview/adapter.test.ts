@@ -44,11 +44,12 @@ function standsOf(reading: Read<Facts>): Stands | string {
 
 /** An ask that waits for the reader's sign-off, on the card of this number, as the page is to draw it. */
 function signOff(number: number, project: string): Asked {
+  const key = `QUI-${String(number)}`;
   return {
     ask: String(number),
     card: `c-${String(number)}`,
     project,
-    thing: { kind: "piece", key: `QUI-${String(number)}`, title: "Move the billing store" },
+    thing: { kind: "piece", key, title: "Move the billing store", href: `/pieces/${key}` },
     wants: { kind: "sign-off" },
     asked: "2026-12-10T12:15:00Z",
     says: "Its checks passed.",

@@ -78,7 +78,7 @@ export async function readDay(
   org: string,
   isNew: (org: string) => Promise<boolean | RefusalDrawn>,
 ): Promise<DayRead | RefusalDrawn> {
-  const listed = await waitingOf(credentials, org);
+  const listed = await waitingOf(credentials, { org });
   if (isRefused(listed)) {
     return listed;
   }

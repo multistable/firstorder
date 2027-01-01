@@ -1,162 +1,125 @@
 // SPDX-License-Identifier: Apache-2.0
-// Where a piece stands, from what the server says of its card.
+// Where a piece stands, as the server says it of its card, and what it asks of the reader.
+import type { KnownAskKind, ListedAsk } from "firstorder/contracts/asks-page";
 import type {
-  AskPut,
+  AlsoPausedView,
   CardView,
   KnownAddressee,
-  KnownAskKind,
   KnownClosing,
+  KnownPart,
   KnownRole,
+  KnownVia,
 } from "firstorder/contracts/card-view";
+import type { KnownStateCode } from "firstorder/contracts/card-why";
 
 import { optionsOf } from "../../../shell/calls.ts";
-import type { Lacking } from "./lacking.ts";
 import type { Asking, Standing } from "../port.ts";
-import { lastLine, type PieceRead, textOf } from "./read.ts";
+import { type PieceRead, textOf } from "./read.ts";
 
-/** Returns the actor whom words or an ask are for, or nothing where they are for more than one. */
-export function addressee(card: CardView, to: string): string | undefined {
-  switch (to) {
-    case "reporter" satisfies KnownAddressee:
-      return card.reporter;
-    case "engineer" satisfies KnownAddressee:
-      return card.engineer;
-    default:
-      return undefined;
-  }
-}
-
-/** Returns whether a card stands in one of these roles, each of them one that the contract knows. */
-function standsIn({ role }: CardView, ...roles: readonly KnownRole[]): boolean {
+/** Returns whether a card waits for a person's yes. Until it has one it ends by a decline, and the server refuses to close it as not planned. */
+export function waitsForYes({ role }: CardView): boolean {
+  const roles: readonly KnownRole[] = ["intake", "waiting_for_yes"];
   return roles.some((known) => known === role);
 }
 
-/** Returns whether a card waits for a person's yes. Until it has one it ends by a decline, and the server refuses to close it as not planned. */
-export function waitsForYes(card: CardView): boolean {
-  return standsIn(card, "intake", "waiting_for_yes");
-}
+/** The parts of those for whom an ask to everyone waits. Whoever only wrote on the card, or made it for somebody else, is none of them. */
+const ANYONE: readonly KnownPart[] = ["owner", "reporter", "holder", "engineer"];
 
-/** An open ask, as it was put, with the instant and the number of the line that put it. */
-export interface Open extends AskPut {
-  readonly asked: string;
-  readonly seq: number;
-}
-
-/** Returns the open asks of a kind that wait for the reader. */
-function openAsks({ card, lines, caller }: PieceRead, kind: KnownAskKind): readonly Open[] {
-  return card.asks.flatMap(({ ask, put, settled, to }) => {
-    const line = lastLine(lines, "ask.put", "ask", ask);
-    const waits =
-      settled === undefined &&
-      put?.kind === kind &&
-      (to === ("everyone" satisfies KnownAddressee) || addressee(card, to) === caller.actor);
-    return waits && line?.at !== undefined ? [{ ...put, asked: line.at, seq: line.seq }] : [];
-  });
-}
-
-/** Returns the questions that wait for the reader, and offer them options. */
-function questionsOf(read: PieceRead): readonly Open[] {
-  return openAsks(read, "question").filter(({ options }) => options.length > 0);
-}
-
-/**
- * Returns the question that an open piece rests on, or nothing where it rests on none: one that the card
- * waits on, as the ask itself says, or else the first, where the card's role is to wait on a person.
- */
-function restsOn(read: PieceRead): Open | undefined {
-  const open = questionsOf(read);
-  return (
-    open.find(({ blocking }) => blocking) ??
-    (standsIn(read.card, "needs_person") ? open[0] : undefined)
-  );
-}
-
-/** Returns the ask to accept the brief as it stands, where that waits for the reader's yes, which no line gave since it was asked for. */
-function yesAsked(read: PieceRead): Open | undefined {
-  const { card, lines } = read;
-  const [ask] = openAsks(read, "acceptance");
-  if (ask === undefined || card.brief === undefined || !waitsForYes(card)) {
-    return undefined;
+/** Returns whether an ask waits for somebody who has these parts on its card. */
+function isFor({ to }: ListedAsk, parts: readonly string[]): boolean {
+  switch (to) {
+    case "everyone" satisfies KnownAddressee:
+      return ANYONE.some((part) => parts.includes(part));
+    case "reporter" satisfies KnownAddressee:
+    case "engineer" satisfies KnownAddressee:
+      return parts.includes(to);
+    default:
+      return false;
   }
-  return lines.some(({ kind, seq }) => kind === "card.accepted" && seq > ask.seq) ? undefined : ask;
 }
 
-/** Returns what an open piece waits for its reader's word on: the question that it rests on, or else the yes to its brief. */
-function waitsOn(read: PieceRead): Open | undefined {
-  return restsOn(read) ?? yesAsked(read);
+/** Returns an ask as the page draws it; nothing for one whose words the reader may not read, or of a kind that no board of a piece draws. */
+function askingOf(listed: ListedAsk): readonly Asking[] {
+  const { kind = "", ask, asked, question } = listed;
+  if (question === undefined) {
+    return [];
+  }
+  switch (kind) {
+    case "question" satisfies KnownAskKind:
+      return [{ kind: "question", ask, asked, question, options: optionsOf(listed) }];
+    case "acceptance" satisfies KnownAskKind:
+      return [{ kind: "brief", ask, asked, why: question }];
+    default:
+      return [];
+  }
 }
 
-/** Returns an open ask as the page draws it. */
-export function askedAs({ kind, ask, asked, question, ...put }: Open): Asking {
-  return kind === ("acceptance" satisfies KnownAskKind)
-    ? { kind: "brief", ask, asked, why: question }
-    : { kind: "question", ask, asked, question, options: optionsOf(put) };
+/** Returns what a piece asks of the reader: each of its open asks that waits for them, those that hold its work up first, and the older before the newer. */
+export function asksOf({ card, asks, reader }: PieceRead): readonly Asking[] {
+  const parts = card.people?.find(({ actor }) => actor === reader)?.parts ?? [];
+  const holdsUp = ({ ask }: ListedAsk): boolean =>
+    card.asks.some((one) => one.ask === ask && one.put?.blocking === true);
+  return asks
+    .filter((one) => isFor(one, parts))
+    .toSorted((one, other) => Number(holdsUp(other)) - Number(holdsUp(one)))
+    .flatMap((one) => askingOf(one));
 }
 
-/** Returns the ask that the page draws of a piece that stands so, where it draws one and was opened at none. */
-export function drawnAsk(read: PieceRead, { kind }: Standing): Open | undefined {
-  return kind === "said" ? waitsOn(read) : undefined;
+/** Returns the ask at which the page's address opens it: a question that offers options, or the yes to the brief, where that waits for the reader. */
+export function openedAt(asks: readonly Asking[], name: string | undefined): Asking | undefined {
+  return asks.find((one) => one.ask === name && (one.kind === "brief" || one.options.length > 0));
 }
 
-/** Returns the ask of an open piece that the page's address names, where it waits for the reader still and is one that the page draws: nothing for one that is settled, or that is another person's, or for a name that no ask has. */
-export function openedAsk(read: PieceRead, name: string | undefined): Open | undefined {
-  const asks = read.card.closed === undefined ? [...questionsOf(read), yesAsked(read)] : [];
-  return asks.find((one) => one !== undefined && one.ask === name);
+/** The doors that a person's acts come through, those of the agent on their own laptop among them. */
+const PERSONS: readonly KnownVia[] = ["page", "cli", "laptop", "linear", "slack"];
+
+/** Returns each pause by which a card stands paused, the first first; none where one of them is no person's, as the program's own, which no board draws. */
+export function pausesOf({ paused }: CardView): readonly AlsoPausedView[] {
+  const pauses = paused === undefined ? [] : [paused, ...(paused.also ?? [])];
+  return pauses.every(({ via }) => PERSONS.some((known) => known === via)) ? pauses : [];
 }
 
-/** The tags that say that a piece is held, the graver first. */
-export const HOLDS = ["quarantined", "paused"] as const;
-
-/** Returns whether a card carries a tag that has an effect. */
-function tagged({ tags }: CardView, id: string): boolean {
-  return tags.some(({ tag, plain }) => tag === id && !plain);
+/** Returns whether a person holds a card. */
+export function isHeldBy({ holder }: CardView, person: string): boolean {
+  return "actor" in holder && holder.actor === person;
 }
 
-/** Returns where a closed piece stands: the one that closed with an answer has a signed board, and no other. */
-function closedAs({ card, lines }: PieceRead, lacking: Lacking): Standing | undefined {
-  const answer = lines.findLast(({ kind }) => kind === "card.closed");
-  return card.closed?.how === ("answer" satisfies KnownClosing) && answer !== undefined
-    ? {
-        kind: "answered",
-        at: card.closed.at,
-        answer: textOf(answer, "words") ?? "",
-        evidence: lacking.evidence,
-      }
+/** Returns that a piece is paused, as the boards draw it, or nothing where they do not. */
+function pausedOf({ card, names, reader }: PieceRead): Standing | undefined {
+  const [first, ...also] = pausesOf(card).map(({ by, at }) => ({
+    by: { name: names.said(by), you: by === reader },
+    at,
+  }));
+  return first === undefined ? undefined : { kind: "paused", ...first, also };
+}
+
+/** Returns that a piece closed with an answer, or nothing where it closed otherwise, or where the reader may not read the answer. */
+function answeredOf({ card: { closed }, lines }: PieceRead): Standing | undefined {
+  const line = lines.findLast(({ kind }) => kind === "card.closed");
+  const answer = line === undefined ? undefined : textOf(line, "words");
+  return closed?.how === ("answer" satisfies KnownClosing) && answer !== undefined
+    ? { kind: "answered", at: closed.at, answer, evidence: [] }
     : undefined;
 }
 
-/** Returns where a piece stands that was put aside or paused, by the line that tagged it so. */
-function held({ card, lines, caller }: PieceRead, { name }: Lacking): Standing | undefined {
-  const hold = HOLDS.find((tag) => tagged(card, tag));
-  const line = hold === undefined ? undefined : lastLine(lines, "tag.added", "tag", hold);
-  if (hold === undefined || line?.at === undefined || line.actor === undefined) {
-    return undefined;
-  }
-  const { at, actor } = line;
-  return hold === "paused"
-    ? { kind: hold, by: { name: name(actor), you: actor === caller.actor }, at }
-    : { kind: "said", says: undefined };
-}
-
 /**
- * Returns where a piece stands, or nothing where the server does not say it whole, as of an agent at
- * work, or no signed board draws it. A hold is said before anything else but the piece's end, so that a
- * piece that is paused while its agent still runs is said to be paused, and its agent is not told of.
+ * Returns where a piece stands: by the server's own code for it, and by no second rule. Four of the codes have a
+ * signed board, each where the rest of what the board says is known. Of every other piece the page says the
+ * server's sentence as it comes, or none where the server would not say where the piece stands.
  */
-export function standingOf(read: PieceRead, lacking: Lacking): Standing | undefined {
-  const { card } = read;
-  if (card.closed !== undefined) {
-    return closedAs(read, lacking);
+export function standingOf(read: PieceRead): Standing {
+  const { card, why, reader } = read;
+  const said: Standing = { kind: "said", says: why?.says };
+  switch (why?.code ?? "") {
+    case "paused" satisfies KnownStateCode:
+      return pausedOf(read) ?? said;
+    case "taken" satisfies KnownStateCode:
+      return isHeldBy(card, reader) && card.closed === undefined ? { kind: "taken-over" } : said;
+    case "in_line" satisfies KnownStateCode:
+      return { kind: "waiting" };
+    case "closed" satisfies KnownStateCode:
+      return answeredOf(read) ?? said;
+    default:
+      return said;
   }
-  if (HOLDS.some((tag) => tagged(card, tag))) {
-    return held(read, lacking);
-  }
-  if (card.holder.who === "person") {
-    const mine = "actor" in card.holder && card.holder.actor === read.caller.actor;
-    return mine ? { kind: "taken-over" } : undefined;
-  }
-  if (waitsOn(read) !== undefined) {
-    return { kind: "said", says: undefined };
-  }
-  return standsIn(card, "waiting_to_start") ? { kind: "waiting" } : undefined;
 }
