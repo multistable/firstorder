@@ -25,6 +25,14 @@ use crate::serve::{LOCAL, fresh, local, signalled, stopped};
 /// The contract of what the four calls take and answer, as the repository holds it.
 const POOL_RUNNER: &str = include_str!("../../../../../../contracts/pool-runner.json");
 
+/// What that contract calls the answer of each of the four calls, in the order of [`calls`].
+const ANSWERED: [&str; 4] = [
+    "RegisterAnswered",
+    "ClaimAnswered",
+    "ReturnAnswered",
+    "RetireAnswered",
+];
+
 /// The runner (of a pool) that makes every call here.
 const RUNNER: &str = "runner-1";
 
@@ -142,13 +150,7 @@ async fn a_pools_own_token_alone_opens_its_endpoints_and_opens_no_other() {
             assert!(defined(POOL_RUNNER, "Refused", answer), "{answer}");
         }
     }
-    let names = [
-        "RegisterAnswered",
-        "ClaimAnswered",
-        "ReturnAnswered",
-        "RetireAnswered",
-    ];
-    for ((status, answer), name) in answers.iter().zip(names) {
+    for ((status, answer), name) in answers.iter().zip(ANSWERED) {
         assert_eq!(*status, 200, "{answer}");
         assert!(defined(POOL_RUNNER, name, answer), "{name}: {answer}");
     }

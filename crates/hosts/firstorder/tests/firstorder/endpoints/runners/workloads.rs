@@ -10,7 +10,7 @@ use flow_application::{Pool, Proof};
 use pg::{Bound, TestDatabase};
 use serde_json::{Value, json};
 
-use super::{POOL_RUNNER, at_each, defined, refused};
+use super::{ANSWERED, POOL_RUNNER, at_each, defined, refused};
 use crate::by_hand;
 use crate::calls::clock::now;
 use crate::calls::{by, http, made_up_of, pairs, place};
@@ -126,13 +126,7 @@ async fn a_pool_calls_by_the_token_that_its_cluster_signs_for_it_and_by_no_other
     let asked = second.times(DESCRIPTION).await;
     test.remove().await.unwrap();
 
-    let names = [
-        "RegisterAnswered",
-        "ClaimAnswered",
-        "ReturnAnswered",
-        "RetireAnswered",
-    ];
-    for ((status, answer), name) in answers.iter().zip(names) {
+    for ((status, answer), name) in answers.iter().zip(ANSWERED) {
         assert_eq!(*status, 200, "{answer}");
         assert!(defined(POOL_RUNNER, name, answer), "{name}: {answer}");
     }

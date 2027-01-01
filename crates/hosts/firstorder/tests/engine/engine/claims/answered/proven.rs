@@ -100,6 +100,19 @@ fn issued(id: &str, subject: &str) -> Pool {
     }
 }
 
+/// Returns each log line of a pool that was not proven among `lines`, without the time at which it was written.
+fn unproven(lines: &[String]) -> Vec<Value> {
+    lines
+        .iter()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|line| line["event"] == "flow.pool_proof")
+        .map(|mut line| {
+            line.as_object_mut().unwrap().remove("timestamp").unwrap();
+            line
+        })
+        .collect()
+}
+
 /// A call of a pool that is kept with an issuer and a subject is proven by that workload's token alone, for that pool's audience and while the token lasts by the store's time; and each that is not proven is one log line, which says the case, and nothing of the token.
 ///
 /// Scenario: `local` has the pool `own`, which a token that an issuer signs for one subject proves, the pool `main`, which a pool token proves, and no pool `none`. The store's time is 6 s. Calls of `own` show a text of which the issuers say, in turn, that it is the subject's, for `own`'s audience, and ends at 7 s; the same, but that it ends at 6 s; that it is for the audience of the pool `main`, and for that of the pool `own` of `beta`; that it is of another subject; that the cell does not name the issuer; that another issuer gave it; that its signature is wrong; that the issuer does not answer; and that it answers as no issuer does. Then a call of `main` and one of `none` show the text of which the issuers would say the first.
@@ -186,16 +199,7 @@ async fn a_pools_call_is_proven_by_its_own_workloads_token_and_each_refusal_is_o
         let holds = lines.iter().find(|line| line.contains(hidden));
         assert_eq!(holds, None, "{hidden}");
     }
-    let lines: Vec<Value> = lines
-        .iter()
-        .map(|line| serde_json::from_str::<Value>(line).unwrap())
-        .filter(|line| line["event"] == "flow.pool_proof")
-        .map(|mut line| {
-            line.as_object_mut().unwrap().remove("timestamp").unwrap();
-            line
-        })
-        .collect();
-    assert_eq!(lines, told);
+    assert_eq!(unproven(&lines), told);
 }
 
 /// A pool whose kept subject is none that an issuer gives is a failure of the store's own, so that its runner (of a pool) is told of no token, and nobody is asked.

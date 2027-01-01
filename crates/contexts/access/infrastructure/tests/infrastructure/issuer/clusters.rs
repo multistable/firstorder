@@ -325,10 +325,10 @@ async fn a_clusters_key_published_since_is_found() {
 /// - at the hour, it is refused as of an unknown key, and the description and the keys were read again: the keys twice, as of any token of a key that is not among those just read.
 #[tokio::test]
 async fn a_key_that_a_cluster_withdrew_is_believed_for_an_hour_at_most() {
-    let [taken, next] = ["taken", "next"].map(Signer::new);
-    let stand_in = StandIn::of_a_cluster(&taken).await;
+    let [withdrawn, next] = ["withdrawn", "next"].map(Signer::new);
+    let stand_in = StandIn::of_a_cluster(&withdrawn).await;
     let name = stand_in.address();
-    let (cell, token) = (issuers(&[&name]), taken.token(&runner(&stand_in)));
+    let (cell, token) = (issuers(&[&name]), withdrawn.token(&runner(&stand_in)));
     let asked = Instant::now();
     vouched(&cell, &name, &token).await.unwrap();
     let first = Instant::now();
