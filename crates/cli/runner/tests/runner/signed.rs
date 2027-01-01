@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use firstorder_runner::testing::{Act, Call, EngineKey, Fault, LauncherInMemory, ProgramOfAPool};
-use firstorder_runner::{Orders, Outcome, Runner, Unstarted, WhyUnstarted};
+use firstorder_runner::{Orders, Outcome, Runner, Unstarted};
 use serde_json::{Map, Value, json};
 use wire::Open;
 use wire::board::CardId;
@@ -81,8 +81,8 @@ fn beside_a_good_one(odd: HandedClaim) -> Round {
     (outcome, returns(&program), launcher.acts())
 }
 
-/// Returns the round in which card 1's attempt alone was not started, for `why`, and was returned as never started for `said`.
-fn unstarted(why: WhyUnstarted, said: WhyNeverStarted) -> Round {
+/// Returns the round in which card 1's attempt alone was not started, and was returned as never started, each for `why`.
+fn unstarted(why: WhyNeverStarted) -> Round {
     let outcome = Outcome {
         unstarted: vec![Unstarted {
             attempt: attempt(1),
@@ -90,7 +90,7 @@ fn unstarted(why: WhyUnstarted, said: WhyNeverStarted) -> Round {
         }],
         ..Outcome::default()
     };
-    let returned = (ReturnedLoss::NeverStarted, Some(Open::Known(said)));
+    let returned = (ReturnedLoss::NeverStarted, Some(Open::Known(why)));
     (outcome, vec![returned], vec![Act::Started(signed(2))])
 }
 
@@ -167,16 +167,15 @@ fn an_order_that_the_engine_did_not_sign_starts_nothing() {
         },
     ];
 
-    let unsigned = beside_a_good_one(claim(1));
+    let unsigned = beside_a_good_one(HandedClaim {
+        signed_order: None,
+        ..claim(1)
+    });
     let refused = wrong.map(|signed| beside_a_good_one(with(claim(1), signed)));
 
-    assert_eq!(
-        unsigned,
-        unstarted(WhyUnstarted::Unsigned, WhyNeverStarted::Unsigned)
-    );
+    assert_eq!(unsigned, unstarted(WhyNeverStarted::Unsigned));
     for round in refused {
-        let why = WhyUnstarted::WrongSignature;
-        assert_eq!(round, unstarted(why, WhyNeverStarted::WrongSignature));
+        assert_eq!(round, unstarted(WhyNeverStarted::WrongSignature));
     }
 }
 
@@ -188,39 +187,32 @@ fn an_order_that_the_engine_did_not_sign_starts_nothing() {
 /// - each time, card 1's attempt is returned as never started, by why, and nothing of it is started; and card 2's is, where it was handed out.
 #[test]
 fn an_order_that_was_signed_for_elsewhere_or_for_before_starts_nothing() {
-    let attempt = || {
-        (
-            WhyUnstarted::AnotherAttempt,
-            WhyNeverStarted::AnotherAttempt,
-        )
-    };
-    let pool = || (WhyUnstarted::AnotherPool, WhyNeverStarted::AnotherPool);
-    for (field, value, (why, said)) in [
-        ("card", json!(CardId::numbered(9)), attempt()),
-        ("turn", json!(2), attempt()),
-        ("attempt", json!(2), attempt()),
-        ("org", json!("another"), pool()),
-        ("pool", json!("another"), pool()),
+    let (attempt, pool) = (
+        WhyNeverStarted::AnotherAttempt,
+        WhyNeverStarted::AnotherPool,
+    );
+    for (field, value, why) in [
+        ("card", json!(CardId::numbered(9)), attempt),
+        ("turn", json!(2), attempt),
+        ("attempt", json!(2), attempt),
+        ("org", json!("another"), pool),
+        ("pool", json!("another"), pool),
     ] {
         let round = beside_a_good_one(signed_with(1, |order| order[field] = value));
-        assert_eq!(round, unstarted(why, said), "{field}");
+        assert_eq!(round, unstarted(why), "{field}");
     }
 
     let newer = text_of(&claim_with(1, |order| order["v"] = json!(2)));
-    let of_its_shape =
-        "A work order of the shape 2 is not one that this program knows: it reads the shape 1.";
-    let of_its_text = "EOF while parsing a value at line 1 column 0";
-    for (text, why) in [(newer.as_str(), of_its_shape), ("", of_its_text)] {
+    for text in [newer.as_str(), ""] {
         let round = beside_a_good_one(with(claim(1), engine().signs(text)));
-        let why = WhyUnstarted::Unreadable(why.to_owned());
-        assert_eq!(round, unstarted(why, WhyNeverStarted::Unreadable));
+        assert_eq!(round, unstarted(WhyNeverStarted::Unreadable), "{text}");
     }
 
     let program = ProgramOfAPool::new(runner().id);
     let launcher = LauncherInMemory::default();
     program.offer(signed(1));
     let outcome = keyed().round(&program, &launcher, || last_time().plus_seconds(1));
-    let (expected, returned, _) = unstarted(WhyUnstarted::TooLate, WhyNeverStarted::TooLate);
+    let (expected, returned, _) = unstarted(WhyNeverStarted::TooLate);
     let late = (outcome, returns(&program), launcher.acts());
     assert_eq!(late, (expected, returned, Vec::new()));
 }
@@ -251,8 +243,7 @@ fn what_the_program_writes_beside_a_signed_order_is_never_read() {
     };
     let acts = vec![Act::Started(from), Act::Started(signed(2))];
     assert_eq!(started, (Outcome::default(), Vec::new(), acts));
-    let why = WhyUnstarted::AnotherPool;
-    assert_eq!(refused, unstarted(why, WhyNeverStarted::AnotherPool));
+    assert_eq!(refused, unstarted(WhyNeverStarted::AnotherPool));
 }
 
 /// A runner that checks its orders hands its launcher no word of when a claim was handed out, since nothing signs that; one that was given no key hands on what the claim says.

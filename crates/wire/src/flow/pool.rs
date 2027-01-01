@@ -243,6 +243,12 @@ impl AttemptToken {
     fn not_empty(schema: &mut Schema) {
         schema.insert("minLength".to_owned(), 1.into());
     }
+
+    /// Returns the token as what runs the attempt shows it.
+    #[must_use]
+    pub const fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
 }
 
 impl TryFrom<String> for AttemptToken {

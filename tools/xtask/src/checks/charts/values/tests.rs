@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The objects of a schema that take keys they do not name; each chart's schema, held to the program's published contracts where it restates one of their patterns; the pool's rule of admission, held to the program's limit of a turn; and, in `shared`, what both charts have, held to be one text.
+//! The objects of a schema that take keys they do not name; each chart's schema, held to the program's published contracts where it restates one of their patterns; the pool's rule of admission, held to the program's limit of a turn; in `admission`, what the pool's chart says twice of its rules; and, in `shared`, what both charts have, held to be one text.
 
 use serde_json::{Value, json};
 
 use super::{Opening, opened};
 
+mod admission;
 mod shared;
 
 /// Returns the pointer of each open object, in order.
@@ -384,23 +385,34 @@ fn numbers<'a>(text: &'a str, opening: &str) -> Vec<&'a str> {
         .collect()
 }
 
-/// The pool's rule of admission lets a session's Job run for as long as the program lets a turn, and no longer: the seconds that the rule asks for are the minutes of `TURN_MINUTES`.
+/// The pool's rule of admission lets a session's Job run for as long as the program lets a turn, and no longer: the seconds that the rule asks for are the minutes of `TURN_MINUTES`, and so are those that the chart's page names and those that the runner gives a Job at the most.
 ///
-/// Scenario: the constant `TURN_MINUTES` of the flow context's `turn.rs`, and the template of the chart `firstorder-pool` that holds the rule for a Job; each read as the repository keeps it.
+/// Scenario: the constant `TURN_MINUTES` of the flow context's `turn.rs`, the template of the chart `firstorder-pool` that holds the rule for a Job, that chart's page, and the source of the runner that makes the Job; each read as the repository keeps it.
 ///
 /// Expected behavior:
 /// - `turn.rs` declares the constant, and the test says that it does not where it is not found;
 /// - the rule compares two deadlines, the Job's and its pod's, each with the seconds of those minutes;
-/// - its message names the same seconds, once.
+/// - its message names the same seconds, once, and so does the page, with the minutes;
+/// - the runner gives no Job more.
 #[test]
 fn the_pool_s_rule_lets_a_job_run_for_as_long_as_a_turn_may() {
     let turn = include_str!("../../../../../../crates/contexts/flow/domain/src/turn.rs");
     let rule =
         include_str!("../../../../../../charts/firstorder-pool/templates/admission-jobs.yaml");
+    let page = include_str!("../../../../../../charts/firstorder-pool/README.md");
+    let runner = include_str!("../../../../../../crates/cli/runner/src/cluster/session.rs");
 
     let minutes = numbers(turn, "pub const TURN_MINUTES: u32 = ");
     let compared = numbers(rule, "activeDeadlineSeconds <= ");
     let named = numbers(rule, "`activeDeadlineSeconds` to ");
+    let told = numbers(
+        page,
+        "| `activeDeadlineSeconds` of the Job, and of its pod | ",
+    );
+    let (_, given) = runner
+        .split_once("const LONGEST_SECONDS: i64 = ")
+        .expect("`session.rs` declares no `const LONGEST_SECONDS: i64 = <seconds>;`");
+    let (given, _) = given.split_once(';').unwrap();
 
     let minutes: Option<u32> = minutes.first().and_then(|minutes| minutes.parse().ok());
     let minutes =
@@ -408,4 +420,8 @@ fn the_pool_s_rule_lets_a_job_run_for_as_long_as_a_turn_may() {
     let seconds = (minutes * 60).to_string();
     assert_eq!(compared, [&seconds, &seconds], "the Job's and its pod's");
     assert_eq!(named, [&seconds], "the message's");
+    assert_eq!(told, [&seconds], "the page's");
+    let in_minutes = format!("the longest turn, [{minutes} minutes]");
+    assert!(page.contains(&in_minutes), "{in_minutes}");
+    assert_eq!(given.replace('_', ""), seconds, "the runner's");
 }

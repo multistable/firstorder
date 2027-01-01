@@ -274,8 +274,9 @@
           }
         },
         "secrets": {
-          "description": "The Secrets that its Job may name beside its attempt's own. None unless given.",
+          "description": "The Secrets that its Job may name beside its attempt's own, each once, since each is mounted at a path of its name and a cluster takes no two mounts at one path. None unless given.",
           "type": "array",
+          "uniqueItems": true,
           "items": {
             "description": "The name of a Secret that exists in the sessions' namespace, and never one as an attempt's is named, `fo-` and 32 hexadecimal digits, by which a Job of the other kind could mount it as its own. A secret itself is no value.",
             "type": "string",
