@@ -31,7 +31,7 @@ pub use aside::keep_untaken;
 pub use delivery::Dropped;
 pub use taking::{Taking, take_once};
 pub use unsigned::{Looking, make_unsigned_due};
-pub use why::{CardCalls, CardParts, reader_token_at};
+pub use why::{CardCalls, CardParts};
 
 use filling::situation;
 use stepping::Stepping;
@@ -119,7 +119,7 @@ pub enum Unable {
 ///
 /// # Errors
 ///
-/// [`Failure::Board`] where the board's store fails, or access's as the board's store words the same case, or the store keeps no policy, or one that does not read; [`Failure::HeadBusy`] where another unit holds the head of the organisation's log for longer than the lock is waited for, as a line is written on the card; [`Failure::Flow`] where the flow's store fails, but for a later lease, which answers [`Advanced::Superseded`]; [`Failure::NoSuchCard`] where the board holds no card `card`, which only a due time kept wrongly names here; [`Failure::Refused`] where the board refuses a move that it offered in the same unit, which it cannot while its offer holds, since the move is sent as offered and the card stays locked from the offer's reading to the move; and [`Failure::NoSignature`] where the work order of an offer was not signed. That last leaves what the step kept, and so does a store that fails once the step's unit is kept; of any other, nothing of the unit is kept, but where the connection went while the unit finished, which leaves it unknown whether the unit was kept, as [`Store::finish`] says.
+/// [`Failure::Board`] where the board's store fails, or access's, by access's own code, in a unit of the board's, or the store keeps no policy, or one that does not read; [`Failure::HeadBusy`] where another unit holds the head of the organisation's log for longer than the lock is waited for, as a line is written on the card; [`Failure::Flow`] where the flow's store fails, but for a later lease, which answers [`Advanced::Superseded`]; [`Failure::NoSuchCard`] where the board holds no card `card`, which only a due time kept wrongly names here; [`Failure::Refused`] where the board refuses a move that it offered in the same unit, which it cannot while its offer holds, since the move is sent as offered and the card stays locked from the offer's reading to the move; and [`Failure::NoSignature`] where the work order of an offer was not signed. That last leaves what the step kept, and so does a store that fails once the step's unit is kept; of any other, nothing of the unit is kept, but where the connection went while the unit finished, which leaves it unknown whether the unit was kept, as [`Store::finish`] says.
 pub async fn advance<B, F, T, E, A, S>(
     parts: &EngineParts<B, F, T, E, A, S>,
     lease: LeaseNumber,
@@ -194,7 +194,11 @@ pub(crate) fn unwritten(failure: board_application::Failure) -> Failure {
         | board_application::Failure::Raced
         | board_application::Failure::Misused(_)
         | board_application::Failure::Unread(_)
-        | board_application::Failure::Corrupt(_)) => Failure::Board(failure),
+        | board_application::Failure::Corrupt(_)
+        | board_application::Failure::AnotherStore {
+            code: _,
+            sentence: _,
+        }) => Failure::Board(failure),
     }
 }
 
@@ -211,7 +215,7 @@ enum Locked {
 ///
 /// # Errors
 ///
-/// The board's store's failure, or access's as the board's store words the same case.
+/// The board's store's failure, or access's, by access's own code, in a unit of the board's.
 pub(crate) async fn judged<B: Store, A: access::Store>(
     board: &B,
     access: &A,

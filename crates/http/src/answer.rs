@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What every endpoint answers alike: the envelope that every command answers, with 200 for a result, or the HTTP status of its refusal's class; or lines, for a page of the feed. The refusals here are those that no context words for itself. A request that the program failed is one log line too, which is written here and nowhere before.
 
+use std::borrow::Cow;
+
 use axum::body::Body;
 use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::Response;
@@ -8,7 +10,7 @@ use percent_encoding::percent_decode_str;
 use serde::Serialize;
 use tokio::task::JoinError;
 use wire::access::OrganisationId;
-use wire::endpoints::{Address, Endpoint, LINES};
+use wire::endpoints::{Address, Credential, Endpoint, LINES};
 use wire::{Code, Envelope, Open, Refusal};
 
 /// The media type of an answer that is one object of JSON.
@@ -22,13 +24,21 @@ pub const ELSEWHERE: &str =
     "Name the organisation that the token is of, which the token's own text names after its type.";
 
 /// What to do about a request that shows no token that signs anybody in, at an endpoint that takes a laptop's token and an automation's.
-pub const NOT_SIGNED_IN: &str = "Call with a live token of a type that this endpoint takes, a laptop's or an automation's: on this machine's own server, for the organisation `local`, the laptop's that `up` writes to the credentials file of whoever runs it, with the server's address; for an organisation that was made with a first token, that one, its first admin's, in the file that it was written to as the organisation was made; any other is a person's to give: ask whoever runs the server for a token.";
+pub const NOT_SIGNED_IN: &str = "Call with a live token of a type that this endpoint takes, a laptop's or an automation's: on this machine's own server, for the organisation `local`, the laptop's that `up` writes to the credentials file of whoever runs it, with the server's address; for an organisation that was made with a first token, that one, its first admin's, in the file that it was written to as the organisation was made; an automation's is given once, as the automation is made, and one whose token has ended is made anew, under another id, by whoever runs the program on its database; any other is a person's to give: ask whoever runs the server for a token.";
 
 /// What to do about a token that has ended, at such an endpoint.
-pub const TOKEN_ENDED: &str = "Call with a token of ours that has not ended: on this machine's own server, for the organisation `local`, the one that `up`, run again, writes in place of its own that ended; the first token that an organisation was made with is its first admin's, and no command writes another in its place yet; any other is a person's to give: ask whoever runs the server for a token.";
+pub const TOKEN_ENDED: &str = "Call with a token of ours that has not ended: on this machine's own server, for the organisation `local`, the one that `up`, run again, writes in place of its own that ended; the first token that an organisation was made with is its first admin's, and no command writes another in its place yet; an automation's is given once, as the automation is made, and one whose token has ended is made anew, under another id, by whoever runs the program on its database; any other is a person's to give: ask whoever runs the server for a token.";
 
 /// What to do about a request that did nothing, since a store was busy.
 pub const AGAIN: &str = "Make the same request again once the store answers.";
+
+/// What to do about a command that holds a text that no card keeps, each of which the refusal names.
+pub const EMPTY_WORDS: &str =
+    "Give the words that the refusal names, and send the command again under a new key.";
+
+/// What to do about a command whose body or whose card's state its refusal says is not what the command takes.
+pub const BAD_REQUEST: &str =
+    "Send the command again as the refusal's sentence says, under a new key.";
 
 /// What to do about a browser that is signed in as nobody.
 const SIGN_IN_AGAIN: &str =
@@ -44,6 +54,8 @@ pub struct Asked {
     command: String,
     /// The endpoint, by where it is mounted.
     at: Address,
+    /// Each credential that opens the endpoint, as its row of the table says; none where the address is no endpoint of the table.
+    opened_by: &'static [Credential],
     /// The organisation that the request's path names, by its id once its percent-encoding is read, as the endpoint is given it; none where that text is no organisation's id.
     organisation: Option<OrganisationId>,
 }
@@ -52,13 +64,11 @@ impl Asked {
     /// Returns what a request to `uri` asks of the endpoint that is mounted at `at`, which answers it as `command`.
     #[must_use]
     pub fn new(command: &str, at: Address, uri: &Uri) -> Self {
-        let mut parts = at.path.split('/').zip(uri.path().split('/'));
-        let named = parts.find(|(part, _)| *part == "{org}");
-        let named = named.and_then(|(_, sent)| percent_decode_str(sent).decode_utf8().ok());
         Self {
             command: command.to_owned(),
             at,
-            organisation: named.and_then(|text| text.parse().ok()),
+            opened_by: at.row().map_or(&[], |row| row.opened_by),
+            organisation: part(at, "{org}", uri).and_then(|text| text.parse().ok()),
         }
     }
 
@@ -73,6 +83,19 @@ impl Asked {
     pub const fn at(&self) -> Address {
         self.at
     }
+
+    /// Returns each credential that opens the endpoint, as its row of the table says, to which whoever reads a token that the program keeps holds its type.
+    #[must_use]
+    pub const fn opened_by(&self) -> &'static [Credential] {
+        self.opened_by
+    }
+}
+
+/// Returns the text that the path of `uri` holds where that of `at` holds `name`, a part in braces, once its percent-encoding is read; none where `at` has no such part, or where that text is no text of UTF-8.
+pub(crate) fn part<'a>(at: Address, name: &str, uri: &'a Uri) -> Option<Cow<'a, str>> {
+    let mut parts = at.path.split('/').zip(uri.path().split('/'));
+    let (_, sent) = parts.find(|(part, _)| *part == name)?;
+    percent_decode_str(sent).decode_utf8().ok()
 }
 
 /// Why a request is refused, with what to do about it.

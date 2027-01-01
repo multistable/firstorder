@@ -21,7 +21,7 @@ pub trait Names: Send + Sync {
     ///
     /// # Errors
     ///
-    /// The failure of the store that keeps the policy, as access's case of the same meaning: [`Failure::Corrupt`] where it keeps none, or one that does not read.
+    /// The failure of the store that keeps the policy: [`Failure::Busy`] and [`Failure::Lost`] as access's own, and [`Failure::AnotherStore`], by that store's code, where it keeps none, or one that does not read.
     fn called(
         &self,
         person: Option<&Email>,

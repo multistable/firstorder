@@ -10,10 +10,10 @@ use flow_application::{Failure, NoBearer};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use wire::Code;
 use wire::endpoints::{LONGEST_RUNNER, declared};
 use wire::flow::RunnerId;
 use wire::object::PoolSpec;
+use wire::{Code, Refusal};
 
 /// Answers a request of `method` to `uri`, whose path one of the endpoints of a pool holds, and whose `{org}` or `{pool}` is no text once its percent-encoding is read: `bad_request`, before anything else is read.
 pub(crate) fn unread(method: &Method, uri: &Uri) -> Response {
@@ -158,11 +158,14 @@ pub(crate) fn unlooked(failure: &Failure, unsaid: &str) -> Stop {
     failing(failure, not_looked_up(unsaid))
 }
 
-/// The refusal of a call of a pool whose issuer is away, so that nothing says yet whose the call is. It may be made again, and ends nothing.
+/// The refusal of a call of a pool whose issuer is away, for the reason `no_issuer`, so that nothing says yet whose the call is. It may be made again, and ends nothing.
 pub(crate) fn away() -> Stop {
-    Stop::new(
+    let refusal = Refusal::new(
         Code::Away,
         "The issuer that vouches for the pool's runner cannot be asked now, so nothing that the request asks was done.",
+    );
+    Stop::of(
+        refusal.with_reason("no_issuer"),
         "Make the same call again later; while it stays so, whoever runs the program finds in its log which case it is.",
     )
 }

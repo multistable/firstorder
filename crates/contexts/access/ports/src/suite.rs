@@ -113,8 +113,9 @@ pub use sign_in::{
     a_later_invitation_takes_the_place_of_the_one_before,
     a_member_is_found_by_their_identity_and_by_their_address,
     a_member_kept_as_uninvited_is_misused, a_removed_organisations_members_are_not_found,
-    a_unit_says_its_one_time, an_identity_is_bound_to_one_member_alone, bound, identity,
-    invitation, invited, whoever_is_no_person_is_neither_invited_nor_bound,
+    a_unit_says_its_one_time, an_identity_is_bound_to_one_member_alone,
+    an_organisation_is_there_until_it_is_removed, bound, identity, invitation, invited,
+    whoever_is_no_person_is_neither_invited_nor_bound,
 };
 pub use stores::Stores;
 pub use tokens::{

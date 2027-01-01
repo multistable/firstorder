@@ -5,11 +5,11 @@ use access_application::{Unmakeable, make_automation};
 use board_application::{Failure, Store, begin, finish};
 use cli::{AUTOMATION_CREATE, Automating, FirstToken, Refused};
 use pg::{Address, Bound, Transaction};
-use serde_json::Value;
 use wire::access::AutomationMade;
 use wire::{Code, Credentials};
 
-use crate::credentials::{self, Held, removed};
+use super::{Also, details, nowhere};
+use crate::credentials::{self, Held};
 use crate::machine::{drawn, random};
 use crate::refusals::{unkept, unstored};
 
@@ -47,7 +47,10 @@ pub(super) async fn made<B: Store<Unit = Transaction>>(
     let answer = make_automation(&access, unit, organisation, id, actor, &random).await;
     let (unit, token) = match answer.map_err(|failure| unkept(failure, address, DOING, command))? {
         Ok(made) => made,
-        Err(Unmakeable::NoOrganisation) => return Err(nowhere(automating, address)),
+        Err(Unmakeable::NoOrganisation) => {
+            let so = "no automation is made";
+            return Err(nowhere(organisation, address, so, &[Also::Automation(id)]));
+        }
         Err(Unmakeable::Taken) => return Err(taken(automating, address)),
     };
     let credentials = Credentials {
@@ -66,19 +69,12 @@ pub(super) async fn made<B: Store<Unit = Transaction>>(
     })
 }
 
-/// Returns why the automation of `automating` is not known to be made, whose unit ended on the database at `address` with `failure`. A lost answer leaves it unknown whether it was kept, and leaves the file, as [`unknown`] says; after any other failure it is known that nothing was, and the file is removed.
+/// Returns why the automation of `automating` is not known to be made, whose unit ended on the database at `address` with `failure`, as [`super::unfinished`] says it: a lost answer leaves the file, as [`unknown`] says, and any other failure removes it.
 fn unfinished(failure: Failure, automating: &Automating, address: &Address) -> Box<Refused> {
-    match failure {
-        Failure::Lost => unknown(automating, address),
-        Failure::Busy(_)
-        | Failure::Raced
-        | Failure::Misused(_)
-        | Failure::Unread(_)
-        | Failure::Corrupt(_) => match removed(&automating.first_token.file) {
-            Ok(()) => unstored(failure, address, DOING, AUTOMATION_CREATE.words),
-            Err(left) => left,
-        },
-    }
+    let (file, command) = (&automating.first_token.file, AUTOMATION_CREATE.words);
+    super::unfinished(failure, file, address, DOING, command, || {
+        unknown(automating, address)
+    })
 }
 
 /// The refusal `answer_lost` of the making of `automating`, which was sent to the database at `address` and whose answer was lost. It is not `away`, since the same line does not make the automation while its file is there, whatever the database kept; and it says what each of the two refusals of that line, [`taken`] and [`there`], then means.
@@ -97,19 +93,6 @@ fn unknown(automating: &Automating, address: &Address) -> Box<Refused> {
     with_file(refused, automating, address)
 }
 
-/// The refusal `no_organisation` of `automating`, whose organisation the database at `address` does not keep, or keeps as removed.
-fn nowhere(automating: &Automating, address: &Address) -> Box<Refused> {
-    let refused = Refused::new(
-        Code::NoOrganisation,
-        &format!(
-            "The database at `{address}` keeps no organisation `{}`, or it was removed, so no automation is made.",
-            automating.organisation
-        ),
-        "Run `org list` on the same database, and name an organisation that it lists and does not say is removed.",
-    );
-    refused.told(of(automating, address))
-}
-
 /// The refusal `already_exists` of `automating`, whose id its organisation, on the database at `address`, has given already. It says that the automation is made, and not by which run, since no file is looked in: a run whose answer was lost, or that was cut short, may have made it, or another one since; and the server tells whether the token that the first of these left is its own.
 fn taken(automating: &Automating, address: &Address) -> Box<Refused> {
     let refused = Refused::new(
@@ -119,7 +102,7 @@ fn taken(automating: &Automating, address: &Address) -> Box<Refused> {
             said(automating)
         ),
         &format!(
-            "Where an earlier run that was to make it was refused `answer_lost`, or was cut short, that run may have made it: call the server with the token in the file that it wrote, which is `{}` where it was this same line. Where it wrote none, or the server does not know that token, another run made the automation, and the file of that one holds its token. Where you have no file that holds its token, make the automation under another id.",
+            "Where an earlier run that was to make it was refused `answer_lost`, or was cut short, that run may have made it: call the server with the token in the file that it wrote, which is `{}` where it was this same line. Where it wrote none, or the server does not know that token, another run made the automation, and the file of that one holds its token. Where you have no file that holds its token, or that token has ended, make the automation under another id: no command gives it another token.",
             automating.first_token.file.display()
         ),
     );
@@ -149,26 +132,13 @@ fn said(automating: &Automating) -> String {
     format!("automation `{id}` of the organisation `{organisation}`")
 }
 
-/// Returns the details of a refusal of `automating` on the database at `address`.
-fn of(automating: &Automating, address: &Address) -> [(&'static str, Value); 3] {
-    [
-        ("database", Value::from(address.to_string())),
-        (
-            "organisation",
-            Value::from(automating.organisation.to_string()),
-        ),
-        ("automation", Value::from(automating.id.to_string())),
-    ]
-}
-
-/// Returns `refused`, whose fix speaks of the token's file, with the details that [`of`] gives and that file.
+/// Returns `refused`, a refusal of `automating` on the database at `address` whose fix speaks of the token's file, with the automation and that file in its details.
 fn with_file(refused: Box<Refused>, automating: &Automating, address: &Address) -> Box<Refused> {
-    let [database, organisation, automation] = of(automating, address);
-    let shown = automating.first_token.file.display().to_string();
-    refused.told([
-        database,
+    let Automating {
         organisation,
-        automation,
-        ("file", Value::from(shown)),
-    ])
+        id,
+        first_token: FirstToken { file, server: _ },
+    } = automating;
+    let also = [Also::Automation(id), Also::File(file)];
+    details(refused, organisation, address, &also)
 }

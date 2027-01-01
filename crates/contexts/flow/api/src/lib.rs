@@ -17,7 +17,7 @@ use axum::Router;
 use axum::extract::Request;
 use axum::response::Response;
 use firstorder_http::{Asked, PublicAddress, Stop, body, ended, endpoint, shown};
-use flow_application::{NoBearer, PoolCalls, Proving, has_signed_form, pool_token_at};
+use flow_application::{NoBearer, PoolCalls, Proving, has_signed_form, token_at};
 use wire::access::OrganisationId;
 use wire::endpoints::{Address, CLAIM_AT, LIMIT, REGISTER_AT, RETIRE_AT, RETURN_AT};
 use wire::flow::{ClaimCall, RegisterCall, RetireCall, ReturnCall};
@@ -46,16 +46,6 @@ impl Call {
     /// Every call.
     const ALL: [Self; 4] = [Self::Register, Self::Claim, Self::Return, Self::Retire];
 
-    /// Returns its name, which its answer's envelope says.
-    const fn name(self) -> &'static str {
-        match self {
-            Self::Register => "register",
-            Self::Claim => "claim",
-            Self::Return => "return",
-            Self::Retire => "retire",
-        }
-    }
-
     /// Returns where its endpoint is mounted.
     const fn address(self) -> Address {
         match self {
@@ -81,7 +71,6 @@ where
         let (calls, public) = given.clone();
         router.merge(endpoint(
             call.address(),
-            move |_| call.name(),
             unread,
             move |asked, named, request| {
                 let taken = taken(call, asked.clone(), named, request, calls, public);
@@ -102,7 +91,7 @@ async fn taken<C: PoolCalls>(
 ) -> Result<Response, Stop> {
     let (head, sent) = request.into_parts();
     let shown = shown(&head.headers, public.as_ref())?.token();
-    let (calls, pool) = entered(&named, shown, calls).await?;
+    let (calls, pool) = entered(&asked, &named, shown, calls).await?;
     let body = body(&head.headers, sent, LIMIT).await?;
     match call {
         Call::Register => {
@@ -128,18 +117,19 @@ async fn taken<C: PoolCalls>(
     }
 }
 
-/// Returns the calls that `calls` gives for the organisation that a path names, by the first of `named`, and the pool of its that the path names, by the second, once the token that the request shows, as `shown`, is that pool's own. A text that is no pool's token is one that the pool's issuer signed, or none, as [`vouched`] says.
+/// Returns the calls that `calls` gives for the organisation that a path names, by the first of `named`, and the pool of its that the path names, by the second, once the token that the request shows, as `shown`, is that pool's own, and of a type that opens the endpoint that was `asked`. A text that is no pool's token is one that the pool's issuer signed, or none, as [`vouched`] says.
 ///
 /// # Errors
 ///
 /// What [`unproven`] refuses, where it is no live token of a pool of that organisation, nor one that proves the pool; `no_pool` where the path's pool is no id, or is not the token's; [`away`] where the pool's issuer is; and what [`unlooked`] refuses, where the token could not be looked up.
 async fn entered<C: PoolCalls>(
+    asked: &Asked,
     named: &Named,
     shown: Option<&str>,
     calls: impl Fn(&OrganisationId) -> C,
 ) -> Result<(C, Id), Stop> {
     let (organisation, pool) = named;
-    let token = match pool_token_at(organisation, shown) {
+    let token = match token_at(organisation, shown, asked.opened_by()) {
         Ok(token) => token,
         Err(NoBearer::Unknown) => return vouched(named, shown, calls).await,
         Err(why @ (NoBearer::Elsewhere | NoBearer::Ended)) => return Err(unproven(why)),

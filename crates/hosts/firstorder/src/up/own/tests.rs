@@ -204,7 +204,7 @@ fn not_unpacked() -> Vec<Case> {
         (
             NotStarted::NotUnpacked(away),
             Code::Away,
-            Value::Null,
+            json!("not_fetched"),
             json!({ "address": address() }),
             "See that this machine reaches that address",
         ),
@@ -286,8 +286,8 @@ fn not_started() -> Vec<Case> {
 /// Scenario: each case of why no Postgres starts is read as `up` answers it, and then the stop that came before it served.
 ///
 /// Expected behavior:
-/// - each is refused with its own sentence as the message, and with the code, the details, the finer cause and the fix that the two tables give it: `away`, with no finer cause, for the archive that was not fetched, and `database_down` for the others, whose details never hold the cause;
-/// - the stop is `away`, with no finer cause and no details, whose fix is to run `up` again.
+/// - each is refused with its own sentence as the message, and with the code, the details, the finer cause and the fix that the two tables give it: `away` for the archive that was not fetched, and `database_down` for the others, whose details never hold the cause;
+/// - the stop is `away`, for the cause `stopped` and with no details, whose fix is to run `up` again.
 #[test]
 fn each_reason_has_one_next_step_and_none_is_a_bug() {
     for (why, code, cause, details, fix) in not_unpacked().into_iter().chain(not_started()) {
@@ -306,7 +306,14 @@ fn each_reason_has_one_next_step_and_none_is_a_bug() {
         fix,
         "Run `up` again, which goes on from what this run made."
     );
-    assert_eq!((details, reason(&refusal)), (Value::Null, Value::Null));
+    assert_eq!((details, reason(&refusal)), (Value::Null, json!("stopped")));
+}
+
+/// Returns the sentence with which the published contract says what the code `code` means.
+fn published(code: &str) -> String {
+    let contract: Value = serde_json::from_str(REFUSAL).unwrap();
+    let sentence = &contract["$defs"]["Code"]["x-known-values"][code];
+    sentence.as_str().unwrap().to_owned()
 }
 
 /// The published sentence of `database_down` lists the finer causes that `up` gives it, and no other, so that a caller finds there each word that it may meet.
@@ -317,12 +324,8 @@ fn each_reason_has_one_next_step_and_none_is_a_bug() {
 /// - the sentence lists nine causes, each once, and they are those of the cases.
 #[test]
 fn the_published_sentence_lists_each_cause_that_up_gives() {
-    let contract: Value = serde_json::from_str(REFUSAL).unwrap();
-    let sentence = &contract["$defs"]["Code"]["x-known-values"]["database_down"];
-    let (_, after) = sentence
-        .as_str()
-        .and_then(|sentence| sentence.split_once("`reason` says why: "))
-        .unwrap();
+    let sentence = published("database_down");
+    let (_, after) = sentence.split_once("`reason` says why: ").unwrap();
     let listed: Vec<&str> = after.split('`').skip(1).step_by(2).collect();
 
     let given: BTreeSet<String> = not_unpacked()
@@ -336,6 +339,51 @@ fn the_published_sentence_lists_each_cause_that_up_gives() {
     assert_eq!(listed.len(), 9, "{listed:?}");
     let listed: BTreeSet<String> = listed.into_iter().map(str::to_owned).collect();
     assert_eq!(listed, given);
+}
+
+/// The published sentence of `away` lists each finer cause that the program gives it, and no other, those that `up` gives among them, so that a caller finds there each word that it may meet.
+///
+/// Scenario: the sentence that follows "`reason` says which" in the contract's words for `away` is read, whose parts, each after a `;`, begin with a cause between backticks; and so are the finer causes of an archive that was not fetched and of a stop before `up` served.
+///
+/// Expected behavior:
+/// - the sentence lists the nine causes that this test writes out, each once: of a call of the server, of an issuer, of the cloud's credentials, of `up`, of an organisation's making, of an invitation and of `doctor`;
+/// - the two of `up` are among them.
+#[test]
+fn the_published_sentence_lists_each_reason_of_away() {
+    let sentence = published("away");
+    let (_, after) = sentence.split_once("`reason` says which: ").unwrap();
+    let (list, _) = after.split_once(". ").unwrap();
+    let listed: Vec<&str> = list
+        .split("; ")
+        .map(|part| part.split('`').nth(1).unwrap())
+        .collect();
+
+    let given: Vec<String> = not_unpacked()
+        .into_iter()
+        .map(|(why, ..)| unstarted(&why))
+        .chain([stopped()])
+        .filter(|refused| refused.refusal.code() == Code::Away)
+        .map(|refused| reason(&refused).as_str().unwrap().to_owned())
+        .collect();
+
+    assert_eq!(
+        listed,
+        [
+            "no_connection",
+            "late",
+            "no_issuer",
+            "no_credentials",
+            "not_fetched",
+            "stopped",
+            "making_lost",
+            "invitation_lost",
+            "unread",
+        ]
+    );
+    assert_eq!(given.len(), 2, "{given:?}");
+    for cause in given {
+        assert!(listed.contains(&cause.as_str()), "{cause} is not listed");
+    }
 }
 
 /// What a step refuses on the program's own Postgres is told with a fix that a person can follow there, since they named no database.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a turn does about a refusal of a command that it sent, by the refusal's code: true of a program that acts for no person, holds no role, and names no card but its own. What a person does about the same code is said where the board answers a person's.
 
-use firstorder_http::{BAD_KEY, REPORT};
+use firstorder_http::{BAD_KEY, BAD_REQUEST, EMPTY_WORDS, REPORT};
 use wire::{Code, Open};
 
 /// The codes that a turn does nothing about but report, as one pattern: a fault of the program's own, and each that no command of a turn's meets. They stand apart so that the match of every code with its fix is one that a reader takes in.
@@ -95,13 +95,6 @@ const STALE: &str = "Read the turn's card again and decide on it as it stands; s
 
 /// The fix of `key_reused`. The turns of one kind are one actor, and share one space of keys.
 const KEY_REUSED: &str = "Send this command under a key that no other command was given, by this turn or by another of its kind.";
-
-/// The fix of `empty_words`.
-const EMPTY_WORDS: &str =
-    "Give the words that the refusal names, and send the command again under a new key.";
-
-/// The fix of a command whose refusal says in its own sentence what to send in its place.
-const BAD_REQUEST: &str = "Send the command again as the refusal's sentence says, under a new key.";
 
 /// The fix of `leak`. It gives no bytes of the credential: they would be refused again.
 const LEAK: &str = "Write it again without it: say which credential it is and where it is kept, never its characters, and send the command again; its key may be the same, unless the credential stands in that key. Tell a person on the card which credential you have read, so that they can end it.";

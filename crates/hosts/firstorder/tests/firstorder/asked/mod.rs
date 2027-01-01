@@ -7,7 +7,7 @@ use std::path::Path;
 use access_domain::check::{
     At, Board, CallerGrants, Card, Denied, Grant, Missing, Resource, Target, check,
 };
-use access_domain::{DefaultRole, Relation, declares};
+use access_domain::{DefaultRole, Relation};
 use serde_json::{Value, json};
 use wire::access::{Caller, Connector, Kind, Permission, Role, Surface, Turn};
 use wire::board::{ActorId, BoardId, CardId, Via};
@@ -129,8 +129,8 @@ fn grants(name: &str) -> Vec<Grant> {
 /// Returns what the caller `name` declares: a turn, what its kind does; the extension, a create and a comment, which are what the board's table of commands gives one; and nobody else anything.
 fn declared(name: &str) -> BTreeSet<Permission> {
     match name {
-        "build" => declares(Kind::Build),
-        "investigation" => declares(Kind::Investigate),
+        "build" => Kind::Build.declares(),
+        "investigation" => Kind::Investigate.declares(),
         "extension" => BTreeSet::from([Permission::CardCreate, Permission::CardComment]),
         _ => BTreeSet::new(),
     }

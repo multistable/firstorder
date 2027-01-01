@@ -2,7 +2,9 @@
 //! What an endpoint of the board's says to do about a refusal: what the step that refused the request says, or else what the refusal's code gives at that endpoint. How an answer is written is `firstorder_http`'s, alike at every endpoint.
 
 use board_application::Doing;
-use firstorder_http::{BAD_KEY, ELSEWHERE, NOT_SIGNED_IN, REPORT, TOKEN_ENDED, judged};
+use firstorder_http::{
+    BAD_KEY, BAD_REQUEST, ELSEWHERE, EMPTY_WORDS, NOT_SIGNED_IN, REPORT, TOKEN_ENDED, judged,
+};
 use wire::endpoints::Method;
 use wire::{Code, Open, Refusal};
 
@@ -118,10 +120,6 @@ const NOT_AN_ENGINEER: &str = "Name a person whom the policy in force lists as a
 /// The fix of `not_an_owner`.
 const NOT_AN_OWNER: &str = "Name a person whom the policy in force lists as an `owner`, an `engineer` or a `reporter`, or who holds `admin` at the organisation, and send the command again under a new key.";
 
-/// The fix of `empty_words`.
-const EMPTY_WORDS: &str =
-    "Give the words that the refusal names, and send the command again under a new key.";
-
 /// The fix of `leak`, for a person who wrote the words and for a program that sends them.
 const LEAK: &str = "Write it again without it: say which credential it is and where it is kept, never its characters. An example is written as its beginning and `…`. If anybody else saw it, end the key where it was made. Then send the command again; the command's own key may be the same, unless the credential stands in that key.";
 
@@ -143,11 +141,8 @@ const BAD_REF: (&str, &str) = (
     "Read the card by its id or by its key, as its card view gives both.",
 );
 
-/// The fixes of `bad_request`: where a command is sent, and where anything is read.
-const BAD_REQUEST: (&str, &str) = (
-    "Send the command again as the refusal's sentence says, under a new key.",
-    "Ask again as the refusal's sentence says.",
-);
+/// The fix of `bad_request` where anything is read. Where a command is sent it is the one that whoever sends one is given.
+const ASK_AGAIN: &str = "Ask again as the refusal's sentence says.";
 
 /// The fixes of `busy`: where a command is sent, and where anything is read.
 const BUSY: (&str, &str) = (
@@ -264,7 +259,7 @@ const fn known(code: Code, doing: Doing) -> &'static str {
         Code::EmptyWords => EMPTY_WORDS,
         Code::Leak => LEAK,
         Code::BadRef => of(doing, BAD_REF),
-        Code::BadRequest => of(doing, BAD_REQUEST),
+        Code::BadRequest => of(doing, (BAD_REQUEST, ASK_AGAIN)),
         Code::BadKey => BAD_KEY,
         Code::Busy => of(doing, BUSY),
         Code::Bug => REPORT,

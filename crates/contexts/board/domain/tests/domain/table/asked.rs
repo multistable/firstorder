@@ -203,12 +203,10 @@ fn a_command_that_means_no_other_act_asks_its_endpoints_permission_first() {
         let asks = asked(&command, card.as_ref(), &engineer(), &BTreeMap::new());
 
         match endpoint.asks {
-            Asks::Permission(permission) => {
+            Asks::Permissions { first, also } => {
                 permissions += 1;
-                let expected = Asked::Permissions {
-                    first: permission,
-                    also: BTreeSet::new(),
-                };
+                let also = also.iter().copied().collect();
+                let expected = Asked::Permissions { first, also };
                 assert_eq!(asks, expected, "{name}");
             }
             Asks::Connector => assert_eq!((*name, asks), ("confirm_shown", Asked::Connector)),
