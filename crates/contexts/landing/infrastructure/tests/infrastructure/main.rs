@@ -77,7 +77,7 @@ pub(crate) mod stand_in {
         GitHub::new(outside(), &server.uri(), None).unwrap()
     }
 
-    /// Returns a stand-in in memory that does each of `does`, and the forge that asks it, by no account.
+    /// Returns a stand-in in memory that does each of `does`, and the forge that asks it, by no account. It opens no socket, so a test of a wait begins with its clock stopped: nothing but the clock is waited for.
     pub(crate) fn in_memory(does: Vec<Does>) -> (TestServer, GitHub) {
         let (server, outward) = TestServer::start(does, None).unwrap();
         (server, GitHub::new(outward, GITHUB, None).unwrap())
