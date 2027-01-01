@@ -194,8 +194,8 @@ export function refusedAt<ActPlace extends string>(
 /** The classes of a refusal that another reading can help: what was asked does not fit what stands now, or is there no more. */
 const MOVED_ON: readonly KnownClass[] = ["conflict", "not_found"];
 
-/** Returns whether an ask is over as the page draws it: its answer was refused since the piece moved on, and the page can be read again. Any other refusal leaves its answers, as of an answer with no words, or where nothing answered. */
-function isOver<ActPlace extends string>(
+/** Returns whether an ask is over as the page draws it: its answer was refused since the piece moved on, and the page can be read again. The refusal then takes the place of its question, and "Read it again" that of its answers. Any other refusal leaves both, as of an answer with no words, or where nothing answered. */
+export function isOver<ActPlace extends string>(
   holding: Pick<Holding<unknown, ActPlace>, "refusal">,
   at: ActPlace,
   { readAgain }: Pick<FramePort, "readAgain">,

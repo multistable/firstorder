@@ -183,27 +183,30 @@ test("every ask is drawn as the signed boards draw it", () => {
 /** The refusal of an answer that came too late. */
 const LATE = { message: "The ask is settled already.", code: "already_settled" };
 
-/** Returns an ask whose answer was refused so, or was not. */
-function asking(refused?: typeof LATE): string {
+/** Returns an ask whose answer was refused so, or was not, and that is over or not. */
+function asking(refused?: typeof LATE, over = false): string {
   return parts([
-    <Ask key="ask" wants="Your answer" waited="8 min" says="By day?" refused={refused}>
+    <Ask key="ask" wants="Your answer" waited="8 min" says="By day?" refused={refused} over={over}>
       By day
     </Ask>,
   ]).join("");
 }
 
 /**
- * The refusal of an answer stands in the place of its ask's own line.
+ * The refusal of an answer stands beneath the line of its question, and in its place once the ask is over.
  *
- * Scenario: an ask is drawn as its answer was refused, and as it was not.
+ * Scenario: an ask is drawn as its answer was not refused; as it was, and another may be given; and as it was,
+ * since the ask takes no answer any more.
  *
  * Expected behavior:
- * - the two are the same but for the line of its question, in whose place stands the refusal's.
+ * - the second is the first with the refusal's line after that of the question;
+ * - the third is the first with the refusal's line in the place of that of the question.
  */
-test("the refusal of an answer takes the place of its ask's own line", () => {
+test("the refusal of an answer stands beneath its question, or in its place once the ask is over", () => {
   const question = '<p class="k-text-s now">By day?</p>';
   const refusal = parts([<RefusalLine key="refusal" refused={LATE} />]).join("");
 
   expect(asking()).toContain(question);
-  expect(asking(LATE)).toBe(asking().replace(question, refusal));
+  expect(asking(LATE)).toBe(asking().replace(question, question + refusal));
+  expect(asking(LATE, true)).toBe(asking().replace(question, refusal));
 });

@@ -6,7 +6,7 @@ import { Ask, Asks } from "firstorder-kit/ask";
 import { Paragraph, SectionHead } from "firstorder-kit/text";
 import type { ReactElement } from "react";
 
-import { Answers, refusedAt, takes, turns } from "../../shell/holding.tsx";
+import { Answers, isOver, refusedAt, takes, turns } from "../../shell/holding.tsx";
 import type { Answer, Done } from "../../shell/port.ts";
 import { between } from "../../shell/when.ts";
 import { BUTTONS, type Drawn } from "./drawn.ts";
@@ -54,7 +54,7 @@ function answers({ ask, wants }: Asked, { port, holding }: Drawn): readonly Answ
   }
 }
 
-/** The section Needs you: the asks that waited longest, and the press that brings in those behind them, or puts them back. A refusal stands in the ask whose answer was refused, in the place of its line. While the server is out of reach none can be answered. */
+/** The section Needs you: the asks that waited longest, and the press that brings in those behind them, or puts them back. A refusal stands in the ask whose answer was refused. While the server is out of reach none can be answered. */
 export function NeedsYou({
   asks,
   port,
@@ -78,6 +78,7 @@ export function NeedsYou({
             out={out}
             says={asked.says}
             refused={refusedAt(holding, asked.ask)}
+            over={isOver(holding, asked.ask, port)}
             broughtIn={asked.ask === brought}
           >
             <Answers

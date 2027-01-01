@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import {
   Answers,
   Buttons,
+  isOver,
   Presses,
   RefusedAt,
   refusedAt,
@@ -95,6 +96,7 @@ export function Waits(drawn: Drawn): ReactNode {
         waited={between(waits.since, port.now)}
         says={waits.says}
         refused={refusedAt(holding, waits.at)}
+        over={isOver(holding, waits.at, port)}
         broughtIn={port.piece.opened !== undefined}
       >
         <Answers

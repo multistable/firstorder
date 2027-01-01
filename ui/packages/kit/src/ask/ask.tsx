@@ -67,10 +67,11 @@ type About =
 
 /**
  * One that waits: what it is about, what it wants, how long it has waited, its question or its reason, then
- * a `Button` for each answer. Where its answer was `refused`, that stands in the place of its question
- * (DS-KIT-003). Its wait is hatched where the server is `out` of reach (DS-COND-001). One that a press
- * brings in, or that the page was opened at, is `broughtIn`: its words take the focus as it comes, and none
- * of its answers does.
+ * a `Button` for each answer. Where its answer was `refused`, that stands beneath its question, whose
+ * answers are to be given still; of one that is `over`, which takes none of them any more, it stands in the
+ * question's place (DS-KIT-003). Its wait is hatched where the server is `out` of reach (DS-COND-001). One
+ * that a press brings in, or that the page was opened at, is `broughtIn`: its words take the focus as it
+ * comes, and none of its answers does.
  */
 export function Ask({
   thing,
@@ -80,6 +81,7 @@ export function Ask({
   out = false,
   says,
   refused,
+  over = false,
   broughtIn = false,
   children,
 }: About & {
@@ -88,6 +90,7 @@ export function Ask({
   readonly out?: boolean;
   readonly says: string;
   readonly refused?: RefusalDrawn | undefined;
+  readonly over?: boolean;
   readonly broughtIn?: boolean;
   readonly children: ReactNode;
 }): ReactElement {
@@ -115,11 +118,8 @@ export function Ask({
             </Fact>
           </Facts>
         </div>
-        {refused === undefined ? (
-          <Paragraph textStyle="s">{says}</Paragraph>
-        ) : (
-          <RefusalLine refused={refused} />
-        )}
+        {over ? null : <Paragraph textStyle="s">{says}</Paragraph>}
+        {refused === undefined ? null : <RefusalLine refused={refused} />}
       </div>
       <div className="k-item-acts">{children}</div>
     </li>

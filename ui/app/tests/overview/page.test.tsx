@@ -186,25 +186,25 @@ test("the line under the bar says the day where it is not today", () => {
 });
 
 /**
- * A refusal stands in the ask whose answer was refused, in the place of its own line, and says what the
- * server wrote and no word of the page's.
+ * A refusal stands in the ask whose answer was refused, beneath its question where that may be answered
+ * still, and says what the server wrote and no word of the page's.
  *
  * Scenario: the page is drawn with a refusal of the acceptance, which is the second of its asks.
  *
  * Expected behavior:
- * - the page is as it was without it, but for the line of that ask, which is the refusal's message in bold
- *   and its code, and which is read out: its answers stand, and the other asks are as they were.
+ * - the page is as it was without it, but for one line after that of the ask's own: the refusal's message in
+ *   bold and its code, which is read out. Its answers stand, and the other asks are as they were.
  */
 test("a refusal stands in the ask whose answer was refused", () => {
   const refused = { message: "The plan was revised since.", code: "stale_revision" };
   const refusal = { at: "postgres-revision-4", refused };
   const without = pageAs(framed(today, "desk"));
-  const line = without.findIndex((one) => one.startsWith('"The suite ran clean on 17')) - 1;
+  const line = without.findIndex((one) => one.startsWith('"The suite ran clean on 17'));
 
   expect(pageAs(framed(today, "desk", still(undefined, { refusal })))).toEqual(
     without.toSpliced(
-      line,
-      2,
+      line + 1,
+      0,
       "p .k-text-s .now role=alert",
       "b",
       '"The plan was revised since."',

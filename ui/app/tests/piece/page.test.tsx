@@ -350,6 +350,12 @@ function coded(code: string): string[] {
   return ["span .k-mono-s .note", `"${code}"`];
 }
 
+/** The question, as the ask's own line says it. */
+const QUESTION = [
+  "p .k-text-s .now",
+  '"Count the refunds by the day they settled, or by the day they were made?"',
+] as const;
+
 /** The press that reads the page again, and the two answers of the question. */
 const AGAIN = ["button .k-button .k-button--quiet .k-button--small type=button", '"Read it again"'];
 const BOTH = [
@@ -359,38 +365,46 @@ const BOTH = [
   '"By the day they were made"',
 ];
 
-/** Each way that an answer is refused, on a page that can be read again or not: the refusal, what its line says after the message, and the presses that the ask has. */
+/** Each way that an answer is refused, on a page that can be read again or not: the refusal, what its line says after the message, and what the ask has of its question and of presses. */
 const REFUSALS = [
-  ["since the piece moved on", { ...question, readAgain }, LATE, coded(LATE.code), AGAIN],
-  ["since its ask is gone", { ...question, readAgain }, GONE, coded(GONE.code), AGAIN],
-  ["on a page that cannot be read again", question, LATE, coded(LATE.code), BOTH],
-  ["for its own words", { ...question, readAgain }, EMPTY, coded(EMPTY.code), BOTH],
-  ["by none, since nothing answered", { ...question, readAgain }, { message: "No." }, [], BOTH],
+  ["since the piece moved on", { ...question, readAgain }, LATE, coded(LATE.code), [], AGAIN],
+  ["since its ask is gone", { ...question, readAgain }, GONE, coded(GONE.code), [], AGAIN],
+  ["on a page that cannot be read again", question, LATE, coded(LATE.code), QUESTION, BOTH],
+  ["for its own words", { ...question, readAgain }, EMPTY, coded(EMPTY.code), QUESTION, BOTH],
+  [
+    "by none, since nothing answered",
+    { ...question, readAgain },
+    { message: "No." },
+    [],
+    QUESTION,
+    BOTH,
+  ],
 ] as const;
 
 /**
- * The refusal of an answer stands in the ask itself, in the place of its question, with the next move.
+ * The refusal of an answer stands in the ask itself, with the next move.
  *
  * Scenario: the page that asks its reader something is drawn with their answer refused: since the piece
  * moved on, from a port that can be read again and from one that cannot; since the ask is gone; for what the
  * answer says; and then where nothing answered.
  *
  * Expected behavior:
- * - the ask is as it was before the answer, but that the line of the question is the refusal's message in
- *   bold, with its code where it has one, and that it is read out;
- * - where another reading can help, and the page can be read again, one press stands in the place of the
- *   answers, which reads it again; else the answers stand, to be pressed again.
+ * - the ask is as it was before the answer, but for a line that says the refusal's message in bold, with its
+ *   code where it has one, and that is read out;
+ * - where another reading can help, and the page can be read again, that line stands in the place of the
+ *   question, and one press in the place of the answers, which reads the page again;
+ * - else the question stands with the line beneath it, and its answers, to be pressed again.
  */
 test.for(REFUSALS)(
   "an answer that was refused %s is drawn in its ask",
-  ([, port, refused, code, presses]) => {
+  ([, port, refused, code, asks, presses]) => {
     const holding = still({}, { refusal: { at: "ask refunds-day", refused } });
     const page = Body({ port, width: "desk", holding });
-    const asks = partsAs(framed(question, "desk"), "k-item").flat();
-    const line = asks.findIndex((one) => one.startsWith('"Count the refunds')) - 1;
+    const before = partsAs(framed(question, "desk"), "k-item").flat();
 
     expect(partsAs(page, "k-item").flat()).toEqual([
-      ...asks.slice(0, line),
+      ...before.slice(0, before.indexOf(QUESTION[1]) - 1),
+      ...asks,
       "p .k-text-s .now role=alert",
       "b",
       `"${refused.message}"`,

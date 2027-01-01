@@ -52,8 +52,8 @@ export function Refusal({ refused }: { readonly refused: RefusalDrawn }): ReactE
 }
 
 /**
- * A refusal in a list, in the place of the item's own line and with no box: its message, then its details
- * and its code in small mono. A screen reader says it as it comes.
+ * A refusal in a list, a line of its item and with no box: its message, then its details and its code in
+ * small mono. A screen reader says it as it comes.
  */
 export function RefusalLine({ refused }: { readonly refused: RefusalDrawn }): ReactElement {
   const said = [...detailed(refused), ...(refused.code === undefined ? [] : [refused.code])];
