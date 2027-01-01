@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The launcher over a cluster, beside what the suite asks of every launcher: what an attempt's Secret holds, which claims it starts nothing from, what it does where a cluster refuses a making or never answers one, and which Job a removal takes.
 
+use std::time::Duration;
+
 use firstorder_runner::suite::{Fault, PoolUnderTest as _};
 use firstorder_runner::testing::{ClusterInMemory, ClusterPlay, EngineKey};
 use firstorder_runner::{Held, Launcher as _, Standing};
@@ -270,6 +272,57 @@ fn a_removal_takes_no_other_job_of_the_name() {
     assert_eq!(ending, Some(Value::Null));
     assert_eq!(again, Ok(()));
     assert_eq!(pool.launcher.held(), Ok(Vec::new()));
+}
+
+/// A list that fails while a removal waits says nothing of the attempt, and is never read as one that has nothing of it: the next attempt of its card would start beside a session that is still ending.
+///
+/// Scenario: card 1's attempt is removed, each time in a cluster of its own: where the first two lists after its Job was asked to go are refused, and the next ones are not; and where each of them is refused.
+///
+/// Expected behavior:
+/// - the first removal succeeds, once nothing of the attempt runs;
+/// - the second fails, after the five seconds that a removal waits, and the attempt runs still.
+#[test]
+fn a_list_that_fails_while_a_removal_waits_is_not_taken_for_gone() {
+    for (refused, succeeds) in [(2, true), (20, false)] {
+        let pool = OverACluster::default();
+        pool.launcher.start(&claim(1)).unwrap();
+        let plays = [
+            vec![ClusterPlay::Answer; 3],
+            vec![ClusterPlay::Refuse(500, "InternalError"); refused],
+        ];
+        pool.cluster.play(plays.concat());
+
+        let (removal, took) = pool.timed(|launcher| launcher.remove(attempt(1)));
+
+        assert_eq!(pool.runs(attempt(1)), !succeeds, "{refused}: {removal:?}");
+        assert_eq!(removal.is_ok(), succeeds, "{refused}");
+        let waited = took >= Duration::from_secs(5);
+        assert_eq!(waited, !succeeds, "{refused}: {took:?}");
+    }
+}
+
+/// A claim whose Job is being removed is no failed start: a failed one is handed back as never started, and its session may be ending still.
+///
+/// Scenario: card 1's attempt runs, and is removed, and its pod does not go; then its claim is started again.
+///
+/// Expected behavior:
+/// - the removal fails, since something of the attempt is there still;
+/// - the start succeeds, makes nothing, and the pool holds the attempt, of which one session began.
+#[test]
+fn a_claim_whose_job_is_being_removed_is_no_failed_start() {
+    let pool = OverACluster::default();
+    pool.launcher.start(&claim(1)).unwrap();
+    pool.fail_at(vec![Fault::Removing(attempt(1))]);
+    let removal = pool.launcher.remove(attempt(1));
+    let there = pool.cluster.paths();
+
+    let start = pool.launcher.start(&claim(1));
+
+    assert!(removal.is_err(), "its pod is there");
+    assert_eq!(start, Ok(()));
+    assert_eq!(pool.cluster.paths(), there);
+    assert_eq!(pool.launcher.held(), Ok(the_first()));
+    assert_eq!(pool.started(attempt(1)), 1);
 }
 
 /// A removal whose answer never came succeeds once the attempt is gone, and an attempt whose Job somebody removed is removed only once the pod that was left is over, since no runner can end that one.
