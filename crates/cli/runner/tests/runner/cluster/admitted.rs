@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The Job and the Secret that the launcher makes, held to what the chart of a pool lets in. Of each of the chart's rendered copies, the file of the sessions' values is taken as the program reads it, the Job is made of it, and that copy's own rule of admission judges the Job, expression by expression, as a cluster that has it would; and the Job is the very one that the chart's trial makes. So neither the chart nor the launcher moves alone. The rule over pods is judged by the trial's own pod, since the launcher makes none. That a real cluster judges so is a trial's to say.
+//! The Job and the Secret that the launcher makes, held to what the chart of a pool lets in. Of each of the chart's rendered copies, the file of the sessions' values is taken as the program reads it, the Job is made of it, and that copy's own rule of admission judges the Job, expression by expression, as a cluster that has it would; and the Job is the very one that the chart's trial makes. So neither the chart nor the launcher moves alone. The file and the rule are made of one text, so what that text gives each kind of session is held to the chart's values themselves. The rule over pods is judged by the trial's own pod, since the launcher makes none. That a real cluster judges so is a trial's to say.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -12,6 +12,7 @@ use firstorder_runner::{ClusterLauncher, ClusterPool, Launcher as _, PoolName, S
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 use tokio::runtime::Builder;
+use wire::flow::SessionKind;
 
 use crate::made::claim_with;
 
@@ -30,6 +31,10 @@ const RENDERED: [(&str, &str); 3] = [
         include_str!("../../../../../../charts/firstorder-pool/ci/rendered/yaml-words.yaml"),
     ),
 ];
+
+/// The example's values themselves, as a person gives them to the chart.
+const VALUES: &str =
+    include_str!("../../../../../../charts/firstorder-pool/ci/values/example.yaml");
 
 /// The kinds of session, as an order names them.
 const KINDS: [&str; 2] = ["build", "investigate"];
@@ -222,6 +227,33 @@ fn the_job_that_is_made_meets_each_line_of_the_charts_rule() {
             assert_eq!(judged("jobs", &job), None, "{values}: {kind}");
             assert_eq!(judged("secrets", &secret), None, "{values}: {kind}");
         }
+    }
+}
+
+/// Each kind of session is given what the chart's values give that kind, and nothing of the other's: the Job and the rule are made of one text, so a value that the chart took from the wrong place is the same in both, and neither refuses the other.
+///
+/// Scenario: the example's values are read as they are written, and beside them the file of the sessions' values that the chart renders of them. They give each kind an image, a share of a machine and a list of Secrets, none of which is the other kind's or the chart's own.
+///
+/// Expected behavior:
+/// - the file gives each kind the service account of its name, and the image, the processor, the memory, the scratch space, the Secrets and the root that its values say, and nothing else.
+#[test]
+fn each_kind_of_session_is_given_what_the_charts_values_give_it() {
+    let values: Value = serde_saphyr::from_str(VALUES).unwrap();
+    let written = Chart::example().sessions().values.kinds;
+
+    for (kind, written) in KINDS.into_iter().zip([written.build, written.investigate]) {
+        let given = &values["sessions"]["kinds"][kind];
+        let image = ["/image/repository", "/image/digest"].map(|part| text(given, part));
+        let expected = SessionKind {
+            account: format!("firstorder-pool-{kind}"),
+            image: Some(image.join("@")),
+            cpu: text(given, "/resources/cpu"),
+            memory: text(given, "/resources/memory"),
+            scratch: text(given, "/resources/scratch"),
+            secrets: serde_json::from_value(given["secrets"].clone()).unwrap(),
+            writable_root: given["writableRoot"] == true,
+        };
+        assert_eq!(written, expected, "{kind}");
     }
 }
 
