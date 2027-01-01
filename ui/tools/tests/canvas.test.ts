@@ -12,7 +12,7 @@
 // take, says each file of the canvas that is stale, leaves the signed-off sheet as it stands, and
 // stops where a board has no height, or a height no board.
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { beforeAll, expect, test } from "vitest";
@@ -104,11 +104,24 @@ function countsLanded(project: number, head: number, row: number, brief = projec
   return `<p class="k-text-m">${landedLink(project)}</p><div>${facts([landedLink(head), `next: ${PLANS.signIn.milestone.name}`, "$240 of $400"], true)}</div><table><tbody><tr><td>${row} landed · next: ${PLANS.billing.milestone.name}</td></tr></tbody></table><ul><li><p><button class="k-link" type="button" aria-expanded="false" aria-controls="brief-landed">${brief} landed</button></p></li></ul>`;
 }
 
-/** Returns what a check finds in the committed boards, each with its board's path. */
-function faults(check: (source: string) => readonly unknown[]): string[] {
-  return COMMITTED.flatMap(({ path, text }) =>
-    check(text).map((fault) => `${path}: ${String(fault)}`),
-  );
+/** The committed boards, each by its file's name. */
+const BOARDS = COMMITTED.map(({ path, text }) => ({ text, name: basename(path) }));
+
+/** What a reader held of a board, each as the check that finds what breaks it. */
+const RULES = { unsaid, alone, crowded, zones, slowest, strangers, mistitled, untrue, miscounted };
+
+/** What was found in each board asked so far, by its text: a board is asked once, by its own test. */
+const FOUND = new Map<string, readonly string[]>();
+
+/** Returns what breaks a rule in a board, each with its check's name. */
+function broken(source: string): readonly string[] {
+  const found =
+    FOUND.get(source) ??
+    Object.entries(RULES).flatMap(([rule, check]) =>
+      check(source).map((fault) => `${rule}: ${String(fault)}`),
+    );
+  FOUND.set(source, found);
+  return found;
 }
 
 /**
@@ -269,46 +282,66 @@ test("each check of Orchard's list catches the fault planted for it", () => {
 });
 
 /**
- * The committed boards hold the rules that a reader held.
+ * Every board of the canvas `additions` holds the rules that a reader held. Each is a test of its
+ * own, so that no number of boards outgrows the time that one test has.
  *
- * Scenario: every board of the canvas `additions` is read, and every set of `marks.ts`.
+ * Scenario: one committed board is read.
  *
  * Expected behavior:
- * - the canvas has its 24 boards, and their frames number more than 60;
  * - no frame says a never-said word (DS-WORDS-001);
  * - no agent's mark stands alone, but in the alternative not chosen (DS-AGENT-003) and as the planner's signature on its summary (DS-COMMENT-002);
  * - no tile has more than four children (DS-AGENT-001);
  * - each frame says "times in" exactly once (DS-TYPE-005);
  * - every station marked slowest has the oldest piece of its row (DS-LIST-003);
- * - every piece a board names is held in Orchard's one list, open, closed or a decision's, with no
- *   key let off by name; every place that names a piece with its title, tile, row, item, line,
- *   preview or entry, has its title there; and every close told, on a line of what closed or a
+ * - every piece that the board names is held in Orchard's one list, open, closed or a decision's,
+ *   with no key let off by name; every place that names a piece with its title, tile, row, item,
+ *   line, preview or entry, has its title there; and every close told, on a line of what closed or a
  *   plan's entry, is the record's, at its time, by its person, of its kind; and every count of what
  *   closed, what landed and a plan's progress, is the one worked out from its plans' counts, and
- *   each "N landed" that a board draws is among those read: a part of DS-BOARD-005, whose whole,
- *   that everything a board says is invented, a reader holds;
+ *   each "N landed" that the board draws is among those read: a part of DS-BOARD-005, whose whole,
+ *   that everything a board says is invented, a reader holds.
+ */
+test.each(BOARDS)("the committed board $name holds what a reader held of it", ({ text }) => {
+  expect(broken(text)).toEqual([]);
+  // every count of what landed that the board draws is one that the check reads
+  expect(landings(text)).toHaveLength([...text.matchAll(/\b\d+ landed\b/gu)].length);
+});
+
+/**
+ * The committed boards hold the rules that a reader held: the canvas has every one of them, and they
+ * draw what the rules are asked of. It is the test that the design rules name, since a leaf can name
+ * only a test that has one title. In a run of this file each board was asked by its own test, above,
+ * and what that found is read here, so that no board is asked twice.
+ *
+ * Scenario: every board of the canvas `additions` is read, and every set of `marks.ts`.
+ *
+ * Expected behavior:
+ * - the canvas has its 24 boards, and they draw more than 60 frames, more than 20 closes and more
+ *   than 30 counts of what landed;
+ * - no board breaks a rule of those that the test of each board lists;
  * - each set of marks, the roles with the tags, the stations, the steps and the acts, has a
  *   glyph of its own for each member (DS-STATE-001).
  */
 test("the committed boards hold the rules that a reader held", () => {
   // 18, 20 and 21 draw the frame, a short form and what is in force; 19 draws what is set aside
-  expect(COMMITTED).toHaveLength(24);
-  expect(COMMITTED.flatMap(({ text }) => frames(text)).length).toBeGreaterThan(60);
-  expect(faults(unsaid)).toEqual([]);
-  expect(faults(alone)).toEqual([]);
-  expect(faults(crowded)).toEqual([]);
-  expect(faults(zones)).toEqual([]);
-  expect(faults(slowest)).toEqual([]);
-  expect(faults(strangers)).toEqual([]);
-  expect(faults(mistitled)).toEqual([]);
-  expect(faults(untrue)).toEqual([]);
-  expect(faults(miscounted)).toEqual([]);
-  expect(COMMITTED.flatMap(({ text }) => told(text)).length).toBeGreaterThan(20);
-  // every count of what landed that a board draws is one that the check reads
-  const drawn = COMMITTED.flatMap(({ text }) => [...text.matchAll(/\b\d+ landed\b/gu)]).length;
-  expect(drawn).toBeGreaterThan(30);
-  expect(COMMITTED.flatMap(({ text }) => landings(text))).toHaveLength(drawn);
-  // the record's lines drawn are the newest of what closed: no plan's record draws more lines than it holds
+  expect(BOARDS).toHaveLength(24);
+  expect(BOARDS.flatMap(({ text }) => frames(text)).length).toBeGreaterThan(60);
+  expect(BOARDS.flatMap(({ text }) => told(text)).length).toBeGreaterThan(20);
+  expect(BOARDS.flatMap(({ text }) => landings(text)).length).toBeGreaterThan(30);
+  expect(BOARDS.filter(({ text }) => broken(text).length > 0).map(({ name }) => name)).toEqual([]);
+  expect(alike(SETS, GLYPHS)).toEqual([]);
+});
+
+/**
+ * The record's lines that are drawn are the newest of what closed.
+ *
+ * Scenario: the lines of Orchard's record are counted for each plan, beside how many the plan's own
+ * counts give it.
+ *
+ * Expected behavior:
+ * - no plan has more lines in the record than its counts give.
+ */
+test("no plan's record draws more lines than it holds", () => {
   expect(
     Object.keys(PLANS)
       .filter((key): key is PlanKey => key in PLANS)
@@ -316,7 +349,6 @@ test("the committed boards hold the rules that a reader held", () => {
         (plan) => RECORD.filter(({ piece }) => piece?.plan === plan).length > recordLength(plan),
       ),
   ).toEqual([]);
-  expect(alike(SETS, GLYPHS)).toEqual([]);
 });
 
 /**
