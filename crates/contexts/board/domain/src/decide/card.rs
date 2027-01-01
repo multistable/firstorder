@@ -157,7 +157,7 @@ pub(super) fn assign(
     {
         return Err(refuse(
             Code::NotAnEngineer,
-            "The actor is not one of the policy's engineers, and only an engineer answers for a card's work.",
+            "The actor is not one of the round robin's engineers, and only an engineer answers for a card's work.",
         ));
     }
     if card.engineer == Some(command.engineer) {

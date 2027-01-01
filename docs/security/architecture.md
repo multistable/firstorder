@@ -21,7 +21,7 @@ A pool whose list gives general hosts to a kind that may read confidential data 
 
 The holding does not close these:
 
-- What a turn may choose that is no words, which whoever reads the card is told though the words are private: the id of each comment and ask, which the turn makes and which carries 16 bytes; the id of the card that it calls this one a duplicate of; the tags that it may set; and when it writes each. A hijacked investigation could carry a secret out so, a few bytes at a time, to a reader who knows to look.
+- What a turn may choose that is no words, which whoever reads the card is told though the words are private: the id of each comment, ask and link, which the turn makes and which carries 16 bytes; the id of the card that such a link calls this one a duplicate of, which need not exist, so that the command carries 32; the tags that it may set; what it replies to, the moves and the acceptance that it makes and whose words it cites, what it untags and withdraws, and what is said at its end of the turn itself, which is how it ended, its spend and how far it read; and how often, and when, it does each. A hijacked investigation could carry a secret out so, a few bytes at a time, to a reader who knows to look.
 - What a turn last said that it is doing, which its turn host reports: it is words too, and is kept as it was said. No endpoint shows it to anybody yet.
 - An engineer who says what they read in an open comment, an answer or an ask of their own.
 - A person's laptop, whose session reads what its person may, private words among them, and comments as openly as its person does.

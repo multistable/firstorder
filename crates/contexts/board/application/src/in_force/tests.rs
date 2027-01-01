@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the policy in force gives: a declared tag's hold, as the policy writes it, each person's role with an owner's for each admin, and as the policy alone gives it, their name, the first owner, the round robin's engineers, and what each kind of a turn may read. Held here since a caller reads the policy in force through `judging`, which needs access's store beside the board's, and this crate's tests can make no store of access's.
+//! What the policy in force gives: a declared tag's hold, as the policy writes it, each person's role with an owner's for each admin, and as the policy alone gives it, their name, the first owner, the round robin's engineers and so whom a card may be assigned to, and what each kind of a turn may read. Held here since a caller reads the policy in force through `judging`, which needs access's store beside the board's, and this crate's tests can make no store of access's.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use access_application::Email;
-use board_domain::{Data, Engineer, MayRead, Presence};
-use wire::Sample;
-use wire::access::{Kind, Role};
-use wire::board::{ActorId, PolicyNumber};
+use board_domain::{Data, Engineer, MayRead, Presence, decide, evolve};
+use board_ports::Facts;
+use wire::access::{Caller, Kind, Role, Surface};
+use wire::board::{ActorId, Assign, Command, PolicyNumber};
+use wire::log::{Entry, Event};
 use wire::policy::{Hold, People, Person, Policy, Stops, Tag};
+use wire::{Code, Open, Sample};
 
 use super::{first_owner, judging_of, one};
 use crate::judging::Judging;
@@ -278,6 +280,55 @@ fn an_admin_stands_in_the_round_robin_where_no_engineer_has_an_actor() {
             Vec::new()
         ]
     );
+}
+
+/// Returns the code that an admin, the actor numbered 5, is refused with who assigns a card to the actor numbered `n` under `judging`, or none where it is written.
+fn assigned_to(judging: &Judging, n: u128) -> Option<Open<Code>> {
+    let created = Entry::samples()
+        .into_iter()
+        .find(|entry| matches!(entry.event, Event::CardCreated(_)))
+        .unwrap();
+    let card = evolve(None, &created).unwrap();
+    let facts = Facts {
+        today: BTreeMap::new(),
+        from_reporter: None,
+        cause: None,
+    };
+    let given = judging.given(&judging.boards[0], NonZeroU32::MIN, facts, None);
+    let admin = Caller::Person {
+        actor: ActorId::numbered(5),
+        role: Role::Owner,
+        surface: Surface::Page,
+    };
+    let command = Command::Assign(Assign {
+        engineer: ActorId::numbered(n),
+    });
+    let assigned = decide(Some(&card), &command, &admin, &given, created.at);
+    assigned.err().map(|refusal| refusal.code())
+}
+
+/// A card is assigned to whoever stands in the round robin, and to nobody else: to the first owner while no engineer has an actor, and, once one has, to them and no longer to the first owner.
+///
+/// Scenario: the policy lists an engineer, and the one admin is the actor 5. They assign a card to themselves and to the actor 7, while the engineer has no actor; and to both again once the engineer has the actor 7.
+///
+/// Expected behavior:
+/// - first the card is assigned to the actor 5, and the actor 7 is refused `not_an_engineer`;
+/// - then the actor 5 is refused it, and the card is assigned to the actor 7.
+#[test]
+fn a_card_is_assigned_to_whoever_stands_in_the_round_robin_alone() {
+    let people = people(vec![person("engineer@example.com", Role::Engineer)]);
+    let given = [
+        BTreeMap::new(),
+        BTreeMap::from([actor("engineer@example.com", 7)]),
+    ];
+
+    let met = given.map(|actors| {
+        let judging = judged_by(people.clone(), &actors, &[5]);
+        [5, 7].map(|n| assigned_to(&judging, n))
+    });
+
+    let refused = Some(Open::Known(Code::NotAnEngineer));
+    assert_eq!(met, [[None, refused.clone()], [refused, None]]);
 }
 
 /// In every policy, an investigation may read private data, and so has its words held, and a build internal data alone: a team says nothing for it, since no file of the policy says it yet.

@@ -12,9 +12,9 @@ use firstorder_board_domain::{
 use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
-    Addressee, Answer, Ask, AskId, AskKind, AskPut, AskWithdrawn, Assignment, CardAssigned, Close,
-    Closing, Command, Comment, CommentAdded, CommentId, CommentWithdrawn, HeldFor, Move, Need,
-    Role, Why, WithdrawAsk, WithdrawComment,
+    Addressee, Answer, Ask, AskDefault, AskId, AskKind, AskOption, AskPut, AskWithdrawn,
+    Assignment, CardAssigned, Close, Closing, Command, Comment, CommentAdded, CommentId,
+    CommentWithdrawn, HeldFor, Move, Need, Role, Why, WithdrawAsk, WithdrawComment,
 };
 use wire::log::Event;
 use wire::{Code, Open};
@@ -131,14 +131,14 @@ fn a_refusal_of_held_words_says_where_to_write_them() {
     );
 }
 
-/// Returns the line of the held comment 63, and that of the ask that waits on it, both meant as `meant` says.
-fn held(meant: HeldFor) -> [Event; 2] {
+/// Returns the line of the held comment 63, which replies to `reply_to`, and that of the ask that waits on it, both meant as `meant` says.
+fn held(meant: HeldFor, reply_to: Option<CommentId>) -> [Event; 2] {
     let held_for = Some(meant);
     let words = "The customer has no policy.";
     [
         Event::CommentAdded(CommentAdded {
             comment: id(63),
-            reply_to: None,
+            reply_to,
             to: Addressee::Engineer.into(),
             private: true,
             held_for: held_for.clone(),
@@ -182,11 +182,11 @@ fn folded(card: Card, events: &[Event]) -> Card {
 
 /// A held comment is kept private for the card's engineer, with whom it was meant for, and waits for them as an ask that holds its words and takes its id; a card with no engineer is given one, and one that has an engineer keeps them.
 ///
-/// Scenario: an investigation that may read private data comments, for everyone, on a card with no engineer; then privately, for the reporter, on that card once grace is its engineer; and for everyone on the first where nobody is in the round robin. Last, a comment takes the id of an ask that stands on the card.
+/// Scenario: an investigation that may read private data comments, for everyone, on a card with no engineer; then privately, for the reporter, in reply to ada's comment 30, on that card once grace is its engineer; and for everyone on the first where nobody is in the round robin. Last, a comment takes the id of an ask that stands on the card.
 ///
 /// Expected behavior:
 /// - the first writes the comment, then ada as the card's engineer by the round robin, then the ask, which then waits for ada alone; and the card's comment says whom it was meant for;
-/// - the second writes the comment and the ask, and no engineer;
+/// - the second writes the comment, which replies to ada's still, and the ask, and no engineer;
 /// - the third writes the same two, and the ask waits for nobody;
 /// - the last is refused `duplicate`.
 #[test]
@@ -203,16 +203,20 @@ fn a_held_comment_waits_for_the_cards_engineer_as_an_ask_of_its_words() {
     };
     let by = investigation();
     let open = comment(63, None, None);
-    let private = comment(63, Some(Addressee::Reporter), Some(true));
+    let mut private = comment(63, Some(Addressee::Reporter), Some(true));
+    if let Command::Comment(comment) = &mut private {
+        comment.reply_to = Some(id(30));
+    }
 
     let first = met(Some(&bare), &open, &by, &team).unwrap();
     let second = met(Some(&graces), &private, &by, &team).unwrap();
     let third = met(Some(&bare), &open, &by, &nobodys).unwrap();
 
-    let [comment_of_all, ask_of_all] = held(HeldFor {
+    let for_everyone = HeldFor {
         to: Addressee::Everyone.into(),
         private: false,
-    });
+    };
+    let [comment_of_all, ask_of_all] = held(for_everyone, None);
     assert_eq!(
         first,
         [comment_of_all.clone(), assigned(ada()), ask_of_all.clone()]
@@ -221,7 +225,7 @@ fn a_held_comment_waits_for_the_cards_engineer_as_an_ask_of_its_words() {
         to: Addressee::Reporter.into(),
         private: true,
     };
-    assert_eq!(second, held(for_the_reporter));
+    assert_eq!(second, held(for_the_reporter, Some(id(30))));
     assert_eq!(third, [comment_of_all, ask_of_all]);
     let waits = |card: &Card| waits_for(card, &card.asks[&id::<AskId>(63)]);
     let (first, third) = (folded(bare.clone(), &first), folded(bare, &third));
@@ -235,17 +239,32 @@ fn a_held_comment_waits_for_the_cards_engineer_as_an_ask_of_its_words() {
 
 /// A held ask is put to the card's engineer in place of whom it was meant for, private, and as it was asked otherwise; and no other ask waits beside it.
 ///
-/// Scenario: an investigation that may read private data asks the reporter a plain question that holds its card up, on a card with no engineer.
+/// Scenario: an investigation that may read private data asks the reporter a plain question that holds its card up, on a card with no engineer: a product decision that can be undone, between two options, of which it recommends the second and takes the first where nobody answers within an hour.
 ///
 /// Expected behavior:
-/// - it writes ada as the card's engineer, and the ask: of its own kind, private, for the engineer, meant for the reporter and open, with its question, and blocking.
+/// - it writes ada as the card's engineer, and the ask: of its own kind, private, for the engineer, meant for the reporter and open; and with all else that it was asked with.
 #[test]
 fn a_held_ask_is_put_to_the_cards_engineer_instead() {
-    let asked = ask(64, AskKind::Question);
+    let options = [("keep", "Keep it."), ("drop", "Drop it.")].map(|(key, text)| AskOption {
+        key: key.parse().unwrap(),
+        text: text.to_owned(),
+    });
+    let default = AskDefault {
+        option: "keep".parse().unwrap(),
+        after_seconds: serde_json::from_value(json!(3600)).unwrap(),
+    };
+    let asked = Ask {
+        options: options.to_vec(),
+        recommend: Some("drop".parse().unwrap()),
+        default: Some(default.clone()),
+        reversible: Some(true),
+        need: Need::ProductDecision,
+        ..asked(64, AskKind::Question)
+    };
 
     let written = met(
         Some(&marked()),
-        &asked,
+        &Command::Ask(asked),
         &investigation(),
         &team(PRIVATE_TOO),
     );
@@ -260,25 +279,26 @@ fn a_held_ask_is_put_to_the_cards_engineer_instead() {
             private: false,
         }),
         question: "Which customer is it?".to_owned(),
-        options: Vec::new(),
-        recommend: None,
-        default: None,
-        reversible: false,
+        options: options.to_vec(),
+        recommend: Some("drop".parse().unwrap()),
+        default: Some(default),
+        reversible: true,
         blocking: true,
-        need: Need::MissingContext.into(),
+        need: Need::ProductDecision.into(),
     });
     assert_eq!(written, Ok(vec![assigned(ada()), put]));
 }
 
 /// The ask of a held comment is the board's alone to put, and no answer settles it: the engineer withdraws it, and so does the withdrawal of its comment; and whoever it is not for is told that alone.
 ///
-/// Scenario: ada and a build each put an ask of the kind `held`. An investigation's comment is held on a card that is then ada's, and ada and the reporter each answer the ask that waits on it; ada withdraws it; and the investigation withdraws the comment, while the ask waits and once ada withdrew it.
+/// Scenario: ada and a build each put an ask of the kind `held`. An investigation's comment is held on a card that is then ada's, and ada and the reporter each answer the ask that waits on it; ada withdraws it; and the investigation withdraws the comment, while the ask waits and once ada withdrew it. On a card beside it ada's question 50 waits, and a comment of the investigation's that is not held has its id, since an ask and a comment may have one; the investigation withdraws that one too.
 ///
 /// Expected behavior:
 /// - both asks are refused `bad_request`;
 /// - ada's answer is refused `bad_request`, and the reporter's `not_yours`;
 /// - ada's withdrawal writes `ask.withdrawn`, with her reason;
-/// - the comment's writes `comment.withdrawn`, and the withdrawal of the ask after it, for a reason that holds none of its words; and once the ask is settled, `comment.withdrawn` alone.
+/// - the comment's writes `comment.withdrawn`, and the withdrawal of the ask after it, for a reason that holds none of its words; and once the ask is settled, `comment.withdrawn` alone;
+/// - so does that of the comment 50, and ada's question waits still.
 #[test]
 fn the_ask_of_a_held_comment_is_settled_by_a_withdrawal_alone() {
     let team = team(PRIVATE_TOO);
@@ -317,6 +337,12 @@ fn the_ask_of_a_held_comment_is_settled_by_a_withdrawal_alone() {
     );
     let settled = folded(card, &hers);
     assert_eq!(met(Some(&settled), &comments, &by, &team), Ok(vec![gone]));
+    let open = self::team(INTERNAL_ALONE);
+    let beside = met(Some(&marked()), &comment(50, None, None), &by, &open).unwrap();
+    let beside = folded(marked(), &beside);
+    let takes_back = Command::WithdrawComment(WithdrawComment { comment: id(50) });
+    let gone = Event::CommentWithdrawn(CommentWithdrawn { comment: id(50) });
+    assert_eq!(met(Some(&beside), &takes_back, &by, &team), Ok(vec![gone]));
 }
 
 /// No turn moves a card into done while a comment on it is held, since a card whose answer waits for its engineer is not done: it is told where the engineer finds the comment, and moves the card there. Whoever else ends the card is refused nothing for it, and nothing but a comment that still waits keeps a turn from it.
