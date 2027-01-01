@@ -114,6 +114,8 @@ pub enum Code {
     AddressTaken,
     /// The database that the program runs itself, where none is named, is not up; `reason` says why: `root`, `no_build`, `bad_archive`, `folder`, `socket_folder`, `another_major`, `in_use`, `not_run` or `ended`.
     DatabaseDown,
+    /// Another runner (of a pool) registered for the pool in the place of the one that was refused, which is not the pool's active one any more and calls no more. Where that was no roll-out, the pool is installed twice, or another runner of it runs.
+    Replaced,
     /// A write would make an object whose id another object holds already.
     AlreadyExists,
     /// The making of an organisation with a first token, or of an automation, was sent, and its answer was lost: it may have been made and its token kept, or nothing was kept, and which it was is not known. The token's file is left, and the same line again makes nothing while that file is there: the fix says how to see which it was.
@@ -255,6 +257,7 @@ impl Code {
         Self::NewerCard,
         Self::AddressTaken,
         Self::DatabaseDown,
+        Self::Replaced,
         Self::AlreadyExists,
         Self::AnswerLost,
         Self::NotSignedIn,
@@ -343,6 +346,7 @@ impl Code {
             | Self::PieceIdReused
             | Self::CriterionNumberReused
             | Self::PieceAlreadyCut
+            | Self::Replaced
             | Self::AlreadyExists
             | Self::AnswerLost => Class::Conflict,
             Self::NotSignedIn | Self::TokenEnded => Class::Unauthenticated,

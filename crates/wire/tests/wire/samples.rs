@@ -25,7 +25,7 @@ use firstorder_wire::object::{
 use firstorder_wire::policy::{self, Checked, PolicyWhole, Tag};
 use firstorder_wire::{
     CaseAnswer, CaseAnswers, Code, Description, Doctor, Envelope, Listing, NextAction, Outcome,
-    Page, Param, Problems, Raised, Readiness, Refusal, Sample, Saying, Scalar, Served,
+    Page, Param, PoolRan, Problems, Raised, Readiness, Refusal, Sample, Saying, Scalar, Served,
     SkillInstalled, SkillShown, Smoke, Unfinished, Up, generated,
 };
 use serde::Serialize;
@@ -335,6 +335,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/serve-sayings.json", json_of(Saying::samples())),
         plain::<Up>("contracts/up.json"),
         ("contracts/smoke.json", smoked()),
+        plain::<PoolRan>("contracts/pool-run.json"),
         ("contracts/doctor.json", looked()),
         ("contracts/ready.json", json_of(Readiness::samples())),
         plain::<CardView>("contracts/card-view.json"),

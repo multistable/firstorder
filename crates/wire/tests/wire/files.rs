@@ -11,9 +11,9 @@ use crate::contracts::{
     CARD_WHY, CARDS_PAGE, COMMANDS, COMMITTED, DELIVERIES, DELIVERY_ARRIVAL, DESCRIBE, DEV_CASES,
     DEV_READ, DEV_REPLAY, DOCTOR, EVENTS, FEED, FEED_PAGE, LISTING, MIGRATE, ORG_CREATE,
     ORG_INVITE, ORG_LIST, ORGANISATION_ID, PERMISSION_LIST, PERMISSIONS, PLAN, POLICY,
-    POLICY_CHECK, POOL_RUNNER, POOL_SESSIONS, POOLS, READY, RECEIPT, REFUSAL, REPOSITORIES, SERVE,
-    SERVE_SAYINGS, SETTINGS, SKILL_INSTALL, SKILL_SHOW, SMOKE, TAGS, TURN_HOST, UP, WORK_ORDER,
-    admits, schema,
+    POLICY_CHECK, POOL_RUN, POOL_RUNNER, POOL_SESSIONS, POOLS, READY, RECEIPT, REFUSAL,
+    REPOSITORIES, SERVE, SERVE_SAYINGS, SETTINGS, SKILL_INSTALL, SKILL_SHOW, SMOKE, TAGS,
+    TURN_HOST, UP, WORK_ORDER, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -80,6 +80,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/serve-sayings.json", SERVE_SAYINGS),
         ("contracts/up.json", UP),
         ("contracts/smoke.json", SMOKE),
+        ("contracts/pool-run.json", POOL_RUN),
         ("contracts/doctor.json", DOCTOR),
         ("contracts/ready.json", READY),
         ("contracts/card-view.json", CARD_VIEW),
@@ -303,7 +304,7 @@ fn line_at(field: &str, n: u64) -> Value {
 ///
 /// Expected behavior:
 /// - in the events', the commands', the receipt's, `serve`'s sayings', the plan's, a work order's, an attempt's arrivals', the API's and the refusal's contracts, each whole number has a least and a greatest, and no greatest is past 2^53 − 1;
-/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' four, a page's of the cards and one of the asks, an ask's, a board's as an object, the settings', the tags', a pool's calls', a turn host's, a pool's as an object, `dev replay`, the listing, `permission list`, `feed`, the whole policy's, `smoke`'s, `doctor`'s and what the forge is answered of a delivery, only the scalar's number has neither;
+/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' four, a page's of the cards and one of the asks, an ask's, a board's as an object, the settings', the tags', a pool's calls', a turn host's, a pool's as an object, `dev replay`, the listing, `permission list`, `feed`, the whole policy's, `smoke`'s, `pool run`'s, `doctor`'s and what the forge is answered of a delivery, only the scalar's number has neither;
 /// - each planted number is found.
 #[test]
 fn each_whole_number_in_a_contract_is_bounded() {
@@ -343,6 +344,7 @@ fn each_whole_number_in_a_contract_is_bounded() {
         POLICY,
         TURN_HOST,
         SMOKE,
+        POOL_RUN,
         DOCTOR,
         DELIVERIES,
     ]
