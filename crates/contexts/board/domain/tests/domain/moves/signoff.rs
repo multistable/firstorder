@@ -15,10 +15,7 @@ use crate::fixtures::{ada, apply, bug, code_of, engineer, given, in_role, now, t
 /// Returns what a build's move into landing writes on `card`, or the code and the sentence of its refusal.
 fn into_landing(card: &Card) -> Result<Vec<Event>, (Code, String)> {
     let build = turn(Kind::Build, Attempt::Live);
-    let to = Command::Move(Move {
-        to: Role::Landing,
-        cites: None,
-    });
+    let to = Command::Move(Move { to: Role::Landing });
     decide(Some(card), &to, &build, &given(), now())
         .map(|lines| lines.into_iter().map(|line| line.event).collect())
         .map_err(|refused| (code_of(&refused), refused.to_string()))

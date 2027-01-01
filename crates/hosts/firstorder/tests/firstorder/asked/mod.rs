@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use access_domain::check::{
-    At, Board, CallerGrants, Card, Cited, Denied, Grant, Missing, Resource, Target, check,
+    At, Board, CallerGrants, Card, Denied, Grant, Missing, Resource, Target, check,
 };
 use access_domain::{DefaultRole, Relation, declares};
 use serde_json::{Value, json};
@@ -39,13 +39,6 @@ const CALLERS: [(&str, u128); 13] = [
 const LIKE: [(&str, &str); 2] = [
     ("engineer_at_a_page", "engineer"),
     ("automation", "platform"),
-];
-
-/// The acts for which a turn is judged as the person whose words it cites.
-const CITED: [Permission; 3] = [
-    Permission::CardAccept,
-    Permission::CardWaive,
-    Permission::CardWithdraw,
 ];
 
 /// Returns the actor of the caller `name`.
@@ -153,18 +146,16 @@ fn another() -> BoardId {
     "side".parse().unwrap()
 }
 
-/// A case of the table, as it opens: its name, what access is told of its card, and whose words its command cites.
+/// A case of the table, as it opens: its name, and what access is told of its card.
 struct Case<'a> {
     /// Its name.
     name: &'a str,
     /// What the permission is asked on.
     resource: Resource,
-    /// Whom the command cites, by their name, or `nobody`.
-    cited: &'a str,
 }
 
 impl<'a> Case<'a> {
-    /// Reads the line that opens a case, `[<name>] on=… owner=… addressed=… cited=…`.
+    /// Reads the line that opens a case, `[<name>] on=… owner=… addressed=…`, and passes over its `cited=`, which is nobody's in every case.
     fn read(line: &'a str) -> Self {
         let (name, facts) = line.split_once("] ").unwrap();
         let fact = |named: &str| {
@@ -211,7 +202,6 @@ impl<'a> Case<'a> {
                 organisation: "acme".parse().unwrap(),
                 target,
             },
-            cited: fact("cited="),
         }
     }
 
@@ -223,17 +213,12 @@ impl<'a> Case<'a> {
             });
             let caller = caller(name);
             let turn = is_turn(&caller);
-            let words = turn && self.cited != "nobody" && CITED.contains(&permission);
             let asker = CallerGrants {
                 board: turn.then(board),
                 caller,
                 organisation: self.resource.organisation.clone(),
                 grants: grants(name),
                 declared: declared(name),
-                cited: words.then(|| Cited {
-                    actor: actor(self.cited),
-                    grants: grants(self.cited),
-                }),
             };
             if let Err(denied) = check(&asker, permission, &self.resource) {
                 return self.code(&asker, &denied);
@@ -242,12 +227,11 @@ impl<'a> Case<'a> {
         "ok"
     }
 
-    /// Returns the code that a refusal of the check has: that of a card or a board that is not there where it is hidden from the caller; `person_only` where the act is a person's own, which the personal step says, and a laptop's ceiling that withholds a personal permission; and else `not_permitted`, a turn's whose kind does not declare the act among them.
+    /// Returns the code that a refusal of the check has: that of a card or a board that is not there where it is hidden from the caller; `person_only` where the act is a person's own, which the personal step says, and the ceiling of a laptop or of a turn that withholds a personal permission; and else `not_permitted`, a turn's whose kind does not declare an act that is no person's own among them.
     fn code(&self, asker: &CallerGrants, denied: &Denied) -> &'static str {
-        let laptop = match asker.caller {
-            Caller::Laptop { actor: _, role: _ } => true,
-            Caller::Turn(_)
-            | Caller::Person {
+        let agents = match asker.caller {
+            Caller::Laptop { actor: _, role: _ } | Caller::Turn(_) => true,
+            Caller::Person {
                 actor: _,
                 role: _,
                 surface: _,
@@ -261,7 +245,7 @@ impl<'a> Case<'a> {
             | Caller::Automation { actor: _ }
             | Caller::Platform { actor: _ } => false,
         };
-        let withheld = denied.missing == Missing::Ceiling && denied.permission.personal() && laptop;
+        let withheld = denied.missing == Missing::Ceiling && denied.permission.personal() && agents;
         if denied.missing == Missing::Resource {
             match &self.resource.target {
                 Target::Board(_) => "bad_ref",
@@ -317,7 +301,7 @@ fn each_sort_of_caller_has_a_row() {
 
 /// The check answers every command, from each caller of [`CALLERS`], as the board's table of what each command asks says, so that where it and the board's own tables part is written down.
 ///
-/// Scenario: the table is read by its path. Each of its lines names callers, what they are asked, and the answer of the board's own tables, under a case that says who the card's owner is, to whom its ask is put and whose words are cited; each caller asks the check for each permission of it, with the grants that the table's head states. Two callers that a case does not name are asked as [`LIKE`] says.
+/// Scenario: the table is read by its path. Each of its lines names callers, what they are asked, and the answer of the board's own tables, under a case that says who the card's owner is and to whom its ask is put; each caller asks the check for each permission of it, with the grants that the table's head states. Two callers that a case does not name are asked as [`LIKE`] says.
 ///
 /// Expected behavior:
 /// - each line has five columns, and its fourth is the check's answer, `ok` or the code that its refusal has: `-` where no permission is asked, since a connector's door makes no check; `newer_card` where what is asked cannot be said; and `taken` for a turn on a card that a person holds, whose guard comes before the check;
@@ -350,7 +334,7 @@ fn the_check_answers_every_command_as_the_golden_file_says() {
         let others: Vec<_> = others.map(|line| (line.0, name, line.2)).collect();
         lines.extend(others);
     }
-    assert_eq!(lines.len(), 140 * CALLERS.len());
+    assert_eq!(lines.len(), 130 * CALLERS.len());
     for (opening, name, [asked, own, answer, how]) in lines {
         let case = Case::read(opening);
         let expected = match asked {

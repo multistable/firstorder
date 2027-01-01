@@ -212,7 +212,6 @@ async fn asking<S: Store>(
         organisation: organisation.clone(),
         grants,
         declared: BTreeSet::new(),
-        cited: None,
         board: None,
     };
     Ok((unit, asker))

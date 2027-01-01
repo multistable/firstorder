@@ -75,7 +75,7 @@ A project is planned, built, deployed and planned again in one run, and unfinish
 A change is accepted on what was proven of it, by someone other than its builder.
 
 - **It rules out** counting pull requests as success; an agent that approves or merges its own work; a builder who can edit its judge.
-- **Held today by** the board's rules: a turn may accept a card, or waive a check, only where it cites an engineer's own words; and nobody waives CI, a sign-off or an approval, which the code lists as never waived.
+- **Held today by** the check of who may do what, and the board's rules: no agent accepts a card or waives a check; and nobody waives CI, a sign-off or an approval, which the code lists as never waived.
 - **Held by design, not built yet:** checks that someone answers for; reviews by a separate session; a status on the commit that only the program sets, without which nothing merges; acceptance scenarios that a build cannot see.
 
 ### 4. Design for flow
