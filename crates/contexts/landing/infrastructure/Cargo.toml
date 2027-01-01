@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-landing-infrastructure"
-description = "Landing's adapters: the forge, read on GitHub, its deliveries, told from anyone else's and read into what they say, a repository's workflows, each read from its file, and the forge tokens of the program's app, minted and revoked there."
+description = "Landing's adapters: the forge, read on GitHub, its deliveries, told from anyone else's and read into what they say, a repository's workflows, each read from its file, the forge tokens of the program's app, minted and revoked there, and whose an installation of that app is, asked there."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,7 +17,8 @@ workspace = true
 base64.workspace = true
 # A question's body, and an answer's.
 bytes = { version = "1.12.2", default-features = false, features = ["std"] }
-# The query of a question that asks for a branch's pulls, whose name may hold any character.
+# The query of a question that asks for a branch's pulls, whose name may hold any character, and
+# the form that a code is exchanged by.
 form_urlencoded = { version = "1.2.3", default-features = false, features = ["alloc"] }
 # A question's address and headers, an answer's status and headers, and a delivery's headers.
 http = { version = "1.4.0", default-features = false, features = ["std"] }
