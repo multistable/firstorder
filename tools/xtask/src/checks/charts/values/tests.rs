@@ -425,3 +425,29 @@ fn the_pool_s_rule_lets_a_job_run_for_as_long_as_a_turn_may() {
     assert!(page.contains(&in_minutes), "{in_minutes}");
     assert_eq!(given.replace('_', ""), seconds, "the runner's");
 }
+
+/// The pool's rule of admission lets a session's pod take as long to end as the runner gives it, and no longer: that grace is no value of the chart, so the rule, its page and the runner each state it, and each states the same.
+///
+/// Scenario: the source of the runner that makes the Job, the template of the chart `firstorder-pool` that holds the rule for a Job, and that chart's page; each read as the repository keeps it.
+///
+/// Expected behavior:
+/// - the runner declares one grace, in seconds;
+/// - the rule compares a pod's grace with the same seconds, and its message names them;
+/// - so does the page.
+#[test]
+fn the_pool_s_rule_lets_a_pod_take_as_long_to_end_as_its_runner_gives_it() {
+    let runner = include_str!("../../../../../../crates/cli/runner/src/cluster/session.rs");
+    let rule =
+        include_str!("../../../../../../charts/firstorder-pool/templates/admission-jobs.yaml");
+    let page = include_str!("../../../../../../charts/firstorder-pool/README.md");
+
+    let given = numbers(runner, "const GRACE_SECONDS: i64 = ");
+    let compared = numbers(rule, "terminationGracePeriodSeconds.orValue(30) <= ");
+    let named = numbers(rule, "`terminationGracePeriodSeconds`\n        to ");
+    let told = numbers(page, "| `terminationGracePeriodSeconds` of its pod | ");
+
+    assert_eq!(given.len(), 1, "the runner declares one grace: {given:?}");
+    assert_eq!(compared, given, "the rule's");
+    assert_eq!(named, given, "the message's");
+    assert_eq!(told, given, "the page's");
+}
