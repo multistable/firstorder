@@ -6,8 +6,8 @@ use std::num::NonZeroU32;
 use std::str::FromStr;
 
 use firstorder_board_domain::{
-    Attempt, Author, Card, Channel, Declared, Engineer, Given, Presence, Stored, Written, decide,
-    decide_platform, evolve,
+    Attempt, Author, Card, Channel, Declared, Engineer, Given, Presence, Stop, Stored, Written,
+    decide, decide_platform, evolve,
 };
 use serde_json::json;
 use wire::access::{Caller, Kind, Role as PersonRole, Surface, Turn};
@@ -132,6 +132,16 @@ pub(crate) fn entry(seq: u64, caller: &Caller, time: Time, event: &Event) -> Ent
         event: event.clone(),
         policy: PolicyNumber::new(NonZeroU32::MIN),
         cause: None,
+    }
+}
+
+/// Returns the stop of a card's work that a line of `caller`'s makes at `time`, for `reason`, where it gives one.
+pub(crate) fn stop(caller: &Caller, time: Time, reason: Option<&str>) -> Stop {
+    Stop {
+        by: *caller.actor(),
+        via: Open::Known(caller.via()),
+        at: time,
+        reason: reason.map(str::to_owned),
     }
 }
 

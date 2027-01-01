@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's pause and its resume: what each writes, what a second pause is told of the first, which pause an agent on a laptop resumes, that a paused card is not split, and that no other command names the tag `paused`.
+//! A card's pause and its resume: what each writes, what a second pause writes, or is told of the first, which pause an agent on a laptop resumes, that a paused card is not split, and that no other command names the tag `paused`.
 
 use firstorder_board_domain::{Attempt, Card, Declared, Given, Setter, decide, evolve};
 use serde_json::{Value, json};
@@ -83,11 +83,11 @@ fn met(card: &Card, command: &Command, caller: &Caller, given: &Given) -> Result
         .map_err(|refusal| code_of(&refusal))
 }
 
-/// Returns how many lines a pause of `card` by `caller`, for a reason of their own, writes; or the code and the `details` of its refusal.
-fn paused_again(card: &Card, caller: &Caller) -> Result<usize, (Code, Value)> {
+/// Returns what a pause of `card` by `caller`, for the reason `It is mine.`, writes; or the code and the `details` of its refusal.
+fn paused_again(card: &Card, caller: &Caller) -> Result<Vec<Event>, (Code, Value)> {
     let second = pause(Some("It is mine."));
     decide(Some(card), &second, caller, &pausable(), now())
-        .map(|lines| lines.len())
+        .map(|lines| lines.into_iter().map(|line| line.event).collect())
         .map_err(|refused| (code_of(&refused), json!(refused)["details"].clone()))
 }
 
@@ -120,32 +120,74 @@ fn a_pause_puts_the_tag_on_and_a_resume_takes_it_off() {
     );
 }
 
-/// A pause of a card that is paused already writes nothing, and is told of the pause that stands: since when, by whom, and why, where that was said.
+/// A second pause of one person's, by an act of theirs or by an agent of theirs, writes nothing while their first stands, whoever paused the card before it, and is told of that first: since when, by whom, and why, where that was said.
 ///
-/// Scenario: ada paused the bug at eleven, with a reason, and with none; grace pauses each at noon, with a reason of her own.
+/// Scenario: ada paused the bug at eleven, with a reason, and with none, and once grace's laptop had paused it; ada pauses each at noon, and so does her laptop, with a reason of their own.
 ///
 /// Expected behavior:
-/// - each is refused `already_paused`, whose `details` give eleven as `since` and ada as `by`;
+/// - each is refused `already_paused`, whose `details` give eleven as `since` and ada as `by`, and nothing of grace's;
 /// - they give ada's `reason` where she gave one, and no `reason` where she gave none.
 #[test]
-fn a_second_pause_writes_nothing_and_is_told_of_the_first() {
-    let again = |reason| {
-        let grace = person(grace(), PersonRole::Engineer);
-        paused_again(&after(&added(reason)), &grace)
-    };
+fn a_second_pause_of_one_persons_writes_nothing_and_is_told_of_the_first() {
+    let why = "The brief is wrong.";
+    let first = entry(
+        9,
+        &laptop(grace()),
+        at("2026-12-19T10:00:00Z"),
+        &added(None),
+    );
+    let hers = entry(
+        10,
+        &engineer(),
+        at("2026-12-19T11:00:00Z"),
+        &added(Some(why)),
+    );
+    let beside = evolve(evolve(Some(bug().0), &first), &hers).unwrap();
     let since = "2026-12-19T11:00:00Z";
+    let said = json!({ "since": since, "by": ada(), "reason": why });
+    let cases = [
+        (after(&added(Some(why))), said.clone()),
+        (after(&added(None)), json!({ "since": since, "by": ada() })),
+        (beside, said),
+    ];
 
-    assert_eq!(
-        again(Some("The brief is wrong.")),
-        Err((
-            Code::AlreadyPaused,
-            json!({ "since": since, "by": ada(), "reason": "The brief is wrong." })
-        ))
-    );
-    assert_eq!(
-        again(None),
-        Err((Code::AlreadyPaused, json!({ "since": since, "by": ada() })))
-    );
+    for (card, told) in cases {
+        for caller in [engineer(), laptop(ada())] {
+            let again = paused_again(&card, &caller);
+
+            assert_eq!(
+                again,
+                Err((Code::AlreadyPaused, told.clone())),
+                "{caller:?}"
+            );
+        }
+    }
+}
+
+/// A pause of a card that somebody else paused, or the program by itself, is written beside theirs, for its own reason.
+///
+/// Scenario: ada paused the bug, and so did her laptop, and the program by itself; grace pauses each, with a reason of her own, and so does her laptop.
+///
+/// Expected behavior:
+/// - each writes one `tag.added` of `paused`, not plain, with grace's reason.
+#[test]
+fn a_pause_beside_somebody_elses_is_written() {
+    let pausers = [
+        engineer(),
+        laptop(ada()),
+        Caller::Platform { actor: id(70) },
+    ];
+
+    for pauser in &pausers {
+        for caller in [person(grace(), PersonRole::Engineer), laptop(grace())] {
+            let card = written_by(pauser, &added(Some("The brief is wrong.")));
+
+            let written = paused_again(&card, &caller);
+
+            let hers = Ok(vec![added(Some("It is mine."))]);
+            assert_eq!(written, hers, "{pauser:?}, then {caller:?}");
+        }
+    }
 }
 
 /// An agent on an engineer's laptop pauses a card, and resumes what its own person paused, by an act of theirs or by an agent of theirs, and no other pause: what somebody else paused, or the program by itself, a person resumes by their own act, whoever they are.

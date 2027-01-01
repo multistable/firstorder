@@ -13,7 +13,7 @@ use crate::words::{Choice, Flag, Form, Given, Place, Places, Unread};
 /// A card moved to a role, on the server.
 pub(crate) const CARD_MOVE: Command = Command {
     words: "card move",
-    says: "Move the card named after these words, by its id or the card's key, to the role named after it, citing the comment of `--cites` where it is given, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the move wrote.",
+    says: "Move the card named after these words, by its id or the card's key, to the role named after it, citing the comment of `--cites` where it is given, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the move wrote. An agent on an engineer's laptop moves a closed card only where that engineer closed it.",
     effect: Effect::Writes,
     reversible: false,
     external: false,

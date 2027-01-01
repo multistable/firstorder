@@ -347,6 +347,77 @@ async fn a_card_says_who_paused_it_for_as_long_as_it_stands_paused() {
     assert_eq!(stands.tags[0].reason, reason);
 }
 
+/// A card's view says who paused the card first, and beside it who paused it as well, through which door, when and why, until a resume ends each pause; and it says nothing of anybody else where nobody did.
+///
+/// Scenario: the person of the tests creates the card 1, and their laptop pauses it for a reason; an engineer pauses it from a page, for another; and the person resumes it. The card is viewed by a reporter after each.
+///
+/// Expected behavior:
+/// - after the first pause, the view says that the person paused it, and its JSON names nobody else under `paused`;
+/// - after the second, it says so still, with the reason of the first as its tag's, and lists the engineer's under `also`, through the page, for their reason and no earlier than the first;
+/// - after the resume, it says that nobody paused it.
+#[tokio::test]
+async fn a_card_says_who_paused_it_as_well_until_a_resume_ends_each_pause() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let third = ActorId::numbered(0xe003);
+    let mut reading = reading(&[third]);
+    reading.tags = [given::paused_tag()].into();
+    let laptop = Caller::Laptop {
+        actor: given::person(),
+        role: Role::Engineer,
+    };
+    let holder = Caller::Person {
+        actor: HOLDER,
+        role: Role::Engineer,
+        surface: Surface::Page,
+    };
+    let pause = |reason: &str| {
+        Command::Pause(Pause {
+            reason: Some(reason.to_owned()),
+        })
+    };
+    let steps = [
+        (given::caller(), create(1, None)),
+        (laptop, pause("The brief is wrong.")),
+        (holder, pause("It writes to my table.")),
+        (given::caller(), Command::Resume(Resume { reason: None })),
+    ];
+    let mut told = Vec::new();
+    for (at, (caller, command)) in steps.iter().enumerate() {
+        let (one, key) = (given::card(1), given::key(&format!("step-{at}")));
+        commit(&store, &reading, one, command, caller, &key, None)
+            .await
+            .unwrap();
+        told.push(viewed(&store, &reading, third).await);
+    }
+    empty.remove().await.unwrap();
+
+    let [_, first, second, resumed] = told.as_slice() else {
+        panic!("a view after each of the four steps: {told:?}")
+    };
+    let (alone, beside) = (
+        first.paused.clone().unwrap(),
+        second.paused.clone().unwrap(),
+    );
+    assert_eq!(
+        (alone.by, alone.via.clone()),
+        (given::person(), Via::Laptop.into())
+    );
+    assert_eq!(json!(alone).get("also"), None);
+    assert_eq!((beside.by, beside.at), (alone.by, alone.at));
+    assert_eq!(second.tags, first.tags);
+    let [also] = beside.also.as_slice() else {
+        panic!("one pause beside the first: {beside:?}")
+    };
+    let why = Some("It writes to my table.".to_owned());
+    assert_eq!(
+        (also.by, also.via.clone(), also.reason.clone()),
+        (HOLDER, Via::Page.into(), why)
+    );
+    assert!(also.at >= beside.at, "{beside:?}");
+    assert_eq!(resumed.paused, None);
+}
+
 /// Returns the card 1 as the laptop of `reader` views it under `reading`, where nobody holds a grant but the one that the policy implies.
 async fn viewed<S: Store>(store: &S, reading: &Judging, reader: ActorId) -> CardView {
     let (named, by) = (given::card(1).to_string(), (&Granted::default(), reading));
