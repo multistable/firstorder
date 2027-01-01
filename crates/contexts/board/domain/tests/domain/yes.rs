@@ -52,6 +52,7 @@ fn a_tag_that_says_no_one_accepts_refuses_every_yes_until_a_person_holds_the_car
         TagAdded {
             tag: "held".parse().unwrap(),
             plain: false,
+            reason: None,
         },
     );
     let held_by_grace = Card {
@@ -115,6 +116,7 @@ fn a_tag_that_says_no_one_accepts_refuses_a_yes_whatever_was_decided() {
         TagAdded {
             tag: "held".parse().unwrap(),
             plain: false,
+            reason: None,
         },
     );
     let decided_cards = [

@@ -12,6 +12,7 @@ mod feed;
 mod listed;
 mod mounted;
 mod objects;
+mod pausing;
 mod policy;
 mod read;
 
@@ -130,7 +131,7 @@ async fn sent<S: Store, A: access::SignIns<Unit = S::Unit>>(
     Ok(answered(&asked, committed)?)
 }
 
-/// Returns `refusal`, of `command`, with the fix that its code gives, which [`ASKS_ANSWERED`] ends where the command answers an ask that only a person's own session may.
+/// Returns `refusal`, which `command` met, with its fix: that of an answer to an ask that only a person's own session may give, which [`ASKS_ANSWERED`] ends, and else the one that [`pausing::stopped`] gives.
 fn stopped(command: &Command, refusal: Box<Refusal>) -> Stop {
     if let Command::Answer(_) = command
         && refusal.code() == Code::PersonOnly
@@ -138,7 +139,7 @@ fn stopped(command: &Command, refusal: Box<Refusal>) -> Stop {
         let fix = format!("{A_PERSON} {ASKS_ANSWERED}");
         return firstorder_http::Stop::of(*refusal, &fix).into();
     }
-    refusal.into()
+    pausing::stopped(command, refusal)
 }
 
 /// Reads the card that the path names, by its id or its key, of the organisation that the path names, as its view, for a caller who may read it, and returns the answer to what was `asked`.

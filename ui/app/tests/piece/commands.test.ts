@@ -34,7 +34,7 @@ const COMMANDS = "POST /v1/orgs/quillmoor/cards/c-28";
  * Expected behavior:
  * - each sends its own command about the card, with what it was given, and says that it was done;
  * - a comment carries an id of its own, the command's key; each command has a key of its own;
- * - Pause, Resume and Clear send nothing: they are what the adapter was given.
+ * - Clear sends nothing: it is what the adapter was given.
  */
 test("each act is one command of its own", async () => {
   const { port, asked, called } = await read(
@@ -70,9 +70,11 @@ test("each act is one command of its own", async () => {
     [`${COMMANDS}/reopen`, { reason: "It came back" }],
     [`${COMMANDS}/comment`, { comment: keys[7], body: "Mind the lag" }],
     [`${COMMANDS}/comment`, { comment: keys[8], body: "Say the undo" }],
+    [`${COMMANDS}/pause`, {}],
+    [`${COMMANDS}/resume`, {}],
   ]);
-  expect(new Set(keys).size).toBe(9);
-  expect(called).toEqual(["pause", "resume", "clear"]);
+  expect(new Set(keys).size).toBe(11);
+  expect(called).toEqual(["clear"]);
   expect(acts.restart).toBeUndefined();
 });
 

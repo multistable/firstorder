@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The table of steps: each row gives its step where it is the first that holds, and the step is a function of the run, the situation and the time.
 
+mod causes;
 mod kept;
 mod reasons;
 mod why;
@@ -28,6 +29,7 @@ fn turns_run() -> Vec<Case> {
     let stop = Step::Stop {
         turn: turn(1),
         attempt: attempt(1),
+        cause: None,
     };
     let held = held(situation(Role::Working));
     let telling = Log::default()
@@ -250,6 +252,7 @@ fn a_hold_of_turns_stops_a_closed_cards_telling_until_it_lifts() {
         Step::Stop {
             turn: turn(2),
             attempt: attempt(1),
+            cause: None,
         }
     );
     assert_eq!(

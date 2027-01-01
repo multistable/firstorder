@@ -25,7 +25,7 @@ card.decline admin,maintainer,engineer - personal
 card.waive admin,maintainer,engineer - personal
 card.raise admin,maintainer,engineer - personal
 card.stop admin,maintainer,engineer - personal
-card.pause admin,maintainer,engineer - personal
+card.pause admin,maintainer,engineer - -
 card.redact admin,maintainer,engineer - personal
 card.tag_guarded admin,maintainer,engineer - personal
 card.verdict admin,maintainer,engineer owner personal,by_relation
