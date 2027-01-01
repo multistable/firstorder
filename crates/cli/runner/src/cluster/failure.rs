@@ -28,7 +28,7 @@ pub enum ClusterFailure {
     },
     /// The cluster is away: no whole answer came; or one that says that the cluster could not answer now, at 408, 429 or a 5xx; or one that no cluster gives, as a page at 404, or a yes that names nothing. It is not known whether the call took effect. It holds why, as a person would say it after a colon.
     Away(String),
-    /// What answered over TLS is not believed to be the cluster, so nothing was sent to it, and every call meets the same until a person mends it. It holds why.
+    /// What answered over TLS is not believed to be the cluster, so nothing was sent to it. It holds why. Most of what causes it lasts until a person mends it. An authority that was replaced passes by itself within minutes, since the library keeps the one that it read for up to a minute, and so does a clock that is set right; and it ends the runner all the same, since whatever keeps the runner running starts it again, and a start reads both anew.
     Unbelieved(Unbelieved),
     /// The cluster listed a part of what the pool has there, since it is more than one list asks for.
     NotWhole,
@@ -68,7 +68,7 @@ impl ClusterFailure {
         }
     }
 
-    /// Returns what a person is to do about it before any call can go well, where that is known.
+    /// Returns what a person is to look at, where the failure may last until one mends it.
     pub(super) const fn fix(&self) -> Option<&'static str> {
         match self {
             Self::Unbelieved(_) => Some(LOOK_AT),

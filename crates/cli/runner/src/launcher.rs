@@ -15,7 +15,7 @@ pub trait Launcher {
     ///
     /// # Errors
     ///
-    /// Returns why they could not all be read. Those that could be are never returned alone, since an attempt left out would be taken for gone. A failure that says what a person must mend first ends the runner.
+    /// Returns why they could not all be read. Those that could be are never returned alone, since an attempt left out would be taken for gone. A failure that is [`lasting`](LauncherFailure::lasting) ends the runner.
     fn held(&self) -> Result<Vec<Held>, LauncherFailure>;
 
     /// Starts the attempt of `claim`, from its `work_order` as it came, its attempt token and, where it says when it was handed out, that time; and, where what runs the attempt is to check the order again, from the text that its engine signed, which is then that same order. It starts from nothing else of the claim: the runner has checked who wrote that order, where it can, and one that did hands on no such time. One that the pool holds already is left as it is.
@@ -79,7 +79,7 @@ pub enum Standing {
 pub struct LauncherFailure {
     /// The sentence.
     sentence: String,
-    /// What the runner ends with, where the launcher fails so until a person mends what it says. None where a later round may find it well.
+    /// What the runner ends with, where the failure may last until a person mends what it says. None where the runner is to go on, since a later round may find it well.
     stop: Option<Box<Stop>>,
 }
 
@@ -93,7 +93,7 @@ impl LauncherFailure {
         }
     }
 
-    /// Returns the failure that `sentence` says, which the launcher meets until a person does what `fix` says: a runner whose pool cannot be listed for it ends with both.
+    /// Returns the failure that `sentence` says, which may last until a person does what `fix` says: a runner whose pool cannot be listed for it ends with both. Some of these pass by themselves within minutes, and end the runner all the same, since whatever keeps it running starts it again, and a start reads anew what it goes by.
     #[must_use]
     pub fn lasting(sentence: String, fix: &str) -> Self {
         let stop = Stop::new(Code::Usage, &sentence, fix);
@@ -103,7 +103,7 @@ impl LauncherFailure {
         }
     }
 
-    /// Returns what the runner ends with, where the failure lasts until a person mends what it says.
+    /// Returns what the runner ends with, where the failure may last until a person mends what it says.
     #[must_use]
     pub fn stop(&self) -> Option<&Stop> {
         self.stop.as_deref()

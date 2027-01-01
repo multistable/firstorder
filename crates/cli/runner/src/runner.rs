@@ -102,7 +102,7 @@ pub struct Unremoved {
 impl Runner {
     /// Goes round once: it reads what the pool holds, returns each attempt that was lost and removes it, makes one `claim`, and acts on the answer before it returns. The `claim` says every attempt that `launcher` holds, or none of them where they could not all be read, and then none is returned or removed as ended, and no claim is started: an attempt that the program no longer has may run in the pool still, unnamed, and one of the claims may be the next of its turn. `now` gives the time, and is asked as each claim is to be started, since to wait for the answer and to remove what was stopped each take time.
     ///
-    /// A call that is answered to retire, or that brings no answer to act on, ends the round there, but for a `return` that is answered with a `bug`: the attempt stays as it is, and the round goes on. A list that fails until a person mends what the launcher says ends it too, before its `claim`. What is not begun within a minute is left too, before the `claim` and after it. The next round begins from what the pool holds, so nothing that one left undone is lost.
+    /// A call that is answered to retire, or that brings no answer to act on, ends the round there, but for a `return` that is answered with a `bug`: the attempt stays as it is, and the round goes on. A list that fails for what may last until a person mends it, as the launcher says, ends it too, before its `claim`. What is not begun within a minute is left too, before the `claim` and after it. The next round begins from what the pool holds, so nothing that one left undone is lost.
     #[must_use]
     pub fn round(
         &self,

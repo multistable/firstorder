@@ -370,7 +370,7 @@ fn has(seen: &PoolSeen, attempt: AttemptRef) -> bool {
     seen.attempts.iter().any(|one| one.held.attempt == attempt)
 }
 
-/// Returns `failure` as the launcher's own: one that lasts where a person must mend something first.
+/// Returns `failure` as the launcher's own: a lasting one, with its fix, where the cluster's says what a person is to look at.
 fn failed(failure: &ClusterFailure) -> LauncherFailure {
     let sentence = failure.to_string();
     match failure.fix() {
