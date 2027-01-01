@@ -247,11 +247,13 @@ pub(crate) fn actor(caller: &Caller) -> ActorId {
     *caller.actor()
 }
 
-/// A refusal as a rule makes it, its code, its sentence and its facts, made whole as a [`Refusal`] where `decide` answers.
+/// A refusal as a rule makes it, its code, its finer cause, its sentence and its facts, made whole as a [`Refusal`] where `decide` answers.
 #[derive(Debug)]
 pub(crate) struct Refused {
     /// What kind of failure it is.
     code: Code,
+    /// Its finer cause, a word that its code's sentence lists. Absent where the code says all.
+    reason: Option<&'static str>,
     /// What went wrong, in a sentence.
     sentence: String,
     /// The facts of the failure, which the sentence does not say. Absent where there are none.
@@ -269,6 +271,14 @@ impl Refused {
         &self.sentence
     }
 
+    /// Returns the refusal with `reason`, its finer cause.
+    pub(super) fn with_reason(self, reason: &'static str) -> Self {
+        Self {
+            reason: Some(reason),
+            ..self
+        }
+    }
+
     /// Returns the refusal with `details`, the facts of the failure, each under its key.
     pub(super) fn with_details(self, details: Map<String, Value>) -> Self {
         Self {
@@ -281,6 +291,10 @@ impl Refused {
 impl From<Refused> for Refusal {
     fn from(refused: Refused) -> Self {
         let refusal = Self::new(refused.code, &refused.sentence);
+        let refusal = match refused.reason {
+            Some(reason) => refusal.with_reason(reason),
+            None => refusal,
+        };
         match refused.details {
             Some(details) => refusal.with_details(details),
             None => refusal,
@@ -292,6 +306,7 @@ impl From<Refused> for Refusal {
 pub(crate) fn refuse(code: Code, sentence: &str) -> Refused {
     Refused {
         code,
+        reason: None,
         sentence: sentence.to_owned(),
         details: None,
     }

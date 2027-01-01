@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's use cases but an organisation's making, the engine's holding the lease and following the log here, advancing a card in `advance`, performing what it owes outside in `effects` and working in every organisation in `organisations`, those of an organisation's pools and its pause in `pools`, those of a turn's attempt in `attempts`, those of a pool's claims and returns in `claims`, what arrived for an attempt taken in `arrivals`, a turn's lines written and read back in `turns`, what a turn host asks, over HTTP, in `turn_endpoints`, and the hostile cases that it plays there in `hostile`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all. Beside them, `locks` holds the one order in which a unit takes the three stores' locks.
+//! The flow's use cases but an organisation's making, the engine's holding the lease and following the log here, advancing a card in `advance`, performing what it owes outside in `effects` and working in every organisation in `organisations`, those of an organisation's pools and its pause in `pools`, those of a turn's attempt in `attempts`, those of a pool's claims and returns in `claims`, what arrived for an attempt taken in `arrivals`, a turn's lines written and read back in `turns`, what a turn host asks, over HTTP, in `turn_endpoints`, and the hostile cases that it plays there in `hostile`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all. Beside them, `locks` holds the one order in which a unit takes the three stores' locks, and `tokens` the board's use case that ends a token over two of them.
 
 mod advance;
 mod arrivals;
@@ -12,6 +12,7 @@ mod offers;
 mod organisations;
 mod pools;
 mod stalled;
+mod tokens;
 mod turn_endpoints;
 mod turns;
 

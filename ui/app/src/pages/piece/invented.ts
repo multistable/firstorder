@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The data that the signed boards of a piece draw, as the page's port gives it: a port for each state.
 // It is invented, and stands behind the page for the check alone.
+import { EVERY_PLACE } from "../../shell/frame.tsx";
 import type { Done } from "../../shell/port.ts";
 import type { Acts, Entry, May, Piece, PiecePort } from "./port.ts";
 
@@ -49,6 +50,7 @@ function port(reader: string, now: string, piece: Piece): PiecePort {
     reader,
     zone: "UTC",
     now,
+    leads: EVERY_PLACE,
     search: () => Promise.resolve([]),
     piece,
     may: MAY,

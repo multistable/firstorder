@@ -56,27 +56,90 @@ test("the page that is being read is drawn as its signed board draws it", () => 
 });
 
 /**
- * A reader who may not connect a repository sees the first day without its press, and no word more.
+ * A reader who is given nowhere to connect a repository is not told to, and has no press for it.
  *
  * Scenario: the first day is drawn for a reader whose port gives no address to connect one at.
  *
  * Expected behavior:
- * - the page is the board's, but for the press and the line that holds it.
+ * - the page is the board's, but for the press and the line that holds it, and but that its sentence ends before
+ *   it says what to connect.
  */
-test("the first day has no press for one who may not connect a repository", () => {
-  const port: OverviewPort = {
-    ...firstDay,
-    stands: { kind: "first-day", project: "Platform", connect: undefined },
-  };
-  const press = ["p .row", "a .k-button", '"Connect a repository"'];
+test("the first day says no more than that nothing is at work where there is nowhere to connect", () => {
+  const port: OverviewPort = { ...firstDay, stands: { kind: "first-day" } };
+  const ends = [
+    '"Nothing is at work yet: connect a repository, and Platform can take its first piece."',
+    "p .row",
+    "a .k-button",
+    '"Connect a repository"',
+  ];
   const board = boardAt("overview-14-day-one", 1440);
 
-  expect(board.slice(-3)).toEqual(press);
-  expect(pageAs(framed(port, "desk"))).toEqual(board.slice(0, -3));
+  expect(board.slice(-4)).toEqual(ends);
+  expect(pageAs(framed(port, "desk"))).toEqual([
+    ...board.slice(0, -4),
+    '"Nothing is at work yet."',
+  ]);
 });
 
 /** The asks of the ordinary day. */
 const ASKS = today.stands.kind === "today" ? today.stands.asks : [];
+
+/** A calm day with no project that has an open piece, as a port gives it, but for what is given of it. */
+function dayOf(given: Partial<Today>): OverviewPort {
+  return { ...calm, stands: { kind: "today", asks: [], projects: [], ...given } };
+}
+
+/**
+ * The page says that nothing needs its reader only where that is so, and draws no table of nothing.
+ *
+ * Scenario: a day is drawn on which no project has an open piece: one with nothing that waits, and one where
+ * something waits that the reader has no words of.
+ *
+ * Expected behavior:
+ * - the first says that nothing needs the reader, and has no section Projects;
+ * - the second says nothing of it, and its ground is lit, as where an ask stands.
+ */
+test("a day on which something waits without words never says that nothing does", () => {
+  const [calmly, unsaid] = [dayOf({}), dayOf({ unsaid: true })].map((port) => framed(port, "desk"));
+
+  expect([calmly, unsaid].map((page) => partsAs(page, "sheet"))).toEqual([
+    [["main .sheet", "p .k-text-m .now", '"Nothing needs you."']],
+    [["main .sheet"]],
+  ]);
+  expect([calmly, unsaid].map((page) => partsAs(page, "k-board")[0]?.[0])).toEqual([
+    expect.stringContaining("data-lit=no"),
+    expect.stringContaining("data-lit=yes"),
+  ]);
+});
+
+/**
+ * Where the server answered nothing from the first, the page says that it is offline, and nothing of a day.
+ *
+ * Scenario: the page is drawn as it is read for the first time, out of reach of the server, for a reader who is
+ * not known yet.
+ *
+ * Expected behavior:
+ * - the line under the bar says Offline, with no instant, and has its press; the page holds nothing beneath;
+ * - the bar has no organisation's name and nobody's initials.
+ */
+test("a page that was never read says that it is offline, and no more", () => {
+  const port: OverviewPort = {
+    ...reading,
+    organisation: undefined,
+    reader: undefined,
+    inForce: { kind: "out-of-reach", read: undefined, tryAgain: vi.fn<() => void>() },
+  };
+  const page = framed(port, "desk");
+
+  expect(
+    partsAs(page, "cell")
+      .at(-1)
+      ?.filter((one) => one.startsWith('"')),
+  ).toEqual(['"·"', '"Offline"']);
+  expect(partsAs(page, "sheet")).toEqual([["main .sheet"]]);
+  expect(partsAs(page, "k-who")).toEqual([]);
+  expect(partsAs(page, "k-mono-title")).toEqual([["span .k-mono-title"]]);
+});
 
 /** Returns the page of a day with as many of the ordinary day's asks as are told. */
 function asked(many: number): string {
@@ -114,6 +177,7 @@ function project(name: string, waiting: number, person: number): Project {
 function askOf(name: string, at: number): Asked {
   return {
     ask: String(at),
+    card: `c-${String(at)}`,
     project: name.toLowerCase(),
     thing: { kind: "piece", key: "SRC-1", title: "Find an order by its buyer", href: "/SRC-1" },
     wants: { kind: "sign-off" },

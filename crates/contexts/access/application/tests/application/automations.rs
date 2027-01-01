@@ -14,6 +14,7 @@ use firstorder_access_application::{
 };
 use wire::access::{
     At, Caller, GrantGiven, GrantId, GrantRevoked, Kind, OrganisationId, Permission, Role, Surface,
+    TokenId,
 };
 use wire::board::ActorId;
 
@@ -131,7 +132,7 @@ impl Store for Unread {
         (): (),
         _: &Hash,
         _: &Bearer,
-    ) -> impl Future<Output = Result<(), Failure>> + Send {
+    ) -> impl Future<Output = Result<((), TokenId), Failure>> + Send {
         ready(Err(Failure::Lost))
     }
 

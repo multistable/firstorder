@@ -22,7 +22,7 @@ pub use call::{Call, LATE, NO_CONNECTION, REPORT, Response, Stop, Transport};
 pub use client::{Client, Read};
 pub use credentials::{Filed, Reach, Server, TOKEN_VARIABLE, URL_VARIABLE, address, found};
 pub use http::{CALL, Http};
-pub use ids::{ask, card, comment, link, pieces};
+pub use ids::{ask, card, comment, consult, link, pieces};
 pub use ready::Ready;
 pub use shell::quoted;
 pub use source::Source;

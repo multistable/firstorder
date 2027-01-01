@@ -4,24 +4,27 @@
 use std::collections::BTreeMap;
 
 use wire::Open;
+use wire::access::Kind;
 use wire::board::{ActorId, CardMoved, LinkId, Role, Seq, TagId, Why};
 use wire::flow::{Occasion, SessionNumber, UsdMicros};
 use wire::landing::PullState;
 use wire::log::Entry;
 
 use crate::news::{News, Wake, news};
-use crate::said::{Said, declines};
+use crate::said::{Said, closes, declines};
 use crate::session::{Session, opened, read};
 use crate::situation::of_an_open_card;
-use crate::turn::{Moved, Turn, TurnEvent};
+use crate::turn::{Ended, Moved, Turn, TurnEvent};
 
-/// What the program keeps of one card's progress, folded from the card's log: its sessions, its turn, what its turns have cost, its news that wakes, the state (of a pull) that its last pull line (of the log) of each link holds, the line (of the log) that put each of its tags in effect on it, whether it was handed on since its last turn ended, the card's reporter and its owner, and what its lines (of the log) still owe.
+/// What the program keeps of one card's progress, folded from the card's log: its sessions, its turn, how the one that acted last ended, what its turns have cost, its news that wakes, the state (of a pull) that its last pull line (of the log) of each link holds, the line (of the log) that put each of its tags in effect on it, whether it was handed on since its last turn ended, the card's reporter and its owner, and what its lines (of the log) still owe.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Run {
     /// The card's sessions, each by its number.
     pub sessions: BTreeMap<SessionNumber, Session>,
     /// The turn that runs, or how the last one ended.
     pub turn: Turn,
+    /// How the card's turn that acted last ended: its last turn that was no answering turn, since an answering turn works on a question of the card's and not on the card. It stays while a later turn runs.
+    pub acted_last: Option<Ended>,
     /// What the card's turns are known to have cost: the sum of the spends of the ends that settled them.
     pub spent: UsdMicros,
     /// The card's lines (of the log) of news that wake, in the order of the log.
@@ -34,6 +37,8 @@ pub struct Run {
     pub tagged: BTreeMap<TagId, Seq>,
     /// The turn that a line (of the log) owes the card with no news: the telling of a decline, or a reopen's, until a turn begins for it.
     pub owed: Option<Owed>,
+    /// Whether a consult of the card's went unanswered, and the build that goes on without the answer is still owed: until a build begins, for whatever occasion, or the card closes. It stands apart from `owed`, so that neither takes the other's place, whichever line (of the log) comes first.
+    pub unanswered: bool,
     /// Whether the card was handed on since its last turn ended.
     pub handed_on: bool,
     /// The card's reporter, as the line (of the log) that created the card names them.
@@ -132,7 +137,7 @@ impl Follows {
     }
 }
 
-/// A turn owed to a card with no news, as the run's definition on the flow's page says: by a line (of the log) that says a no, or by the card's opening again.
+/// A turn owed to a card with no news, as the run's definition on the flow's page says: by a line (of the log) that says a no, or by the card's opening again. The later takes the other's place, since a decline is told of a closed card alone, and an opening again is worked on an open one. The build that a consult owes once it went unanswered is none of these: the run keeps it apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Owed {
     /// A no, by `card.declined` or by a move that declines: the card owes its reporter the telling of the decline.
@@ -191,11 +196,16 @@ pub fn fold(run: Run, entry: &Entry) -> Run {
         Said::Moved(moved) => after_a_move(run, moved, &entry.actor),
         Said::Closed => Run {
             follows: Follows::default(),
+            unanswered: false,
             ..run
         },
         Said::Reopened => Run {
             follows: Follows::default(),
             owed: Some(Owed::Reopened),
+            ..run
+        },
+        Said::Unanswered => Run {
+            unanswered: true,
             ..run
         },
         Said::HandedOn => Run {
@@ -218,7 +228,7 @@ pub fn fold(run: Run, entry: &Entry) -> Run {
         }
         Said::Tagged(tag) => tagged(run, tag, Some(entry.seq)),
         Said::Untagged(tag) => tagged(run, tag, None),
-        Said::Taken | Said::HandedBack | Said::Asked(_) | Said::Nothing => run,
+        Said::Taken | Said::HandedBack | Said::Asked(_) | Said::Consulted | Said::Nothing => run,
     }
 }
 
@@ -253,7 +263,7 @@ fn tagged(run: Run, tag: &TagId, seq: Option<Seq>) -> Run {
     Run { tagged, ..run }
 }
 
-/// Folds `moved`, a move of the card by `actor`, into `run`: nothing before it is left to follow, but a last merge where the card was moved on, from an open role into one that [`is_further_on`], and a move that says a no owes what a no does. Who made the move is not asked. A move out of done or dropped leaves nothing, so that a card which somebody opens again is not closed at once.
+/// Folds `moved`, a move of the card by `actor`, into `run`: nothing before it is left to follow, but a last merge where the card was moved on, from an open role into one that [`is_further_on`], a move that says a no owes what a no does, and one that closes the card owes the build of a consult no more. Who made the move is not asked. A move out of done or dropped leaves nothing, so that a card which somebody opens again is not closed at once.
 fn after_a_move(run: Run, moved: &CardMoved, actor: &ActorId) -> Run {
     let owed = if declines(moved, actor, run.reporter.as_ref(), run.owner.as_ref()) {
         after_a_no(&run)
@@ -268,6 +278,7 @@ fn after_a_move(run: Run, moved: &CardMoved, actor: &ActorId) -> Run {
     Run {
         follows,
         owed,
+        unanswered: run.unanswered && !closes(&moved.to),
         ..run
     }
 }
@@ -298,10 +309,21 @@ fn after_a_no(run: &Run) -> Option<Owed> {
     }
 }
 
-/// Folds a turn's `event`, of the line (of the log) `entry`, into `run`.
+/// Returns how `turn` ended, where it ended and was no answering turn: the card's turn that acted last.
+fn acted_last(turn: &Turn) -> Option<Ended> {
+    match turn {
+        Turn::Settled(ended) => ended
+            .as_ref()
+            .filter(|ended| !ended.answers_a_consult())
+            .cloned(),
+        Turn::Running(_) => None,
+    }
+}
+
+/// Folds a turn's `event`, of the line (of the log) `entry`, into `run`. The end of an answering turn leaves the turn that acted last as it was, and its session where it stood: what the card's log gained while no turn looked at the card is news to it still.
 fn turned(run: Run, event: TurnEvent<'_>, entry: &Entry) -> Run {
     let seq = entry.seq;
-    let (turn, moved) = run.turn.after(event, entry.at);
+    let (turn, moved) = run.turn.after(event, seq, entry.at);
     match moved {
         Moved::Began(started) => Run {
             sessions: opened(run.sessions, started, seq),
@@ -309,19 +331,27 @@ fn turned(run: Run, event: TurnEvent<'_>, entry: &Entry) -> Run {
             owed: run
                 .owed
                 .filter(|owed| started.occasion != Open::Known(owed.occasion())),
+            unanswered: run.unanswered && started.kind != Open::Known(Kind::Build),
             ..run
         },
         Moved::Settled {
             session,
             read_through,
             spend,
-        } => Run {
-            sessions: read(run.sessions, session, read_through),
-            turn,
-            spent: run.spent.saturating_add(spend),
-            handed_on: false,
-            ..run
-        },
+        } => {
+            let (sessions, acted_last) = match acted_last(&turn) {
+                Some(ended) => (read(run.sessions, session, read_through), Some(ended)),
+                None => (run.sessions, run.acted_last),
+            };
+            Run {
+                sessions,
+                acted_last,
+                turn,
+                spent: run.spent.saturating_add(spend),
+                handed_on: false,
+                ..run
+            }
+        }
         Moved::Within => Run { turn, ..run },
     }
 }

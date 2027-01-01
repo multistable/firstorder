@@ -49,7 +49,7 @@ export function Work({
         piece={piece.key}
         help={help(piece.standing)}
         send={waits(piece) || closing ? "quiet" : "primary"}
-        sending={sending?.at === "comment" ? sending.act : undefined}
+        sending={sending.get("comment")?.act}
         off={because(unheld(port, "comment", "comment"))}
         size={BUTTONS[width]}
         value={words}

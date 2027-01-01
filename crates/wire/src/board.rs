@@ -37,6 +37,15 @@ mod proof {
     };
 }
 
+/// A consult: a build's question to an investigation of its own card, and what becomes of it. Its file stands in `src/board/consult/`, for the reason that the views' do.
+mod consult {
+    mod asked;
+
+    pub use asked::{
+        Consult, ConsultAsked, ConsultSettling, ConsultUnanswered, ConsultView, UnansweredWhy,
+    };
+}
+
 /// The plan: a project's brief, its criteria, pieces, milestones and decisions (of a plan), and how it is read. Its files stand in `src/board/plan/`, for the reason that the views' do. Its types are named under its own path, since a plan's piece is a piece in the widened sense, and `wire::board::Piece` is a split's.
 pub mod plan {
     mod body;
@@ -84,14 +93,17 @@ pub use comment::{
     Addressee, Comment, CommentAdded, CommentEdited, CommentWithdrawn, EditComment, HeldFor, Note,
     NoteAdded, WithdrawComment,
 };
+pub use consult::{
+    Consult, ConsultAsked, ConsultSettling, ConsultUnanswered, ConsultView, UnansweredWhy,
+};
 pub use file::{Attach, Bytes, FileAttached};
 pub use holder::{
     Assign, Assignment, CardAssigned, CardHandedBack, CardOwnerSet, CardTaken, HandBack, Holder,
     SetOwner, Take,
 };
 pub use ids::{
-    ActorId, AskId, BoardId, CardId, CardType, ChannelId, CheckName, CommandKey, CommentId, FileId,
-    LinkId, LinkKind, OptionKey, TagId, UuidId,
+    ActorId, AskId, BoardId, CardId, CardType, ChannelId, CheckName, CommandKey, CommentId,
+    ConsultId, FileId, LinkId, LinkKind, OptionKey, TagId, UuidId,
 };
 pub(crate) use ids::{id, name, slug_id};
 pub use key::{CardKey, Prefix};

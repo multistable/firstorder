@@ -1,13 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
-// The open cards of an organisation and the asks that wait for a reader, as the server lists them, and
-// what Overview's adapter lacks, all invented: for the tests of that adapter.
+// The boards and the open cards of an organisation, and the asks that wait for a reader, as the server lists
+// them, all invented: for the tests of Overview's adapter.
 import type { AskedCard, ListedAsk, Waiting } from "firstorder/contracts/asks-page";
+import type { Board, BoardSpec } from "firstorder/contracts/boards";
+import type { CallerView } from "firstorder/contracts/caller";
 import type { CardView } from "firstorder/contracts/card-view";
 import type { ListedCard } from "firstorder/contracts/cards-page";
+import type { FeedItem } from "firstorder/contracts/feed";
 
-import type { Lacking } from "../../src/pages/overview/adapter/lacking.ts";
-import type { Done } from "../../src/shell/port.ts";
-import { type Answers, CARD, PEOPLE } from "./card.ts";
+import { type Answers, CALLER, CARD, CREATED, PEOPLE } from "./card.ts";
+
+/** Returns a board as the server lists it, with what its spec says and whether the default board's word hides it. */
+export function boardOf(id: string, spec: BoardSpec, hidden = false): Board {
+  return {
+    id,
+    etag: "e-1",
+    generation: 1,
+    spec,
+    defaults: { hidden: { value: hidden, from: "binary" } },
+    status: { observed: 1, conditions: [] },
+  };
+}
+
+/** The three boards of the organisation. */
+const BOARDS = [
+  boardOf("platform", { name: "Platform" }),
+  boardOf("storefront", { name: "Storefront" }),
+  boardOf("payroll", { name: "Payroll" }),
+];
+
+/** Returns a line of the organisation's own, as that of its making is: it is about no card. */
+function own({ card: _card, revision: _revision, ...line }: FeedItem): FeedItem {
+  return { ...line, kind: "organisation.created" };
+}
+
+/** A line of the feed about no card, and one about a card. */
+export const LINES = { made: own(CREATED), work: CREATED };
 
 /** Returns a card as the list tells it: the one that the line of this number created, on a board, in a role. */
 export function listed(created: number, board: string, role: string): ListedCard {
@@ -65,20 +93,24 @@ function columns(cards: readonly ListedCard[]): object[] {
   }));
 }
 
-/** What a server has for its reader: the open cards, and what waits for them, `most` to a page of its list. No list and no count tells of a card on the board that is `closed` to them, and one that the policy keeps `hidden` is left out where no board is named. The card of the id `unbriefed` has no brief. */
+/** What a server has for its reader: the boards, the open cards, what waits for them and the lines of the log, `most` to a page of each list. No list and no count tells of the board that is `closed` to them, or of a card on it, and the list of every board's cards leaves out those on a hidden one. The card of the id `unbriefed` has no brief; that of any other stands at the revision `brief`, or else at one further on than the card's number. `place` is the number of the log's last line. */
 export interface Work {
+  readonly caller?: CallerView;
+  readonly boards?: readonly Board[];
   readonly cards?: readonly ListedCard[];
   readonly asks?: readonly Waiting[];
+  readonly lines?: readonly FeedItem[];
   readonly most?: number;
   readonly closed?: string;
-  readonly hidden?: string;
   readonly unbriefed?: string;
+  readonly brief?: number;
+  readonly place?: number;
 }
 
 /** Returns a page of a list: `most` of the things that stand after the line which is named, or its first. */
 function pageOf<Item>(
   items: readonly Item[],
-  lineOf: (item: Item) => number,
+  lineOf: (item: Item) => number | string,
   most: number,
   after: string | null,
 ): object {
@@ -95,12 +127,12 @@ function pageOf<Item>(
   };
 }
 
-/** Returns a card as it is read by its id: with a brief that is one revision further on than the card's number, or with none. */
-function readCard(id: string, briefed: boolean): CardView {
+/** Returns a card as it is read by its id: with a brief at a revision, which is one further on than the card's number where none is given, or with none. */
+function readCard(id: string, briefed: boolean, revision = Number(id.slice(2)) + 1): CardView {
   const { brief, ...card } = CARD;
   return brief === undefined || !briefed
     ? { ...card, id }
-    : { ...card, id, brief: { ...brief, revision: Number(id.slice(2)) + 1 } };
+    : { ...card, id, brief: { ...brief, revision } };
 }
 
 /** Returns the refusal of a command that expects another revision than its card's, as the server writes it. */
@@ -119,33 +151,61 @@ function stale(revision: number, expected: string): object {
   };
 }
 
-/** Returns what answers the calls of Overview's adapter for such a reader: the two lists; a card by its id; and every command as done, but one that expects another revision than an ask's card is at. */
+/** Returns a page of the feed: the lines that stand after the number given, and how the page ended. */
+function feedOf(lines: readonly FeedItem[], most: number, after: number): readonly object[] {
+  const held = lines.slice(after, after + most);
+  const why = after + most < lines.length ? "limit" : "closed";
+  return [...held.map((item) => ({ item })), { end: { why, after: after + held.length } }];
+}
+
+/** Returns the number of the line that put an ask, by which the list goes on after it. */
+function putAt({ ask, unreadable }: Waiting): number {
+  return (ask ?? unreadable)?.line ?? 0;
+}
+
+/** Returns what answers the calls of Overview's adapter for such a reader: who they are; the three lists and the feed; a card by its id; and every command as done, but one that expects another revision than an ask's card is at. */
 export function working({
+  caller = CALLER,
+  boards = BOARDS,
   cards = [],
   asks = [],
+  lines = [],
   most = 100,
   closed,
-  hidden,
   unbriefed,
+  brief,
+  place = 40,
 }: Work): Answers {
-  const read = cards
-    .filter(({ board }) => board !== closed)
-    .toSorted((one, other) => other.created - one.created);
+  const hidden = new Set(boards.filter(({ spec }) => spec.hidden === true).map(({ id }) => id));
   const resultOf = (path: string, query: URLSearchParams, id: string): object => {
     const after = query.get("after");
-    if (path === "/v1/orgs/quillmoor/asks") {
-      return pageOf(asks, ({ ask, unreadable }) => (ask ?? unreadable)?.line ?? 0, most, after);
+    const limit = Number(query.get("limit") ?? most);
+    switch (path) {
+      case "/v1/caller":
+        return caller;
+      case "/v1/orgs/quillmoor/asks":
+        return { ...pageOf(asks, putAt, limit, after), boards: [], place };
+      case "/v1/orgs/quillmoor/boards": {
+        const open = boards.filter((one) => one.id !== closed);
+        return pageOf(open, (one) => one.id, limit, after);
+      }
+      case "/v1/orgs/quillmoor/cards": {
+        const on = query.get("board");
+        const all = cards
+          .filter(({ board }) => (on === null ? !hidden.has(board) : board === on))
+          .filter(({ board }) => board !== closed)
+          .toSorted((one, other) => other.created - one.created);
+        return { ...pageOf(all, ({ created }) => created, limit, after), columns: columns(all) };
+      }
+      default:
+        return readCard(id, id !== unbriefed, brief);
     }
-    if (path === "/v1/orgs/quillmoor/cards") {
-      const named = query.get("board");
-      const all = read.filter(({ board }) => (named === null ? board !== hidden : board === named));
-      const limit = Number(query.get("limit") ?? 100);
-      return { ...pageOf(all, ({ created }) => created, limit, after), columns: columns(all) };
-    }
-    return readCard(id, id !== unbriefed);
   };
   return ({ to }) => {
     const { pathname, searchParams } = new URL(to.split(" ")[1] ?? "", "http://127.0.0.1:1");
+    if (pathname === "/v1/orgs/quillmoor/feed") {
+      return feedOf(lines, most, Number(searchParams.get("after") ?? 0));
+    }
     const id = pathname.split("/")[5] ?? "";
     const at = asks.find(({ ask }) => ask?.card.id === id)?.ask?.card.revision;
     const expected = searchParams.get("expect");
@@ -154,33 +214,5 @@ export function working({
     }
     const result = resultOf(pathname, searchParams, id);
     return { ok: true, command: "read", result, next_actions: [] };
-  };
-}
-
-/** Returns an act that is done, and is none of the others. */
-function act(): () => Done {
-  return () => Promise.resolve("done");
-}
-
-/** What the adapter lacks, invented, but for what is given of it: for a page that Jun Hale reads, who has three projects, on a day when a repository is connected and, for all that is given, no piece was ever at work. */
-export function lacking(given: Partial<Lacking> = {}): Lacking {
-  return {
-    reader: "Jun Hale",
-    organisation: "Quillmoor",
-    zone: "Europe/Lisbon",
-    search: () => Promise.resolve([]),
-    pieceAt: (key) => `#${key}`,
-    raise: act(),
-    passOn: act(),
-    projects: [
-      { project: "platform", name: "Platform", href: "#platform" },
-      { project: "storefront", name: "Storefront", href: "#storefront" },
-      { project: "payroll", name: "Payroll", href: "#payroll" },
-    ],
-    connected: true,
-    connect: undefined,
-    everAtWork: false,
-    paused: undefined,
-    ...given,
   };
 }

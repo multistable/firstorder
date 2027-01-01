@@ -4,7 +4,7 @@
 import type { ReactElement } from "react";
 
 import { Mark } from "../state/index.ts";
-import { focused } from "../text/index.ts";
+import { takenUp } from "../text/index.ts";
 
 /**
  * Keeps the place of the keyboard. The press that had the focus is gone from the page as the mark comes, so
@@ -12,11 +12,7 @@ import { focused } from "../text/index.ts";
  * has it by then, as a field that the reader writes in, it stays there.
  */
 function keeps(mark: HTMLElement | null): void {
-  const held = mark?.parentElement;
-  const at = mark?.ownerDocument.activeElement;
-  if (held && (!at || at === held.ownerDocument.body)) {
-    focused(held, { preventScroll: true });
-  }
+  takenUp(mark?.parentElement ?? null);
 }
 
 /** The mark of an act on its way, by the act's name in small letters. A screen reader says it as it comes. */
