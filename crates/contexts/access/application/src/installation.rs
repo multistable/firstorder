@@ -103,7 +103,6 @@ async fn may_bind<S: Installations>(
         organisation,
         caller: &caller,
         listed,
-        cites: None,
         board: None,
     };
     let at = Resource {
