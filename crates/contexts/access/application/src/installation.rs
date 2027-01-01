@@ -31,7 +31,7 @@ pub enum Bound {
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] where `organisation` is not `store`'s; and the store's failure, as each of its calls says. The unit is then dropped, and keeps nothing.
+/// [`Failure::Misused`] where `organisation` is not `store`'s, before the unit is asked anything; and the store's failure, as each of its calls says. The unit is then dropped, and keeps nothing.
 pub async fn bind_installation<S: Installations>(
     store: &S,
     unit: S::Unit,
@@ -40,6 +40,11 @@ pub async fn bind_installation<S: Installations>(
     installed: &Installed,
     listed: &BTreeMap<ActorId, Role>,
 ) -> Result<(S::Unit, Bound), Failure> {
+    if !store.is_of(organisation) {
+        return Err(Failure::Misused(
+            "An installation was to be bound to another organisation than the store's: a consent binds one to the organisation that keeps it.",
+        ));
+    }
     let (unit, consent) = store.lock_consent(unit, id).await?;
     let (member, installation) = match consent {
         Consent::Waiting {

@@ -7,7 +7,8 @@ use access_infrastructure::testing::{DatabaseRole, Empty};
 use access_infrastructure::{PostgresRoutes, PostgresStore, bound};
 use access_ports::suite::{Stores, at, bound_by, consent, installed, members};
 use firstorder_access_application::{
-    App, Bound, ConsentOutcome, Installation, NewConsent, Place, bind_installation, route_of,
+    App, Bound, ConsentOutcome, Failure, Installation, NewConsent, Place, bind_installation,
+    route_of,
 };
 use wire::access::{ConsentId, OrganisationId, Role};
 use wire::board::ActorId;
@@ -100,6 +101,46 @@ async fn a_consent_binds_its_installation_once_and_says_who_and_which() {
         ]
     );
     assert_eq!(whose, [Some(test), Some(beta)]);
+}
+
+/// An installation is bound to the organisation of the store alone: another is the caller's mistake, met before the consent is asked for, whether it waits or has ended.
+///
+/// Scenario: the administrator of `test` brings back a consent of the installation 42, which waits, and one of 43, which is bound; each is then bound by through `test`'s store, in a unit of `test`, with `beta` named as the organisation; whose the two installations are is then asked, and the first consent is bound by as it is to be.
+///
+/// Expected behavior:
+/// - each of the two is `Misused`, by the one sentence, which says that an installation was to be bound to another organisation;
+/// - 42 is nobody's, and 43 is `test`'s;
+/// - the first consent waited still: it binds 42.
+#[tokio::test]
+async fn a_consent_is_bound_in_its_stores_organisation_alone() {
+    let empty = people().await;
+    let (test, beta, unlisted) = (ours(), organisation("beta"), BTreeMap::new());
+    let waits = brought(&empty, &test, ADMIN, 1, 42).await;
+    let ended = brought(&empty, &test, ADMIN, 2, 43).await;
+    let before = binding(&empty, &test, ended, &unlisted).await;
+
+    let platforms = || bound(empty.as_role(DatabaseRole::Platform), &test);
+    let store = PostgresStore::new(platforms());
+    let mut met = Vec::new();
+    for id in [waits, ended] {
+        let unit = platforms().begin().await.unwrap();
+        let asked = bind_installation(&store, unit, &beta, id, &installed(), &unlisted).await;
+        met.push(asked.map(|(_, made)| made));
+    }
+    let whose = asked(&empty, &[42, 43]).await;
+    let after = binding(&empty, &test, waits, &unlisted).await;
+    empty.remove().await.unwrap();
+
+    let now = |number: u64| Bound::Now {
+        member: actor(ADMIN),
+        installation: installation(number),
+    };
+    let misused = Err(Failure::Misused(
+        "An installation was to be bound to another organisation than the store's: a consent binds one to the organisation that keeps it.",
+    ));
+    assert_eq!(met, [misused.clone(), misused]);
+    assert_eq!(whose, [None, Some(test)]);
+    assert_eq!([before, after], [now(43), now(42)]);
 }
 
 /// Whoever may not manage the organisation's installations binds none, whatever they could do as they brought the consent back: their right is asked in the unit that binds.
