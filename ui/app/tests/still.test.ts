@@ -132,11 +132,10 @@ test("Read it again is not taken by the second click of the answer that was refu
       );
     });
   await again();
-  const stood = [page.now().refusal.size, readAgain.mock.calls.length];
+  expect([page.now().refusal.size, readAgain.mock.calls.length]).toEqual([1, 0]);
   await vi.advanceTimersByTimeAsync(STILL);
   await again();
 
-  expect(stood).toEqual([1, 0]);
   expect(readAgain.mock.calls).toEqual([["1"]]);
   expect(page.now().refusal.size).toBe(0);
 });

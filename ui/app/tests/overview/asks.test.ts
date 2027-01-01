@@ -207,6 +207,7 @@ test.for(["newer_card", "bug"])(
   "an ask of a card that is refused with %s holds up no other",
   async (code) => {
     const reading = await readBeside(unread(code));
+    expect(reading).toMatchObject({ kind: "read" });
     const ended = await factsOf(reading).acts.accept("2");
 
     expect(asksOf(reading).map(({ ask, says, wants }) => [ask, says, wants])).toEqual([
