@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What a piece's page asks its reader. Once it was opened at the address of one of its asks it shows that ask,
 // with the focus on its words, and does nothing else: the answer is a press there, and the address is none.
-// And what became of an answer stays that ask's, as the page is given its next port.
+// And what became of an answer stays that ask's, whatever port the page is given next.
 import type { Width } from "firstorder-kit/text";
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -100,11 +100,11 @@ function fresh(port: typeof question): string[] {
  * ask. On a second page that port comes while the answer is on its way, and the answer is refused after.
  *
  * Expected behavior:
- * - until the next port the refusal stands in the ask that was answered;
+ * - while its ask is there the refusal stands in it;
  * - the other ask is drawn with its own words and its own answers, as on a page that was just opened, both
  *   while the answer to the first is on its way and once that was refused.
  */
-test("a refusal goes as the page's next port brings another ask", async () => {
+test("a refusal goes as its ask is gone, and is never said of the next", async () => {
   const [{ port, ends }, slow] = [late(), late()];
   const another = { ...port, piece: { ...brief.piece, key: port.piece.key } };
   const first = await open(port);
@@ -127,17 +127,20 @@ test("a refusal goes as the page's next port brings another ask", async () => {
 });
 
 /**
- * A refusal goes as the same ask is read again, and an answer that is on its way stays that ask's.
+ * A refusal stands while the page is read again by itself, until its reader's next press; and an answer that is
+ * on its way stays that ask's.
  *
- * Scenario: an answer is refused, since the piece moved on, and the page is read again: its next port has the
- * same ask. The answer is given once more, the page is read again while it is on its way, and it is refused.
+ * Scenario: an answer is refused, since the piece moved on, and the page is given its next port, which has the
+ * same ask. Its reader reads it again. The answer is given once more, another port comes while it is on its way,
+ * and it is refused.
  *
  * Expected behavior:
- * - with the next port the refusal is gone, and the ask stands as on a page that was just opened;
+ * - with the next port the refusal stands as it did;
+ * - with the press that reads the page again it is gone, and the ask stands as on a page that was just opened;
  * - the answer that is on its way is so after the next port too, in its own ask;
  * - its refusal stands there as it comes.
  */
-test("a refusal goes as the same ask is read again", async () => {
+test("a refusal stands as the same ask is read again, until the next press", async () => {
   const { port, ends } = late();
   const { now, give } = await open(port);
   const answer = (): Promise<void> =>
@@ -148,6 +151,10 @@ test("a refusal goes as the same ask is read again", async () => {
   await ends();
   const refused = askIn(now());
   await give({ ...port });
+  expect(askIn(now())).toEqual(refused);
+  await does(() => {
+    press(now(), "Read it again");
+  });
   const again = askIn(now());
   await answer();
   const sending = askIn(now());

@@ -11,17 +11,17 @@ const PLACES = [
 /** A place of the app. */
 export type Place = (typeof PLACES)[number][0];
 
-/** The places, each a link; the one that the page stands in is the current page. */
+/** The places that have an address, each a link; the one that the page stands in is the current page. */
 export function Places({
   at,
   addresses,
 }: {
   readonly at: Place;
-  readonly addresses: Readonly<Record<Place, string>>;
+  readonly addresses: Readonly<Partial<Record<Place, string>>>;
 }): ReactElement {
   return (
     <nav className="k-tabs" aria-label="Places">
-      {PLACES.map(([place, word]) => (
+      {PLACES.filter(([place]) => addresses[place] !== undefined).map(([place, word]) => (
         <a
           key={place}
           className="k-tab"

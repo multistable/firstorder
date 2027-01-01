@@ -40,7 +40,7 @@ export function open(port: PiecePort): Promise<Running<PiecePort, ReactElement>>
       Body({
         port: given,
         width: "desk",
-        holding: useHolding<Held, ActPlace>(given, AT_FIRST),
+        holding: useHolding<Held, ActPlace>(AT_FIRST),
       }),
     port,
   );
