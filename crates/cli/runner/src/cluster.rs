@@ -135,6 +135,25 @@ impl Cluster {
         Self::asked_by(Config::new(address), pool)
     }
 
+    /// Returns the cluster at `address`, as [`at`](Self::at) does, which is believed by the word of one authority, whose certificate `root` is, as DER.
+    ///
+    /// # Errors
+    ///
+    /// Returns why `address` is none.
+    #[cfg(feature = "testing")]
+    pub fn believing(
+        address: &str,
+        root: &[u8],
+        pool: ClusterPool,
+    ) -> Result<Self, ClusterFailure> {
+        let address = address
+            .parse()
+            .map_err(|error| ClusterFailure::outside(&error))?;
+        let mut config = Config::new(address);
+        config.root_cert = Some(vec![root.to_vec()]);
+        Self::asked_by(config, pool)
+    }
+
     /// Returns the cluster that `config` says how to ask, each of whose calls is made once.
     fn asked_by(mut config: Config, pool: ClusterPool) -> Result<Self, ClusterFailure> {
         // The library would send a call again, up to 15 times, where a cluster answers 429, 503 or

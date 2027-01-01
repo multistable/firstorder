@@ -34,7 +34,7 @@ pub enum Finished {
     RetiredUnheard,
     /// It is not its pool's active runner any more.
     Replaced,
-    /// The program refused one of its calls, or answered what does not read, or what answered over TLS was not believed to be the program, or asked for a certificate of the runner's own, as this says, with what to do about it: the same call would be refused again, so a person must mend it, and it does not call again. A refusal that may be tried again ends no runner, and neither does a `bug`, at which the program may not fail again.
+    /// The program refused one of its calls, or answered what does not read, or what answered over TLS was not believed to be the program, or asked for a certificate of the runner's own, as this says, with what to do about it: the same call would be refused again, so a person must mend it, and it does not call again. Or its launcher could not say what its pool holds, for what a person must mend too, as where what answers is not believed to be the cluster that runs its turns. A refusal that may be tried again ends no runner, and neither does a `bug`, at which the program may not fail again.
     Refused(Box<Stop>),
 }
 
@@ -75,6 +75,7 @@ impl Runner {
                         Err(stop) => return Finished::Refused(stop),
                     },
                     Some(Halt::Retire) => return Finished::Replaced,
+                    Some(Halt::Launcher(stop)) => return Finished::Refused(stop),
                 }
             } else {
                 match calls.register(&self.register_call()) {

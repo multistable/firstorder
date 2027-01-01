@@ -318,9 +318,13 @@ fn has(seen: &PoolSeen, attempt: AttemptRef) -> bool {
     seen.attempts.iter().any(|one| one.held.attempt == attempt)
 }
 
-/// Returns `failure` as the launcher's own.
+/// Returns `failure` as the launcher's own: one that lasts where a person must mend something first.
 fn failed(failure: &ClusterFailure) -> LauncherFailure {
-    LauncherFailure::new(failure.to_string())
+    let sentence = failure.to_string();
+    match failure.fix() {
+        Some(fix) => LauncherFailure::lasting(sentence, fix),
+        None => LauncherFailure::new(sentence),
+    }
 }
 
 /// Writes one log line at `warn` where `answer`, what the cluster answered to `call`, is a failure, with its code. It ends here: what the launcher says to its runner is made from it, and is in no line.

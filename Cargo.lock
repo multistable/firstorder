@@ -1728,6 +1728,7 @@ dependencies = [
  "hex",
  "http",
  "http-body-util",
+ "hyper",
  "jsonschema",
  "k8s-openapi",
  "kube",

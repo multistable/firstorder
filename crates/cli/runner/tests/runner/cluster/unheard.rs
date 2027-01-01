@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What each call of a cluster comes to where the cluster refuses it, and where no whole answer comes: the first is known to have done nothing, and of the second nothing is known.
+//! What each call of a cluster comes to where the cluster refuses it, where what answers is not believed to be the cluster, and where no whole answer comes: the first two are known to have done nothing, and of the third nothing is known. And what a start and a whole runner make of each.
 
 use std::time::Duration;
 
-use firstorder_runner::ClusterFailure;
-use firstorder_runner::testing::{ClusterInMemory, ClusterPlay};
+use client::{Stop, Unbelieved};
+use firstorder_runner::testing::{Call, ClusterInMemory, ClusterPlay, ProgramOfAPool};
+use firstorder_runner::{ClusterFailure, Finished, Launcher as _, Word};
+use serde_json::json;
 use tokio::time::Instant;
 use tracing::Level;
+use wire::Code;
 
+use super::suite::OverACluster;
 use super::{files, made, pool, session};
-use crate::logged::Kept;
-use crate::made::attempt;
+use crate::logged::{Kept, written};
+use crate::made::{attempt, claim, last_time, runner};
 
 /// Every call of a cluster, by the word that a failure of these tests names it with.
 const CALLS: [&str; 5] = [
@@ -201,9 +205,80 @@ async fn a_refusal_is_told_with_its_reason() {
     }
 }
 
+/// A call for which no connection was made to a cluster that is believed is told as one that was sent to nobody, and not as one that may have taken effect.
+///
+/// Scenario: what answers each call of a cluster shows a certificate that no authority vouches for.
+///
+/// Expected behavior:
+/// - each call fails as unbelieved, for want of an authority;
+/// - it was made once.
+#[tokio::test]
+async fn a_cluster_that_is_not_believed_is_told_from_one_that_is_away() {
+    for (call, failure, _) in failures(&ClusterPlay::Disbelieve).await {
+        let unbelieved = ClusterFailure::Unbelieved(Unbelieved::Authority);
+        assert_eq!(failure, unbelieved, "{call}");
+    }
+}
+
+/// A start that nothing was sent for fails, and is asked for no second time, since nothing of it can be there.
+///
+/// Scenario: card 1's claim is started, and what answers the call for its Job is not believed to be the cluster, which would take every call after that one.
+///
+/// Expected behavior:
+/// - the start fails, and the cluster was asked once;
+/// - it has nothing of the attempt.
+#[test]
+fn a_start_in_a_cluster_that_is_not_believed_fails_and_is_asked_for_once() {
+    let pool = OverACluster::default();
+    pool.cluster.play(vec![ClusterPlay::Disbelieve]);
+
+    let start = pool.launcher.start(&claim(1));
+
+    assert!(start.is_err(), "nothing was started");
+    assert_eq!(pool.cluster.asked().len(), 1);
+    assert_eq!(pool.cluster.paths(), Vec::<String>::new());
+}
+
+/// A cluster that is not believed ends a runner at its list, before it claims anything, since every round would be handed claims that none could start; and a person is told what to look at.
+///
+/// Scenario: a runner registers and goes round, where card 1's attempt is offered, and what answers its first call of the cluster is not believed to be it. Its caller has it retire after that round.
+///
+/// Expected behavior:
+/// - the runner ended by itself with a refusal, `usage`, which says why the cluster is not believed and that nothing was sent, with the fix to see its address, its authority and the machine's clock;
+/// - the program was called to register it, and for nothing more;
+/// - after the line of a runner that checks no order, one line was written, at `warn`: the list failed, `unbelieved`.
+#[test]
+fn a_cluster_that_is_not_believed_ends_a_runner_before_its_claim() {
+    let pool = OverACluster::default();
+    pool.cluster.play(vec![ClusterPlay::Disbelieve]);
+    let program = ProgramOfAPool::new(runner().id);
+    program.offer(claim(1));
+    let mut words = [Word::GoOn, Word::Retire].into_iter();
+    let mut ended = None;
+
+    let lines = written(|| {
+        let rest = |_| words.next().unwrap();
+        ended = Some(runner().run(&program, &pool.launcher, last_time, rest));
+    });
+
+    let stop = Stop::new(
+        Code::Usage,
+        "What answered is not believed to be the cluster, and nothing was sent to it: no authority that the cluster gives its pods vouches for its certificate.",
+        "See that `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT` in the runner's pod are the address of the cluster's own API, with nothing before it that shows a certificate of its own; that `/var/run/secrets/kubernetes.io/serviceaccount/ca.crt` there holds the authority that signed that API's certificate; and that the clock of the pod's machine is right. Then start the runner again.",
+    );
+    assert_eq!(ended, Some(Finished::Refused(Box::new(stop))));
+    let calls = program.calls();
+    assert!(matches!(calls[..], [Call::Register(_)]), "{calls:?}");
+    let list = json!({
+        "level": "WARN", "event": "launcher.call", "outcome": "failed",
+        "call": "list", "code": "unbelieved", "message": "A call of the cluster failed.",
+    });
+    assert_eq!(lines[1..], [list]);
+}
+
 /// Each failure is a sentence for a person, who is told what to look at.
 ///
-/// Scenario: one failure of each kind is written, and a refusal both with the cluster's sentence and without it.
+/// Scenario: one failure of each kind is written, a refusal both with the cluster's sentence and without it, and one of a cluster that is not believed for each of three reasons: for want of an authority, for its days, and for what the library says.
 ///
 /// Expected behavior:
 /// - each is the sentence beside it.
@@ -226,6 +301,18 @@ fn each_failure_is_a_sentence_for_a_person() {
         (
             ClusterFailure::Away("it answered 503".to_owned()),
             "The cluster gave no answer to go by, and the call may have taken effect: it answered 503.",
+        ),
+        (
+            ClusterFailure::Unbelieved(Unbelieved::Authority),
+            "What answered is not believed to be the cluster, and nothing was sent to it: no authority that the cluster gives its pods vouches for its certificate.",
+        ),
+        (
+            ClusterFailure::Unbelieved(Unbelieved::Date),
+            "What answered is not believed to be the cluster, and nothing was sent to it: its certificate has ended, or has not begun, by this machine's clock.",
+        ),
+        (
+            ClusterFailure::Unbelieved(Unbelieved::Unspoken("no version is shared".to_owned())),
+            "What answered is not believed to be the cluster, and nothing was sent to it: no version is shared.",
         ),
         (
             ClusterFailure::NotWhole,

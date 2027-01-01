@@ -4,9 +4,11 @@
 mod controllers;
 
 use std::collections::{BTreeMap, VecDeque};
+use std::io;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use client::Unbelieved;
 use serde_json::{Value, json};
 use wire::flow::AttemptRef;
 
@@ -23,6 +25,8 @@ pub enum ClusterPlay {
     Repeat,
     /// The call is lost: the cluster does not act on it, and no answer comes.
     LoseTheCall,
+    /// The call is sent to nobody, since what answers shows a certificate that no authority vouches for.
+    Disbelieve,
     /// No answer comes, and the cluster acts on it once the test says so, by [`ClusterInMemory::act_late`].
     ActLate,
     /// The Job that the call names is gone, and another one has its name, before the cluster acts on the call and answers it.
@@ -57,7 +61,7 @@ struct Kept {
     made: u32,
     /// What becomes of the next calls, in order.
     plays: VecDeque<ClusterPlay>,
-    /// Every request, in order, one that was lost among them.
+    /// Every request, in order, one that was lost among them, and one that was sent to nobody.
     asked: Vec<Asked>,
     /// The requests that are on their way still, in order.
     late: Vec<Asked>,
@@ -125,7 +129,7 @@ impl ClusterInMemory {
         self.kept().plays = plays.into();
     }
 
-    /// Returns every request that it was asked, in order, one that was lost among them.
+    /// Returns every request that it was asked, in order, one that was lost among them, and one that was sent to nobody.
     #[must_use]
     pub fn asked(&self) -> Vec<Asked> {
         self.kept().asked.clone()
@@ -182,55 +186,61 @@ impl ClusterInMemory {
         self.kept.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Returns the answer to `asked`, as the play of that call has it, none where none ever comes.
-    fn answer(&self, asked: &Asked) -> Option<Answer> {
+    /// Returns the answer to `asked`, as the play of that call has it, none where none ever comes, and a failure where it was sent to nobody.
+    fn answer(&self, asked: &Asked) -> Option<io::Result<Answer>> {
         let mut kept = self.kept();
         kept.asked.push(asked.clone());
         let play = kept.plays.pop_front().unwrap_or(ClusterPlay::Answer);
         let after = kept.takes;
-        let whole = |answer| whole(answer, after);
+        let whole = |answer| Some(Ok(whole(answer, after)));
         let close = match play {
             ClusterPlay::LoseTheCall => return None,
+            ClusterPlay::Disbelieve => {
+                // As the library hands it on: inside a failure of the system's that holds another.
+                let ended = io::Error::new(io::ErrorKind::InvalidData, Unbelieved::Authority);
+                return Some(Err(io::Error::other(ended)));
+            }
             ClusterPlay::ActLate => {
                 kept.late.push(asked.clone());
                 return None;
             }
             ClusterPlay::AnswerAnother => {
                 kept.replace(&asked.path);
-                return Some(whole(kept.act(asked)));
+                return whole(kept.act(asked));
             }
             ClusterPlay::LoseTheAnswer => {
                 kept.act(asked);
                 return None;
             }
             ClusterPlay::Refuse(status, reason) => {
-                return Some(whole(refusal(status, reason, "The test says so.")));
+                return whole(refusal(status, reason, "The test says so."));
             }
             ClusterPlay::Page(status, text) => {
-                return Some(Answer {
+                return Some(Ok(Answer {
                     status,
                     text: text.to_owned(),
                     close: Close::Whole,
                     after,
-                });
+                }));
             }
-            ClusterPlay::Answer => return Some(whole(kept.act(asked))),
+            ClusterPlay::Answer => return whole(kept.act(asked)),
             ClusterPlay::Repeat => {
                 kept.act(asked);
-                return Some(whole(kept.act(asked)));
+                return whole(kept.act(asked));
             }
             ClusterPlay::BreakTheAnswer => Close::Broken,
             ClusterPlay::CutTheAnswer => Close::Whole,
             ClusterPlay::StopTheAnswer => Close::Never,
         };
-        let Answer { status, text, .. } = whole(kept.act(asked));
+        let (status, body) = kept.act(asked);
+        let text = body.to_string();
         let half = text.chars().count() / 2;
-        Some(Answer {
+        Some(Ok(Answer {
             status,
             text: text.chars().take(half).collect(),
             close,
             after,
-        })
+        }))
     }
 }
 

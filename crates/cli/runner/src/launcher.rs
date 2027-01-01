@@ -3,6 +3,8 @@
 
 use std::fmt::{self, Display, Formatter};
 
+use client::Stop;
+use wire::Code;
 use wire::flow::{AttemptRef, HandedClaim, ReturnedLoss};
 
 /// What runs a pool's attempts where the pool runs turns. It knows what the pool holds from that place alone, and never from memory, so that a runner that starts again finds what the one before it left.
@@ -11,7 +13,7 @@ pub trait Launcher {
     ///
     /// # Errors
     ///
-    /// Returns why they could not all be read. Those that could be are never returned alone, since an attempt left out would be taken for gone.
+    /// Returns why they could not all be read. Those that could be are never returned alone, since an attempt left out would be taken for gone. A failure that says what a person must mend first ends the runner.
     fn held(&self) -> Result<Vec<Held>, LauncherFailure>;
 
     /// Starts the attempt of `claim`, from its `work_order` as it came, its attempt token and, where it says when it was handed out, that time; and, where what runs the attempt is to check the order again, from the text that its engine signed, which is then that same order. It starts from nothing else of the claim: the runner has checked who wrote that order, where it can, and one that did hands on no such time. One that the pool holds already is left as it is.
@@ -51,18 +53,42 @@ pub enum Standing {
 
 /// Why a launcher did not do what it was asked, in a sentence for a person: no code tells two of them apart.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LauncherFailure(String);
+pub struct LauncherFailure {
+    /// The sentence.
+    sentence: String,
+    /// What the runner ends with, where the launcher fails so until a person mends what it says. None where a later round may find it well.
+    stop: Option<Box<Stop>>,
+}
 
 impl LauncherFailure {
-    /// Returns the failure that `sentence` says.
+    /// Returns the failure that `sentence` says, which a later round may not meet.
     #[must_use]
     pub const fn new(sentence: String) -> Self {
-        Self(sentence)
+        Self {
+            sentence,
+            stop: None,
+        }
+    }
+
+    /// Returns the failure that `sentence` says, which the launcher meets until a person does what `fix` says: a runner whose pool cannot be listed for it ends with both.
+    #[must_use]
+    pub fn lasting(sentence: String, fix: &str) -> Self {
+        let stop = Stop::new(Code::Usage, &sentence, fix);
+        Self {
+            sentence,
+            stop: Some(Box::new(stop)),
+        }
+    }
+
+    /// Returns what the runner ends with, where the failure lasts until a person mends what it says.
+    #[must_use]
+    pub fn stop(&self) -> Option<&Stop> {
+        self.stop.as_deref()
     }
 }
 
 impl Display for LauncherFailure {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.0)
+        formatter.write_str(&self.sentence)
     }
 }
