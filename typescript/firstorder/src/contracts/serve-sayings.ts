@@ -12,9 +12,54 @@ export type OrganisationId = string;
  */
 export type Email = string;
 
+/**
+ * A step of a card's walk, from the card's creation to the end of its turn and its close, in the order that `smoke` waits for them, from a set that may grow. A line of the log says each, and nothing else passes it. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `created`: The card was created. `begun`: The engine began the card's first turn. `claimed`: The pool that the command named claimed the turn's first attempt. `started`: That attempt was heard to run. `ended`: The turn ended completed, by that attempt, with nothing spent. `closed`: The command closed the card.
+ */
+export type Step = string;
+
+/**
+ * Each value of `Step` that its contract knows.
+ */
+export const STEP_VALUES = [
+  "created",
+  "begun",
+  "claimed",
+  "started",
+  "ended",
+  "closed",
+] as const;
+
+/**
+ * A value of `Step` that its contract knows.
+ */
+export type KnownStep = (typeof STEP_VALUES)[number];
+
+/**
+ * A line's number in the whole log, from 1 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly. A line with a greater number was written later.
+ */
+export type Seq = number;
+
+/**
+ * A step that a card's walk took: the line of the log that says it, and when that line was written.
+ */
+export interface Walked {
+  /**
+   * The step.
+   */
+  step: Step;
+  /**
+   * The number of the line that says it.
+   */
+  seq: Seq;
+  /**
+   * How many milliseconds after the card's creation the line was written, by the database's clock.
+   */
+  after_ms: number;
+}
+
 export interface Saying {
   /**
-   * Which case this is, from a set that may grow. The definition named `Saying.` and the case states the case's other fields. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `listening`: It listens at `address` and serves there, from this line until it answers. `beating`: Its engine beats, from this line until it answers, whether or not it holds the lease: a program that runs the engine alone, and so listens nowhere, says it once, as its first line, in the place of `listening`. `standing_by`: Another program's engine holds the lease, so this one's engine stands by, and takes up the work once that lease runs out. Said once each time the engine begins to stand by, and always after the program's first line, `listening` or `beating`. Taking the lease is not said: silence after this line does not mean that the engine still stands by.
+   * Which case this is, from a set that may grow. The definition named `Saying.` and the case states the case's other fields. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `listening`: It listens at `address` and serves there, from this line until it answers. `beating`: Its engine beats, from this line until it answers, whether or not it holds the lease: a program that runs the engine alone, and so listens nowhere, says it once, as its first line, in the place of `listening`. `standing_by`: Another program's engine holds the lease, so this one's engine stands by, and takes up the work once that lease runs out. Said once each time the engine begins to stand by, and always after the program's first line, `listening` or `beating`. Taking the lease is not said: silence after this line does not mean that the engine still stands by. `step`: `smoke` saw a step of its card's walk. Said once of each step, as its line comes, but for `closed` where the walk failed, whose answer says whether the card was closed.
    */
   said: string;
 }
@@ -37,3 +82,5 @@ export interface SayingListening {
 export interface SayingBeating {}
 
 export interface SayingStandingBy {}
+
+export type SayingStep = Walked;

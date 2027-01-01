@@ -37,7 +37,7 @@ impl Shown {
     /// Returns the one that an endpoint takes that asks `asks` of its caller.
     fn to(&self, asks: Asks) -> &str {
         match asks {
-            Asks::Permission(_) | Asks::Connector => &self.laptop,
+            Asks::Permission(_) | Asks::Connector | Asks::Themselves => &self.laptop,
             Asks::Pool => &self.pool,
             Asks::Attempt => &self.attempt,
         }

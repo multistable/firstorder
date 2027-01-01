@@ -9,7 +9,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use board_infrastructure::PostgresStore;
-use board_infrastructure::testing::Empty;
+use board_infrastructure::testing::{DatabaseRole, Empty, bound_to};
 use firstorder_board_application::{
     Addressed, Declared, Judging, Sender, Sent, Store, access, follow, keep_policy_files,
 };
@@ -316,6 +316,14 @@ pub(crate) async fn viewed<S: Store>(
         caller,
     };
     firstorder_board_application::view(store, access, judging, &sender, named).await
+}
+
+/// Returns the store of `empty` run as the platform's database role.
+pub(crate) fn platforms(empty: &Empty) -> PostgresStore {
+    PostgresStore::new(bound_to(
+        empty.as_role(DatabaseRole::Platform),
+        &"test".parse().unwrap(),
+    ))
 }
 
 /// Returns the log's head, as a follower reads it.

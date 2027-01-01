@@ -149,9 +149,14 @@ impl Program {
 
     /// Answers a `claim` of the runner `one`, which says that its pool holds `names`.
     pub(in crate::engine) async fn claims(&mut self, names: &[AttemptRef]) -> Claims {
+        self.calls(Some(names)).await
+    }
+
+    /// Answers a `claim` of the runner `one`, which says that its pool holds `named`, or nothing where it could not read what the pool holds.
+    pub(super) async fn calls(&mut self, named: Option<&[AttemptRef]>) -> Claims {
         let seconds = self.next();
         let given = Given::new(&self.both, self.lease);
-        let call = claiming("one", Some(names), 1);
+        let call = claiming("one", named, 1);
         let answer = calls(&self.both, seconds, &given)
             .claim(&POOL.parse().unwrap(), &call)
             .await;

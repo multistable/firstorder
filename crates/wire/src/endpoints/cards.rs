@@ -21,6 +21,9 @@ pub const COMMAND: &str = "/v1/orgs/{org}/cards/{card}/{command}";
 /// The path of the endpoint that reads a card, named by its id or its key: `GET`, with no body.
 pub const CARD: &str = "/v1/orgs/{org}/cards/{card}";
 
+/// The path of the endpoint that says why a card waits, named as [`CARD`] names it: `GET`, with no body.
+pub const WHY: &str = "/v1/orgs/{org}/cards/{card}/why";
+
 /// Where a router mounts [`CREATE`].
 pub const CREATE_AT: Address = Address {
     method: Method::Post,
@@ -39,7 +42,13 @@ pub const CARD_AT: Address = Address {
     path: CARD,
 };
 
-/// The rows of the cards' endpoints: one for each command, in the order of the commands, and last the read of a card.
+/// Where a router mounts [`WHY`].
+pub const WHY_AT: Address = Address {
+    method: Method::Get,
+    path: WHY,
+};
+
+/// The rows of the cards' endpoints: one for each command, in the order of the commands, and last the read of a card and why it waits.
 pub(super) const CARDS: &[Endpoint] = &[
     Endpoint {
         address: CREATE_AT,
@@ -180,6 +189,20 @@ pub(super) const CARDS: &[Endpoint] = &[
             definition: "Answered",
         }),
         says: "Reads a card.",
+    },
+    Endpoint {
+        collection: "cards",
+        act: "why",
+        address: WHY_AT,
+        asks: Asks::Permission(Permission::CardRead),
+        opened_by: PEOPLE_AND_AUTOMATIONS,
+        query: &[],
+        takes: Takes::Nothing,
+        answers: Answers::Envelope(Shape {
+            contract: "card-why.json",
+            definition: "Answered",
+        }),
+        says: "Says why a card waits: what holds of it, whom it waits on, and since when.",
     },
 ];
 

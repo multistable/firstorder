@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use wire::Open;
-use wire::board::{ActorId, LinkId, Seq, TagId, Why};
+use wire::board::{ActorId, CardMoved, LinkId, Seq, TagId, Why};
 use wire::flow::{Occasion, SessionNumber, UsdMicros};
 use wire::landing::PullState;
 use wire::log::Entry;
@@ -174,20 +174,7 @@ pub fn fold(run: Run, entry: &Entry) -> Run {
             owner: Some(*owner),
             ..run
         },
-        Said::Moved(moved) => Run {
-            follows: Follows::default(),
-            owed: if declines(
-                moved,
-                &entry.actor,
-                run.reporter.as_ref(),
-                run.owner.as_ref(),
-            ) {
-                after_a_no(&run)
-            } else {
-                run.owed
-            },
-            ..run
-        },
+        Said::Moved(moved) => after_a_move(run, moved, &entry.actor),
         Said::Closed => Run {
             follows: Follows::default(),
             ..run
@@ -217,7 +204,7 @@ pub fn fold(run: Run, entry: &Entry) -> Run {
         }
         Said::Tagged(tag) => tagged(run, tag, Some(entry.seq)),
         Said::Untagged(tag) => tagged(run, tag, None),
-        Said::Nothing => run,
+        Said::Taken | Said::HandedBack | Said::Asked(_) | Said::Nothing => run,
     }
 }
 
@@ -246,6 +233,20 @@ fn tagged(run: Run, tag: &TagId, seq: Option<Seq>) -> Run {
         None => tagged.remove(tag),
     };
     Run { tagged, ..run }
+}
+
+/// Folds `moved`, a move of the card by `actor`, into `run`: nothing before it is left to follow, and a move that says a no owes what a no does.
+fn after_a_move(run: Run, moved: &CardMoved, actor: &ActorId) -> Run {
+    let owed = if declines(moved, actor, run.reporter.as_ref(), run.owner.as_ref()) {
+        after_a_no(&run)
+    } else {
+        run.owed
+    };
+    Run {
+        follows: Follows::default(),
+        owed,
+        ..run
+    }
 }
 
 /// Returns what a card owes after a no: the telling of the decline, where a turn has acted on the card; else what it owed before, since a no that no turn acted on owes no telling, then or later.

@@ -227,7 +227,7 @@ fn a_link_that_nothing_answered_is_run_again_under_the_key_that_it_made() {
 
 /// Each command that changes a card declares that it writes, and destroys nothing, since a later command can add again what it takes away; and that it reaches nothing outside the program's own. Those of the marks on a card, but `card link`, of its asks and of its pieces are met first by one person on a real repository.
 ///
-/// Scenario: each command of the list whose words open with `card`, but `card show` and `card list`, is read for what its entry declares.
+/// Scenario: each command of the list whose words open with `card`, but `card show`, `card list` and `card why`, is read for what its entry declares.
 ///
 /// Expected behavior:
 /// - each declares that it writes, and that it reaches nothing outside;
@@ -239,7 +239,7 @@ fn a_command_that_changes_a_card_declares_that_it_writes_and_reaches_nothing_out
         .iter()
         .filter(|command| {
             command.words.starts_with("card ")
-                && !["card show", "card list"].contains(&command.words)
+                && !["card show", "card list", "card why"].contains(&command.words)
         })
         .collect();
 
@@ -248,7 +248,7 @@ fn a_command_that_changes_a_card_declares_that_it_writes_and_reaches_nothing_out
         assert_eq!(
             declared,
             (Effect::Writes, false),
-            "{}: a card command that reads joins the exclusion of `card show` and `card list`, by its words",
+            "{}: a card command that reads joins the exclusion of `card show`, `card list` and `card why`, by its words",
             command.words
         );
     }

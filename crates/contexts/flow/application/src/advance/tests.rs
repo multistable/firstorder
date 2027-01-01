@@ -8,7 +8,7 @@ use board_application::{Declared, Read};
 use wire::board::{CardId, TagAdded, TagId};
 use wire::policy::{Hold, Stops};
 
-use super::filling::turns_held_by;
+use super::filling::{turns_held_by, turns_stopped_by};
 use super::{Advanced, Locked, locked};
 use crate::Failure;
 
@@ -88,7 +88,8 @@ fn declared(id: &str, stops: Option<Stops>) -> (TagId, Declared) {
 ///
 /// Expected behavior:
 /// - the card's turns are held by `paused` and `quarantined`, in that order;
-/// - without the two, nothing holds them.
+/// - without the two, nothing holds them;
+/// - the tags of the policy that hold a card's turns, on this card or not, are `paused`, `quarantined`, `spent` and `waiting`.
 #[test]
 fn a_cards_turns_are_held_by_the_tags_in_effect_whose_hold_stops_turns() {
     let policy = BTreeMap::from([
@@ -109,10 +110,14 @@ fn a_cards_turns_are_held_by_the_tags_in_effect_whose_hold_stops_turns() {
     let mut card = others.clone();
     card.extend([added("quarantined"), added("paused")]);
 
-    let ids = |ids: [&str; 2]| ids.map(|id| id.parse::<TagId>().unwrap()).to_vec();
+    let ids = |ids: &[&str]| -> Vec<TagId> { ids.iter().map(|id| id.parse().unwrap()).collect() };
     assert_eq!(
         turns_held_by(&card, &policy),
-        ids(["paused", "quarantined"])
+        ids(&["paused", "quarantined"])
     );
     assert_eq!(turns_held_by(&others, &policy), vec![]);
+    assert_eq!(
+        turns_stopped_by(&policy),
+        ids(&["paused", "quarantined", "spent", "waiting"])
+    );
 }

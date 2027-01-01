@@ -55,6 +55,7 @@ fn turn(kind: Kind, n: u8) -> Turn {
         actor: ActorId::numbered(0xd001),
         kind,
         card: card(n),
+        number: wire::flow::TurnNumber::FIRST,
         live: true,
     }
 }

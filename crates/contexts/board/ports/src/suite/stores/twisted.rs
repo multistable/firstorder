@@ -6,9 +6,9 @@ use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::{Mutex, PoisonError};
 
 use crate::{
-    Arrival, ArrivalNumber, Chained, Facts, Failure, Followed, Inbox, KeptArrival, KeptObject,
-    KeptPolicy, KeptReceipt, Line, ListReader, ListedAsks, ListedCards, Locking, Paged,
-    PolicyAndObject, PolicyAndObjects, Read, Replay, Store, Wanted,
+    Arrival, ArrivalNumber, CardNamed, Chained, Facts, Failure, Followed, Inbox, KeptArrival,
+    KeptObject, KeptPolicy, KeptReceipt, Line, ListReader, ListedAsks, ListedCards, Locking, Paged,
+    PolicyAndObject, PolicyAndObjects, Read, Replay, Store, Wanted, WithLines,
 };
 use wire::Time;
 use wire::board::{
@@ -27,7 +27,7 @@ pub struct Twisted<S: Store> {
 
 /// Which call a [`Twisted`] store twists, and how, over a store whose unit is `U`.
 pub enum Twist<U> {
-    /// After a read of a card, or of the cards that hold a link to an address, outside any unit, the unit held here finishes, once: what it made is kept between that read and the caller's unit.
+    /// After a read of a card, of the cards that hold a link to an address, or of a run of the log for its chain, outside any unit, the unit held here finishes, once: what it made is kept between that read and what the caller does next.
     FinishedAfterTheRead(Mutex<Option<U>>),
     /// After each read of the last policy kept, the next of these files is kept as a policy, in a unit of its own, where it is some, until none is left: so a policy is kept between that read and the next.
     KeptAfterThePolicy(Mutex<VecDeque<Option<BTreeMap<String, String>>>>),
@@ -282,6 +282,28 @@ impl<S: Store> Store for Twisted<S> {
         self.store.keep_object(unit, collection, id, object).await
     }
 
+    async fn begin_on(&self, named: &CardNamed) -> Result<(S::Unit, Option<WithLines>), Failure> {
+        let (unit, read) = self.store.begin_on(named).await?;
+        self.finish_held().await?;
+        let twisted = match (&self.twist, named) {
+            (Twist::Newer, CardNamed::Numbered(board, _)) => Some(WithLines {
+                read: newer(board.clone()),
+                lines: Vec::new(),
+            }),
+            (Twist::Newer, CardNamed::Id(_))
+            | (
+                Twist::FinishedAfterTheRead(_)
+                | Twist::KeptAfterThePolicy(_)
+                | Twist::Kept(_)
+                | Twist::KeptThenLost
+                | Twist::DroppedThenLost
+                | Twist::FailedAtNow(_),
+                CardNamed::Id(_) | CardNamed::Numbered(_, _),
+            ) => read,
+        };
+        Ok((unit, twisted))
+    }
+
     async fn read_card(&self, card: CardId) -> Result<Option<Read>, Failure> {
         let read = self.store.read_card(card).await?;
         self.finish_held().await?;
@@ -345,7 +367,9 @@ impl<S: Store> Store for Twisted<S> {
     }
 
     async fn chained(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Chained, Failure> {
-        self.store.chained(after, limit).await
+        let run = self.store.chained(after, limit).await?;
+        self.finish_held().await?;
+        Ok(run)
     }
 
     async fn replay(&self) -> Result<Replay, Failure> {

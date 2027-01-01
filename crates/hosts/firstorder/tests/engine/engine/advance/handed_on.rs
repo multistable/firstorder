@@ -21,27 +21,24 @@ async fn each_end_that_owes_a_hand_on_is_told_in_a_sentence_of_its_own() {
     let ends = [
         (
             Ending::Lost.into(),
-            "The card's last turn was lost: its attempts failed too many times.",
+            "The card's agents were lost too many times.",
         ),
-        (
-            Ending::OverDeadline.into(),
-            "The card's last turn ran to its time limit and was ended.",
-        ),
+        (Ending::OverDeadline.into(), "The agent ran out of time."),
         (
             Ending::Failed.into(),
-            "The card's last turn failed: it could not go on with its work.",
+            "The agent could not go on with the work.",
         ),
         (
             Ending::OutOfSteps.into(),
-            "The card's last turn took every step that it may take, and ended.",
+            "The agent did all that it may do in one go.",
         ),
         (
             Ending::OutOfMoney.into(),
-            "The card's last turn spent all that it may spend, and ended.",
+            "The agent spent all that it may spend in one go.",
         ),
         (
             Open::Unknown("newer".into()),
-            "The card's last turn ended in a way that this program does not know.",
+            "The agent ended in a way that this program does not know.",
         ),
     ];
     let cards = both.created(5, 6).await;

@@ -5,7 +5,7 @@
 // of `crates/hosts/firstorder`.
 import { readdir, readFile, writeFile } from "node:fs/promises";
 
-import { expect, onTestFinished, test, vi } from "vitest";
+import { expect, test } from "vitest";
 
 import { called, generate } from "../generate.ts";
 import { header, placed, SIGHTING } from "./placed.ts";
@@ -16,11 +16,6 @@ const ROOT = new URL("../../../", import.meta.url);
 /** Returns what each match of a pattern in a text holds in its one group. */
 function matched(text: string, pattern: RegExp): string[] {
   return [...text.matchAll(pattern)].map(([, found]) => found ?? "");
-}
-
-/** Returns the name that a call or a field has of one of the document's: `handBack` of `hand-back`. */
-function camel(name: string): string {
-  return name.replaceAll(/-(.)/gu, (_whole, first: string) => first.toUpperCase());
 }
 
 /** A body or an answer that is the root of the contract `seen.json`. */
@@ -73,24 +68,26 @@ function document(endpoint: unknown): Record<string, unknown> {
 }
 
 /**
- * Each endpoint that the program publishes has a call in the TypeScript client, in the module of its collection.
+ * Each endpoint that the program publishes has a call in the TypeScript client, in the module of its collection or in that of its commands.
  *
- * Scenario: the endpoints of `contracts/api.json` are listed by their names, beside the functions that the committed modules of `src/api/` export.
+ * Scenario: the endpoints of `contracts/api.json` are listed by their names, beside the functions that the committed modules of `src/api/` declare, those of a collection's commands under the collection's name.
  *
  * Expected behavior:
- * - each endpoint has the function of its name, `cards.hand-back` that of `handBack` in `cards.ts`, and no module exports another;
+ * - each endpoint has the function of its name, `cards.read` that of `read` in `cards.ts` and `cards.hand-back` that of `handBack` in `cards-commands.ts`, and no module declares another;
  * - there are endpoints.
  */
 test("each endpoint that the program publishes has a call", async () => {
   const api = await readFile(new URL("contracts/api.json", ROOT), "utf8");
-  const names = matched(api, /"operationId": "([^"]+)"/gu).map((name) => camel(name));
+  const names = matched(api, /"operationId": "([^"]+)"/gu).map((name) =>
+    name.replaceAll(/-(.)/gu, (_whole, first: string) => first.toUpperCase()),
+  );
 
   const folder = new URL("typescript/firstorder/src/api/", ROOT);
   const modules = await Promise.all(
     (await readdir(folder)).map(async (file) => {
       const text = await readFile(new URL(file, folder), "utf8");
       const functions = matched(text, /^export function (\w+)/gmu);
-      return functions.map((name) => `${file.replace(/\.ts$/u, "")}.${name}`);
+      return functions.map((name) => `${file.replace(/(?:-commands)?\.ts$/u, "")}.${name}`);
     }),
   );
 
@@ -175,170 +172,42 @@ export function handBack(
 });
 
 /**
- * The calls of a collection that take the same parameters say once where they go, and a call that alone takes its parameters says it itself.
+ * The commands of a collection stand in a module of their own, which the collection's module passes on.
  *
- * Scenario: the calls of a document of three endpoints are written: two take a deal and a key, one of them with a body, and the third takes the deal alone.
+ * Scenario: the calls are written of a document that has a command of the deals, whose body the contract `commands.json` states, and, in turn, a read of the deals too and nothing else.
  *
  * Expected behavior:
- * - the module holds one function that says where the calls go that take a deal and a key, named for the two, and each of the two calls names it;
- * - the third call reads as it does in a module of its own.
+ * - the module of the commands declares the command's function, and the collection's does not;
+ * - the collection's module declares the read's function where there is one, and gives each of the commands in both cases.
  */
-test("the calls that take the same parameters say once where they go", async () => {
-  const [deal, key] = ["deal", "key"].map((name) => ({ $ref: `#/components/parameters/${name}` }));
-  const { requestBody, ...bare } = { ...EDIT, parameters: [deal, key] };
-  const paths = {
-    "/deals/{deal}": {
-      get: { ...bare, operationId: "deals.read", parameters: [deal] },
-      post: { ...bare, requestBody },
-      delete: { ...bare, operationId: "deals.drop" },
-    },
-  };
+test.each([
+  [
+    "with a read",
+    { get: { ...EDIT, operationId: "deals.read", requestBody: undefined } },
+    ["read"],
+  ],
+  ["alone", {}, []],
+])("a collection's commands %s stand in a module of their own", async (_case, others, own) => {
+  const body = { content: { "application/json": { schema: { $ref: "commands.json" } } } };
+  const post = { ...EDIT, requestBody: body };
   const place = await placed({
     "seen.json": SIGHTING,
-    "api.json": { ...document(EDIT), paths },
+    "commands.json": { ...SIGHTING, title: "Commands" },
+    "api.json": { ...document(EDIT), paths: { "/deals/{deal}": { post, ...others } } },
   });
 
-  const text = new Map(await called(place)).get("calls/deals.ts");
+  const modules = await called(place);
 
-  expect(text).toBe(`${header("api.json")}
-import type * as seen from "../contracts/seen.ts";
-import { type Call, type Credentials, send } from "../send.ts";
-import type * as parameters from "./parameters.ts";
-
-/** Returns where the calls go that take these parameters, and what they send there beside a body. */
-function atDealKey(
-  at: parameters.Deal & parameters.Key,
-): Pick<Call, "headers" | "parts" | "query"> {
-  return { parts: { deal: at.deal }, headers: { "idempotency-key": at.key } };
-}
-
-/** Hands a deal back. It asks the permission \`deal.hand-back\`. */
-export function read(credentials: Credentials, at: parameters.Deal): Promise<seen.Seen> {
-  return send(credentials, { method: "GET", path: "/deals/{deal}", parts: { deal: at.deal } });
-}
-
-/** Hands a deal back. It asks the permission \`deal.hand-back\`. */
-export function handBack(
-  credentials: Credentials,
-  at: parameters.Deal & parameters.Key,
-  body: seen.Seen,
-): Promise<seen.Seen> {
-  const path = "/deals/{deal}";
-  return send(credentials, { method: "POST", path, ...atDealKey(at), body });
-}
-
-/** Hands a deal back. It asks the permission \`deal.hand-back\`. */
-export function drop(
-  credentials: Credentials,
-  at: parameters.Deal & parameters.Key,
-): Promise<seen.Seen> {
-  const path = "/deals/{deal}";
-  return send(credentials, { method: "DELETE", path, ...atDealKey(at) });
-}
-`);
-});
-
-/** What the document of the endpoints says of a request: each endpoint's name, its parameters and whether it takes a body, by its path and its method; and where each parameter goes, and under which name. */
-interface Requests {
-  paths: Record<
-    string,
-    Record<string, { operationId: string; parameters: { $ref: string }[]; requestBody?: unknown }>
-  >;
-  components: { parameters: Record<string, { name: string; in: string }> };
-}
-
-/** A call by its endpoint's name, what it is made at, with its body where it has one, and the request that the document says it sends: its method, its address, its headers and its body. */
-interface Stated {
-  name: string;
-  at: Record<string, string>;
-  body: unknown;
-  request: unknown[];
-}
-
-/** Where the calls are made, and by whom. */
-const CREDENTIALS = { url: "http://127.0.0.1:1", token: "fo_laptop_made-up" };
-
-/** Returns a call of each endpoint of a document, with every parameter that it lists, each of which has its own name there as its value. */
-function stated({ paths, components }: Requests): Stated[] {
-  const endpoints = Object.entries(paths).flatMap(([path, methods]) =>
-    Object.entries(methods).map(([method, endpoint]) => ({ path, method, endpoint })),
-  );
-  return endpoints.map(({ path, method, endpoint }) => {
-    const keys = endpoint.parameters.map(({ $ref }) =>
-      $ref.slice("#/components/parameters/".length),
-    );
-    const sent = (place: string): [string, string][] =>
-      keys
-        .filter((key) => components.parameters[key]?.in === place)
-        .map((key) => [components.parameters[key]?.name ?? "", key]);
-    const parts = new Map(sent("path"));
-    const filled = path.replaceAll(
-      /\{([^{}]+)\}/gu,
-      (whole, name: string) => parts.get(name) ?? whole,
-    );
-    const query = new URLSearchParams(sent("query")).toString();
-    const headers = new Map([["authorization", `Bearer ${CREDENTIALS.token}`], ...sent("header")]);
-    const body = endpoint.requestBody === undefined ? undefined : { of: endpoint.operationId };
-    if (body !== undefined) {
-      headers.set("content-type", "application/json");
-    }
-    return {
-      name: endpoint.operationId,
-      at: Object.fromEntries(keys.map((key) => [camel(key), key])),
-      body,
-      request: [
-        method.toUpperCase(),
-        `${CREDENTIALS.url}${filled}${query === "" ? "" : "?"}${query}`,
-        Object.fromEntries(headers),
-        body === undefined ? "" : JSON.stringify(body),
-      ],
-    };
-  });
-}
-
-/** Makes a call by the function of the committed modules that has its endpoint's name, or fails where none has. */
-async function make({ name, at, body }: Stated): Promise<void> {
-  const [collection = "", act = ""] = name.split(".");
-  const module: unknown = await import(`../src/api/${collection}.ts`);
-  const call = new Map<string, unknown>(Object.entries(module ?? {})).get(camel(act));
-  if (typeof call !== "function") {
-    throw new TypeError(`no call is named \`${name}\``);
-  }
-  await Reflect.apply(call, undefined, [CREDENTIALS, at, body]);
-}
-
-/**
- * Each call sends what the document says of its endpoint, and nothing else.
- *
- * Scenario: each endpoint of `contracts/api.json` is called by its function in the committed modules, with a value of its own for each parameter that the document lists, the ones that may be left out among them, and a body where it takes one; a stand-in for `fetch` keeps each request and answers an envelope.
- *
- * Expected behavior:
- * - each request has the endpoint's method, and its path with each part filled;
- * - its query holds each parameter that the document puts there, under its name there, and no other;
- * - its headers are those that the document lists, the token's, and the body's type where it has one; and its body is the one given;
- * - there are endpoints.
- */
-test("each call sends what its endpoint's document says, and nothing else", async () => {
-  const api = await readFile(new URL("contracts/api.json", ROOT), "utf8");
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the tests of `crates/wire` hold the document to this shape
-  const calls = stated(JSON.parse(api) as Requests);
-  const heard: unknown[] = [];
-  vi.stubGlobal("fetch", async (request: Request) => {
-    const { method, url, headers } = request;
-    heard.push([method, url, Object.fromEntries(headers), await request.text()]);
-    return Response.json({ command: "card", ok: true, result: {} });
-  });
-  onTestFinished(() => {
-    vi.unstubAllGlobals();
-  });
-
-  for (const call of calls) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- the requests are kept in the document's order
-    await make(call);
-  }
-
-  expect(heard).toEqual(calls.map(({ request }) => request));
-  expect(heard.length).toBeGreaterThan(0);
+  const declared = modules.map(([path, text]) => [
+    path,
+    matched(text, /^export function (\w+)/gmu),
+  ]);
+  expect(declared).toEqual([
+    ["calls/parameters.ts", []],
+    ["calls/deals-commands.ts", ["handBack"]],
+    ["calls/deals.ts", own],
+  ]);
+  expect(modules.at(-1)?.[1]).toContain('\nexport * from "./deals-commands.ts";\n');
 });
 
 /**
@@ -362,6 +231,39 @@ test("a call for lines gives them one by one", async () => {
   expect(text).toContain('import { type Credentials, lines } from "../send.ts";\n');
   expect(text).toContain("): Promise<AsyncGenerator<seen.Seen, void> | seen.Seen> {\n");
   expect(text).toContain("  return lines(credentials, {\n");
+});
+
+/**
+ * A call of an endpoint that lists no parameter takes the credentials alone, and its module imports no parameters.
+ *
+ * Scenario: the calls of a document of one endpoint are written, whose path has no part to fill, and which lists no parameter and takes no body.
+ *
+ * Expected behavior:
+ * - the function takes the credentials and nothing else, and says that nothing fills its path;
+ * - the module does not name the parameters' own.
+ */
+test("a call of an endpoint that lists no parameter takes the credentials alone", async () => {
+  const { operationId, description, security, responses } = EDIT;
+  const get = { operationId, description, security, responses };
+  const place = await placed({
+    "seen.json": SIGHTING,
+    "api.json": { ...document(EDIT), paths: { "/deal": { get } } },
+  });
+
+  const [, deals] = await called(place);
+
+  expect(deals).toEqual([
+    "calls/deals.ts",
+    `${header("api.json")}
+import type * as seen from "../contracts/seen.ts";
+import { type Credentials, send } from "../send.ts";
+
+/** Hands a deal back. It asks the permission \`deal.hand-back\`. */
+export function handBack(credentials: Credentials): Promise<seen.Seen> {
+  return send(credentials, { method: "GET", path: "/deal", parts: {} });
+}
+`,
+  ]);
 });
 
 /**

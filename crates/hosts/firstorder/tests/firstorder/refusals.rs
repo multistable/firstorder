@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the board's endpoints refuse, as `serve` answers it: the status of each refusal's class, and the order in which a request's steps refuse it. Each refusal's own fix is in `fixes`.
+//! What the board's endpoints refuse, as `serve` answers it: the status of each refusal's class, and the order in which a request's steps refuse it. Each refusal's own fix is in `fixes`; and what a command is refused for since it holds a credential, held to what a transcript is redacted of, in `leaks`.
 
 mod fixes;
+mod leaks;
 
 use std::io::Write;
 use std::net::{SocketAddr, TcpStream};
@@ -23,8 +24,8 @@ pub(crate) const RESERVED_TAG: &str = "Leave the tag out. An engineer, or an age
 /// The fix of `already_paused` and of `not_paused`.
 pub(crate) const AS_ASKED: &str = "Send nothing: the card stands as the command would leave it. Where it is paused, since when, by whom and why stand in the refusal's `details` and on the card itself, and its work goes on once it is resumed.";
 
-/// The fix of `person_only`, whichever act of a person's own meets it: it leaves the act to a person, and says which ask a laptop answers.
-pub(crate) const A_PERSON: &str = "Leave it to a person, in a session of their own: no token that this door reads is one, and a laptop's, the owner's own among them, is an agent's session. Of the asks on a card, such a session answers a `question` alone, where its person may: an acceptance, a sign-off and a trial's verdict are each a person's own act.";
+/// The fix of `person_only`, whichever act of a person's own meets it, but the answer of an ask: it leaves the act to a person, and says where they do it.
+pub(crate) const A_PERSON: &str = "Leave it to a person, who does it signed in from a browser, by an address of their own, where the program knows its public address: no token that this door reads is such a session, and a laptop's, the owner's own among them, is an agent's.";
 
 /// Creates the card 1 by `token` at `listen`, and then sends the requests that `each_refusal_answers_its_classs_status` tells, in its order; returns what each answers.
 pub(crate) fn each_class(listen: SocketAddr, token: &str) -> [(u16, Value); 10] {

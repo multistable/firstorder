@@ -43,7 +43,7 @@ const STATUSES: [u16; 15] = [
 
 /// The server prints no token and no words of a request, at its most talkative level, whether it answers the request or refuses it.
 ///
-/// Scenario: a test database is brought to the program's tables with a card due long ago that the board does not hold, so that the engine writes a log line; the program's front serves on it, and its engine beats beside, each with `FIRSTORDER_LOG` at `trace`, every line of the program's own targets, and a token of the reporter's that has ended is kept; the card 1 is created by the first token with a title of marked words, read, and sent a comment of marked words; two asks of marked words are put on it, of which one is answered in marked words and the other withdrawn for a reason of marked words, and it is read again, with the answer and the reason in what is answered; then are refused: a comment whose body is no JSON, and one whose body is JSON of another shape, each of marked words; a command whose name is a marked word; a read whose `{card}` is a marked word, and a comment to a `{card}` that is another; a read by a made-up token, and one by the ended token; reads, and comments, whose `{card}` is the made-up token, and the ended one; and reads whose `{org}` is the made-up token, the ended one, and a marked word; both are stopped.
+/// Scenario: a test database is brought to the program's tables with a card due long ago that the board does not hold, so that the engine writes a log line; the program's front serves on it, and its engine beats beside, each with `FIRSTORDER_LOG` at `trace`, every line of the program's own targets, and a token of the reporter's that has ended is kept; the card 1 is created by the first token with a title of marked words, read, and sent a comment of marked words; two asks of marked words are put on it, of which one is answered in marked words and the other withdrawn for a reason of marked words, and it is read again, with the answer and the reason in what is answered; then are refused: a comment whose body is no JSON, and one whose body is JSON of another shape, each of marked words; a command whose name is a marked word; a read whose `{card}` is a marked word, and a comment to a `{card}` that is another; a read by a made-up token, and one by the ended token; reads, and comments, whose `{card}` is the made-up token, and the ended one; comments whose body holds the made-up token, and the ended one; and reads whose `{org}` is the made-up token, the ended one, and a marked word; both are stopped.
 ///
 /// Expected behavior:
 /// - neither stream of either holds the first token, the made-up one, the ended one, or any marked word;
@@ -160,7 +160,7 @@ fn printed(running: Running) -> [String; 2] {
 
 /// An attempt token is in the answer that hands it alone, of a `claim` or of a report: no other answer holds it, of the calls that a pool makes of the attempt, of what the token opens or of an endpoint that is shown the token and refuses it, and no line that either part prints, at its most talkative level. Nor does any of them, or what a report tells the engine, hold what the report says that its turn does, which is an agent's own text.
 ///
-/// Scenario: the program's front serves the organisation `local`, made on an empty test database, and its engine beats beside, each with `FIRSTORDER_LOG` at `trace`; a pool `main` and its live token are kept by hand, and an attempt is offered to it. A runner registers, and claims twice, each time saying that its pool holds nothing, as where the first answer was lost; it claims once more, saying that it holds the attempt; the attempt's card, which the board does not hold, so that what arrives stays as it came, is asked for, and a report is made of the attempt, by the first token, by one that the test writes, which ends in ten minutes, and by the one that the answer to that report gives anew, each saying by a marked word what the turn does; the laptop creates the card, which is asked for once more; and the runner returns the attempt as crashed, and retires. A report by the first token says what the turn does by the marked words six times over, which is longer than such a text may be. Then the first token is shown, as a call's token, to `register`, to a read of a card and to a read of the list of the cards; and it is put in the place of a card and of an organisation by the laptop's token; both are stopped.
+/// Scenario: the program's front serves the organisation `local`, made on an empty test database, and its engine beats beside, each with `FIRSTORDER_LOG` at `trace`; a pool `main` and its live token are kept by hand, and an attempt is offered to it. A runner registers, and claims twice, each time saying that its pool holds nothing, as where the first answer was lost; it claims once more, saying that it holds the attempt; the attempt's card, which the board does not hold, so that what arrives stays as it came, is asked for, and a report is made of the attempt, by the first token, by one that the test writes, which ends in ten minutes, and by the one that the answer to that report gives anew, each saying by a marked word what the turn does; the laptop creates the card, which is asked for once more; and the runner returns the attempt as crashed, and retires. A report by the first token says what the turn does by the marked words six times over, which is longer than such a text may be. Then the first token is shown, as a call's token, to `register`, to a read of a card and to a read of the list of the cards; and it is put in the place of a card and of an organisation, and in a comment's body, by the laptop's token; both are stopped.
 ///
 /// Expected behavior:
 /// - each of the first two claims is answered with the attempt under a token, the second under another than the first;
@@ -304,7 +304,7 @@ fn told_of_its_turn(
     })
 }
 
-/// Sends by `token` the requests that each endpoint refuses, each of marked words: a comment whose body is no JSON, and one whose body is JSON of another shape; a command whose name is a marked word; a read whose `{card}` is a marked word, and one whose `{org}` is; and, for each of `shown`, a read by it, one whose `{card}` it is, and one whose `{org}` it is.
+/// Sends by `token` the requests that each endpoint refuses, each of marked words: a comment whose body is no JSON, and one whose body is JSON of another shape; a command whose name is a marked word; a read whose `{card}` is a marked word, and one whose `{org}` is; and, for each of `shown`, a read by it, one whose `{card}` it is, and one whose `{org}` it is, and a comment to a `{card}` that it is, and one whose body holds it, which is refused `leak` in an answer that does not hold it.
 fn refused(listen: SocketAddr, token: &str, shown: &[&str]) {
     let comment = format!("/v1/orgs/local/cards/{CARD}/comment");
     let keyed = |key: &str| by(token, Some(key));
@@ -347,5 +347,20 @@ fn refused(listen: SocketAddr, token: &str, shown: &[&str]) {
         read_in(shown, listen, token, CARD);
         let key = format!("comment-{}", n + 5);
         http(listen, "POST", &to(shown), &pairs(&keyed(&key)), &words);
+        let holding = json!({
+            "comment": "00000000-0000-4000-8000-0000000000c9",
+            "body": format!("The token is {shown}."),
+        });
+        let key = format!("holding-{n}");
+        let headers = keyed(&key);
+        let (_, answer) = http(
+            listen,
+            "POST",
+            &comment,
+            &pairs(&headers),
+            &holding.to_string(),
+        );
+        assert_eq!(answer["error"]["code"], "leak", "{}", answer["error"]);
+        assert!(!answer.to_string().contains(shown), "{}", answer["error"]);
     }
 }

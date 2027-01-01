@@ -121,16 +121,18 @@ pub(crate) fn post(
     answered(sent(listen, path, shown, body))
 }
 
-/// Sends `body` to `path` at `listen` by the token `shown`, under the key `key` of the command that it asks, and returns the status and the JSON that it answers.
-pub(crate) fn post_under(
+/// Sends `body` to `path` at `listen`, showing `shown`, as a command under the key `key`, and returns the status and the JSON that it answers.
+pub(crate) fn command(
     listen: SocketAddr,
     path: &str,
     shown: &str,
     key: &str,
     body: &str,
 ) -> (u16, Value) {
-    let length = body.len();
-    let more = format!("Idempotency-Key: {key}\r\nContent-Length: {length}\r\n");
+    let more = format!(
+        "Idempotency-Key: {key}\r\nContent-Length: {}\r\n",
+        body.len()
+    );
     let asks = format!("POST {path}");
     answered(begun(listen, &asks, Some(shown), &more, body))
 }

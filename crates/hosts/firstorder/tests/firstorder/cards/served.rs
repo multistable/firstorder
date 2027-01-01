@@ -3,6 +3,7 @@
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
+use std::process::Command;
 
 use serde_json::{Value, json};
 use wire::endpoints::{COMMAND, CREATE, EXPECT};
@@ -15,14 +16,19 @@ use crate::serve::{LOCAL, fresh};
 /// The fix of `stale`, as every endpoint that takes a command words it.
 const STALE: &str = "Read the card again and decide on it as it stands; send what is still wanted under a new key, expecting the revision that its card view now shows.";
 
-/// Runs the built program with `words` against `server`, as the laptop of its organisation's first admin: the address where it listens and that admin's token, in `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, with no folder of settings of the machine's. Returns the status that it exits with and the one line that it printed, and fails the test where it printed anything else or wrote to standard error. The tests that run a command of the program against a served one run it through this.
+/// Returns the built program with `words` against `server`, as the laptop of its organisation's first admin: the address where it listens and that admin's token, in `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, with no folder of settings of the machine's.
+pub(super) fn commanding(server: &Served, words: &[&str]) -> Command {
+    let mut command = program(words);
+    command
+        .env("FIRSTORDER_URL", format!("http://{}", server.listen))
+        .env("FIRSTORDER_TOKEN", &server.token)
+        .env("HOME", env!("CARGO_TARGET_TMPDIR"));
+    command
+}
+
+/// Runs the built program with `words` against `server`, as [`commanding`] makes it. Returns the status that it exits with and the one line that it printed, and fails the test where it printed anything else or wrote to standard error. The tests that run a command of the program against a served one run it through this.
 pub(crate) fn commanded(server: &Served, words: &[&str]) -> (Option<i32>, Value) {
-    ended(
-        program(words)
-            .env("FIRSTORDER_URL", format!("http://{}", server.listen))
-            .env("FIRSTORDER_TOKEN", &server.token)
-            .env("HOME", env!("CARGO_TARGET_TMPDIR")),
-    )
+    ended(&mut commanding(server, words))
 }
 
 /// The card commands of the built program act on a served card: a create sent again under its key writes once, and a move or a link that expects the card's revision commits, while one that expects an older revision is refused `stale`, writing nothing.

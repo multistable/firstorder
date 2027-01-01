@@ -13,8 +13,9 @@ use wire::log::Entry;
 use wire::object::Id;
 
 use crate::{
-    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, ListReader,
-    ListedAsks, ListedCards, Paged, PolicyAndObject, PolicyAndObjects, Read, Replay, Wanted,
+    CardNamed, Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line,
+    ListReader, ListedAsks, ListedCards, Paged, PolicyAndObject, PolicyAndObjects, Read, Replay,
+    Wanted, WithLines,
 };
 
 /// The sentence of the [`Failure::Misused`] that every store gives for a unit that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
@@ -22,11 +23,11 @@ pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the st
 
 /// The board's store, of one organisation: what keeps its log, its cards, its policies with what is kept of their objects, and the receipts of its commands' keys. It keeps and reads no other organisation's.
 ///
-/// What a caller writes, it writes in a unit of the store: one transaction, begun by [`Store::begin`] and kept by [`Store::finish`], all of whose writes are kept or lost together. A unit takes its locks in one order: its organisation's policy's comes before them all, where it keeps a policy or anything of its objects; then its command's key, one at most; then its boards', each by ascending id, as a unit that creates a card does, by a lock that bars another unit's lock of the same board and nothing else, as [`Store::lock_board`] says; then its cards', each card that its lines touch by ascending id; then those of the other contexts that write in the unit: access's grants', then access's tokens', then the flow's effects of a card, each card's by ascending id, then the flow's pools', each by ascending id, under which alone the flow's store locks the rows of a pool's runners, then the attempts that a pool claimed, with the offers that it is to claim, which it waits for no other unit to let go, then the flow's attempts of a card, each card's by ascending id, then the flow's row of the organisation, alone or shared with other units, then the engine's fleet's, under which alone, but for a place made with its organisation, it locks the engine's places and the cards' due times, none of the runners', the places' and the due times' held to this order; then the organisation's newest arrival, where it keeps one, and each arrival that it takes, by ascending number, as [`Inbox`](crate::Inbox) says; then the log's head; it reads the time once, after its other locks and before the newest arrival, an arrival that it takes and the head, and every line that it writes carries that time; and it keeps its command's receipt last. A call that takes one of the locks held to this order, and takes it out of that order, fails with [`Failure::Misused`], so that two units never wait on each other, but where one of them locks the attempts of a card twice, as flow's port says (`crates/contexts/flow/ports/src/attempts.rs` and `crates/contexts/flow/ports/src/pools.rs`).
+/// What a caller writes, it writes in a unit of the store: one transaction, begun by [`Store::begin`] and kept by [`Store::finish`], all of whose writes are kept or lost together. A unit takes its locks in one order: its organisation's policy's comes before them all, where it keeps a policy or anything of its objects; then its command's key, one at most; then its boards', each by ascending id, as a unit that creates a card does, by a lock that bars another unit's lock of the same board and nothing else, as [`Store::lock_board`] says; then its cards', each card that its lines touch, and the own card of a turn that creates one, by ascending id; then those of the other contexts that write in the unit: access's grants', then access's tokens', then the flow's effects of a card, each card's by ascending id, then the flow's pools', each by ascending id, under which alone the flow's store locks the rows of a pool's runners, then the attempts that a pool claimed, with the offers that it is to claim, which it waits for no other unit to let go, then the flow's attempts of a card, each card's by ascending id, then the flow's row of the organisation, alone or shared with other units, then the engine's fleet's, under which alone, but for a place made with its organisation, it locks the engine's places and the cards' due times, none of the runners', the places' and the due times' held to this order; then the organisation's newest arrival, where it keeps one, and each arrival that it takes, by ascending number, as [`Inbox`](crate::Inbox) says; then the log's head; it reads the time once, after its other locks and before the newest arrival, an arrival that it takes and the head, and every line that it writes carries that time; and it keeps its command's receipt last. A call that takes one of the locks held to this order, and takes it out of that order, fails with [`Failure::Misused`], so that two units never wait on each other, but where one of them locks the attempts of a card twice, as flow's port says (`crates/contexts/flow/ports/src/attempts.rs` and `crates/contexts/flow/ports/src/pools.rs`).
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never reaches [`Store::finish`]. A call of a unit that is not bound to the store's organisation, bound to another or to none, [`Store::finish`] among them, fails with [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`], whatever the call and before anything else is asked of the unit, its order among them, and writes nothing.
 ///
-/// The reads that need no unit, [`Store::read_card`], [`Store::read_numbered`], [`Store::linked`], [`Store::listed`], [`Store::asks`], [`Store::follow`], [`Store::page`], [`Store::chained`] and [`Store::replay`], each take a connection of their own.
+/// A caller that reads more of a card than one call answers, all of one moment, begins its unit by [`Store::begin_on`]. The reads that need no unit, [`Store::read_card`], [`Store::read_numbered`], [`Store::linked`], [`Store::listed`], [`Store::asks`], [`Store::follow`], [`Store::page`], [`Store::chained`] and [`Store::replay`], each take a connection of their own.
 pub trait Store: Send + Sync {
     /// A unit of the store. Another context's store that names the same unit writes in it, so that what it keeps is kept or lost with the board's lines. Dropped before [`Store::finish`], it writes nothing.
     type Unit: Send;
@@ -215,6 +216,16 @@ pub trait Store: Send + Sync {
         object: &KeptObject,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
+    /// Begins a unit that reads one moment and writes nothing, finds the card that `named` names, and returns the unit with the card and its lines. None where the store holds no such card. It takes no lock and waits for no other unit, and what the unit reads after it, by a call of another context's store too, is of the same moment as the card. Of a card that the store does not hold it asks all that it asks of one that it holds, so that a caller who may not say which it was takes the same reads for either. A call of the unit that would write or lock is a failure of the database's.
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::read_card`], and [`Failure::Lost`] or [`Failure::Busy`] as [`Store::begin`].
+    fn begin_on(
+        &self,
+        named: &CardNamed,
+    ) -> impl Future<Output = Result<(Self::Unit, Option<WithLines>), Failure>> + Send;
+
     /// Returns `card` folded from its lines, outside any unit, as [`Store::lock`] reads it. None where the store holds no such card.
     ///
     /// # Errors
@@ -301,7 +312,7 @@ pub trait Store: Send + Sync {
         limit: NonZeroU16,
     ) -> impl Future<Output = Result<Chained, Failure>> + Send;
 
-    /// Folds every card from its lines, outside any unit, and compares each fold with the card as kept, what a list tells of it, which of its asks wait and its links among it, reading the lines and what is kept of each card in one snapshot. A card that holds a line of a kind or a shape that this program does not know is counted, and left unfolded, as [`Store::read_card`] leaves it. A line that does not read ends nothing: it is named, and its card is left unfolded.
+    /// Folds every card from its lines, outside any unit, and compares each fold with the card as kept, what a list tells of it, which of its asks wait and its links among it, reading the lines and what is kept of each card in one snapshot. A card that holds a line of a kind or a shape that this program does not know is counted, and left unfolded, as [`Store::read_card`] leaves it. A line that does not read ends nothing: it is named, and its card is left unfolded. A row whose number is none that a line has is named too, whatever its kind and its shape.
     ///
     /// # Errors
     ///

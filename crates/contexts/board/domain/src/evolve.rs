@@ -71,6 +71,7 @@ pub(crate) fn created(created: &CardCreated, creator: ActorId) -> Card {
         checks: Vec::new(),
         proof: None,
         brief: None,
+        turns: std::collections::BTreeMap::new(),
     }
 }
 
@@ -79,7 +80,6 @@ fn fold(card: &mut Card, entry: &Entry) {
     match &entry.event {
         Event::CardCreated(_)
         | Event::NoteAdded(_)
-        | Event::TurnStarted(_)
         | Event::AttemptLost(_)
         | Event::TurnStopping(_)
         | Event::TurnEnded(_)
@@ -96,6 +96,9 @@ fn fold(card: &mut Card, entry: &Entry) {
         | Event::PolicyChanged(_)
         | Event::IdentityBound(_)
         | Event::IdentityUnbound(_) => {}
+        Event::TurnStarted(started) => {
+            card.turns.insert(started.turn, entry.seq);
+        }
         Event::CardEdited(edited) => fold_edit(card, edited),
         Event::CardMoved(moved) => fold_move(card, moved, entry),
         Event::CardAccepted(accepted) => {

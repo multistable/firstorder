@@ -21,15 +21,14 @@ use axum::extract::Request;
 use axum::response::Response;
 use board_application::{Addressed, Sent, Store, access, card_addressed, commit, view};
 use firstorder_http::{Asked, PublicAddress, answered, body};
-use wire::Code;
 use wire::access::OrganisationId;
 use wire::board::Command;
 use wire::endpoints::{CARD_AT, COMMAND_AT, CREATE_AT, LIMIT, commands};
+use wire::{Code, Refusal};
 
-use crate::answer::Stop;
 pub use crate::answer::fix;
+use crate::answer::{A_PERSON, Stop};
 use crate::mounted::{Parts, entered, mounted};
-use crate::pausing::stopped;
 use crate::read::{expected, key};
 
 /// The stores of one organisation, which one request asks: the board's store and access's store, both bound to it, and of one sort of unit, so that access's reads the grants in the unit of a command.
@@ -70,6 +69,9 @@ where
         .merge(objects::endpoints(parts.clone()))
         .merge(policy::endpoints(parts))
 }
+
+/// What the fix of an answer that is a person's own act says after [`A_PERSON`]: which asks an agent's session answers, which whoever sends another command has no use for.
+const ASKS_ANSWERED: &str = "Of the asks on a card, an agent's session answers a `question` alone, where its person may: an acceptance, a sign-off and a trial's verdict are each a person's own act.";
 
 /// The texts by which a path names an organisation, a card of its, and the command that is sent to the card.
 type OfCommand = (String, String, String);
@@ -127,6 +129,17 @@ async fn sent<S: Store, A: access::SignIns<Unit = S::Unit>>(
         .await
         .map_err(|refusal| stopped(&command, refusal))?;
     Ok(answered(&asked, committed)?)
+}
+
+/// Returns `refusal`, which `command` met, with its fix: that of an answer to an ask that only a person's own session may give, which [`ASKS_ANSWERED`] ends, and else the one that [`pausing::stopped`] gives.
+fn stopped(command: &Command, refusal: Box<Refusal>) -> Stop {
+    if let Command::Answer(_) = command
+        && refusal.code() == Code::PersonOnly
+    {
+        let fix = format!("{A_PERSON} {ASKS_ANSWERED}");
+        return firstorder_http::Stop::of(*refusal, &fix).into();
+    }
+    pausing::stopped(command, refusal)
 }
 
 /// Reads the card that the path names, by its id or its key, of the organisation that the path names, as its view, for a caller who may read it, and returns the answer to what was `asked`.

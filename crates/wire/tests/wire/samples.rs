@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use firstorder_wire::access::{
-    AutomationMade, Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations, Permission,
-    PublishedPermission,
+    AutomationMade, CallerView, Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations,
+    Permission, PublishedPermission,
 };
 use firstorder_wire::board::plan::Plan;
 use firstorder_wire::board::{
@@ -13,9 +13,9 @@ use firstorder_wire::board::{
     TurnCard,
 };
 use firstorder_wire::flow::{
-    Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndCall, EndedArrival, GoneArrival,
-    RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer, ReturnArrival, ReturnCall,
-    StartedArrival, WorkOrder,
+    Acknowledged, CardWhy, ClaimAnswer, ClaimCall, ClaimedArrival, EndCall, EndedArrival,
+    GoneArrival, RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer, ReturnArrival,
+    ReturnCall, StartedArrival, WorkOrder,
 };
 use firstorder_wire::landing::{DeliveryArrival, ForgeAnswers};
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
@@ -23,7 +23,8 @@ use firstorder_wire::object::{BoardSpec, Object, PoolSpec, SettingsSpec, Write, 
 use firstorder_wire::policy::{self, Checked, PolicyWhole, Tag};
 use firstorder_wire::{
     CaseAnswer, CaseAnswers, Code, Description, Envelope, Listing, NextAction, Outcome, Page,
-    Param, Problems, Raised, Readiness, Refusal, Sample, Saying, Scalar, Served, Up, generated,
+    Param, Problems, Raised, Readiness, Refusal, Sample, Saying, Scalar, Served, SkillInstalled,
+    SkillShown, Smoke, Unfinished, Up, generated,
 };
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -203,6 +204,15 @@ fn served() -> Vec<Served> {
         .to_vec()
 }
 
+/// Returns what `smoke` answers: each sample of a whole walk, and the refusal of each that failed.
+fn smoked() -> Vec<Value> {
+    let failed = Unfinished::samples();
+    let failed = failed
+        .iter()
+        .map(|walk| Refusal::new(Code::SmokeFailed, "It is not whole.").with_shape(walk));
+    envelopes(Smoke::samples(), failed.collect())
+}
+
 /// Returns each sample line of the feed, beside a refusal.
 fn feed() -> Vec<Value> {
     [
@@ -293,6 +303,8 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             envelopes(Description::samples(), vec![usage()]),
         ),
         plain::<Listing>("contracts/listing.json"),
+        plain::<SkillShown>("contracts/skill-show.json"),
+        plain::<SkillInstalled>("contracts/skill-install.json"),
         (
             "contracts/dev-cases.json",
             envelopes(vec![case_answers()], vec![usage()]),
@@ -311,8 +323,10 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/serve.json", envelopes(served(), vec![usage()])),
         ("contracts/serve-sayings.json", json_of(Saying::samples())),
         plain::<Up>("contracts/up.json"),
+        ("contracts/smoke.json", smoked()),
         ("contracts/ready.json", json_of(Readiness::samples())),
         plain::<CardView>("contracts/card-view.json"),
+        plain::<CardWhy>("contracts/card-why.json"),
         plain::<CardsPage>("contracts/cards-page.json"),
         plain::<AsksPage>("contracts/asks-page.json"),
         plain::<AskView>("contracts/ask-view.json"),
@@ -332,6 +346,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             "contracts/organisation-id.json",
             json_of(["organisation".parse::<OrganisationId>().unwrap()]),
         ),
+        plain::<CallerView>("contracts/caller.json"),
         ("contracts/permissions.json", json_of(Permission::ALL)),
         plain::<Page<PublishedPermission>>("contracts/permission-list.json"),
         plain::<PolicyWhole>("contracts/policy.json"),

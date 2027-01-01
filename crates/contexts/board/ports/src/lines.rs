@@ -42,6 +42,24 @@ pub enum Read {
     },
 }
 
+/// What names a card to a store: its id, or its board and its number there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CardNamed {
+    /// The card's id.
+    Id(CardId),
+    /// The card's board, and its number on that board.
+    Numbered(BoardId, NonZeroU32),
+}
+
+/// A card as a store reads it with its lines, both of one moment.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WithLines {
+    /// The card.
+    pub read: Read,
+    /// Every line of it, in the card's order. None where the card holds a line that a newer program wrote.
+    pub lines: Vec<Entry>,
+}
+
 /// What a follower reads of the feed in one call: lines in `seq` order, and the head.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Followed {
@@ -186,7 +204,7 @@ pub struct Replay {
     pub lines: u64,
     /// The cards as kept that differ from the fold of their lines, by id.
     pub drifted: Vec<CardId>,
-    /// The lines that are unread, by their numbers, as their rows hold them. The card of each was left unfolded, and is counted among neither the cards folded nor, but where a newer program wrote another line of it, the newer ones.
+    /// The lines that are unread, by their numbers, as their rows hold them, each row whose number is none that a line has among them, whatever its kind and its shape. The card of each was left unfolded, and is counted among neither the cards folded nor, but where a line of it is of a kind or a shape that this program does not know, the newer ones.
     pub unread: Vec<UnreadLine>,
 }
 

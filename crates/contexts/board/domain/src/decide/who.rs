@@ -5,7 +5,7 @@
 
 use serde_json::{Map, Value};
 use wire::access::{Caller, Kind, Turn};
-use wire::board::{ActorId, Via};
+use wire::board::{ActorId, Addressee, Via};
 use wire::{Code, Open, Refusal};
 
 use crate::card::Card;
@@ -311,6 +311,22 @@ pub(crate) fn refuse(code: Code, sentence: &str) -> Refused {
         sentence: sentence.to_owned(),
         details: None,
     }
+}
+
+/// Returns whether words for `to` are private, as `said`: absent, they are not. Words that are for everyone on the card are shown to every reader of it, so none are private too: whoever sent them so would show what they meant to hide.
+///
+/// # Errors
+///
+/// Returns `bad_request` where the words are private and for everyone.
+pub(crate) fn private(said: Option<bool>, to: Addressee) -> Result<bool, Refused> {
+    let private = said.unwrap_or(false);
+    if private && to == Addressee::Everyone {
+        return Err(refuse(
+            Code::BadRequest,
+            "The words are private and for everyone on the card, who would all be shown them: name whom they are for, or send them open.",
+        ));
+    }
+    Ok(private)
 }
 
 /// Refuses empty words.

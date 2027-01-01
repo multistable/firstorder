@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The table of the endpoints: one row for each that the program answers for an organisation, with its method, its path, what a caller needs to call it, which credentials open it, and the shapes that it reads and answers.
+//! The table of the endpoints: one row for each that the program answers for an organisation, which its path names, but for the one that tells a caller who they are; with its method, its path, what a caller needs to call it, which credentials open it, and the shapes that it reads and answers.
 //!
 //! What mounts an endpoint, publishes it or calls it reads its row, and declares nothing of it again. Each collection states its rows in a file beside this one, as [`CARDS`] are the cards', and [`declared`] joins them. A row holds texts, a permission and the names of contracts, so that no row brings a part's code here.
 
 use std::fmt::{self, Display, Formatter};
 
+use super::caller::{self, CALLER_AT};
 use super::cards::CARDS;
 use super::{asked, boards, feed, listed, policy, pools, runners, settings, tags, turns};
 use crate::access::Permission;
 
-/// The rows of the table, by the collection that they are of. The list of the cards stands before the rest of theirs, beside the create, the first of them, since the two share one path.
+/// The rows of the table that stand written, by the collection that they are of; those of a turn's commands, which are worked out from the cards' own, come after them, as [`declared`] gives them. Who the caller is stands first, since a caller may ask it before they know anything else. The list of the cards stands before the rest of theirs, beside the create, the first of them, since the two share one path.
 const TABLE: &[&[Endpoint]] = &[
+    caller::ROWS,
     listed::ROWS,
     CARDS,
     asked::ROWS,
@@ -26,17 +28,17 @@ const TABLE: &[&[Endpoint]] = &[
 
 /// Returns every endpoint of the table, each once, in the table's order.
 pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
-    TABLE.iter().copied().flatten()
+    TABLE.iter().copied().flatten().chain(turns::sent())
 }
 
 /// One endpoint, as the table declares it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Endpoint {
-    /// The collection that it is of, as its path says it: `cards`, `asks`, `feed`, `settings`, `boards`, `tags`, `policy`, `pools` or `turns`.
+    /// The collection that it is of, as its path says it: `caller`, `cards`, `asks`, `feed`, `settings`, `boards`, `tags`, `policy`, `pools` or `turns`.
     pub collection: &'static str,
-    /// What it does there: a command's name, `read`, `list`, `make`, `runner-` and the name of a call that a pool's runner (of a pool) makes, or, of a turn host's, `card`, `report` or `end`. No two rows of a collection have one act.
+    /// What it does there: a command's name, `read`, `why`, `list`, `make`, `runner-` and the name of a call that a pool's runner (of a pool) makes, or, of a turn host's, `card`, `report`, `end` or the name of a command that its turn sends. No two rows of a collection have one act.
     pub act: &'static str,
-    /// Where a router mounts it, which the endpoints of a card's commands share.
+    /// Where a router mounts it, which the endpoints of a card's commands share, and those of a turn's.
     pub address: Address,
     /// What a caller needs to call it.
     pub asks: Asks,
@@ -66,6 +68,12 @@ impl Endpoint {
     #[must_use]
     pub fn path(&self) -> String {
         self.address.path.replace("{command}", self.act)
+    }
+
+    /// Returns whether its path names the organisation that it answers for, as `/v1/orgs/{org}`, to which the credential of each request is then held. Every row's does but one's: [`CALLER_AT`] answers for the organisation that the credential itself names. Whoever walks the table by an organisation asks this of each row, and nothing else leaves a row out of such a walk. A test holds that no path says otherwise, so a second row whose path names no organisation is written here too, by whoever has read what then holds its credential to one.
+    #[must_use]
+    pub fn names_its_organisation(&self) -> bool {
+        self.address != CALLER_AT
     }
 }
 
@@ -100,7 +108,7 @@ pub enum Method {
     Put,
 }
 
-/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. One endpoint asks more than the one whatever its caller sends, the read of the whole policy: its row holds the first of [`POLICY_ASKS`](super::POLICY_ASKS), and its sentence names them all. Each command is judged by it, and so is each write of an object, and each read, the feed's line by line: access's page says what else judges who may act. By which credentials a caller may show who they are is said beside it, as [`Endpoint::opened_by`].
+/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it, or, for who they are themselves, nothing but a credential that opens it. One endpoint asks more than the one whatever its caller sends, the read of the whole policy: its row holds the first of [`POLICY_ASKS`](super::POLICY_ASKS), and its sentence names them all. Each command is judged by it, and so is each write of an object, and each read but a caller's of themselves, the feed's line by line: access's page says what else judges who may act. By which credentials a caller may show who they are is said beside it, as [`Endpoint::opened_by`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asks {
     /// The permission of the act that the command's name says. Where what a caller sends means another act, that act's permission is asked in its place, so that a caller may hold that one alone. A create asks others beside it, as its row says.
@@ -109,8 +117,10 @@ pub enum Asks {
     Connector,
     /// No permission: a pool's runner (of a pool) alone sends it, and shows the token of the pool that its path names.
     Pool,
-    /// No permission: a turn host alone sends it, and shows the token of the attempt that it runs, of the turn that its path names.
+    /// No permission that a token holds: a turn host alone sends it, and shows the token of the attempt that it runs, of the turn that its path names. A command that it sends is judged as the same command to a card is, by the permission that the card's row gives, and it is the kind (of session) of the turn that holds that one or not.
     Attempt,
+    /// No permission: whoever calls asks of themselves alone, and is told nothing of anybody else.
+    Themselves,
 }
 
 /// What a request shows to say who calls: a token of one type, or the sign-in of a person's browser. A request shows one, and one that shows two is refused.

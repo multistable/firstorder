@@ -151,7 +151,7 @@ async fn a_card_is_paused_and_resumed_by_its_two_commands() {
 /// Scenario: the program serves the organisation `local`, made on an empty test database with a policy that declares the tag `quarantined`, and with its first admin's first token, a laptop's; `card create` makes a card, and `card tag` and `card untag` of it name `quarantined`; `card show` reads the card after them.
 ///
 /// Expected behavior:
-/// - each of the two is refused `person_only`, exit 4, for the permission `card.tag_guarded`, by the check's sentence, and its fix says to leave it to a person, with `describe` alone to run next;
+/// - each of the two is refused `person_only`, exit 4, for the permission `card.tag_guarded`, by the check's sentence, and its fix says to leave it to a person and where a person does it, and nothing of asks, with `describe` alone to run next;
 /// - the card carries no tag.
 #[tokio::test]
 async fn a_tag_that_the_policy_declares_is_refused_to_a_laptop() {

@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Writes the calls of the TypeScript client from the document of the endpoints,
 // `contracts/api.json`: a module for each collection, with a function for each of its endpoints,
-// and `parameters.ts`, with a type for each parameter that the endpoints share.
+// and `parameters.ts`, with a type for each parameter that the endpoints share. The commands of a
+// collection stand in a module of their own, `cards-commands.ts` beside `cards.ts`, and the
+// collection's module passes them on, so that it gives each call of its collection.
 //
-// A function takes the credentials, the endpoint's parameters as the fields of one object, and the
-// body where the endpoint takes one, each of the type that its contract's module declares; it
+// A function takes the credentials, the endpoint's parameters as the fields of one object where it
+// lists any, and the body where it takes one, each of the type that its contract's module declares; it
 // answers the type of a result or that of a refusal, or, where the endpoint answers lines, gives
-// them one by one. `src/send.ts` carries it. Where more than one call of a module takes the same
-// parameters, one function of the module says where they go, and each of them names it. What the
-// document says in a form that is not read here fails, and is never left out of a call in silence.
+// them one by one. `src/send.ts` carries it. What the document
+// says in a form that is not read here fails, and is never left out of a call in silence.
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 
@@ -22,6 +23,9 @@ export const DOCUMENT = "api.json";
 
 /** The module of the parameters. */
 const PARAMETERS = "parameters.ts";
+
+/** The contract that states what each command is made with. */
+const COMMANDS = "commands.json";
 
 /** How a reference to a shared parameter opens. */
 const SHARED = "#/components/parameters/";
@@ -41,13 +45,13 @@ interface Parameter {
 /** The function of `src/send.ts` that carries a call: `lines` where its endpoint answers lines, and `send` elsewhere. */
 type Carrier = "lines" | "send";
 
-/** The document, and what a module written from it imports: each contract's module, by the namespace that it goes by, and the functions that carry its calls; and the parameters that more than one of its calls takes, each list of them as its type. */
+/** The document, and what a module written from it imports: each contract's module, by the namespace that it goes by, the functions that carry its calls, and the types of the parameters that its calls take. */
 interface Read {
   place: Place;
   document: unknown;
   imports: Map<string, string>;
   carriers: Set<Carrier>;
-  again: Set<string>;
+  taken: Set<string>;
 }
 
 /** Returns what stands in a value of the document under each of the keys in turn, or nothing. */
@@ -132,33 +136,6 @@ function listed(operation: unknown, what: string, shared: Map<string, Parameter>
   });
 }
 
-/** Returns the type of an object that holds the parameters given. */
-function held(takes: Parameter[]): string {
-  return takes.map(({ type }) => `parameters.${type}`).join(" & ");
-}
-
-/** Returns the fields by which a call sends the parameters given, each where the document says. */
-function filled(takes: Parameter[]): string[] {
-  return Object.values(FIELDS).flatMap((field) => {
-    const there = takes.filter((one) => one.sent === field);
-    const each = there.map((one) => `${JSON.stringify(one.name)}: at.${one.field}`);
-    return there.length === 0 ? [] : [`${field}: { ${each.join(", ")} }`];
-  });
-}
-
-/** Returns the name of the function that says where the calls go that take the parameters given: `atOrgCard` for those of an organisation and a card. It is made of these alone, so that no other endpoint changes it. */
-function going(takes: Parameter[]): string {
-  return `at${takes.map(({ type }) => type).join("")}`;
-}
-
-/** Returns the function that says where the calls go that take the parameters given. */
-function goes(takes: Parameter[]): string {
-  return `/** Returns where the calls go that take these parameters, and what they send there beside a body. */
-function ${going(takes)}(at: ${held(takes)}): Pick<Call, "headers" | "parts" | "query"> {
-  return { ${filled(takes).join(", ")} };
-}`;
-}
-
 /** The media type of a body, and of an answer, that is one object of JSON. */
 const JSON_MEDIA = "application/json";
 
@@ -220,37 +197,65 @@ async function written(
     }
   }
   read.carriers.add(carrier);
+  const sent = Object.values(FIELDS).flatMap((field) => {
+    const held = takes.filter((one) => one.sent === field);
+    const each = held.map((one) => `${JSON.stringify(one.name)}: at.${one.field}`);
+    // A call says what fills its path though nothing does.
+    const left = held.length === 0 && field !== FIELDS["path"];
+    return left ? [] : [`${field}: { ${each.join(", ")} }`];
+  });
   const given =
     body === undefined
       ? []
       : [`body: ${await typed(read, content(body, JSON_MEDIA), `the body of ${what}`)}`];
-  const at = JSON.stringify(path);
-  const [before, places] = read.again.has(held(takes))
-    ? [`const path = ${at};\n  `, ["path", `...${going(takes)}(at)`]]
-    : ["", [`path: ${at}`, ...filled(takes)]];
   const call = [
     `method: ${JSON.stringify(method)}`,
-    ...places,
+    `path: ${JSON.stringify(path)}`,
+    ...sent,
     ...(body === undefined ? [] : ["body"]),
   ];
+  for (const { type } of takes) {
+    read.taken.add(type);
+  }
+  const fields = takes.map(({ type }) => `parameters.${type}`).join(" & ");
+  const at = takes.length === 0 ? [] : [`at: ${fields}`];
   return `/** ${said(operation, what)} */
-export function ${lowered(act)}(${["credentials: Credentials", `at: ${held(takes)}`, ...given].join(", ")}): Promise<${types.join(" | ")}> {
-  ${before}return ${carrier}(credentials, { ${call.join(", ")} });
+export function ${lowered(act)}(${["credentials: Credentials", ...at, ...given].join(", ")}): Promise<${types.join(" | ")}> {
+  return ${carrier}(credentials, { ${call.join(", ")} });
 }`;
 }
 
-/** Returns, of the parameters that each endpoint of a module lists, those that more than one lists, each once, in the endpoints' order. */
-function repeated(all: Parameter[][]): Parameter[][] {
-  const types = all.map((takes) => held(takes));
-  return all.filter((_takes, n) => {
-    const type = types[n] ?? "";
-    return types.indexOf(type) === n && types.lastIndexOf(type) !== n;
-  });
+/** An endpoint of a collection: its act there, and its path, its method and what the document says of it. */
+type Endpoint = [string, [string, string, unknown]];
+
+/** Returns whether an endpoint takes a command, which its body says: the contract of the commands states it. */
+function isCommand([, [, , operation]]: Endpoint): boolean {
+  const reference = within(content(within(operation, "requestBody"), JSON_MEDIA), "$ref");
+  return typeof reference === "string" && reference.split("#")[0] === COMMANDS;
+}
+
+/** Returns the parts of the module that holds the functions of the endpoints given: what it imports, which `own`, which nothing was written into yet, gathers, and each function, in the document's order. */
+async function functions(
+  own: Read,
+  endpoints: Endpoint[],
+  shared: Map<string, Parameter>,
+): Promise<string[]> {
+  const all: string[] = [];
+  for (const [act, endpoint] of endpoints) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- the functions are in the document's order
+    all.push(await written(own, endpoint, act, shared));
+  }
+  const heads = [
+    imported(own),
+    `import { type Credentials, ${[...own.carriers].toSorted().join(", ")} } from "../send.ts";`,
+    ...(own.taken.size === 0 ? [] : [`import type * as parameters from "./${PARAMETERS}";`]),
+  ];
+  return [heads.join("\n"), ...all];
 }
 
 /** Returns the endpoints of the document by their collection, each with its act there, as its name says them: `cards.edit`. */
-function grouped(document: unknown): Map<string, [string, [string, string, unknown]][]> {
-  const all = new Map<string, [string, [string, string, unknown]][]>();
+function grouped(document: unknown): Map<string, Endpoint[]> {
+  const all = new Map<string, Endpoint[]>();
   for (const [path, methods] of entries(within(document, "paths"))) {
     for (const [method, operation] of entries(methods)) {
       const name = text(
@@ -258,10 +263,7 @@ function grouped(document: unknown): Map<string, [string, [string, string, unkno
         `the name of \`${method.toUpperCase()} ${path}\``,
       );
       const [collection = "", ...act] = name.split(".");
-      const one: [string, [string, string, unknown]] = [
-        act.join("."),
-        [path, method.toUpperCase(), operation],
-      ];
+      const one: Endpoint = [act.join("."), [path, method.toUpperCase(), operation]];
       all.set(collection, [...(all.get(collection) ?? []), one]);
     }
   }
@@ -282,40 +284,32 @@ export async function calls(place: Place): Promise<Map<string, string>> {
     modules.set(`${place.calls}${name}`, laid);
   };
 
-  const opened = (again: Parameter[][]): Read => ({
+  const module = (): Read => ({
     place,
     document,
     imports: new Map(),
     carriers: new Set(),
-    again: new Set(again.map((takes) => held(takes))),
+    taken: new Set(),
   });
-  const read = opened([]);
+  const read = module();
   const shared = await parameters(read);
   await keep(PARAMETERS, [imported(read), ...[...shared.values()].map((one) => one.declared)]);
   for (const [collection, endpoints] of grouped(document)) {
-    const again = repeated(
-      endpoints.map(([, [path, method, operation]]) =>
-        listed(operation, `\`${method} ${path}\``, shared),
-      ),
-    );
-    const own = opened(again);
-    const functions = again.map((takes) => goes(takes));
-    for (const [act, endpoint] of endpoints) {
-      // oxlint-disable-next-line eslint/no-await-in-loop -- the functions are in the document's order
-      functions.push(await written(own, endpoint, act, shared));
+    const commands = endpoints.filter((one) => isCommand(one));
+    const others = endpoints.filter((one) => !isCommand(one));
+    const parts: string[] = [];
+    if (others.length > 0) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- the modules are in the document's order
+      parts.push(...(await functions(module(), others, shared)));
     }
-    const carried = [
-      ...(again.length === 0 ? [] : ["type Call"]),
-      "type Credentials",
-      ...[...own.carriers].toSorted(),
-    ];
-    const heads = [
-      imported(own),
-      `import { ${carried.join(", ")} } from "../send.ts";`,
-      `import type * as parameters from "./${PARAMETERS}";`,
-    ];
+    if (commands.length > 0) {
+      const beside = `${collection}-commands.ts`;
+      // oxlint-disable-next-line eslint/no-await-in-loop -- the modules are in the document's order
+      await keep(beside, await functions(module(), commands, shared));
+      parts.push(`/** Each command of the collection. */\nexport * from "./${beside}";`);
+    }
     // oxlint-disable-next-line eslint/no-await-in-loop -- the modules are in the document's order
-    await keep(`${collection}.ts`, [heads.join("\n"), ...functions]);
+    await keep(`${collection}.ts`, parts);
   }
   return modules;
 }

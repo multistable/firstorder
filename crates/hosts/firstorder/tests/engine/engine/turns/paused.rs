@@ -15,7 +15,7 @@ use wire::flow::{AttemptRef, Ending, TurnNumber};
 use wire::policy;
 
 use super::whole::{Program, handed};
-use crate::asking::{post_under, served, token};
+use crate::asking::{command, served, token};
 use crate::engine::arrivals::kinds::end;
 use crate::engine::arrivals::reference;
 use crate::engine::micros;
@@ -40,12 +40,12 @@ impl Program {
         made.written().to_owned()
     }
 
-    /// Sends `command` of `args` to `card` over HTTP, at the second after the last unit's, by the token `shown`, under its own name as its key; and returns the status and the JSON that it answers.
-    async fn sends(
+    /// Sends the command `name` of `args` to `card` over HTTP, at the second after the last unit's, by the token `shown`, under its own name as its key; and returns the status and the JSON that it answers.
+    async fn sends_to_card(
         &mut self,
         shown: &str,
         card: CardId,
-        command: &'static str,
+        name: &'static str,
         args: &Value,
     ) -> (u16, Value) {
         let (database, now) = (self.both.empty.database().clone(), micros(self.next()));
@@ -56,10 +56,10 @@ impl Program {
                 access: AccessStore::new(bound),
             }
         };
-        let path = format!("/v1/orgs/local/cards/{card}/{command}");
+        let path = format!("/v1/orgs/local/cards/{card}/{name}");
         let (shown, args) = (shown.to_owned(), args.to_string());
         let answer = served(board_api::endpoints(stores, None), move |listen| {
-            post_under(listen, &path, &shown, command, &args)
+            command(listen, &path, &shown, name, &args)
         })
         .await;
         // A unit of the endpoint's that only read was dropped, and may hold the card, which the next unit locks.
@@ -88,7 +88,7 @@ async fn a_laptop_pauses_a_card_and_no_turn_begins_on_it_until_the_laptop_resume
     let one = reference(1, 1);
 
     let why = json!({ "reason": "The brief names the wrong repository." });
-    let paused = program.sends(&laptop, card, "pause", &why).await;
+    let paused = program.sends_to_card(&laptop, card, "pause", &why).await;
     let stopping = program.advances(card).await;
     let told = program.claims(&[one]).await;
     program.claims(&[]).await;
@@ -96,7 +96,9 @@ async fn a_laptop_pauses_a_card_and_no_turn_begins_on_it_until_the_laptop_resume
     program.waits_out_the_limit();
     let waits = program.advances(card).await;
     let nothing = handed(&program.claims(&[]).await);
-    let resumed = program.sends(&laptop, card, "resume", &json!({})).await;
+    let resumed = program
+        .sends_to_card(&laptop, card, "resume", &json!({}))
+        .await;
     let begins = program.advances(card).await;
     let next = handed(&program.claims(&[]).await);
     let lines = program.both.entries(card).await;
