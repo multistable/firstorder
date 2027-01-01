@@ -254,3 +254,26 @@ async fn a_making_passes_over_a_field_that_it_does_not_know() {
     assert_eq!(read, made(Some("create-1"), FLAKY).await);
     assert!(read.is_ok(), "{read:?}");
 }
+
+/// A text that stands in the place of a list is said back by neither reader, that of a command and that of the making of a card: it may be words that somebody put in the wrong place.
+///
+/// Scenario: a turn sends a `create`, and a person makes a card, each under a key and with words of a card in the place of its tags, which are a list.
+///
+/// Expected behavior:
+/// - each is refused in the sentence that this test writes out, which says that a text was there, and holds none of its words.
+#[tokio::test]
+async fn neither_reader_says_back_a_text_in_the_place_of_a_list() {
+    let worded = FLAKY.replace("[]", r#""Grace said no""#);
+    let (create, key) = (("create", TURN_COMMAND_AT), Some("create-1"));
+
+    let by_a_turn = sent(create, key, "", &worded).await.map(|_| ());
+    let by_a_person = made(key, &worded).await.map(|_| ());
+
+    let arguments = "Send the arguments of `create` as JSON, as the contract `contracts/commands.json` states them.";
+    for (answer, place) in [(by_a_turn, ""), (by_a_person, " at line 1 column 83")] {
+        let message = format!(
+            "The body is not what `create` takes: invalid type: string \"\u{2026}\", expected a sequence{place}."
+        );
+        assert_eq!(answer, refused(Code::BadRequest, &message, arguments));
+    }
+}
