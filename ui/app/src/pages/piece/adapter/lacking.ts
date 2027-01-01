@@ -22,6 +22,7 @@
 //   `doing_at` looks like the instant and is not: it is when a report last said the words, moved by each
 //   that says them again, and never since when the agent does it.
 // - how much of its checklist is done: no report says it, and nothing keeps it.
+import type { KnownPermission } from "firstorder/contracts/permissions";
 import type { Within } from "firstorder-kit/frame";
 
 import type { FramePort } from "../../../shell/port.ts";
@@ -30,6 +31,12 @@ import type { FramePort } from "../../../shell/port.ts";
 export interface Lacking {
   /** A person's name, by their actor's id: no endpoint reads the organisation's people. */
   readonly name: (actor: string) => string;
+  /** What the reader may do on this card: the name of their role, each permission that they hold on it, and the ids of its open asks that they may answer. A card's view says none of it, and no other endpoint does. */
+  readonly may: {
+    readonly role: string;
+    readonly holds: readonly KnownPermission[];
+    readonly answers: readonly string[];
+  };
   /** What holds the piece: a card names its board by id, whose name `GET /v1/orgs/{org}/boards/{board}` says, and the adapter does not ask it yet; and no field of a card names its plan. */
   readonly within: readonly Within[];
   /** The money, in whole dollars, which no card's view holds. */

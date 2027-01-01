@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // What waits for the reader of a piece's page: the agent's question, or the brief to accept; and the
 // second step of Close.
-import { Button, Preview, PreviewActs } from "firstorder-kit/action";
+import { Preview, PreviewActs } from "firstorder-kit/action";
 import { Ask, Asks } from "firstorder-kit/ask";
 import { LabelledLines } from "firstorder-kit/field";
 import type { ReactNode } from "react";
 
 import {
   Answers,
+  Buttons,
   Presses,
   RefusedAt,
   refusedAt,
@@ -18,6 +19,7 @@ import {
 import type { Answer, Done } from "../../shell/port.ts";
 import { between } from "../../shell/when.ts";
 import { BUTTONS, type Drawn } from "./drawn.ts";
+import { unheld } from "./words.ts";
 
 /** What waits, as it is drawn. */
 interface Waiting {
@@ -43,6 +45,7 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
           word: says,
           look: recommended ? "person" : "quiet",
           press: takes(holding, "ask", { named: "answer", send: () => acts.answer(option) }),
+          off: unheld(port, "answer", "answer"),
         })),
       };
     case "brief":
@@ -55,6 +58,7 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
             word: "Accept",
             look: "person",
             press: takes(holding, "ask", { named: "accept", send: acts.accept }),
+            off: unheld(port, "accept", "accept"),
           },
           {
             word: "Ask for changes",
@@ -64,6 +68,7 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
               send: () => acts.askForChanges(words),
               spent: { words: "" },
             }),
+            off: unheld(port, "askForChanges", "ask for changes"),
           },
         ],
       };
@@ -101,15 +106,29 @@ export function Waits(drawn: Drawn): ReactNode {
   );
 }
 
-/** The second step of Close, where the reader took the first. */
-export function Closing({ port, width, holding }: Drawn): ReactNode {
-  const { closing, why } = holding.held;
+/** Returns the two acts of the second step of Close: to close the piece, and to go back. */
+function closes({ port, holding }: Drawn): readonly Answer[] {
+  const { why } = holding.held;
   const close = {
     named: "close",
     send: (): Done => port.acts.close(why),
     spent: { closing: false, why: "" },
   };
-  const cancel = turns(holding, { closing: false }, "closing");
+  return [
+    {
+      word: "Close",
+      look: "stop",
+      press: takes(holding, "closing", close),
+      off: unheld(port, "close", "close"),
+    },
+    { word: "Cancel", look: "quiet", press: turns(holding, { closing: false }, "closing") },
+  ];
+}
+
+/** The second step of Close, where the reader took the first. */
+export function Closing(drawn: Drawn): ReactNode {
+  const { width, holding } = drawn;
+  const { closing, why } = holding.held;
   return closing ? (
     <Preview act="Close" says="Closing ends its agent's work; Reopen brings it back.">
       <LabelledLines
@@ -121,12 +140,7 @@ export function Closing({ port, width, holding }: Drawn): ReactNode {
       <RefusedAt at="closing" refusal={holding.refusal} />
       <PreviewActs>
         <Presses at="closing" sending={holding.sending}>
-          <Button look="stop" size={BUTTONS[width]} onPress={takes(holding, "closing", close)}>
-            Close
-          </Button>
-          <Button look="quiet" size={BUTTONS[width]} onPress={cancel}>
-            Cancel
-          </Button>
+          <Buttons acts={closes(drawn)} size={BUTTONS[width]} />
         </Presses>
       </PreviewActs>
     </Preview>

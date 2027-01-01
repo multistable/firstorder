@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: Apache-2.0
+// An act that its reader may not take: off, in its place, with the reason beneath it (DS-KIT-002). A signed
+// board draws two buttons so; an act of a menu and a comment's Send, which none draws, take the same part.
+import { expect, test, vi } from "vitest";
+
+import { Button, MenuAct, Off } from "../src/action/index.ts";
+import { CommentBox } from "../src/comment/index.ts";
+import { changed, onPage, parts, press, pressed, wired } from "./helpers/page.ts";
+import { drawn, signed } from "./helpers/signed.ts";
+
+/** Why none of these acts can be taken. */
+const WHY = "Your role, member, does not hold comment.";
+
+/**
+ * Acts that their reader may not take are drawn as the signed boards draw them, with one reason for them all.
+ *
+ * Scenario: two answers that are for another person alone are drawn, small as at a desk and regular as on a
+ * phone, the first of them amber where its reader may give it. One is out of reach of the server besides.
+ *
+ * Expected behavior:
+ * - the kit's and the boards' are the same: both answers quiet and off, and the reason once beneath them;
+ * - none is hatched, and the page is told of no press.
+ */
+test("acts that are off are drawn as the signed boards draw them, and take no press", () => {
+  const off = (["small", "regular"] as const).map((size) => (
+    <Off key={size} why="Only Jo Tan answers it.">
+      <Button look="person" size={size} off onPress={press}>
+        Sign off
+      </Button>
+      <Button look="quiet" size={size} off out onPress={press}>
+        Ask for changes
+      </Button>
+    </Off>
+  ));
+  const board = signed("k-off", "additions")
+    .map(({ markup }) => markup)
+    .filter((markup) => markup.includes("Only Jo Tan answers it."));
+
+  expect(parts(off)).toEqual(onPage(board));
+  expect(new Set(wired(off, "onClick"))).toEqual(new Set([undefined]));
+});
+
+/**
+ * An act of a menu that its reader may not take stays in the menu, off, and says why.
+ *
+ * Scenario: an act of a menu is drawn off, and as it can be taken; then the first is pressed.
+ *
+ * Expected behavior:
+ * - the two are the same but that the first is said to be off, and holds the reason beneath its word;
+ * - the press goes nowhere, not even to the address of the link, and the page is not told of it.
+ */
+test("an act of a menu that is off says why, and takes no press", () => {
+  const off = (
+    <MenuAct at={1} off={WHY} onPress={press}>
+      Take over
+    </MenuAct>
+  );
+  const on = (
+    <MenuAct at={1} onPress={press}>
+      Take over
+    </MenuAct>
+  );
+  const word = '<span class="k-text-s">Take over</span>';
+  const preventDefault = vi.fn<() => void>();
+  const told = pressed(off, "onClick", { preventDefault });
+
+  expect(drawn(off)).toBe(
+    drawn(on)
+      .replace('role="menuitem"', 'role="menuitem" aria-disabled="true"')
+      .replace(word, `<span class="k-off">${word}<span class="k-off-why">${WHY}</span></span>`),
+  );
+  expect(told).toEqual([false]);
+  expect(preventDefault).toHaveBeenCalledTimes(1);
+});
+
+/**
+ * Where the reader may not comment, Send is off and says why, and the box is theirs to write in still.
+ *
+ * Scenario: a comment's box is drawn for a reader who may not comment, whose Send is the page's filled
+ * button where they may.
+ *
+ * Expected behavior:
+ * - Send is off, quiet, with the reason beneath it, and takes no press;
+ * - the field still tells of each change, since another act may take its words.
+ */
+test("a comment's Send that is off says why, and its box is open", () => {
+  const box = (
+    <CommentBox
+      piece="INS-12"
+      help=""
+      send="primary"
+      off={WHY}
+      size="small"
+      value=""
+      onChange={changed}
+      onSend={press}
+    />
+  );
+  const send = (
+    <Off why={WHY}>
+      <Button look="quiet" size="small" off onPress={press}>
+        Send
+      </Button>
+    </Off>
+  );
+
+  expect(drawn(box)).toContain(drawn(send));
+  expect([wired(box, "onClick"), wired(box, "onChange")]).toEqual([[undefined], [changed]]);
+});

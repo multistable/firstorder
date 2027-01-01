@@ -10,20 +10,19 @@ import type { Acts, PiecePort } from "../port.ts";
 import type { Lacking } from "./lacking.ts";
 import type { PieceRead } from "./read.ts";
 import { pausedAs } from "./refused.ts";
-import { restsOn, waitsForYes } from "./standing.ts";
+import { type Open, waitsForYes } from "./standing.ts";
 
-/** Returns the acts on a card as it was read for a page, each sent by the page's one sender. */
+/** Returns the acts on a card as it was read for a page, and on the ask that the page draws, each sent by the page's one sender. */
 export function actsOf(
   credentials: Credentials,
-  page: { readonly org: string } & Pick<PiecePort, "now" | "zone">,
+  page: { readonly org: string; readonly ask: Open | undefined } & Pick<PiecePort, "now" | "zone">,
   read: PieceRead,
   send: Send,
   lacking: Lacking,
 ): Acts {
-  const { org } = page;
+  const { org, ask } = page;
   const { card } = read;
   const to = { org, card: card.id, revision: card.revision };
-  const ask = restsOn(read)?.ask ?? "";
   const brief_revision = revisionOf(card);
   const { answer, accept, takeOver } = actsOn(credentials, to, send);
   const comment = (body: string): Done =>
@@ -31,7 +30,7 @@ export function actsOf(
       cards.comment(credentials, at, { comment: at.key, ...sent }),
     );
   return {
-    answer: (option) => answer(ask, option),
+    answer: (option) => answer(ask?.ask ?? "", option),
     accept: () => accept(brief_revision),
     // no command asks for a brief to be changed: the words are a comment, which its agent reads
     askForChanges: comment,

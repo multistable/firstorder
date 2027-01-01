@@ -4,6 +4,7 @@
 import type { CallerView } from "firstorder/contracts/caller";
 import type { AskPut, AskView, CardView, CommentView } from "firstorder/contracts/card-view";
 import type { FeedItem } from "firstorder/contracts/feed";
+import { PERMISSION_VALUES } from "firstorder/contracts/permissions";
 
 import type { Lacking } from "../../src/pages/piece/adapter/lacking.ts";
 
@@ -130,9 +131,15 @@ export const CALLER: CallerView = {
   ends: "2026-12-17T14:20:00Z",
 };
 
-/** What the adapter lacks, invented. */
-export function lacking(): Lacking {
+/** What the adapter lacks, invented: for a reader who may do everything, but for what is given of that. */
+export function lacking(may: Partial<Lacking["may"]> = {}): Lacking {
   return {
+    may: {
+      role: "member",
+      holds: PERMISSION_VALUES,
+      answers: ["k-1", "k-2", "k-3", "k-4"],
+      ...may,
+    },
     name: (actor) => NAMES[actor] ?? actor,
     within: [{ name: "Platform", href: "#platform" }],
     spend: 110,

@@ -2,7 +2,7 @@
 // The data that the signed boards of a piece draw, as the page's port gives it: a port for each state.
 // It is invented, and stands behind the page for the check alone.
 import type { Done } from "../../shell/port.ts";
-import type { Acts, Entry, Piece, PiecePort } from "./port.ts";
+import type { Acts, Entry, May, Piece, PiecePort } from "./port.ts";
 
 /** Does nothing, and says that it was done. */
 function done(): Done {
@@ -24,6 +24,24 @@ const ACTS: Acts = {
   comment: done,
 };
 
+/** What a reader may do on each board: all that it offers. */
+const MAY: May = {
+  role: "member",
+  holds: {
+    answer: true,
+    accept: true,
+    askForChanges: true,
+    pause: true,
+    resume: true,
+    takeOver: true,
+    handBack: true,
+    restart: true,
+    close: true,
+    reopen: true,
+    comment: true,
+  },
+};
+
 /** Returns the port of a piece that a person reads at an instant. */
 function port(reader: string, now: string, piece: Piece): PiecePort {
   return {
@@ -33,6 +51,7 @@ function port(reader: string, now: string, piece: Piece): PiecePort {
     now,
     search: () => Promise.resolve([]),
     piece,
+    may: MAY,
     acts: ACTS,
   };
 }

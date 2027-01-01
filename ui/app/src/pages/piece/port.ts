@@ -10,7 +10,16 @@ import type { Done, FramePort, Option } from "../../shell/port.ts";
 /** The page's port. New facts are a new port. */
 export interface PiecePort extends FramePort {
   readonly piece: Piece;
+  readonly may: May;
   readonly acts: Acts;
+}
+
+/** What the reader may do on the piece, by their role. An act that they may not take is drawn in its place, off, and says why (DS-KIT-002). */
+export interface May {
+  /** The name of their role. */
+  readonly role: string;
+  /** Whether they may take each act of the page's as the piece stands. */
+  readonly holds: Readonly<Record<keyof Acts, boolean>>;
 }
 
 /** What the page says of a piece. */

@@ -4,43 +4,37 @@
 import { Button, Floats, LinkPress, Menu, MenuAct } from "firstorder-kit/action";
 import type { ReactElement, ReactNode } from "react";
 
-import { Presses, takes, turns } from "../../../shell/holding.tsx";
-import type { Done } from "../../../shell/port.ts";
+import { Buttons, Presses, takes, turns } from "../../../shell/holding.tsx";
+import type { Answer, Done } from "../../../shell/port.ts";
 import { BUTTONS, type Drawn } from "../drawn.ts";
-import type { PiecePort } from "../port.ts";
-
-/** An act of the head, by the word on its press. */
-interface HeadAct {
-  readonly word: string;
-  readonly send: PiecePort["acts"]["pause" | "resume" | "takeOver" | "handBack"];
-}
+import { unheld } from "../words.ts";
 
 /** Returns the acts that a piece takes where it stands: buttons at a desk, and the first of the menu on a phone. */
-function actsOf({ piece: { standing }, acts }: PiecePort): readonly HeadAct[] {
-  const takeOver = { word: "Take over", send: acts.takeOver };
-  switch (standing.kind) {
+function actsOf({ port, holding }: Drawn): readonly Answer[] {
+  const offer = (word: string, act: "pause" | "resume" | "takeOver" | "handBack"): Answer => {
+    const named = word.toLowerCase();
+    return {
+      word,
+      look: "quiet",
+      press: takes(holding, "head", { named, send: port.acts[act] }),
+      off: unheld(port, act, named),
+    };
+  };
+  switch (port.piece.standing.kind) {
     case "working":
     case "question":
     case "waiting":
     case "brief":
-      return [{ word: "Pause", send: acts.pause }, takeOver];
+      return [offer("Pause", "pause"), offer("Take over", "takeOver")];
     case "paused":
-      return [{ word: "Resume", send: acts.resume }, takeOver];
+      return [offer("Resume", "resume"), offer("Take over", "takeOver")];
     case "taken-over":
-      return [
-        { word: "Pause", send: acts.pause },
-        { word: "Hand back", send: acts.handBack },
-      ];
+      return [offer("Pause", "pause"), offer("Hand back", "handBack")];
     case "quarantined":
-      return [takeOver];
+      return [offer("Take over", "takeOver")];
     case "answered":
       return [];
   }
-}
-
-/** Returns the press that takes an act of the head. */
-function pressed({ holding }: Pick<Drawn, "holding">, { word, send }: HeadAct): () => void {
-  return takes(holding, "head", { named: word.toLowerCase(), send });
 }
 
 /** Opens nothing: a restart cannot be undone, and no signed board draws the second step that it takes first (DS-KIT-006). */
@@ -48,13 +42,24 @@ function restarts(): void {
   // the port's `restart` is what that step will take
 }
 
-/** Returns what the menu offers, each by its word, with what it does once the menu is shut: the acts that the head does not draw, which on a phone is every one, then Restart, and Close, which opens its second step. */
-function offered({ port, width, holding }: Drawn): readonly (readonly [string, () => void])[] {
-  const acts = width === "phone" ? actsOf(port) : [];
+/** Returns what the menu offers, each with what it does once the menu is shut: the acts that the head does not draw, which on a phone is every one, then Restart, and Close, which opens its second step. */
+function offered(drawn: Drawn): readonly Answer[] {
+  const { port, width, holding } = drawn;
+  const restart: Answer = {
+    word: "Restart",
+    look: "quiet",
+    press: restarts,
+    off: unheld(port, "restart", "restart"),
+  };
   return [
-    ...acts.map((act) => [act.word, pressed({ holding }, act)] as const),
-    ...(port.acts.restart === undefined ? [] : [["Restart", restarts] as const]),
-    ["Close", turns(holding, { closing: true }, "closing")],
+    ...(width === "phone" ? actsOf(drawn) : []),
+    ...(port.acts.restart === undefined ? [] : [restart]),
+    {
+      word: "Close",
+      look: "quiet",
+      press: turns(holding, { closing: true }, "closing"),
+      off: unheld(port, "close", "close"),
+    },
   ];
 }
 
@@ -80,8 +85,8 @@ function More(drawn: Drawn): ReactElement {
       )}
       {menu ? (
         <Menu label="More">
-          {offered(drawn).map(([word, press], at) => (
-            <MenuAct key={word} at={at} onPress={chosen(press)}>
+          {offered(drawn).map(({ word, press, off }, at) => (
+            <MenuAct key={word} at={at} off={off} onPress={chosen(press)}>
               {word}
             </MenuAct>
           ))}
@@ -91,26 +96,28 @@ function More(drawn: Drawn): ReactElement {
   );
 }
 
-/** The acts that the head offers: of a closed piece Reopen alone, which takes the words of the comment's box for its reason. */
-function Offers({ port, width, holding }: Drawn): ReactNode {
-  if (port.piece.standing.kind === "answered") {
-    const { words } = holding.held;
-    const send = (): Done => port.acts.reopen(words);
-    const reopen = { named: "reopen", send, spent: { words: "" } };
-    return (
-      <Button look="quiet" size={BUTTONS[width]} onPress={takes(holding, "head", reopen)}>
-        Reopen
-      </Button>
-    );
-  }
-  const buttons = width === "desk" ? actsOf(port) : [];
-  return (
+/** Returns the one act of a closed piece, Reopen, which takes the words of the comment's box for its reason. */
+function reopens({ port, holding }: Drawn): readonly Answer[] {
+  const { words } = holding.held;
+  const send = (): Done => port.acts.reopen(words);
+  return [
+    {
+      word: "Reopen",
+      look: "quiet",
+      press: takes(holding, "head", { named: "reopen", send, spent: { words: "" } }),
+      off: unheld(port, "reopen", "reopen"),
+    },
+  ];
+}
+
+/** The acts that the head offers: of a closed piece Reopen alone. */
+function Offers(drawn: Drawn): ReactNode {
+  const { port, width, holding } = drawn;
+  return port.piece.standing.kind === "answered" ? (
+    <Buttons acts={reopens(drawn)} size={BUTTONS[width]} />
+  ) : (
     <>
-      {buttons.map((act) => (
-        <Button key={act.word} look="quiet" size="small" onPress={pressed({ holding }, act)}>
-          {act.word}
-        </Button>
-      ))}
+      {width === "desk" ? <Buttons acts={actsOf(drawn)} size="small" /> : null}
       <More port={port} width={width} holding={holding} />
     </>
   );

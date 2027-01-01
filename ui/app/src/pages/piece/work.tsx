@@ -7,7 +7,7 @@ import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { RefusedAt, takes, writes } from "../../shell/holding.tsx";
 import { Activity } from "./activity.tsx";
 import { BUTTONS, type Drawn, waits } from "./drawn.ts";
-import { help } from "./words.ts";
+import { help, unheld } from "./words.ts";
 
 /** Does nothing: Activity already stands, and no signed board draws what Trace opens. */
 function stay(): void {
@@ -50,6 +50,7 @@ export function Work({
         help={help(piece.standing)}
         send={waits(piece.standing) || closing ? "quiet" : "primary"}
         sending={sending?.at === "comment" ? sending.act : undefined}
+        off={unheld(port, "comment", "comment")}
         size={BUTTONS[width]}
         value={words}
         onChange={writes(holding, (written) => ({ words: written }))}

@@ -3,7 +3,7 @@
 // its press to the server's answer the act is sending, which a mark says in the place of its presses; what
 // follows goes by that answer and never before it, and a refusal stands where the act was taken, in the
 // server's own words.
-import { Button, Sent, type Size } from "firstorder-kit/action";
+import { Button, Off, Sent, type Size } from "firstorder-kit/action";
 import { Refusal, type RefusalDrawn } from "firstorder-kit/refusal";
 import { type ChangeEventHandler, type ReactNode, useRef, useState } from "react";
 
@@ -136,12 +136,55 @@ export function Presses<ActPlace extends string>({
   return sending?.at === at ? <Sent act={sending.act} /> : children;
 }
 
+/** Acts that stand together, each a button. Those that the reader may not take are off, in their place, and a reason that several have stands beneath them once. */
+export function Buttons({
+  acts,
+  size,
+  out = false,
+}: {
+  readonly acts: readonly Answer[];
+  readonly size: Size;
+  readonly out?: boolean;
+}): ReactNode {
+  const reasons = [...new Set(acts.map(({ off }) => off))];
+  return reasons.map((why) => {
+    const buttons = acts
+      .filter(({ off }) => off === why)
+      .map(({ word, look, press }) => (
+        <Button
+          key={word}
+          look={look}
+          size={size}
+          out={out}
+          off={why !== undefined}
+          onPress={press}
+        >
+          {word}
+        </Button>
+      ));
+    return why === undefined ? (
+      buttons
+    ) : (
+      <Off key={why} why={why}>
+        {buttons}
+      </Off>
+    );
+  });
+}
+
 /** Returns what refused the act that was taken at a place, where it was refused. */
 export function refusedAt<ActPlace extends string>(
   { refusal }: Pick<Holding<unknown, ActPlace>, "refusal">,
   at: ActPlace,
 ): RefusalDrawn | undefined {
   return refusal?.at === at ? refusal.refused : undefined;
+}
+
+/** Returns what the reader may press of an ask: its answers, or the one press that reads the page again. */
+function offered(answers: readonly Answer[], readAgain: (() => void) | undefined): typeof answers {
+  return readAgain === undefined
+    ? answers
+    : [{ word: "Read it again", look: "quiet", press: readAgain }];
 }
 
 /**
@@ -164,23 +207,13 @@ export function Answers<ActPlace extends string>({
   readonly size: Size;
 }): ReactNode {
   const over = refusedAt(holding, at)?.retryable === false;
-  const offered: readonly Answer[] =
-    over && readAgain !== undefined
-      ? [{ word: "Read it again", look: "quiet", press: readAgain }]
-      : answers;
   return (
     <Presses at={at} sending={holding.sending}>
-      {offered.map(({ word, look, press }) => (
-        <Button
-          key={word}
-          look={look}
-          size={size}
-          out={inForce?.kind === "out-of-reach"}
-          onPress={press}
-        >
-          {word}
-        </Button>
-      ))}
+      <Buttons
+        acts={offered(answers, over ? readAgain : undefined)}
+        size={size}
+        out={inForce?.kind === "out-of-reach"}
+      />
     </Presses>
   );
 }

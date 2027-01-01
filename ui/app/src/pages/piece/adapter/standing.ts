@@ -37,7 +37,7 @@ export function waitsForYes(card: CardView): boolean {
 }
 
 /** An open ask, as it was put, with the instant and the number of the line that put it. */
-interface Open extends AskPut {
+export interface Open extends AskPut {
   readonly asked: string;
   readonly seq: number;
 }
@@ -55,16 +55,43 @@ function openAsks({ card, lines, caller }: PieceRead, kind: KnownAskKind): reado
 }
 
 /**
- * Returns the question that stands at the head of an open piece, or nothing where the piece rests on
- * none. It waits for the reader and offers options, and it is one that the card waits on: as the ask
- * itself says, or else the first, where the card's role is to wait on a person.
+ * Returns the question that an open piece rests on, or nothing where it rests on none. It waits for the
+ * reader and offers options, and it is one that the card waits on: as the ask itself says, or else the
+ * first, where the card's role is to wait on a person.
  */
-export function restsOn(read: PieceRead): Open | undefined {
+function restsOn(read: PieceRead): Open | undefined {
   const open = openAsks(read, "question").filter(({ options }) => options.length > 0);
   return (
     open.find(({ blocking }) => blocking) ??
     (standsIn(read.card, "needs_person") ? open[0] : undefined)
   );
+}
+
+/** Returns the ask to accept the brief as it stands, where that waits for the reader's yes, which no line gave since it was asked for. */
+function yesAsked(read: PieceRead): Open | undefined {
+  const { card, lines } = read;
+  const [ask] = openAsks(read, "acceptance");
+  if (ask === undefined || card.brief === undefined || !waitsForYes(card)) {
+    return undefined;
+  }
+  return lines.some(({ kind, seq }) => kind === "card.accepted" && seq > ask.seq) ? undefined : ask;
+}
+
+/** Returns what an open piece waits for its reader's word on: the question that it rests on, or else the yes to its brief. */
+function waitsOn(read: PieceRead): Open | undefined {
+  return restsOn(read) ?? yesAsked(read);
+}
+
+/** Returns an open ask as the page draws it. */
+function askedAs({ kind, asked, question, ...put }: Open): Standing {
+  return kind === ("acceptance" satisfies KnownAskKind)
+    ? { kind: "brief", asked, why: question }
+    : { kind: "question", asked, question, options: optionsOf(put) };
+}
+
+/** Returns the ask that the page draws of a piece that stands so, where it draws one. */
+export function drawnAsk(read: PieceRead, { kind }: Standing): Open | undefined {
+  return kind === "question" || kind === "brief" ? waitsOn(read) : undefined;
 }
 
 /** The tags that say that a piece is held, the graver first. */
@@ -99,30 +126,6 @@ function held({ card, lines, caller }: PieceRead, { name }: Lacking): Standing |
   return { kind: hold, by: { name: name(actor), you: actor === caller.actor }, at };
 }
 
-/** Returns where a piece stands whose brief waits for the reader's yes, which no line gave since it was asked for. */
-function briefed(read: PieceRead): Standing | undefined {
-  const { card, lines } = read;
-  const [ask] = openAsks(read, "acceptance");
-  if (ask === undefined || card.brief === undefined || !waitsForYes(card)) {
-    return undefined;
-  }
-  const accepted = lines.some(({ kind, seq }) => kind === "card.accepted" && seq > ask.seq);
-  return accepted ? undefined : { kind: "brief", asked: ask.asked, why: ask.question };
-}
-
-/** Returns where a piece stands that waits for the reader's answer or acceptance. */
-function asking(read: PieceRead): Standing | undefined {
-  const ask = restsOn(read);
-  return ask === undefined
-    ? briefed(read)
-    : {
-        kind: "question",
-        asked: ask.asked,
-        question: ask.question,
-        options: optionsOf(ask),
-      };
-}
-
 /**
  * Returns where a piece stands, or nothing where the server does not say it whole, as of an agent at
  * work, or no signed board draws it. A hold is said before anything else but the piece's end, so that a
@@ -140,5 +143,9 @@ export function standingOf(read: PieceRead, lacking: Lacking): Standing | undefi
     const mine = "actor" in card.holder && card.holder.actor === read.caller.actor;
     return mine ? { kind: "taken-over" } : undefined;
   }
-  return asking(read) ?? (standsIn(card, "waiting_to_start") ? { kind: "waiting" } : undefined);
+  const ask = waitsOn(read);
+  if (ask !== undefined) {
+    return askedAs(ask);
+  }
+  return standsIn(card, "waiting_to_start") ? { kind: "waiting" } : undefined;
 }

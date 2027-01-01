@@ -45,11 +45,13 @@ export interface Option {
   readonly recommended: boolean;
 }
 
-/** An answer as a page draws it: the word on its press, its look and what the press does. The recommended one is drawn as the person's own. */
+/** An answer as a page draws it, or another act: the word on its press, its look and what the press does. The recommended answer is drawn as the person's own. */
 export interface Answer {
   readonly word: string;
   readonly look: ButtonLook;
   readonly press: () => void;
+  /** Why the reader may not take it, where they may not: it is drawn in its place, off, with this beneath (DS-KIT-002). */
+  readonly off?: string | undefined;
 }
 
 /** How an act of a port ends: done, or refused, as the server wrote it. It never throws. */

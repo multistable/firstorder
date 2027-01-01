@@ -18,17 +18,20 @@ export const AT: At = { org: "quillmoor", piece: "PLT-28", now: "2026-12-10T14:2
 /** The card was not drawn, where the test reads its port. */
 class NotDrawn extends Error {}
 
-/** What a test gives a reading beside the card and its lines: what `reading` takes, and the page's sender, where it has one. */
-type Given = NonNullable<Parameters<typeof reading>[2]> & { readonly send?: Send };
+/** What a test gives a reading beside the card and its lines: what `reading` takes, the page's sender, where it has one, and what its reader may do, where that is not all. */
+type Given = NonNullable<Parameters<typeof reading>[2]> & {
+  readonly send?: Send;
+  readonly may?: Parameters<typeof lacking>[0];
+};
 
 /** Reads a card with its lines, and returns its port and what was asked. */
 export async function read(
   card: CardView,
   lines: readonly FeedItem[],
-  { send = sender(), ...given }: Given = {},
+  { send = sender(), may = {}, ...given }: Given = {},
 ): Promise<{ port: PiecePort; asked: Asked[] }> {
   const asked = serve(reading(card, lines, given));
-  const piece = await pieceOf(CREDENTIALS, AT, send, lacking());
+  const piece = await pieceOf(CREDENTIALS, AT, send, lacking(may));
   if (piece.kind !== "drawn") {
     throw new NotDrawn(piece.kind);
   }
