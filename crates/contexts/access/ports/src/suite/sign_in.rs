@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of signing in: a member is found by the identity that they are bound to and by their address, in an organisation that stands, and in the store's own alone; what is kept of them is an invitation or a binding, the last one in place of the one before; an identity is one member's; and each is read and kept under the tokens' lock. The clause of who may have either is in a file of its own.
+//! The clauses of signing in: a member is found by the identity that they are bound to and by their address, in an organisation that stands, and in the store's own alone; what is kept of them is an invitation or a binding, the last one in place of the one before; an identity is one member's; and each is read and kept under the tokens' lock. The clauses of who may have either are in a file of their own.
 
 mod persons;
 
@@ -14,7 +14,9 @@ use crate::suite::given::{
 };
 use crate::{Failure, SignIns, Store};
 
-pub use persons::whoever_is_no_person_is_neither_invited_nor_bound;
+pub use persons::{
+    a_binding_of_whoever_is_no_member_is_corrupt, whoever_is_no_person_is_neither_invited_nor_bound,
+};
 
 /// Returns the identity of the subject `subject` at the suite's issuer, `https://issuer.example`. A store's own tests take it too, and those of the layers above.
 #[must_use]
@@ -422,35 +424,6 @@ pub async fn a_removed_organisations_members_are_not_found<S: Stores>(stores: &S
             (Ok(vec![]), Ok(None)),
         ]
     );
-}
-
-/// An invitation or a binding is a member's: one kept for an actor who is no member is `Corrupt`, and keeps nothing.
-///
-/// Scenario: the actor 1 is a member of `acme`, and no unit kept the actor 9; the actor 9 is kept as invited, and then as bound to an identity; then whoever signs in is looked for by that identity.
-///
-/// Expected behavior:
-/// - each keeping is `Corrupt`;
-/// - nobody is found.
-///
-/// # Panics
-///
-/// Where the store does not do what the clause states, as an assertion does.
-pub async fn a_binding_of_whoever_is_no_member_is_corrupt<S: Stores>(stores: &S) {
-    let acme = organisation(ORGANISATION);
-    members(stores, &acme, &[actor(1)]).await;
-
-    let mut met = Vec::new();
-    for binding in [
-        Binding::Invited(invitation(1)),
-        Binding::Bound(identity("nobody")),
-    ] {
-        met.push(kept(stores, &acme, actor(9), &binding).await);
-    }
-    let by_identity = found(stores, &acme, &identity("nobody"), None).await;
-
-    let cases: Vec<_> = met.iter().map(|failure| case(failure.as_ref())).collect();
-    assert_eq!(cases, [Some("Corrupt"); 2], "{met:?}");
-    assert_eq!(by_identity, Ok(vec![]));
 }
 
 /// What is kept of a member is replaced and never taken away: to keep them as uninvited is misused, and leaves them as they were.
