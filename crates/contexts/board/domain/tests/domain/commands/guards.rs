@@ -35,10 +35,7 @@ fn a_turn_acts_on_its_own_card_alone_and_in_law_1s_order() {
         ..bug().0
     });
     let commands = [
-        Command::Move(Move {
-            to: Role::Working,
-            cites: None,
-        }),
+        Command::Move(Move { to: Role::Working }),
         Command::Comment(Comment {
             comment: id(30),
             body: "Picked it up.".to_owned(),
@@ -313,10 +310,7 @@ fn an_agent_opens_again_what_its_own_person_closed_and_a_person_every_card() {
     let reopen = Command::Reopen(Reopen {
         reason: "It came back.".to_owned(),
     });
-    let back = Command::Move(Move {
-        to: Role::Working,
-        cites: None,
-    });
+    let back = Command::Move(Move { to: Role::Working });
     let landing = in_role(&bug().0, Role::Landing);
     let closed = |caller: Caller, words: Option<&str>| {
         let close = Command::Close(Close {
@@ -331,10 +325,7 @@ fn an_agent_opens_again_what_its_own_person_closed_and_a_person_every_card() {
         card_type: Some("question".parse().unwrap()),
         ..in_role(&bug().0, Role::Working)
     };
-    let done = Command::Move(Move {
-        to: Role::Done,
-        cites: None,
-    });
+    let done = Command::Move(Move { to: Role::Done });
     let build = turn(Kind::Build, Attempt::Live);
     let answered = apply(Some(question), &done, &build, now(), &mut 10).0;
     let cards = [
@@ -392,10 +383,7 @@ fn an_agent_makes_nobody_elses_stop_its_own_persons() {
         how: Closing::Answer,
         words: None,
     });
-    let drop = Command::Move(Move {
-        to: Role::Dropped,
-        cites: None,
-    });
+    let drop = Command::Move(Move { to: Role::Dropped });
     let graces = |stop: &Command| {
         let stopped = apply(Some(bug().0), stop, &grace_herself(), now(), &mut 10).0;
         stopped.unwrap()

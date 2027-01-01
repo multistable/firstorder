@@ -104,14 +104,12 @@ fn card_commands() -> impl Strategy<Value = Command> {
             r#type: Some("question".parse().unwrap()),
             priority: None,
         })),
-        role.prop_map(|to| Command::Move(Move { to, cites: None })),
+        role.prop_map(|to| Command::Move(Move { to })),
         Just(Command::Accept(Accept {
-            brief_revision: first,
-            cites: None
+            brief_revision: first
         })),
         Just(Command::Decline(Decline {
             brief_revision: first,
-            cites: None,
             reason: "Not ours to fix.".to_owned()
         })),
         how.prop_map(|how| Command::Close(Close { how, words: None })),
@@ -244,7 +242,6 @@ fn mark_commands() -> impl Strategy<Value = Command> {
             check: name.parse().unwrap(),
             subject: Subject::Card,
             reason: "It runs in the nightly job.".to_owned(),
-            cites: None,
         })),
     ]
 }

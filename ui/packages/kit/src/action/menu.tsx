@@ -12,6 +12,7 @@ import type {
 } from "react";
 
 import { styled } from "../text/index.ts";
+import { Off } from "./button.tsx";
 
 /**
  * Keeps the focus in the menu, or gives it to the press, as a pointer goes down on either. Safari gives
@@ -128,25 +129,37 @@ function taken(onPress: () => void): MouseEventHandler {
   };
 }
 
-/** An act of a menu, by its place there from 0. */
+/** Goes nowhere, and leaves the menu open: what the reader pressed is off, and says why where it stands. */
+function stays(event: MouseEvent): void {
+  event.preventDefault();
+}
+
+/**
+ * An act of a menu, by its place there from 0. One that its reader may not take is `off` for the reason given,
+ * which stands beneath it (DS-KIT-002): the arrow keys go to it still, so that whoever hears the menu hears why.
+ */
 export function MenuAct({
   at,
+  off,
   onPress,
   children,
 }: {
   readonly at: number;
+  readonly off?: string | undefined;
   readonly onPress: () => void;
   readonly children: ReactNode;
 }): ReactElement {
+  const word = <span className={styled("s")}>{children}</span>;
   return (
     <a
       className="k-chooser-option"
       href={`#menu-${String(at)}`}
       role="menuitem"
-      onClick={taken(onPress)}
+      aria-disabled={off === undefined ? undefined : true}
+      onClick={off === undefined ? taken(onPress) : stays}
     >
       <span />
-      <span className={styled("s")}>{children}</span>
+      {off === undefined ? word : <Off why={off}>{word}</Off>}
     </a>
   );
 }

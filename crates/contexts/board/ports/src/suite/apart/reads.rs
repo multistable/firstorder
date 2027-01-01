@@ -120,7 +120,6 @@ async fn asked<S: Store>(store: &S) -> (S::Unit, Answers) {
     let wanted = Wanted {
         capped: Some((main, vec![tag("ops")])),
         from: Some(card(1)),
-        cites: None,
     };
     let (unit, facts) = sure(store.facts(unit, &wanted).await, "facts");
     let noted = [note(card(1), "Read beside another's.")];

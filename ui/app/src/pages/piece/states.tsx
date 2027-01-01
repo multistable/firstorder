@@ -7,14 +7,17 @@ import {
   brief,
   commentSent,
   paused,
-  quarantined,
   question,
   takenOver,
   waiting,
 } from "./invented.ts";
 import { PiecePage } from "./piece.tsx";
 
-/** Every state of the page, each with its board. */
+/**
+ * Every state of the page, each with its board. One signed board is none of them, `piece-34-quarantined`: it
+ * asks the reader to clear a piece that was put aside, which is an act on the piece's tag and none of the
+ * page's. The page says who put it aside, and asks for nothing; its tests hold the rest of it to that board.
+ */
 export const states: readonly State[] = [
   {
     name: "piece/at-work",
@@ -42,11 +45,6 @@ export const states: readonly State[] = [
     name: "piece/taken-over",
     board: "piece-32-taken-over",
     draw: () => <PiecePage port={takenOver} />,
-  },
-  {
-    name: "piece/quarantined",
-    board: "piece-34-quarantined",
-    draw: () => <PiecePage port={quarantined} />,
   },
   {
     name: "piece/answered",

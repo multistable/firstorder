@@ -8,8 +8,8 @@ use percent_encoding::percent_decode_str;
 use serde::Serialize;
 use tokio::task::JoinError;
 use wire::access::OrganisationId;
-use wire::endpoints::{Address, LINES};
-use wire::{Code, Envelope, Refusal};
+use wire::endpoints::{Address, Endpoint, LINES};
+use wire::{Code, Envelope, Open, Refusal};
 
 /// The media type of an answer that is one object of JSON.
 const JSON: &str = "application/json";
@@ -26,6 +26,9 @@ pub const NOT_SIGNED_IN: &str = "Call with a live token of a type that this endp
 
 /// What to do about a token that has ended, at such an endpoint.
 pub const TOKEN_ENDED: &str = "Call with a token of ours that has not ended: on this machine's own server, for the organisation `local`, the one that `up`, run again, writes in place of its own that ended; the first token that an organisation was made with is its first admin's, and no command writes another in its place yet; any other is a person's to give: ask whoever runs the server for a token.";
+
+/// What to do about a request that did nothing, since a store was busy.
+pub const AGAIN: &str = "Make the same request again once the store answers.";
 
 /// What to do about a browser that is signed in as nobody.
 const SIGN_IN_AGAIN: &str =
@@ -105,6 +108,37 @@ pub fn bug(code: &str) -> Stop {
     broken(code, &message)
 }
 
+/// A failure that kept a request from its answer, as the context whose failure it is tells it: by these two and by no word more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Failed<'a> {
+    /// The failure's own code, a word of the program's.
+    pub code: &'a str,
+    /// Whether the same request, sent again, may meet it no more.
+    pub may_pass: bool,
+}
+
+/// Returns the refusal of a request that failed as `failure`: `busy`, in the words of whoever asks, which say what may have been done of the request and what to do about it, where the failure may pass; and [`bug`], by the failure's code alone, where it may not, since a request that is sent again then fails again. It is for an `api` that is handed its failure as one. Access, which sorts its failures by more sides than these two, and the board, which words them in its use cases, give [`bug`] for what may not pass.
+#[must_use]
+pub fn failed(failure: Failed<'_>, busy: Stop) -> Stop {
+    if failure.may_pass {
+        busy
+    } else {
+        bug(failure.code)
+    }
+}
+
+/// Returns `refusal`, which a use case gave, with what `fix` says to do about its code. A failure of a store's, which is a `bug` that names the failure's code as its reason, is answered as [`bug`] says, whatever its sentence; a `bug` that names none is answered in its own sentence, which is the context's, with the fix that `fix` gives `bug`.
+#[must_use]
+pub fn judged(refusal: Refusal, fix: impl FnOnce(&Open<Code>) -> &'static str) -> Stop {
+    let code = refusal.code();
+    if code == Code::Bug
+        && let Some(failure) = refusal.reason()
+    {
+        return bug(failure);
+    }
+    Stop::of(refusal, fix(&code))
+}
+
 /// Returns the refusal of a request whose work, in a task of its own, did not end, as `error` says; none stands for a task that is gone. It is a `bug`, whose sentence says whether the work panicked or was cancelled, and never the panic's own words, which may hold a value from outside.
 #[must_use]
 pub(crate) fn unended(error: Option<&JoinError>) -> Stop {
@@ -129,16 +163,11 @@ pub fn not_looked_up(unsaid: &str) -> Stop {
     let message = format!(
         "The store did not answer in time, or the connection to it went, before it said {unsaid}, so nothing that the request asks was done."
     );
-    Stop::new(
-        Code::Busy,
-        &message,
-        "Make the same request again once the store answers.",
-    )
+    Stop::new(Code::Busy, &message, AGAIN)
 }
 
 /// Returns `refusal`, of a browser that is signed in as nobody at the address that it asks, in access's words, with what its person does, which is the same whichever endpoint it asks and is never what whoever calls with a token does.
-#[must_use]
-pub fn signed_in_as_nobody(refusal: Refusal) -> Stop {
+pub(crate) fn signed_in_as_nobody(refusal: Refusal) -> Stop {
     let fix = if refusal.code() == Code::NoOrganisation {
         SIGNED_IN_ELSEWHERE
     } else {
@@ -147,7 +176,20 @@ pub fn signed_in_as_nobody(refusal: Refusal) -> Stop {
     Stop::of(refusal, fix)
 }
 
-/// Returns the answer to a request of `method` to `uri`, whose path an endpoint holds and has a part that is no text once its percent-encoding is read: `bad_request`, before anything else of the request is read. `parts` names the parts of such a path, and `fix` says how each is named and which endpoints take them, since both are the context's own. The word by which the answer names what was asked is the method and the path as they were sent.
+/// Returns the addresses of `rows`, rows of the table of the endpoints, as a sentence names them, each in its own marks, the last after an `and`. Rows that follow one another and share an address, as those of a card's commands do, have it named once. It is for the fix of a path that is no endpoint's, and of one that is no text, so that an address that the table gains is named there with no line changed.
+#[must_use]
+pub fn addresses<'a>(rows: impl IntoIterator<Item = &'a Endpoint>) -> String {
+    let rows = rows.into_iter();
+    let mut addresses: Vec<String> = rows.map(|row| format!("`{}`", row.address)).collect();
+    addresses.dedup();
+    let last = addresses.pop().unwrap_or_default();
+    if addresses.is_empty() {
+        return last;
+    }
+    format!("{} and {last}", addresses.join(", "))
+}
+
+/// Returns the answer to a request of `method` to `uri`, whose path an endpoint holds and has a part that is no text once its percent-encoding is read: `bad_request`, before anything else of the request is read. `parts` names the parts of such a path, and `fix` says how each is named and which endpoints take them, by [`addresses`], since both are the context's own. The word by which the answer names what was asked is the method and the path as they were sent.
 #[must_use]
 pub fn unread(method: &Method, uri: &Uri, parts: &str, fix: &str) -> Response {
     let asked = format!("{method} {}", uri.path());

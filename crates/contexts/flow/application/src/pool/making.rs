@@ -137,7 +137,6 @@ where
             organisation: &self.organisation,
             caller: &caller,
             listed: &judging.listed,
-            cites: None,
             board: None,
         };
         let later = has.then_some(Target::Organisation);

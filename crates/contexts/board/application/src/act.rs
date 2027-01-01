@@ -255,7 +255,7 @@ pub(crate) async fn body<S: Store>(
     Ok((unit, Ok(entries)))
 }
 
-/// Returns what `acting` writes, each with the line (of the log) that caused it, decided on `board` with `number`, the store's `facts` and the unit's time `now`, or its refusal; what the platform found is decided by nothing, and written as given. What a command writes is caused by the words that it cites, as `facts` says, and else, where a turn sent it, by the line that the turn began by.
+/// Returns what `acting` writes, each with the line (of the log) that caused it, decided on `board` with `number`, the store's `facts` and the unit's time `now`, or its refusal; what the platform found is decided by nothing, and written as given. What a command writes is caused, where a turn sent it, by the line that the turn began by.
 ///
 /// # Errors
 ///
@@ -268,20 +268,20 @@ fn decided(
     facts: Facts,
     now: Time,
 ) -> Result<Result<Vec<Caused>, Box<Refusal>>, Failure> {
-    let cause = facts.cause.or_else(|| match acting {
+    let cause = match acting {
         Acting::Command(permitted) => permitted.began(),
         Acting::Own {
             card: _,
             own: _,
             actor: _,
         } => None,
-    });
+    };
     let written = match acting {
         Acting::Command(permitted) => {
             let (card, command, caller) = permitted.parts();
             let given = Given {
                 turns_card: permitted.turns_card(),
-                ..judging.given(board, number, facts, permitted.cited(judging))
+                ..judging.given(board, number, facts)
             };
             decide(card, command, caller, &given, now)
         }
@@ -289,7 +289,7 @@ fn decided(
             card,
             own: Own::Command(command),
             actor: _,
-        } => decide_platform(card, &command, &judging.given(board, number, facts, None)),
+        } => decide_platform(card, &command, &judging.given(board, number, facts)),
         Acting::Own {
             card,
             own: Own::Found(pulls),
@@ -406,36 +406,29 @@ fn board<'a>(judging: &'a Judging, acting: Acting<'_>) -> Result<&'a Board, Box<
     })
 }
 
-/// Returns the given facts that `acting` wants of the store: for a create, the counts of its capped tags on `board` and the reporter of the card that it grows out of, where its caller reads that card; for a command that cites words, those words on its card; and none for the platform's own act.
+/// Returns the given facts that `acting` wants of the store: for a create, the counts of its capped tags on `board` and the reporter of the card that it grows out of, where its caller reads that card; and none for any other command, nor for the platform's own act.
 fn wanted(judging: &Judging, acting: Acting<'_>, board: &Board) -> Wanted {
+    let nothing = Wanted {
+        capped: None,
+        from: None,
+    };
     let permitted = match acting {
         Acting::Command(permitted) => permitted,
         Acting::Own {
             card: _,
             own: _,
             actor: _,
-        } => {
-            return Wanted {
-                capped: None,
-                from: None,
-                cites: None,
-            };
-        }
+        } => return nothing,
     };
-    let (card, command, _) = permitted.parts();
+    let (_, command, _) = permitted.parts();
     match named::makes(command) {
         Makes::Card(create) => {
             let capped = named::capped(create, judging);
             Wanted {
                 capped: (!capped.is_empty()).then(|| (board.id.clone(), capped)),
                 from: permitted.from(),
-                cites: None,
             }
         }
-        Makes::Nothing | Makes::Pieces(_) => Wanted {
-            capped: None,
-            from: None,
-            cites: card.and_then(|card| Some((card.id, named::cites(command)?))),
-        },
+        Makes::Nothing | Makes::Pieces(_) => nothing,
     }
 }

@@ -168,10 +168,11 @@ test("each refusal says its own sentence, and the way back", () => {
  * - it stands right after the row of the press that was refused.
  */
 test("a refusal stands under the press that was refused", () => {
-  const holding = still({
+  const refusal = {
     at: "presses",
     refused: { message: "Nothing answered the call.", code: "busy" },
-  });
+  } as const;
+  const holding = still({ refusal });
 
   const alerts = [signedOut, firstSignIn, choosing, commandLine].map((port) => {
     const page = pageAs(grounded(port, LIGHT.desk, holding));
