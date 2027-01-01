@@ -208,6 +208,13 @@
         "owner": {
           "$ref": "#/$defs/ActorId",
           "description": "Who answers for what it asks, and for whether the outcome is right. Absent from the answer of an earlier program, which said none."
+        },
+        "people": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OnCard"
+          },
+          "description": "Everyone whom this view names by their actor, each once, in the order of their actors' ids. Absent from the card that a turn is told, which has them beside it, and from the answer of an earlier program, which did not say."
         }
       },
       "required": [
@@ -1205,6 +1212,49 @@
       "type": "string",
       "pattern": "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$",
       "description": "The id of a channel, by which a card names the one that it came through: a slug that the channel's maker chooses and that never changes, in the form of every object's id. Each board has the channel `direct`, for its own people and their agents."
+    },
+    "OnCard": {
+      "type": "object",
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorId",
+          "description": "Their actor, as the card names them."
+        },
+        "name": {
+          "type": "string",
+          "description": "Their name. Absent where the policy in force lists no person of that actor."
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Part"
+          },
+          "description": "Their parts on the card, in one order: reporter, engineer, owner, creator, holder. Empty for whoever only wrote on it, or settled or set something there."
+        }
+      },
+      "required": [
+        "actor",
+        "parts"
+      ],
+      "description": "Whoever a card names, with their name and their parts on it."
+    },
+    "Part": {
+      "description": "What a person is to a card, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `reporter`: Asked for it. `engineer`: Answers for its work. `owner`: Answers for what it asks, and for whether the outcome is right. `creator`: Created it. `holder`: Holds it, so that no agent acts on it.",
+      "type": "string",
+      "examples": [
+        "reporter",
+        "engineer",
+        "owner",
+        "creator",
+        "holder"
+      ],
+      "x-known-values": {
+        "reporter": "Asked for it.",
+        "engineer": "Answers for its work.",
+        "owner": "Answers for what it asks, and for whether the outcome is right.",
+        "creator": "Created it.",
+        "holder": "Holds it, so that no agent acts on it."
+      }
     },
     "NextAction": {
       "type": "object",

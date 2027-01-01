@@ -13,8 +13,9 @@ use serde_json::{Value, json};
 use wire::Sample;
 use wire::access::{Caller, Kind, Role, Surface, Turn};
 use wire::board::{
-    ActorId, Addressee, Answer, Ask, AskAnswered, AskId, AskPut, AskWithdrawn, Assign, Command,
-    Comment, CommentAdded, NoteAdded, OnCard, Part, Pause, Take, TurnCard, Via, WithdrawAsk,
+    ActorId, Addressee, Answer, Ask, AskAnswered, AskId, AskPut, AskWithdrawn, Assign, CardView,
+    Command, Comment, CommentAdded, NoteAdded, OnCard, Part, Pause, Take, TurnCard, Via,
+    WithdrawAsk,
 };
 use wire::log::Event;
 
@@ -103,12 +104,13 @@ async fn told(store: &impl Store, kind: Kind) -> TurnCard {
         .unwrap()
 }
 
-/// A turn is told of its card all that an engineer is, where no word on it is private, and whoever the card names, once each, with their name and each of their parts.
+/// A turn is told of its card all that an engineer is, where no word on it is private, and whoever the card names, once each, with their name and each of their parts; and it is told them once, beside its card, where a person is told them within it.
 ///
 /// Scenario: a guest creates the card 1, whose owner is the first owner; it is assigned to an engineer; a writer comments on it for everyone, asks its engineer something and withdraws that ask; another engineer takes it; and two more pause it, one after the other. Then, under a policy that no longer names the writer, a build reads it, an investigation, and that other engineer, as a person does.
 ///
 /// Expected behavior:
-/// - each turn is told the card as the engineer views it, whole;
+/// - each turn is told the card as the engineer views it, whole, but for its people, whom the turn's card does not hold;
+/// - the people beside the turn's card are those within the engineer's view;
 /// - the people are the owner, the holder, the guest as its reporter and its creator, the writer, its engineer, and the two who paused it, in the order of their ids: each with their name, but the writer, who has none; and the writer and the two who paused it with no part.
 #[tokio::test]
 async fn a_turn_is_told_its_card_whole_and_whoever_it_names_by_name_and_part() {
@@ -163,8 +165,13 @@ async fn a_turn_is_told_its_card_whole_and_whoever_it_names_by_name_and_part() {
         on_card(PAUSER, Some("Pia"), &[]),
         on_card(SECOND_PAUSER, Some("Piet"), &[]),
     ];
+    assert_eq!(viewed.people, people);
+    let alone = CardView {
+        people: Vec::new(),
+        ..viewed
+    };
     for told in turns {
-        assert_eq!(told.card, viewed);
+        assert_eq!(told.card, alone);
         assert_eq!(told.people, people);
     }
 }

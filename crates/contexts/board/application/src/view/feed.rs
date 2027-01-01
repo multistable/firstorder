@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a door answers of the feed: a page of the log's lines, each as its reader may see it, and why the page ended.
 //!
-//! What a line's reader may do is asked of access's check, once in a request for each of the readers that its lines have; the cards that hold private words are read, and where some would be left out, the check is asked once for their board who reads private words there; then one function, [`told`], decides each line on those facts alone. A line that its reader may not see is passed over, and nothing but numbers in the page says that it was there.
+//! What a line's reader may do is asked of access's check, once in a request for each of the readers that its lines have; the cards that hold private words are read, and where some would be left out, the check is asked once for their board who reads private words there; then one function, [`told`], decides each line on those facts alone. A line that its reader may not see is passed over, and nothing but numbers in the page says that it was there: the end names whoever acted in the lines that the page holds, and nobody else.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU16;
@@ -14,7 +14,7 @@ use wire::board::{ActorId, Addressee, AskId, BoardId, CardId, CommentId, Seq};
 use wire::log::{Entry, Event, FeedEnd, FeedItem, FeedLine, FeedWhy};
 use wire::{Code, Open, Refusal};
 
-use super::{Reader, Said, Words, asking, judged_on};
+use super::{Reader, Said, Words, asking, judged_on, people};
 use crate::act::permitted::as_checked;
 use crate::commit::Sender;
 use crate::failed::{Doing, met};
@@ -30,7 +30,7 @@ const NOTED_FOR: Open<Addressee> = Open::Known(Addressee::Engineer);
 /// The most times that one request pages through the store's lines, so that it pages through 5,000 lines at most, beside the cards that it folds to judge private words, and never through the whole of a long log for a reader of few of its lines.
 const READS: usize = 10;
 
-/// Returns a page of the feed as `sender` may read it, under `judging`: the lines after `after`, from the first where it is absent, of the whole log, or of `card` alone where it is given, in the log's order and 500 at most, and then the page's end, which says how far the log was read, so that the next page is asked for after it: at most ten times 500 lines past `after`, whatever the page then holds. A card that the store does not hold, and one whose lines the sender may not see, answer alike: no item, and the end.
+/// Returns a page of the feed as `sender` may read it, under `judging`: the lines after `after`, from the first where it is absent, of the whole log, or of `card` alone where it is given, in the log's order and 500 at most, and then the page's end, which names whoever acted in those lines and has a name, and says how far the log was read, so that the next page is asked for after it: at most ten times 500 lines past `after`, whatever the page then holds. A card that the store does not hold, and one whose lines the sender may not see, answer alike: no item, and the end.
 ///
 /// # Errors
 ///
@@ -53,6 +53,10 @@ pub async fn feed<S: Store, A: Grants<S::Unit>>(
     let (items, end) = page(store, access, judging, sender, &mut facts, (after, card))
         .await
         .map_err(|failure| met(failure, Doing::Reading))?;
+    let end = FeedEnd {
+        people: people::of_page(&items, judging),
+        ..end
+    };
     let items = items.into_iter().map(|item| FeedLine::Item(Box::new(item)));
     Ok(items.chain([FeedLine::End(end)]).collect())
 }
@@ -109,7 +113,7 @@ struct Facts {
     cards: BTreeMap<CardId, Card>,
 }
 
-/// Returns the items of the page, and its end, reading the store until the page is full, the log holds no more, or it was paged through [`READS`] times.
+/// Returns the items of the page, and its end, which names nobody yet, reading the store until the page is full, the log holds no more, or it was paged through [`READS`] times.
 ///
 /// A card never moves to another board, so one whose first line is hidden is hidden whole. It is answered as one that the store does not hold is: by how far the whole log had come, which is read before the card's lines so that none is missed, and never by a line of its own, whose number would say that the card is there.
 async fn page<S: Store, A: Grants<S::Unit>>(
@@ -155,11 +159,12 @@ async fn page<S: Store, A: Grants<S::Unit>>(
     Ok((items, end(FeedWhy::Limit, after)))
 }
 
-/// Returns the end of a page that ended for `why`, for which the log was read as far as `after`.
+/// Returns the end of a page that ended for `why`, for which the log was read as far as `after`, and which names nobody yet.
 fn end(why: FeedWhy, after: Option<Seq>) -> FeedEnd {
     FeedEnd {
         why: why.into(),
         after,
+        people: Vec::new(),
     }
 }
 

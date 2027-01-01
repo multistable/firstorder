@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a door answers of a card: its view under the policy in force, to whoever may read it, as `opened` finds the card and lets its reader in; and the card that a command is sent to. Who is shown private words is decided here, once. In `feed`, what a door answers of the feed, and in `asked`, of a list of the asks that wait, whose private words are each shown by that one rule; in `listed`, of a list of the open cards, which holds no words but a card's title; and in `turn`, what a turn is told of its own card, by the same view.
+//! What a door answers of a card: its view under the policy in force, to whoever may read it, as `opened` finds the card and lets its reader in; and the card that a command is sent to. Who is shown private words is decided here, once. In `feed`, what a door answers of the feed, and in `asked`, of a list of the asks that wait, whose private words are each shown by that one rule; in `listed`, of a list of the open cards, which holds no words but a card's title; in `turn`, what a turn is told of its own card, by the same view; and in `people`, whom a card's view and a page of the feed name.
 
 mod asked;
 mod feed;
 mod listed;
 mod opened;
 pub(crate) mod page;
+mod people;
 mod turn;
 
 use std::num::NonZeroU16;
@@ -130,12 +131,31 @@ const fn asking<'a>(judging: &'a Judging, sender: &Sender<'a>) -> Asking<'a> {
 
 /// Returns the view of the card that `named` names, by its id or its key, as `sender` reads it under `judging`, where the check says that they read it, by the grants that `access` holds, as [`opened`] opens it to them. A card that they may not read is answered in the words of one that is not there, whatever it holds.
 ///
-/// The view is all of the card but what a person decided of it, which it shows as the gate that its board gives it, and but the private words of each comment and ask that `sender` neither wrote nor is whom they are for, where they hold no `private.read` on the card's board. Beside each title, body, comment and ask whose words it shows, those that settled an ask among them, it says whether they hold hidden text.
+/// The view is all of the card but what a person decided of it, which it shows as the gate that its board gives it, and but the private words of each comment and ask that `sender` neither wrote nor is whom they are for, where they hold no `private.read` on the card's board. Beside each title, body, comment and ask whose words it shows, those that settled an ask among them, it says whether they hold hidden text. Last, it says by what name the policy calls each whom it names by their actor, and never their address.
 ///
 /// # Errors
 ///
 /// As [`opened`] refuses it; and `busy` or `bug` where a store failed, as a read is answered.
 pub async fn view<S: Store, A: Grants<S::Unit>>(
+    store: &S,
+    access: &A,
+    judging: &Judging,
+    sender: &Sender<'_>,
+    named: &str,
+) -> Result<CardView, Box<Refusal>> {
+    let card = shown(store, access, judging, sender, named).await?;
+    Ok(CardView {
+        people: people::of_card(&card, judging),
+        ..card
+    })
+}
+
+/// Returns what [`view`] answers, without its people, for whoever is told them beside it.
+///
+/// # Errors
+///
+/// Those of [`view`].
+async fn shown<S: Store, A: Grants<S::Unit>>(
     store: &S,
     access: &A,
     judging: &Judging,
@@ -168,7 +188,7 @@ pub async fn view<S: Store, A: Grants<S::Unit>>(
     viewed(card, judging, reader)
 }
 
-/// Returns the view of `card` under `judging`, as `reader`, who may read it, is shown it.
+/// Returns the view of `card` under `judging`, as `reader`, who may read it, is shown it, without its people.
 ///
 /// # Errors
 ///
@@ -233,6 +253,7 @@ fn viewed(card: Card, judging: &Judging, reader: Reader) -> Result<CardView, Box
         }),
         channel: Some(card.channel),
         owner: Some(card.owner),
+        people: Vec::new(),
     })
 }
 

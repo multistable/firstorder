@@ -167,6 +167,10 @@ export interface CardView {
    * Who answers for what it asks, and for whether the outcome is right. Absent from the answer of an earlier program, which said none.
    */
   owner?: ActorId;
+  /**
+   * Everyone whom this view names by their actor, each once, in the order of their actors' ids. Absent from the card that a turn is told, which has them beside it, and from the answer of an earlier program, which did not say.
+   */
+  people?: OnCard[];
 }
 
 /**
@@ -1036,6 +1040,45 @@ export interface BriefView {
  * The id of a channel, by which a card names the one that it came through: a slug that the channel's maker chooses and that never changes, in the form of every object's id. Each board has the channel `direct`, for its own people and their agents.
  */
 export type ChannelId = string;
+
+/**
+ * Whoever a card names, with their name and their parts on it.
+ */
+export interface OnCard {
+  /**
+   * Their actor, as the card names them.
+   */
+  actor: ActorId;
+  /**
+   * Their name. Absent where the policy in force lists no person of that actor.
+   */
+  name?: string;
+  /**
+   * Their parts on the card, in one order: reporter, engineer, owner, creator, holder. Empty for whoever only wrote on it, or settled or set something there.
+   */
+  parts: Part[];
+}
+
+/**
+ * What a person is to a card, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `reporter`: Asked for it. `engineer`: Answers for its work. `owner`: Answers for what it asks, and for whether the outcome is right. `creator`: Created it. `holder`: Holds it, so that no agent acts on it.
+ */
+export type Part = string;
+
+/**
+ * Each value of `Part` that its contract knows.
+ */
+export const PART_VALUES = [
+  "reporter",
+  "engineer",
+  "owner",
+  "creator",
+  "holder",
+] as const;
+
+/**
+ * A value of `Part` that its contract knows.
+ */
+export type KnownPart = (typeof PART_VALUES)[number];
 
 /**
  * A command that can be run next.

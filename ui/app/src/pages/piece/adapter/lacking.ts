@@ -29,7 +29,7 @@ import type { FramePort } from "../../../shell/port.ts";
 
 /** What the adapter is given, since it does not get it from the server yet. */
 export interface Lacking {
-  /** A person's name, by their actor's id: no endpoint reads the organisation's people. */
+  /** A person's name, by their actor's id: a card's view names whom the card shows, and the end of a page of the feed whoever acted in its lines; the adapter reads neither yet. */
   readonly name: (actor: string) => string;
   /** What the reader may do on this card: the name of their role, each permission that they hold on it, and the ids of its open asks that they may answer. A card's view says none of it, and no other endpoint does. */
   readonly may: {

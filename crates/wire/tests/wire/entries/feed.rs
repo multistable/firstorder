@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use firstorder_wire::Sample;
-use firstorder_wire::board::{Addressee, CardId, Seq};
+use firstorder_wire::board::{ActorId, Addressee, CardId, NamedActor, Seq};
 use firstorder_wire::log::{Entry, FeedEnd, FeedItem, FeedLine, FeedPage, FeedWhy};
 use serde_json::{Value, json};
 
@@ -77,20 +77,29 @@ fn an_item_without_its_words_or_of_a_newer_kind_says_no_more_than_it_may() {
 
 /// A line of the feed is published open: one field named for its case, whose name may be one that no program writes yet.
 ///
-/// Scenario: every sample line is given to the published definition of a line; then a line of a case that this program does not know, one that holds two cases, one that holds none, and an item with no number; and the end of a page is written for each reason, the first after the line 5 and the second of a log that holds none.
+/// Scenario: every sample line is given to the published definition of a line; then a line of a case that this program does not know, one that holds two cases, one that holds none, and an item with no number; and the end of a page is written for each reason, the first after the line 5 and naming one who acted, and the second of a log that holds none.
 ///
 /// Expected behavior:
 /// - each sample line is admitted, and so is the line of a newer case;
 /// - the line of two cases, the empty one and the item with no number are refused;
-/// - the ends are `{"end":{"why":"limit","after":5}}` and `{"end":{"why":"closed"}}`;
+/// - the ends are `{"end":{"why":"limit","after":5,"people":[…]}}`, whose one is an `actor` and a `name`, and `{"end":{"why":"closed"}}`;
 /// - the fields that the definition of an item requires are `seq` and `kind`.
 #[test]
 fn a_line_of_the_feed_is_published_open() {
     let root = schema(FEED);
     let line = definition(&root, "FeedLine");
-    let ends = [(FeedWhy::Limit, Seq::new(5)), (FeedWhy::Closed, None)].map(|(why, after)| {
+    let actor = ActorId::numbered(3);
+    let grace = NamedActor {
+        actor,
+        name: "Grace".to_owned(),
+    };
+    let ends = [
+        (FeedWhy::Limit, Seq::new(5), vec![grace]),
+        (FeedWhy::Closed, None, Vec::new()),
+    ]
+    .map(|(why, after, people)| {
         let why = why.into();
-        serde_json::to_value(FeedLine::End(FeedEnd { why, after })).unwrap()
+        serde_json::to_value(FeedLine::End(FeedEnd { why, after, people })).unwrap()
     });
     let required: BTreeSet<&str> = root["$defs"]["FeedItem"]["required"]
         .as_array()
@@ -114,7 +123,7 @@ fn a_line_of_the_feed_is_published_open() {
     assert_eq!(
         ends,
         [
-            json!({"end": {"why": "limit", "after": 5}}),
+            json!({"end": {"why": "limit", "after": 5, "people": [{"actor": actor, "name": "Grace"}]}}),
             json!({"end": {"why": "closed"}})
         ]
     );
