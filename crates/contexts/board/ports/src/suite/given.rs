@@ -9,12 +9,11 @@ use std::str::FromStr;
 use jiff::Timestamp;
 use wire::access::OrganisationId;
 use wire::board::{
-    ActorId, Addressee, BoardId, CardCreated, CardId, CardSplit, CommentAdded, CommentEdited,
-    CommentId, LinkAdded, LinkId, LinkKind, LinkRemoved, NoteAdded, Piece, PolicyNumber, TagAdded,
-    TagId, TagRemoved, Target, Via,
+    ActorId, BoardId, CardCreated, CardId, CardSplit, LinkAdded, LinkId, LinkKind, LinkRemoved,
+    NoteAdded, Piece, PolicyNumber, TagAdded, TagId, TagRemoved, Target, Via,
 };
 use wire::log::{Entry, Event};
-use wire::{Open, Sample, Time};
+use wire::{Sample, Time};
 
 use crate::{Failure, Fed, Line, Read, Store};
 
@@ -151,44 +150,9 @@ pub(super) fn split(card: CardId, pieces: &[CardId]) -> Line {
     line(card, Event::CardSplit(CardSplit { pieces }))
 }
 
-/// Returns a line that writes the comment `comment` on `card`, for everyone on it.
-pub(super) fn commented(card: CardId, comment: CommentId) -> Line {
-    line(
-        card,
-        Event::CommentAdded(CommentAdded {
-            comment,
-            reply_to: None,
-            to: Open::Known(Addressee::Everyone),
-            private: false,
-            held_for: None,
-            body: "Go ahead.".to_owned(),
-        }),
-    )
-}
-
-/// Returns a line that writes the comment `comment` on `card` again, as its second writing.
-pub(super) fn edited(card: CardId, comment: CommentId) -> Line {
-    line(
-        card,
-        Event::CommentEdited(CommentEdited {
-            comment,
-            revision: NonZeroU32::MIN.saturating_add(1),
-            body: "Go ahead, today.".to_owned(),
-        }),
-    )
-}
-
 /// Returns the tag's id `id`.
 pub(super) fn tag(id: &str) -> TagId {
     sure(TagId::from_str(id), "a tag's id")
-}
-
-/// The number past which the comments' ids are numbered, so that a comment's id never meets a card's.
-const COMMENTS: u128 = 0xc000;
-
-/// Returns the comment's id numbered `n`, past [`COMMENTS`].
-pub(super) fn comment(n: u8) -> CommentId {
-    CommentId::numbered(COMMENTS + u128::from(n))
 }
 
 /// Returns the instant `seconds` whole seconds and `micros` microseconds after the Unix epoch.

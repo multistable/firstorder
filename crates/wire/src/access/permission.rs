@@ -26,10 +26,10 @@ pub enum Permission {
     /// Edit a card's title, type or priority.
     #[serde(rename = "card.edit")]
     CardEdit,
-    /// Move a card from one column to another. A move that means another act, by anyone but a turn, asks that act's permission in place of this one: the move of a card into dropped by its reporter or its owner, from any role, withdraws it and asks `card.withdraw`; any other move into dropped out of a role that waits for a yes declines it and asks `card.decline`; any other move into done or dropped closes it and asks `card.close`; a move into waiting to start out of a role that waits for a yes accepts it and asks `card.accept`. A turn's own move asks this one whatever its target, also into done, where it closes the card; one that cites a person's words asks `card.withdraw` into dropped, `card.accept` into waiting to start out of a role that waits for a yes, and this one for any other move.
+    /// Move a card from one column to another. A move that means another act, by anyone but a turn, asks that act's permission in place of this one: the move of a card into dropped by its reporter or its owner, from any role, withdraws it and asks `card.withdraw`; any other move into dropped out of a role that waits for a yes declines it and asks `card.decline`; any other move into done or dropped closes it and asks `card.close`; a move into waiting to start out of a role that waits for a yes accepts it and asks `card.accept`. A turn's move asks this one whatever its target, also into done, where it closes the card.
     #[serde(rename = "card.move")]
     CardMove,
-    /// Take a card from the program, and hand it back.
+    /// Take a card from the program, and hand it back. Whoever holds it from a laptop hands back what that laptop's own person took, and nothing else.
     #[serde(rename = "card.take")]
     CardTake,
     /// Name a card's engineer or its owner.
@@ -41,7 +41,7 @@ pub enum Permission {
     /// Close a card, done or dropped with its reason.
     #[serde(rename = "card.close")]
     CardClose,
-    /// Reopen a closed card.
+    /// Reopen a closed card. Whoever holds it from a laptop reopens what that laptop's own person closed, and nothing else.
     #[serde(rename = "card.reopen")]
     CardReopen,
     /// Be named a card's owner.
@@ -89,7 +89,7 @@ pub enum Permission {
     /// Stop a card's running turn.
     #[serde(rename = "card.stop")]
     CardStop,
-    /// Pause a card or a project, and resume it. Whoever holds it from a laptop resumes what that laptop's own person paused, and nothing else.
+    /// Pause a card or a project, and resume it. Whoever holds it from a laptop resumes what that laptop's own person alone paused, and nothing else.
     #[serde(rename = "card.pause")]
     CardPause,
     /// Blank a text everywhere it was copied.
@@ -326,7 +326,7 @@ impl Permission {
         Self::AuditRead,
     ];
 
-    /// Returns whether only a person's own act may do it: taken on a page, at a desk, under the person's own token, or by an agent that cites the words in which the person gave it. A laptop's token never holds one.
+    /// Returns whether only a person's own act may do it: taken on a page, at a desk, or under the person's own token. No agent ever does: a laptop's token never holds one, and nor does a turn's kind.
     #[must_use]
     pub const fn personal(self) -> bool {
         match self.sort() {

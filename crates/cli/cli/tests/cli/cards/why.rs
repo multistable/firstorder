@@ -64,7 +64,7 @@ const OFFERS: [(&str, &[&str]); 29] = [
     ("another_called", &[]),
     ("gone_quiet", &[]),
     ("stopping", &[]),
-    ("taken", &["card hand-back ABC-1"]),
+    ("taken", &["card show ABC-1"]),
     ("paused", &["card show ABC-1"]),
     ("quarantined", &["card show ABC-1"]),
     ("held_by_tag", &["card show ABC-1"]),
@@ -84,7 +84,7 @@ const OFFERS: [(&str, &[&str]); 29] = [
     ("late", &[]),
     ("stood_still", &[]),
     ("next_step_owed", &[]),
-    ("closed", &["card reopen ABC-1 --reason <reason>"]),
+    ("closed", &["card show ABC-1"]),
 ];
 
 /// Returns each line that `action`, a next action, stands for once its placeholder is filled: one for each value that the action says its placeholder takes, one with a word of the caller's where it says none, and the line itself where it has no placeholder.

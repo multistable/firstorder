@@ -9,7 +9,7 @@ use wire::flow::{
     AttemptToken, Doing, EndCall, ReportAnswer, ReportCall, Spend, ToldEnding, TurnNumber,
     UsdMicros,
 };
-use wire::{Class, Code, Time};
+use wire::{Class, Time};
 
 use crate::{Given, Moment, Outside, Waited};
 
@@ -173,11 +173,8 @@ impl<'a, O: Outside> Calls<'a, O> {
     ///
     /// Returns `why`, and the turn is heard no more, where the same call would be refused again, or where the patience is over.
     fn rested(&self, next: &mut Duration, why: Box<Stop>) -> Result<Duration, Box<Stop>> {
-        let code = why.refusal.code();
-        // A `bug` says nothing of whether the server would fail so again.
-        let passing = why.refusal.retryable() || code == Code::Bug;
         let left = PATIENCE.saturating_sub(self.unheard());
-        if !passing || left.is_zero() {
+        if !why.may_pass() || left.is_zero() {
             return Err(why);
         }
         tracing::warn!(
@@ -185,7 +182,7 @@ impl<'a, O: Outside> Calls<'a, O> {
             outcome = "failed",
             card = %self.card,
             turn = %self.turn,
-            code = %code
+            code = %why.refusal.code()
         );
         let rest = left.min(*next);
         *next = LONGEST_REST.min(*next * 2);

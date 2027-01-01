@@ -14,7 +14,7 @@ use wire::board::{
 use wire::log::Event;
 
 use super::{PRIVATE_TOO, ask, asked, comment, folded, investigation, met, team, withdrawing};
-use crate::fixtures::{INTERNAL_ALONE, apply, id, now, turn};
+use crate::fixtures::{INTERNAL_ALONE, apply, id, in_role, now, turn};
 use crate::table::{command_for, given_for, link, marked};
 
 /// Returns a link to `target` of the kind `kind`.
@@ -26,7 +26,7 @@ fn linking(kind: &str, target: Target) -> Command {
     })
 }
 
-/// Returns the card that the table of commands marks, with what an investigation wrote on it while its kind read internal data alone: the comment 60, for everyone; the asks 61, which everyone reads, 62, private for the engineer, and 66, private for the reporter; and 67, private for everyone, which an older release took.
+/// Returns the card that the table of commands marks, worked on, with what an investigation wrote on it while its kind read internal data alone: the comment 60, for everyone; the asks 61, which everyone reads, 62, private for the engineer, and 66, private for the reporter; and 67, private for everyone, which an older release took.
 fn worked() -> Card {
     let mut seq = 40;
     let private = |n, to| {
@@ -42,7 +42,8 @@ fn worked() -> Card {
         private(62, Addressee::Engineer),
         private(66, Addressee::Reporter),
     ];
-    let card = written.iter().try_fold(marked(), |card, command| {
+    let start = in_role(&marked(), Role::Working);
+    let card = written.iter().try_fold(start, |card, command| {
         apply(Some(card), command, &investigation(), now(), &mut seq).0
     });
     let card = card.unwrap();
@@ -83,9 +84,8 @@ fn rows() -> Vec<(Command, &'static str, &'static str)> {
         comment: id(60),
         body: "The customer is Example.".to_owned(),
     });
-    let dropping = Command::Move(Move {
-        to: Role::Dropped,
-        cites: Some(id(32)),
+    let asking = Command::Move(Move {
+        to: Role::NeedsPerson,
     });
     vec![
         (
@@ -121,15 +121,14 @@ fn rows() -> Vec<(Command, &'static str, &'static str)> {
         ),
         (command_for("unlink"), "link.removed", "bad_request"),
         (command_for("attach"), "file.attached", "bad_request"),
-        (dropping, "card.moved", "card.moved"),
-        (command_for("accept"), "card.accepted", "card.accepted"),
+        (asking, "card.moved", "card.moved"),
         (command_for("create"), "card.created", "bad_request"),
     ]
 }
 
 /// Each command of an investigation keeps its words as the page's table says: where its kind may read private data, a comment, an ask and a note are kept private, what holds words of its own and has no private form is refused, and what holds none is taken as ever; and of a build, whose kind reads internal data at the most, nothing changes.
 ///
-/// Scenario: on a card with no engineer stand a comment and four asks of an investigation: one that everyone reads, and one private for each of the card's engineer, its reporter and everyone. An investigation sends each command that it may, in each way that it may hold words, and then every other command of the board; and a build sends them all: first where the policy lets an investigation read internal data alone, and then where it may read private data too.
+/// Scenario: on a card that is worked on and has no engineer stand a comment and four asks of an investigation: one that everyone reads, and one private for each of the card's engineer, its reporter and everyone. An investigation sends each command that it may, in each way that it may hold words, and then every other command of the board; and a build sends them all: first where the policy lets an investigation read internal data alone, and then where it may read private data too.
 ///
 /// Expected behavior:
 /// - of an investigation, each writes what its row says, in both;
@@ -143,13 +142,8 @@ fn each_command_of_a_turn_keeps_its_words_as_its_kind_may_read() {
     let cases = |may_read| {
         let given = team(may_read);
         let cases = rows().into_iter().map(move |(command, open, held)| {
-            let row = match named(&command).as_str() {
-                "move" => "decline".to_owned(),
-                name => name.replace('-', "_"),
-            };
-            let facts = given_for(&row);
+            let facts = given_for(&named(&command).replace('-', "_"));
             let given = Given {
-                cited: facts.cited,
                 file: facts.file,
                 ..given.clone()
             };

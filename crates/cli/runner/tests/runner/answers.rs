@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a runner does in a round with the answer to its `claim`: it removes before it starts, starts each claim once, returns what it could not start, and does nothing on an answer that it is to retire or that never came.
 
+use std::cell::Cell;
+
 use client::Stop;
 use firstorder_runner::testing::{Act, Fault, LauncherInMemory, Play, ProgramOfAPool};
-use firstorder_runner::{Halt, Outcome, Unanswered, Unremoved, Unstarted, WhyUnstarted};
+use firstorder_runner::{Halt, Outcome, PoolCall, Unanswered, Unremoved, Unstarted, suite};
 use wire::Code;
-use wire::flow::{ClaimAnswer, Claims, ReturnedLoss};
+use wire::flow::{AttemptRef, ClaimAnswer, Claims, HandedClaim, ReturnedLoss, WhyNeverStarted};
 
 use crate::made::{attempt, claim, last_time, lists, returns, runner};
 
@@ -18,6 +20,15 @@ pub(crate) fn holding_two() -> (ProgramOfAPool, LauncherInMemory) {
     let _ = runner().round(&program, &launcher, last_time);
     let _ = runner().round(&program, &launcher, last_time);
     (program, launcher)
+}
+
+/// Returns the claim of the first attempt of `card`'s second turn, which goes on where the first turn was stopped.
+pub(crate) fn claim_of_the_next(card: u128) -> HandedClaim {
+    let first = attempt(card);
+    suite::claim(AttemptRef {
+        turn: first.turn.next(),
+        ..first
+    })
 }
 
 /// What was stopped and what lapsed is removed before any claim is started.
@@ -48,17 +59,19 @@ fn the_stopped_and_the_lapsed_go_before_the_claims_start() {
     );
 }
 
-/// Where an attempt cannot be removed, the others are removed and nothing is started, until a later round removes it.
+/// Where an attempt cannot be removed, a claim of its own card is not started until a later round removes it, and every other claim is: what still runs may be of a turn that the card's next claim goes on with, and of no other card's.
 ///
-/// Scenario: a pool holds card 1's and card 2's attempts; both are stopped, card 3's is offered, and card 1's cannot be removed; the runner goes round; then card 1's can be, and it goes round again.
+/// Scenario: a pool holds card 1's and card 2's attempts; both are stopped, the attempts of card 1's and card 2's next turns and of card 3 are offered, and card 1's cannot be removed; the runner goes round; then card 1's can be, and it goes round again.
 ///
 /// Expected behavior:
-/// - the first round says that card 1's attempt could not be removed, and why; card 2's was removed, and card 3's was not started;
-/// - after the second, card 1's attempt was removed and card 3's started, in that order, since it was handed out again.
+/// - the first round says that card 1's attempt could not be removed, and why; card 2's was removed, and its next and card 3's were started; card 1's next was not, and was not returned, so that it is handed out again;
+/// - after the second, card 1's attempt was removed and its next started, in that order.
 #[test]
-fn a_removal_that_fails_starts_nothing_until_it_is_done() {
+fn a_removal_that_fails_holds_back_the_claims_of_its_own_card_alone() {
     let (program, launcher) = holding_two();
-    program.offer(claim(3));
+    for next in [claim_of_the_next(1), claim_of_the_next(2), claim(3)] {
+        program.offer(next);
+    }
     program.stop(attempt(1));
     program.stop(attempt(2));
     launcher.fail_at(vec![Fault::Removing(attempt(1))]);
@@ -78,28 +91,32 @@ fn a_removal_that_fails_starts_nothing_until_it_is_done() {
             ..Outcome::default()
         }
     );
-    assert_eq!(after_the_first, 3);
+    assert_eq!(after_the_first, 5);
     assert_eq!(done, Outcome::default());
+    assert_eq!(returns(&program), []);
     assert_eq!(
         launcher.acts()[2..],
         [
             Act::Removed(attempt(2)),
-            Act::Removed(attempt(1)),
+            Act::Started(claim_of_the_next(2)),
             Act::Started(claim(3)),
+            Act::Removed(attempt(1)),
+            Act::Started(claim_of_the_next(1)),
         ]
     );
 }
 
-/// Where a lapsed attempt cannot be removed, nothing is started, as where a stopped one cannot.
+/// Where a lapsed attempt cannot be removed, a claim of its card is not started, as where a stopped one cannot.
 ///
-/// Scenario: a pool holds card 1's and card 2's attempts; card 1's claim lapses, card 3's attempt is offered, and card 1's cannot be removed; the runner goes round.
+/// Scenario: a pool holds card 1's and card 2's attempts; card 1's claim lapses, the attempts of card 1's next turn and of card 3 are offered, and card 1's cannot be removed; the runner goes round.
 ///
 /// Expected behavior:
 /// - the outcome says that card 1's attempt could not be removed, and why;
-/// - nothing was removed, and card 3's attempt was not started.
+/// - nothing was removed, card 1's next was not started, and card 3's was.
 #[test]
-fn a_lapsed_attempt_that_cannot_be_removed_starts_nothing() {
+fn a_lapsed_attempt_that_cannot_be_removed_holds_back_the_claims_of_its_own_card_alone() {
     let (program, launcher) = holding_two();
+    program.offer(claim_of_the_next(1));
     program.offer(claim(3));
     program.lapse(attempt(1));
     launcher.fail_at(vec![Fault::Removing(attempt(1))]);
@@ -116,6 +133,113 @@ fn a_lapsed_attempt_that_cannot_be_removed_starts_nothing() {
             ..Outcome::default()
         }
     );
+    assert_eq!(launcher.acts()[2..], [Act::Started(claim(3))]);
+}
+
+/// A round begins nothing once a minute of it is over, after its `claim`, so that a place that is slow holds no round for long: what is left waits for the next one, and is not handed back, since nothing is known against it.
+///
+/// Scenario: a pool holds card 1's and card 2's attempts, both stopped; the attempts of card 1's and card 2's next turns and of cards 3 and 4 are offered; and each removal and each start takes 25 seconds. The runner goes round, and then again.
+///
+/// Expected behavior:
+/// - the first round removes the two, starts the next of card 1, at 50 seconds, and begins nothing at 75;
+/// - the second starts the other three;
+/// - nothing went wrong in either, and nothing is returned.
+#[test]
+fn a_round_begins_nothing_after_a_minute_and_hands_back_nothing_for_it() {
+    let (program, launcher) = holding_two();
+    for next in [
+        claim_of_the_next(1),
+        claim_of_the_next(2),
+        claim(3),
+        claim(4),
+    ] {
+        program.offer(next);
+    }
+    program.stop(attempt(1));
+    program.stop(attempt(2));
+    let began = last_time().minus_seconds(3600);
+    let now = || began.plus_seconds(25 * u32::try_from(launcher.acts().len()).unwrap());
+
+    let first = runner().round(&program, &launcher, now);
+    let after_the_first = launcher.acts()[2..].to_vec();
+    let second = runner().round(&program, &launcher, now);
+
+    assert_eq!([first, second], [Outcome::default(), Outcome::default()]);
+    assert_eq!(returns(&program), []);
+    assert_eq!(
+        after_the_first,
+        [
+            Act::Removed(attempt(1)),
+            Act::Removed(attempt(2)),
+            Act::Started(claim_of_the_next(1)),
+        ]
+    );
+    assert_eq!(
+        launcher.acts()[5..],
+        [claim_of_the_next(2), claim(3), claim(4)].map(Act::Started)
+    );
+}
+
+/// A round returns nothing more once a minute of it is over, after its `claim`: a claim that was not started is then handed out again, and returned by a later round.
+///
+/// Scenario: card 1's and card 2's attempts are offered, and neither can be started; each return takes a minute. The runner goes round twice.
+///
+/// Expected behavior:
+/// - the first round says of both that they were not started, and returns card 1's alone;
+/// - the second is handed card 2's again, and returns it.
+#[test]
+fn a_round_returns_nothing_a_minute_after_its_claim() {
+    let program = ProgramOfAPool::new(runner().id);
+    let launcher = LauncherInMemory::default();
+    program.offer(claim(1));
+    program.offer(claim(2));
+    launcher.fail_at([1, 2].map(|card| Fault::Starting(attempt(card))).to_vec());
+    let began = last_time().minus_seconds(3600);
+    let now = || began.plus_seconds(60 * u32::try_from(returns(&program).len()).unwrap());
+
+    let first = runner().round(&program, &launcher, now);
+    let returned = returns(&program);
+    let second = runner().round(&program, &launcher, now);
+
+    let unstarted = |cards: &[u128]| Outcome {
+        unstarted: cards
+            .iter()
+            .map(|card| Unstarted {
+                attempt: attempt(*card),
+                why: WhyNeverStarted::LauncherFailed,
+            })
+            .collect(),
+        ..Outcome::default()
+    };
+    let never_started = |card| (attempt(card), ReturnedLoss::NeverStarted);
+    assert_eq!(first, unstarted(&[1, 2]));
+    assert_eq!(returned, [never_started(1)]);
+    assert_eq!(second, unstarted(&[2]));
+    assert_eq!(returns(&program), [1, 2].map(never_started));
+}
+
+/// Where the time is over before what was stopped could be removed, a claim of its card is not started.
+///
+/// Scenario: a pool holds card 1's attempt, which is stopped, and card 2's; the attempt of card 1's next turn is offered; and each time that the runner asks the clock, a minute has gone by.
+///
+/// Expected behavior:
+/// - nothing is removed and nothing started.
+#[test]
+fn what_there_was_no_time_to_remove_holds_back_its_card() {
+    let (program, launcher) = holding_two();
+    program.offer(claim_of_the_next(1));
+    program.stop(attempt(1));
+    let asked = Cell::new(0);
+    let now = || {
+        asked.set(asked.get() + 1);
+        last_time()
+            .minus_seconds(3600)
+            .plus_seconds(60 * asked.get())
+    };
+
+    let outcome = runner().round(&program, &launcher, now);
+
+    assert_eq!(outcome, Outcome::default());
     assert_eq!(launcher.acts()[2..], []);
 }
 
@@ -164,7 +288,8 @@ fn a_claim_whose_answer_was_lost_is_started_once_when_it_is_handed_out_again() {
     let _ = runner().round(&program, &launcher, last_time);
     let _ = runner().round(&program, &launcher, last_time);
 
-    assert_eq!(lost.halted, Some(Halt::Unanswered(Unanswered::Away)));
+    let away = Halt::Unanswered(PoolCall::Claim, Unanswered::Away);
+    assert_eq!(lost.halted, Some(away));
     assert_eq!(after_the_loss, []);
     assert_eq!(launcher.acts(), [Act::Started(claim(1))]);
     assert_eq!(
@@ -227,7 +352,7 @@ fn a_call_that_is_refused_or_lost_changes_nothing() {
     assert_eq!(
         outcomes,
         [refused, Unanswered::Away].map(|why| Outcome {
-            halted: Some(Halt::Unanswered(why)),
+            halted: Some(Halt::Unanswered(PoolCall::Claim, why)),
             ..Outcome::default()
         })
     );
@@ -239,7 +364,7 @@ fn a_call_that_is_refused_or_lost_changes_nothing() {
 /// Scenario: card 1's and card 2's attempts are offered, and card 1's cannot be started; the runner goes round, and then again.
 ///
 /// Expected behavior:
-/// - the first round says that card 1's attempt was not started, with the launcher's reason, and returns it as never started;
+/// - the first round says that card 1's attempt was not started, since the launcher failed, and returns it as never started;
 /// - card 2's is started;
 /// - the second round is handed nothing, and returns nothing.
 #[test]
@@ -254,7 +379,7 @@ fn an_attempt_that_cannot_be_started_is_returned_as_never_started() {
 
     let unstarted = Unstarted {
         attempt: attempt(1),
-        why: WhyUnstarted::Failed(Fault::Starting(attempt(1)).failure()),
+        why: WhyNeverStarted::LauncherFailed,
     };
     assert_eq!(
         outcomes,

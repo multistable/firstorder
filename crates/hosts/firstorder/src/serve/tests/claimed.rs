@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A claim answered by the program's own calls and signed by its own keys, whose token flow's check then knows, and whose work order the public half of the engine's key is enough to check: the one test that joins them, which each write a token's text and an order's for itself everywhere else.
 
+use access_infrastructure::ClusterIssuers;
 use board_ports::ArrivalKind;
 use flow_application::{NoAttempt, PoolCalls as _, attempt_of, hold_lease};
 use flow_infrastructure::{PostgresAttempts, PostgresCell};
 use serde_json::json;
 use tokio::sync::watch;
-use wire::access::{Signature, Signatures as _};
+use wire::access::{KnownKeys as _, Signature, Signatures as _};
 use wire::flow::{ClaimAnswer, ClaimCall, RegisterCall, SignedOrder, WorkOrder};
 use wire::{Open, Sample as _, Time};
 
@@ -57,7 +58,8 @@ async fn a_claims_token_is_known_by_the_key_that_the_program_signed_it_by() {
     let [key, another] = ["own", "other"].map(|name| folder.key(name)[0].clone());
     let (_running, stop) = watch::channel(());
     let keys = Keys::read(&key, None).unwrap();
-    let program = calls(&organisation, bound.clone(), keys, stop);
+    let issuers = ClusterIssuers::new([]).unwrap();
+    let program = calls(&organisation, bound.clone(), keys, issuers, stop);
 
     let (runner, version, build) = ("runner-1", "1.2.3", "1a2b3c4");
     let register = RegisterCall {

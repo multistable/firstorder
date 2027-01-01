@@ -12,7 +12,7 @@ import type {
   SubmitEventHandler,
 } from "react";
 
-import { RefusedAt, takes } from "../../shell/holding.tsx";
+import { Presses, RefusedAt, takes } from "../../shell/holding.tsx";
 import { BUTTONS, type Drawn } from "./drawn.ts";
 import type { Choosing, CommandLine, FirstSignIn, Refused, SignedOut } from "./port.ts";
 import { invitedBy, refusedFor } from "./words.ts";
@@ -33,12 +33,15 @@ function OneAct({
   readonly word: string;
   readonly act: SignedOut["signIn"];
 }): ReactElement {
+  const press = takes(holding, "presses", { named: word.toLowerCase(), send: act });
   return (
     <>
       <div className="row">
-        <Button size={BUTTONS[width]} onPress={takes(holding, "presses", act)}>
-          {word}
-        </Button>
+        <Presses at="presses" sending={holding.sending}>
+          <Button size={BUTTONS[width]} onPress={press}>
+            {word}
+          </Button>
+        </Presses>
       </div>
       <RefusedAt at="presses" refusal={holding.refusal} />
     </>
@@ -86,7 +89,10 @@ function sends(press: () => void): SubmitEventHandler {
 
 /** The person says which organisation, in a form that Enter sends as Continue does. */
 function WhereChoosing({ port, width, holding }: Drawn<Choosing>): ReactElement {
-  const goOn = takes(holding, "presses", () => port.goOn(holding.held.name));
+  const goOn = takes(holding, "presses", {
+    named: "continue",
+    send: () => port.goOn(holding.held.name),
+  });
   return (
     <>
       <LoneTitle>Sign in to another organisation</LoneTitle>
@@ -98,18 +104,20 @@ function WhereChoosing({ port, width, holding }: Drawn<Choosing>): ReactElement 
           onChange={names(holding)}
         />
         <p className="row">
-          <Button size={BUTTONS[width]} onPress={goOn}>
-            Continue
-          </Button>
-          {port.cancel === undefined ? null : (
-            <Button
-              look="quiet"
-              size={BUTTONS[width]}
-              onPress={takes(holding, "presses", port.cancel)}
-            >
-              Cancel
+          <Presses at="presses" sending={holding.sending}>
+            <Button size={BUTTONS[width]} onPress={goOn}>
+              Continue
             </Button>
-          )}
+            {port.cancel === undefined ? null : (
+              <Button
+                look="quiet"
+                size={BUTTONS[width]}
+                onPress={takes(holding, "presses", { named: "cancel", send: port.cancel })}
+              >
+                Cancel
+              </Button>
+            )}
+          </Presses>
         </p>
         <RefusedAt at="presses" refusal={holding.refusal} />
       </form>

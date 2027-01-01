@@ -388,7 +388,6 @@ test("a sign-off is refused where the card moved on since the page was read", as
     code: "stale",
     class: "conflict",
     retryable: false,
-    fix: "Read the card again and decide on it as it stands; send what is still wanted under a new key, expecting the revision that its card view now shows.",
   });
   expect(done).toBe("done");
   const sent = [...first, ...asked];

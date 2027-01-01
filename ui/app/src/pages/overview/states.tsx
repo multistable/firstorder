@@ -4,7 +4,14 @@ import type { State } from "../../states/state.ts";
 import { calm, firstDay, offline, paused, reading, today, unfolded } from "./invented.ts";
 import { OverviewPage } from "./overview.tsx";
 
-/** Every state of the page, each with its board. */
+/**
+ * Every state of the page, each with its board. Two signed boards are none of them, since the page draws one
+ * thing of each otherwise, and its tests hold the rest of it to them by their markup:
+ * - `overview-40-sending` has a plain space before the dot of its mark's words, where the kit's mark has one
+ *   that does not break, as the design system's own board of that mark and DS-TYPE-005 have it;
+ * - `overview-42-refused` says what to do next after the refusal, in a sentence of its own. The server writes
+ *   that for a program, and the page draws it nowhere, but offers the press "Read it again".
+ */
 export const states: readonly State[] = [
   {
     name: "overview/today",

@@ -68,14 +68,13 @@ pub(crate) fn card(on: Board, relations: Vec<(ActorId, Relation)>) -> Resource {
     }))
 }
 
-/// Returns `caller` of `acme`, holding `grants`, declaring nothing and citing no one.
+/// Returns `caller` of `acme`, holding `grants` and declaring nothing.
 pub(crate) fn asking(caller: Caller, grants: Vec<Grant>) -> CallerGrants {
     CallerGrants {
         caller,
         organisation: organisation("acme"),
         grants,
         declared: BTreeSet::new(),
-        cited: None,
         board: None,
     }
 }

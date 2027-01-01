@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The one credential by which a request says who calls: a token, or the sign-in of a person's browser. No endpoint reads either anywhere else, so that a request which shows both is refused at each that a credential opens, before a store is asked of either, and so that none takes a request from a browser without a word of where it comes from.
+//! The one credential by which a request says who calls: a token, or the sign-in of a person's browser; and whose the request then is, as its context finds it. No endpoint reads either anywhere else, so that a request which shows both is refused at each that a credential opens, before a store is asked of either, and so that none takes a request from a browser without a word of where it comes from.
 
 use axum::http::{HeaderMap, header};
 use wire::{Code, Refusal};
 
-use crate::answer::Stop;
+use crate::answer::{Stop, signed_in_as_nobody};
 use crate::browser::{PublicAddress, from_our_page};
 
 /// What a request shows to say who calls. It is never printed, since each case but the last holds a secret.
@@ -98,13 +98,44 @@ fn token(headers: &HeaderMap) -> Result<Option<&str>, Stop> {
     }
 }
 
+/// Returns whose the request is that came with `headers`, to an endpoint that a person calls from a page or with a token: what `token` gives of the one token that it shows, by its text; or what `finds` gives of the browser's sign-in that it shows, once `reads` read it. `public` is as [`shown`] takes it.
+///
+/// Who somebody is, this crate asks of nobody: each of the three is the context's. `reads` is given what the browser holds, holds it to the organisation that the path names, where it names one, and asks no store; and `finds`, the first that asks one, is given what that read and nothing else, so that no sign-in is looked up before it was held to the path's organisation. Each of the two gives why the browser is signed in as nobody there, which `nobody` words, and the fix is this crate's, since it is the same at every endpoint. `token` holds the token so itself, and words its own refusals whole, since what whoever calls with one does is the endpoint's to say.
+///
+/// # Errors
+///
+/// What [`shown`] refuses, and then [`Browser::held`]; what `reads`, `finds` and `token` refuse; and, of a request that shows nothing, the last of the arguments, a refusal in access's words and what whoever calls with a token does about it, which ends with a full stop: where people sign in from a browser, what a person at a page does stands after it.
+pub async fn whose<'a, H, N, W, E, S, T>(
+    headers: &'a HeaderMap,
+    public: Option<&'a PublicAddress>,
+    reads: impl FnOnce(&'a str) -> Result<H, N>,
+    finds: impl FnOnce(H) -> S,
+    nobody: fn(N) -> Refusal,
+    token: impl FnOnce(&'a str) -> T,
+    (refusal, fix): (Refusal, &str),
+) -> Result<W, E>
+where
+    E: From<Stop>,
+    S: Future<Output = Result<Result<W, N>, E>>,
+    T: Future<Output = Result<W, E>>,
+{
+    match shown(headers, public)? {
+        Shown::SignIn(browser) => {
+            let nobody = |why| signed_in_as_nobody(nobody(why));
+            let held = reads(browser.held()?).map_err(nobody)?;
+            Ok(finds(held).await?.map_err(nobody)?)
+        }
+        Shown::Token(text) => token(text).await,
+        Shown::Nothing => Err(shows_nothing(refusal, fix, public).into()),
+    }
+}
+
 /// What a person at a page does whose browser shows nothing, as the end of a fix that begins with what whoever calls with a token does.
 const OR_SIGN_IN: &str =
     "; or, at a page, sign in, at the program's own page of signing in, with the organisation.";
 
 /// Returns `refusal`, of a request that shows nothing to an endpoint that a browser's sign-in opens, in access's words. Its fix is `fix`, which says what whoever calls with a token does, and which ends with a full stop; and, where people sign in to the program from a browser, at `public`, what a person at a page does too. Such a request may be either's: a browser shows nothing once it was signed out, once it kept the cookie for as long as it may, and before anybody signed in from it.
-#[must_use]
-pub fn shows_nothing(refusal: Refusal, fix: &str, public: Option<&PublicAddress>) -> Stop {
+fn shows_nothing(refusal: Refusal, fix: &str, public: Option<&PublicAddress>) -> Stop {
     match public {
         Some(_) => {
             let token = fix.strip_suffix('.').unwrap_or(fix);

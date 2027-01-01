@@ -229,7 +229,7 @@ impl Write for Refusing {
 
 /// No usage refusal holds a value that a line gave a flag, so that a secret given as one, a database's address with its password among them, is printed nowhere: a flag is named, and never written with its value.
 ///
-/// Scenario: each flag of each command of the program's list is given a secret, `keeper_s3cret`, joined by `=`, and then as its value before the flag is given again; and each command is given a flag that it does not take, joined to the secret by `=`; then the program's listing is given `--detail` joined to the secret, and `card`'s the secret as the value of `--detail`, and a flag that it does not take joined to it.
+/// Scenario: each flag of each command of the program's list is given a secret, `keeper_s3cret`, joined by `=`, and then as its value before the flag is given again, and, where a line may give it again, before a flag too that the command does not take; and each command is given a flag that it does not take, joined to the secret by `=`; then the program's listing is given `--detail` joined to the secret, and `card`'s the secret as the value of `--detail`, and a flag that it does not take joined to it.
 ///
 /// Expected behavior:
 /// - each line is refused `usage`, exit 2, before the command runs: for its command, with the flag under `details.flag`, or, where the secret is the value of a flag that is held to a choice or to how it is written, and is refused as no such value, under `details.argument`, where the command takes words after its own, but for `describe`, whose words should name a command, with none close under `details.closest`; and as naming no command where it takes none;
@@ -247,7 +247,12 @@ fn no_usage_refusal_holds_a_value_given_to_a_flag() {
                 Takes::Nothing | Takes::Value(Values::Any | Values::Withheld) => "flag",
             };
             lines.push((format!("{words} {name}={SECRET}"), "flag", name));
-            lines.push((format!("{words} {name} {SECRET} {name} again"), twice, name));
+            let again = format!("{words} {name} {SECRET} {name} again");
+            lines.push(if flag.is_repeated() {
+                (format!("{again} --nosuch"), "flag", "--nosuch")
+            } else {
+                (again, twice, name)
+            });
         }
         for (line, under, flag) in lines {
             let (said, exit) = answer(COMMANDS, &line);

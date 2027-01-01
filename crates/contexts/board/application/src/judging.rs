@@ -4,11 +4,10 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use board_domain::{Author, Card, Channel, Declared, Engineer, Gate, Given, MayRead, may_own};
+use board_domain::{Card, Channel, Declared, Engineer, Gate, Given, MayRead, may_own};
 use board_ports::Facts;
-use wire::Open;
 use wire::access::Role as PersonRole;
-use wire::board::{ActorId, BoardId, PolicyNumber, TagId, Via};
+use wire::board::{ActorId, BoardId, PolicyNumber, TagId};
 use wire::policy::{Board, People};
 
 /// What a command is judged by besides its card, its caller and the given facts that the store reads: the policy that judges it, as its caller holds it, with ids throughout but in [`Judging::people`], which holds the people's addresses. Each line that the command writes carries the policy's number.
@@ -42,14 +41,8 @@ impl Judging {
         self.boards.iter().find(|board| &board.id == id)
     }
 
-    /// Returns the given facts of a decision on `board`: the policy's, the board's one channel, `direct`, whose rule gives a card to its reporter, the people who may own a card, the store's `facts`, the number that the board's next card takes, and the author of the cited words. The people of a turn's card, which are the command's own to say, are none of it.
-    pub(crate) fn given(
-        &self,
-        board: &Board,
-        number: NonZeroU32,
-        facts: Facts,
-        cited: Option<Author>,
-    ) -> Given {
+    /// Returns the given facts of a decision on `board`: the policy's, the board's one channel, `direct`, whose rule gives a card to its reporter, the people who may own a card, the store's `facts`, and the number that the board's next card takes. The people of a turn's card, which are the command's own to say, are none of it.
+    pub(crate) fn given(&self, board: &Board, number: NonZeroU32, facts: Facts) -> Given {
         Given {
             board: board.clone(),
             channels: vec![Channel::direct(self.first_owner)],
@@ -61,23 +54,7 @@ impl Judging {
             today: facts.today,
             engineers: self.engineers.clone(),
             may_read: self.may_read,
-            cited,
             file: None,
-        }
-    }
-
-    /// Returns who wrote words on a card by the sort of actor that their door says: a person, through the page, the command line or a connector, with their role, and a guest where they have none; an agent, through a laptop, a turn or an automation, or through a door that this program does not know; an extension; or the platform, through its engine.
-    #[must_use]
-    pub fn author(&self, actor: &ActorId, via: &Open<Via>) -> Author {
-        match via {
-            Open::Known(Via::Page | Via::Cli | Via::Linear | Via::Slack) => {
-                Author::Person(self.roles.get(actor).copied().unwrap_or(PersonRole::Guest))
-            }
-            Open::Known(Via::Laptop | Via::Turn | Via::Automation) | Open::Unknown(_) => {
-                Author::Agent
-            }
-            Open::Known(Via::Extension) => Author::Extension,
-            Open::Known(Via::Engine) => Author::Platform,
         }
     }
 }
@@ -89,11 +66,10 @@ pub fn gate(card: &Card, judging: &Judging) -> Option<Gate> {
     let read = Facts {
         today: BTreeMap::new(),
         from_reporter: None,
-        cause: None,
     };
     // The gate reads the board and the declared tags alone, of the given facts.
     Some(board_domain::gate(
         card,
-        &judging.given(board, NonZeroU32::MIN, read, None),
+        &judging.given(board, NonZeroU32::MIN, read),
     ))
 }

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # What each command asks of each sort of caller, what the board answers it by its own tables, and what access's check answers, which is asked first.
 #
-# A case opens with its name and its facts: whether it is asked on a card, on the board where the callers hold what they hold, or on `another_board`, where only the owner holds anything and no turn's card is; who owns the card, to whom the ask that it is about is put, and whose words it cites. The reporter reported every card, and the engineer is the engineer of the card that a sign-off is about. A line that opens with `#` says why the check refuses what the board allows, or refuses it by another code where that is not plain. Under it, each line is the callers whom it answers alike; what is asked of them; the board's answer, `ok` or the code of its refusal; the check's; and how the two differ, or `-`.
+# A case opens with its name and its facts: whether it is asked on a card, on the board where the callers hold what they hold, or on `another_board`, where only the owner holds anything and no turn's card is; who owns the card, and to whom the ask that it is about is put; and `cited=nobody`, since no command cites a person's words. The reporter reported every card, and the engineer is the engineer of the card that a sign-off is about. A line that opens with `#` says why the check refuses what the board allows, or refuses it by another code where that is not plain. Under it, each line is the callers whom it answers alike; what is asked of them; the board's answer, `ok` or the code of its refusal; the check's; and how the two differ, or `-`.
 #
-# The callers hold at the card's board the role of their name, the owner `admin` at the organisation, and the automation too, the connector's person an engineer's role and the extension a reporter's; the four people are at their command line, and `engineer_at_a_page` is the engineer again, at the program's page; a laptop is its person's; a turn declares what its kind does, and the extension a create and a comment. The program hands the check neither a grant nor a declaration of an extension's yet, so that it refuses an extension every command: the lines say what the check answers one that holds and declares these. A turn alone is judged as the person whom it cites, for an acceptance, a waiver or a withdrawal.
+# The callers hold at the card's board the role of their name, the owner `admin` at the organisation, and the automation too, the connector's person an engineer's role and the extension a reporter's; the four people are at their command line, and `engineer_at_a_page` is the engineer again, at the program's page; a laptop is its person's; a turn declares what its kind does, and the extension a create and a comment. The program hands the check neither a grant nor a declaration of an extension's yet, so that it refuses an extension every command: the lines say what the check answers one that holds and declares these.
 #
 # Two callers are named only in the cases where they are asked or answered otherwise than another: `engineer_at_a_page`, who in every other case is as the engineer, and so in each today; and `automation`, which is as the platform.
 #
@@ -29,7 +29,7 @@ reporter guest reporters_laptop build extension platform | card.create+card.tag 
 engineer owner connector | card.create+card.tag_guarded | ok | ok | -
 reporter guest build extension platform | card.create+card.tag_guarded | not_yours | not_permitted | another code
 engineers_laptop reporters_laptop | card.create+card.tag_guarded | person_only | person_only | -
-investigation | card.create+card.tag_guarded | not_yours | not_permitted | another code
+investigation | card.create+card.tag_guarded | not_yours | person_only | another code
 
 [create, with a guarded tag that the reporter sets] on=board owner=nobody addressed=nobody cited=nobody
 # The tag's `set_by` gives the permission to nobody: it says who, of those who hold `card.tag`, sets this tag without `card.tag_guarded`. A reporter's role does not hold `card.tag`.
@@ -37,7 +37,7 @@ engineer owner connector | card.create+card.tag_guarded | ok | ok | -
 reporter | card.create+card.tag | ok | not_permitted | the check refuses, the board allows
 guest build extension platform | card.create+card.tag_guarded | not_yours | not_permitted | another code
 engineers_laptop reporters_laptop | card.create+card.tag_guarded | person_only | person_only | -
-investigation | card.create+card.tag_guarded | not_yours | not_permitted | another code
+investigation | card.create+card.tag_guarded | not_yours | person_only | another code
 
 [create, with the tag `paused`] on=board owner=nobody addressed=nobody cited=nobody
 engineer owner engineers_laptop investigation connector | card.create+card.tag | reserved_tag | ok | the check allows, the board refuses
@@ -509,81 +509,17 @@ extension platform | card.close | not_yours | not_permitted | another code
 reporters_laptop | card.withdraw | person_only | person_only | -
 build investigation | card.move | person_column | ok | the check allows, the board refuses
 
-[move, intake into waiting_to_start, citing the engineer] on=card owner=reporter addressed=nobody cited=engineer
-engineer owner build investigation connector | card.accept | ok | ok | -
-reporter extension platform | card.accept | not_yours | not_permitted | another code
-guest | card.accept | not_yours | no_card | another code
-engineers_laptop reporters_laptop | card.accept | person_only | person_only | -
-
-[move, waiting_for_yes into waiting_to_start, citing the reporter] on=card owner=reporter addressed=nobody cited=reporter
-engineer owner connector | card.accept | ok | ok | -
-reporter extension platform | card.accept | not_yours | not_permitted | another code
-guest | card.accept | not_yours | no_card | another code
-engineers_laptop reporters_laptop | card.accept | person_only | person_only | -
-build investigation | card.accept | not_an_engineer | not_permitted | another code
-
-[move, intake into dropped, citing the reporter] on=card owner=reporter addressed=nobody cited=reporter
-engineer owner connector | card.decline | ok | ok | -
-reporter build investigation | card.withdraw | ok | ok | -
-guest | card.decline | not_yours | no_card | another code
-extension platform | card.decline | not_yours | not_permitted | another code
-engineers_laptop | card.decline | person_only | person_only | -
-reporters_laptop | card.withdraw | person_only | person_only | -
-
-[move, intake into dropped, citing the engineer] on=card owner=reporter addressed=nobody cited=engineer
-engineer owner connector | card.decline | ok | ok | -
-reporter | card.withdraw | ok | ok | -
-guest | card.decline | not_yours | no_card | another code
-extension platform | card.decline | not_yours | not_permitted | another code
-engineers_laptop | card.decline | person_only | person_only | -
-reporters_laptop | card.withdraw | person_only | person_only | -
-build investigation | card.withdraw | not_the_reporter | not_permitted | another code
-
-[move, working into waiting_to_start, citing the engineer] on=card owner=reporter addressed=nobody cited=engineer
-engineer owner engineers_laptop connector | card.move | ok | ok | -
-reporter reporters_laptop extension platform | card.move | not_yours | not_permitted | another code
-guest | card.move | not_yours | no_card | another code
-build investigation | card.move | person_acceptance | ok | the check allows, the board refuses
-
-[move, working into dropped, citing the reporter] on=card owner=reporter addressed=nobody cited=reporter
-engineer owner engineers_laptop connector | card.close | ok | ok | -
-reporter | card.withdraw | ok | ok | -
-guest | card.close | not_yours | no_card | another code
-extension platform | card.close | not_yours | not_permitted | another code
-reporters_laptop | card.withdraw | person_only | person_only | -
-build investigation | card.withdraw | person_column | ok | the check allows, the board refuses
-
-[move, working into done, citing the engineer] on=card owner=reporter addressed=nobody cited=engineer
-engineer owner engineers_laptop connector | card.close | ok | ok | -
-reporter reporters_laptop extension platform | card.close | not_yours | not_permitted | another code
-guest | card.close | not_yours | no_card | another code
-build investigation | card.move | not_citable | ok | the check allows, the board refuses
-
-[accept] on=card owner=reporter addressed=nobody cited=engineer
-engineer owner build investigation connector | card.accept | ok | ok | -
-reporter extension platform | card.accept | not_yours | not_permitted | another code
-guest | card.accept | not_yours | no_card | another code
-engineers_laptop reporters_laptop | card.accept | person_only | person_only | -
-
-[accept, citing nobody] on=card owner=reporter addressed=nobody cited=nobody
+[accept] on=card owner=reporter addressed=nobody cited=nobody
 engineer owner connector | card.accept | ok | ok | -
 reporter extension platform | card.accept | not_yours | not_permitted | another code
 guest | card.accept | not_yours | no_card | another code
 engineers_laptop reporters_laptop build investigation | card.accept | person_only | person_only | -
 
-[accept, citing the reporter] on=card owner=reporter addressed=nobody cited=reporter
-engineer owner connector | card.accept | ok | ok | -
-reporter extension platform | card.accept | not_yours | not_permitted | another code
-guest | card.accept | not_yours | no_card | another code
-engineers_laptop reporters_laptop | card.accept | person_only | person_only | -
-build investigation | card.accept | not_an_engineer | not_permitted | another code
-
-[decline] on=card owner=reporter addressed=nobody cited=reporter
+[decline] on=card owner=reporter addressed=nobody cited=nobody
 engineer owner connector | card.decline | ok | ok | -
 reporter extension platform | card.decline | not_yours | not_permitted | another code
 guest | card.decline | not_yours | no_card | another code
-engineers_laptop reporters_laptop | card.decline | person_only | person_only | -
-build investigation | card.decline | person_only | not_permitted | another code
+engineers_laptop reporters_laptop build investigation | card.decline | person_only | person_only | -
 
 [close] on=card owner=reporter addressed=nobody cited=nobody
 engineer owner engineers_laptop connector | card.close | ok | ok | -
@@ -591,7 +527,8 @@ reporter reporters_laptop build investigation extension platform | card.close | 
 guest | card.close | not_yours | no_card | another code
 
 [reopen] on=card owner=reporter addressed=nobody cited=nobody
-engineer owner engineers_laptop connector | card.reopen | ok | ok | -
+engineer owner connector | card.reopen | ok | ok | -
+engineers_laptop | card.reopen | person_only | ok | the check allows, the board refuses
 reporter reporters_laptop build investigation extension platform | card.reopen | not_yours | not_permitted | another code
 guest | card.reopen | not_yours | no_card | another code
 
@@ -606,7 +543,8 @@ reporter reporters_laptop build investigation extension platform | card.take | n
 guest | card.take | not_yours | no_card | another code
 
 [hand_back] on=card owner=reporter addressed=nobody cited=nobody
-engineer owner engineers_laptop connector | card.take | ok | ok | -
+engineer owner connector | card.take | ok | ok | -
+engineers_laptop | card.take | person_only | ok | the check allows, the board refuses
 reporter reporters_laptop extension platform | card.take | not_yours | not_permitted | another code
 guest | card.take | not_yours | no_card | another code
 build investigation | card.take | taken | taken | -
@@ -668,7 +606,7 @@ engineer owner connector | card.tag_guarded | ok | ok | -
 reporter extension platform | card.tag_guarded | not_yours | not_permitted | another code
 guest | card.tag_guarded | not_yours | no_card | another code
 engineers_laptop reporters_laptop | card.tag_guarded | person_only | person_only | -
-build investigation | card.tag_guarded | not_yours | not_permitted | another code
+build investigation | card.tag_guarded | not_yours | person_only | another code
 
 [tag, a guarded tag that builds set] on=card owner=reporter addressed=nobody cited=nobody
 engineer owner connector | card.tag_guarded | ok | ok | -
@@ -676,7 +614,7 @@ reporter extension platform | card.tag_guarded | not_yours | not_permitted | ano
 guest | card.tag_guarded | not_yours | no_card | another code
 engineers_laptop reporters_laptop | card.tag_guarded | person_only | person_only | -
 build | card.tag | ok | ok | -
-investigation | card.tag_guarded | not_yours | not_permitted | another code
+investigation | card.tag_guarded | not_yours | person_only | another code
 
 [tag, a guarded tag that the reporter sets] on=card owner=reporter addressed=nobody cited=nobody
 # The tag's `set_by` gives the permission to nobody: it says who, of those who hold `card.tag`, sets this tag without `card.tag_guarded`. A reporter's role does not hold `card.tag`.
@@ -685,7 +623,7 @@ reporter | card.tag | ok | not_permitted | the check refuses, the board allows
 guest | card.tag_guarded | not_yours | no_card | another code
 extension platform | card.tag_guarded | not_yours | not_permitted | another code
 engineers_laptop reporters_laptop | card.tag_guarded | person_only | person_only | -
-build investigation | card.tag_guarded | not_yours | not_permitted | another code
+build investigation | card.tag_guarded | not_yours | person_only | another code
 
 [tag, a guarded tag that the extension sets] on=card owner=reporter addressed=nobody cited=nobody
 # The tag's `set_by` gives the permission to nobody: it says who, of those who hold `card.tag`, sets this tag without `card.tag_guarded`. An extension may tag where its object declares `card.tag` and a grant of its own gives it: this one's object does not declare it, and its role, a reporter's, does not hold it.
@@ -693,7 +631,7 @@ engineer owner connector | card.tag_guarded | ok | ok | -
 reporter platform | card.tag_guarded | not_yours | not_permitted | another code
 guest | card.tag_guarded | not_yours | no_card | another code
 engineers_laptop reporters_laptop | card.tag_guarded | person_only | person_only | -
-build investigation | card.tag_guarded | not_yours | not_permitted | another code
+build investigation | card.tag_guarded | not_yours | person_only | another code
 extension | card.tag | ok | not_permitted | the check refuses, the board allows
 
 [tag, `paused`] on=card owner=reporter addressed=nobody cited=nobody
@@ -712,7 +650,7 @@ engineer owner connector | card.tag_guarded | ok | ok | -
 reporter extension platform | card.tag_guarded | not_yours | not_permitted | another code
 guest | card.tag_guarded | not_yours | no_card | another code
 engineers_laptop reporters_laptop | card.tag_guarded | person_only | person_only | -
-build investigation | card.tag_guarded | not_yours | not_permitted | another code
+build investigation | card.tag_guarded | not_yours | person_only | another code
 
 [untag, a guarded tag that builds set] on=card owner=reporter addressed=nobody cited=nobody
 engineer owner connector | card.tag_guarded | ok | ok | -
@@ -720,7 +658,7 @@ reporter extension platform | card.tag_guarded | not_yours | not_permitted | ano
 guest | card.tag_guarded | not_yours | no_card | another code
 engineers_laptop reporters_laptop | card.tag_guarded | person_only | person_only | -
 build | card.tag | ok | ok | -
-investigation | card.tag_guarded | not_yours | not_permitted | another code
+investigation | card.tag_guarded | not_yours | person_only | another code
 
 [untag, a guarded tag that the reporter sets] on=card owner=reporter addressed=nobody cited=nobody
 # The tag's `set_by` gives the permission to nobody: it says who, of those who hold `card.tag`, sets this tag without `card.tag_guarded`. A reporter's role does not hold `card.tag`.
@@ -729,7 +667,7 @@ reporter | card.tag | ok | not_permitted | the check refuses, the board allows
 guest | card.tag_guarded | not_yours | no_card | another code
 extension platform | card.tag_guarded | not_yours | not_permitted | another code
 engineers_laptop reporters_laptop | card.tag_guarded | person_only | person_only | -
-build investigation | card.tag_guarded | not_yours | not_permitted | another code
+build investigation | card.tag_guarded | not_yours | person_only | another code
 
 [untag, a guarded tag that the extension sets] on=card owner=reporter addressed=nobody cited=nobody
 # The tag's `set_by` gives the permission to nobody: it says who, of those who hold `card.tag`, sets this tag without `card.tag_guarded`. An extension may tag where its object declares `card.tag` and a grant of its own gives it: this one's object does not declare it, and its role, a reporter's, does not hold it.
@@ -737,7 +675,7 @@ engineer owner connector | card.tag_guarded | ok | ok | -
 reporter platform | card.tag_guarded | not_yours | not_permitted | another code
 guest | card.tag_guarded | not_yours | no_card | another code
 engineers_laptop reporters_laptop | card.tag_guarded | person_only | person_only | -
-build investigation | card.tag_guarded | not_yours | not_permitted | another code
+build investigation | card.tag_guarded | not_yours | person_only | another code
 extension | card.tag | ok | not_permitted | the check refuses, the board allows
 
 [untag, `paused`] on=card owner=reporter addressed=nobody cited=nobody
@@ -801,16 +739,14 @@ engineers_laptop reporters_laptop build investigation | card.accept | person_onl
 engineer owner | card.signoff | ok | ok | -
 reporter extension platform | card.signoff | not_yours | not_permitted | another code
 guest | card.signoff | not_yours | no_card | another code
-engineers_laptop reporters_laptop | card.signoff | person_only | person_only | -
-build investigation | card.signoff | person_only | not_permitted | another code
+engineers_laptop reporters_laptop build investigation | card.signoff | person_only | person_only | -
 connector | card.signoff | ok | not_permitted | the check refuses, the board allows
 
 [answer, a trial put to the reporter, who owns the card] on=card owner=reporter addressed=reporter cited=nobody
 engineer owner reporter connector | card.verdict | ok | ok | -
 guest | card.verdict | not_yours | no_card | another code
 extension platform | card.verdict | not_yours | not_permitted | another code
-engineers_laptop reporters_laptop | card.verdict | person_only | person_only | -
-build investigation | card.verdict | person_only | not_permitted | another code
+engineers_laptop reporters_laptop build investigation | card.verdict | person_only | person_only | -
 
 [answer, a trial put to the reporter, where another owns the card] on=card owner=connector addressed=reporter cited=nobody
 # A trial's verdict is the card's owner's, or an engineer's.
@@ -818,8 +754,7 @@ engineer owner connector | card.verdict | ok | ok | -
 reporter | card.verdict | ok | not_permitted | the check refuses, the board allows
 guest | card.verdict | not_yours | no_card | another code
 extension platform | card.verdict | not_yours | not_permitted | another code
-engineers_laptop reporters_laptop | card.verdict | person_only | person_only | -
-build investigation | card.verdict | person_only | not_permitted | another code
+engineers_laptop reporters_laptop build investigation | card.verdict | person_only | person_only | -
 
 [answer, an ask of a sort that this program does not know] on=card owner=reporter addressed=everyone cited=nobody
 # What such an answer asks cannot be said, since it may be a person's own act, as a sign-off's is: it is refused as what a newer program decides. The card is hidden from the guest, who is told so first.
@@ -862,10 +797,8 @@ platform | card.check | ok | not_permitted | the check refuses, the board allows
 engineer owner | card.signoff | ok | ok | -
 reporter extension platform connector | card.signoff | not_yours | not_permitted | another code
 guest | card.signoff | not_yours | no_card | another code
-engineers_laptop | card.signoff | person_only | person_only | -
-build | card.signoff | person_only | not_permitted | another code
-reporters_laptop | card.signoff | not_yours | person_only | another code
-investigation | card.signoff | not_yours | not_permitted | another code
+engineers_laptop build | card.signoff | person_only | person_only | -
+reporters_laptop investigation | card.signoff | not_yours | person_only | another code
 
 [check, `ci`] on=card owner=reporter addressed=nobody cited=nobody
 # The platform's own acts come in by a door of their own, and not by the check.
@@ -875,20 +808,11 @@ guest | card.check | not_yours | no_card | another code
 engineers_laptop build | card.check | person_only | ok | the check allows, the board refuses
 platform | card.check | ok | not_permitted | the check refuses, the board allows
 
-[waive] on=card owner=reporter addressed=nobody cited=engineer
-# An investigation's kind declares no waiver, so no words that it cites help it, and `person_only` would send it to cite some.
-engineer owner build connector | card.waive | ok | ok | -
-reporter extension platform | card.waive | not_yours | not_permitted | another code
-guest | card.waive | not_yours | no_card | another code
-engineers_laptop reporters_laptop | card.waive | person_only | person_only | -
-investigation | card.waive | person_only | not_permitted | another code
-
-[waive, citing nobody] on=card owner=reporter addressed=nobody cited=nobody
+[waive] on=card owner=reporter addressed=nobody cited=nobody
 engineer owner connector | card.waive | ok | ok | -
 reporter extension platform | card.waive | not_yours | not_permitted | another code
 guest | card.waive | not_yours | no_card | another code
-engineers_laptop reporters_laptop build | card.waive | person_only | person_only | -
-investigation | card.waive | person_only | not_permitted | another code
+engineers_laptop reporters_laptop build investigation | card.waive | person_only | person_only | -
 
 [proof] on=card owner=reporter addressed=nobody cited=nobody
 engineer owner connector | card.proof | not_yours | ok | the check allows, the board refuses

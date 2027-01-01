@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The answer of `ci-ok`: the run is green only where the plan succeeded and every job that it owes succeeded. A job that was skipped, cancelled, ran out of time or is missing is no success, and a job that it did not owe may only be skipped or succeed. A list of owed jobs that lacks the one that every run owes is a plan that was lost, and is never green.
+//! The answer of `ci-ok`: the run is green only where the plan succeeded and every job that it owes succeeded. A job that was skipped, cancelled, ran out of time or is missing is no success, and a job that it did not owe may only be skipped or succeed. A list of owed jobs that lacks the one that every run owes is a plan that was lost, and is never green; nor is one that names one of the two jobs that run tests and leaves out the other, whose tests the run owes: that job is skipped, and its tests run nowhere.
 
 use serde::Deserialize;
 
+use super::plan;
 use crate::finding::Finding;
 
 /// The rule of every finding.
@@ -33,8 +34,12 @@ struct Job {
     conclusion: Option<String>,
 }
 
-/// Returns a finding for each job that keeps the run from green, given the jobs it is `due`, the run's `listed` jobs, and the workflow's text, for the lines. A list `due` that does not name `verify` is no plan but one that was lost on its way: that is the one finding, at the job `plan`, and no job is judged by such a list.
-pub(crate) fn judge(due: &str, listed: &str, workflow: &str) -> Result<Vec<Finding>, String> {
+/// Returns a finding for each job that keeps the run from green, given the jobs it is `due` with the `members` whose tests it owes, the run's `listed` jobs, and the workflow's text, for the lines. A list `due` that does not name `verify` is no plan but one that was lost on its way: that is the one finding, at the job `plan`, and no job is judged by such a list. A job that `due` leaves out, though one of `members` owes it ([`plan::left_out`]), is a finding however it ended.
+pub(crate) fn judge(
+    (due, members): (&str, &str),
+    listed: &str,
+    workflow: &str,
+) -> Result<Vec<Finding>, String> {
     let Listed { jobs } = serde_json::from_str(listed)
         .map_err(|error| format!("the list of jobs cannot be read: {error}"))?;
     let due: Vec<&str> = due
@@ -53,6 +58,16 @@ pub(crate) fn judge(due: &str, listed: &str, workflow: &str) -> Result<Vec<Findi
         }]);
     }
     let mut found = Vec::new();
+    for name in plan::left_out(&due, members) {
+        let what = format!(
+            "The run owes the tests of `{members}`, part of which the job `{name}` runs, and the list of the jobs that it owes names the other job of tests and not this one: so nothing says that those tests ran."
+        );
+        found.push(Finding {
+            fix: "Run every job of the workflow again, and not the failed ones alone; where the job `plan` prints the same list, correct what plans it, `tools/xtask/src/ci/plan.rs`."
+                .to_owned(),
+            ..finding(name, workflow, &what)
+        });
+    }
     for name in &due {
         let ended = jobs
             .iter()
@@ -104,6 +119,48 @@ fn finding(name: &str, workflow: &str, what: &str) -> Finding {
 mod tests {
     use super::judge;
 
+    /// The jobs of a workflow that runs a pull request's tests in two jobs beside `verify`.
+    const TWO: &str = "jobs:\n  plan:\n  verify:\n  tests:\n  other-tests:\n  ci-ok:\n";
+
+    /// A job of tests that the plan left out is refused, though it was skipped, as each job that is not owed may be.
+    ///
+    /// Scenario: a run owes the tests of `crates` and of `tools`, and its list of jobs names `tests` and not `other-tests`, and then the other way about; the job that the list names succeeded, and the other was skipped. Then the list names both, and both succeeded; then it names `tests` alone, where the run owes the tests of `crates` alone; and then it names neither, as on `main`, where `verify` runs the tests.
+    ///
+    /// Expected behavior:
+    /// - each of the first two has one finding, at the line of the job that the list leaves out, which names that job;
+    /// - the last three are green.
+    #[test]
+    fn a_job_of_tests_that_the_plan_left_out_is_refused() {
+        let run = |due: &str, members: &str| {
+            let ended = |job: &str| {
+                let owed = due.split(' ').any(|one| one == job);
+                let ended = if owed { "success" } else { "skipped" };
+                format!(r#"{{"name": "{job}", "conclusion": "{ended}"}}"#)
+            };
+            let jobs = ["verify", "tests", "other-tests"].map(ended).join(", ");
+            let listed =
+                format!(r#"{{"jobs": [{{"name": "plan", "conclusion": "success"}}, {jobs}]}}"#);
+            judge((due, members), &listed, TWO).unwrap()
+        };
+
+        for (due, line, left_out) in [
+            ("verify tests", 5, "the job `other-tests` runs"),
+            ("verify other-tests", 4, "the job `tests` runs"),
+        ] {
+            let found = run(due, "crates tools");
+            assert_eq!(found.len(), 1, "{due}");
+            assert_eq!((found[0].line, found[0].rule.as_str()), (line, "CI-001"));
+            assert!(found[0].message.contains(left_out), "{}", found[0].message);
+        }
+        for (due, members) in [
+            ("verify tests other-tests", "crates tools"),
+            ("verify tests", "crates"),
+            ("verify", "crates tools"),
+        ] {
+            assert!(run(due, members).is_empty(), "{due}");
+        }
+    }
+
     /// The jobs of a workflow that runs the program's own job beside `verify`.
     const WORKFLOW: &str = "jobs:\n  plan:\n  verify:\n  program:\n  ci-ok:\n";
 
@@ -131,7 +188,7 @@ mod tests {
         let due = "due=verify program";
 
         assert!(
-            judge(due, &listed(Some(r#""success""#)), WORKFLOW)
+            judge((due, ""), &listed(Some(r#""success""#)), WORKFLOW)
                 .unwrap()
                 .is_empty()
         );
@@ -140,7 +197,7 @@ mod tests {
             (Some(r#""failure""#), "`failure`"),
             (None, "is not in the run"),
         ] {
-            let found = judge(due, &listed(program), WORKFLOW).unwrap();
+            let found = judge((due, ""), &listed(program), WORKFLOW).unwrap();
             assert_eq!(found.len(), 1, "{program:?}");
             assert_eq!((found[0].line, found[0].rule.as_str()), (4, "CI-001"));
             assert!(found[0].message.contains(word), "{}", found[0].message);
@@ -159,7 +216,7 @@ mod tests {
         let skipped = r#"{"jobs": [{"name": "plan", "conclusion": "success"}, {"name": "verify", "conclusion": "skipped"}, {"name": "program", "conclusion": "skipped"}]}"#;
         for due in ["", "due=", "due=program"] {
             for jobs in [ran.as_str(), skipped] {
-                let found = judge(due, jobs, WORKFLOW).unwrap();
+                let found = judge((due, ""), jobs, WORKFLOW).unwrap();
                 assert_eq!(found.len(), 1, "{due:?}");
                 assert_eq!((found[0].line, found[0].rule.as_str()), (2, "CI-001"));
                 assert!(

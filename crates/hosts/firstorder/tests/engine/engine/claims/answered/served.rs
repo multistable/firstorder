@@ -4,14 +4,14 @@
 use std::future::ready;
 
 use access_domain::TokenType;
-use access_infrastructure::PostgresStore as AccessStore;
+use access_infrastructure::{ClusterIssuers, PostgresStore as AccessStore};
 use access_ports::suite::keep_pools_token;
 use board_infrastructure::PostgresStore as BoardStore;
 use board_infrastructure::testing::bound_to;
 use flow_application::{Means, PoolParts, Waited};
 use flow_infrastructure::PostgresPools;
 use serde_json::{Value, json};
-use wire::access::{KeyId, OrganisationId, Signature, Signatures, Unsigned};
+use wire::access::{KeyId, KnownKeys, OrganisationId, Signature, Signatures, Unsigned};
 
 use super::super::super::micros;
 use super::{Both, KEY, POOL, begun, claimed, claiming, handing, inbox, offered, order, runner};
@@ -38,7 +38,9 @@ impl Signatures for Same {
     fn sign(&self, _: &[u8]) -> impl Future<Output = Result<Signature, Unsigned>> + Send {
         ready(Ok(Signature::new([1; 64])))
     }
+}
 
+impl KnownKeys for Same {
     fn holds(&self, _: &KeyId, _: &[u8], _: &Signature) -> bool {
         false
     }
@@ -88,6 +90,7 @@ async fn a_pools_runner_is_served_from_its_register_to_its_retire() {
             pools: PostgresPools::new(bound),
             means: Same(key()),
             signatures: Same(key()),
+            issuers: ClusterIssuers::new([]).unwrap(),
         }
     };
     let endpoints = flow_api::endpoints(calls, None);

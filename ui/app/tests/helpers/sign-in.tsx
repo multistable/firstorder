@@ -11,11 +11,11 @@ import { type ActPlace, AT_FIRST, type Held } from "../../src/pages/sign-in/draw
 import type { SignInPort } from "../../src/pages/sign-in/port.ts";
 import type { Fit } from "../../src/shell/fit.ts";
 import type { Holding } from "../../src/shell/holding.tsx";
-import { LIGHT, unchanged } from "./page.tsx";
+import { type Last, LIGHT, unchanged } from "./page.tsx";
 
-/** What the page holds, which nothing changes, and a refusal where one is given. */
-export function still(refusal?: Holding<Held, ActPlace>["refusal"]): Holding<Held, ActPlace> {
-  return unchanged(AT_FIRST, refusal);
+/** What the page holds, which nothing changes, as its last act stands. */
+export function still(last: Last<ActPlace> = {}): Holding<Held, ActPlace> {
+  return unchanged(AT_FIRST, last);
 }
 
 /** Returns the page on its ground, at a desk and in light where no fit is given. */

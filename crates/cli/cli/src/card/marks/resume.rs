@@ -13,7 +13,7 @@ use crate::words::{Flag, Form, Given, Place, Places};
 /// A paused card resumed, on the server. A pause given again does not put it back whole: it is another pause, at its own time.
 pub(crate) const CARD_RESUME: Command = Command {
     words: "card resume",
-    says: "Resume the paused card named after these words, by its id or the card's key, saying why by `--reason` where it is given, so that its work goes on, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the resume wrote. An agent on an engineer's laptop resumes what that engineer paused, and a card that anybody else or the program paused is resumed by a person, signed in from a browser.",
+    says: "Resume the paused card named after these words, by its id or the card's key, saying why by `--reason` where it is given, so that its work goes on, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the resume wrote. An agent on an engineer's laptop resumes what that engineer alone paused, and a card that anybody else or the program paused, alone or as well, is resumed by a person, signed in from a browser.",
     effect: Effect::Writes,
     reversible: false,
     external: false,

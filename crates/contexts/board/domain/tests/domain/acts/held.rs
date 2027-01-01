@@ -364,7 +364,7 @@ fn no_turn_ends_a_card_on_which_a_comment_is_held() {
     let then = |card: &Card, command: &Command, by: &Caller| {
         folded(card.clone(), &met(Some(card), command, by, &team).unwrap())
     };
-    let into = |to| Command::Move(Move { to, cites: None });
+    let into = |to| Command::Move(Move { to });
     let held = then(&question, &comment(63, None, None), &by);
     let waiting = in_role(&held, Role::NeedsPerson);
 

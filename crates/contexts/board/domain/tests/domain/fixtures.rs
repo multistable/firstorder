@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 use std::str::FromStr;
 
 use firstorder_board_domain::{
-    Attempt, Author, Card, Channel, Data, Declared, Engineer, Given, MayRead, Presence, Stored,
+    Attempt, Card, Channel, Data, Declared, Engineer, Given, MayRead, Presence, Stop, Stored,
     Written, decide, decide_platform, evolve,
 };
 use serde_json::json;
@@ -98,7 +98,6 @@ pub(crate) fn given() -> Given {
             },
         ],
         may_read: INTERNAL_ALONE,
-        cited: None,
         file: None,
     }
 }
@@ -142,6 +141,16 @@ pub(crate) fn entry(seq: u64, caller: &Caller, time: Time, event: &Event) -> Ent
     }
 }
 
+/// Returns the stop of a card's work that a line of `caller`'s makes at `time`, for `reason`, where it gives one.
+pub(crate) fn stop(caller: &Caller, time: Time, reason: Option<&str>) -> Stop {
+    Stop {
+        by: *caller.actor(),
+        via: Open::Known(caller.via()),
+        at: time,
+        reason: reason.map(str::to_owned),
+    }
+}
+
 /// Decides `command` by `caller` on `card` at `time`, and folds what it writes about the card, numbering the entries on from `seq`.
 pub(crate) fn apply(
     card: Option<Card>,
@@ -181,14 +190,8 @@ pub(crate) fn short_of_the_gate() -> [Card; 3] {
     let mut seq = 10;
     let accept = Command::Accept(Accept {
         brief_revision: NonZeroU32::MIN,
-        cites: None,
     });
-    let to = |role| {
-        Command::Move(Move {
-            to: role,
-            cites: None,
-        })
-    };
+    let to = |role| Command::Move(Move { to: role });
     let reopen = Command::Reopen(Reopen {
         reason: "It came back.".to_owned(),
     });
@@ -308,19 +311,14 @@ pub(crate) fn paused(card: Card) -> Card {
     })
 }
 
-/// Returns what `command` by `caller` writes on `card`, with the cited words' author of the sort `by`, and the card that it folds into; or the code of its refusal.
+/// Returns what `command` by `caller` writes on `card`, and the card that it folds into; or the code of its refusal.
 pub(crate) fn decided(
     card: &Card,
     command: &Command,
     caller: &Caller,
-    by: Author,
 ) -> Result<(Vec<Event>, Card), Code> {
-    let given = Given {
-        cited: Some(by),
-        ..given()
-    };
-    let lines =
-        decide(Some(card), command, caller, &given, now()).map_err(|refusal| code_of(&refusal))?;
+    let lines = decide(Some(card), command, caller, &given(), now())
+        .map_err(|refusal| code_of(&refusal))?;
     Ok(folded(card, caller, lines))
 }
 

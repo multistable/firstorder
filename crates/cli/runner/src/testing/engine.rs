@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An engine's key in memory: it signs a work order's text for a test, and is what a runner checks it by.
 
-use wire::access::{KeyId, Signature};
+use wire::access::{KeyId, KnownKeys, Signature};
 use wire::flow::SignedOrder;
-
-use crate::OrderKey;
 
 /// The key of a test's engine, by its id. Its signature folds each byte of the id, and then of the text that it is of, into 64, so that a text of one other byte has another signature, and one text has another by each key.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,7 +32,7 @@ impl EngineKey {
     }
 }
 
-impl OrderKey for EngineKey {
+impl KnownKeys for EngineKey {
     fn holds(&self, key: &KeyId, message: &[u8], signature: &Signature) -> bool {
         *key == self.0 && *signature == self.signature(message)
     }

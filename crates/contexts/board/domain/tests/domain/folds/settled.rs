@@ -157,11 +157,10 @@ fn moves(from: Role, decision: Decision, by: Caller, (to, grounds): (Role, Groun
     (asked(from, decision), by, Event::CardMoved(moved))
 }
 
-/// Returns each yes and each no to a card: ada's `accept` and `decline`; the move into waiting to start, hers, hers of a card that is accepted already, and a turn's that cites her; and the move into dropped, hers and a turn's that cites her.
+/// Returns each yes and each no to a card, each of them ada's: `accept` and `decline`; the move into waiting to start, and the same of a card that is accepted already; and the move into dropped.
 fn decisions() -> Vec<Act> {
     let intake = || asked(Role::Intake, Decision::Awaited);
     let from_intake = |by, into| moves(Role::Intake, Decision::Awaited, by, into);
-    let hers = || Grounds::Cited(id(33));
     let start = Role::WaitingToStart;
     vec![
         (intake(), engineer(), accepted()),
@@ -173,9 +172,7 @@ fn decisions() -> Vec<Act> {
             engineer(),
             (start, Grounds::Own),
         ),
-        from_intake(build(), (start, hers())),
         from_intake(engineer(), (Role::Dropped, Grounds::Own)),
-        from_intake(build(), (Role::Dropped, hers())),
     ]
 }
 
@@ -189,7 +186,7 @@ fn signed() -> Vec<Act> {
         .into()
 }
 
-/// Returns each move that decides nothing: the reporter's into dropped, which withdraws the card, and a turn's that cites them; the platform's, of a yes and of a no; a move into a role that waits for a yes; and two out of working, which waits for none.
+/// Returns each move that decides nothing: the reporter's into dropped, which withdraws the card; the platform's, of a yes and of a no; a move into a role that waits for a yes; and two out of working, which waits for none.
 fn undecided() -> Vec<Act> {
     let platform = || Caller::Platform { actor: id(70) };
     let of = |from, by, to, grounds| moves(from, Decision::Awaited, by, (to, grounds));
@@ -197,7 +194,6 @@ fn undecided() -> Vec<Act> {
     let (intake, dropped, start) = (Role::Intake, Role::Dropped, Role::WaitingToStart);
     vec![
         of(intake, theirs(), dropped, Grounds::Own),
-        of(intake, build(), dropped, Grounds::Cited(id(32))),
         of(intake, platform(), start, follows(Why::Accepted)),
         of(intake, platform(), dropped, follows(Why::Declined)),
         of(intake, engineer(), Role::WaitingForYes, Grounds::Own),
@@ -247,7 +243,7 @@ fn samples() -> Vec<Act> {
 
 /// A yes or a no to a card settles each ask of an acceptance that is open on it, and the check `signoff`, passed, rejected or failed, each ask of a sign-off, whomever each was for: answered, by the line's actor, at its time, with no option and no words. No other line settles any, and neither act settles an ask of another kind.
 ///
-/// Scenario: seven asks stand open on the reporter's card, which has no engineer: two of an acceptance, two of a sign-off, a question, a trial and one of a kind that this program does not know. One line is folded into it: each yes and no, by a person and by a turn that cites one; the check `signoff` in each state that a person's yes or no gives it; each move that decides nothing, a withdrawal and the platform's among them; each line about a check that gives and refuses no sign-off; and a sample of every other kind of line, but those that make the card and put an ask.
+/// Scenario: seven asks stand open on the reporter's card, which has no engineer: two of an acceptance, two of a sign-off, a question, a trial and one of a kind that this program does not know. One line is folded into it: each yes and no; the check `signoff` in each state that a person's yes or no gives it; each move that decides nothing, a withdrawal and the platform's among them; each line about a check that gives and refuses no sign-off; and a sample of every other kind of line, but those that make the card and put an ask.
 ///
 /// Expected behavior:
 /// - after each yes and each no, the two asks of an acceptance are answered so, and the others stand open;

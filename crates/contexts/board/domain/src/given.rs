@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a decision reads beside the card, the command and the caller: the policy as the board judges it, the board's channels, who may own a card, the people whom a new card takes from another, the number to give, today's count for each capped tag, the engineers in their order, what the turns of each kind of session may read, the cited comment's author, and an attached file's facts.
+//! What a decision reads beside the card, the command and the caller: the policy as the board judges it, the board's channels, who may own a card, the people whom a new card takes from another, the number to give, today's count for each capped tag, the engineers in their order, what the turns of each kind of session may read, and an attached file's facts.
 //!
 //! The store and the policy's reader build it in the transaction that decides, and speak ids throughout: a name that a person wrote in a policy file is translated at the policy's edge, never here.
 
@@ -33,8 +33,6 @@ pub struct Given {
     pub engineers: Vec<Engineer>,
     /// What the turns of each kind of session may read, by which a turn's words are held or not.
     pub may_read: MayRead,
-    /// Who wrote the comment that the command cites. Absent where it cites none, or names none on the card.
-    pub cited: Option<Author>,
     /// The file that an `attach` names, as the store holds it. Absent from any other command.
     pub file: Option<Stored>,
 }
@@ -144,19 +142,6 @@ pub enum Data {
     Internal,
     /// Private data, which is confidential or restricted, as a customer's records are.
     Private,
-}
-
-/// Who wrote a comment, by the sort of actor.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Author {
-    /// A person, with their role (of a person), whatever surface they wrote from.
-    Person(PersonRole),
-    /// An agent: a turn, or a person's laptop.
-    Agent,
-    /// An extension.
-    Extension,
-    /// The platform.
-    Platform,
 }
 
 /// Returns whether a person of `role` counts as an engineer, wherever the board judges a role: an engineer or an owner. The round robin's engineers are the policy's list, apart from this.

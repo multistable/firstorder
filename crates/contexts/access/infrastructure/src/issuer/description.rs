@@ -22,32 +22,44 @@ pub(super) struct Description {
     pub(super) keys: Uri,
 }
 
-/// A description, as an issuer writes it. Any other member is let pass.
+/// What each issuer's description says of it, as the issuer writes it. Any other member is let pass.
 #[derive(Deserialize)]
 struct Described {
     /// Its name.
     issuer: String,
-    /// Where a browser is sent.
-    authorization_endpoint: String,
-    /// Where a code is exchanged.
-    token_endpoint: String,
     /// Where its keys are.
     jwks_uri: String,
 }
 
+/// What the description of an issuer that signs people in says beside that. One that signs nobody in gives none of it, or, as a cluster does, a text that is no address.
+#[derive(Deserialize)]
+struct SigningIn {
+    /// Where a browser is sent.
+    authorization_endpoint: String,
+    /// Where a code is exchanged.
+    token_endpoint: String,
+}
+
 impl Description {
-    /// Reads `body`, what the well-known address of `issuer` answered; none where it is no description, where it is one of an issuer whose name differs by a character, or where an address that it gives is not [`safe_address`].
+    /// Reads `body`, what the well-known address of `issuer` answered; none where [`keys`] reads none of it, and where it does not say where people sign in, or gives an address for it that is not [`safe_address`].
     pub(super) fn read(body: &[u8], issuer: &sign_in::Issuer) -> Option<Self> {
-        let described: Described = serde_json::from_slice(body).ok()?;
-        if described.issuer != issuer.as_str() {
-            return None;
-        }
+        let keys = keys(body, issuer)?;
+        let signing_in: SigningIn = serde_json::from_slice(body).ok()?;
         Some(Self {
-            sign_in: safe_address(&described.authorization_endpoint)?,
-            exchange: safe_address(&described.token_endpoint)?,
-            keys: safe_address(&described.jwks_uri)?,
+            sign_in: safe_address(&signing_in.authorization_endpoint)?,
+            exchange: safe_address(&signing_in.token_endpoint)?,
+            keys,
         })
     }
+}
+
+/// Reads from `body`, what the well-known address of `issuer` answered, where the issuer's keys are published; none where it is no description, where it is one of an issuer whose name differs by a character, or where the address is not [`safe_address`].
+pub(super) fn keys(body: &[u8], issuer: &sign_in::Issuer) -> Option<Uri> {
+    let described: Described = serde_json::from_slice(body).ok()?;
+    if described.issuer != issuer.as_str() {
+        return None;
+    }
+    safe_address(&described.jwks_uri)
 }
 
 /// Returns the well-known address of `issuer`: its name, without the `/` that ends it where one does, and the path that each issuer describes itself at; none where that is not [`safe_address`], and none where the name has a query or a fragment, which an issuer's has not: the path would be a part of either, and what is asked another address.

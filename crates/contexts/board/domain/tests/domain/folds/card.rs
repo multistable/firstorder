@@ -10,8 +10,8 @@ use wire::board::{
 };
 use wire::log::Event;
 
-use super::{card, fold, revision};
-use crate::fixtures::{ada, card_id, engineer, grace, id, person, reporter};
+use super::{card, fold, later, revision};
+use crate::fixtures::{ada, card_id, engineer, grace, id, now, person, reporter, stop};
 
 /// `card.created` makes the card from its fields, with the line's actor as its creator, at its first revision, with nothing on it.
 ///
@@ -142,7 +142,7 @@ fn card_edited_sets_what_it_names() {
 
 /// `card.accepted` records the yes, with the brief's revision that it answered.
 ///
-/// Scenario: an acceptance of the brief at revision 2, citing a comment, is folded into a card that awaits a decision.
+/// Scenario: an acceptance of the brief at revision 2 is folded into a card that awaits a decision.
 ///
 /// Expected behavior:
 /// - the card is accepted after the brief at revision 2, at revision 2, and nothing else changes.
@@ -150,7 +150,7 @@ fn card_edited_sets_what_it_names() {
 fn card_accepted_records_the_yes() {
     let accepted = Event::CardAccepted(CardAccepted {
         brief_revision: Some(revision(2)),
-        cites: Some(id(30)),
+        cites: None,
     });
 
     assert_eq!(
@@ -229,17 +229,19 @@ fn card_split_adds_its_pieces_in_order() {
 /// Scenario: grace's line takes a card that the program holds.
 ///
 /// Expected behavior:
-/// - grace holds the card, at revision 2.
+/// - grace holds the card, by a take of hers, through the line's door and at its time, at revision 2.
 #[test]
 fn card_taken_gives_the_card_to_the_lines_person() {
+    let grace_herself = person(grace(), PersonRole::Engineer);
     let taken = Event::CardTaken(CardTaken {
         from: Open::Known(Holder::Program),
     });
 
     assert_eq!(
-        fold(Some(card()), &person(grace(), PersonRole::Engineer), &taken),
+        fold(Some(card()), &grace_herself, &taken),
         Some(Card {
             holder: Open::Known(Holder::Person { actor: grace() }),
+            taken: Some(stop(&grace_herself, later(), None)),
             revision: revision(2),
             ..card()
         })
@@ -251,11 +253,12 @@ fn card_taken_gives_the_card_to_the_lines_person() {
 /// Scenario: a card that ada holds is handed back.
 ///
 /// Expected behavior:
-/// - the program holds it, at revision 2.
+/// - the program holds it, and no take stands on it, at revision 2.
 #[test]
 fn card_handed_back_gives_the_card_to_the_program() {
     let start = Card {
         holder: Open::Known(Holder::Person { actor: ada() }),
+        taken: Some(stop(&engineer(), now(), None)),
         ..card()
     };
 

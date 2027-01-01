@@ -1,63 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a request of the board's shows besides what every endpoint reads alike: the command's key, and what its query holds, the revision that a command expects or the page of the feed, of a collection, of the list of cards or of the list of asks that is asked for, each read before the board is touched, and none printed.
+//! What a request of the board's shows besides what every endpoint reads alike: what the query of a read holds, the page of the feed, of a collection, of the list of cards or of the list of asks that is asked for, each read before the board is touched, and none printed. A command is read by [`firstorder_http::command`].
 //!
 //! Each query is read by the one reader of a query, [`firstorder_http::query`]: what stands here is which names each holds, and what each is told that holds another.
 
-use std::num::NonZeroU32;
 use std::str::FromStr;
 
-use axum::http::HeaderMap;
 use board_application::{AsksAsked, CardsAsked};
 use firstorder_http::{Named, Stop};
-use wire::board::{CardId, CommandKey, Seq};
+use wire::board::{CardId, Seq};
 use wire::endpoints::{
-    AFTER, EXPECT, KEY, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG, OF_TYPE,
-    PAGE_LIMIT, after, holder, page_limit, revision,
+    AFTER, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG, OF_TYPE, PAGE_LIMIT, after,
+    holder, page_limit,
 };
 use wire::object::Id;
 use wire::{Code, Page};
-
-use crate::answer::BAD_KEY;
-
-/// Returns the command's key that `headers` hold, in `Idempotency-Key`.
-///
-/// # Errors
-///
-/// `bad_key` where they hold none, or one that is not a key.
-pub(crate) fn key(headers: &HeaderMap) -> Result<CommandKey, Stop> {
-    let refused = |message: &str| Stop::new(Code::BadKey, message, BAD_KEY);
-    let Some(value) = headers.get(KEY) else {
-        return Err(refused("The request holds no key for its command."));
-    };
-    value
-        .to_str()
-        .ok()
-        .and_then(|text| text.parse::<CommandKey>().ok())
-        .ok_or_else(|| refused("The request's `Idempotency-Key` is not a key: a key is 1 to 255 characters of visible ASCII."))
-}
-
-/// Returns the revision of the card that `query`, a command's query, says that its caller expects, as `expect=<revision>`; none where there is no query, or an empty one.
-///
-/// # Errors
-///
-/// `bad_request` where the query holds a name but `expect`, holds `expect` more than once, or gives it a value that is no whole number from 1, written in decimal digits alone.
-pub(crate) fn expected(query: Option<&str>) -> Result<Option<NonZeroU32>, Stop> {
-    let refused = |what: &str| {
-        Stop::new(
-            Code::BadRequest,
-            &format!(
-                "The command's query {what}: it holds `{EXPECT}` alone, at most once, with the revision of the card that the command expects."
-            ),
-            &format!(
-                "Send the command with no query, or with `?{EXPECT}=<revision>`, a whole number from 1, as the card view shows the card's `revision`."
-            ),
-        )
-    };
-    let mut expect = None;
-    let names = [Named::new(EXPECT, "revision", revision, &mut expect)];
-    firstorder_http::query(query, names, refused)?;
-    Ok(expect)
-}
 
 /// Returns what `query`, the feed's, asks for: the line after which the page begins, as `after=<seq>`, and the one card whose lines it holds, as `card=<id>`; none of each that it leaves out.
 ///

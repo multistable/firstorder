@@ -126,7 +126,6 @@ fn a_tag_added_while_plain_gives_no_effect_when_it_is_declared_later() {
     let in_effect = carrying(&names.map(|name| (name, false)));
     let accept = Command::Accept(Accept {
         brief_revision: NonZeroU32::MIN,
-        cites: None,
     });
     let lint = Command::Check(Check {
         check: "lint".parse().unwrap(),

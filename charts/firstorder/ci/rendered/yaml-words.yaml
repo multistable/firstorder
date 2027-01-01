@@ -71,9 +71,9 @@ spec:
       ports:
         - port: 80
           protocol: TCP
-    # The issuer that people sign in at, over HTTPS, which the front itself asks as they do. The
-    # schema refuses a range that holds the node's metadata address, 169.254.169.254, and does not
-    # leave it out.
+    # The issuer that people sign in at, over HTTPS, which the front itself asks as they do, and
+    # those that vouch for pools. The schema refuses a range that holds the node's metadata
+    # address, 169.254.169.254, and does not leave it out.
     - to:
         - ipBlock:
             cidr: "203.0.113.0/28"

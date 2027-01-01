@@ -250,11 +250,11 @@ fn the_same_line_under_the_same_key_is_the_same_command() {
 
 /// A line whose words do not read is refused before any call: a role, a revision expected and an id that are none are each a wrong line, `usage`, and a key that is none is `bad_key`; and its fix says where to find what the line should give.
 ///
-/// Scenario: `card move ABC-1 sideways`, `card move ABC-1 working --key café`, `card show` with no card, `card link ABC-1 --kind pull` with no target, `card move` expecting the revision 0, `card link` expecting `+2`, `card move` citing the comment `7`, and `card link ABC-1` to the card `7`, each run against a server that answers nothing.
+/// Scenario: `card move ABC-1 sideways`, `card move ABC-1 working --key café`, `card show` with no card, `card link ABC-1 --kind pull` with no target, `card move` expecting the revision 0, `card link` expecting `+2`, and `card link ABC-1` to the card `7`, each run against a server that answers nothing.
 ///
 /// Expected behavior:
 /// - the key is refused `bad_key`, exit 6, and prints the line's arguments, the key among them; each other line is `usage`, exit 2, with the facts of its refusal, and prints none;
-/// - the role's fix sends to the roles, which the facts give; the card's and the target's say what to give; the key's says to give `--key` a key that an earlier run printed; each revision's says that it is a whole number from 1, and the comment's and the other card's that each is a UUID, and which part of which card's view gives it;
+/// - the role's fix sends to the roles, which the facts give; the card's and the target's say what to give; the key's says to give `--key` a key that an earlier run printed; each revision's says that it is a whole number from 1, and the other card's that it is a UUID, and which part of which card's view gives it;
 /// - each offers `describe` alone, and none the same line, which no repeat mends;
 /// - no call is made.
 #[test]
@@ -296,10 +296,6 @@ fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
         (
             "card link ABC-1 --kind pull --address example/widgets#12 --expect +2",
             revision("card link"),
-        ),
-        (
-            "card move ABC-1 done --cites 7",
-            id("card move", "--cites", ", as `card show` of the card gives it under `comments`"),
         ),
         (
             "card link ABC-1 --kind duplicate --card 7",
@@ -352,7 +348,7 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
     ]);
     let again = json!({
         "command": "firstorder card move ABC-1 working --key k1",
-        "description": "Move the card named after these words, by its id or the card's key, to the role named after it, citing the comment of `--cites` where it is given, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the move wrote.",
+        "description": "Move the card named after these words, by its id or the card's key, to the role named after it, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the move wrote. An agent on an engineer's laptop moves a closed card only where that engineer closed it.",
     });
     let show = json!({
         "command": "firstorder card show ABC-1",

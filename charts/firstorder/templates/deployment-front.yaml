@@ -51,7 +51,7 @@ spec:
             {{- end }}
             {{- /* The cluster reads `args` before the program does: it takes `$(NAME)` for the
             container's variable of that name, the database's password among them, and `$$` for `$`.
-            So each `$` of the issuer and of the client, the two values here that may hold one, is
+            So each `$` of an issuer and of the client, the values here that may hold one, is
             written twice, and the front is told each as the values give it. */}}
             {{- with .Values.front.signIn }}
             - --issuer
@@ -60,6 +60,10 @@ spec:
             - {{ .client | replace "$" "$$" | quote }}
             - --public-address
             - {{ printf "https://%s" $.Values.host | quote }}
+            {{- end }}
+            {{- range .Values.front.poolIssuers }}
+            - --pool-issuer
+            - {{ . | replace "$" "$$" | quote }}
             {{- end }}
             {{- include "firstorder.database.args" (dict "root" . "role" .Values.database.roles.front) | nindent 12 }}
           ports:

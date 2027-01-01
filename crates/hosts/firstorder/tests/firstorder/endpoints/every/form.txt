@@ -25,7 +25,7 @@ GET /v1/orgs/{org}/repositories/{repository}
 GET /v1/orgs/{org}/policy
 401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The request shows no token of ours that this endpoint takes and the program keeps.","retryable":false},"fix":"Send the request with a live laptop's token of the organisation, whose text begins with `fo_laptop_`: a pool's token makes no pool, and nor does an automation's.","next_actions":[]}
 PUT /v1/orgs/{org}/pools/{pool}
-401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The request shows no token of ours that this endpoint takes and the program keeps.","retryable":false},"fix":"Make the call with the token of the pool that the address names, whose text begins with `fo_pool_`.","next_actions":[]}
+401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The request shows no token of ours that this endpoint takes and the program keeps.","retryable":false},"fix":"Make the call with what proves the pool that the address names: its token, whose text begins with `fo_pool_`; or, where the pool is kept with an issuer and a subject, a token that the issuer signs for that subject and for the audience `firstorder:<organisation>/pool/<pool>`.","next_actions":[]}
 POST /v1/orgs/{org}/pools/{pool}/runner/register
 POST /v1/orgs/{org}/pools/{pool}/runner/claim
 POST /v1/orgs/{org}/pools/{pool}/runner/return
@@ -56,7 +56,7 @@ GET /v1/orgs/{org}/repositories/{repository}
 GET /v1/orgs/{org}/policy
 401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The request shows no token of ours that this endpoint takes and the program keeps.","retryable":false},"fix":"Send the request with a live laptop's token of the organisation, whose text begins with `fo_laptop_`: a pool's token makes no pool, and nor does an automation's.","next_actions":[]}
 PUT /v1/orgs/{org}/pools/{pool}
-401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The request shows no token of ours that this endpoint takes and the program keeps.","retryable":false},"fix":"Make the call with the token of the pool that the address names, whose text begins with `fo_pool_`.","next_actions":[]}
+401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The request shows no token of ours that this endpoint takes and the program keeps.","retryable":false},"fix":"Make the call with what proves the pool that the address names: its token, whose text begins with `fo_pool_`; or, where the pool is kept with an issuer and a subject, a token that the issuer signs for that subject and for the audience `firstorder:<organisation>/pool/<pool>`.","next_actions":[]}
 POST /v1/orgs/{org}/pools/{pool}/runner/register
 POST /v1/orgs/{org}/pools/{pool}/runner/claim
 POST /v1/orgs/{org}/pools/{pool}/runner/return
@@ -321,7 +321,7 @@ GET /v1/orgs/{org}/cards
 GET /v1/orgs/{org}/cards
 
 [no body]
-422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The body is not the arguments of `WORD`: it is no JSON: EOF while parsing a value at line 1 column 0.","retryable":false},"fix":"Send the arguments of `WORD` as JSON, as the contract `contracts/commands.json` states them.","next_actions":[]}
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The body of the `WORD` is no JSON: EOF while parsing a value at line 1 column 0.","retryable":false},"fix":"Send the arguments of `WORD` as JSON, as the contract `contracts/commands.json` states them.","next_actions":[]}
 POST /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards/{card}/{command}
 POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}
@@ -369,7 +369,7 @@ POST /v1/orgs/{org}/turns/{card}/{turn}/end
 POST /v1/deliveries/{app}
 
 [a body that is no JSON]
-100 Continue, 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The body is not the arguments of `WORD`: it is no JSON: expected ident at line 1 column 2.","retryable":false},"fix":"Send the arguments of `WORD` as JSON, as the contract `contracts/commands.json` states them.","next_actions":[]}
+100 Continue, 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The body of the `WORD` is no JSON: expected ident at line 1 column 2.","retryable":false},"fix":"Send the arguments of `WORD` as JSON, as the contract `contracts/commands.json` states them.","next_actions":[]}
 POST /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards/{card}/{command}
 POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}

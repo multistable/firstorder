@@ -9,13 +9,12 @@ use wire::board::{
 use wire::log::Event;
 use wire::{Code, Open, Time};
 
-use super::citing::{cite, on_card};
-use super::decision::{Yes, judge_yes};
-use super::who::{Refused, Who, actor, may, refuse};
+use super::decision::judge_yes;
+use super::who::{Refused, Who, actor, lets_go_on, may, refuse};
 use crate::card::{Card, Decision};
 use crate::given::Given;
 use crate::moves::{
-    AgentFacts, Attempt, Citing, Gate, Held, awaits_yes, judge_agent_move, judge_person_move,
+    AgentFacts, Attempt, Gate, Held, awaits_yes, judge_agent_move, judge_person_move,
     judge_platform_move, platform_moves, said,
 };
 use crate::round_robin::{Entering, engineer_for};
@@ -75,35 +74,23 @@ pub(super) fn move_card(
         ],
         "move a card",
     )?;
-    let (grounds, yes) = if let Some(turn) = super::who::turn(caller) {
-        let cited = match command.cites {
-            Some(comment) => Some(cite(card, comment, to, given)?),
-            None => None,
-        };
+    if let Some(turn) = super::who::turn(caller) {
         let attempt = if turn.live {
             Attempt::Live
         } else {
             Attempt::Ended
         };
-        let facts = facts(card, given, attempt, cited);
-        let grounds =
-            judge_agent_move(from, to, &facts, now).map_err(|code| move_refusal(code, from, to))?;
-        (grounds, Yes::TurnsMove)
+        judge_agent_move(from, to, &facts(card, given, attempt), now)
+            .map_err(|code| move_refusal(code, from, to))?;
     } else {
-        (person_move(card, command, caller, from)?, Yes::Persons)
-    };
-    judge_yes(card, from, to, yes, given)?;
-    Ok(moved(card, from, to, grounds, mover(caller), given))
+        person_move(card, to, caller, from)?;
+    }
+    judge_yes(card, from, to, given)?;
+    Ok(moved(card, from, to, Grounds::Own, mover(caller), given))
 }
 
-/// Judges a person's move, or their laptop's, with the act that it means: a laptop never accepts, declines or withdraws the card, which its person does. A person moves by their own right, so the grounds are their own, and a comment that they cite must stand on the card.
-fn person_move(
-    card: &Card,
-    command: &Move,
-    caller: &Caller,
-    from: Role,
-) -> Result<Grounds, Refused> {
-    let to = command.to;
+/// Judges a person's move into `to`, or their laptop's, with the act that it means: a laptop never accepts, declines or withdraws the card, which its person does, and moves a closed one only where it may reopen it, as [`lets_go_on`] says.
+fn person_move(card: &Card, to: Role, caller: &Caller, from: Role) -> Result<(), Refused> {
     let who = Who::of(caller);
     if who.agent() {
         let withdraws = to == Role::Dropped && card.withdrawers().include(&actor(caller));
@@ -139,8 +126,9 @@ fn person_move(
     };
     judge_person_move(from, to, role, &actor(caller), &card.withdrawers())
         .map_err(|code| move_refusal(code, from, to))?;
-    on_card(card, command.cites)?;
-    Ok(Grounds::Own)
+    // A closed card that moves is opened again, or closed anew as its mover's.
+    let closes = card.closed.iter().map(|closed| &closed.stop);
+    lets_go_on(closes, caller, "close")
 }
 
 /// Decides the platform's own move.
@@ -210,7 +198,7 @@ fn follows(card: &Card, why: Why) -> Result<(), Refused> {
     if why == Why::Accepted && !accepted {
         return Err(refuse(
             Code::BeforeAcceptance,
-            "The card carries no yes for the platform to follow into waiting to start: a person accepts it, or a turn that cites an engineer's words, unless an engineer declined the card: then a person alone accepts it.",
+            "The card carries no yes for the platform to follow into waiting to start: a person accepts it.",
         ));
     }
     if why == Why::Declined && card.decision != Decision::Declined {
@@ -226,7 +214,7 @@ fn follows(card: &Card, why: Why) -> Result<(), Refused> {
 }
 
 /// Returns what the agent's table reads of the card: its sign-off as the card's check [`SIGNOFF`] stands, which is that sign-off's one home.
-fn facts(card: &Card, given: &Given, attempt: Attempt, cited: Option<Citing>) -> AgentFacts {
+fn facts(card: &Card, given: &Given, attempt: Attempt) -> AgentFacts {
     let signoff = card.checks.iter().find(|on| {
         on.set.check.as_str() == SIGNOFF && on.set.subject == Open::Known(Subject::Card)
     });
@@ -236,9 +224,7 @@ fn facts(card: &Card, given: &Given, attempt: Attempt, cited: Option<Citing>) ->
         holder: card.holder.clone(),
         brief: card.brief.map(|brief| brief.revision),
         signoff: signoff.map(|on| on.set.state.clone()),
-        closed_at: card.closed.as_ref().map(|closed| closed.at),
-        cited,
-        withdrawers: card.withdrawers(),
+        closed_at: card.closed.as_ref().map(|closed| closed.stop.at),
         reopen_within_days: given.board.reopen_within_days,
     }
 }
@@ -330,7 +316,7 @@ const MOVE_SENTENCES: &[(Code, &str)] = &[
     ),
     (
         Code::PersonAcceptance,
-        "A move into {to} accepts the card, which only a person does, or an agent that cites an engineer's words, unless an engineer declined the card: then a person alone accepts it.",
+        "A move into {to} accepts the card, which only a person does, never an agent.",
     ),
     (
         Code::PlatformColumn,

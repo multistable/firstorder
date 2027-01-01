@@ -13,7 +13,7 @@ use crate::words::{Flag, Form, Given, Place, Places};
 /// A card paused, on the server. A resume does not put it back whole: a turn that the pause asked to stop ends, and another turn begins in its place.
 pub(crate) const CARD_PAUSE: Command = Command {
     words: "card pause",
-    says: "Pause the card named after these words, by its id or the card's key, saying why by `--reason` where it is given, so that a turn that runs on it is asked to stop and none begins until `card resume`, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the pause wrote. An engineer pauses a card, and so does an agent on their laptop, in their name.",
+    says: "Pause the card named after these words, by its id or the card's key, saying why by `--reason` where it is given, so that a turn that runs on it is asked to stop and none begins until `card resume`, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the pause wrote. An engineer pauses a card, and so does an agent on their laptop, in their name, whoever else paused it already.",
     effect: Effect::Writes,
     reversible: false,
     external: false,

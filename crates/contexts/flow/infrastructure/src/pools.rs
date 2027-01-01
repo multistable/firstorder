@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The pools' side of the store on Postgres: the pools, the runners (of a pool) that registered with each, the organisation's row, and the attempts that wait for a pool or that a pool claimed, each call but one in a unit of the board's store of the organisation: whether a pool could claim now is read in a transaction of its own.
+//! The pools' side of the store on Postgres: the pools, the runners (of a pool) that registered with each, the organisation's row, and the attempts that wait for a pool or that a pool claimed, each call but two in a unit of the board's store of the organisation: whether a pool could claim now, and how one proves itself, in `proof`, are each read in a transaction of their own.
+
+mod proof;
 
 use flow_domain::{ClaimedAttempt, KeptPool, Pause, Pool, Proof, Runner, Slots};
 use flow_ports::{ClaimedOrder, Failure, NOT_THE_POOLS_ORGANISATIONS, Pools};
@@ -148,15 +150,7 @@ impl Pools for PostgresPools {
             build: slots(id, row.build)?,
             investigate: slots(id, row.investigate)?,
         };
-        let proof = match (row.issuer, row.subject) {
-            (Some(issuer), Some(subject)) => Proof::Issued { issuer, subject },
-            (None, None) => Proof::PoolToken,
-            (Some(_), None) | (None, Some(_)) => {
-                return Err(Failure::Corrupt(format!(
-                    "The pool `{id}` keeps an issuer or a subject without the other."
-                )));
-            }
-        };
+        let proof = proof::read(id, row.issuer, row.subject)?;
         let active = row.active.map(RunnerId::try_from).transpose();
         let active = active.map_err(|refusal| Failure::Corrupt(refusal.to_string()))?;
         let pool = Pool {
@@ -349,6 +343,10 @@ impl Pools for PostgresPools {
 
     async fn could_claim(&self, id: &Id) -> Result<bool, Failure> {
         claims::could_claim(&self.database, id).await
+    }
+
+    async fn proof(&self, id: &Id) -> Result<(Option<Proof>, Time), Failure> {
+        proof::proof(&self.database, id).await
     }
 }
 

@@ -14,7 +14,7 @@ For [the published chart](#the-published-chart), the file that `helm pull` wrote
 
 ## What it cannot do yet
 
-- **It runs no session.** The program has no command `pool run`: [the runner of a pool](../../crates/cli/runner/AGENTS.md) is code that nothing runs yet, and none of it starts an attempt in a cluster. So the Deployment that the chart renders does not start one.
+- **It runs no session.** The program has no command `pool run`: [the runner of a pool](../../crates/cli/runner/AGENTS.md) is code that nothing runs yet, what starts an attempt in a cluster among it. So the Deployment that the chart renders does not start one.
 - **It has refused no Job yet.** The rule by which the cluster refuses a session's Job that is not [what this chart says](#what-a-sessions-job-may-be) is rendered, and no check of the repository starts a cluster to judge by it: [a trial on one](#a-trial-on-a-cluster) is what shows that it works.
 - **It gives a pool no egress,** its one way out, which [the security architecture](../../docs/security/architecture.md#the-egress-one-way-out) designs and no build has. Until a pool has one, a session's pod holds a forge token and the model's key, which whatever runs in the pod can use, and can reach any outside address at port 443: a network policy of Kubernetes' own names addresses and never hosts, so it holds no session to a list of hosts.
 - **It adds no authority of one's own.** The program checks the control plane's certificate against the image's own authorities, and no value of the chart names another, so a control plane whose certificate an authority of one's own signed is not believed.
@@ -84,7 +84,7 @@ The three are named `<release>-jobs.<the sessions' namespace>`, `<release>-pods.
 
 ### What its Job carries
 
-What the pool's runner is to write in the Job of an attempt. The table is where this is stated, and the program that makes the Job is held to it. [`ci/admission/job.yaml`](ci/admission/job.yaml) of the repository is such a Job, whole.
+What the pool's runner writes in the Job of an attempt. The table is where this is stated, and a test of the runner holds the Job that it makes to each line of the rule, and to [`ci/admission/job.yaml`](ci/admission/job.yaml) of the repository, which is such a Job, whole.
 
 | Field | What it holds |
 |---|---|
@@ -109,6 +109,10 @@ What the pool's runner is to write in the Job of an attempt. The table is where 
 
 Its pod is under [the namespace's pod standards](#the-sessions-namespace) too, which ask each container to run as a user that is not root, to gain no privilege, to drop every capability and to keep the runtime's default system calls. A Job that lacks one of these is let in, and its pod is not.
 
+**The Job names no user and no group, and the rule asks for neither:** the image's own user holds, whatever its number is. An image that says root, a name or nothing is let in, and its node never begins it, so that its attempt waits for its deadline: an image of one's own says a number that is not 0.
+
+In its pod, a session finds its work order and its token under `/run/order`, and each Secret of its kind under `/run/secrets/<name>`, each key as a file, and may write under `/work` alone, which a cluster makes open to every user of the pod.
+
 **An annotation is listed because it is how a tool of a cluster is told to do something to a pod.** One that a pool may well want is `cluster-autoscaler.kubernetes.io/safe-to-evict: "false"`, which asks a cluster's autoscaler not to move a session while it works.
 
 ### What the rule leaves open
@@ -128,7 +132,7 @@ Its pod is under [the namespace's pod standards](#the-sessions-namespace) too, w
 
 ### A trial on a cluster
 
-**No check here evaluates an expression:** the checks hold the three policies to the schema of their kind, which takes any text for one. An expression that a cluster cannot compile is refused with the policy that holds it, as that is made: the install fails, and what it made stays, which the first time is the pool's runner, its rights and the sessions' namespace, without that policy's rule. That is the open side, and so is an install by somebody who may not make a policy: remove such a release. `helm install --rollback-on-failure` removes one itself, and also waits until what it made is ready, which [the pool's runner never is yet](#what-it-cannot-do-yet). An expression that the cluster finds too costly, or that fails as it is judged, refuses every Job, since each policy refuses what it cannot judge: the safe side, and a pool that runs nothing. Only a cluster shows that neither is so, and that each refusal is the one that was meant. [`ci/admission/`](ci/admission/) of the repository holds what a trial needs, for a cluster that is kept for trials: the Job that is let in, one patch of it for each thing that is refused, and a pod and two Secrets that are. Each file of a refusal gives the sentence that is to come back.
+**No check here has a cluster evaluate an expression:** the checks hold the three policies to the schema of their kind, which takes any text for one, and a test of the runner judges by each of them what it is for, the Job and the Secret that the runner makes and the pod of the trial, with a reader of that language that is not the cluster's own. An expression that a cluster cannot compile is refused with the policy that holds it, as that is made: the install fails, and what it made stays, which the first time is the pool's runner, its rights and the sessions' namespace, without that policy's rule. That is the open side, and so is an install by somebody who may not make a policy: remove such a release. `helm install --rollback-on-failure` removes one itself, and also waits until what it made is ready, which [the pool's runner never is yet](#what-it-cannot-do-yet). An expression that the cluster finds too costly, or that fails as it is judged, refuses every Job, since each policy refuses what it cannot judge: the safe side, and a pool that runs nothing. Only a cluster shows that neither is so, and that each refusal is the one that was meant. [`ci/admission/`](ci/admission/) of the repository holds what a trial needs, for a cluster that is kept for trials: the Job that is let in, one patch of it for each thing that is refused, and a pod and two Secrets that are. Each file of a refusal gives the sentence that is to come back, and a test holds each to a message of the rule.
 
 ```sh
 helm install firstorder-pool charts/firstorder-pool --namespace firstorder-pool --create-namespace \
@@ -171,8 +175,8 @@ What it could not do is start a Job that runs another image, names any other Sec
 
 `identity` takes one of two forms, and never both:
 
-- **`workload: {}`**, a token that the cluster issues to the service account of the pool's runner. It lasts an hour, the cluster renews it, and its audience is `firstorder:<organisation>/pool/<pool>`, so that it proves this one pool and nothing else. The control plane checks it against the keys that the cluster's issuer publishes, so it must be able to reach that issuer. Nothing secret is given to the pool.
-- **`token`**, a pool token, from one key of a Secret that exists, for a cluster whose issuer the control plane cannot reach. Since a file of values is laid over `values.yaml`, whose form is `workload`, a file of values that takes `token` also sets `workload` to null, as [`ci/values/example.yaml`](ci/values/example.yaml) of the repository does.
+- **`workload: {}`**, a token that the cluster issues to the service account of the pool's runner. It lasts an hour, the cluster renews it, and its audience is `firstorder:<organisation>/pool/<pool>`, so that it proves this one pool and nothing else. The control plane checks it against the keys that the cluster's issuer publishes, so it must be told of that issuer, as `front.poolIssuers` of [the cell's chart](../firstorder/README.md#who-vouches-for-a-pool) does, and be able to reach it. Nothing secret is given to the pool.
+- **`token`**, a pool token, from one key of a Secret that exists, for a cluster whose issuer the control plane is not told of, or cannot reach. Since a file of values is laid over `values.yaml`, whose form is `workload`, a file of values that takes `token` also sets `workload` to null, as [`ci/values/example.yaml`](ci/values/example.yaml) of the repository does.
 
 The key that the pool's runner checks each work order's signature against, `orderKey`, comes from a ConfigMap that exists. The deployment puts it there, and the control plane never hands it out, so that a front that was taken over cannot change which orders the pool takes.
 
@@ -224,7 +228,7 @@ The policy selects every pod of the sessions' namespace, by no label, so that a 
 | `sessions.tolerations`, `sessions.nodeSelector` | The nodes that a session runs on, in the same form. [Its Job](#what-its-job-carries) has these and no other. | none, and so any node with no taint |
 | `sessions.runtimeClassName` | The runtime class of a session's pod, which exists in the cluster. | none, and so the cluster's own |
 | `sessions.annotations` | The annotations that a session's Job and its pod may carry, each with its value. | none |
-| `sessions.kinds` | What each kind of session is given, `build` and `investigate`: its `image`, as `repository` and `digest`; its `resources`, `cpu`, `memory` and `scratch`; and the `secrets` that its Job may name beside its attempt's own, by their names in the sessions' namespace. | an image of a host in `.invalid`, by 64 zeros; `2`, `4Gi` and `10Gi`; and no Secret, for each |
+| `sessions.kinds` | What each kind of session is given, `build` and `investigate`: its `image`, as `repository` and `digest`; its `resources`, `cpu`, `memory` and `scratch`; and the `secrets` that its Job may name beside its attempt's own, each once, by their names in the sessions' namespace. | an image of a host in `.invalid`, by 64 zeros; `2`, `4Gi` and `10Gi`; and no Secret, for each |
 | `network.resolver` | The labels of a namespace, `namespace`, and of its pods, `pods`, which the pool's runner and each session ask. | the cluster's own resolver |
 | `network.controlPlane` | The ranges of the control plane's addresses, each a `cidr` and what it leaves out, `except`, one at least, reached at the port of `controlPlane`. The policy names addresses and never hosts, so the pool's runner reaches whatever answers in these ranges at that port; where they are every public address at 443, the forge and the model's API are among them. | a range kept for documentation |
 | `network.clusterApi` | The ranges of the addresses of the cluster's API, `ranges`, one at least, and its port, `port`. | a range kept for documentation, and 443 |
@@ -245,7 +249,7 @@ What the chart passes to the program, and whether the program of the same commit
 | `--order-key <file>`, in whatever form the program comes to read | no |
 | the variable `FIRSTORDER_URL`, the control plane's address | in part: the program's client reads it, for each command that calls the server, and takes an address of TLS, as this chart gives one, checking the server's certificate against the image's own authorities |
 
-Of the control plane's side a part is built: it makes an organisation's pools, each with a pool token: the first for its admin, by their laptop or signed in from a browser, and any other for a person who is signed in from a browser; and it answers a pool's calls, by a pool token alone, as laws 58 and 46 of [`flow.md`](../../docs/spec/flow.md#laws) say. No command asks for a pool yet, and the control plane reads no token that a cluster issues. Its engine signs each work order, as law 67 there says, and the pool's runner can check one, as law 69 says; `pool run`, which is to give it the key, is not built.
+Of the control plane's side a part is built: it makes an organisation's pools, each with a pool token: the first for its admin, by their laptop or signed in from a browser, and any other for a person who is signed in from a browser; and it answers a pool's calls, by its pool token, or, for a pool that is kept with an issuer and a subject, by a token that this issuer signs, as laws 58, 46 and 127 of [`flow.md`](../../docs/spec/flow.md#laws) say. No command asks for a pool yet, and the control plane keeps none with an issuer yet. Its engine signs each work order, as law 67 there says, and the pool's runner can check one, as law 69 says; `pool run`, which is to give it the key, is not built.
 
 What the chart's checks prove is what it renders: each manifest held to the strict schema of its kind, at each version of Kubernetes whose schemas are kept, and each network policy to the pods that it selects. That a pod starts, and that a network policy, a quota, a Role or [the rule of admission](#a-trial-on-a-cluster) binds, are proved only by a cluster: a cluster that enforces no network policy ignores it, and a pod may start before its policy is in force.
 

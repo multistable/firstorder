@@ -6,7 +6,6 @@
 mod asked;
 mod card;
 pub mod chain;
-mod citation;
 mod decide;
 mod etag;
 mod evolve;
@@ -20,22 +19,21 @@ mod withdrawers;
 
 pub use asked::{Asked, asked};
 pub use card::{
-    Ask, Brief, Card, Check, Closed, Comment, Decision, Paused, Settled, Settling, Standing,
+    Ask, Brief, Card, Check, Closed, Comment, Decision, Settled, Settling, Standing, Stop,
 };
-pub use citation::{Cited, citable, judge_citation, judge_waiver_citation};
 pub use decide::{
     NEVER_WAIVED, Written, decide, decide_platform, gate, guard, platform_moves_open,
 };
 pub use etag::etag;
 pub use evolve::{Listed, WaitingAsk, closing_role, evolve, listed, replay, waiting, waits_for};
 pub use given::{
-    Acceptance, Author, Channel, Data, Declared, Engineer, Given, MayRead, OwnedBy, Presence,
-    Required, Route, Setter, Stored, TagType, TurnsCard, may_own,
+    Acceptance, Channel, Data, Declared, Engineer, Given, MayRead, OwnedBy, Presence, Required,
+    Route, Setter, Stored, TagType, TurnsCard, may_own,
 };
 pub use moves::{
-    AGENT_MOVES, AgentFacts, AgentRow, Attempt, Citing, Condition, Gate, Held, PLATFORM_MOVES,
-    PlatformRow, ROLES, accepted_work, agent_choices, awaits_yes, judge_agent_move,
-    judge_person_move, judge_platform_move, platform_moves,
+    AGENT_MOVES, AgentFacts, AgentRow, Attempt, Condition, Gate, Held, PLATFORM_MOVES, PlatformRow,
+    ROLES, accepted_work, agent_choices, awaits_yes, judge_agent_move, judge_person_move,
+    judge_platform_move, platform_moves,
 };
 pub use plan::{
     Accepted, Accepting, CardToClose, Confirmation, Cut, CutCard, CutPiece, MilestoneState,

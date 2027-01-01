@@ -46,12 +46,12 @@ pub trait CardCalls: Send + Sync {
     ///
     /// # Errors
     ///
-    /// What the board's [`opened`] refuses: `bad_ref`, `no_card`, of a card that the reader may not read as of one that is not there, `newer_card`, `busy` and `bug`; `busy` and `bug` where the flow's store fails too; and, where no sentence says what holds of the card, `newer_card` where a newer program wrote it, and else `bug`, which says what holds and guesses nothing.
+    /// The failure of a store once the card was opened to its reader: of the flow's, as it says what it alone knows of the card, or of the board's, as it says what the time is. Any other refusal is the answer's own: what the board's [`opened`] refuses, `bad_ref`, `no_card`, of a card that the reader may not read as of one that is not there, `newer_card`, `busy` and `bug`; and, where no sentence says what holds of the card, `newer_card` where a newer program wrote it, and else `bug`, which says what holds and guesses nothing.
     fn why(
         &self,
         reader: SignedIn,
         named: &str,
-    ) -> impl Future<Output = Result<CardWhy, Box<Refusal>>> + Send;
+    ) -> impl Future<Output = Result<Result<CardWhy, Box<Refusal>>, Failure>> + Send;
 }
 
 /// What the answers to the readers of one organisation's cards run on: its stores, each bound to it. The program fills it.
@@ -92,7 +92,38 @@ where
         person_at_a_page(&self.access, secret, Doing::Reading).await
     }
 
-    async fn why(&self, reader: SignedIn, named: &str) -> Result<CardWhy, Box<Refusal>> {
+    async fn why(
+        &self,
+        reader: SignedIn,
+        named: &str,
+    ) -> Result<Result<CardWhy, Box<Refusal>>, Failure> {
+        let (judging, Opened { unit, card, lines }) = match self.let_in(reader, named).await {
+            Ok(opened) => opened,
+            Err(refusal) => return Ok(Err(refusal)),
+        };
+        let read = self.readers.unlogged(unit, card.id).await;
+        let (unit, unlogged) = read.map_err(Failure::Flow)?;
+        let (unit, at) = now(&self.board, unit).await.map_err(Failure::Board)?;
+        drop(unit);
+        Ok(told(&card, &lines, &judging, &unlogged, at))
+    }
+}
+
+impl<A, B, R> CardParts<A, B, R>
+where
+    A: SignIns<Unit = B::Unit>,
+    B: Store,
+{
+    /// Opens the card that `named` names to `reader`, as the board's [`opened`] opens one to whoever reads its view, and returns it with the policy in force that it was judged under.
+    ///
+    /// # Errors
+    ///
+    /// What the board's [`judging`](board_application::judging) and [`opened`] refuse.
+    async fn let_in(
+        &self,
+        reader: SignedIn,
+        named: &str,
+    ) -> Result<(Judging, Opened<B::Unit>), Box<Refusal>> {
         let (board, access) = (&self.board, &self.access);
         let judging = judging(board, access, Doing::Reading).await?;
         let caller = caller(reader, &judging);
@@ -100,13 +131,8 @@ where
             organisation: &self.organisation,
             caller: &caller,
         };
-        let Opened { unit, card, lines } = opened(board, access, &judging, &sender, named).await?;
-        let read = self.readers.unlogged(unit, card.id).await;
-        let (unit, unlogged) = read.map_err(|failure| unread(&Failure::Flow(failure)))?;
-        let read = now(board, unit).await;
-        let (unit, at) = read.map_err(|failure| unread(&Failure::Board(failure)))?;
-        drop(unit);
-        told(&card, &lines, &judging, &unlogged, at)
+        let opened = opened(board, access, &judging, &sender, named).await?;
+        Ok((judging, opened))
     }
 }
 
@@ -186,20 +212,4 @@ fn unsaid(card: &Card, holds: Unsaid) -> Box<Refusal> {
             holds.says()
         ),
     ))
-}
-
-/// Refuses a read that a store failed, by `failure`: `busy` where the same, asked again, may pass, else `bug`, by the failure's code alone.
-fn unread(failure: &Failure) -> Box<Refusal> {
-    Box::new(if failure.may_pass() {
-        Refusal::new(
-            Code::Busy,
-            "The store was busy, or its connection went, before why the card waits was read. Ask for it again.",
-        )
-    } else {
-        Refusal::new(
-            Code::Bug,
-            "The flow's store failed in a way that asking the same again does not mend, which the refusal's `reason` names.",
-        )
-        .with_reason(failure.code())
-    })
 }

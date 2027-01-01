@@ -7,7 +7,7 @@ use std::net::SocketAddr;
 
 use access_api::CallersOwn;
 use access_application::TokenType;
-use access_infrastructure::PostgresStore as AccessStore;
+use access_infrastructure::{ClusterIssuers, PostgresStore as AccessStore};
 use axum::Router;
 use axum::http::HeaderMap;
 use board_api::Stores;
@@ -18,7 +18,7 @@ use flow_infrastructure::{PostgresAttempts, PostgresPools};
 use landing_application::{App, Failure, Received, Receiving};
 use serde_json::Value;
 use tokio::net::TcpListener;
-use wire::access::{KeyId, OrganisationId, Signature, Signatures, Unsigned};
+use wire::access::{KeyId, KnownKeys, OrganisationId, Signature, Signatures, Unsigned};
 use wire::endpoints::{Asks, declared};
 
 use super::failed::line;
@@ -139,7 +139,9 @@ impl Signatures for Unmade {
     async fn sign(&self, _: &[u8]) -> Result<Signature, Unsigned> {
         match *self {}
     }
+}
 
+impl KnownKeys for Unmade {
     fn holds(&self, _: &KeyId, _: &[u8], _: &Signature) -> bool {
         match *self {}
     }
@@ -157,7 +159,9 @@ impl Signatures for Credulous {
     fn sign(&self, _: &[u8]) -> impl Future<Output = Result<Signature, Unsigned>> + Send {
         ready(Err(Unsigned))
     }
+}
 
+impl KnownKeys for Credulous {
     fn holds(&self, _: &KeyId, _: &[u8], _: &Signature) -> bool {
         true
     }
@@ -201,6 +205,7 @@ pub(super) fn endpoints_over(made: impl Fn() -> ! + Clone + Send + Sync + 'stati
         PostgresPools,
         Unmade,
         Unmade,
+        ClusterIssuers,
     > { made() };
     access_api::caller(own, None)
         .merge(board_api::endpoints(stores, None))

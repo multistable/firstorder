@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An issuer that speaks `OpenID` Connect, held to its port's suite and to laws 41 to 47 of `docs/spec/access.md`, against a stand-in for an issuer on this machine, which signs with keys of its own.
+//! An issuer that speaks `OpenID` Connect, held to its port's suite and to laws 41 to 47 of `docs/spec/access.md`, against a stand-in for an issuer on this machine, which signs with keys of its own; and, in `clusters`, the issuers of workloads, held to theirs.
 
 #[cfg(test)]
 mod addresses;
+#[cfg(test)]
+mod clusters;
 #[cfg(test)]
 mod gate;
 #[cfg(test)]

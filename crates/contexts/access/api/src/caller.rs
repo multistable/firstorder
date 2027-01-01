@@ -12,8 +12,8 @@ use axum::extract::Request;
 use axum::http::HeaderMap;
 use axum::response::Response;
 use firstorder_http::{
-    Asked, ELSEWHERE, NOT_SIGNED_IN, PublicAddress, Shown, Stop, TOKEN_ENDED, answered, bug,
-    endpoint, not_looked_up, shown, shows_nothing, signed_in_as_nobody, whole,
+    Asked, ELSEWHERE, NOT_SIGNED_IN, PublicAddress, Stop, TOKEN_ENDED, answered, bug, endpoint,
+    not_looked_up, whole, whose,
 };
 use wire::access::OrganisationId;
 use wire::endpoints::CALLER_AT;
@@ -63,26 +63,26 @@ async fn told<S: Callers, N: Names>(
     asked: &Asked,
     headers: &HeaderMap,
 ) -> Result<Response, Stop> {
-    let caller = match shown(headers, public)? {
-        Shown::Token(text) => {
+    let caller = whose(
+        headers,
+        public,
+        own_sign_in,
+        |(organisation, secret)| async move {
+            let CallersOwn { access, names } = own(&organisation);
+            let told = caller_by_sign_in(&access, &names, &organisation, &secret).await;
+            told.map_err(|failure| not_told(&failure))
+        },
+        NoSignIn::refusal,
+        |text| async move {
             let token = own_token(Some(text), &TAKES).map_err(no_bearer)?;
             let CallersOwn { access, names } = own(token.organisation());
             let told = caller_by_token(&access, &names, &token).await;
-            told.map_err(|failure| not_told(&failure))?
-                .map_err(no_bearer)?
-        }
-        Shown::SignIn(browser) => {
-            let (organisation, secret) = own_sign_in(browser.held()?).map_err(nobody)?;
-            let CallersOwn { access, names } = own(&organisation);
-            let told = caller_by_sign_in(&access, &names, &organisation, &secret).await;
-            told.map_err(|failure| not_told(&failure))?
-                .map_err(nobody)?
-        }
-        Shown::Nothing => {
-            let refusal = NoBearer::Unknown.refusal();
-            return Err(shows_nothing(refusal, NOT_SIGNED_IN, public));
-        }
-    };
+            let told = told.map_err(|failure| not_told(&failure))?;
+            told.map_err(no_bearer)
+        },
+        (NoBearer::Unknown.refusal(), NOT_SIGNED_IN),
+    )
+    .await?;
     answered(asked, caller)
 }
 
@@ -94,11 +94,6 @@ fn no_bearer(why: NoBearer) -> Stop {
         NoBearer::Ended => TOKEN_ENDED,
     };
     Stop::of(why.refusal(), fix)
-}
-
-/// Returns the refusal of a browser that is signed in as nobody, for the reason `why`.
-fn nobody(why: NoSignIn) -> Stop {
-    signed_in_as_nobody(why.refusal())
 }
 
 /// Returns the refusal of a request that a store failed as `failure`, access's or the one that keeps the policy: the same request may be made again where the failure may pass, and any other is told by its word alone.

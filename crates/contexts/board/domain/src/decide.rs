@@ -7,7 +7,6 @@ mod asks;
 mod card;
 mod channels;
 mod checks;
-mod citing;
 mod create;
 mod decision;
 mod held;
@@ -174,7 +173,7 @@ fn on_card(
         Command::WithdrawAsk(withdraw) => asks::withdraw(card, withdraw, caller),
         Command::ConfirmShown(shown) => asks::shown(card, shown, caller),
         Command::Check(check) => checks::check(card, check, caller, given),
-        Command::Waive(waive) => checks::waive(card, waive, caller, given),
+        Command::Waive(waive) => checks::waive(card, waive, caller),
         Command::Proof(proof) => proving::proof(proof, caller),
     }
 }

@@ -15,8 +15,8 @@ use pg::TestDatabase;
 use runner::suite::{End, PoolUnderTest as _};
 use runner::testing::LauncherInMemory;
 use runner::{
-    Finished, Launcher as _, Orders, ProgramCalls as _, ProgramOverHttp, Runner, Unanswered, Went,
-    Word,
+    Finished, Launcher as _, Orders, PoolName, ProgramCalls as _, ProgramOverHttp, Runner,
+    Unanswered, Went, Word,
 };
 use serde_json::json;
 use wire::board::Seconds;
@@ -46,8 +46,10 @@ fn runner_of(id: &str, build: &str, pool: &str) -> Runner {
         id: id.parse().unwrap(),
         version: "1.2.3".parse().unwrap(),
         build: build.parse().unwrap(),
-        org: LOCAL.parse().unwrap(),
-        pool: pool.parse().unwrap(),
+        pool: PoolName {
+            organisation: LOCAL.parse().unwrap(),
+            id: pool.parse().unwrap(),
+        },
         waits: Seconds::new(NonZeroU32::MIN),
         orders: Orders::Unchecked,
     }
@@ -231,7 +233,7 @@ async fn a_refusal_that_a_person_must_mend_ends_a_runner_with_the_programs_fix()
         (
             (made_up(LOCAL), "runner-1", "1a2b3c4", POOL),
             Code::NotSignedIn,
-            "Make the call with the token of the pool that the address names, whose text begins with `fo_pool_`.",
+            "Make the call with what proves the pool that the address names: its token, whose text begins with `fo_pool_`; or, where the pool is kept with an issuer and a subject, a token that the issuer signs for that subject and for the audience `firstorder:<organisation>/pool/<pool>`.",
         ),
         (
             (ended, "runner-1", "1a2b3c4", POOL),
