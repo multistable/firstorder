@@ -80,6 +80,37 @@ fn of_several_holds_the_one_whose_sentence_stays_true_is_told() {
     );
 }
 
+/// A card is told as paused since the first line that put `paused` on it: a second person's pause, which puts it on again while it stands, moves no time, and a pause after it was taken off does.
+///
+/// Scenario: a card that was looked at is paused 40 seconds after noon and again at 50; another is paused at 40, resumed at 50 and paused at 60; and on a third the tag is put plain at 40, where it holds nothing, and in effect at 50.
+///
+/// Expected behavior:
+/// - the first is told as paused since 40 seconds after noon, the second since 60 and the third since 50.
+#[test]
+fn a_second_pause_of_a_card_that_stands_paused_moves_no_time() {
+    let told = |lines: Vec<Event>| {
+        let log = (4..)
+            .zip(lines)
+            .fold(done(Kind::Investigate), |log, (n, event)| {
+                log.person(n * 10, event)
+            });
+        let why = card(log, Role::Intake).paused().why().unwrap();
+        (why.state.code(), why.since)
+    };
+    let (on, off) = (|| tagged("paused"), || untagged("paused"));
+    let mut plain = on();
+    if let Event::TagAdded(added) = &mut plain {
+        added.plain = true;
+    }
+
+    assert_eq!(told(vec![on(), on()]), (StateCode::Paused, line(40, 4)));
+    assert_eq!(
+        told(vec![on(), off(), on()]),
+        (StateCode::Paused, line(60, 6))
+    );
+    assert_eq!(told(vec![plain, on()]), (StateCode::Paused, line(50, 5)));
+}
+
 /// Returns the cards that a tag or a person held and let go, each with what it is told an hour after noon.
 fn let_go() -> Vec<(Card, (StateCode, Since))> {
     let mut nowhere = card(taken_and_back(new(), None), Role::Intake).undecided();
