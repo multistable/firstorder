@@ -1,6 +1,6 @@
 # A pull request runs every check that runs no test, and the tests of what its change reaches
 
-Status: narrowed by 2027-01-01-the-tests-of-a-change-run-beside-its-checks-on-two-machines.md
+Status: narrowed by 2027-01-01-the-tests-of-a-change-run-beside-its-checks-on-two-machines-of-their-own.md
 
 ## Context
 
