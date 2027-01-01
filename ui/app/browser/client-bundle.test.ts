@@ -415,7 +415,7 @@ test("the menu stands open while a pointer is down on it", async () => {
 /** Where the title of the head and each of its presses stand, in whole pixels, and the reasons under them: the words of each, and whether it stands beneath the presses it is of and no wider than they do. */
 async function head(page: Page): Promise<{ boxes: number[][]; why: unknown[] }> {
   const stands = await page.evaluate(() => {
-    const top = document.querySelector("header.col");
+    const top = document.querySelector("main header");
     const boxes = [...(top?.querySelectorAll("h1, button") ?? [])]
       .map((one) => one.getBoundingClientRect())
       .map((box) => [box.left, box.top, box.width].map((one) => Math.round(one)));
