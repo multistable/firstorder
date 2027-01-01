@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The credentials file: where each server is, and the token that a laptop calls it with; and the organisation that a token's text names.
+//! The credentials file: where each server is, and the token that a laptop calls it with; the organisation that a token's text names; and the text of an attempt's token, read and written here alone.
 
 use std::fmt::{self, Debug, Formatter};
 
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
 
-use crate::access::OrganisationId;
+use crate::access::{KeyId, OrganisationId, Signature};
 
 /// The credentials file, as TOML: where the server is, and the token that a laptop calls it with. `up` and `org create --first-token` each write one, readable by the user that it belongs to alone; the command line reads it, and of a [`CredentialsFile`] the first. It is never written whole anywhere else, so its `Debug` writes the server's address alone.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,4 +48,59 @@ pub fn organisation_of(token: &str) -> Option<OrganisationId> {
         return None;
     }
     organisation.parse().ok()
+}
+
+/// What every attempt's token opens with, which says its type: no two types of token open alike.
+const ATTEMPT: &str = "fo_attempt_";
+
+/// How many characters the signature of an attempt's token has, as [`Signature::written`] writes it.
+const SIGNATURE: usize = 86;
+
+/// An attempt's token as its text says it, without its signature: the one reader of that text and its one writer. The text is `fo_attempt_`, the organisation's id, `_`, the key's id, `.`, what the token says, `.` and the signature, the last two in the URL-safe alphabet, unpadded. An organisation's id holds no underscore and a key's no `.`, so the parts are set off, and each is written in one way alone. Nothing of it is believed by reading it: whether the signature holds is the server's to say. It holds no signature, so its `Debug` writes no token.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AttemptText {
+    /// The organisation that it names.
+    pub organisation: OrganisationId,
+    /// The key that it says signed it.
+    pub key: KeyId,
+    /// What it says of its attempt: the text of one JSON object.
+    pub says: Vec<u8>,
+}
+
+impl AttemptText {
+    /// Reads `token`, the whole text of an attempt's token, and its signature; none where it is none.
+    #[must_use]
+    pub fn read(token: &str) -> Option<(Self, Signature)> {
+        let (text, signature, length) = Self::at_the_start(token)?;
+        (length == token.len()).then_some((text, signature))
+    }
+
+    /// Reads the attempt's token that `text` begins with, whatever follows it, its signature, and how many bytes of `text` it is, each an ASCII character; none where `text` begins with none.
+    #[must_use]
+    pub fn at_the_start(text: &str) -> Option<(Self, Signature, usize)> {
+        let (named, after) = text.strip_prefix(ATTEMPT)?.split_once('.')?;
+        let (organisation, key) = named.split_once('_')?;
+        let (says, after) = after.split_once('.')?;
+        let signature = Signature::read(after.get(..SIGNATURE)?)?;
+        let read = Self {
+            organisation: organisation.parse().ok()?,
+            key: KeyId::read(key)?,
+            says: URL_SAFE_NO_PAD.decode(says).ok()?,
+        };
+        Some((read, signature, text.len() - after.len() + SIGNATURE))
+    }
+
+    /// Returns what the token's signature covers: all of its text before the last `.`.
+    #[must_use]
+    pub fn covered(&self) -> String {
+        let (organisation, key) = (&self.organisation, self.key.as_str());
+        let says = URL_SAFE_NO_PAD.encode(&self.says);
+        format!("{ATTEMPT}{organisation}_{key}.{says}")
+    }
+
+    /// Returns the whole text of the token, whose signature is `signature`.
+    #[must_use]
+    pub fn signed(&self, signature: &Signature) -> String {
+        format!("{}.{}", self.covered(), signature.written())
+    }
 }

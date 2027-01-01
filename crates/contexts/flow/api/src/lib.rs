@@ -25,7 +25,7 @@ use wire::object::Id;
 use crate::http::{WHOSE_TOKEN, bounded, no_pool, read, said, unlooked, unproven, unread};
 
 pub use make::making;
-pub use turns::turn_endpoints;
+pub use turns::{turn_endpoints, turns_fix};
 pub use why::card_endpoints;
 
 /// The four calls, each of which has an endpoint.
