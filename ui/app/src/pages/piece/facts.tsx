@@ -8,8 +8,8 @@ import type { ReactElement, ReactNode } from "react";
 
 import { turns } from "../../shell/holding.tsx";
 import type { Drawn } from "./drawn.ts";
-import type { Piece, PiecePort } from "./port.ts";
-import { money } from "./words.ts";
+import type { Piece } from "./port.ts";
+import { spent } from "./words.ts";
 
 /** Returns what proves a piece's work, under its name: the evidence of an answer, or the checks; nothing where there is neither. */
 function proof({
@@ -50,22 +50,22 @@ function Proof({ port, width, holding }: Drawn): ReactNode {
   );
 }
 
-/** Returns who answers for the piece, as far as someone does, and its money. */
-function facts(port: PiecePort): readonly NamedFact[] {
-  const { owner, engineer } = port.piece;
+/** Returns who answers for the piece, as far as someone does, and its money, where that is known. */
+function facts({ owner, engineer, money }: Piece): readonly NamedFact[] {
   return [
     ...(owner === undefined ? [] : [{ name: "Owner", says: owner }]),
     ...(engineer === undefined ? [] : [{ name: "Engineer", says: engineer }]),
-    { name: "Money", says: money(port) },
+    ...(money === undefined ? [] : [{ name: "Money", says: spent(money) }]),
   ];
 }
 
 /** What the page says of the piece beside its work. */
 export function PieceFacts({ port, width, holding }: Drawn): ReactElement {
   const { standing } = port.piece;
+  const named = facts(port.piece);
   return (
     <>
-      <NamedFacts width={width} facts={facts(port)} />
+      {named.length === 0 ? null : <NamedFacts width={width} facts={named} />}
       {standing.kind === "answered" ? <Paragraph>{standing.answer}</Paragraph> : null}
       <Proof port={port} width={width} holding={holding} />
     </>

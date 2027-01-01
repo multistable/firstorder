@@ -3,8 +3,7 @@
 import type { CardView } from "firstorder/contracts/card-view";
 import type { FeedItem } from "firstorder/contracts/feed";
 
-import { type At, pieceOf } from "../../src/pages/piece/adapter/adapter.ts";
-import type { PiecePort } from "../../src/pages/piece/port.ts";
+import { type Acting, type At, pieceOf } from "../../src/pages/piece/adapter/adapter.ts";
 import { type Send, sender } from "../../src/shell/calls.ts";
 import { type Asked, lacking, reading } from "./card.ts";
 import { serve } from "./serve.ts";
@@ -30,7 +29,7 @@ export async function read(
   card: CardView,
   lines: readonly FeedItem[],
   { send = sender(), may = {}, ask, ...given }: Given = {},
-): Promise<{ port: PiecePort; asked: Asked[] }> {
+): Promise<{ port: Acting; asked: Asked[] }> {
   const asked = serve(reading(card, lines, given));
   const piece = await pieceOf(CREDENTIALS, { ...AT, ask }, send, lacking(may));
   if (piece.kind !== "drawn") {

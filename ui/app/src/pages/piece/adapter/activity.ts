@@ -6,7 +6,7 @@ import type { FeedItem } from "firstorder/contracts/feed";
 import type { Lacking } from "./lacking.ts";
 import type { Author, Entry, Piece, Standing } from "../port.ts";
 import { type PieceRead, textOf } from "./read.ts";
-import { addressee, HOLDS, type Open } from "./standing.ts";
+import { addressee, type Open } from "./standing.ts";
 
 /** How many of the last entries are drawn: as many as the longest of the signed boards. */
 const DRAWN = 6;
@@ -49,10 +49,13 @@ function authorOf({ line: { via = "" }, actor }: Told, { name }: Lacking): Autho
   }
 }
 
-/** Returns when a person's words reached the agent, by the id of what they wrote, where they have. An agent's have nobody to reach. */
-function reachOf(by: Author, words: string, lacking: Lacking): { readonly reached?: string } {
-  const reached = by.kind === "person" ? lacking.reached(words) : undefined;
-  return reached === undefined ? {} : { reached };
+/** Returns when a person's words reached the agent, by the id of what they wrote, or that they have not. An agent's have nobody to reach. */
+function reachOf(
+  by: Author,
+  words: string,
+  lacking: Lacking,
+): { readonly reached?: string | false } {
+  return by.kind === "person" ? { reached: lacking.reached(words) ?? false } : {};
 }
 
 /** Returns the entry of a question, settled or open, but for the one that the page draws by itself. */
@@ -134,10 +137,8 @@ function entry(from: From, line: FeedItem): Entry | undefined {
       return note(from, told);
     case "card.taken":
       return { kind: "taken-over", at, by: name(actor) };
-    case "tag.added": {
-      const hold = HOLDS.find((tag) => tag === textOf(line, "tag"));
-      return hold === undefined ? undefined : { kind: hold, at, by: name(actor) };
-    }
+    case "tag.added":
+      return textOf(line, "tag") === "paused" ? { kind: "paused", at, by: name(actor) } : undefined;
     case "ask.put":
       return asked(from, told);
     case "ask.answered":
@@ -166,18 +167,20 @@ function worked(lines: readonly FeedItem[]): boolean {
   return lines.some((line) => WORK.has(line.kind) || line.via === "turn" || completed(line));
 }
 
+/** What is said of a piece that no agent worked on. */
+const UNSTARTED: Entry = { kind: "unstarted", says: "No agent has started it yet." };
+
 /** Returns what stands after the last line where a piece stands so: nothing, that no agent has started it, or where the agent's work is saved. */
-function after({ read, standing, lacking }: From): Entry[] {
+function after({ read, standing, ask, lacking }: From): Entry[] {
   switch (standing.kind) {
     case "waiting":
-    case "brief":
-      return worked(read.lines) ? [] : [{ kind: "unstarted" }];
+      return worked(read.lines) ? [] : [UNSTARTED];
+    case "said":
+      return ask?.kind !== "acceptance" || worked(read.lines) ? [] : [UNSTARTED];
     case "taken-over":
       return worked(read.lines) ? [{ kind: "saved", branch: lacking.saved }] : [];
     case "working":
-    case "question":
     case "paused":
-    case "quarantined":
     case "answered":
       return [];
   }

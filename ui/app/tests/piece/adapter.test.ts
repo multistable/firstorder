@@ -6,7 +6,7 @@ import type { FeedItem } from "firstorder/contracts/feed";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { pieceOf } from "../../src/pages/piece/adapter/adapter.ts";
-import type { Standing } from "../../src/pages/piece/port.ts";
+import type { Asking, Piece, Standing } from "../../src/pages/piece/port.ts";
 import { sender } from "../../src/shell/calls.ts";
 import {
   ask,
@@ -25,6 +25,18 @@ import { serve } from "../helpers/serve.ts";
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+
+/** Who the page says wrote Jun Hale's lines. */
+const JUN = { kind: "person", name: "Jun Hale" };
+
+/** How the page tells the comment that Jun Hale left standing. */
+const KEPT = {
+  kind: "comment",
+  at: "2026-12-10T09:06:00Z",
+  by: JUN,
+  says: "Keep the last number.",
+  reached: false,
+};
 
 /**
  * The page's facts are the server's, each from the endpoint that answers it.
@@ -72,7 +84,6 @@ test("a piece is read from its card, its lines and its reader", async () => {
     "GET /v1/caller",
     "GET /v1/orgs/quillmoor/feed?card=c-28",
   ]);
-  const jun = { kind: "person", name: "Jun Hale" };
   expect(port.piece).toEqual({
     key: "PLT-28",
     title: "Move the billing store",
@@ -83,9 +94,9 @@ test("a piece is read from its card, its lines and its reader", async () => {
     },
     owner: "Mira Okafor",
     engineer: "Jun Hale",
-    spend: 110,
-    limit: 120,
-    standing: {
+    money: { spend: 110, limit: 120 },
+    standing: { kind: "said" },
+    asks: {
       kind: "question",
       ask: "k-2",
       asked: "2026-12-10T09:08:00Z",
@@ -108,11 +119,11 @@ test("a piece is read from its card, its lines and its reader", async () => {
       {
         kind: "answered",
         at: "2026-12-10T09:05:00Z",
-        by: jun,
+        by: JUN,
         says: "By day",
         reached: "2026-12-10T09:30:00Z",
       },
-      { kind: "comment", at: "2026-12-10T09:06:00Z", by: jun, says: "Keep the last number." },
+      KEPT,
     ],
     earlier: false,
     traced: false,
@@ -194,7 +205,7 @@ const ACCEPTANCE = [ask("k-1", "acceptance", "It is small.")];
 const ASKED = line(2, PEOPLE.agent, "ask.put", { ask: "k-1" });
 
 /** How the page says that a question waits which was put with `ASKED`. */
-const ASKS: Standing = {
+const ASKS: Asking = {
   kind: "question",
   ask: "k-1",
   asked: "2026-12-10T09:02:00Z",
@@ -212,7 +223,7 @@ function pausedBy(actor: string): Held {
 }
 
 /** How each card stands: what it holds, and how the page is to say that it stands. */
-const STANDS: readonly (readonly [string, Held, Standing])[] = [
+const STANDS: readonly (readonly [string, Held, Asking | Standing])[] = [
   ["waits to start", [{}, [CREATED]], { kind: "waiting" }],
   [
     "waits for its brief to be accepted",
@@ -266,7 +277,7 @@ const STANDS: readonly (readonly [string, Held, Standing])[] = [
         line(4, PEOPLE.jun, "tag.added", { tag: "quarantined", plain: false }),
       ],
     ],
-    { kind: "quarantined", by: { name: "Jun Hale", you: true }, at: "2026-12-10T09:04:00Z" },
+    { kind: "said", says: undefined },
   ],
   [
     "was taken over by the reader",
@@ -291,6 +302,11 @@ const STANDS: readonly (readonly [string, Held, Standing])[] = [
   ],
 ];
 
+/** Returns what a piece asks of its reader, or else where it stands. */
+function waitsOn({ asks, standing }: Piece): Asking | Standing {
+  return asks ?? standing;
+}
+
 /**
  * Where a piece stands is read from its card, and from the lines that brought it there.
  *
@@ -306,7 +322,7 @@ const STANDS: readonly (readonly [string, Held, Standing])[] = [
 test.for(STANDS)("a piece that %s stands so", async ([, [holds, lines], standing]) => {
   const { port } = await read({ ...CARD, ...holds }, lines);
 
-  expect(port.piece.standing).toEqual(standing);
+  expect(waitsOn(port.piece)).toEqual(standing);
 });
 
 /** The cards that give no port, each with what it holds: those that an agent works on, whose turn the server tells no person of whole, and those that stand as no signed board draws. */

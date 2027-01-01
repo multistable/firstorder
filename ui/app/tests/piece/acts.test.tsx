@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// What each press of a piece's page does: one call of its port, or something that opens on the page.
+// What each press of a piece's page does: one call of its port, or something that opens on the page; and that a
+// page whose port gives no act has no press for one.
 import type { Width } from "firstorder-kit/text";
 import { expect, test } from "vitest";
 
@@ -7,6 +8,7 @@ import { Body } from "../../src/pages/piece/body.tsx";
 import { type ActPlace, AT_FIRST, type Held } from "../../src/pages/piece/drawn.ts";
 import {
   answered,
+  atWork,
   brief,
   paused,
   quarantined,
@@ -15,9 +17,9 @@ import {
   waiting,
 } from "../../src/pages/piece/invented.ts";
 import type { PiecePort } from "../../src/pages/piece/port.ts";
-import { partsAs } from "../helpers/markup.ts";
+import { less, pageAs, partsAs, wordsOf } from "../helpers/markup.ts";
 import { type Told, told } from "../helpers/page.tsx";
-import { recorded, still } from "../helpers/piece.tsx";
+import { framed, headActs, recorded, still } from "../helpers/piece.tsx";
 import { press, pressesOf } from "../helpers/presses.ts";
 
 /** What a press did, with the calls that it made of the port. */
@@ -184,8 +186,8 @@ test("a press that opens something calls nothing", () => {
  * Scenario: it is drawn with its menu open, and with the menu shut, at a desk and on a phone.
  *
  * Expected behavior:
- * - its presses are those of every open piece that is not held: it can be taken over, closed and commented
- *   on, and none of them clears it or resumes it.
+ * - its presses are those of every open piece that is not paused: it can be paused too, taken over, closed and
+ *   commented on, and none of them clears it or resumes it.
  */
 test("a piece that was put aside offers no press that lets it go on", () => {
   const port = { ...quarantined, piece: { ...quarantined.piece, traced: false } };
@@ -193,10 +195,14 @@ test("a piece that was put aside offers no press that lets it go on", () => {
     pressesOf(Body({ port, width, holding: still({ menu }) }));
 
   const rest = ["more", "earlier", "Send"];
-  expect(presses("desk", false)).toEqual(["Take over", "More", ...rest]);
-  expect(presses("desk", true)).toEqual(["Take over", "More", "Restart", "Close", ...rest]);
+  const [acts, menu] = [
+    ["Pause", "Take over"],
+    ["Restart", "Close"],
+  ];
+  expect(presses("desk", false)).toEqual([...acts, "More", ...rest]);
+  expect(presses("desk", true)).toEqual([...acts, "More", ...menu, ...rest]);
   expect(presses("phone", false)).toEqual(["More", ...rest]);
-  expect(presses("phone", true)).toEqual(["More", "Take over", "Restart", "Close", ...rest]);
+  expect(presses("phone", true)).toEqual(["More", ...acts, ...menu, ...rest]);
 });
 
 /**
@@ -247,5 +253,70 @@ test("a page stands without Restart and Trace", () => {
     "more",
     "earlier",
     "Send",
+  ]);
+});
+
+/** A piece in each state that the page draws, what it asks, and the presses of its page that open what it has to read. */
+const READ = [
+  [atWork, 0, ["", "more", "Activity", "Trace", "earlier"]],
+  [question, 1, ["more", "Activity", "Trace"]],
+  [waiting, 0, ["more"]],
+  [brief, 1, []],
+  [paused, 0, ["more", "Activity", "Trace", "earlier"]],
+  [takenOver, 0, ["more", "Activity", "Trace", "earlier"]],
+  [quarantined, 0, ["more", "Activity", "Trace", "earlier"]],
+  [answered, 0, ["more", "Activity", "Trace", "earlier"]],
+] as const;
+
+/**
+ * A page whose port gives no act is to be read: it has no press that acts, and no empty place for one.
+ *
+ * Scenario: a piece in each state is drawn at a desk from a port that gives every act, and from one that gives none,
+ * with the second step of Close held open.
+ *
+ * Expected behavior:
+ * - the presses of the second, under the bar, are those that open what it has to read, and no other;
+ * - it has every element and every text of the first, but for the acts of the head and of the ask, each with what
+ *   holds it, and the comment's box;
+ * - what the piece asks stands with its words.
+ */
+test.for(READ)("a page that is given no act has no press for one", ([port, asks, presses]) => {
+  const acting = framed(port, "desk");
+  const unacted = { ...port, acts: {} };
+  const holding = still({ closing: true });
+  const page = framed(unacted, "desk", holding);
+  const acts = ["k-item-acts", "k-comment-box"].flatMap((part) => partsAs(acting, part));
+
+  expect(pressesOf(Body({ port: unacted, width: "desk", holding }))).toEqual(presses);
+  expect(pageAs(page)).toEqual(less(pageAs(acting), headActs(partsAs(acting, "row")), ...acts));
+  expect(partsAs(page, "k-item-body")).toHaveLength(asks);
+});
+
+/**
+ * At a desk too, the press that stands over the last lines brings in those before them.
+ *
+ * Scenario: the piece that was answered, with a line that came before those of its board, is drawn at a desk, as it
+ * opens and once the press was taken.
+ *
+ * Expected behavior:
+ * - at first it has the board's six lines, and the press;
+ * - then it has the seventh before them, and no press, since no line is left out.
+ */
+test("a desk's earlier lines come in by a press", () => {
+  const first = { kind: "note", at: "2026-12-10T13:52:00Z", says: "Reading the report" } as const;
+  const activity = [first, ...answered.piece.activity];
+  const port = { ...answered, piece: { ...answered.piece, activity, earlier: false } };
+  const lines = [false, true].map((earlier) => {
+    const page = Body({ port, width: "desk", holding: still({ earlier }) });
+    return [
+      wordsOf(page).includes(first.says),
+      pressesOf(page).includes("earlier"),
+      partsAs(page, "k-event").length + partsAs(page, "k-comment").length,
+    ];
+  });
+
+  expect(lines).toEqual([
+    [false, true, 6],
+    [true, false, 7],
   ]);
 });

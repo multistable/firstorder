@@ -30,33 +30,46 @@ function Views({ port, width }: Drawn): ReactNode {
   ) : null;
 }
 
-/** The work, and the comment's box beneath it. Send is quiet while something else on the page holds the reader's answer. Its `style` says how it stands in the page, where that is laid out as one screen. */
-export function Work({
-  port,
-  width,
-  holding,
-  style,
-}: Drawn & { readonly style?: CSSProperties }): ReactElement {
+/** The comment's box, where the port gives the act. Send is quiet while something else on the page holds the reader's answer. */
+function Writes({ port, width, holding }: Drawn): ReactNode {
   const { piece, acts } = port;
+  const { comment: write } = acts;
   const { held, sending } = holding;
   const { words, closing } = held;
-  const comment = { named: "comment", send: () => acts.comment(words), spent: { words: "" } };
-  return (
-    <section className="col" style={style} aria-label="The work">
-      <Views port={port} width={width} holding={holding} />
-      <Activity port={port} width={width} holding={holding} />
+  return write === undefined ? null : (
+    <>
       <CommentBox
         piece={piece.key}
-        help={help(piece.standing)}
+        help={help(piece)}
         send={waits(piece) || closing ? "quiet" : "primary"}
         sending={sending.get("comment")?.act}
         off={because(unheld(port, "comment", "comment"))}
         size={BUTTONS[width]}
         value={words}
         onChange={writes(holding, (written) => ({ words: written }))}
-        onSend={takes(holding, "comment", comment)}
+        onSend={takes(holding, "comment", {
+          named: "comment",
+          send: () => write(words),
+          spent: { words: "" },
+        })}
       />
       <RefusedAt at="comment" refusal={holding.refusal} />
+    </>
+  );
+}
+
+/** The work, and the comment's box beneath it. Its `style` says how it stands in the page, where that is laid out as one screen. */
+export function Work({
+  port,
+  width,
+  holding,
+  style,
+}: Drawn & { readonly style?: CSSProperties }): ReactElement {
+  return (
+    <section className="col" style={style} aria-label="The work">
+      <Views port={port} width={width} holding={holding} />
+      <Activity port={port} width={width} holding={holding} />
+      <Writes port={port} width={width} holding={holding} />
     </section>
   );
 }

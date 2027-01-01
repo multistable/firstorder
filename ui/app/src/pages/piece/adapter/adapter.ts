@@ -6,7 +6,7 @@ import type { Credentials } from "firstorder/send";
 import type { RefusalDrawn } from "firstorder-kit/refusal";
 
 import { type Reading, type Send, unanswered } from "../../../shell/calls.ts";
-import type { PiecePort } from "../port.ts";
+import type { Acts, PiecePort } from "../port.ts";
 import { actsOf } from "./acts.ts";
 import { pieceFrom } from "./facts.ts";
 import type { Lacking } from "./lacking.ts";
@@ -22,13 +22,16 @@ export interface At {
   readonly now: string;
 }
 
+/** The port of a page that takes each act. */
+export type Acting = PiecePort & { readonly acts: Acts };
+
 /** Reads a piece, and gives its port, whose acts `send` sends: the page's one sender, the same for each reading. */
 export async function pieceOf(
   credentials: Credentials,
   { org, piece: key, ask: name, now }: At,
   send: Send,
   lacking: Lacking,
-): Promise<Reading<PiecePort>> {
+): Promise<Reading<Acting>> {
   let read: PieceRead | RefusalDrawn;
   try {
     read = await readPiece(credentials, org, key);
@@ -46,7 +49,7 @@ export async function pieceOf(
   const ask = opened ?? drawnAsk(read, standing);
   const { organisation, actor, name: reader = lacking.name(actor) } = read.caller;
   const { zone } = organisation;
-  const port: PiecePort = {
+  const port: Acting = {
     organisation: organisation.name ?? org,
     reader,
     zone,

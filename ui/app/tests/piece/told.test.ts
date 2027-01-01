@@ -32,8 +32,8 @@ const TAKEN: Partial<CardView> = {
  * Scenario: a card is made, then given the tag `billing`, then paused, then put aside, a line for each.
  *
  * Expected behavior:
- * - that it was paused, and that it was put aside, are each told with their instant and who did it;
- * - `billing` is not told, since no signed board draws such a line.
+ * - that it was paused is told with its instant and who did it;
+ * - `billing` is not told, nor that it was put aside, since no signed board draws such a line.
  */
 test("a tag that holds a piece is told among what happened", async () => {
   const tags = [
@@ -51,7 +51,6 @@ test("a tag that holds a piece is told among what happened", async () => {
   expect(activity).toEqual([
     { kind: "created", at: "2026-12-10T09:01:00Z", by: "Mira Okafor" },
     { kind: "paused", at: "2026-12-10T09:03:00Z", by: "Mira Okafor" },
-    { kind: "quarantined", at: "2026-12-10T09:04:00Z", by: "Jun Hale" },
   ]);
 });
 
@@ -96,7 +95,7 @@ test("a long log is read a page at a time", async () => {
 });
 
 /** What is said last of a piece that no agent worked on, while it waits to start and once its reader took it over. */
-const NOBODY = [[{ kind: "unstarted" }], []];
+const NOBODY = [[{ kind: "unstarted", says: "No agent has started it yet." }], []];
 
 /** What is said last of one that an agent worked on. */
 const AN_AGENT = [[], [{ kind: "saved", branch: "saved/PLT-28" }]];
@@ -280,7 +279,7 @@ test("a second open question is told below the first", async () => {
     ],
   );
 
-  expect(port.piece.standing).toMatchObject({ kind: "question", question: "When?" });
+  expect(port.piece.asks).toMatchObject({ kind: "question", question: "When?" });
   expect(port.piece.activity).toEqual([
     {
       kind: "asked",

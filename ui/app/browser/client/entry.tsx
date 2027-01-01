@@ -5,9 +5,8 @@
 // everything, or nothing but read where the address says so.
 import { createRoot } from "react-dom/client";
 
-import { pieceOf } from "../../src/pages/piece/adapter/adapter.ts";
+import { type Acting, pieceOf } from "../../src/pages/piece/adapter/adapter.ts";
 import { PiecePage } from "../../src/pages/piece/piece.tsx";
-import type { PiecePort } from "../../src/pages/piece/port.ts";
 import { askIn } from "../../src/shell/addresses.ts";
 import { sender } from "../../src/shell/calls.ts";
 import { lacking } from "../../tests/helpers/card.ts";
@@ -16,7 +15,7 @@ import { lacking } from "../../tests/helpers/card.ts";
  * Returns the port with Restart, which the page offers and does not call: here it is the invented
  * Pause, and its reader may take it where they may pause, since no permission of it is published.
  */
-function restarts(port: PiecePort): PiecePort {
+function restarts(port: Acting): Acting {
   const holds = { ...port.may.holds, restart: port.may.holds.pause };
   return {
     ...port,

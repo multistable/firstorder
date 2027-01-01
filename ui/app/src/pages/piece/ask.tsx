@@ -19,7 +19,8 @@ import {
 } from "../../shell/holding.tsx";
 import type { Answer, Done } from "../../shell/port.ts";
 import { between } from "../../shell/when.ts";
-import { type ActPlace, askOf, BUTTONS, type Drawn } from "./drawn.ts";
+import { type ActPlace, askOf, BUTTONS, type Drawn, where } from "./drawn.ts";
+import type { Acts } from "./port.ts";
 import { unheld } from "./words.ts";
 
 /** What waits, as it is drawn. */
@@ -33,7 +34,7 @@ interface Waiting {
   readonly answers: readonly Answer[];
 }
 
-/** Returns what waits for the reader, or nothing. */
+/** Returns what waits for the reader, or nothing. An answer whose act the port does not give is none of its answers. */
 function waiting({ port, holding }: Drawn): Waiting | undefined {
   const { piece, acts } = port;
   const { words } = holding.held;
@@ -49,12 +50,14 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
         wants: "Your answer",
         since: ask.asked,
         says: ask.question,
-        answers: ask.options.map(({ option, says, recommended }) => ({
-          word: says,
-          look: recommended ? "person" : "quiet",
-          press: takes(holding, at, { named: "answer", send: () => acts.answer(option) }),
-          off: unheld(port, "answer", "answer"),
-        })),
+        answers: ask.options.flatMap(({ option, says, recommended }) =>
+          where(acts.answer, (answer) => ({
+            word: says,
+            look: recommended ? "person" : "quiet",
+            press: takes(holding, at, { named: "answer", send: () => answer(option) }),
+            off: unheld(port, "answer", "answer"),
+          })),
+        ),
       };
     case "brief":
       return {
@@ -63,22 +66,22 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
         since: ask.asked,
         says: ask.why,
         answers: [
-          {
+          ...where(acts.accept, (send) => ({
             word: "Accept",
             look: "person",
-            press: takes(holding, at, { named: "accept", send: acts.accept }),
+            press: takes(holding, at, { named: "accept", send }),
             off: unheld(port, "accept", "accept"),
-          },
-          {
+          })),
+          ...where(acts.askForChanges, (change) => ({
             word: "Ask for changes",
             look: "quiet",
             press: takes(holding, at, {
               named: "ask for changes",
-              send: () => acts.askForChanges(words),
+              send: () => change(words),
               spent: { words: "" },
             }),
             off: unheld(port, "askForChanges", "ask for changes"),
-          },
+          })),
         ],
       };
   }
@@ -99,31 +102,33 @@ export function Waits(drawn: Drawn): ReactNode {
         over={isOver(holding, waits.at, port)}
         broughtIn={port.piece.opened !== undefined}
       >
-        <Answers
-          at={waits.at}
-          answers={waits.answers}
-          holding={holding}
-          port={port}
-          size={BUTTONS[width]}
-        />
+        {waits.answers.length === 0 ? null : (
+          <Answers
+            at={waits.at}
+            answers={waits.answers}
+            holding={holding}
+            port={port}
+            size={BUTTONS[width]}
+          />
+        )}
       </Ask>
     </Asks>
   );
 }
 
 /** Returns the two acts of the second step of Close: to close the piece, and to go back. */
-function closes({ port, holding }: Drawn): readonly Answer[] {
+function closes({ port, holding }: Drawn, close: Acts["close"]): readonly Answer[] {
   const { why } = holding.held;
-  const close = {
+  const closing = {
     named: "close",
-    send: (): Done => port.acts.close(why),
+    send: (): Done => close(why),
     spent: { closing: false, why: "" },
   };
   return [
     {
       word: "Close",
       look: "stop",
-      press: takes(holding, "closing", close),
+      press: takes(holding, "closing", closing),
       off: unheld(port, "close", "close"),
     },
     { word: "Cancel", look: "quiet", press: turns(holding, { closing: false }, "closing") },
@@ -132,9 +137,10 @@ function closes({ port, holding }: Drawn): readonly Answer[] {
 
 /** The second step of Close, where the reader took the first. */
 export function Closing(drawn: Drawn): ReactNode {
-  const { width, holding } = drawn;
+  const { port, width, holding } = drawn;
   const { closing, why } = holding.held;
-  return closing ? (
+  const { close } = port.acts;
+  return closing && close !== undefined ? (
     <Preview act="Close" says="Closing ends its agent's work; Reopen brings it back.">
       <LabelledLines
         id="close-why"
@@ -145,7 +151,7 @@ export function Closing(drawn: Drawn): ReactNode {
       <RefusedAt at="closing" refusal={holding.refusal} />
       <PreviewActs>
         <Presses at="closing" sending={holding.sending}>
-          <Buttons acts={closes(drawn)} size={BUTTONS[width]} />
+          <Buttons acts={closes(drawn, close)} size={BUTTONS[width]} />
         </Presses>
       </PreviewActs>
     </Preview>

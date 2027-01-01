@@ -3,6 +3,7 @@
 import type { Width } from "firstorder-kit/text";
 
 import type { Holding } from "../../shell/holding.tsx";
+import type { Answer } from "../../shell/port.ts";
 import type { Asking, Piece, PiecePort } from "./port.ts";
 
 /** A part takes the size of its buttons at each width with the rest of what it is drawn from. */
@@ -14,7 +15,7 @@ export interface Held {
   readonly menu: boolean;
   /** The whole of the brief. */
   readonly brief: boolean;
-  /** On a phone, the lines that it leaves out at first. */
+  /** The lines that it leaves out at first. */
   readonly earlier: boolean;
   /** On a phone, the checks or the evidence. */
   readonly proof: boolean;
@@ -47,10 +48,14 @@ export interface Drawn {
   readonly holding: Holding<Held, ActPlace>;
 }
 
-/** Returns what the page asks its reader: the ask that it was opened at, or else the one that the piece rests on. */
-export function askOf({ opened, standing }: Piece): Asking | undefined {
-  const rests = standing.kind === "question" || standing.kind === "brief" ? standing : undefined;
-  return opened ?? rests;
+/** Returns the press of an act, by itself in a list; and none where the port does not give the act. */
+export function where<Act>(act: Act | undefined, press: (act: Act) => Answer): readonly Answer[] {
+  return act === undefined ? [] : [press(act)];
+}
+
+/** Returns what the page asks its reader: the ask that it was opened at, or else the one that the piece asks. */
+export function askOf({ opened, asks }: Piece): Asking | undefined {
+  return opened ?? asks;
 }
 
 /** Returns whether a piece waits for its reader. */

@@ -225,7 +225,7 @@ test("whoever a question is put to may answer it, whatever their role holds", as
   const { answer, restart, ...others } = port.may.holds;
   expect([answer, restart]).toEqual([true, false]);
   expect(lacks(port)).toEqual(Object.keys(others));
-  expect(port.piece.standing).toMatchObject({ kind: "question", question: "When?" });
+  expect(port.piece.asks).toMatchObject({ kind: "question", question: "When?" });
 });
 
 /**

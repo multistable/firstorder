@@ -95,7 +95,7 @@ export function askedAs({ kind, ask, asked, question, ...put }: Open): Asking {
 
 /** Returns the ask that the page draws of a piece that stands so, where it draws one and was opened at none. */
 export function drawnAsk(read: PieceRead, { kind }: Standing): Open | undefined {
-  return kind === "question" || kind === "brief" ? waitsOn(read) : undefined;
+  return kind === "said" ? waitsOn(read) : undefined;
 }
 
 /** Returns the ask of an open piece that the page's address names, where it waits for the reader still and is one that the page draws: nothing for one that is settled, or that is another person's, or for a name that no ask has. */
@@ -133,7 +133,9 @@ function held({ card, lines, caller }: PieceRead, { name }: Lacking): Standing |
     return undefined;
   }
   const { at, actor } = line;
-  return { kind: hold, by: { name: name(actor), you: actor === caller.actor }, at };
+  return hold === "paused"
+    ? { kind: hold, by: { name: name(actor), you: actor === caller.actor }, at }
+    : { kind: "said", says: undefined };
 }
 
 /**
@@ -153,9 +155,8 @@ export function standingOf(read: PieceRead, lacking: Lacking): Standing | undefi
     const mine = "actor" in card.holder && card.holder.actor === read.caller.actor;
     return mine ? { kind: "taken-over" } : undefined;
   }
-  const ask = waitsOn(read);
-  if (ask !== undefined) {
-    return askedAs(ask);
+  if (waitsOn(read) !== undefined) {
+    return { kind: "said", says: undefined };
   }
   return standsIn(card, "waiting_to_start") ? { kind: "waiting" } : undefined;
 }
