@@ -7,6 +7,7 @@ use flow_application::{
     advance, hold_lease, make_unsigned_due,
 };
 use flow_infrastructure::PostgresCell;
+use flow_ports::KeptOffer;
 use flow_processes::{Calls, NotAdvanced, Rotation, beat};
 use landing_application::testing::Scripted;
 use wire::access::{KeyId, KnownKeys, Signature, Signatures, Unsigned};
@@ -72,6 +73,16 @@ impl Program {
             actor: parts.actor,
         };
         advance(&parts, self.lease, card).await
+    }
+
+    /// Returns the offer (of an attempt) of `card`, as the store keeps it.
+    pub(in crate::engine) async fn offer(&self, card: CardId) -> KeptOffer {
+        let unit = self.both.locked(0, &[card]).await;
+        let read = self.both.attempts().offer_of(unit, card).await;
+        let (unit, offer) = read.unwrap();
+        // Finished, and not dropped, as `Program::kept` says.
+        self.both.board(0).finish(unit).await.unwrap();
+        offer.unwrap()
     }
 
     /// Returns the claims that a call of the runner `one`, which says that its pool holds nothing, is handed.
@@ -196,7 +207,7 @@ async fn an_offer_that_is_not_signed_is_claimed_by_no_pool_until_a_later_advance
 ///
 /// Expected behavior:
 /// - the card is due an hour before the order's last time, and not a second before; and, once the order is written anew, an hour before the new one's;
-/// - the first of the two advances changes nothing, and the second answers as any that waits;
+/// - the first of the two advances changes nothing, and the second answers as any that waits, and leaves when the turn asked as it was;
 /// - the claim is handed the first card's attempt, whose order is signed, and is the first in all but its last time, a day after it was written anew.
 #[tokio::test]
 async fn an_offer_whose_last_time_nears_is_written_anew_and_signed_again_in_its_place() {
@@ -206,22 +217,16 @@ async fn an_offer_whose_last_time_nears_is_written_anew_and_signed_again_in_its_
     program.advances(card).await;
     let offered = program.seconds;
     program.advances(other).await;
-    let read = async |program: &Program| {
-        let unit = program.both.locked(0, &[card]).await;
-        let read = program.both.attempts().offer_of(unit, card).await;
-        let (unit, offer) = read.unwrap();
-        program.both.board(0).finish(unit).await.unwrap();
-        offer.unwrap()
-    };
 
-    let first = read(&program).await;
+    let first = program.offer(card).await;
     program.seconds = offered + ANEW - 2;
     let early = program.both.due(program.seconds + 1).await;
     let mut waits = vec![program.advances(card).await];
-    let same = read(&program).await;
+    let same = program.offer(card).await;
     let due = program.both.due(program.seconds + 1).await;
     waits.push(program.advances(card).await);
     let written = program.seconds;
+    let queued = program.offer(card).await.queued;
     let again = [
         program.both.due(written + ANEW - 1).await,
         program.both.due(written + ANEW).await,
@@ -233,6 +238,7 @@ async fn an_offer_whose_last_time_nears_is_written_anew_and_signed_again_in_its_
     assert_eq!((early, due), (vec![], vec![card]));
     assert_eq!(waits, [(); 2].map(|()| Advanced::Waits { until: None }));
     assert_eq!((same.is_signed, &same), (true, &first));
+    assert_eq!((queued, queued.asked), (first.queued, at(offered)));
     assert_eq!(first.order.not_after, at(offered + DAY));
     let anew = WorkOrder {
         not_after: at(written + DAY),

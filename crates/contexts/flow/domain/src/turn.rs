@@ -52,6 +52,8 @@ pub struct Running {
     pub session: SessionNumber,
     /// Why it began, as its start says.
     pub occasion: Open<Occasion>,
+    /// When it asked: as it began, or when the turn did that it was begun again in the place of.
+    pub asked: Time,
     /// How many of its lost attempts count against it. A loss taken in a way that this program does not know is not counted.
     pub counted: u32,
     /// What its lost attempts had spent, as their losses say: the sum of the spends that they name. Its end names what the whole turn spent.
@@ -82,6 +84,8 @@ pub struct Ended {
     pub occasion: Open<Occasion>,
     /// How it ended, as its end says.
     pub how: Open<Ending>,
+    /// When it asked, where a stop ended it before any pool claimed it, so that the turn that is begun again in its place loses no place in the queue; else none.
+    pub unclaimed_since: Option<Time>,
 }
 
 impl Ended {
@@ -132,8 +136,14 @@ pub(crate) enum Moved<'a> {
 }
 
 impl Turn {
-    /// Returns the turn after `event`, the line (of the log) `seq`, written `at`, and what the event did to it: the turn's state is matched first, and the event inside it. An event that the state has no row for, or that names another turn or another attempt, leaves the turn as it was.
-    pub(crate) fn after(self, event: TurnEvent<'_>, seq: Seq, at: Time) -> (Self, Moved<'_>) {
+    /// Returns the turn after `event`, the line (of the log) `seq`, written `at`, and what the event did to it: the turn's state is matched first, and the event inside it. A turn that the event begins asked at `asked`. An event that the state has no row for, or that names another turn or another attempt, leaves the turn as it was.
+    pub(crate) fn after(
+        self,
+        event: TurnEvent<'_>,
+        seq: Seq,
+        at: Time,
+        asked: Time,
+    ) -> (Self, Moved<'_>) {
         match self {
             Self::Settled(ended) => match event {
                 TurnEvent::Started(started) => (
@@ -144,6 +154,7 @@ impl Turn {
                         is: LoggedAttempt::Offered,
                         session: started.session,
                         occasion: started.occasion.clone(),
+                        asked,
                         counted: 0,
                         spent: UsdMicros::default(),
                         first_claim: None,
@@ -225,6 +236,9 @@ impl Running {
                     session: self.session,
                     occasion: self.occasion,
                     how: ended.how.clone(),
+                    unclaimed_since: (self.first_claim.is_none()
+                        && ended.how == Open::Known(Ending::Stopped))
+                    .then_some(self.asked),
                 })),
                 Moved::Settled {
                     session: self.session,

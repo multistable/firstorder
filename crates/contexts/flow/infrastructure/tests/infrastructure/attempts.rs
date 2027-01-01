@@ -8,7 +8,7 @@ mod signed;
 mod turn_hosts;
 
 use flow_domain::{Attempt, KeptAttempt};
-use flow_ports::suite::{self, Stores, at, card};
+use flow_ports::suite::{self, Stores, at, card, queued};
 use flow_ports::{Attempts, Cell, Failure, Store};
 use pg::{Failure as Postgres, TestDatabase, Transaction};
 use wire::board::CardId;
@@ -144,13 +144,13 @@ async fn a_unit_that_is_not_the_attempts_organisations_is_misused_as_the_migrati
     empty.remove().await.unwrap();
 }
 
-/// An offer's row says what its work order says, and when it was offered, and holds the order as it was written; and an offer removed leaves no row.
+/// An offer's row says what its work order says, when it was offered and what it is ordered by, and holds the order as it was written; and an offer removed leaves no row.
 ///
-/// Scenario: the attempt 2 of the card 7's turn 3 is kept as offered at 5 s and 9 µs, by the published language's second sample of a work order, whose kind is an investigation, for the pool `spare`. The rows are read by hand; the offer is removed; the rows are counted.
+/// Scenario: the attempt 2 of the card 7's turn 3, which asked at 4 s and 8 µs, is kept as offered at 5 s and 9 µs, its card of priority 2, by the published language's second sample of a work order, whose kind is an investigation, for the pool `spare`. The rows are read by hand; the offer is removed; the rows are counted.
 ///
 /// Expected behavior:
-/// - the row holds the organisation, the card, the turn, the attempt, the kind, the pool and the time;
-/// - it names no runner (of a pool), no time but that one, no key and no signature, and is not listed;
+/// - the row holds the organisation, the card, the turn, the attempt, the kind, the pool and the time, the priority and when the turn asked;
+/// - it names no runner (of a pool), no time but those two, no key and no signature, and is not listed;
 /// - its work order is the text of the order, byte for byte;
 /// - no row is left after the offer is removed.
 #[tokio::test]
@@ -168,12 +168,13 @@ async fn an_offers_row_is_its_work_order_and_its_time_and_goes_whole() {
     };
 
     let unit = begun(at(5, 9)).await;
-    let unit = attempts.keep_offer(unit, &order, at(5, 9)).await.unwrap();
-    empty.finish(unit.unwrap()).await;
+    let unit = attempts.keep_offer(unit, &order, at(5, 9), queued(2, at(4, 8)));
+    empty.finish(unit.await.unwrap().unwrap()).await;
     let row = texts(
         &empty,
         "SELECT concat_ws(' ', org, card, turn, attempt, kind, pool,
             to_char(offered_at AT TIME ZONE 'UTC', 'HH24:MI:SS.US'),
+            priority, to_char(asked_at AT TIME ZONE 'UTC', 'HH24:MI:SS.US'),
             num_nonnulls(runner, heard_at, stopped_at, lapsed_at, signed_by, signature), listed)
         FROM attempts",
     )
@@ -187,7 +188,9 @@ async fn an_offers_row_is_its_work_order_and_its_time_and_goes_whole() {
 
     assert_eq!(
         row,
-        ["acme 00000000-0000-0000-0000-000000000007 3 2 investigate spare 10:00:05.000009 0 f"]
+        [
+            "acme 00000000-0000-0000-0000-000000000007 3 2 investigate spare 10:00:05.000009 2 10:00:04.000008 0 f"
+        ]
     );
     assert_eq!(text, [serde_json::to_string(&order).unwrap()]);
     assert_eq!(left, Vec::<String>::new());

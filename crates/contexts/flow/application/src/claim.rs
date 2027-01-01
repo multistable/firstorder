@@ -2,7 +2,7 @@
 //! What a runner (of a pool) asks of its pool's attempts: a `claim`, which hands the pool the attempts that it is to run and says which it is to remove, and a `return`, which says that one is gone. Each writes in a unit of the board's store that its caller began, and gives it back open, so that the caller keeps in the inbox, with it or not at all, what the answer says that the log is to have; an answer with no unit has written nothing.
 
 use board_application::{Store, now};
-use flow_domain::{Afterwards, GoneAttempt, Runner, free_slots, judge_claim};
+use flow_domain::{Afterwards, GoneAttempt, Runner, claim_order, free_slots, judge_claim};
 use flow_ports::{ClaimedOrder, Pools};
 use wire::Time;
 use wire::flow::{AttemptRef, ReturnedLoss, RunnerId};
@@ -60,7 +60,7 @@ pub enum Returning<U> {
     NoSuchPool,
 }
 
-/// Judges a `claim` of the pool `id` by `runner`, in `unit`, where `runner` is the pool's active one: `named` is every attempt that the pool holds, or none where `runner` could not read them all. It claims for the pool each offer (of an attempt) that waits for it, up to its free slots and unless the organisation is paused, and keeps when `runner`, each claim that the call names and each that it hands was heard, by the unit's time. The caller answers for the runner (of a pool) being the pool's own.
+/// Judges a `claim` of the pool `id` by `runner`, in `unit`, where `runner` is the pool's active one: `named` is every attempt that the pool holds, or none where `runner` could not read them all. It claims for the pool each offer (of an attempt) that waits for it, those that go first before the others as [`claim_order`] says, up to its free slots and unless the organisation is paused, and keeps when `runner`, each claim that the call names and each that it hands was heard, by the unit's time. The caller answers for the runner (of a pool) being the pool's own.
 ///
 /// It locks the pool, what the pool claimed and the offers (of an attempt) that it finds, and shares the organisation's row, so that a pause waits for it, and it for a pause.
 ///
@@ -84,8 +84,10 @@ pub async fn claim<B: Store, P: Pools<Unit = B::Unit>>(
     }
     let (unit, held) = pools.lock_claims(unit, id).await.map_err(Failure::Flow)?;
     let free = free_slots(pool.pool.slots, &held, named);
+    let (unit, queue) = pools.queue(unit, id).await.map_err(Failure::Flow)?;
+    let order = claim_order(queue.offers, queue.at);
     let (unit, offered) = pools
-        .lock_offers(unit, id, free)
+        .lock_offers(unit, id, free, &order)
         .await
         .map_err(Failure::Flow)?;
     let (unit, pause) = pools
