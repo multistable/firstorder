@@ -25,7 +25,7 @@ use wire::log::Event;
 
 use super::advance::left_investigation;
 use super::{Both, MANY, at, line};
-use held::Held;
+pub(super) use held::Held;
 
 /// A time after every other of a test, in seconds, so that an effect or a card due at any time is due by it.
 pub(super) const FAR: u32 = 100_000;

@@ -99,6 +99,7 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::ManagedElsewhere, "managed_elsewhere", "forbidden"),
     (Code::Invalid, "invalid", "invalid"),
     (Code::Busy, "busy", "transient"),
+    (Code::NoRoute, "no_route", "transient"),
     (Code::Away, "away", "transient"),
     (Code::Bug, "bug", "bug"),
     (Code::Usage, "usage", "usage"),
@@ -462,6 +463,7 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/up.json",
             "contracts/smoke.json",
             "contracts/card-view.json",
+            "contracts/card-why.json",
             "contracts/cards-page.json",
             "contracts/asks-page.json",
             "contracts/ask-view.json",
@@ -480,9 +482,11 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/boards.json",
             "contracts/settings.json",
             "contracts/tags.json",
+            "contracts/repositories.json",
             "contracts/pools.json",
             "contracts/pool-runner.json",
             "contracts/turn-host.json",
+            "contracts/deliveries.json",
         ]
     );
 }

@@ -15,13 +15,14 @@ use crate::board::plan::Plan;
 use crate::board::{
     AskView, AsksPage, CardView, CardsPage, Command, Committed, Receipt, ReplayFound, Replayed,
 };
-use crate::landing::{DeliveryArrival, ForgeAnswers};
+use crate::flow::CardWhy;
+use crate::landing::{DeliveryAnswer, DeliveryArrival, ForgeAnswers};
 use crate::log::{Entry, FeedAnswer, FeedPage};
 use crate::open::{FIELD_KEPT, KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::{Checked, PolicyWhole};
 use crate::{
-    CaseAnswers, Description, Envelope, Listing, Page, Problems, Readiness, Saying, Served,
-    SkillInstalled, SkillShown, Smoke, Unfinished, Up,
+    CaseAnswers, Description, Envelope, Listing, Page, Problems, Readiness, Refused, Saying,
+    Served, SkillInstalled, SkillShown, Smoke, Unfinished, Up,
 };
 
 mod api;
@@ -90,15 +91,13 @@ pub fn generated() -> Vec<Generated> {
             path: "contracts/receipt.json",
             text: written(receipt()),
         },
-        Generated {
-            path: "contracts/serve.json",
-            text: written(served()),
-        },
+        Generated::of("contracts/serve.json", served()),
         Generated::of("contracts/serve-sayings.json", sayings()),
         Generated::of("contracts/up.json", answered::<Up>()),
         Generated::of("contracts/smoke.json", smoked()),
         Generated::of("contracts/ready.json", schema::<Readiness>()),
         Generated::of("contracts/card-view.json", answered::<CardView>()),
+        Generated::of("contracts/card-why.json", answered::<CardWhy>()),
         Generated::of("contracts/cards-page.json", answered::<CardsPage>()),
         Generated::of("contracts/asks-page.json", answered::<AsksPage>()),
         Generated::of("contracts/ask-view.json", answered::<AskView>()),
@@ -124,16 +123,14 @@ pub fn generated() -> Vec<Generated> {
         Generated::of("contracts/policy.json", answered::<PolicyWhole>()),
     ];
     files.extend(objects::objects());
+    files.push(Generated::of("contracts/plan.json", plan()));
+    files.extend(pool::files());
     files.extend([
-        Generated::of("contracts/plan.json", plan()),
-        Generated::of("contracts/work-order.json", pool::work_order()),
-        Generated::of("contracts/pool-runner.json", pool::runner()),
-        Generated::of("contracts/turn-host.json", pool::turn_host()),
-        Generated::of("contracts/attempt-arrivals.json", pool::arrivals()),
         Generated::of(
             "contracts/delivery-arrival.json",
             schema::<DeliveryArrival>(),
         ),
+        Generated::of("contracts/deliveries.json", deliveries()),
         Generated {
             path: "contracts/api.json",
             text: format!("{:#}\n", api::api()),
@@ -271,6 +268,19 @@ fn found() -> Map<String, Value> {
     let mut root = schema::<Envelope<ForgeAnswers>>();
     open_inside(&mut root, "ForgeFailure", "why");
     own_bounded(&mut root);
+    said(root, KEPT)
+}
+
+/// Returns the definitions of what the forge is answered where it sends a delivery: what became of one that the program took, in the envelope that its endpoint writes, and a refusal of one. No shape of a delivery is published beside them, since the forge states its own.
+fn deliveries() -> Map<String, Value> {
+    let root = pool::defined(
+        "Deliveries",
+        "What the endpoint that the forge sends its deliveries to answers, each a definition: `ReceiveAnswered`, the whole answer of a delivery that the program took, which says what became of it, beside `Refused`, that of one that it refused.",
+        [
+            pool::answered::<DeliveryAnswer>("ReceiveAnswered"),
+            schema::<Refused>(),
+        ],
+    );
     said(root, KEPT)
 }
 

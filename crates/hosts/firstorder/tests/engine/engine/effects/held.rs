@@ -15,7 +15,7 @@ use super::scripted;
 
 /// A forge that a test holds open: it tells that it was asked, waits until the test lets it answer, and answers then as it was scripted; it reads a delivery at once, and answers at once what no effect asks it, the pulls of a branch, what stands on a pull and who may write. A clone is the same forge.
 #[derive(Clone)]
-pub(super) struct Held {
+pub(in crate::engine) struct Held {
     /// What it answers.
     answers: Scripted,
     /// Told once it is asked.
@@ -35,12 +35,12 @@ impl Held {
     }
 
     /// Returns the forge that holds pull 1 in `state`, and says so once it is let answer.
-    pub(super) fn holding(state: PullState) -> Self {
+    pub(in crate::engine) fn holding(state: PullState) -> Self {
         Self::answering(scripted(vec![(1, Ok(found(1, state)))]))
     }
 
     /// Waits until the forge is asked, does `meanwhile` while the asking is open, and then lets it answer, whatever `meanwhile` found.
-    pub(super) async fn while_asked<T>(&self, meanwhile: impl Future<Output = T>) -> T {
+    pub(in crate::engine) async fn while_asked<T>(&self, meanwhile: impl Future<Output = T>) -> T {
         self.asked.notified().await;
         let did = meanwhile.await;
         self.let_go.notify_one();

@@ -59,7 +59,7 @@ impl Answering {
         }
     }
 
-    /// Returns each call that it was given, in their order, written as JSON: a create's `create` and `key`; a send's `card`, `command`, `key` and `expect`; a read's `read`; for a read of the list of cards, `list`, with each thing that may narrow it, its `after` and its `limit`; for one of the list of asks, `asks`, with its `card`, its `after` and its `limit`; for a read of the feed, `feed`, with its `after` and its `card`; for the read of the policy, which carries nothing, the text `policy` alone; for a call of a pool, `pool`, and what it says under its name, `register`, `claim`, `return` or `retire`; and, for a call of a turn, its `card` and its `turn`, and what it says under its name, `report` or `end`.
+    /// Returns each call that it was given, in their order, written as JSON: a create's `create` and `key`; a send's `card`, `command`, `key` and `expect`; a read's `read`; `why` for a read of why a card waits; for a read of the list of cards, `list`, with each thing that may narrow it, its `after` and its `limit`; for one of the list of asks, `asks`, with its `card`, its `after` and its `limit`; for a read of the feed, `feed`, with its `after` and its `card`; for the read of the policy, which carries nothing, the text `policy` alone; for a read of the list of repositories, `repositories`, with its `after` and its `limit`, and for one of a repository, its `repository`; for a call of a pool, `pool`, and what it says under its name, `register`, `claim`, `return` or `retire`; and, for a call of a turn, its `card` and its `turn`, and what it says under its name, `report` or `end`.
     #[must_use]
     pub fn calls(&self) -> Vec<Value> {
         self.calls.borrow().clone()
@@ -77,6 +77,7 @@ impl Transport for Answering {
                 expect,
             } => json!({"card": card, "command": command, "key": key.as_str(), "expect": expect}),
             Call::Read { card } => json!({"read": card}),
+            Call::Why { card } => json!({"why": card}),
             Call::List {
                 filter,
                 after,
@@ -87,6 +88,10 @@ impl Transport for Answering {
             }
             Call::Feed { after, card } => json!({"feed": {"after": after, "card": card}}),
             Call::Policy => json!("policy"),
+            Call::Repositories { after, limit } => {
+                json!({"repositories": {"after": after, "limit": limit}})
+            }
+            Call::Repository { repository } => json!({"repository": repository}),
             Call::Register { pool, call } => json!({"pool": pool, "register": call}),
             Call::Claim { pool, call } => json!({"pool": pool, "claim": call}),
             Call::Return { pool, call } => json!({"pool": pool, "return": call}),

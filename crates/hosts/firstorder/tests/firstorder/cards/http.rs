@@ -64,7 +64,7 @@ impl Canned {
 }
 
 /// Returns the request that `connection` sends, once it was answered `answer`.
-pub(super) fn answered(connection: &mut (impl Read + Write), answer: &[u8]) -> Vec<u8> {
+pub(crate) fn answered(connection: &mut (impl Read + Write), answer: &[u8]) -> Vec<u8> {
     let asked = request(connection);
     // A client that reads no further than its bound may close the connection before the whole answer is written.
     connection.write_all(answer).ok();

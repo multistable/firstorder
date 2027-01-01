@@ -36,6 +36,11 @@ pub enum Call<'a> {
         /// The card, by its id or its key.
         card: &'a str,
     },
+    /// Reads why the card waits that `card` names, by its id or its key.
+    Why {
+        /// The card, by its id or its key.
+        card: &'a str,
+    },
     /// Reads a page of the list of the open cards, with the counts beside it.
     List {
         /// What narrows the list.
@@ -63,6 +68,18 @@ pub enum Call<'a> {
     },
     /// Reads the policy in force, whole.
     Policy,
+    /// Reads a page of the list of the repositories.
+    Repositories {
+        /// The repository after which the page begins, by its id; the first by its id where it is absent.
+        after: Option<&'a Id>,
+        /// The most repositories that the page holds.
+        limit: usize,
+    },
+    /// Reads one repository.
+    Repository {
+        /// The repository.
+        repository: &'a Id,
+    },
     /// Makes the call `register` of `pool`, as one of its runners does.
     Register {
         /// The pool.
@@ -116,6 +133,9 @@ impl Call<'_> {
     pub(crate) fn again(&self) -> String {
         match *self {
             Self::Read { card: _ } => "Read the card again once the server answers.".to_owned(),
+            Self::Why { card: _ } => {
+                "Ask again why the card waits once the server answers.".to_owned()
+            }
             Self::List {
                 filter: _,
                 after: _,
@@ -130,6 +150,12 @@ impl Call<'_> {
                 "Read the feed again once the server answers.".to_owned()
             }
             Self::Policy => "Read the policy again once the server answers.".to_owned(),
+            Self::Repositories { after: _, limit: _ } => {
+                "List the repositories again once the server answers.".to_owned()
+            }
+            Self::Repository { repository: _ } => {
+                "Read the repository again once the server answers.".to_owned()
+            }
             Self::Create { create: _, key }
             | Self::Send {
                 card: _,

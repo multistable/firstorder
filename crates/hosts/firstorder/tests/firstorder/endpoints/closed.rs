@@ -14,7 +14,7 @@ use wire::board::ActorId;
 
 use crate::calls::{CARD, OTHER};
 use crate::calls::{
-    boards_of, by, cards_of, create, feed_of, http, kept_token, pairs, policy_of, read, served,
+    boards_of, by, cards_of, create, feed_of, http, kept_token, pairs, policy_of, read, served, why,
 };
 use crate::policy::folder;
 use crate::serve::{LOCAL, fresh, local};
@@ -53,13 +53,14 @@ impl Doors {
         card["result"].clone()
     }
 
-    /// Holds that Rosa is answered of the card that `named` names as of the one that `missing` names, which is not there: as she reads it, and as she comments on it.
+    /// Holds that Rosa is answered of the card that `named` names as of the one that `missing` names, which is not there: as she reads it, as she asks why it waits, and as she comments on it.
     fn hides(&self, named: &str, missing: &str) {
         let comment = json!({ "comment": id(90), "body": "Seen." });
         let asked = [named, missing].map(|card| {
             let (key, path) = (format!("on-{card}"), format!("/{card}/comment"));
             [
                 read(self.listen, &self.rosa, card),
+                why(self.listen, &self.rosa, card),
                 self.sent(&self.rosa, &key, &path, &comment),
             ]
         });
@@ -228,12 +229,12 @@ async fn made_member(test: &TestDatabase, member: ActorId) {
     unit.finish().await.unwrap();
 }
 
-/// A board that the policy closes tells a member who holds nothing on it nothing, by any endpoint: its card is as one that is not there, by its id and by its key, for a read and for a command; the feed leaves its lines out; the list of the cards leaves it out, and its count too; the list of the boards leaves it out, and out of their count, and a read of it is as one of a board that is not there; the list of the asks leaves out one that it holds for everyone; a create that names no board does not count it; a create that grows out of its card takes nothing from it; the whole policy, which states the board, is refused; and the member is named neither the card's owner nor its engineer. An id of its card on an open card says that a card exists, and nothing more.
+/// A board that the policy closes tells a member who holds nothing on it nothing, by any endpoint: its card is as one that is not there, by its id and by its key, for a read, for why it waits and for a command; the feed leaves its lines out; the list of the cards leaves it out, and its count too; the list of the boards leaves it out, and out of their count, and a read of it is as one of a board that is not there; the list of the asks leaves out one that it holds for everyone; a create that names no board does not count it; a create that grows out of its card takes nothing from it; the whole policy, which states the board, is refused; and the member is named neither the card's owner nor its engineer. An id of its card on an open card says that a card exists, and nothing more.
 ///
-/// Scenario: the program serves the organisation `local`, whose policy closes the board `ops` and leaves `fo` open. Its first admin creates a card on `ops`, whose key is `OPS-1`, puts an ask for everyone on it, and creates another on `fo`, which grows out of it. Rosa, whom the policy does not list, creates a card that names no board, and is then given the role `member`. She reads the first card, and comments on it, by its id and by its key; reads the second; reads the feed, whole and of the first card; is listed the cards, whole, on `ops`, and on `attic`, a board that the policy does not state; is listed the boards, and reads `ops` and `attic`; is listed the asks, whole, of the first card, and of one that is not there; reads the whole policy; creates a card that names no board, one on `ops`, and one that grows out of the first card; and the admin gives her the first card as its owner and as its engineer.
+/// Scenario: the program serves the organisation `local`, whose policy closes the board `ops` and leaves `fo` open. Its first admin creates a card on `ops`, whose key is `OPS-1`, puts an ask for everyone on it, and creates another on `fo`, which grows out of it. Rosa, whom the policy does not list, creates a card that names no board, and is then given the role `member`. She reads the first card, asks why it waits, and comments on it, by its id and by its key; reads the second; reads the feed, whole and of the first card; is listed the cards, whole, on `ops`, and on `attic`, a board that the policy does not state; is listed the boards, and reads `ops` and `attic`; is listed the asks, whole, of the first card, and of one that is not there; reads the whole policy; creates a card that names no board, one on `ops`, and one that grows out of the first card; and the admin gives her the first card as its owner and as its engineer.
 ///
 /// Expected behavior:
-/// - each read of the first card, and each comment, is 404 `no_card`, in the words of a card that is not there;
+/// - each read of the first card, each answer to why it waits, and each comment, is 404 `no_card`, in the words of a card that is not there;
 /// - the second is read, and holds the first's id as what it grew out of; the feed holds lines of the second card and none of the first, and of the first alone no line; and none of the three holds the first's key or its title;
 /// - the whole list holds the second card and her own, and counts two; and the list of `ops` is that of `attic`, word for word, which holds no card and no count;
 /// - the list of the boards holds `fo` alone, of one in all, and neither the id nor the prefix of `ops`; and the read of `ops` is 404 `no_object`, as that of `attic` is, word for word;

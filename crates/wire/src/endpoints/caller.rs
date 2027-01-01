@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The endpoint that tells a caller who they are: its path, where a router mounts it, and its row of the table.
 //!
-//! It is the one endpoint of the table whose path names no organisation: [`Endpoint::names_its_organisation`] says so, and whatever walks the table asks that.
+//! It is the one endpoint that a credential opens whose path names no organisation: [`Endpoint::names_its_organisation`] says so, and whatever walks the table asks that.
 
 use super::table::{
     Address, Answers, Asks, Endpoint, Method, PEOPLE_AND_AUTOMATIONS, Shape, Takes,

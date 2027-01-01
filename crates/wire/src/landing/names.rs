@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The names by which landing's shapes refer to the forge's things: a repository, a pull, a branch, a commit, an account, a file's path, a named status, the beginning of a named status's name and a delivery's event.
+//! The names by which landing's shapes refer to the forge's things: a repository, by its name and by its number, a pull, a branch, a card's among them, a commit, an account, a file's path, a named status, the beginning of a named status's name and a delivery's event.
 //!
-//! Each is a type of its own, read from text by one function, which refuses a malformed one, so that a branch is never passed for a login.
+//! Each is a type of its own, read from text by one function, or a number by another, which refuses a malformed one, so that a branch is never passed for a login.
 
 use std::fmt::{self, Display, Formatter, Write as _};
-use std::num::NonZeroU32;
+use std::num::{NonZeroU32, NonZeroU64};
 use std::str::FromStr;
 
 use schemars::{JsonSchema, Schema};
 use serde::{Deserialize, Serialize};
 
-use crate::board::name;
+use crate::board::{CardKey, GREATEST_EXACT, name};
 use crate::{Code, Refusal};
 
 name!(
@@ -18,6 +18,15 @@ name!(
     BranchName,
     "branch's name"
 );
+
+impl BranchName {
+    /// Returns the branch of the card whose key is `key`, the same in every repository: `fo/`, and the key as it is written. The form is written here alone, and whoever names a card's branch, or asks whether a branch is one, takes it from here.
+    #[must_use]
+    pub fn of_card(key: &CardKey) -> Self {
+        Self::named(&format!("fo/{key}"))
+    }
+}
+
 name!(
     /// An account of the forge, by its login.
     Login,
@@ -139,6 +148,11 @@ impl RepositoryName {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// Returns the name's second part, which its owner gives the repository.
+    pub(crate) fn second(&self) -> &str {
+        self.0.split_once('/').map_or("", |(_, name)| name)
+    }
 }
 
 impl TryFrom<String> for RepositoryName {
@@ -180,6 +194,38 @@ impl FromStr for RepositoryName {
 impl Display for RepositoryName {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.0)
+    }
+}
+
+/// A repository's number at the forge, which the forge gives it and by which it is still the same one under another name or another owner: from 1, at most 2^53 − 1.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(try_from = "u64")]
+pub struct RepositoryNumber(
+    #[schemars(range(min = 1, max = 9_007_199_254_740_991_u64))] NonZeroU64,
+);
+
+impl TryFrom<u64> for RepositoryNumber {
+    type Error = Refusal;
+
+    /// Reads a repository's number, and refuses 0 and any number past 2^53 − 1.
+    fn try_from(n: u64) -> Result<Self, Refusal> {
+        NonZeroU64::new(n)
+            .filter(|n| n.get() <= GREATEST_EXACT)
+            .map(Self)
+            .ok_or_else(|| {
+                Refusal::new(
+                    Code::BadRef,
+                    "A repository's number at the forge is a whole number from 1 to 9007199254740991.",
+                )
+            })
+    }
+}
+
+impl Display for RepositoryNumber {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        Display::fmt(&self.0, formatter)
     }
 }
 

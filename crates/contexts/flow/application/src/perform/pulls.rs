@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The effect that reads a card's pulls: whether the card owes it, what a look at the card finds to ask the forge for, and what the reading owes the card's log. A repeat of it is safe, since a read changes nothing at the forge, and a state that the log holds already is not written again.
+//! The effect that reads a card's pulls: whether the card owes it, and what the kind gives of its own, as [`Kind`] says: the card's lock, what a look at the card finds to ask the forge for, the one asking and the rest (of the forge) that it begins, what the reading owes the card's log, and the card's line of a reading whose tries have failed for an hour. A repeat of it is safe, since a read changes nothing at the forge, and a state that the log holds already is not written again.
 
-use board_application::{Act, Card, Judging, Read, Store, act, gate, lines};
+use board_application::{Act, Card, Judging, Read, Store, act, gate, lines, lock};
 use flow_domain::{EffectKind, KeptEffect, Looked, Run, due_a_read, fold, next_read};
 use flow_ports::{Effects, Failure as Flow};
-use landing_application::{Asking, Failed};
+use landing_application::{Asking, Failed, Landing};
 use wire::Time;
-use wire::board::{CardId, LinkAdded, LinkId, LinkKind};
+use wire::board::{ActorId, CardId, LinkAdded, LinkId, LinkKind};
 use wire::landing::PullState;
+use wire::log::Event;
 
-use crate::advance::unwritten;
+use super::kind::{Kind, Rest};
+use crate::advance::{free, unwritten};
 use crate::{EngineParts, Failure};
 
 /// How long, in seconds, the engine asks the forge nothing after an asking that the forge itself failed, where the forge named no time when it takes questions again: the rest, which bounds how often a forge that is away is asked, once a minute at most.
@@ -65,108 +67,179 @@ pub(crate) async fn owe<E: Effects>(
     }
 }
 
+/// The kind (of an effect) that reads a card's pulls, over what it runs on in the card's organisation.
+pub(super) struct ReadPulls<'a, B> {
+    /// The board's store, which holds the card and its log.
+    board: &'a B,
+    /// Landing, which asks the forge.
+    landing: &'a Landing,
+    /// The platform's actor, which the lines are written by.
+    actor: ActorId,
+}
+
+impl<'a, B> ReadPulls<'a, B> {
+    /// Returns the kind over `parts`, those of the card's organisation.
+    pub(super) fn over<F, T, E, A, S>(parts: &'a EngineParts<B, F, T, E, A, S>) -> Self {
+        Self {
+            board: &parts.board,
+            landing: &parts.landing,
+            actor: parts.actor,
+        }
+    }
+}
+
 /// What a look at a card that owes the reading of its pulls finds.
 pub(super) struct Look {
-    /// The card, as the unit that locked it read it.
-    pub(super) card: Box<Card>,
+    /// The card, as the unit that locked it read it, or as the unit's last line on it left it.
+    card: Box<Card>,
     /// Its run, by its whole log.
     run: Run,
     /// Its links that are due a read, one at least, in the order of their ids: what a try of the reading asks the forge for.
-    pub(super) links: Vec<LinkAdded>,
+    links: Vec<LinkAdded>,
 }
 
-/// Judges by `judging`, the policy in force, whether a card owes the reading of its pulls, given `read`, what `unit` read of the card as it locked it: it does while a link of it is due a read, by its whole log. None where it owes none, as of a card that the board does not hold, that holds a line of a newer program's, or whose board the policy does not state. The unit that begins a try asks this before the forge is asked, and the unit that settles the try asks it again, so that the two never judge apart.
-///
-/// It does not ask whether the card is closed. One that is owes its reading until the advance that retires its run, and a read of its pulls costs a question alone.
-///
-/// # Errors
-///
-/// [`Failure::Board`] where the board's store fails.
-pub(super) async fn look<B: Store>(
-    board: &B,
-    unit: B::Unit,
-    judging: &Judging,
-    read: Option<Read>,
-) -> Result<(B::Unit, Option<Look>), Failure> {
-    let Some(card) = readable(read).filter(|card| gate(card, judging).is_some()) else {
-        return Ok((unit, None));
-    };
-    let (unit, run) = folded(board, unit, card.id).await?;
-    let links: Vec<LinkAdded> = due_links(&card, &run).cloned().collect();
-    let look = Look { card, run, links };
-    Ok((unit, (!look.links.is_empty()).then_some(look)))
+impl Look {
+    /// Returns what a look at `card`, whose run is `run`, finds: none where no link of it is due a read.
+    fn at(card: Box<Card>, run: Run) -> Option<Self> {
+        let links: Vec<LinkAdded> = due_links(&card, &run).cloned().collect();
+        (!links.is_empty()).then_some(Self { card, run, links })
+    }
 }
 
-/// What a try of the reading brought back, to be recorded in the unit that settles the try, at the unit's time.
-pub(super) struct Recording<'a, B, F, T, E, A, S> {
-    /// The engine's parts in the card's organisation.
-    pub(super) parts: &'a EngineParts<B, F, T, E, A, S>,
-    /// The policy in force.
-    pub(super) judging: &'a Judging,
-    /// The try.
-    pub(super) tried: &'a KeptEffect,
-    /// What the forge answered.
-    pub(super) asking: &'a Asking,
-    /// When the forge's rest ends, where the forge itself failed the asking.
-    pub(super) rests: Option<Time>,
-    /// The unit's time.
-    pub(super) at: Time,
-}
+impl<B: Store> Kind for ReadPulls<'_, B> {
+    type Unit = B::Unit;
+    /// What the lock read of the card, none where the board holds no such card.
+    type Held = Option<Read>;
+    type Look = Look;
+    type Answer = Asking;
 
-impl<B: Store, F, T, E, A, S> Recording<'_, B, F, T, E, A, S> {
-    /// Writes in `unit`, as the platform's, the line of the state that the reading owes the card's log of each link that is due a read now and that it reached, given `read`, what the unit read of the card as it locked it; and returns the card as those lines left it with the effect as the try leaves it, or none where the card owes it no more: where [`look`] finds so, or where no link of it is due a read once those lines are written.
-    ///
-    /// # Errors
-    ///
-    /// [`Failure::HeadBusy`] where another unit holds the head of the organisation's log for longer than the lock is waited for; [`Failure::Board`] where the board's store fails; and [`Failure::Refused`] where the board refuses a line, which it does with none of these.
-    pub(super) async fn keep(
+    async fn hold_if_free(
         &self,
         unit: B::Unit,
-        read: Option<Read>,
-    ) -> Result<(B::Unit, Option<(Box<Card>, KeptEffect)>), Failure> {
-        let board = &self.parts.board;
-        let (unit, look) = look(board, unit, self.judging, read).await?;
+        effect: &KeptEffect,
+    ) -> Result<Option<(B::Unit, Option<Read>)>, Failure> {
+        let freed = free(self.board, unit, effect.card).await;
+        freed.map_err(Failure::Board)
+    }
+
+    async fn hold(
+        &self,
+        unit: B::Unit,
+        effect: &KeptEffect,
+    ) -> Result<(B::Unit, Option<Read>), Failure> {
+        let locked = lock(self.board, unit, effect.card).await;
+        locked.map_err(Failure::Board)
+    }
+
+    /// A card owes the reading while a link of it is due a read, by its whole log. None where it owes none, as of a card that the board does not hold, that holds a line of a newer program's, or whose board the policy does not state.
+    ///
+    /// It does not ask whether the card is closed. One that is owes its reading until the advance that retires its run, and a read of its pulls costs a question alone.
+    async fn look(
+        &self,
+        unit: B::Unit,
+        judging: &Judging,
+        held: Option<Read>,
+    ) -> Result<(B::Unit, Option<Look>), Failure> {
+        let Some(card) = readable(held).filter(|card| gate(card, judging).is_some()) else {
+            return Ok((unit, None));
+        };
+        let (unit, run) = folded(self.board, unit, card.id).await?;
+        Ok((unit, Look::at(card, run)))
+    }
+
+    async fn call(&self, look: Look) -> Asking {
+        self.landing.read(&look.links).await
+    }
+
+    fn rest(asking: &Asking, at: Time) -> Option<Rest> {
+        let failed = asking.failed()?;
+        Some(Rest {
+            failed,
+            until: rest_until(failed, at),
+        })
+    }
+
+    /// Writes, as the platform's, the line of the state that the reading owes the card's log of each link that is due a read now and that it reached. The card owes the reading no more where [`Kind::look`] finds so, or where no link of it is due a read once those lines are written. The board refuses none of these lines.
+    async fn record(
+        &self,
+        unit: B::Unit,
+        judging: &Judging,
+        held: Option<Read>,
+        tried: &KeptEffect,
+        asking: &Asking,
+        at: Time,
+    ) -> Result<(B::Unit, Option<(Look, KeptEffect)>), Failure> {
+        let (unit, look) = self.look(unit, judging, held).await?;
         let Some(Look { card, run, links }) = look else {
             return Ok((unit, None));
         };
         let due: Vec<LinkId> = links.iter().map(|link| link.link).collect();
-        let owed = self.owed(&due, &run);
+        let owed = owed(asking, &due, &run);
         let (unit, card, run) = if owed.is_empty() {
             (unit, card, run)
         } else {
             let found = Act::Found {
                 card: &card,
                 found: &owed,
-                actor: self.parts.actor,
+                actor: self.actor,
             };
-            let acted = act(board, unit, self.judging, found).await;
+            let acted = act(self.board, unit, judging, found).await;
             let (unit, acted) = acted.map_err(unwritten)?;
             let acted = acted.map_err(Failure::Refused)?;
             let run = acted.entries.iter().fold(run, fold);
             (unit, acted.card.map_or(card, Box::new), run)
         };
-        if due_links(&card, &run).next().is_none() {
-            return Ok((unit, None));
-        }
-        let next = next_read(*self.tried, self.looked(&due), self.at);
-        Ok((unit, Some((card, next))))
+        let next = next_read(*tried, looked(asking, &due, at), at);
+        Ok((unit, Look::at(card, run).map(|look| (look, next))))
     }
 
-    /// Returns the state that the reading owes the card's log of each of `due` that it reached, given what `run` holds of its pull, in the order of `due`.
-    fn owed(&self, due: &[LinkId], run: &Run) -> Vec<(LinkId, PullState)> {
-        due.iter()
-            .filter(|link| self.asking.reached(link))
-            .filter_map(|link| Some((*link, self.asking.owed(link, run.pulls.get(link))?)))
-            .collect()
-    }
-
-    /// Returns what the reading is, judged against `due`, the links that the unit finds due a read.
-    fn looked(&self, due: &[LinkId]) -> Looked {
-        match self.rests {
-            Some(rests) => Looked::Failed { rests },
-            None if due.iter().all(|link| self.asking.reached(link)) => Looked::Reached,
-            None => Looked::Short,
+    /// Writes, as the platform's, the line (of the log) that the failure at `at` owes the card, as [`KeptEffect::told`] says, where the card's log does not hold it already, so that each time from which the reading fails is told once. The log is read only where a line is owed. The board refuses none of these lines.
+    async fn tell(
+        &self,
+        unit: B::Unit,
+        judging: &Judging,
+        look: &Look,
+        effect: &KeptEffect,
+        at: Time,
+    ) -> Result<B::Unit, Failure> {
+        let Some(line) = effect.told(at) else {
+            return Ok(unit);
+        };
+        let card = &look.card;
+        let read = lines(self.board, unit, card.id).await;
+        let (unit, entries) = read.map_err(Failure::Board)?;
+        let told = Event::EffectFailed(line.clone());
+        if entries.iter().any(|entry| entry.event == told) {
+            return Ok(unit);
         }
+        let telling = Act::EffectFailed {
+            card,
+            failed: &line,
+            actor: self.actor,
+        };
+        let acted = act(self.board, unit, judging, telling).await;
+        let (unit, acted) = acted.map_err(unwritten)?;
+        acted.map_err(Failure::Refused)?;
+        Ok(unit)
+    }
+}
+
+/// Returns the state that the reading which found `asking` owes the card's log of each of `due` that it reached, given what `run` holds of its pull, in the order of `due`.
+fn owed(asking: &Asking, due: &[LinkId], run: &Run) -> Vec<(LinkId, PullState)> {
+    due.iter()
+        .filter(|link| asking.reached(link))
+        .filter_map(|link| Some((*link, asking.owed(link, run.pulls.get(link))?)))
+        .collect()
+}
+
+/// Returns what the reading which found `asking` is, judged at `at` against `due`, the links that the unit finds due a read.
+fn looked(asking: &Asking, due: &[LinkId], at: Time) -> Looked {
+    match asking.failed() {
+        Some(failed) => Looked::Failed {
+            rests: rest_until(failed, at),
+        },
+        None if due.iter().all(|link| asking.reached(link)) => Looked::Reached,
+        None => Looked::Short,
     }
 }
 

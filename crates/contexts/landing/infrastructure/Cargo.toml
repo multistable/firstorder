@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-landing-infrastructure"
-description = "Landing's adapters: the forge, read on GitHub, and its deliveries, told from anyone else's and read into what they say."
+description = "Landing's adapters: the forge, read on GitHub, its deliveries, told from anyone else's and read into what they say, and a repository's workflows, each read from its file."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -32,12 +32,16 @@ octocrab = { version = "0.55.6", default-features = false }
 outward.workspace = true
 # GitHub's pull, read into the fields that the adapter reads.
 serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
+# A workflow's file, which is YAML that anyone may have written.
+serde-saphyr.workspace = true
 serde_json.workspace = true
 wire.workspace = true
 
 [dev-dependencies]
 # The suite that the adapter is held to, as every forge is.
 landing-ports = { workspace = true, features = ["suite"] }
+# The files that the reader of a workflow may not panic on.
+proptest.workspace = true
 # A test's runtime; a server that answers a body shorter than it said, or a byte at a time,
 # which the stand-in cannot; and `test-util`, a clock that moves by itself where every task
 # waits, so that no test waits out the longest wait.

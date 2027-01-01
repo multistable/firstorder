@@ -4,7 +4,7 @@
 use std::future::ready;
 
 use firstorder_flow_processes::{
-    FailedTry, NotPerformed, READS_A_BEAT, Rotation, Told, Tried, beat, run,
+    EFFECTS_A_BEAT, FailedTry, NotPerformed, Rotation, Told, Tried, beat, run,
 };
 use flow_application::{Advanced, Failed, Failure, Performed, Rest, TRY_SECONDS};
 
@@ -35,7 +35,7 @@ const fn failed_with(failure: Failure) -> FailedTry {
     }
 }
 
-/// A beat performs an organisation's effects after its cards, the earliest due first, and at most [`READS_A_BEAT`] of them, whether or not a card of the organisation is due.
+/// A beat performs an organisation's effects after its cards, the earliest due first, and at most [`EFFECTS_A_BEAT`] of them, whether or not a card of the organisation is due.
 ///
 /// Scenario: an engine beats once; `acme` owes twelve effects, those of cards 1 to 12, in that order; for one engine card 1 is due too, and for another no card is.
 ///
@@ -44,7 +44,7 @@ const fn failed_with(failure: Failure) -> FailedTry {
 /// - the beat answers each of the ten with what became of it.
 #[tokio::test]
 async fn a_beat_performs_at_most_its_effects_after_its_cards() {
-    assert_eq!(READS_A_BEAT.get(), 10);
+    assert_eq!(EFFECTS_A_BEAT.get(), 10);
     for due in [vec![card(1)], vec![]] {
         let engine = StandIn::new(&[Some(lease(1))], &due, None);
         let engine = (1..=12).fold(engine, |engine, n| {
@@ -57,7 +57,7 @@ async fn a_beat_performs_at_most_its_effects_after_its_cards() {
         assert_eq!(engine.tried(), ten);
         let calls = engine.calls();
         let owed = calls.len() - 11;
-        assert_eq!(calls[owed], Call::Owed(READS_A_BEAT));
+        assert_eq!(calls[owed], Call::Owed(EFFECTS_A_BEAT));
         let advances: Vec<_> = due
             .iter()
             .map(|card| Call::Advance(lease(1).number, *card))

@@ -40,11 +40,11 @@ fn what_a_delivery_says_names_the_pull_that_something_was_done_to() {
     let pull: PullRef = "multistable/firstorder#12".parse().unwrap();
     let repository = || pull.repository.clone();
     let commit = || "4b825dc642cb6eb9a060e54bf8d69288fbee4904".parse().unwrap();
-    let by = || Account::Person("ada".parse().unwrap());
+    let by = || Some(Account::Person("ada".parse().unwrap()));
     let named = [
         Said::Pull {
             pull: pull.clone(),
-            latest: commit(),
+            latest: Some(commit()),
             act: PullAct::Updated,
         },
         Said::Review {
