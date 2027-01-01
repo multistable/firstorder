@@ -32,7 +32,7 @@ use crate::serve::{LOCAL, LOOPBACK};
 const WORDS: &str = "Tapirwords";
 
 /// The word by which each endpoint of the table names itself in its answers, beside the endpoint's name. It is written by hand, from no row and no answer, so that an endpoint that is added fails the walk until its word stands here.
-const NAMED: [(&str, &str); 79] = [
+const NAMED: [(&str, &str); 83] = [
     ("caller.read", "caller"),
     ("cards.list", "cards"),
     ("cards.create", "create"),
@@ -53,6 +53,8 @@ const NAMED: [(&str, &str); 79] = [
     ("cards.note", "note"),
     ("cards.tag", "tag"),
     ("cards.untag", "untag"),
+    ("cards.pause", "pause"),
+    ("cards.resume", "resume"),
     ("cards.link", "link"),
     ("cards.unlink", "unlink"),
     ("cards.attach", "attach"),
@@ -102,6 +104,8 @@ const NAMED: [(&str, &str); 79] = [
     ("turns.note", "note"),
     ("turns.tag", "tag"),
     ("turns.untag", "untag"),
+    ("turns.pause", "pause"),
+    ("turns.resume", "resume"),
     ("turns.link", "link"),
     ("turns.unlink", "unlink"),
     ("turns.attach", "attach"),

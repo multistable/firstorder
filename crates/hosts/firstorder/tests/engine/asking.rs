@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's endpoints, and landing's, served in a test's own process, at a free port of this machine, and asked over HTTP, with the keys that know the attempt tokens of a test. The built program serves them too, whose tests are in `firstorder`, in `endpoints/runners.rs`, `endpoints/every.rs` and `serve/deliveries.rs`.
+//! The flow's endpoints, the board's and landing's, served in a test's own process, at a free port of this machine, and asked over HTTP, with the keys that know the attempt tokens of a test. The built program serves them too, whose tests are in `firstorder`, in `endpoints/runners.rs`, `endpoints/every.rs` and `serve/deliveries.rs`.
 
 use std::future::{Future, ready};
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};

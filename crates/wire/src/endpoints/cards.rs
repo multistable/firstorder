@@ -86,7 +86,7 @@ pub(super) const CARDS: &[Endpoint] = &[
     asking(
         "split",
         Permission::CardSplit,
-        "Splits a card's work among new cards.",
+        "Splits a card's work among new cards. A paused card is refused `held`: it is split once it is resumed.",
     ),
     asking(
         "take",
@@ -127,12 +127,22 @@ pub(super) const CARDS: &[Endpoint] = &[
     asking(
         "tag",
         Permission::CardTag,
-        "Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop.",
+        "Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop. The tag `paused` asks `card.tag` of everyone, and is refused `reserved_tag` to every caller whom the check lets through: `pause` puts it on.",
     ),
     asking(
         "untag",
         Permission::CardTag,
-        "Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop; and so does one that the policy declares and the card does not carry.",
+        "Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop; and so does one that the policy declares and the card does not carry. The tag `paused` asks `card.tag` of everyone, and is refused `reserved_tag` to every caller whom the check lets through: `resume` takes it off.",
+    ),
+    asking(
+        "pause",
+        Permission::CardPause,
+        "Pauses a card, so that none of its turns runs until it is resumed. It puts the tag `paused` on the card. An engineer sends it, or an agent on their laptop, and never a turn.",
+    ),
+    asking(
+        "resume",
+        Permission::CardPause,
+        "Resumes a paused card, whose work goes on where it stood. It takes the tag `paused` off the card. An engineer sends it, whoever paused the card; an agent on their laptop is refused it, `person_only`, where anybody but that engineer paused it, or the program; and never a turn.",
     ),
     asking(
         "link",

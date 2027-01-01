@@ -11,15 +11,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use board_infrastructure::PostgresStore;
 use board_infrastructure::testing::{DatabaseRole, Empty, bound_to};
 use firstorder_board_application::{
-    Addressed, Judging, Sender, Sent, Store, access, follow, keep_policy_files,
+    Addressed, Declared, Judging, Sender, Sent, Store, access, follow, keep_policy_files,
 };
 use wire::Refusal;
 use wire::access::{At, Caller, GrantGiven, GrantId, OrganisationId, Role, Surface, To};
 use wire::board::{
     ActorId, BoardId, CardId, CardView, Command, CommandKey, Comment, CommentId, Committed, Create,
-    PolicyNumber, Seq,
+    PolicyNumber, Seq, TagId,
 };
-use wire::policy::{Policy, default_board};
+use wire::policy::{Hold, Policy, Stops, default_board};
 
 /// The organisation of every caller of the tests.
 pub(crate) const ORGANISATION: &str = "acme";
@@ -135,6 +135,21 @@ pub(crate) fn judging(boards: &[&str]) -> Judging {
         roles: BTreeMap::from([(person(), Role::Engineer), (first_owner(), Role::Owner)]),
         first_owner: Some(first_owner()),
     }
+}
+
+/// Returns the tag `paused` as a policy declares it, by its id: a hold of turns and nothing else.
+pub(crate) fn paused_tag() -> (TagId, Declared) {
+    let declared = Declared {
+        group: None,
+        setters: Vec::new(),
+        route: None,
+        card_type: None,
+        acceptance: None,
+        hold: Some(Hold { what: Stops::Turns }),
+        runner: None,
+        requires: Vec::new(),
+    };
+    ("paused".parse().unwrap(), declared)
 }
 
 /// Returns `judging` with its board `closed` closed, and every other open: where it states no such board, every one is open.

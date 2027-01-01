@@ -35,7 +35,7 @@ pub enum Permission {
     /// Name a card's engineer or its owner.
     #[serde(rename = "card.assign")]
     CardAssign,
-    /// Add or remove a tag that the policy does not declare, or remove one that the card carries and that is not in effect; and, from anywhere but a laptop, add or remove any other whose `set_by` names whoever does it.
+    /// Add or remove a tag that the policy does not declare, or remove one that the card carries and that is not in effect; and, from anywhere but a laptop, add or remove any other whose `set_by` names whoever does it; but for `paused`, which `card.pause` alone moves.
     #[serde(rename = "card.tag")]
     CardTag,
     /// Close a card, done or dropped with its reason.
@@ -89,13 +89,13 @@ pub enum Permission {
     /// Stop a card's running turn.
     #[serde(rename = "card.stop")]
     CardStop,
-    /// Pause a card or a project, and resume it.
+    /// Pause a card or a project, and resume it. Whoever holds it from a laptop resumes what that laptop's own person paused, and nothing else.
     #[serde(rename = "card.pause")]
     CardPause,
     /// Blank a text everywhere it was copied.
     #[serde(rename = "card.redact")]
     CardRedact,
-    /// Add or remove a tag that the policy declares, where its `set_by` does not name whoever does it, or from a laptop; but to remove one that the card carries and that is not in effect asks `card.tag`.
+    /// Add or remove a tag that the policy declares, but for `paused`, which `card.pause` alone moves, where its `set_by` does not name whoever does it, or from a laptop; but to remove one that the card carries and that is not in effect asks `card.tag`.
     #[serde(rename = "card.tag_guarded")]
     CardTagGuarded,
     /// Give a trial's verdict.
@@ -365,7 +365,6 @@ impl Permission {
             | Self::CardWaive
             | Self::CardRaise
             | Self::CardStop
-            | Self::CardPause
             | Self::CardRedact
             | Self::CardTagGuarded
             | Self::CardQuarantine
@@ -409,6 +408,7 @@ impl Permission {
             | Self::CardCheck
             | Self::CardProof
             | Self::CardRestart
+            | Self::CardPause
             | Self::PlanBrief
             | Self::PrivateRead
             | Self::TranscriptRead

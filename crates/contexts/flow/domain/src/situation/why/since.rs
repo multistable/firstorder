@@ -47,6 +47,7 @@ impl Known<'_> {
                 Step::Stop {
                     turn: _,
                     attempt: _,
+                    cause: _,
                 }
                 | Step::End {
                     turn: _,
@@ -90,6 +91,7 @@ impl Known<'_> {
             | Step::Stop {
                 turn: _,
                 attempt: _,
+                cause: _,
             }
             | Step::End {
                 turn: _,

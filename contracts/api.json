@@ -520,7 +520,7 @@
     "/v1/orgs/{org}/cards/{card}/split": {
       "post": {
         "operationId": "cards.split",
-        "description": "Splits a card's work among new cards.",
+        "description": "Splits a card's work among new cards. A paused card is refused `held`: it is split once it is resumed.",
         "security": [
           {
             "token": [
@@ -1060,7 +1060,7 @@
     "/v1/orgs/{org}/cards/{card}/tag": {
       "post": {
         "operationId": "cards.tag",
-        "description": "Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop.",
+        "description": "Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop. The tag `paused` asks `card.tag` of everyone, and is refused `reserved_tag` to every caller whom the check lets through: `pause` puts it on.",
         "security": [
           {
             "token": [
@@ -1120,7 +1120,7 @@
     "/v1/orgs/{org}/cards/{card}/untag": {
       "post": {
         "operationId": "cards.untag",
-        "description": "Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop; and so does one that the policy declares and the card does not carry.",
+        "description": "Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop; and so does one that the policy declares and the card does not carry. The tag `paused` asks `card.tag` of everyone, and is refused `reserved_tag` to every caller whom the check lets through: `resume` takes it off.",
         "security": [
           {
             "token": [
@@ -1149,6 +1149,126 @@
             "application/json": {
               "schema": {
                 "$ref": "commands.json#/$defs/untag"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "committed.json#/$defs/Answered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "committed.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org}/cards/{card}/pause": {
+      "post": {
+        "operationId": "cards.pause",
+        "description": "Pauses a card, so that none of its turns runs until it is resumed. It puts the tag `paused` on the card. An engineer sends it, or an agent on their laptop, and never a turn.",
+        "security": [
+          {
+            "token": [
+              "card.pause"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/card"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          },
+          {
+            "$ref": "#/components/parameters/expect"
+          }
+        ],
+        "requestBody": {
+          "description": "The command's arguments, in 262144 bytes at most: a longer body is refused before it is read whole.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "commands.json#/$defs/pause"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "committed.json#/$defs/Answered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "committed.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org}/cards/{card}/resume": {
+      "post": {
+        "operationId": "cards.resume",
+        "description": "Resumes a paused card, whose work goes on where it stood. It takes the tag `paused` off the card. An engineer sends it, whoever paused the card; an agent on their laptop is refused it, `person_only`, where anybody but that engineer paused it, or the program; and never a turn.",
+        "security": [
+          {
+            "token": [
+              "card.pause"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/card"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          },
+          {
+            "$ref": "#/components/parameters/expect"
+          }
+        ],
+        "requestBody": {
+          "description": "The command's arguments, in 262144 bytes at most: a longer body is refused before it is read whole.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "commands.json#/$defs/resume"
               }
             }
           }
@@ -3190,7 +3310,7 @@
     "/v1/orgs/{org}/turns/{card}/{turn}/commands/split": {
       "post": {
         "operationId": "turns.split",
-        "description": "Splits a card's work among new cards. The attempt's turn host alone calls it, with the attempt's token, and the turn sends the command: on its own card, which the path names, or, where the command makes a card, on that card's board. It is judged as the same command to a card is, by the permission that one asks and by who may act on the card.",
+        "description": "Splits a card's work among new cards. A paused card is refused `held`: it is split once it is resumed. The attempt's turn host alone calls it, with the attempt's token, and the turn sends the command: on its own card, which the path names, or, where the command makes a card, on that card's board. It is judged as the same command to a card is, by the permission that one asks and by who may act on the card.",
         "security": [
           {
             "attempt": []
@@ -3739,7 +3859,7 @@
     "/v1/orgs/{org}/turns/{card}/{turn}/commands/tag": {
       "post": {
         "operationId": "turns.tag",
-        "description": "Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop. The attempt's turn host alone calls it, with the attempt's token, and the turn sends the command: on its own card, which the path names, or, where the command makes a card, on that card's board. It is judged as the same command to a card is, by the permission that one asks and by who may act on the card.",
+        "description": "Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop. The tag `paused` asks `card.tag` of everyone, and is refused `reserved_tag` to every caller whom the check lets through: `pause` puts it on. The attempt's turn host alone calls it, with the attempt's token, and the turn sends the command: on its own card, which the path names, or, where the command makes a card, on that card's board. It is judged as the same command to a card is, by the permission that one asks and by who may act on the card.",
         "security": [
           {
             "attempt": []
@@ -3800,7 +3920,7 @@
     "/v1/orgs/{org}/turns/{card}/{turn}/commands/untag": {
       "post": {
         "operationId": "turns.untag",
-        "description": "Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop; and so does one that the policy declares and the card does not carry. The attempt's turn host alone calls it, with the attempt's token, and the turn sends the command: on its own card, which the path names, or, where the command makes a card, on that card's board. It is judged as the same command to a card is, by the permission that one asks and by who may act on the card.",
+        "description": "Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop; and so does one that the policy declares and the card does not carry. The tag `paused` asks `card.tag` of everyone, and is refused `reserved_tag` to every caller whom the check lets through: `resume` takes it off. The attempt's turn host alone calls it, with the attempt's token, and the turn sends the command: on its own card, which the path names, or, where the command makes a card, on that card's board. It is judged as the same command to a card is, by the permission that one asks and by who may act on the card.",
         "security": [
           {
             "attempt": []
@@ -3830,6 +3950,128 @@
             "application/json": {
               "schema": {
                 "$ref": "commands.json#/$defs/untag"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "committed.json#/$defs/Answered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "committed.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org}/turns/{card}/{turn}/commands/pause": {
+      "post": {
+        "operationId": "turns.pause",
+        "description": "Pauses a card, so that none of its turns runs until it is resumed. It puts the tag `paused` on the card. An engineer sends it, or an agent on their laptop, and never a turn. The attempt's turn host alone calls it, with the attempt's token, and the turn sends the command: on its own card, which the path names, or, where the command makes a card, on that card's board. It is judged as the same command to a card is, by the permission that one asks and by who may act on the card.",
+        "security": [
+          {
+            "attempt": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/card"
+          },
+          {
+            "$ref": "#/components/parameters/turn"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          },
+          {
+            "$ref": "#/components/parameters/expect"
+          }
+        ],
+        "requestBody": {
+          "description": "The command's arguments, in 262144 bytes at most: a longer body is refused before it is read whole.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "commands.json#/$defs/pause"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "committed.json#/$defs/Answered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "committed.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org}/turns/{card}/{turn}/commands/resume": {
+      "post": {
+        "operationId": "turns.resume",
+        "description": "Resumes a paused card, whose work goes on where it stood. It takes the tag `paused` off the card. An engineer sends it, whoever paused the card; an agent on their laptop is refused it, `person_only`, where anybody but that engineer paused it, or the program; and never a turn. The attempt's turn host alone calls it, with the attempt's token, and the turn sends the command: on its own card, which the path names, or, where the command makes a card, on that card's board. It is judged as the same command to a card is, by the permission that one asks and by who may act on the card.",
+        "security": [
+          {
+            "attempt": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/card"
+          },
+          {
+            "$ref": "#/components/parameters/turn"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          },
+          {
+            "$ref": "#/components/parameters/expect"
+          }
+        ],
+        "requestBody": {
+          "description": "The command's arguments, in 262144 bytes at most: a longer body is refused before it is read whole.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "commands.json#/$defs/resume"
               }
             }
           }

@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 use crate::contracts::{API, schema};
 
 /// Each endpoint but those of a turn's commands and the forge's, by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, but for `caller.read`, whose path names no organisation; and the permission that it holds, or none.
-const ROWS: [(&str, &str, &str, Option<&str>); 50] = [
+const ROWS: [(&str, &str, &str, Option<&str>); 52] = [
     ("caller.read", "GET", "", None),
     ("cards.list", "GET", "", Some("card.read")),
     ("cards.create", "POST", "", Some("card.create")),
@@ -88,6 +88,8 @@ const ROWS: [(&str, &str, &str, Option<&str>); 50] = [
     ("cards.note", "POST", "/{card}/note", Some("card.note")),
     ("cards.tag", "POST", "/{card}/tag", Some("card.tag")),
     ("cards.untag", "POST", "/{card}/untag", Some("card.tag")),
+    ("cards.pause", "POST", "/{card}/pause", Some("card.pause")),
+    ("cards.resume", "POST", "/{card}/resume", Some("card.pause")),
     ("cards.link", "POST", "/{card}/link", Some("card.link")),
     ("cards.unlink", "POST", "/{card}/unlink", Some("card.link")),
     (

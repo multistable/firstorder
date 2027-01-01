@@ -672,6 +672,26 @@ export interface Untag {
 }
 
 /**
+ * What `pause` takes.
+ */
+export interface Pause {
+  /**
+   * Why the card is paused. Absent where the person says nothing of it.
+   */
+  reason?: string;
+}
+
+/**
+ * What `resume` takes.
+ */
+export interface Resume {
+  /**
+   * Why the card is resumed. Absent where the person says nothing of it.
+   */
+  reason?: string;
+}
+
+/**
  * What `link` takes.
  */
 export interface Link {

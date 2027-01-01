@@ -52,6 +52,7 @@ fn added(id: &str) -> (TagId, TagAdded) {
     let added = TagAdded {
         tag: tag.clone(),
         plain: false,
+        reason: None,
     };
     (tag, added)
 }

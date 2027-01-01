@@ -294,7 +294,7 @@ fn holding() -> Declared {
 
 /// A turn's create asks the turn's own card as any other command of the turn does: while a person holds that card it is refused, and makes no card; and where that card was closed, paused or put in quarantine, and the engine has not stopped the turn yet, it is taken, as a comment is.
 ///
-/// Scenario: an engineer creates the cards 1 to 4, and takes the first, closes the second, and tags the third `paused` and the fourth `quarantined`, which hold a card's turns. A live investigation's turn on each comments on it, and creates a card.
+/// Scenario: an engineer creates the cards 1 to 4, and takes the first, closes the second, pauses the third, and tags the fourth `quarantined`; a pause and that tag hold a card's turns. A live investigation's turn on each comments on it, and creates a card.
 ///
 /// Expected behavior:
 /// - of the card 1, the comment and the create are both refused `taken`, and the store holds no card that the turn made;
@@ -308,7 +308,7 @@ async fn a_turns_create_asks_its_own_card_as_its_comment_does() {
     let acts = [
         command("take", &json!({})),
         command("close", &json!({ "how": "answer" })),
-        command("tag", &json!({ "tag": PAUSED })),
+        command("pause", &json!({})),
         command("tag", &json!({ "tag": QUARANTINED })),
     ];
 

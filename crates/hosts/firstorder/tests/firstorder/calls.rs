@@ -135,7 +135,12 @@ pub(crate) async fn kept_token(bound: &Bound, org: &str, address: &str) -> Strin
 }
 
 /// Keeps a laptop's token as [`kept_token`] does, made of `bytes`, so that a test keeps two that differ.
-async fn kept_token_of(bound: &Bound, org: &str, address: &str, bytes: &[u8; 32]) -> String {
+pub(crate) async fn kept_token_of(
+    bound: &Bound,
+    org: &str,
+    address: &str,
+    bytes: &[u8; 32],
+) -> String {
     let organisation: OrganisationId = org.parse().unwrap();
     let store = access_infrastructure::PostgresStore::new(bound.clone());
     let address = Email::read(&policy::Email::from_str(address).unwrap());
