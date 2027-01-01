@@ -188,7 +188,6 @@ fn sent<'a>(server: &Server, call: &Call<'a>) -> Result<Sent<'a>, Box<Stop>> {
         Call::Ready => (Method::Get, Readiness::PATH.to_owned(), None, Vec::new()),
         Call::Caller => (CALLER_AT.method, of(server, CALLER_AT), None, Vec::new()),
         Call::Repositories { after, limit } => {
-            let after = after.map(|after| after.as_str().to_owned());
             of_a_list(server, REPOSITORIES_AT, &paged(after, limit))
         }
         Call::Repository { repository } => {
@@ -196,10 +195,7 @@ fn sent<'a>(server: &Server, call: &Call<'a>) -> Result<Sent<'a>, Box<Stop>> {
             let path = of(server, REPOSITORY_AT).replace("{repository}", &repository);
             (REPOSITORY_AT.method, path, None, Vec::new())
         }
-        Call::Tokens { after, limit } => {
-            let after = after.map(|after| after.to_string());
-            of_a_list(server, TOKENS_AT, &paged(after, limit))
-        }
+        Call::Tokens { after, limit } => of_a_list(server, TOKENS_AT, &paged(after, limit)),
         Call::EndToken { token } => {
             let path = of(server, TOKEN_AT).replace("{token}", &segment(&token.to_string()));
             (TOKEN_AT.method, path, None, Vec::new())
@@ -308,7 +304,8 @@ fn asked(after: Option<Seq>, card: Option<CardId>, limit: Option<usize>) -> Stri
 }
 
 /// Returns the query of a read of a list in the order of its ids, whose page begins after the one whose id is `after` and holds `limit` of them at the most.
-fn paged(after: Option<String>, limit: usize) -> String {
+fn paged(after: Option<impl ToString>, limit: usize) -> String {
+    let after = after.map(|after| after.to_string());
     query([(AFTER, after), (PAGE_LIMIT, Some(limit.to_string()))])
 }
 

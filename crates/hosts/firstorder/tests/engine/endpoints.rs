@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What each of the four endpoints of a pool's calls reads, hands on and answers, asked over HTTP, on a stand-in for the calls that they hand on: held here since a test of the endpoints' own crate may not reach the network. The same endpoints over the program's own stores are in `engine`, in `claims/answered/served.rs`; what the endpoint that makes a pool answers where it makes none is in `making`, what those of a turn host read and answer in `turns`, and what the four answer to a text that is no token of ours, and that an issuer may have signed, in `workloads`.
+//! What each of the four endpoints of a pool's calls reads, hands on and answers, asked over HTTP, on a stand-in for the calls that they hand on: held here since a test of the endpoints' own crate may not reach the network. The same endpoints over the program's own stores are in `engine`, in `claims/answered/served.rs`; what the endpoint that makes a pool answers where it makes none is in `making`, what those of a turn host read and answer in `turns`, what a `claim` answers whose token was ended as it waited in `waited`, and what the four answer to a text that is no token of ours, and that an issuer may have signed, in `workloads`.
 
 mod making;
 mod standing;
 mod turns;
+mod waited;
 mod workloads;
 
 use std::net::SocketAddr;
@@ -194,28 +195,6 @@ async fn a_call_that_signs_no_pool_in_is_refused_by_one_answer_for_each_reason()
     });
     assert_eq!(answers.map(Vec::from), expected);
     assert_eq!(asked, 0);
-}
-
-/// A `claim` whose pool's token was ended as it waited is refused as one that shows an ended token as it comes, so that its runner (of a pool) is told of one end in one way.
-///
-/// Scenario: a `claim` of `local`'s pool `main` shows a token that has ended as it comes; and another shows one that is live then, over calls that find it ended meanwhile.
-///
-/// Expected behavior:
-/// - both are 401 `token_ended`, in the same words.
-#[tokio::test]
-async fn a_claim_whose_token_was_ended_as_it_waited_is_refused_as_at_the_door() {
-    let answers = stood(Does::Ends, |listen, _| {
-        let claim = json!(ClaimCall::samples()[0]).to_string();
-        [ended(), shown("main")].map(|token| {
-            let path = address("local", "main", "claim");
-            post(listen, &path, Some(&token), &claim)
-        })
-    })
-    .await;
-
-    let refused = (401, json!("token_ended"), json!(false));
-    assert_eq!(refusal(&answers[0]), refused);
-    assert_eq!(answers[1], answers[0]);
 }
 
 /// Nothing of a body is asked for before the caller is known to be the pool's own, so that nobody else has the program read one.
