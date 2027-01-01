@@ -4,7 +4,9 @@
 mod owed;
 mod plan;
 
-use crate::tree::{Tree, unread};
+use toml::Table;
+
+use crate::tree::{ROOT, Tree, unread};
 
 /// Seven members: `docs` reads nothing and publishes its `api`, `site` reads `docs`, `book` reads `site`, `crates` stands alone, `lib` holds the workspace's two crates, `j` and `k`, each with a check that runs tests and one that runs none; `style` owes the one that runs none alone, and `notes` owes no check.
 const MEMBERS: &str = r#"
@@ -143,7 +145,7 @@ fn a_run_is_green_only_where_every_owed_job_succeeded() {
             "target/jobs.json",
             &format!("{{\"jobs\": [{}]}}", listed.join(", ")),
         );
-        tree.xtask("ci verdict --due due=verify --jobs target/jobs.json")
+        tree.xtask("ci verdict --due due=verify --members crates --jobs target/jobs.json")
     };
     let green = [
         ("plan", "\"success\""),
@@ -172,7 +174,7 @@ fn a_run_is_green_only_where_every_owed_job_succeeded() {
     }
     tree.write("target/jobs.json", "{\"jobs\": [{\"name\"");
     assert_eq!(
-        tree.xtask("ci verdict --due verify --jobs target/jobs.json")
+        tree.xtask("ci verdict --due verify --members crates --jobs target/jobs.json")
             .exit,
         Some(2)
     );
@@ -234,37 +236,54 @@ fn unready() -> Vec<Unready> {
     ]
 }
 
-/// A pull request that owes a test is green only where the job `tests` ran and passed: the planted faults of the tests' own job.
+/// Returns the value of `key` in the plan that `out` prints.
+fn planned<'a>(out: &'a str, key: &str) -> &'a str {
+    let mut lines = out.lines();
+    lines.find_map(|line| line.strip_prefix(key)).unwrap()
+}
+
+/// A pull request that owes a test is green only where each job that runs its tests ran and passed: the planted faults of the tests' own jobs.
 ///
-/// Scenario: a pull request changes a file of `docs`, whose tests it owes; the jobs that its plan names are given to `ci-ok`'s judge, as the workflow gives them, with a run in which each of the others succeeded, and `tests` succeeded, was skipped, was cancelled, has not ended, or is not in the list, as in a run of a workflow that has no such job.
+/// Scenario: a pull request changes a file of `docs` and one of `crates`, whose tests it owes; the jobs and the members that its plan names are given to `ci-ok`'s judge, as the workflow gives them, with a run in which each of the other jobs succeeded, and one of the two that run tests succeeded, was skipped, was cancelled, has not ended, or is not in the list, as in a run of a workflow that has no such job; first `tests`, and then `other-tests`.
 ///
 /// Expected behavior:
-/// - the first is green, and prints nothing;
-/// - each of the others exits 1, with one finding, at the line of `tests` in the workflow, which says how that job ended.
+/// - the run in which both succeeded is green, and prints nothing;
+/// - each of the others exits 1, with one finding, at the line of that job in the workflow, which says how it ended.
 #[test]
 fn a_run_that_left_out_the_tests_that_it_owes_is_refused() {
     let tree = repository("ci-verdict-tests");
     tree.write(
         ".github/workflows/ci.yml",
-        "jobs:\n  plan:\n  verify:\n  tests:\n  bundle:\n  program:\n  ci-ok:\n",
+        "jobs:\n  plan:\n  verify:\n  tests:\n  other-tests:\n  bundle:\n  program:\n  ci-ok:\n",
     );
     let from = commit(&tree);
     tree.write("docs/a.md", "b\n");
+    tree.write("crates/a.rs", "b\n");
     let to = commit(&tree);
     let plan = tree.xtask(&format!(
         "ci plan --event pull_request --between {from} {to}"
     ));
-    let due = plan.out.lines().next().unwrap().trim_start_matches("due=");
-    // The words of a line are the arguments of what it runs, and the list of the jobs is one argument.
+    let (due, members) = (planned(&plan.out, "due="), planned(&plan.out, "members="));
+    // The words of a line are the arguments of what it runs, and each list is one argument.
     tree.write(
         "target/judge.sh",
-        &format!("exec \"$1\" ci verdict --due \"{due}\" --jobs target/jobs.json\n"),
+        &format!(
+            "exec \"$1\" ci verdict --due \"{due}\" --members \"{members}\" --jobs target/jobs.json\n"
+        ),
     );
-    let judged = |tests: Option<&str>| {
-        let ended = ["plan", "verify", "bundle", "program"].map(|name| (name, "\"success\""));
-        let listed: Vec<String> = ended
-            .into_iter()
-            .chain(tests.map(|ended| ("tests", ended)))
+    let judged = |job: &'static str, tests: Option<&str>| {
+        let others = [
+            "plan",
+            "verify",
+            "tests",
+            "other-tests",
+            "bundle",
+            "program",
+        ];
+        let others = others.into_iter().filter(|name| *name != job);
+        let listed: Vec<String> = others
+            .map(|name| (name, "\"success\""))
+            .chain(tests.map(|ended| (job, ended)))
             .map(|(name, ended)| format!("{{\"name\": \"{name}\", \"conclusion\": {ended}}}"))
             .collect();
         tree.write(
@@ -283,17 +302,99 @@ fn a_run_that_left_out_the_tests_that_it_owes_is_refused() {
         (said.exit, found)
     };
 
-    assert_eq!(judged(Some("\"success\"")), (Some(0), Vec::new()));
-    for (tests, how) in [
-        (Some("\"skipped\""), "ended `skipped`"),
-        (Some("\"cancelled\""), "ended `cancelled`"),
-        (Some("null"), "has not ended"),
-        (None, "is not in the run"),
+    for (job, at) in [("tests", 4), ("other-tests", 5)] {
+        assert_eq!(judged(job, Some("\"success\"")), (Some(0), Vec::new()));
+        for (tests, how) in [
+            (Some("\"skipped\""), "ended `skipped`"),
+            (Some("\"cancelled\""), "ended `cancelled`"),
+            (Some("null"), "has not ended"),
+            (None, "is not in the run"),
+        ] {
+            let line = format!(
+                "[CI-001] .github/workflows/ci.yml:{at}: The job `{job}`, which the run owes, {how}."
+            );
+            assert_eq!(judged(job, tests), (Some(1), vec![line]), "{job} {tests:?}");
+        }
+    }
+}
+
+/// Returns the script of the last step of the job `job` of the repository's own workflow, as the workflow's shell runs it.
+fn script(job: &str) -> String {
+    let workflow = std::fs::read_to_string(format!("{ROOT}/.github/workflows/ci.yml")).unwrap();
+    let (_, own) = workflow.split_once(&format!("\n  {job}:\n")).unwrap();
+    let opens_another = |line: &&str| line.starts_with("  ") && !line.starts_with("   ");
+    let own: Vec<&str> = own
+        .lines()
+        .take_while(|line| !opens_another(line))
+        .collect();
+    let at = own
+        .iter()
+        .rposition(|line| line.trim() == "run: |")
+        .unwrap();
+    let script = own.iter().skip(at + 1).map(|line| line.trim_start());
+    script.collect::<Vec<_>>().join("\n") + "\n"
+}
+
+/// Each member that owes a test is run by one of the two jobs that run a pull request's tests, and by one alone; and a job whose part came empty refuses the run.
+///
+/// Scenario: the plan of a run that owes everything is read from the repository's own `members.toml`, and the script of each of the two jobs runs as the repository's own workflow holds it, with a stand-in for cargo that writes down each word that it is given. Then the script of `tests` runs with no member and with `tools` alone, and that of `other-tests` with no member and with `crates` alone, as where the plan was lost on its way.
+///
+/// Expected behavior:
+/// - `tests` runs the tests of `crates`, with every crate's, and `other-tests`, in one command, those of each other member that owes a check of the test kind;
+/// - each of the last four exits 1, says that the plan was lost, and runs nothing.
+#[test]
+fn each_member_s_tests_are_run_by_one_of_the_two_jobs() {
+    let tree = Tree::opened("ci-parts");
+    tree.write(
+        "cargo",
+        "#!/bin/sh\nfor word; do printf '<%s>' \"$word\" >> cargo.log; done\n",
+    );
+    tree.run("chmod +x cargo");
+    let ran = |job: &str, members: &str, crates: &str| {
+        tree.write("target/job.sh", &script(job));
+        tree.write("cargo.log", "");
+        let shell = "bash --noprofile --norc -euo pipefail target/job.sh";
+        let said = tree.run_with(shell, &[("MEMBERS", members), ("CRATES", crates)]);
+        (said.exit, tree.read("cargo.log"), said.out)
+    };
+    let plan = tree.xtask("ci plan --event push").out;
+    let (members, crates) = (planned(&plan, "members="), planned(&plan, "crates="));
+    let own: Table = toml::from_str(&tree.read("members.toml")).unwrap();
+    let tests = |member: &str| {
+        let checks = own["member"][member]
+            .get("check")
+            .and_then(|one| one.as_table());
+        let mut kinds = checks.into_iter().flat_map(|one| one.values());
+        kinds.any(|check| check.get("kind").and_then(|kind| kind.as_str()) == Some("test"))
+    };
+    let mut others: Vec<&str> = own["member"]
+        .as_table()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .filter(|name| *name != "crates" && tests(name))
+        .collect();
+    others.sort_unstable();
+    assert!(others.contains(&"tools"), "{others:?}");
+
+    let program = "<xtask><verify><--tests><--member><crates><--crates><*><--format><github>";
+    let other = format!(
+        "<xtask><verify><--tests><--member>< {}><--format><github>",
+        others.join(" ")
+    );
+    for (job, words) in [("tests", program), ("other-tests", other.as_str())] {
+        let (exit, log, _) = ran(job, members, crates);
+        assert_eq!((exit, log.as_str()), (Some(0), words), "{job}");
+    }
+    for (job, members) in [
+        ("tests", ""),
+        ("tests", "tools"),
+        ("other-tests", ""),
+        ("other-tests", "crates"),
     ] {
-        let line = format!(
-            "[CI-001] .github/workflows/ci.yml:4: The job `tests`, which the run owes, {how}."
-        );
-        assert_eq!(judged(tests), (Some(1), vec![line]), "{tests:?}");
+        let (exit, log, out) = ran(job, members, "");
+        assert_eq!((exit, log.as_str()), (Some(1), ""), "{job} {members}");
+        assert!(out.contains("the plan was lost on its way"), "{out}");
     }
 }
 
@@ -343,7 +444,7 @@ fn a_file_that_a_command_of_ci_cannot_read_is_named() {
     let runs = [
         (
             "target/given.json",
-            "ci verdict --due verify --jobs target/given.json",
+            "ci verdict --due verify --members crates --jobs target/given.json",
         ),
         ("target/given.json", "ci rules --live target/given.json"),
         (rules, "ci rules --live target/given.json"),
