@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! How an attempt stands, read from what a cluster shows of its Job and of its pod.
 //!
-//! A container *began* where its status says when it started. A pod is *over* where its phase says that it failed or succeeded: until then its session may still run, or begin, however long it takes, so no time that passes ends an attempt here, and what bounds one that never begins is the deadline that its Job and its pod have. What the cluster shows and this does not know of is read as an attempt that runs too, since one that is said to have ended is handed back, and its turn may go on with another.
+//! A container *began* where its status says when it started. A pod is *over* where its phase says that it failed or succeeded: until then its session may still run, or begin, however long it takes, so no time that passes ends an attempt here. What bounds one that never begins is its Job's deadline, or, where its Job is gone, its pod's own, which counts from when a machine took it: one that no machine took is there until somebody removes it. What the cluster shows and this does not know of is read as an attempt that runs too, since one that is said to have ended is handed back, and its turn may go on with another.
 
 use k8s_openapi::api::batch::v1::Job;
 use k8s_openapi::api::core::v1::{ContainerState, Pod, PodStatus};
@@ -53,8 +53,13 @@ fn of_job(job: &Job) -> Option<Standing> {
     let loss = match holds("Failed")?.reason.as_deref() {
         // The one policy that an attempt's Job has is for a pod that its cluster takes back.
         Some("PodFailurePolicy") => ReturnedLoss::Preempted,
-        // It counts each pod of its that failed, one that its own end took among them.
-        Some("DeadlineExceeded") if status.failed.unwrap_or_default() == 0 => {
+        // It counts each pod of its that failed, one that its own end took among them, and apart
+        // from those each that succeeded, as one does whose session ended with 0 in its grace.
+        Some("DeadlineExceeded")
+            if [status.failed, status.succeeded]
+                .iter()
+                .all(|pods| pods.unwrap_or_default() == 0) =>
+        {
             ReturnedLoss::NeverStarted
         }
         _ => ReturnedLoss::Crashed,

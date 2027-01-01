@@ -191,7 +191,7 @@ async fn an_attempt_whose_session_ended_with_0_ended() {
     assert_each_stands(Standing::Ended, rows).await;
 }
 
-/// An attempt whose session began and ended in any other way crashed, one that the cluster ended for what it used itself among them.
+/// An attempt whose session began and ended in any other way crashed, one that the cluster ended for what it used itself among them, and one whose end nobody can read any more is told as crashed too.
 ///
 /// Scenario: a cluster shows an attempt's Job as each row says.
 ///
@@ -205,6 +205,8 @@ async fn an_attempt_whose_session_failed_crashed() {
     not_taken_back["conditions"] = json!([{"type": "DisruptionTarget", "status": "False"}]);
     let mut past_its_deadline = over("Failed", "DeadlineExceeded");
     past_its_deadline["failed"] = json!(1);
+    let mut succeeded_in_its_grace = over("Failed", "DeadlineExceeded");
+    succeeded_in_its_grace["succeeded"] = json!(1);
     let rows = vec![
         (
             "a session that ended with 1",
@@ -234,6 +236,11 @@ async fn an_attempt_whose_session_failed_crashed() {
         (
             "a Job past its deadline, whose pod is gone",
             past_its_deadline,
+            vec![],
+        ),
+        (
+            "a Job past its deadline, whose pod succeeded and is gone: told as crashed, since nobody can read its end any more",
+            succeeded_in_its_grace,
             vec![],
         ),
         (
