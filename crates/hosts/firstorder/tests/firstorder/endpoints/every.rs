@@ -17,7 +17,7 @@ use crate::calls::{
     BETA, CARD, attempts, automations_token, beta, by, cards_of, http, pairs, parsed, read, served,
     settings_of,
 };
-use crate::policy::folder;
+use crate::policy::with_repositories;
 use crate::serve::{LOCAL, fresh};
 
 /// The body of the one refusal that a token of another organisation gets, with `WORD` for the word by which its endpoint names itself.
@@ -228,7 +228,7 @@ fn lines(answer: &str) -> Vec<&str> {
 #[tokio::test]
 async fn a_live_token_of_another_organisation_is_refused_alike_at_every_endpoint() {
     let test = fresh().await;
-    let policy = folder("endpoints every", "OPS", "grace@example.com");
+    let policy = with_repositories("endpoints every");
     let server = served(&test, &policy, "every", &[]);
     let listen = server.listen;
     let at = (listen, attempts::lease(&test).await);

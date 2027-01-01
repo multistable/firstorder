@@ -98,7 +98,7 @@ pub enum Unjudged {
     Called(JobName),
 }
 
-/// Returns what is warned of the workflows of a repository, where an agent's branch is `branch`, and what of them could not be judged. The answer is the same whatever the order of the workflows, of their starts and of their jobs.
+/// Returns what is warned of the workflows of a repository, where an agent's branch is `branch`, a card's as [`BranchName::of_card`] names it, and what of them could not be judged. The answer is the same whatever the order of the workflows, of their starts and of their jobs.
 ///
 /// An agent's branch starts a workflow, with its own code in reach, by a push that its filter lets through, by a pull request, and by being made; whether it does by being deployed is not judged. Nothing here says what a job's script does with what it is given, whether a job's own condition keeps it from running, or what the settings of the repository add or take away.
 #[must_use]

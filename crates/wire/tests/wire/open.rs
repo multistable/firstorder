@@ -43,6 +43,7 @@ const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/boards.json", &["Holds"]),
     ("contracts/settings.json", &["Envelope", "Weekday", "Holds"]),
     ("contracts/tags.json", &["Holds"]),
+    ("contracts/repositories.json", &["Holds"]),
     ("contracts/pools.json", &["Holds"]),
     ("contracts/plan.json", &["Size"]),
     ("contracts/work-order.json", &["ConversationStart"]),
@@ -96,8 +97,14 @@ fn told(node: &Value) -> Vec<&Value> {
         .collect()
 }
 
+/// Returns what the description `said` of a set says before its known values.
+fn own(said: &str) -> &str {
+    said.split_once("Known values: ")
+        .map_or(said, |(own, _)| own)
+}
+
 /// How many sets that may grow each contract tells, in the order in which the crate writes them.
-const OPEN: [(&str, usize); 46] = [
+const OPEN: [(&str, usize); 47] = [
     ("contracts/describe.json", 4),
     ("contracts/listing.json", 0),
     ("contracts/skill-show.json", 0),
@@ -135,6 +142,7 @@ const OPEN: [(&str, usize); 46] = [
     ("contracts/boards.json", 3),
     ("contracts/settings.json", 2),
     ("contracts/tags.json", 5),
+    ("contracts/repositories.json", 3),
     ("contracts/pools.json", 2),
     ("contracts/plan.json", 2),
     ("contracts/work-order.json", 2),
@@ -173,8 +181,7 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             assert!(admits(set, &json!("newer")), "{name}: {set}");
             let said = set["description"].as_str().unwrap_or_default();
             let known = set["x-known-values"].as_object().unwrap();
-            let (own, _) = said.split_once("Known values: ").unwrap_or((said, ""));
-            assert!(own.contains("does not know"), "{name}: {set}");
+            assert!(own(said).contains("does not know"), "{name}: {set}");
             assert_eq!(
                 set["examples"],
                 Value::from(known.keys().cloned().collect::<Vec<_>>()),

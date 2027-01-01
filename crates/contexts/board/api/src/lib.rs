@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's endpoints over HTTP, mounted where `wire::endpoints` declares them: a card created, a command sent to a card, a card read, by its id or its key, a page of the open cards listed, or of the asks that wait on them, a page of the feed read, an organisation's settings read, its boards read, a page of them or one, its tags read alike, and the policy in force read whole.
+//! The board's endpoints over HTTP, mounted where `wire::endpoints` declares them: a card created, a command sent to a card, a card read, by its id or its key, a page of the open cards listed, or of the asks that wait on them, a page of the feed read, an organisation's settings read, its boards read, a page of them or one, its tags and its repositories read alike, and the policy in force read whole.
 //!
 //! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on stores made for that organisation and for that request alone, so that nothing of one organisation is kept for the next request.
 //!
@@ -38,7 +38,7 @@ pub struct Stores<S, A> {
     pub access: A,
 }
 
-/// Returns the board's endpoints, those that `wire::endpoints` names of the cards, of the asks, of the feed, of the settings, of the boards, of the tags and of the policy, and no answer to any other path or method, which is for whoever mounts them to give. `stores` makes an organisation's stores: each request calls it once at most, for the organisation that its path and its credential both name, and drops what it made as it ends, so making them must ask the database nothing. `public` is the address at which people's browsers reach the program, or none where nobody signs in to it from one, and then a browser's sign-in opens none of them.
+/// Returns the board's endpoints, those that `wire::endpoints` names of the cards, of the asks, of the feed, of the settings, of the boards, of the tags, of the repositories and of the policy, and no answer to any other path or method, which is for whoever mounts them to give. `stores` makes an organisation's stores: each request calls it once at most, for the organisation that its path and its credential both name, and drops what it made as it ends, so making them must ask the database nothing. `public` is the address at which people's browsers reach the program, or none where nobody signs in to it from one, and then a browser's sign-in opens none of them.
 pub fn endpoints<S, A, M>(stores: M, public: Option<PublicAddress>) -> Router
 where
     S: Store + Send + Sync + 'static,

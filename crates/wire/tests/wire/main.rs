@@ -40,6 +40,7 @@ mod objects {
     mod board;
     mod fields;
     mod pool;
+    mod repository;
     mod settings;
     mod tag;
     mod write;

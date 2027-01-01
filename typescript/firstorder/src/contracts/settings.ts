@@ -166,7 +166,7 @@ export type Weekday = "monday" | "tuesday" | "wednesday" | "thursday" | "friday"
  */
 export interface InForce {
   /**
-   * The value, as the field of the spec would write it. Absent where it is read from its source only when it is needed.
+   * The value, as the field of the spec would write it. Absent where the source alone knows it and the program has not read it there.
    */
   value?: unknown;
   /**
@@ -176,7 +176,7 @@ export interface InForce {
 }
 
 /**
- * Where a value in force comes from, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `binary`: The program, which gives it.
+ * Where a value in force comes from, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `binary`: The program, which gives it. `forge`: The forge that holds the repository, which alone says the value: it is absent until the program has read it there.
  */
 export type Source = string;
 
@@ -185,6 +185,7 @@ export type Source = string;
  */
 export const SOURCE_VALUES = [
   "binary",
+  "forge",
 ] as const;
 
 /**

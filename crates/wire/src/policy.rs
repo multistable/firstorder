@@ -27,7 +27,7 @@ pub use files::{Policy, PolicyFile};
 pub use limits::{LeastToStart, Limits, TurnLimits};
 pub use people::{Email, Identity, People, Person};
 pub use problems::refusal;
-pub use repositories::{Merge, Repositories, Repository};
+pub use repositories::{Merge, Repositories, RepositoryEntry};
 pub use settings::{Settings, Weekday, WorkingDays};
 pub use shown::PolicyWhole;
 pub use tags::{

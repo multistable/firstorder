@@ -8,6 +8,8 @@ mod default;
 #[cfg(test)]
 mod limits;
 #[cfg(test)]
+mod repositories;
+#[cfg(test)]
 mod settings;
 
 use firstorder_wire::Sample;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Law 4: the flaws of a change, which keep the pulls of a card from being one change that may merge, and who acts on each.
+//! Laws 4 and 27: the flaws of a change, which keep the pulls of a card from being one change that may merge, and who acts on each.
 
 use firstorder_landing_domain::{Flaw, Pulls, WhoActs, flaws};
 use serde_json::json;
@@ -183,6 +183,38 @@ fn an_open_pull_is_flawed_by_each_of_its_marks() {
     );
     assert_eq!(of(&[persons], &[]), [Flaw::OtherBase(one)]);
     assert_eq!(of(&[programs], &[]), []);
+}
+
+/// An open pull in a repository whose entry leaves `required` out is a flaw, a person's to act on, after whatever else flaws the pull, since what it must pass is not known and is never taken for nothing; an entry that says that the repository requires none has no such flaw, and nor has a pull that merged there or that the read did not reach.
+///
+/// Scenario: the policy names the first repository with `required` left out, and the second with an empty `required`. The change has a draft open in the first; then a pull open and fine in each; then a merged pull in the first; then an unread one in the first.
+///
+/// Expected behavior:
+/// - the draft is a draft, and then of a repository of which what it requires is not known;
+/// - of the two that are fine, the first repository's alone is flawed, by that;
+/// - the merged pull has no flaw, and the unread one is unread alone.
+#[test]
+fn an_open_pull_is_flawed_where_what_its_repository_requires_is_not_known() {
+    let table: Repositories = read(json!({"repository": [
+        {"name": CORE},
+        {"name": SITE, "required": []},
+    ]}));
+    let of =
+        |reads: &[PullRead], unread: &[PullRef]| flaws(&change(reads, unread), &table, &program());
+    let one = number(CORE, 1);
+    let unknown = Flaw::RequiredUnknown(one.clone());
+
+    assert_eq!(
+        of(&[pull(CORE, 1, "open", &json!({"draft": true}))], &[]),
+        [Flaw::Draft(one.clone()), unknown.clone()]
+    );
+    assert_eq!(
+        of(&[fine(CORE, 1), fine(SITE, 2)], &[]),
+        std::slice::from_ref(&unknown)
+    );
+    assert_eq!(of(&[pull(CORE, 1, "merged", &json!({}))], &[]), []);
+    assert_eq!(of(&[], std::slice::from_ref(&one)), [Flaw::Unread(one)]);
+    assert_eq!(unknown.acts(), WhoActs::Person);
 }
 
 /// A pull closed without merging is an earlier attempt, and nothing, where another pull of the change in its repository is open, merged or unread; where none is, whatever is open, merged or unread in another repository, it is a flaw, a person's to act on, and each such pull is one.

@@ -6,7 +6,7 @@ mod reviews;
 use std::collections::BTreeSet;
 
 use wire::landing::{Account, OpenPull, StatusName, StatusRun, StatusState};
-use wire::policy::{Merge, Repository};
+use wire::policy::Merge;
 use wire::{Open, Time};
 
 use crate::who_acts::WhoActs;
@@ -47,14 +47,9 @@ impl Status {
     }
 }
 
-/// Returns the statuses that keep `pull`, an open pull of `repository`, from merging, in this order: each required named status that has not passed, once, in the order of `required`; a conflict; being behind; each open thread, in the read's order; and each request for changes that stands, in the order of its reviewer's first review. Empty where nothing that the forge reports keeps it.
+/// Returns the statuses that keep `pull`, an open pull that owes the named statuses `required` and whose repository merges by `merge`, from merging, in this order: each required named status that has not passed, once, in the order of `required`; a conflict; being behind; each open thread, in the read's order; and each request for changes that stands, in the order of its reviewer's first review. Empty where nothing that the forge reports keeps it. Whoever asks says what is required, so that nobody asks it of a repository of which that is not known.
 #[must_use]
-pub fn statuses(pull: &OpenPull, repository: &Repository) -> Vec<Status> {
-    kept(pull, &repository.required, repository.merge)
-}
-
-/// Returns the statuses that keep `pull` from merging, in [`statuses`]' order, where it owes the named statuses `required`, in their order, and its repository merges by `merge`.
-pub(crate) fn kept(pull: &OpenPull, required: &[StatusName], merge: Merge) -> Vec<Status> {
+pub fn statuses(pull: &OpenPull, required: &[StatusName], merge: Merge) -> Vec<Status> {
     let mut seen = BTreeSet::new();
     let required = required
         .iter()
