@@ -24,30 +24,35 @@ fn it_waits() {
 }
 ";
 
-/// A test that fails is a finding at the line where it failed, and one that waits is ended, and a finding too.
+/// A test that fails is a finding at the line where it failed, and one that waits is ended, and a finding too, in the program's tests as in the tool's.
 ///
-/// Scenario: a library has one test that holds, one that fails, and one that sleeps for a minute. The check that runs them is the one of this repository that runs the tool's own, with its settings, and one more that would hide the test that fails. Then the library does not compile.
+/// Scenario: a workspace has two crates, one of them named as the tool's is, and each has one test that holds, one that fails, and one that sleeps for a minute. The checks that run them are the two of this repository that run the program's tests and the tool's own, with its settings, and one more that would hide the test that fails. Then the first crate does not compile.
 ///
 /// Expected behavior:
-/// - the run exits 1 with the two, and neither waits for a minute;
-/// - the compiler's error is a finding at its line.
+/// - the run exits 1 with the two of each crate, each from the check whose filter takes it, and none waits for a minute;
+/// - the compiler's error is a finding at its line, and both checks meet it.
 #[test]
 fn a_test_that_fails_or_waits_is_a_finding() {
     let read = |path: &str| fs::read_to_string(format!("{ROOT}/{path}")).unwrap();
     let members: Table = toml::from_str(&read("members.toml")).unwrap();
-    let keys = members["member"]["tools"]["check"]["test"].as_table();
-    let keys = keys
-        .unwrap()
-        .iter()
-        .map(|(key, value)| match value.as_str() {
-            // The runner refuses a filter of a package that a workspace lacks, too.
-            Some(words) => format!("{key} = {words:?}\n").replace("=xtask", "=one"),
-            None => format!("{key} = {}\n", value.as_integer().unwrap()),
-        });
-    let keys: String = keys.collect();
-    let check = format!("[member.one]\nholds = \"\"\n[member.one.check.test]\n{keys}");
-    let tree = Tree::new("tests", &check);
-    // The runner refuses settings for a package that a workspace lacks, as the tool's are here.
+    let checks = ["crates", "tools"].map(|member| {
+        let keys = members["member"][member]["check"]["test"].as_table();
+        let keys = keys
+            .unwrap()
+            .iter()
+            .map(|(key, value)| match value.as_str() {
+                // The runner refuses a filter of a program that a workspace lacks.
+                Some(words) => format!("{key} = {words:?}\n").replace(
+                    "&!(binary_id(=firstorder::postgres)&!test(/^unasked::/))",
+                    "",
+                ),
+                None => format!("{key} = {}\n", value.as_integer().unwrap()),
+            });
+        let keys: String = keys.collect();
+        format!("[member.{member}]\nholds = \"\"\n[member.{member}.check.test]\n{keys}")
+    });
+    let tree = Tree::new("tests", &checks.concat());
+    // The runner refuses settings for a program that a workspace lacks, as most of these are here.
     let settings = read(".config/nextest.toml");
     let (settings, _) = settings
         .split_once("[[profile.default.overrides]]")
@@ -55,9 +60,12 @@ fn a_test_that_fails_or_waits_is_a_finding() {
     let hidden = settings.replace("binary_id(=firstorder::postgres)", "test(it_fails)");
     assert_ne!(hidden, settings);
     tree.write(".config/nextest.toml", &hidden);
-    let package = "[package]\nname = \"one\"\nedition = \"2024\"\n[workspace]\n";
-    tree.write("Cargo.toml", package);
+    let package = |name: &str| format!("[package]\nname = \"{name}\"\nedition = \"2024\"\n");
+    let workspace = package("one") + "[workspace]\nmembers = [\"tools/xtask\"]\n";
+    tree.write("Cargo.toml", &workspace);
     tree.write("src/lib.rs", TESTS);
+    tree.write("tools/xtask/Cargo.toml", &package("xtask"));
+    tree.write("tools/xtask/src/lib.rs", TESTS);
     tree.write("tools/xtask/tools.toml", &read("tools/xtask/tools.toml"));
     tree.tools();
     let locked = tree.run("cargo generate-lockfile --offline");
@@ -69,17 +77,113 @@ fn a_test_that_fails_or_waits_is_a_finding() {
 
     assert_eq!(ran.exit, Some(1), "{}", ran.err);
     let said: Vec<&str> = ran.out.lines().collect();
-    assert_eq!(said.len(), 2, "{}", ran.out);
-    let waits =
-        "[TEST-027] one:1: The test `one::one it_waits` ran for its limit, and was ended. — fix: ";
-    assert!(said[0].starts_with(waits), "{}", said[0]);
-    let fails = "[test] src/lib.rs:8: The test `one::one it_fails` failed: assertion `left == right` failed: it is not left: 1 right: 2. — fix: ";
-    assert!(said[1].starts_with(fails), "{}", said[1]);
+    assert_eq!(said.len(), 4, "{}", ran.out);
+    for (member, program, file) in [
+        ("crates", "one::one", "src/lib.rs"),
+        ("tools", "xtask::xtask", "tools/xtask/src/lib.rs"),
+    ] {
+        let waits = format!(
+            "[TEST-027] {member}:1: The test `{program} it_waits` ran for its limit, and was ended. — fix: "
+        );
+        let fails = format!(
+            "[test] {file}:8: The test `{program} it_fails` failed: assertion `left == right` failed: it is not left: 1 right: 2. — fix: "
+        );
+        for opening in [waits, fails] {
+            let is_said = said.iter().any(|line| line.starts_with(&opening));
+            assert!(is_said, "{opening}: {}", ran.out);
+        }
+    }
     assert!(
         broken.out.starts_with("[rustc/E0308] src/lib.rs:2: "),
         "{}",
         broken.out
     );
+    let met = "note: tools/test: no finding, and 1 other that it met once more";
+    assert!(broken.err.contains(met), "{}", broken.err);
+}
+
+/// A run that is given a crate whose tests it leaves out is refused, since it would pass with none of them run; a crate that holds no test is not.
+///
+/// Scenario: a workspace has the crates `one` and `two`, which hold no test, and the tool's, and the three members whose checks run the tests, each as the repository's own `members.toml` has it, where a stand-in for the runner writes down its filters. A run of `crates` is given the tool's crate, alone and beside `one`; then `one`; then every crate, by its name. A run of the three members is given the tool's crate.
+///
+/// Expected behavior:
+/// - each of the first two runs nothing and exits 2, and names the crate, the member that leaves it out and the two that run its tests;
+/// - each other exits 0: given `one`, the runner takes that crate's alone; given every crate, its own filter as it is; and in the run of the three, each of the tool's two checks takes its own.
+#[test]
+fn a_crate_whose_tests_a_run_leaves_out_is_refused() {
+    let own = fs::read_to_string(format!("{ROOT}/members.toml")).unwrap();
+    let own: Table = toml::from_str(&own).unwrap();
+    let run = |member: &str, check: &str| {
+        let run = own["member"][member]["check"][check]["run"].as_str();
+        run.unwrap().to_owned()
+    };
+    let checks = [
+        ("crates", "test"),
+        ("tools", "test"),
+        ("terraform", "cases"),
+    ];
+    let members = checks.map(|(member, check)| {
+        running(member, "").replace(&format!("sh {member}.sh"), &run(member, check))
+    });
+    let filters = checks.map(|(member, check)| {
+        let run = run(member, check);
+        let (_, after) = run.split_once(" -E ").unwrap();
+        after.split(' ').next().unwrap().to_owned()
+    });
+    let tree = Tree::new("tests-left-out", &members.concat());
+    let folders = [("one", "one"), ("two", "two"), ("xtask", "tools/xtask")];
+    let listed = folders.map(|(_, folder)| format!("\"{folder}\""));
+    let listed = listed.join(", ");
+    tree.write(
+        "Cargo.toml",
+        &format!("[workspace]\nresolver = \"3\"\nmembers = [{listed}]\n"),
+    );
+    for (name, folder) in folders {
+        let package = format!("[package]\nname = \"{name}\"\nedition = \"2024\"\n");
+        tree.write(&format!("{folder}/Cargo.toml"), &package);
+        tree.write(&format!("{folder}/src/lib.rs"), "//! A crate.\n");
+    }
+    tree.write(
+        "cargo-nextest",
+        "#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = -E ] && echo \"$2\" >> filters; shift; done\n",
+    );
+    tree.run("chmod +x cargo-nextest");
+    let given = |members: &str, crates: &str| {
+        tree.write(
+            "given.sh",
+            &format!(
+                "rm -f filters && touch filters\nexec \"$1\" verify --tests --member '{members}' --crates '{crates}'\n"
+            ),
+        );
+        let said = tree.run(&format!("sh given.sh {}", env!("CARGO_BIN_EXE_xtask")));
+        let filters = tree.read("filters");
+        let mut filters: Vec<String> = filters.lines().map(str::to_owned).collect();
+        filters.sort();
+        (said, filters)
+    };
+
+    for crates in ["xtask", "one xtask"] {
+        let (said, filters) = given("crates", crates);
+        assert_eq!((said.exit, filters), (Some(2), Vec::new()), "{crates}");
+        let why = "`--crates` names `xtask`, whose tests `crates` leaves out, so they would not run: `cargo xtask verify --tests --member \"tools terraform\"` runs them";
+        assert!(said.err.contains(why), "{}", said.err);
+    }
+    let [program, tools, modules] = filters;
+    let ones = format!("package(=one)&{program}");
+    let none = format!("package(=xtask)&{program}");
+    for (members, crates, mut taken) in [
+        ("crates", "one", vec![ones]),
+        ("crates", "two xtask one", vec![program]),
+        (
+            "crates tools terraform",
+            "xtask",
+            vec![none, tools, modules],
+        ),
+    ] {
+        let (said, filters) = given(members, crates);
+        taken.sort();
+        assert_eq!((said.exit, filters), (Some(0), taken), "{}", said.err);
+    }
 }
 
 /// Each of the tool's tests is run by one member: those of the checks of the Terraform modules, which need Terraform and tflint, by `terraform`, and every other by `tools`; and each other test by one check of `crates`: those that start a real Postgres by the one that asks first, and the rest by the other.

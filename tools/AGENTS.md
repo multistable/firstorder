@@ -56,7 +56,7 @@ cargo xtask explain  # lists the rules; with an id, says what one holds, why, an
 cargo xtask doctor  # says what the checkout lacks, and changes nothing
 cargo xtask land <number> --check  # says whether a pull request would land, and what it still owes; merges nothing
 cargo xtask ci owed --between <base> <head>  # says what a change owes beside the checks that run no test: the members, and the crates that it reaches; a pull request's plan reads it
-cargo xtask verify --tests --member crates --crates "<crates>"  # nextest's tests of these crates alone, as a pull request's run gives them, and the examples, the queries and the programs whole; `--crates` takes one word, which a shell quotes
+cargo xtask verify --tests --member crates --crates "<crates>"  # nextest's tests of these crates alone, and the examples, the queries and the programs whole; one word, which a shell quotes; the tool's own are refused: `--member "tools terraform"` runs them
 cargo xtask remainder <read> <head>  # prints the remainder of the head beside the commit <read>, as REVIEW.md says
 cargo test --package xtask  # the tool's own tests
 ```
