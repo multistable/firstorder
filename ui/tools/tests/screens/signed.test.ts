@@ -23,8 +23,8 @@ const COMMITTED = boards(ROOT)
   .filter(({ path }) => path.startsWith(`${CANVAS}/`))
   .map(({ path, text }) => ({ text, name: basename(path) }));
 
-/** What each of them is judged by, which is one for them all: the sheet beside them is read once. */
-const BESIDE = judge(ROOT, `${CANVAS}/${SHEET}`);
+/** What each of them is judged by, which is one for them all: the sheet beside them is read once. It is nothing where their canvas has no record. */
+const BESIDE = signedWith(ROOT, `${CANVAS}/sign-off.md`, SYSTEM);
 
 /**
  * Every file of the signed screens is the one that was signed off, and each has its line in the
@@ -100,10 +100,12 @@ test("a signed screen needs no post-it, and is refused for all else", () => {
  * scale.
  *
  * Expected behavior:
- * - the board has no fault.
+ * - there is a sheet that it was signed off with, and by that sheet the board has no fault.
  */
 test.each(COMMITTED)("the signed screen $name is drawn on its sheet", ({ text }) => {
-  expect(signedFaults(text, BESIDE).map(({ line, says }) => `${line}: ${says}`)).toEqual([]);
+  const faults = BESIDE && signedFaults(text, BESIDE).map(({ line, says }) => `${line}: ${says}`);
+
+  expect(faults).toEqual([]);
 });
 
 /**
