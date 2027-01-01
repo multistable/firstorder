@@ -19,7 +19,7 @@ use crate::{Grows, Open};
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
 pub enum Occasion {
-    /// It is the card's first turn of its kind.
+    /// It is the card's first turn of its kind, but for those that a consult began, which work on a build's question and not on the card.
     First,
     /// It tells the card's reporter that a person declined the card.
     Declined,
@@ -27,6 +27,10 @@ pub enum Occasion {
     Reopened,
     /// News woke its session.
     News,
+    /// A build of the card asked an investigation a question, by a consult that stands.
+    Consulted,
+    /// The question that the card's last build asked went unanswered, and the build goes on without an answer.
+    Unanswered,
 }
 
 impl Grows for Occasion {}
@@ -125,7 +129,7 @@ pub struct TurnEnded {
     pub how: Open<Ending>,
     /// What the whole turn cost, over all of its attempts.
     pub spend: Spend,
-    /// The `seq` of a line (of the log) that its session is known to have read through. Present, the session's read through moves to it. Absent, the end tells nothing new of what the session read, and it stays where it stood. An end that brought no result names none.
+    /// The `seq` of a line (of the log) that its session is known to have read through. Present, the session's read through moves to it, unless a consult began the turn, which then leaves the session where it stood. Absent, the end tells nothing new of what the session read, and it stays where it stood. An end that brought no result names none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read_through: Option<Seq>,
 }

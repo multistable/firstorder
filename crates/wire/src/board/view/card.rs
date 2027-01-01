@@ -10,13 +10,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::{
     ActorId, Addressee, AskId, AskPut, BoardId, CardCreated, CardId, CardKey, CardType, ChannelId,
-    CheckSet, Closing, CommentId, FileAttached, HeldFor, Holder, LinkAdded, OptionKey, PausedView,
-    Prefix, Priority, ProofGiven, Role, TagAdded, Via,
+    CheckSet, Closing, CommentId, ConsultView, FileAttached, HeldFor, Holder, LinkAdded, OptionKey,
+    PausedView, Prefix, Priority, ProofGiven, Role, TagAdded, Via,
 };
 use crate::sample::Sample;
 use crate::{Grows, Open, Time};
 
-/// A card as an endpoint answers it: its fields, and the comments, tags, links, files, asks and checks on it, each in the order of its id.
+/// A card as an endpoint answers it: its fields, and the comments, tags, links, files, asks, consults and checks on it, each in the order of its id.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CardView {
     /// Its id.
@@ -79,6 +79,9 @@ pub struct CardView {
     pub files: Vec<FileAttached>,
     /// Its asks, in the order of their ids.
     pub asks: Vec<AskView>,
+    /// Its consults, in the order of their ids, as every reader of the card is shown them. Absent where it has none, and from the answer of an earlier program, which said none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub consults: Vec<ConsultView>,
     /// Its checks, each with its setter.
     pub checks: Vec<CheckView>,
     /// Its latest proof, whole. Absent until one is given, and from the answer of an earlier program, which said none.
@@ -243,7 +246,7 @@ pub struct BriefView {
 }
 
 impl Sample for CardView {
-    /// Returns a closed card that is paused, with a comment, a link, a file, an ask, a check, a proof and a brief, whose title, body, first comment and first ask each hold hidden text, and an open one that leaves out each field that it may.
+    /// Returns a closed card that is paused, with a comment, a link, a file, an ask, a consult, a check, a proof and a brief, whose title, body, first comment, first ask and first consult each hold hidden text, and an open one that leaves out each field that it may.
     fn samples() -> Vec<Self> {
         let open = Self {
             id: CardId::numbered(1),
@@ -272,6 +275,7 @@ impl Sample for CardView {
             comments: Vec::new(),
             files: Vec::new(),
             asks: Vec::new(),
+            consults: Vec::new(),
             checks: Vec::new(),
             proof: None,
             brief: None,
@@ -298,6 +302,7 @@ impl Sample for CardView {
             comments: comments(),
             files: FileAttached::samples(),
             asks: AskView::samples(),
+            consults: ConsultView::samples(),
             checks: CheckSet::samples()
                 .into_iter()
                 .map(|set| CheckView {

@@ -426,6 +426,11 @@
       ],
       "description": "Why nothing ran, in one repository."
     },
+    "ConsultId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "A consult's id."
+    },
     "create": {
       "type": "object",
       "properties": {
@@ -997,6 +1002,24 @@
         "entries"
       ],
       "description": "What `proof` takes: what whoever gives it says ran on the card's change, one entry for each repository that it names."
+    },
+    "consult": {
+      "type": "object",
+      "properties": {
+        "consult": {
+          "$ref": "#/$defs/ConsultId",
+          "description": "The consult's id, which the caller makes."
+        },
+        "question": {
+          "type": "string",
+          "description": "What the turn asks, in words. It is refused empty."
+        }
+      },
+      "required": [
+        "consult",
+        "question"
+      ],
+      "description": "What `consult` takes: the consult's id, which the caller makes, and the question."
     },
     "Target.card": {
       "$ref": "#/$defs/CardId"

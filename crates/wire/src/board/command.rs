@@ -8,9 +8,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::board::{
-    Accept, Answer, Ask, Assign, Attach, Check, Close, Comment, ConfirmShown, Create, Decline,
-    Edit, EditComment, HandBack, Link, Move, Note, Pause, Proof, Reopen, Resume, Role, SetOwner,
-    Split, Tag, Take, Unlink, Untag, Waive, Why, WithdrawAsk, WithdrawComment,
+    Accept, Answer, Ask, Assign, Attach, Check, Close, Comment, ConfirmShown, Consult, Create,
+    Decline, Edit, EditComment, HandBack, Link, Move, Note, Pause, Proof, Reopen, Resume, Role,
+    SetOwner, Split, Tag, Take, Unlink, Untag, Waive, Why, WithdrawAsk, WithdrawComment,
 };
 use crate::open::Grows;
 use crate::sample::Sample;
@@ -79,6 +79,8 @@ pub enum Command {
     Waive(Waive),
     /// Gives a card's proof: what whoever gives it says ran on the card's change, one entry for each repository that it names.
     Proof(Proof),
+    /// Puts a build's question to an investigation of its own card.
+    Consult(Consult),
 }
 
 impl Command {
@@ -114,6 +116,7 @@ impl Command {
         "check",
         "waive",
         "proof",
+        "consult",
     ];
 }
 
@@ -174,6 +177,7 @@ impl Sample for Command {
         all.extend(Check::samples().into_iter().map(Self::Check));
         all.extend(Waive::samples().into_iter().map(Self::Waive));
         all.extend(Proof::samples().into_iter().map(Self::Proof));
+        all.extend(Consult::samples().into_iter().map(Self::Consult));
         all
     }
 }

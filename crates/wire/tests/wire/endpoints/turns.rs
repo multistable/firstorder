@@ -31,7 +31,7 @@ fn the_contract_holds_the_read_of_a_turns_card_under_its_own_scheme() {
         api["paths"]["/v1/orgs/{org}/turns/{card}/{turn}/card"],
         json!({"get": {
             "operationId": "turns.card",
-            "description": "Answers the card that the turn works on, as the turn may read it, with the people whom it names and the number of its last line, as often as it is asked while the attempt whose token the request shows is live. Private words for somebody else are left out. Every text is told without the characters that hide text, by the one list that the crate `hidden-text` holds: a character that shows nothing and is not on it is told as it stands. The title, the body, a comment and an ask, with what settled it, each stand beside a mark where the text held some as it was given; any other text has no mark. It keeps nothing. It is refused `not_live` once the program asked the attempt to go, or holds that its claim lapsed, or that it is gone. The attempt's turn host alone calls it, and it asks no permission.",
+            "description": "Answers the card that the turn works on, as the turn may read it, with the people whom it names and the number of its last line, as often as it is asked while the attempt whose token the request shows is live. Private words for somebody else are left out. Every text is told without the characters that hide text, by the one list that the crate `hidden-text` holds: a character that shows nothing and is not on it is told as it stands. The title, the body, a comment, a consult's question and an ask, with what settled it, each stand beside a mark where the text held some as it was given; any other text has no mark. It keeps nothing. It is refused `not_live` once the program asked the attempt to go, or holds that its claim lapsed, or that it is gone. The attempt's turn host alone calls it, and it asks no permission.",
             "security": [{"attempt": []}],
             "parameters": [
                 {"$ref": "#/components/parameters/org"},
@@ -106,7 +106,7 @@ const NEVER_A_TURNS: [&str; 14] = [
 /// - each is under the attempt's scheme, with no permission, and takes the turn, and the turn's card by its id, beside what the other takes; `create` takes that card too;
 /// - each takes the other's body, and answers what the other does;
 /// - each says what the other does, and nothing of who sends that one, and then that the attempt's turn host alone calls it, and that it is judged as the same command to a card is;
-/// - the fourteen that no kind of session declares say last that a turn is always refused them, and no other says so: a build may split, check and prove, an investigation may create, and both may send the rest.
+/// - the fourteen that no kind of session declares say last that a turn is always refused them, and no other says so; and `consult` says last that a build's turn alone sends it: a build may split, check and prove, and consult, an investigation may create, and both may send the rest.
 #[test]
 fn the_contract_holds_each_command_of_a_turn_as_the_cards_own() {
     let api = schema(API);
@@ -141,15 +141,19 @@ fn the_contract_holds_each_command_of_a_turn_as_the_cards_own() {
         assert_eq!(sent["responses"], to_a_card["responses"], "{act}");
         let of_a_card = |row: &&Endpoint| row.collection == "cards" && row.act == *act;
         let says = declared().find(of_a_card).unwrap().says;
-        let never = if NEVER_A_TURNS.contains(act) {
-            " A turn is always refused it: no kind of session declares that its turns may send it."
-        } else {
-            ""
+        let who = match *act {
+            "consult" => {
+                " A build's turn alone sends it: an investigation's is refused it each time, `not_yours`."
+            }
+            act if NEVER_A_TURNS.contains(&act) => {
+                " A turn is always refused it: no kind of session declares that its turns may send it."
+            }
+            _ => "",
         };
         assert_eq!(
             sent["description"],
             format!(
-                "{says} The attempt's turn host alone calls it, and the turn sends the command: on its own card, which the path names, or, where the command makes a card, on that card's board. It is judged as the same command to a card is, by the permission that one asks and by who may act on the card.{never}"
+                "{says} The attempt's turn host alone calls it, and the turn sends the command: on its own card, which the path names, or, where the command makes a card, on that card's board. It is judged as the same command to a card is, by the permission that one asks and by who may act on the card.{who}"
             ),
             "{act}"
         );

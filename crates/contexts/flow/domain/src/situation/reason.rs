@@ -20,6 +20,8 @@ pub enum Reason {
     TurnGoing,
     /// A turn is stopping.
     TurnStopping,
+    /// The answering turn of the card's consult ended, by no stop, and the consult stands still.
+    NoAnswer,
     /// The last turn ended in a way that owes a hand-on, and the card was not handed on since.
     HandOnOwed,
     /// A line (of the log) calls for a move of the platform's, and the board offers it.
