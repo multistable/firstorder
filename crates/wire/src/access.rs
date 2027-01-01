@@ -33,7 +33,7 @@ pub use invited::OrgInvited;
 pub use organisation::{KeptOrganisation, Migrated, OrgCreated, Organisations};
 pub use permission::Permission;
 pub use published::PublishedPermission;
-pub use signatures::{KeyId, Signature, Signatures, Unsigned};
+pub use signatures::{KeyId, KnownKeys, Signature, Signatures, Unsigned};
 pub use view::{CallerSort, CallerView, CallersOrganisation};
 
 /// An organisation, by its id: a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens. It holds no underscore, so that a text whose parts an underscore sets off can hold it.

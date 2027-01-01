@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The credentials file: where each server is, and the token that a laptop calls it with; the organisation that a token's text names; and the text of an attempt's token, read and written here alone.
+//! The credentials file: where each server is, and the token that a laptop, or an automation, calls it with; the organisation that a token's text names; and the text of an attempt's token, read and written here alone.
 
 use std::fmt::{self, Debug, Formatter};
 
@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::access::{KeyId, OrganisationId, Signature};
 
-/// The credentials file, as TOML: where the server is, and the token that a laptop calls it with. `up` and `org create --first-token` each write one, readable by the user that it belongs to alone; the command line reads it, and of a [`CredentialsFile`] the first. It is never written whole anywhere else, so its `Debug` writes the server's address alone.
+/// The credentials file, as TOML: where the server is, and the token that it is called with: a laptop's, or an automation's. `up`, `org create --first-token` and `automation create` each write one, readable by the user that it belongs to alone; the command line reads it, and of a [`CredentialsFile`] the first. It is never written whole anywhere else, so its `Debug` writes the server's address alone.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Credentials {
     /// The server's address, as a URL: `https://` and its host, with a port where it is not 443; or, for one on the same machine, `http://`, a loopback address and the port that it listens on.

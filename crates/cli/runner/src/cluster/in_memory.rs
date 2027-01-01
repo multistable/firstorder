@@ -3,6 +3,7 @@
 
 use std::future::pending;
 use std::io;
+use std::time::Duration;
 
 use http::{HeaderMap, Request, Response};
 use http_body_util::BodyExt as _;
@@ -34,6 +35,8 @@ pub(crate) struct Answer {
     pub(crate) text: String,
     /// What comes after that text.
     pub(crate) close: Close,
+    /// How long it takes to come.
+    pub(crate) after: Duration,
 }
 
 /// How the body of an answer closes.
@@ -81,6 +84,9 @@ impl Cluster {
                 let Some(answer) = answers(&asked) else {
                     return pending().await;
                 };
+                if !answer.after.is_zero() {
+                    tokio::time::sleep(answer.after).await;
+                }
                 let body = Body::from(answer.text.into_bytes())
                     .with_trailers(answer.close.after_the_text());
                 Response::builder()
