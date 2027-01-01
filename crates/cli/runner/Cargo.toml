@@ -52,8 +52,9 @@ nix = { version = "0.32.0", default-features = false, features = ["event", "fs",
 serde_json.workspace = true
 # The digest by which an attempt is named in a cluster.
 sha2 = { version = "0.11.3", default-features = false }
-# `time`: the longest wait of a call of a cluster.
-tokio = { workspace = true, features = ["time"] }
+# The runtime on which the launcher over a cluster asks it: `net`, its connections;
+# `rt-multi-thread`, the one thread of its own; `time`, the longest wait of a call.
+tokio = { workspace = true, features = ["net", "rt-multi-thread", "time"] }
 # What stands where the connection to a cluster does, for the feature `testing` alone: `util`, a
 # service made of a function.
 tower = { version = "0.5.3", default-features = false, features = ["util"], optional = true }

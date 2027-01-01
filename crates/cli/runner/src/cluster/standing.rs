@@ -8,7 +8,8 @@ use k8s_openapi::api::core::v1::{ContainerState, Pod, PodStatus};
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
 use wire::flow::ReturnedLoss;
 
-use super::job::{SESSION, TAKEN_BACK};
+use super::job::TAKEN_BACK;
+use super::session::SESSION;
 use crate::Standing;
 
 /// Returns how the attempt of `job` stands, where `pods` holds every pod of its pool: by its pod, and by the Job alone once that is gone. A cluster makes one pod for a Job, and in a rare case a second: then the attempt runs while either does.
@@ -27,8 +28,21 @@ pub(super) fn of(job: &Job, pods: &[Pod]) -> Standing {
 }
 
 /// Whether `pod` is not over and is of none of `jobs`, as where somebody removed its Job and left it: whatever it runs, it runs still.
-pub(super) fn outlives_its_job(pod: &Pod, jobs: &[Job]) -> bool {
+pub(super) fn outlives_its_job(pod: &Pod, jobs: &[&Job]) -> bool {
     !pod.status.as_ref().is_some_and(is_over) && !jobs.iter().any(|job| is_of(pod, job))
+}
+
+/// Returns the name of the pod of `job` in `pods` that no machine took yet, where there is one.
+pub(super) fn untaken_of(job: &Job, pods: &[Pod]) -> Option<String> {
+    pods.iter().filter(|pod| is_of(pod, job)).find_map(untaken)
+}
+
+/// Returns the name of `pod` where no machine took it yet: it has not begun, and its status does not say that it has its node.
+pub(super) fn untaken(pod: &Pod) -> Option<String> {
+    let status = pod.status.as_ref();
+    let phase = status.and_then(|status| status.phase.as_deref());
+    let waits = matches!(phase, None | Some("Pending")) && !status.is_some_and(has_a_node);
+    waits.then(|| pod.metadata.name.clone()).flatten()
 }
 
 /// Whether `job` made `pod`.
@@ -127,6 +141,16 @@ fn is_over(status: &PodStatus) -> bool {
 
 /// Whether `status` says that the cluster takes its pod back.
 fn is_taken_back(status: &PodStatus) -> bool {
+    holds(status, TAKEN_BACK)
+}
+
+/// Whether `status` says that a machine took its pod.
+fn has_a_node(status: &PodStatus) -> bool {
+    holds(status, "PodScheduled")
+}
+
+/// Whether the condition `name` of `status` is said to hold.
+fn holds(status: &PodStatus, name: &str) -> bool {
     let mut conditions = status.conditions.iter().flatten();
-    conditions.any(|condition| condition.type_ == TAKEN_BACK && condition.status == "True")
+    conditions.any(|condition| condition.type_ == name && condition.status == "True")
 }

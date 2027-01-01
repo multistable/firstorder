@@ -62,13 +62,6 @@ fn lines_by(
     launcher: &LauncherInMemory,
     rounds: usize,
 ) -> Vec<Value> {
-    let kept = Kept::default();
-    let writer = kept.clone();
-    let logger = fmt()
-        .json()
-        .flatten_event(true)
-        .with_writer(move || writer.clone())
-        .finish();
     let mut asked = 0;
     let rest = |_: Went| {
         asked += 1;
@@ -79,9 +72,22 @@ fn lines_by(
         }
     };
 
-    tracing::subscriber::with_default(logger, || {
+    written(|| {
         let _ = runner.run(program, launcher, last_time, rest);
-    });
+    })
+}
+
+/// Returns each log line, without its time and its target, that is written while `act` runs.
+pub(crate) fn written(act: impl FnOnce()) -> Vec<Value> {
+    let kept = Kept::default();
+    let writer = kept.clone();
+    let logger = fmt()
+        .json()
+        .flatten_event(true)
+        .with_writer(move || writer.clone())
+        .finish();
+
+    tracing::subscriber::with_default(logger, act);
 
     kept.text()
         .lines()

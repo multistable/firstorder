@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::extract::Request;
+use axum::http::Method;
 use board_ports::ArrivalKind;
 use client::Server;
 use runner::suite::{attempt, claim};
@@ -46,7 +47,7 @@ const FIRST: &str = "fo_attempt_acme_the-first";
 const SECOND: &str = "fo_attempt_acme_the-second";
 
 /// What a front was asked, in order: each call's method and path, the token that it showed, and its body.
-type Asked = Vec<(String, String, Value)>;
+pub(super) type Asked = Vec<(String, String, Value)>;
 
 /// Returns the launcher over the place of `pool` that starts the built program as a scripted turn, which calls the server at `server` and reads `words` after the role's own, and that waits for as long as a turn that is asked to end takes.
 fn scripted(pool: &OnThisMachine, server: &str, words: &[PathBuf]) -> MachineLauncher {
@@ -66,7 +67,7 @@ fn scripted(pool: &OnThisMachine, server: &str, words: &[PathBuf]) -> MachineLau
 }
 
 /// Returns the claim of card 1's first attempt, with the token [`FIRST`] and no word of when it was handed out.
-fn claimed() -> HandedClaim {
+pub(super) fn claimed() -> HandedClaim {
     HandedClaim {
         attempt_token: FIRST.to_owned().try_into().unwrap(),
         ..claim(attempt(1))
@@ -93,8 +94,8 @@ fn enveloped(result: impl serde::Serialize) -> String {
     serde_json::to_string(&Envelope::answered("turn", result, Vec::new())).unwrap()
 }
 
-/// Serves the report and the end of a turn host while `playing` runs, which is handed the server's address and where each call is told once it came, and returns what `playing` returned and what the server was asked. It answers its first call with `first`, where that is a report; each other report, that the turn goes on; and an end, that it was taken.
-async fn fronted<T: Send + 'static>(
+/// Serves the report and the end of a turn host while `playing` runs, which is handed the server's address and where each call is told once it came, and returns what `playing` returned and what the server was asked. It answers its first call with `first`, where that is a report; each other report, that the turn goes on; an end, that it was taken; and a read, which no turn makes, with the work order of card 2's first attempt.
+pub(super) async fn fronted<T: Send + 'static>(
     first: ReportAnswer,
     playing: impl FnOnce(&str, &Receiver<()>) -> T + Send + 'static,
 ) -> (T, Asked) {
@@ -119,6 +120,9 @@ async fn fronted<T: Send + 'static>(
                 stop: false,
                 attempt_token: None,
             };
+            if head.method == Method::GET {
+                return enveloped(claim(attempt(2)).work_order);
+            }
             match path.rsplit('/').next() {
                 Some("report") if asked.len() == 1 => enveloped(first),
                 Some("report") => enveloped(goes_on),
@@ -138,7 +142,7 @@ async fn fronted<T: Send + 'static>(
 }
 
 /// Returns the answer to a report that lets the turn go on, and gives it `anew`, where that is a token.
-fn goes_on(anew: Option<&str>) -> ReportAnswer {
+pub(super) fn goes_on(anew: Option<&str>) -> ReportAnswer {
     ReportAnswer {
         stop: false,
         attempt_token: anew.map(|text| text.to_owned().try_into().unwrap()),
@@ -146,18 +150,18 @@ fn goes_on(anew: Option<&str>) -> ReportAnswer {
 }
 
 /// Returns what each call of `asked` was made to: its method and its path.
-fn paths(asked: &Asked) -> Vec<&str> {
+pub(super) fn paths(asked: &Asked) -> Vec<&str> {
     asked.iter().map(|(to, ..)| to.as_str()).collect()
 }
 
 /// Returns where the first turn of card 1 is told `act`, as the first of its calls names it.
-fn at(act: &str) -> String {
+pub(super) fn at(act: &str) -> String {
     let card = attempt(1).card;
     format!("POST /v1/orgs/acme/turns/{card}/1/{act}")
 }
 
 /// Returns how the last call of `asked` tells that the turn ended.
-fn how(asked: &Asked) -> &Value {
+pub(super) fn how(asked: &Asked) -> &Value {
     &asked.last().unwrap().2["how"]
 }
 

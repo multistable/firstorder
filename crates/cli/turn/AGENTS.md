@@ -15,7 +15,7 @@ The crate `turn/`, the package `firstorder-turn`, of the row `cli`, whose [hub](
 - **A renewed token takes the place of the one before it, in its file too, in one step,** so that no file holds a token that the turn does not show. Held by `a_renewed_token_is_kept_and_shown_from_then_on` and `a_renewed_token_stands_in_the_place_of_the_first`.
 - **It exits with 0 once the server took its end, however it ended, and with another status where it did not,** so that its launcher takes it for lost only then. Held by `a_scripted_turn_that_is_refused_exits_by_its_refusal`.
 - **What stands outside it stands behind one trait, `Outside`:** the machine's two clocks, the request to end, what carries its calls, and the place of its token. It is earned by the third reason of [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md), the outside world; [`src/machine.rs`](src/machine.rs) has its one implementation, and the tests their stand-in. Held by review.
-- **The names of the files that a launcher leaves are the runner's, in its `src/machine/form.rs`, and are written again in [`src/given.rs`](src/given.rs),** since neither crate names the other. Held by the host's [`scripted.rs`](../../hosts/firstorder/tests/firstorder/launched/scripted.rs), whose launcher writes what this crate reads.
+- **The names of the files that a launcher leaves are the runner's, in its `src/machine/form.rs` and its `src/cluster/launcher.rs`, and are written again in [`src/given.rs`](src/given.rs),** since neither crate names the other. Held by the host's [`scripted.rs`](../../hosts/firstorder/tests/firstorder/launched/scripted.rs) and [`clustered.rs`](../../hosts/firstorder/tests/firstorder/launched/clustered.rs), whose launchers write what this crate reads.
 
 ## Map
 
