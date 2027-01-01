@@ -40,7 +40,7 @@ export interface Answered {
 }
 
 /**
- * A card as an endpoint answers it: its fields, and the comments, tags, links, files, asks and checks on it, each in the order of its id.
+ * A card as an endpoint answers it: its fields, and the comments, tags, links, files, asks, consults and checks on it, each in the order of its id.
  */
 export interface CardView {
   /**
@@ -147,6 +147,10 @@ export interface CardView {
    * Its asks, in the order of their ids.
    */
   asks: AskView[];
+  /**
+   * Its consults, in the order of their ids, as every reader of the card is shown them. Absent where it has none, and from the answer of an earlier program, which said none.
+   */
+  consults?: ConsultView[];
   /**
    * Its checks, each with its setter.
    */
@@ -806,6 +810,85 @@ export const SETTLING_VALUES = [
  * A value of `Settling` that its contract knows.
  */
 export type KnownSettling = (typeof SETTLING_VALUES)[number];
+
+/**
+ * A consult on a card: what was asked, who asked it and when, and, once it stands no more, how it was settled and when.
+ */
+export interface ConsultView {
+  /**
+   * Its id.
+   */
+  consult: ConsultId;
+  /**
+   * Who asked it: the actor of the organisation's builds. So its question is an agent's words, and never the program's.
+   */
+  asker: ActorId;
+  /**
+   * When it was asked.
+   */
+  at: Time;
+  /**
+   * Its question, in the words of the build that asked it.
+   */
+  question: string;
+  /**
+   * Whether its question holds hidden text. Absent where it holds none.
+   */
+  question_hides?: boolean;
+  /**
+   * How it was settled. Absent while it stands.
+   */
+  settled?: ConsultSettling;
+  /**
+   * When it was settled. Absent while it stands.
+   */
+  settled_at?: Time;
+  /**
+   * Why nothing answers it. Absent where it did not go unanswered.
+   */
+  why?: UnansweredWhy;
+}
+
+/**
+ * A consult's id.
+ */
+export type ConsultId = string;
+
+/**
+ * How a consult was settled, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `unanswered`: It went unanswered, as the program says, and why. `card_closed`: Its card was closed while it stood. Nothing asks it again, though the card is opened again.
+ */
+export type ConsultSettling = string;
+
+/**
+ * Each value of `ConsultSettling` that its contract knows.
+ */
+export const CONSULT_SETTLING_VALUES = [
+  "unanswered",
+  "card_closed",
+] as const;
+
+/**
+ * A value of `ConsultSettling` that its contract knows.
+ */
+export type KnownConsultSettling = (typeof CONSULT_SETTLING_VALUES)[number];
+
+/**
+ * Why no investigation answers a consult, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `turn_ended`: The investigation that was begun for it ended, and settled it by nothing that it wrote. `no_slot`: The pool that the card's turns go to has no slot for an investigation, so none was begun.
+ */
+export type UnansweredWhy = string;
+
+/**
+ * Each value of `UnansweredWhy` that its contract knows.
+ */
+export const UNANSWERED_WHY_VALUES = [
+  "turn_ended",
+  "no_slot",
+] as const;
+
+/**
+ * A value of `UnansweredWhy` that its contract knows.
+ */
+export type KnownUnansweredWhy = (typeof UNANSWERED_WHY_VALUES)[number];
 
 /**
  * A check on a card: its latest state, and its setter.

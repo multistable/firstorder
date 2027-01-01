@@ -2,8 +2,9 @@
 // Writes the calls of the TypeScript client from the document of the endpoints,
 // `contracts/api.json`: a module for each collection, with a function for each of its endpoints,
 // and `parameters.ts`, with a type for each parameter that the endpoints share. The commands of a
-// collection stand in a module of their own, `cards-commands.ts` beside `cards.ts`, and the
-// collection's module passes them on, so that it gives each call of its collection.
+// collection stand in a module of their own, `cards-commands.ts` beside `cards.ts`, and those past
+// what one module holds in the next, `cards-commands-2.ts`; the collection's module passes them on,
+// so that it gives each call of its collection.
 //
 // A function takes the credentials, the endpoint's parameters as the fields of one object where it
 // lists any, and the body where it takes one, each of the type that its contract's module declares; it
@@ -27,6 +28,9 @@ const PARAMETERS = "parameters.ts";
 
 /** The contract that states what each command is made with. */
 const COMMANDS = "commands.json";
+
+/** How many commands one module holds at most: as many as fit in the lines that a file of code may have. */
+const HELD = 30;
 
 /** How a reference to a shared parameter opens. */
 const SHARED = "#/components/parameters/";
@@ -277,6 +281,14 @@ function grouped(document: unknown): Map<string, Endpoint[]> {
   return all;
 }
 
+/** Returns the modules that hold the commands of a collection, each by its name with the endpoints that it holds: in the document's order, and no more in one than a module may hold. */
+function beside(collection: string, commands: Endpoint[]): [string, Endpoint[]][] {
+  return Array.from({ length: Math.ceil(commands.length / HELD) }, (_none, at) => [
+    `${collection}-commands${at === 0 ? "" : `-${at + 1}`}.ts`,
+    commands.slice(at * HELD, (at + 1) * HELD),
+  ]);
+}
+
 /** Returns each module of the calls, by its path, laid out as every file of the package is; or none where the contracts hold no document of the endpoints. */
 export async function calls(place: Place): Promise<Map<string, string>> {
   const at = new URL(`${place.schemas}${DOCUMENT}`, place.root);
@@ -309,11 +321,14 @@ export async function calls(place: Place): Promise<Map<string, string>> {
       // oxlint-disable-next-line eslint/no-await-in-loop -- the modules are in the document's order
       parts.push(...(await functions(module(), others, shared)));
     }
-    if (commands.length > 0) {
-      const beside = `${collection}-commands.ts`;
+    const passed: string[] = [];
+    for (const [name, held] of beside(collection, commands)) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- the modules are in the document's order
-      await keep(beside, await functions(module(), commands, shared));
-      parts.push(`/** Each command of the collection. */\nexport * from "./${beside}";`);
+      await keep(name, await functions(module(), held, shared));
+      passed.push(`export * from "./${name}";`);
+    }
+    if (passed.length > 0) {
+      parts.push(`/** Each command of the collection. */\n${passed.join("\n")}`);
     }
     // oxlint-disable-next-line eslint/no-await-in-loop -- the modules are in the document's order
     await keep(`${collection}.ts`, parts);

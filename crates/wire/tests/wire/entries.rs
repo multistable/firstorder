@@ -2,6 +2,8 @@
 //! The log's entries and their events against `contracts/events.json`.
 
 #[cfg(test)]
+mod consults;
+#[cfg(test)]
 mod feed;
 #[cfg(test)]
 mod identity;
@@ -76,6 +78,8 @@ const KINDS: &[&str] = &[
     "identity.unbound",
     "effect.failed",
     "proof.given",
+    "consult.asked",
+    "consult.unanswered",
 ];
 
 /// Returns each sample entry as it is written.
@@ -284,7 +288,7 @@ fn a_line_has_a_whole_spot_or_none() {
 /// Expected behavior:
 /// - the schema, or the definition of its kind for a value in a payload, admits each `newer`, and the type reads each and writes it back as it came;
 /// - the schema, or that definition, and the type each refuse each 5, which is no text;
-/// - the samples hold 113 such values: the 71 lines' `via`, and 42 in their payloads.
+/// - the samples hold 118 such values: the 74 lines' `via`, and 44 in their payloads.
 #[test]
 fn a_reader_keeps_each_value_that_it_does_not_know() {
     let root = schema(EVENTS);
@@ -332,7 +336,7 @@ fn a_reader_keeps_each_value_that_it_does_not_know() {
             planted += 1;
         }
     }
-    assert_eq!(planted, 113);
+    assert_eq!(planted, 118);
 }
 
 /// A link's target is a card, by its id, or a thing outside the board, by its address; a reader keeps a target of another form, and refuses a malformed one.

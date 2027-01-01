@@ -7,6 +7,7 @@ mod asks;
 mod card;
 mod channels;
 mod checks;
+mod consulting;
 mod create;
 mod decision;
 mod held;
@@ -112,7 +113,8 @@ fn decided(
             | Command::ConfirmShown(_)
             | Command::Check(_)
             | Command::Waive(_)
-            | Command::Proof(_) => Err(who::refuse(Code::NoCard, "No card has this id.")),
+            | Command::Proof(_)
+            | Command::Consult(_) => Err(who::refuse(Code::NoCard, "No card has this id.")),
         };
     };
     who::turn_guard(caller, card)?;
@@ -175,6 +177,7 @@ fn on_card(
         Command::Check(check) => checks::check(card, check, caller, given),
         Command::Waive(waive) => checks::waive(card, waive, caller),
         Command::Proof(proof) => proving::proof(proof, caller),
+        Command::Consult(consult) => consulting::consult(card, consult, caller),
     }
 }
 
@@ -210,7 +213,8 @@ fn pieces(card: &Card, command: &Command, given: &Given) -> Vec<Written> {
         | Command::ConfirmShown(_)
         | Command::Check(_)
         | Command::Waive(_)
-        | Command::Proof(_) => Vec::new(),
+        | Command::Proof(_)
+        | Command::Consult(_) => Vec::new(),
     }
 }
 

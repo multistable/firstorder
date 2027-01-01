@@ -19,7 +19,8 @@ mod withdrawers;
 
 pub use asked::{Asked, asked};
 pub use card::{
-    Ask, Brief, Card, Check, Closed, Comment, Decision, Settled, Settling, Standing, Stop,
+    Ask, Brief, Card, Check, Closed, Comment, Consult, ConsultSettled, ConsultSettling, Decision,
+    Settled, Settling, Standing, Stop,
 };
 pub use decide::{
     NEVER_WAIVED, Written, decide, decide_platform, gate, guard, platform_moves_open,

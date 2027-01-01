@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The folds of the flow's lines (of the log) about a card: each counts a revision, and changes nothing else of the card, but a turn's start, which the card keeps by the turn's number.
+//! The folds of the flow's lines (of the log) about a card: each counts a revision, and changes nothing else of the card, but a turn's start, which the card keeps by the turn's number, and that a consult went unanswered, whose fold is in `consults`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,7 +13,7 @@ use wire::log::Event;
 use super::{card, fold, later, revision};
 use crate::fixtures::{entry, id};
 
-/// A line of the flow's but a turn's start, `attempt.lost`, `turn.stopping`, `turn.ended`, `card.handed_on`, `pull.opened`, `pull.merged`, `pull.closed`, `attempt.claimed`, `attempt.started` or `effect.failed`, counts a revision and changes nothing else of the card.
+/// A line of the flow's but a turn's start and a consult's, `attempt.lost`, `turn.stopping`, `turn.ended`, `card.handed_on`, `pull.opened`, `pull.merged`, `pull.closed`, `attempt.claimed`, `attempt.started` or `effect.failed`, counts a revision and changes nothing else of the card.
 ///
 /// Scenario: each sample line of the flow's kinds is written by the program itself and folded into the card as it was.
 ///

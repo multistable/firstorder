@@ -200,6 +200,11 @@ id!(
     "ask"
 );
 id!(
+    /// A consult's id.
+    ConsultId,
+    "consult"
+);
+id!(
     /// A link's id.
     LinkId,
     "link"

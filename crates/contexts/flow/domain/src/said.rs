@@ -106,6 +106,8 @@ impl<'a> Said<'a> {
             | Event::CheckSet(_)
             | Event::CheckWaived(_)
             | Event::ProofGiven(_)
+            | Event::ConsultAsked(_)
+            | Event::ConsultUnanswered(_)
             | Event::EffectFailed(_)
             | Event::GrantGiven(_)
             | Event::GrantRevoked(_)

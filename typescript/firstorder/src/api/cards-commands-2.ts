@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: Apache-2.0
+// Written from `contracts/api.json`, and never by hand, by:
+//     pnpm --dir typescript/firstorder run generate
+
+import type * as commands from "../contracts/commands.ts";
+import type * as committed from "../contracts/committed.ts";
+import { type Credentials, send } from "../send.ts";
+import type * as parameters from "./parameters.ts";
+
+/** Puts a build's question to an investigation of its own card. A build's turn sends it, once its question before is settled, and an investigation begins once that turn has ended. It asks the permission `card.ask`. */
+export function consult(
+  credentials: Credentials,
+  at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
+  body: commands.Consult,
+): Promise<committed.Answered | committed.Refused> {
+  return send(credentials, {
+    method: "POST",
+    path: "/v1/orgs/{org}/cards/{card}/consult",
+    parts: { org: at.org, card: at.card },
+    headers: { "idempotency-key": at.key },
+    query: { expect: at.expect },
+    body,
+  });
+}

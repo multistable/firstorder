@@ -178,6 +178,11 @@ pub(super) const CARDS: &[Endpoint] = &[
         Permission::CardProof,
         "Gives a card's proof: what whoever gives it says ran on the card's change, one entry for each repository that it names.",
     ),
+    asking(
+        "consult",
+        Permission::CardAsk,
+        "Puts a build's question to an investigation of its own card. A build's turn sends it, once its question before is settled, and an investigation begins once that turn has ended.",
+    ),
     Endpoint {
         collection: "cards",
         act: "read",
