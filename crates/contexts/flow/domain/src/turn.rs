@@ -82,6 +82,13 @@ pub struct Ended {
     pub how: Open<Ending>,
 }
 
+impl Ended {
+    /// Returns whether it was an answering turn: the investigation's that a consult began.
+    pub(crate) fn answers_a_consult(&self) -> bool {
+        self.occasion == Open::Known(Occasion::Consulted)
+    }
+}
+
 /// An event of a turn, as the run reads it.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum TurnEvent<'a> {

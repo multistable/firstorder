@@ -27,6 +27,10 @@ pub enum Occasion {
     Reopened,
     /// News woke its session.
     News,
+    /// A build of the card asked an investigation a question, by a consult that stands.
+    Consulted,
+    /// The question that the card's last build asked went unanswered, and the build goes on without an answer.
+    Unanswered,
 }
 
 impl Grows for Occasion {}

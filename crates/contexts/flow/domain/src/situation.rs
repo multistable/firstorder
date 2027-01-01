@@ -9,7 +9,7 @@ mod unlogged;
 mod why;
 
 use wire::Open;
-use wire::board::{Holder, PlatformCommand, Role, TagId};
+use wire::board::{ConsultId, Holder, PlatformCommand, Role, TagId};
 
 pub use handed_on::HandedOnFor;
 pub use marks::Logged;
@@ -33,6 +33,8 @@ pub struct Situation {
     pub decided: Decided,
     /// The card's word on the gate.
     pub gate: Gate,
+    /// The consult that stands on the card, if one does: the board settles it with the card's close, so that none stands on a closed card.
+    pub consult: Option<ConsultId>,
     /// The platform's moves that the board would make of the card now, each whole, its target and its code, as the board offers them: its table opens each from the card's role under its holder, and the card carries what each follows.
     pub offered: Vec<PlatformCommand>,
 }

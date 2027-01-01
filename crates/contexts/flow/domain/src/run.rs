@@ -12,15 +12,17 @@ use wire::log::Entry;
 use crate::news::{News, Wake, news};
 use crate::said::{Said, declines};
 use crate::session::{Session, opened, read};
-use crate::turn::{Moved, Turn, TurnEvent};
+use crate::turn::{Ended, Moved, Turn, TurnEvent};
 
-/// What the program keeps of one card's progress, folded from the card's log: its sessions, its turn, what its turns have cost, its news that wakes, the state (of a pull) that its last pull line (of the log) of each link holds, the line (of the log) that put each of its tags in effect on it, whether it was handed on since its last turn ended, the card's reporter and its owner, and what its lines (of the log) still owe.
+/// What the program keeps of one card's progress, folded from the card's log: its sessions, its turn, how the one that acted last ended, what its turns have cost, its news that wakes, the state (of a pull) that its last pull line (of the log) of each link holds, the line (of the log) that put each of its tags in effect on it, whether it was handed on since its last turn ended, the card's reporter and its owner, and what its lines (of the log) still owe.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Run {
     /// The card's sessions, each by its number.
     pub sessions: BTreeMap<SessionNumber, Session>,
     /// The turn that runs, or how the last one ended.
     pub turn: Turn,
+    /// How the card's turn that acted last ended: its last turn that was no answering turn, since an answering turn works on a question of the card's and not on the card. It stays while a later turn runs.
+    pub acted_last: Option<Ended>,
     /// What the card's turns are known to have cost: the sum of the spends of the ends that settled them.
     pub spent: UsdMicros,
     /// The card's lines (of the log) of news that wake, in the order of the log.
@@ -31,7 +33,7 @@ pub struct Run {
     pub pulls: BTreeMap<LinkId, PullState>,
     /// The line (of the log) that put each tag on the card in effect, by the tag, until the tag is removed: the first that did, where others put it there again while it stood.
     pub tagged: BTreeMap<TagId, Seq>,
-    /// The turn that a line (of the log) owes the card with no news: the telling of a decline, or a reopen's, until a turn begins for it.
+    /// The turn that a line (of the log) owes the card with no news: the telling of a decline, a reopen's, or the build of a consult that went unanswered, until a turn begins for it.
     pub owed: Option<Owed>,
     /// Whether the card was handed on since its last turn ended.
     pub handed_on: bool,
@@ -118,13 +120,15 @@ impl Follows {
     }
 }
 
-/// A turn owed to a card with no news, as the run's definition on the flow's page says: by a line (of the log) that says a no, or by the card's opening again.
+/// A turn owed to a card with no news, as the run's definition on the flow's page says: by a line (of the log) that says a no, by the card's opening again, or by a consult that went unanswered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Owed {
     /// A no, by `card.declined` or by a move that declines: the card owes its reporter the telling of the decline.
     Declined,
     /// `card.reopened`: the card owes a turn for its reopen.
     Reopened,
+    /// `consult.unanswered`: the card owes a build, which goes on without the answer that the last one asked for.
+    Unanswered,
 }
 
 impl Owed {
@@ -134,6 +138,7 @@ impl Owed {
         match self {
             Self::Declined => Occasion::Declined,
             Self::Reopened => Occasion::Reopened,
+            Self::Unanswered => Occasion::Unanswered,
         }
     }
 }
@@ -184,6 +189,10 @@ pub fn fold(run: Run, entry: &Entry) -> Run {
             owed: Some(Owed::Reopened),
             ..run
         },
+        Said::Unanswered => Run {
+            owed: Some(Owed::Unanswered),
+            ..run
+        },
         Said::HandedOn => Run {
             handed_on: true,
             ..run
@@ -204,7 +213,7 @@ pub fn fold(run: Run, entry: &Entry) -> Run {
         }
         Said::Tagged(tag) => tagged(run, tag, Some(entry.seq)),
         Said::Untagged(tag) => tagged(run, tag, None),
-        Said::Taken | Said::HandedBack | Said::Asked(_) | Said::Nothing => run,
+        Said::Taken | Said::HandedBack | Said::Asked(_) | Said::Consulted | Said::Nothing => run,
     }
 }
 
@@ -262,6 +271,17 @@ fn after_a_no(run: &Run) -> Option<Owed> {
     }
 }
 
+/// Returns how `turn` ended, where it ended and was no answering turn: the card's turn that acted last.
+fn acted_last(turn: &Turn) -> Option<Ended> {
+    match turn {
+        Turn::Settled(ended) => ended
+            .as_ref()
+            .filter(|ended| !ended.answers_a_consult())
+            .cloned(),
+        Turn::Running(_) => None,
+    }
+}
+
 /// Folds a turn's `event`, of the line (of the log) `entry`, into `run`.
 fn turned(run: Run, event: TurnEvent<'_>, entry: &Entry) -> Run {
     let seq = entry.seq;
@@ -281,6 +301,7 @@ fn turned(run: Run, event: TurnEvent<'_>, entry: &Entry) -> Run {
             spend,
         } => Run {
             sessions: read(run.sessions, session, read_through),
+            acted_last: acted_last(&turn).or(run.acted_last),
             turn,
             spent: run.spent.saturating_add(spend),
             handed_on: false,

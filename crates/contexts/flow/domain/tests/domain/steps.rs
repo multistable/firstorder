@@ -81,7 +81,7 @@ fn turns_run() -> Vec<Case> {
     ]
 }
 
-/// Returns the cases where no turn runs: the fifth row and those below it.
+/// Returns the cases where no turn runs: the sixth row and those below it.
 fn turns_settled() -> Vec<Case> {
     let lost = Log::default()
         .program(started(1, 1, Kind::Build))
@@ -164,7 +164,7 @@ fn turns_settled() -> Vec<Case> {
     ]
 }
 
-/// Returns the cases where no turn runs and the card waits for a line (of the log), though it owes a turn or hears news: the seventh and the tenth rows.
+/// Returns the cases where no turn runs and the card waits for a line (of the log), though it owes a turn or hears news: the eighth and the eleventh rows.
 fn cards_wait() -> Vec<Case> {
     let investigated = Log::default()
         .program(started(1, 1, Kind::Investigate))

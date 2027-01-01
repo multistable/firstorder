@@ -55,6 +55,10 @@ pub(crate) enum Said<'a> {
     Untagged(&'a TagId),
     /// This ask was put on the card: the marks alone keep it, since the board says which asks are open.
     Asked(&'a AskId),
+    /// A build of the card asked an investigation a question: the marks alone keep it, since the board says which consult stands.
+    Consulted,
+    /// A consult went unanswered: the card owes a build, which goes on without an answer.
+    Unanswered,
     /// Nothing of the run, nor of the marks.
     Nothing,
 }
@@ -90,6 +94,8 @@ impl<'a> Said<'a> {
             Event::TagAdded(added) if !added.plain => Self::Tagged(&added.tag),
             Event::TagRemoved(removed) => Self::Untagged(&removed.tag),
             Event::AskPut(put) => Self::Asked(&put.ask),
+            Event::ConsultAsked(_) => Self::Consulted,
+            Event::ConsultUnanswered(_) => Self::Unanswered,
             Event::CardEdited(_)
             | Event::CardSplit(_)
             | Event::CardAssigned(_)
@@ -106,8 +112,6 @@ impl<'a> Said<'a> {
             | Event::CheckSet(_)
             | Event::CheckWaived(_)
             | Event::ProofGiven(_)
-            | Event::ConsultAsked(_)
-            | Event::ConsultUnanswered(_)
             | Event::EffectFailed(_)
             | Event::GrantGiven(_)
             | Event::GrantRevoked(_)

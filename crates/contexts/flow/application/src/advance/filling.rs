@@ -10,7 +10,7 @@ use flow_domain::{Decided, Gate, Situation};
 use wire::board::{TagAdded, TagId};
 use wire::policy::Stops;
 
-/// Returns the situation of `card` as the board reads it under the policy in force, `judging`: its role, its holder, whether it is closed, the tags that hold its turns, its decision, its word on the gate, and the platform's moves that the board offers on it. None where the policy states no board of the card's.
+/// Returns the situation of `card` as the board reads it under the policy in force, `judging`: its role, its holder, whether it is closed, the tags that hold its turns, its decision, its word on the gate, the consult that stands on it, and the platform's moves that the board offers on it. None where the policy states no board of the card's.
 pub(super) fn situation(card: &Card, judging: &Judging) -> Option<Situation> {
     let gate = match gate(card, judging)? {
         BoardGate::Gated => Gate::Gated,
@@ -29,6 +29,7 @@ pub(super) fn situation(card: &Card, judging: &Judging) -> Option<Situation> {
         turns_held_by: turns_held_by(&card.tags, &judging.tags),
         decided,
         gate,
+        consult: card.standing_consult(),
         offered: platform_moves_open(card),
     })
 }

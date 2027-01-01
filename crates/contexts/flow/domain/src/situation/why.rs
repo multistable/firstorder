@@ -159,11 +159,17 @@ impl<'a> Known<'a> {
                 Step::Retire => Ok((CardState::Closed, since)),
                 Step::Begin(begin) => match self.pool()? {
                     None => of(AgentState::NowhereToRun),
+                    // No agent is called for it: the program says that the consult goes unanswered.
+                    Some(pool) if begin.finds_no_slot(pool.slots) => {
+                        Ok((CardState::NextStepOwed, since))
+                    }
                     Some(_) => match begin.occasion {
                         Occasion::Declined => Ok((CardState::DeclineUntold, since)),
-                        Occasion::First | Occasion::Reopened | Occasion::News => {
-                            of(AgentState::Calling)
-                        }
+                        Occasion::First
+                        | Occasion::Reopened
+                        | Occasion::News
+                        | Occasion::Consulted
+                        | Occasion::Unanswered => of(AgentState::Calling),
                     },
                 },
                 Step::Stop {
@@ -175,6 +181,7 @@ impl<'a> Known<'a> {
                     turn: _,
                     attempt: _,
                 }
+                | Step::Unanswered { consult: _ }
                 | Step::HandOn { turn: _ }
                 | Step::Move { to: _, why: _ } => Ok((CardState::NextStepOwed, since)),
                 Step::Wait { until: _ } => self.waits(judged.reason, since),
@@ -215,6 +222,7 @@ impl<'a> Known<'a> {
             Reason::LimitReached
             | Reason::Closed
             | Reason::TurnClaimed
+            | Reason::NoAnswer
             | Reason::HandOnOwed
             | Reason::MoveOwed
             | Reason::TurnOwed => CardState::NextStepOwed,

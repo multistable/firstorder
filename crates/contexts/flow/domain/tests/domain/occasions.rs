@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The occasions of a turn and the session that it begins in: the telling of a decline, an opening again, a first session and news that wakes, each in the session of its kind with the greatest number, or a new one.
+//! The occasions of a turn and the session that it begins in: the telling of a decline, an opening again, a first session and news that wakes, each in the session of its kind with the greatest number, or a new one. The turns of a consult are in `consults`.
+
+mod consults;
 
 use firstorder_flow_domain::{Begin, Decided, Owed, Situation, Step};
 use wire::Open;

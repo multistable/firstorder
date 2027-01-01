@@ -316,6 +316,7 @@ async fn written<B: Inbox>(
             cause: _,
         }
         | Step::Wait { until: _ }
+        | Step::Unanswered { consult: _ }
         | Step::HandOn { turn: _ }
         | Step::Retire
         | Step::Begin(_) => return Ok(unit),
