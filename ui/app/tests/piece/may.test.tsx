@@ -156,7 +156,6 @@ const ASKS: readonly (readonly [KnownPermission, readonly string[], readonly str
   ["card.comment", ["askForChanges", "comment"], ["askForChanges", "comment"]],
   ["card.pause", ["pause", "resume"], ["pause", "resume"]],
   ["card.take", ["takeOver", "handBack"], ["takeOver", "handBack"]],
-  ["card.restart", ["restart"], ["restart"]],
   ["card.close", ["close"], []],
   ["card.decline", [], ["close"]],
   ["card.reopen", ["reopen"], ["reopen"]],
@@ -165,9 +164,10 @@ const ASKS: readonly (readonly [KnownPermission, readonly string[], readonly str
 /** The permissions of a role that reads what there is and may act on none of it. */
 const READS: readonly KnownPermission[] = ["card.read", "board.read", "lake.read", "policy.read"];
 
-/** Returns the acts of the page that a reader may not take. */
+/** Returns the acts of the page that a reader may not take, but the restart, which no permission is published of, so that nobody may. */
 function lacks({ may }: PiecePort): string[] {
-  return Object.entries(may.holds).flatMap(([act, holds]) => (holds ? [] : [act]));
+  const acts = Object.entries(may.holds).filter(([act]) => act !== "restart");
+  return acts.flatMap(([act, holds]) => (holds ? [] : [act]));
 }
 
 /**
@@ -179,7 +179,7 @@ function lacks({ may }: PiecePort): string[] {
  * Expected behavior:
  * - each lacks the acts whose command asks that permission, and no other: Close asks for that of a decline
  *   on the card that waits for a yes, and for that of a close on the other;
- * - whoever holds them all lacks none, and the page names the role that the reader has.
+ * - whoever holds them all lacks none but the restart, and the page names the role that the reader has.
  */
 test.for(ASKS)("whoever does not hold %s lacks the acts that ask it", async (row) => {
   const [permission, toStart, forAYes] = row;
@@ -199,6 +199,7 @@ test.for(ASKS)("whoever does not hold %s lacks the acts that ask it", async (row
     forAYes,
     [],
   ]);
+  expect(all.port.may.holds.restart).toBe(false);
   expect(starting.port.may.role).toBe("viewer");
 });
 
@@ -221,7 +222,8 @@ test("whoever a question is put to may answer it, whatever their role holds", as
     may: { role: "member", holds: READS, answers: ["k-2"] },
   });
 
-  expect(lacks(port)).toEqual(Object.keys(port.may.holds).filter((act) => act !== "answer"));
+  const others = Object.keys(port.may.holds).filter((act) => act !== "answer" && act !== "restart");
+  expect(lacks(port)).toEqual(others);
   expect(port.piece.standing).toMatchObject({ kind: "question", question: "When?" });
 });
 

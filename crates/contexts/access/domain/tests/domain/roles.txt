@@ -19,12 +19,10 @@ card.attach admin,maintainer,engineer,reporter,guest - -
 card.ask admin,maintainer,engineer - -
 card.check admin,maintainer,engineer - -
 card.proof admin,maintainer,engineer - -
-card.restart admin,maintainer,engineer - -
 card.accept admin,maintainer,engineer - personal
 card.decline admin,maintainer,engineer - personal
 card.waive admin,maintainer,engineer - personal
 card.raise admin,maintainer,engineer - personal
-card.stop admin,maintainer,engineer - personal
 card.pause admin,maintainer,engineer - -
 card.redact admin,maintainer,engineer - personal
 card.tag_guarded admin,maintainer,engineer - personal
