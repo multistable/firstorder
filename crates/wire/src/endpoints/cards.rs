@@ -202,6 +202,16 @@ pub(super) const CARDS: &[Endpoint] = &[
         "Gives a card's proof: what whoever gives it says ran on the card's change, one entry for each repository that it names.",
     ),
     Endpoint {
+        sent_by: Some(
+            "A build's turn sends it, of its own card and once its question before is settled, and nobody else.",
+        ),
+        ..asking(
+            "consult",
+            Permission::CardAsk,
+            "Puts a build's question to an investigation of its own card. The investigation begins once the build's turn has ended.",
+        )
+    },
+    Endpoint {
         collection: "cards",
         act: "read",
         address: CARD_AT,

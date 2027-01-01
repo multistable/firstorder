@@ -78,14 +78,16 @@ test("a duration is said in hours and minutes", () => {
 /**
  * A person's initials are those of their first name and of their last.
  *
- * Scenario: the initials of a name of two words, of four, of one, and of none are asked for.
+ * Scenario: the initials of a name of two words, of four, of one, and of none are asked for; and those of an
+ * address, which a person without a name goes by.
  *
  * Expected behavior:
  * - each has the first letter of its first word and of its last, one letter for one word, and none for
- *   no name.
+ *   no name;
+ * - they are in capitals, as the boards draw them.
  */
 test("a person's initials are of their first name and their last", () => {
-  const names = ["Tomás Reyes", "Ana de la Cruz", "Priya", ""];
+  const names = ["Tomás Reyes", "Ana de la Cruz", "Priya", "", "jun@quillmoor.example"];
 
-  expect(names.map((name) => initials(name))).toEqual(["TR", "AC", "P", ""]);
+  expect(names.map((name) => initials(name))).toEqual(["TR", "AC", "P", "", "J"]);
 });

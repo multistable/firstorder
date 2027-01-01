@@ -32,6 +32,10 @@ pub(crate) mod reopen;
 pub(crate) mod show;
 pub(crate) mod split;
 pub(crate) mod take;
+/// The command that a turn alone sends: `card consult`, a leaf's file in `src/card/turns/`. The board judges who may: a leaf sends what its line says.
+pub(crate) mod turns {
+    pub(crate) mod consult;
+}
 /// The command that says what a card waits for: `card why`, a leaf's file in `src/card/waiting/`.
 pub(crate) mod waiting {
     pub(crate) mod why;

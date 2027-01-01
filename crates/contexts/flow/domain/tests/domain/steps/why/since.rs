@@ -5,7 +5,7 @@ use firstorder_flow_domain::{Attempt, Gate, KeptAttempt};
 use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
-use wire::board::{Grounds, PlatformCommand, Role, Via, Why as Code};
+use wire::board::{ConsultId, Grounds, PlatformCommand, Role, Via, Why as Code};
 use wire::flow::{Ending, Loss, Occasion, Since, StateCode, Station, WaitsOn};
 
 use super::{Card, NOW, building, going, heard, line, new, offered, over, time, took};
@@ -93,6 +93,40 @@ fn owed() -> Vec<(Card, u32, (StateCode, Since))> {
     ]
 }
 
+/// Returns the cards on which a build asked an investigation a question, each with what it is told an hour after noon.
+fn consulted() -> Vec<(Card, (StateCode, Since))> {
+    let asked = going(Kind::Build)
+        .by(Via::Turn, 25, sample("consult.asked"))
+        .by(Via::Engine, 30, ended(1, 1, Ending::Completed));
+    let answered = asked
+        .clone()
+        .by(
+            Via::Engine,
+            40,
+            begun(2, 2, Kind::Investigate, Occasion::Consulted),
+        )
+        .by(Via::Engine, 50, ended(2, 1, Ending::Completed));
+    let settled = answered
+        .clone()
+        .by(Via::Engine, 51, sample("consult.unanswered"));
+    let standing = |log| {
+        let mut card = Card::new(log, Role::Working);
+        card.situation.consult = Some(ConsultId::numbered(70));
+        card
+    };
+    let mut no_slot = standing(asked.clone());
+    no_slot.unlogged.pool.as_mut().unwrap().slots.investigate = 0;
+    vec![
+        (standing(asked), (StateCode::Calling, line(30, 4))),
+        (no_slot, (StateCode::NextStepOwed, line(30, 4))),
+        (standing(answered), (StateCode::NextStepOwed, line(50, 6))),
+        (
+            Card::new(settled, Role::Working),
+            (StateCode::Calling, line(51, 7)),
+        ),
+    ]
+}
+
 /// Returns the cards whose turn runs, or that wait for a person, each with what it is told an hour after noon.
 fn waiting() -> Vec<(Card, (StateCode, Since))> {
     let working = |log| Card::new(log, Role::Working);
@@ -170,7 +204,7 @@ fn waiting() -> Vec<(Card, (StateCode, Since))> {
 
 /// Since when a card waits is the line (of the log) that makes it so, the nearest one, or a time that the program alone keeps where no line says it.
 ///
-/// Scenario: an hour after noon, but for the first. Steps owed: a build claimed at 40 seconds past its limit, asked about as it reaches it; an accepted card; one accepted before its pull opened; a claimed card that waits to start; an investigation that a stop ended; a card opened again; a card with two comments; and, accepted where it stands in working, with no move after, a card that was moved there with no yes, one that was opened again there, and one whose type asks no yes. Turns that run: one asked to stop, one that the store alone knows to be stopped, one whose claim lapsed and is known to have; one that ended at its limit, whose attempt was heard of no more; one offered on a card that was closed, and one claimed on a card that a person took; one offered to a pool with no runner (of a pool); a claim that the log does not have yet, of a first attempt and of a second after the first was claimed and lost. Persons': a card asked about where no engine ever had the lease (of the engine); one that was looked at, carries no yes and never moved; and one that its creator took as they created it.
+/// Scenario: an hour after noon, but for the first. Steps owed: a build claimed at 40 seconds past its limit, asked about as it reaches it; an accepted card; one accepted before its pull opened; a claimed card that waits to start; an investigation that a stop ended; a card opened again; a card with two comments; and, accepted where it stands in working, with no move after, a card that was moved there with no yes, one that was opened again there, and one whose type asks no yes. A build that asked an investigation a question: its consult stands, where the pool has a slot for one and where it has none; the turn that answers it ended; and it went unanswered. Turns that run: one asked to stop, one that the store alone knows to be stopped, one whose claim lapsed and is known to have; one that ended at its limit, whose attempt was heard of no more; one offered on a card that was closed, and one claimed on a card that a person took; one offered to a pool with no runner (of a pool); a claim that the log does not have yet, of a first attempt and of a second after the first was claimed and lost. Persons': a card asked about where no engine ever had the lease (of the engine); one that was looked at, carries no yes and never moved; and one that its creator took as they created it.
 ///
 /// Expected behavior:
 /// - each is told since the line, or the time, that is written beside it;
@@ -182,7 +216,7 @@ fn since_when_is_the_nearest_line_that_makes_it_so() {
     for (card, now, expected) in owed() {
         assert_eq!(told(&card, now), expected);
     }
-    for (card, expected) in waiting() {
+    for (card, expected) in waiting().into_iter().chain(consulted()) {
         assert_eq!(told(&card, NOW), expected);
     }
 }
@@ -323,11 +357,12 @@ fn a_closed_card_that_a_person_holds_with_its_no_untold_is_told_as_taken() {
 
 /// A card is at the station of its agent while one has it, and else at the station of its column.
 ///
-/// Scenario: a card in intake whose investigation is offered, claimed, and asked to go; one that needs a person after an investigation, and after a build; and one, taken by a person, in a role that a newer program wrote.
+/// Scenario: a card in intake whose investigation is offered, claimed, and asked to go; one that needs a person after an investigation, and after a build; one in working after a build whose question an investigation of its own was begun for, and ended; and one, taken by a person, in a role that a newer program wrote.
 ///
 /// Expected behavior:
 /// - offered, it is at intake; claimed or leaving, at the investigation;
 /// - the ones that need a person are where their last session was;
+/// - the one in working is at the build, since the investigation worked on the question and not on the card;
 /// - the one in a role that the program does not know is at no station, and is told that a person has it.
 #[test]
 fn a_card_is_at_the_station_of_its_agent_while_one_has_it() {
@@ -340,6 +375,11 @@ fn a_card_is_at_the_station_of_its_agent_while_one_has_it() {
         Card::new(going(Kind::Investigate), Role::Intake).keeping(one)
     };
     let put = |kind| Card::new(over(kind, Ending::Completed), Role::NeedsPerson);
+    let answering = begun(2, 2, Kind::Investigate, Occasion::Consulted);
+    let answered = over(Kind::Build, Ending::Completed)
+        .by(Via::Engine, 40, answering)
+        .by(Via::Engine, 50, ended(2, 1, Ending::Completed))
+        .by(Via::Engine, 50, sample("consult.unanswered"));
     let mut newer = Card::new(took(new()), Role::Intake).taken();
     newer.situation.role = Open::Unknown(json!("newer"));
 
@@ -354,6 +394,10 @@ fn a_card_is_at_the_station_of_its_agent_while_one_has_it() {
     );
     assert_eq!(station(put(Kind::Investigate)), Some(Station::Investigate));
     assert_eq!(station(put(Kind::Build)), Some(Station::Build));
+    assert_eq!(
+        station(Card::new(answered, Role::Working)),
+        Some(Station::Build)
+    );
     let why = newer.why().unwrap();
     assert_eq!((why.state.code(), why.station), (StateCode::Taken, None));
 }

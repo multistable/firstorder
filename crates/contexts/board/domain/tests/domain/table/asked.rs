@@ -130,7 +130,7 @@ fn written(asked: &Asked) -> String {
 ///
 /// Expected behavior:
 /// - what each asks and the board's answer are the second and the third column of `asked.txt`, for its case, whose facts are its card's, and for its caller;
-/// - the file holds no other line: 130 cases, each with every caller once, two of them as [`LIKE`] says.
+/// - the file holds no other line: 131 cases, each with every caller once, two of them as [`LIKE`] says.
 #[test]
 fn every_command_asks_and_is_answered_as_the_golden_file_says() {
     let mut golden = Vec::new();
@@ -168,7 +168,7 @@ fn every_command_asks_and_is_answered_as_the_golden_file_says() {
         }
     }
 
-    assert_eq!(golden.len(), 130 * NAMES.len());
+    assert_eq!(golden.len(), 131 * NAMES.len());
     let golden = golden.into_iter();
     let golden: BTreeSet<String> = golden
         .map(|(case, caller, answer)| format!("{case} {caller} | {answer}"))
@@ -183,7 +183,7 @@ fn every_command_asks_and_is_answered_as_the_golden_file_says() {
 /// Scenario: each row of the command table is sent by an engineer, a move from working into needing a person in the place of its own, which declines, and is read beside the row of its endpoint.
 ///
 /// Expected behavior:
-/// - the first permission that it asks is its endpoint's, for each of the 29 commands whose endpoint names one;
+/// - the first permission that it asks is its endpoint's, for each of the 30 commands whose endpoint names one;
 /// - `confirm-shown` asks a connector alone, as its endpoint does.
 #[test]
 fn a_command_that_means_no_other_act_asks_its_endpoints_permission_first() {
@@ -219,7 +219,7 @@ fn a_command_that_means_no_other_act_asks_its_endpoints_permission_first() {
             }
         }
     }
-    assert_eq!(permissions, 29);
+    assert_eq!(permissions, 30);
 }
 
 /// Removing a tag asks by the tag as the card carries it, and by its declaration where the card carries none.

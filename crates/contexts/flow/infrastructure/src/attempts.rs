@@ -13,7 +13,6 @@ use uuid::Uuid;
 use wire::Time;
 use wire::board::CardId;
 use wire::flow::{AttemptNumber, AttemptRef, SignedOrder, TurnNumber, UsdMicros, WorkOrder};
-use wire::object::Id;
 
 use crate::columns::{time, written};
 use crate::failures::{of, read};
@@ -105,24 +104,8 @@ impl Attempts for PostgresAttempts {
 
     async fn offer_to(&self, mut unit: Transaction) -> Result<(Transaction, OfferTo), Failure> {
         let org = self.ours(&unit)?;
-        let row = sqlx::query!(
-            r#"SELECT EXISTS (
-                    SELECT FROM organisation_flow WHERE org = $1 AND paused_since IS NOT NULL
-                ) AS "paused!",
-                (
-                    SELECT id FROM pools WHERE org = $1 ORDER BY made LIMIT 1
-                ) AS pool"#,
-            org
-        )
-        .fetch_one(unit.connection())
-        .await
-        .map_err(|error| of(&error))?;
-        if row.paused {
-            return Ok((unit, OfferTo::Paused));
-        }
-        let pool = row.pool.map(Id::try_from).transpose();
-        let pool = pool.map_err(|refusal| Failure::Corrupt(refusal.to_string()))?;
-        Ok((unit, pool.map_or(OfferTo::NoPool, OfferTo::Pool)))
+        let to = offers::offer_to(&mut unit, org).await?;
+        Ok((unit, to))
     }
 
     async fn keep_offer(

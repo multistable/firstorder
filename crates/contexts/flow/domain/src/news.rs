@@ -67,6 +67,8 @@ pub fn news(entry: &Entry) -> Option<News> {
         | Event::CheckSet(_)
         | Event::CheckWaived(_)
         | Event::ProofGiven(_)
+        | Event::ConsultAsked(_)
+        | Event::ConsultUnanswered(_)
         | Event::TurnStarted(_)
         | Event::AttemptLost(_)
         | Event::TurnStopping(_)
@@ -84,7 +86,8 @@ pub fn news(entry: &Entry) -> Option<News> {
         | Event::PolicyChanged(_)
         | Event::IdentityBound(_)
         | Event::IdentityUnbound(_)
-        | Event::TokenEnded(_) => None,
+        | Event::TokenEnded(_)
+        | Event::InstallationBound(_) => None,
     }
 }
 

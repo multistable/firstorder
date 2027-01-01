@@ -55,6 +55,10 @@ pub(crate) enum Said<'a> {
     Untagged(&'a TagId),
     /// This ask was put on the card: the marks alone keep it, since the board says which asks are open.
     Asked(&'a AskId),
+    /// A build of the card asked an investigation a question: the marks alone keep it, since the board says which consult stands.
+    Consulted,
+    /// A consult went unanswered: the card owes a build, which goes on without an answer.
+    Unanswered,
     /// Nothing of the run, nor of the marks.
     Nothing,
 }
@@ -90,6 +94,8 @@ impl<'a> Said<'a> {
             Event::TagAdded(added) if !added.plain => Self::Tagged(&added.tag),
             Event::TagRemoved(removed) => Self::Untagged(&removed.tag),
             Event::AskPut(put) => Self::Asked(&put.ask),
+            Event::ConsultAsked(_) => Self::Consulted,
+            Event::ConsultUnanswered(_) => Self::Unanswered,
             Event::CardEdited(_)
             | Event::CardSplit(_)
             | Event::CardAssigned(_)
@@ -113,8 +119,26 @@ impl<'a> Said<'a> {
             | Event::PolicyChanged(_)
             | Event::IdentityBound(_)
             | Event::IdentityUnbound(_)
-            | Event::TokenEnded(_) => Self::Nothing,
+            | Event::TokenEnded(_)
+            | Event::InstallationBound(_) => Self::Nothing,
         }
+    }
+}
+
+/// Returns whether a move into `to` closes its card: into done or dropped, as the board closes one. Flow restates this from the board's page for what a card owes no more once it was closed; whether the card is closed now, its situation says.
+pub(crate) const fn closes(to: &Open<Role>) -> bool {
+    match to {
+        Open::Known(Role::Done | Role::Dropped) => true,
+        Open::Known(
+            Role::Intake
+            | Role::WaitingForYes
+            | Role::WaitingToStart
+            | Role::Working
+            | Role::NeedsPerson
+            | Role::AwaitingSignoff
+            | Role::Landing,
+        )
+        | Open::Unknown(_) => false,
     }
 }
 

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The judgement (of a card): the one thing decided next for it, its step, as the first row of the flow's page's table of steps that holds of its run, its situation and the time, with what made that row hold; and what the attempts of the card that the store keeps make of the step.
 
-use wire::board::{PlatformCommand, Role, Seq, TagId, Why};
-use wire::flow::{AttemptNumber, AttemptRef, Occasion, TurnNumber};
+use wire::board::{ConsultId, PlatformCommand, Role, Seq, TagId, Why};
+use wire::flow::{AttemptNumber, AttemptRef, Ending, Occasion, TurnNumber};
 use wire::{Open, Time};
 
 use crate::attempt::{Attempt, KeptAttempt, LoggedAttempt};
@@ -35,6 +35,11 @@ pub enum Step {
     Wait {
         /// When to look again, with no line (of the log).
         until: Option<Time>,
+    },
+    /// Say that `consult` went unanswered, since the turn that was begun for it ended and it stands still.
+    Unanswered {
+        /// The consult.
+        consult: ConsultId,
     },
     /// Hand the card on to a person, as the end of `turn` owes, past which the program's work on the card goes no further.
     HandOn {
@@ -70,6 +75,7 @@ pub fn judge(run: &Run, situation: &Situation, now: Time) -> Judgement {
         .or_else(|| stop(run, situation))
         .or_else(|| begun(run, situation))
         .or_else(|| running(run))
+        .or_else(|| unanswered(run, situation))
         .or_else(|| hand_on(run))
         .or_else(|| owed_move(run, situation))
         .or_else(|| held(run, situation))
@@ -178,22 +184,36 @@ fn running(run: &Run) -> Option<Judgement> {
     }
 }
 
-/// The fifth row: the last turn ended in a way that owes a hand-on, as [`HandedOnFor::of`] lists them, and the card was not handed on since. Of an end that the program does not know nothing is guessed: nothing of the turn runs, and nothing else that the program does would make the card due for it, so a person looks at it.
+/// The fifth row: the last turn was an answering turn, which ended in any way but by a stop, one that the program does not know among them, and its consult stands still: nothing that the turn wrote settled it, so it goes unanswered. One that a stop ended is owed again, and its consult stands until then.
+fn unanswered(run: &Run, situation: &Situation) -> Option<Judgement> {
+    let consult = situation.consult?;
+    match &run.turn {
+        Turn::Settled(Some(ended))
+            if ended.answers_a_consult() && ended.how != Open::Known(Ending::Stopped) =>
+        {
+            Some(Judgement {
+                step: Step::Unanswered { consult },
+                reason: Reason::NoAnswer,
+            })
+        }
+        Turn::Settled(_) | Turn::Running(_) => None,
+    }
+}
+
+/// The sixth row: the last turn ended in a way that owes a hand-on, as [`HandedOnFor::of`] lists them, and the card was not handed on since. Of an end that the program does not know nothing is guessed: nothing of the turn runs, and nothing else that the program does would make the card due for it, so a person looks at it. An answering turn owes none, however it ended: its consult goes unanswered, and the build that asked goes on.
 fn hand_on(run: &Run) -> Option<Judgement> {
     match &run.turn {
-        Turn::Settled(Some(ended)) => {
-            HandedOnFor::of(&ended.how)
-                .filter(|_| !run.handed_on)
-                .map(|_| Judgement {
-                    step: Step::HandOn { turn: ended.turn },
-                    reason: Reason::HandOnOwed,
-                })
-        }
+        Turn::Settled(Some(ended)) => HandedOnFor::of(&ended.how)
+            .filter(|_| !run.handed_on && !ended.answers_a_consult())
+            .map(|_| Judgement {
+                step: Step::HandOn { turn: ended.turn },
+                reason: Reason::HandOnOwed,
+            }),
         Turn::Settled(None) | Turn::Running(_) => None,
     }
 }
 
-/// The sixth row: the platform's move that the card's last yes, no or duplicate link calls for, or its last opened pull or last merge, as the board offers it on the card now. The board's offer says whether the move stands, from the card's role, its holder, its word on the gate, its sign-off, and the decision or link that the move follows, and where it goes; flow says only which line owes which code. So a last merge's move stays owed, and is not made, while the card's sign-off is open. The move owed by a decision's lines is weighed first, though the board offers no move of both at once.
+/// The seventh row: the platform's move that the card's last yes, no or duplicate link calls for, or its last opened pull or last merge, as the board offers it on the card now. The board's offer says whether the move stands, from the card's role, its holder, its word on the gate, its sign-off, and the decision or link that the move follows, and where it goes; flow says only which line owes which code. So a last merge's move stays owed, and is not made, while the card's sign-off is open. The move owed by a decision's lines is weighed first, though the board offers no move of both at once.
 fn owed_move(run: &Run, situation: &Situation) -> Option<Judgement> {
     [run.follows.decided(), run.follows.pulled()]
         .into_iter()
@@ -205,7 +225,7 @@ fn owed_move(run: &Run, situation: &Situation) -> Option<Judgement> {
         })
 }
 
-/// The seventh row: an open card waits while the program does not hold it, or while a hold of turns stands; a closed card that owes a decline's telling waits too while a hold of turns stands.
+/// The eighth row: an open card waits while the program does not hold it, or while a hold of turns stands; a closed card that owes a decline's telling waits too while a hold of turns stands.
 fn held(run: &Run, situation: &Situation) -> Option<Judgement> {
     let reason = if situation.closed {
         declining(run, situation).and_then(|_| situation.turns_held())
@@ -220,7 +240,7 @@ fn held(run: &Run, situation: &Situation) -> Option<Judgement> {
     })
 }
 
-/// The eighth row: the run of a closed card that owes no decline's telling is retired.
+/// The ninth row: the run of a closed card that owes no decline's telling is retired.
 fn retire(run: &Run, situation: &Situation) -> Option<Judgement> {
     (situation.closed && declining(run, situation).is_none()).then_some(Judgement {
         step: Step::Retire,
@@ -282,6 +302,7 @@ pub fn judge_step(step: Step, run: &Run, kept: &[KeptAttempt], now: Time) -> Jud
             attempt: _,
             cause: _,
         }
+        | Step::Unanswered { consult: _ }
         | Step::HandOn { turn: _ }
         | Step::Move { to: _, why: _ }
         | Step::Retire => JudgedStep::Taken(step),

@@ -8,7 +8,7 @@ use firstorder_flow_domain::{
 use proptest::prelude::*;
 use wire::Open;
 use wire::access::Kind;
-use wire::board::{Addressee, AskId, Grounds, Holder, Role, Via, Why as Code};
+use wire::board::{Addressee, AskId, ConsultId, Grounds, Holder, Role, Via, Why as Code};
 use wire::flow::{Ending, Loss, Occasion, StateCode, WaitsOn};
 use wire::log::Event;
 
@@ -24,6 +24,8 @@ fn written() -> impl Strategy<Value = (Via, fn(u32) -> Event)> {
     prop_oneof![
         3 => engine(|n| begun(n, 1, Kind::Investigate, Occasion::First)),
         3 => engine(|n| begun(n, 2, Kind::Build, Occasion::News)),
+        2 => engine(|n| begun(n, 1, Kind::Investigate, Occasion::Consulted)),
+        1 => engine(|_| sample("consult.unanswered")),
         3 => engine(|n| claimed(n, 1)),
         1 => engine(|n| lost(n, 1, Loss::Preempted)),
         1 => engine(|n| stopping(n, 1)),
@@ -75,14 +77,18 @@ fn cards() -> impl Strategy<Value = Card> {
         prop::bool::weighted(0.2),
         prop::bool::weighted(0.2),
         prop::bool::weighted(0.2),
+        prop::bool::weighted(0.3),
     );
     (logs(), role, holder, decided, gate, offer, marks).prop_map(
-        |(log, role, holder, decided, gate, offer, (paused, asks, barred))| {
+        |(log, role, holder, decided, gate, offer, (paused, asks, barred, consults))| {
             let mut card = Card::new(log, role);
             card.situation.holder = Open::Known(holder);
             card.situation.decided = decided;
             card.situation.gate = gate;
             card.situation.offered.extend(offer);
+            // The board settles a card's consult as it closes the card.
+            let stands = consults && !card.situation.closed;
+            card.situation.consult = stands.then(|| ConsultId::numbered(70));
             if paused {
                 card = card.paused();
             }
@@ -173,7 +179,13 @@ const fn told_of(judged: &JudgedStep, turn: &Turn) -> &'static [StateCode] {
         JudgedStep::Taken(step) => match step {
             Step::Begin(begin) => match begin.occasion {
                 Occasion::Declined => &[StateCode::DeclineUntold, StateCode::NowhereToRun],
-                Occasion::First | Occasion::Reopened | Occasion::News => {
+                // Where its pool has no slot for it, the consult goes unanswered instead.
+                Occasion::Consulted => &[
+                    StateCode::Calling,
+                    StateCode::NowhereToRun,
+                    StateCode::NextStepOwed,
+                ],
+                Occasion::First | Occasion::Reopened | Occasion::News | Occasion::Unanswered => {
                     &[StateCode::Calling, StateCode::NowhereToRun]
                 }
             },
@@ -186,6 +198,7 @@ const fn told_of(judged: &JudgedStep, turn: &Turn) -> &'static [StateCode] {
                 turn: _,
                 attempt: _,
             }
+            | Step::Unanswered { consult: _ }
             | Step::HandOn { turn: _ }
             | Step::Move { to: _, why: _ } => &[StateCode::NextStepOwed],
             Step::Retire => &[StateCode::Closed, StateCode::Taken],
@@ -216,7 +229,7 @@ fn an_agent_has(card: &Card) -> bool {
 proptest! {
     /// Whatever the engine would do next with a card, what is told of the card says so, and nothing is told that its next step denies.
     ///
-    /// Scenario: any log of up to twelve lines, of turns that begin, are claimed, lost, stopped and end, of a pull that opens and merges, and of what people do; any role, holder, decision, gate, hold and offered move of the board's; and any store: an attempt kept or not, wherever it is, however long unheard of, and stopped or lapsed where it is leaving, and a pool with slots or without, that calls or not, or none. The step is what the engine asks for: `judge`, and then `judge_step` on the attempts that are kept.
+    /// Scenario: any log of up to twelve lines, of turns that begin, are claimed, lost, stopped and end, of a pull that opens and merges, and of what people do; any role, holder, decision, gate, hold, consult and offered move of the board's; and any store: an attempt kept or not, wherever it is, however long unheard of, and stopped or lapsed where it is leaving, and a pool with slots or without, that calls or not, or none. The step is what the engine asks for: `judge`, and then `judge_step` on the attempts that are kept.
     ///
     /// Expected behavior:
     /// - the code that is told is one of those that the table above gives the step, and `nowhere_to_run` is told where there is no pool and only there;

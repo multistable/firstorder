@@ -20,10 +20,11 @@ use crate::running::{Running, line};
 use crate::serve::{LOCAL, fresh, local};
 
 /// The client's code that no type of this crate knows, named so that a change to it owes these tests.
-const _: [&str; 16] = [
+const _: [&str; 18] = [
     include_str!("../../../../../../typescript/firstorder/src/api/asks.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/boards.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/caller.ts"),
+    include_str!("../../../../../../typescript/firstorder/src/api/cards-commands-2.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/cards-commands.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/cards.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/feed.ts"),
@@ -33,6 +34,7 @@ const _: [&str; 16] = [
     include_str!("../../../../../../typescript/firstorder/src/api/settings.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/tags.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/tokens.ts"),
+    include_str!("../../../../../../typescript/firstorder/src/api/turns-commands-2.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/turns-commands.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/turns.ts"),
     include_str!("../../../../../../typescript/firstorder/src/send.ts"),

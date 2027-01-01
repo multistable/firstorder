@@ -11,17 +11,19 @@ function classes(textStyle: Style | undefined): string {
   return textStyle === undefined ? "k-link" : `k-link ${styled(textStyle)}`;
 }
 
-/** A link to an address. */
+/** A link to an address; or its words alone, in the style of what they stand in, where the page that it would lead to is not there to open. */
 export function LinkTo({
   href,
   textStyle,
   children,
 }: {
-  readonly href: string;
+  readonly href: string | undefined;
   readonly textStyle?: Style;
   readonly children: ReactNode;
-}): ReactElement {
-  return (
+}): ReactNode {
+  return href === undefined ? (
+    children
+  ) : (
     <a className={classes(textStyle)} href={href}>
       {children}
     </a>

@@ -80,7 +80,7 @@ pub enum Code {
     AlreadyPaused,
     /// It is not paused, so there is nothing to resume.
     NotPaused,
-    /// What the command would add is on the card already.
+    /// What the command would add is on the card already. Where a build's turn asks a question while one of its card's stands, `reason` says so: `consult_stands`.
     Duplicate,
     /// A limit of the policy is reached.
     OverCap,

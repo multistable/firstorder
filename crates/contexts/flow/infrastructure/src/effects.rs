@@ -8,7 +8,7 @@ use flow_ports::{Effects, Failure, NOT_THE_EFFECTS_ORGANISATIONS};
 use pg::{Bound, Transaction};
 use uuid::Uuid;
 use wire::Time;
-use wire::access::OrganisationId;
+use wire::access::{ConsentId, OrganisationId};
 use wire::board::CardId;
 
 use crate::columns::{organisation, time, written};
@@ -65,7 +65,7 @@ impl Effects for PostgresEffects {
         let org = self.ours(&unit)?;
         let row = sqlx::query_as!(
             Row,
-            r#"SELECT id, card, kind, tries,
+            r#"SELECT id, card, consent, kind, tries,
                 (extract(epoch FROM due_at) * 1000000)::bigint AS "due!",
                 (extract(epoch FROM try_ends_at) * 1000000)::bigint AS ends,
                 (extract(epoch FROM failing_since) * 1000000)::bigint AS failing_since
@@ -90,15 +90,18 @@ impl Effects for PostgresEffects {
                 "The lock of an effect came after a lock or a time that comes after it.",
             )
         })?;
+        let owner = Owner::of(key);
         let row = sqlx::query_as!(
             Row,
-            r#"SELECT id, card, kind, tries,
+            r#"SELECT id, card, consent, kind, tries,
                 (extract(epoch FROM due_at) * 1000000)::bigint AS "due!",
                 (extract(epoch FROM try_ends_at) * 1000000)::bigint AS ends,
                 (extract(epoch FROM failing_since) * 1000000)::bigint AS failing_since
-            FROM effects WHERE org = $1 AND card = $2 AND kind = $3 FOR UPDATE"#,
+            FROM effects
+            WHERE org = $1 AND (card = $2 OR consent = $3) AND kind = $4 FOR UPDATE"#,
             org,
-            card_of(key),
+            owner.card,
+            owner.consent,
             key.kind().number()
         )
         .fetch_optional(unit.connection())
@@ -115,13 +118,14 @@ impl Effects for PostgresEffects {
     ) -> Result<Transaction, Failure> {
         let org = self.ours(&unit)?;
         locked(&unit, key)?;
-        let due = written(at)?;
+        let (owner, due) = (Owner::of(key), written(at)?);
         let owed = sqlx::query!(
-            "INSERT INTO effects (org, card, kind, due_at)
-            VALUES ($1, $2, $3, timestamptz 'epoch' + $4::bigint * interval '1 second' + $5::bigint * interval '1 microsecond')
-            ON CONFLICT (org, card, kind) DO NOTHING",
+            "INSERT INTO effects (org, card, consent, kind, due_at)
+            VALUES ($1, $2, $3, $4, timestamptz 'epoch' + $5::bigint * interval '1 second' + $6::bigint * interval '1 microsecond')
+            ON CONFLICT DO NOTHING",
             org,
-            card_of(key),
+            owner.card,
+            owner.consent,
             key.kind().number(),
             due.seconds,
             due.micros
@@ -131,7 +135,7 @@ impl Effects for PostgresEffects {
         .map_err(|error| of(&error))?;
         found(
             owed.rows_affected(),
-            "`owe` came for a card that owes an effect of that kind already.",
+            "`owe` came for a card, or a consent, that owes an effect of that kind already.",
         )?;
         Ok(unit)
     }
@@ -197,13 +201,18 @@ impl Effects for PostgresEffects {
         Ok(unit)
     }
 
-    async fn due_effects(&self, at: Time, limit: NonZeroU16) -> Result<Vec<KeptEffect>, Failure> {
+    async fn due_effects(
+        &self,
+        at: Time,
+        rest: Option<Time>,
+        limit: NonZeroU16,
+    ) -> Result<Vec<KeptEffect>, Failure> {
+        let kinds = tried_at(at, rest);
         let at = written(at)?;
-        let kinds = EffectKind::ALL.map(EffectKind::number);
         let mut reading = self.database.begin().await.map_err(read)?;
         let rows = sqlx::query_as!(
             Row,
-            r#"SELECT id, card, kind, tries,
+            r#"SELECT id, card, consent, kind, tries,
                 (extract(epoch FROM due_at) * 1000000)::bigint AS "due!",
                 (extract(epoch FROM try_ends_at) * 1000000)::bigint AS ends,
                 (extract(epoch FROM failing_since) * 1000000)::bigint AS failing_since
@@ -227,7 +236,7 @@ impl Effects for PostgresEffects {
     }
 }
 
-/// Returns each organisation that owes an effect whose next try may begin by the time of `reading`, once, or none where the forge rests until `rest` and that is after that time, as the cell's `organisations_due` says: `reading` is bound to no organisation, so that it gives every organisation's effects to the platform's database role, by the row rule's read across organisations, and to the tables' owner, which no row rule binds.
+/// Returns each organisation that owes an effect whose next try may begin by the time of `reading`, once, but for one that waits where the forge rests until `rest` and that is after that time, as the cell's `organisations_due` says: `reading` is bound to no organisation, so that it gives every organisation's effects to the platform's database role, by the row rule's read across organisations, and to the tables' owner, which no row rule binds.
 ///
 /// # Errors
 ///
@@ -237,11 +246,8 @@ pub(crate) async fn organisations_due(
     rest: Option<Time>,
 ) -> Result<Vec<OrganisationId>, Failure> {
     let at = time(reading.time().await.map_err(read)?)?;
-    if rest.is_some_and(|ends| at < ends) {
-        return Ok(Vec::new());
-    }
+    let kinds = tried_at(at, rest);
     let at = written(at)?;
-    let kinds = EffectKind::ALL.map(EffectKind::number);
     let orgs = sqlx::query_scalar!(
         "SELECT DISTINCT org FROM effects
         WHERE kind = ANY($1)
@@ -256,12 +262,20 @@ pub(crate) async fn organisations_due(
     orgs.iter().map(|org| organisation(org)).collect()
 }
 
+/// Returns the number of each kind of which a try may begin at `at`, where the forge rests until `rest`, as [`EffectKind::tried_at`] says: what a statement holds a row's kind to.
+fn tried_at(at: Time, rest: Option<Time>) -> Vec<i16> {
+    let kinds = EffectKind::tried_at(at, rest);
+    kinds.into_iter().map(EffectKind::number).collect()
+}
+
 /// An effect's row, as each statement that reads one takes it, its times in microseconds since 1970.
 struct Row {
     /// Its id.
     id: Uuid,
-    /// The card that owes it.
-    card: Uuid,
+    /// The card that owes it, where one does.
+    card: Option<Uuid>,
+    /// The consent that owes it, where one does.
+    consent: Option<Uuid>,
     /// The number of its kind.
     kind: i16,
     /// How many tries of it have begun.
@@ -278,14 +292,27 @@ struct Row {
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] where its tries are no count, or one of its times does not read.
+/// [`Failure::Corrupt`] where who owes it is not who its kind is owed by, its tries are no count, or one of its times does not read.
 fn kept(row: &Row) -> Result<Option<KeptEffect>, Failure> {
     let Some(kind) = EffectKind::of(row.kind) else {
         return Ok(None);
     };
     let key = match kind {
-        EffectKind::ReadPulls => EffectKey::ReadPulls(CardId::from_uuid(row.card)),
+        EffectKind::ReadPulls => {
+            let card = row.card.map(CardId::from_uuid);
+            card.map(EffectKey::ReadPulls)
+        }
+        EffectKind::BindInstallation => {
+            let consent = row.consent.map(ConsentId::from_uuid);
+            consent.map(EffectKey::BindInstallation)
+        }
     };
+    let key = key.ok_or_else(|| {
+        Failure::Corrupt(format!(
+            "An effect of the kind {} is kept as owed by what owes none of that kind.",
+            row.kind
+        ))
+    })?;
     let tries = u32::try_from(row.tries).map_err(|_| {
         Failure::Corrupt(format!(
             "An effect's tries are kept as {}, which counts none.",
@@ -307,17 +334,38 @@ const fn row_of(id: EffectId) -> Uuid {
     Uuid::from_u128(id.number())
 }
 
-/// Returns the card that owes the effect known by `key`, as the column holds it.
-const fn card_of(key: EffectKey) -> Uuid {
-    match key {
-        EffectKey::ReadPulls(card) => card.as_uuid(),
+/// Who owes an effect, as its row's two columns hold it: one of them, and never both.
+struct Owner {
+    /// The card that owes it.
+    card: Option<Uuid>,
+    /// The consent that owes it.
+    consent: Option<Uuid>,
+}
+
+impl Owner {
+    /// Returns who owes the effect known by `key`.
+    const fn of(key: EffectKey) -> Self {
+        match key {
+            EffectKey::ReadPulls(card) => Self {
+                card: Some(card.as_uuid()),
+                consent: None,
+            },
+            EffectKey::BindInstallation(consent) => Self {
+                card: None,
+                consent: Some(consent.as_uuid()),
+            },
+        }
     }
 }
 
-/// Returns the key of the lock of the effect known by `key`: the id of the card that owes it, then its kind's number.
+/// Returns the key of the lock of the effect known by `key`: the id of the card, or of the consent, that owes it, then its kind's number.
 fn lock_of(key: EffectKey) -> Vec<u8> {
-    let (card, kind) = (card_of(key), key.kind().number());
-    [card.as_bytes().as_slice(), &kind.to_be_bytes()].concat()
+    let owner = match key {
+        EffectKey::ReadPulls(card) => card.as_uuid(),
+        EffectKey::BindInstallation(consent) => consent.as_uuid(),
+    };
+    let kind = key.kind().number();
+    [owner.as_bytes().as_slice(), &kind.to_be_bytes()].concat()
 }
 
 /// Answers whether `unit` has locked the effect known by `key`, and [`Failure::Misused`] where it has not.

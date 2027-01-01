@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The one stand-in for the forge, which the tests of landing and of the parts above it build [`Landing`](crate::Landing) over, and the pulls that they script it with. It keeps the forge's port, as its suite holds every forge to.
+//! The one stand-in for the forge, which the tests of landing and of the parts above it build [`Landing`](crate::Landing) over, and the pulls that they script it with. It keeps the forge's port, as its suite holds every forge to. And the one for the forge's exchange (of a code), which they build [`AppExchange`](crate::AppExchange) over.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use landing_domain::{OnPull, Said};
-use landing_ports::{Failed, Forge, Unreadable};
+use landing_domain::{InstallationId, OnPull, Said};
+use landing_ports::{Exchange, Failed, Forge, ForgeCode, Owned, Unowned, Unreadable};
 use wire::landing::{
     Account, BranchName, EventName, ForgeFailure, Login, PullFound, PullRef, PullState,
     RepositoryName,
@@ -182,6 +182,57 @@ impl Forge for Scripted {
 
     fn told(&self, _event: &EventName, body: &str) -> Result<Said, Unreadable> {
         self.told.get(body).cloned().ok_or(Unreadable::NoObject)
+    }
+}
+
+/// What the stand-in answers of one code, the next answer first.
+type InTurn = VecDeque<Result<Owned, Unowned>>;
+
+/// A stand-in for the forge's exchange (of a code), scripted by its test: it answers each code in turn as scripted, and then that the code is lost, as the forge answers one that is spent and one that it never gave; and it keeps what it was asked, in order. A clone keeps the same script and the same askings.
+#[derive(Clone, Debug, Default)]
+pub struct ScriptedExchange {
+    /// What it answers of each code.
+    answers: Arc<Mutex<BTreeMap<String, InTurn>>>,
+    /// The code and the installation of each asking, in order.
+    asked: Arc<Mutex<Vec<(ForgeCode, InstallationId)>>>,
+}
+
+impl ScriptedExchange {
+    /// Scripts the forge to answer the code `code` with each of `answers` in turn, in place of what it answered.
+    pub fn script(&self, code: &str, answers: impl IntoIterator<Item = Result<Owned, Unowned>>) {
+        self.answers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(code.to_owned(), answers.into_iter().collect());
+    }
+
+    /// Returns the code and the installation of each asking, in order.
+    #[must_use]
+    pub fn asked(&self) -> Vec<(ForgeCode, InstallationId)> {
+        self.asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+impl Exchange for ScriptedExchange {
+    fn exchange(
+        &self,
+        code: &ForgeCode,
+        installation: InstallationId,
+    ) -> impl Future<Output = Result<Owned, Unowned>> + Send {
+        self.asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((code.clone(), installation));
+        let answer = self
+            .answers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_mut(code.reveal())
+            .and_then(VecDeque::pop_front);
+        std::future::ready(answer.unwrap_or(Err(Unowned::Lost)))
     }
 }
 

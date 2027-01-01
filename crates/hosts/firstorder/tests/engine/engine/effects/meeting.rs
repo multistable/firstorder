@@ -157,9 +157,8 @@ async fn a_try_begins_by_the_row_as_its_lock_gives_it_where_another_was_lost_sin
     let forge = scripted(vec![(1, Ok(found(1, PullState::Open)))]);
 
     let read = Stop::Since("effect", 0);
-    let lost = both
-        .frozen_over(200, None, read, &forge, both.lost(10, effect))
-        .await;
+    let lost = both.frozen_over(200, None, read, &forge, both.lost(10, effect));
+    let lost = Box::pin(lost).await;
     let left = both.owing().await;
     both.remove().await;
 

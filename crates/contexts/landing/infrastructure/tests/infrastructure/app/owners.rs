@@ -74,24 +74,30 @@ async fn an_active_owner_alone_owns_an_organisations_installation() {
     }
 }
 
-/// An organisation that does not let the app read its members is told as that, and never as one that is not theirs, since the forge said nothing of the person; and a limit that the forge says by the same status is told as a limit.
+/// An organisation that does not let the app read its members for this person is told as that, and never as one that is not theirs, since the forge said nothing of the person; and a limit that the forge says by the same status is told as a limit, by which the code is spent.
 ///
-/// Scenario: a code is exchanged for an installation on an organisation's account, and GitHub answers the question of the person's membership with 403; with 403, a date and `retry-after: 30`; and with 403, a date and a message that names its rate limit.
+/// Scenario: a code is exchanged for an installation on an organisation's account, and GitHub answers the question of the person's membership with 403; with 403 and its header that says that the organisation signs its people in by itself; with 403, a date and `retry-after: 30`; and with 403, a date and a message that names its rate limit.
 ///
 /// Expected behavior:
-/// - the first says that the members are not read;
-/// - the second is a limit until 30 seconds after the date, and the third one until a minute after it.
+/// - the first two say that the members are not read;
+/// - the third is a limit until 30 seconds after the date, and the fourth one until a minute after it.
 #[tokio::test]
 async fn an_organisation_whose_members_the_app_may_not_read_is_told_as_that() {
     let date = "date: Thu, 31 Dec 2026 12:00:01 GMT\r\n";
     let until = |seconds: i64| {
         let until = Timestamp::from_second(1_798_718_401 + seconds).unwrap();
-        Unowned::Failed(Failed::Limited {
+        Unowned::Spent(Failed::Limited {
             until: until.into(),
         })
     };
     for (case, headers, message, expected) in [
         ("blocked", String::new(), "planted", Unowned::MembersUnread),
+        (
+            "a sign-in of its own",
+            "x-github-sso: required; url=https://forge.example/sso\r\n".to_owned(),
+            "planted",
+            Unowned::MembersUnread,
+        ),
         (
             "retry-after",
             format!("{date}retry-after: 30\r\n"),
@@ -164,6 +170,73 @@ async fn an_installation_that_is_not_in_their_list_is_not_theirs() {
 
     assert_eq!(whose, Err(Unowned::NotListed));
     assert_eq!(questions, 2);
+}
+
+/// An account that is renamed between two questions is known by its number all the same: whoever owns it owns it still, and whoever owns what took its name owns nothing of it.
+///
+/// Scenario: a code is exchanged for an installation on a person's account, and then for one on an organisation's; each is renamed once the list was read, so that GitHub names the person anew as it says who they are, and the organisation anew as it says that they own it; then the organisation's name is another's, which the person owns, as they are asked about it; and then it is nobody's.
+///
+/// Expected behavior:
+/// - the person's is theirs, and so is the organisation's, each by the name that the list had;
+/// - where another organisation has the name, or none has it, the installation is not theirs.
+#[tokio::test]
+async fn an_account_that_is_renamed_between_two_questions_is_known_by_its_number() {
+    let mut anew = persons(PERSON);
+    anew["login"] = json!("ada-the-second");
+    let owner_of = |number: u64, name: &str| {
+        let mut owner = membership("active", "admin", number);
+        owner["organization"]["login"] = json!(name);
+        says(&owner)
+    };
+    let nobodys = json!({"message": "planted"}).to_string();
+    for (case, account, answer, expected) in [
+        (
+            "a person",
+            persons(PERSON),
+            says(&anew),
+            Ok(owned_by_the_person()),
+        ),
+        (
+            "an organisation",
+            organisations(),
+            owner_of(ORGANISATION, "octo-org-the-second"),
+            Ok(owned_by_the_organisation()),
+        ),
+        (
+            "another has the name",
+            organisations(),
+            owner_of(43, "octo-org"),
+            Err(Unowned::NotTheirs),
+        ),
+        (
+            "nobody has the name",
+            organisations(),
+            replies("404 Not Found", "", &nobodys),
+            Err(Unowned::NotTheirs),
+        ),
+    ] {
+        let (whose, questions) = on(&account, answer).await;
+
+        assert_eq!(whose, expected, "{case}");
+        assert_eq!(questions, 3, "{case}");
+    }
+}
+
+/// An installation that is suspended is its owner's as any other is, since the forge says nothing by that of whose the account is.
+///
+/// Scenario: a code is exchanged for an installation on a person's account, which GitHub lists for them as suspended since a day before, and GitHub says that they are that person.
+///
+/// Expected behavior:
+/// - the installation is theirs.
+#[tokio::test]
+async fn an_installation_that_is_suspended_is_its_owners_all_the_same() {
+    let mut suspended = installed_on(&persons(PERSON));
+    suspended["suspended_at"] = json!("2026-12-30T12:00:00Z");
+    let does = [given(), list(&[suspended]), persons(PERSON)];
+
+    let (whose, _) = of_answers(does.iter().map(says).collect()).await;
+
+    assert_eq!(whose, Ok(owned_by_the_person()));
 }
 
 /// An account that is neither a person's nor an organisation's is nobody's that the forge could be asked about, and is never taken for theirs.
