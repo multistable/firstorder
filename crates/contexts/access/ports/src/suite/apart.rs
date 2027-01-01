@@ -11,8 +11,8 @@ use wire::board::ActorId;
 
 use crate::suite::browsers::sign_in;
 use crate::suite::given::{
-    ORGANISATION, OTHER, actor, at, at_board, automation, case, email, given, granted, kept,
-    members, organisation, sure, token,
+    ORGANISATION, OTHER, actor, at, at_board, automation, case, email, far_ahead, given, granted,
+    kept, members, organisation, sure, token,
 };
 use crate::suite::{Stores, asking, consent, identity, installed};
 use crate::{
@@ -250,7 +250,7 @@ async fn grants_in<S: Stores>(stores: &S, id: &OrganisationId) -> (FoundGrant, V
 pub async fn an_organisations_actors_and_tokens_are_not_found_under_another<S: Stores>(stores: &S) {
     let grace = email("grace@example.com");
     let beta = stores.store_of(&organisation(OTHER));
-    let made = kept(stores, at(0, 0), "grace@example.com", 1, 1).await;
+    let made = kept(stores, far_ahead(), "grace@example.com", 1, 1).await;
 
     let found = sure(beta.token(&token(1).hash()).await, "token");
     let actors = sure(beta.actors(slice::from_ref(&grace)).await, "actors");
@@ -324,7 +324,7 @@ pub async fn each_organisation_keeps_agents_of_its_own<S: Stores>(stores: &S) {
 
 /// A token is refused for an organisation's platform's actor by that organisation's own actor alone: an id that names a person in another organisation does not let it through.
 ///
-/// Scenario: in `acme`, Grace's actor 1 keeps the laptop's token 1; in `beta`, the platform's actor is kept with the same id, 1; a later unit of `beta` locks its tokens, and keeps the laptop's token 2 for the actor 1; the token 2 is then read in `beta`, and the token 1 in `acme`.
+/// Scenario: in `acme`, Grace's actor 1 keeps the laptop's token 1, made far ahead, so that it is live; in `beta`, the platform's actor is kept with the same id, 1; a later unit of `beta` locks its tokens, and keeps the laptop's token 2 for the actor 1; the token 2 is then read in `beta`, and the token 1 in `acme`.
 ///
 /// Expected behavior:
 /// - the keeping in `beta` is `Corrupt`, since the actor 1 is `beta`'s platform, and the token 2 is not kept;
@@ -335,7 +335,7 @@ pub async fn each_organisation_keeps_agents_of_its_own<S: Stores>(stores: &S) {
 /// Where the store does not do what the clause states, as an assertion does.
 pub async fn a_token_is_refused_for_the_platform_of_its_own_organisation<S: Stores>(stores: &S) {
     let beta = stores.store_of(&organisation(OTHER));
-    let made = kept(stores, at(0, 0), "grace@example.com", 1, 1).await;
+    let made = kept(stores, far_ahead(), "grace@example.com", 1, 1).await;
     let platform = platform(
         stores,
         &beta,
