@@ -9,8 +9,8 @@ use serde_json::{Value, json};
 use crate::contracts::{
     API, ASK_VIEW, ASKS_PAGE, ATTEMPT_ARRIVALS, AUTOMATION_CREATE, BOARDS, CALLER, CARD_VIEW,
     CARD_WHY, CARDS_PAGE, COMMANDS, COMMITTED, DELIVERIES, DELIVERY_ARRIVAL, DESCRIBE, DEV_CASES,
-    DEV_READ, DEV_REPLAY, DOCTOR, EVENTS, FEED, FEED_PAGE, LISTING, MIGRATE, ORG_CREATE,
-    ORG_INVITE, ORG_LIST, ORGANISATION_ID, PERMISSION_LIST, PERMISSIONS, PLAN, POLICY,
+    DEV_GUARDS, DEV_READ, DEV_REPLAY, DOCTOR, EVENTS, FEED, FEED_PAGE, LISTING, MIGRATE,
+    ORG_CREATE, ORG_INVITE, ORG_LIST, ORGANISATION_ID, PERMISSION_LIST, PERMISSIONS, PLAN, POLICY,
     POLICY_CHECK, POOL_RUNNER, POOL_SESSIONS, POOLS, READY, RECEIPT, REFUSAL, REPOSITORIES, SERVE,
     SERVE_SAYINGS, SETTINGS, SKILL_INSTALL, SKILL_SHOW, SMOKE, TAGS, TURN_HOST, UP, WORK_ORDER,
     admits, schema,
@@ -72,6 +72,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/skill-install.json", SKILL_INSTALL),
         ("contracts/dev-cases.json", DEV_CASES),
         ("contracts/dev-read.json", DEV_READ),
+        ("contracts/dev-guards.json", DEV_GUARDS),
         ("contracts/events.json", EVENTS),
         ("contracts/commands.json", COMMANDS),
         ("contracts/policy-check.json", POLICY_CHECK),

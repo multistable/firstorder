@@ -17,7 +17,7 @@ use firstorder_wire::flow::{
     GoneArrival, PoolSessions, RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer,
     ReturnArrival, ReturnCall, StartedArrival, WorkOrder,
 };
-use firstorder_wire::landing::{DeliveryAnswer, DeliveryArrival, ForgeAnswers};
+use firstorder_wire::landing::{DeliveryAnswer, DeliveryArrival, ForgeAnswers, Guards};
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
 use firstorder_wire::object::{
     BoardSpec, Object, PoolSpec, RepositorySpec, SettingsSpec, Write, Written,
@@ -225,6 +225,16 @@ fn looked() -> Vec<Value> {
     envelopes(found, refused)
 }
 
+/// Returns what `dev guards` answers: each sample of what it found, as its result and as the details of its refusal.
+fn guarded() -> Vec<Value> {
+    let found = Guards::samples();
+    let refused = found
+        .iter()
+        .map(|found| Refusal::new(Code::Away, "None was read.").with_shape(found))
+        .collect();
+    envelopes(found, refused)
+}
+
 /// Returns each sample line of the feed, beside a refusal.
 fn feed() -> Vec<Value> {
     [
@@ -327,6 +337,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             envelopes(vec![case_answers()], vec![usage()]),
         ),
         plain::<ForgeAnswers>("contracts/dev-read.json"),
+        ("contracts/dev-guards.json", guarded()),
         ("contracts/events.json", json_of(Entry::samples())),
         ("contracts/commands.json", json_of(Command::samples())),
         ("contracts/policy-check.json", checked()),

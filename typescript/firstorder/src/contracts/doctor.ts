@@ -96,7 +96,7 @@ export interface DoctorLine {
 }
 
 /**
- * How a thing that `doctor` looked at stands, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `ok`: It is as it should be. `warn`: It works, and somebody should look at it. `fail`: It is at fault. `not_known`: It could not be read, which is no sign that all is well.
+ * How a thing that was looked at stands, as `doctor` and `dev guards` each say it, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `ok`: It is as it should be. `warn`: It works, and somebody should look at it. `fail`: It is at fault. `not_known`: It could not be read, which is no sign that all is well.
  */
 export type LineLevel = string;
 

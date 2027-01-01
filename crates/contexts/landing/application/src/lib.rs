@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Landing's use cases, as a context above reaches them: the pulls that a card's links name, read from the forge in one asking, outside any unit, and the state of each that the card's log is owed; the pulls of a card's branch; what came on a card's own pull since it was last told; which pull a delivery that the forge sent is of; the forge tokens of the program's app; and whose an installation of that app is.
+//! Landing's use cases, as a context above reaches them: the pulls that a card's links name, read from the forge in one asking, outside any unit, and the state of each that the card's log is owed; the pulls of a card's branch; what came on a card's own pull since it was last told; which pull a delivery that the forge sent is of; the forge tokens of the program's app; whose an installation of that app is; and what is told of what guards a repository.
 //!
 //! [`Landing`] is one value, which the host builds with its forge, so that a caller holds no port of landing's. [`Landing::read`] asks the forge, and answers an [`Asking`], which the caller keeps until its unit and asks, link by link, [`Asking::owed`], with the state that the log's last line of the link's pull holds; [`Asking::reached`] says whether the asking reached a link, and [`Asking::failed`] the failure (of the forge) that ended it, where the forge itself failed. [`Landing::of_branch`] asks for the pulls of a branch, and [`Landing::came`] for what stands on one pull, and answers, as [`Came`], each [`News`] that was not [`Told`] before, with whether it wakes the card's agent; nothing calls either yet. [`Landing::hear`] reads what the forge sent, and asks it nothing: it answers, as [`Heard`], the pull that something was done to. It opens no unit, takes no store and writes no line: the caller writes what is owed. Under the feature `testing`, `testing` holds the one stand-in for the forge, which the tests of landing and of the parts above it build landing over.
 //!
@@ -8,9 +8,12 @@
 //! [`AppTokens`] is another value, which the host builds with the tokens of its forge. [`AppTokens::mint`] has the forge make a token (of an installation) with the rights of the session that it is for, and [`AppTokens::revoke`] has it end one. It keeps none: whoever asked for a token holds it.
 //!
 //! [`AppExchange`] is a third, which the host builds with the exchange (of a code) at its forge. [`AppExchange::owned`] gives the forge the code that a person's browser brought back, and answers what the forge says of an installation whose account that person owns, [`Owned`], or why it does not say so, [`Unowned`]. Nothing calls it yet.
+//!
+//! [`guards`] asks the forge, through a port of its own, what guards each of several repositories, and answers the lines that tell it. The host alone calls it, for whoever sets the program up.
 
 mod asking;
 mod exchange;
+mod guards;
 mod hearing;
 mod landing;
 mod receiving;
@@ -21,6 +24,7 @@ mod tokens;
 pub use access_application::App;
 pub use asking::Asking;
 pub use exchange::AppExchange;
+pub use guards::guards;
 pub use hearing::Heard;
 pub use landing::Landing;
 pub use landing_domain::{

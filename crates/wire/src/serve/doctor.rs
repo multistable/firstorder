@@ -40,7 +40,7 @@ pub struct DoctorLine {
     pub next: Option<NextAction>,
 }
 
-/// How a thing that `doctor` looked at stands, from a set that may grow.
+/// How a thing that was looked at stands, as `doctor` and `dev guards` each say it, from a set that may grow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
