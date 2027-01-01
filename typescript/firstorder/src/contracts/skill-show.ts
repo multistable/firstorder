@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: Apache-2.0
+// Written from `contracts/skill-show.json`, and never by hand, by:
+//     pnpm --dir typescript/firstorder run generate
+
+import type { Class, Code, Refusal } from "./refusal.ts";
+
+export type { Class, Code, Refusal };
+
+/**
+ * What a command answers.
+ */
+export type Envelope = Answered | Refused;
+
+/**
+ * The answer of a command that did what was asked.
+ */
+export interface Answered {
+  /**
+   * Always true: the command did what was asked.
+   */
+  ok: true;
+  /**
+   * The command that ran.
+   */
+  command: string;
+  /**
+   * The arguments that it ran with. Absent where it took none.
+   */
+  args?: {
+    [k: string]: unknown;
+  };
+  /**
+   * What it answers.
+   */
+  result: SkillShown;
+  /**
+   * What can be run next.
+   */
+  next_actions: NextAction[];
+}
+
+/**
+ * What `skill show` answers: a skill that the program carries, a page that teaches an agent to work by the program.
+ */
+export interface SkillShown {
+  /**
+   * The skill's name, by which `skill show` is asked for it.
+   */
+  name: string;
+  /**
+   * The version of the program that carries it, as its stamp says it.
+   */
+  version: string;
+  /**
+   * The page whole, its stamp among its opening lines: byte for byte what `skill install` writes.
+   */
+  text: string;
+}
+
+/**
+ * A command that can be run next.
+ */
+export interface NextAction {
+  /**
+   * The command line. It runs as written or, with `params`, once each placeholder is filled.
+   */
+  command: string;
+  /**
+   * What running it does, in one sentence.
+   */
+  description: string;
+  /**
+   * What each placeholder of the command takes, by its name.
+   */
+  params?: {
+    [k: string]: Param;
+  };
+}
+
+/**
+ * What one placeholder of a command takes.
+ */
+export interface Param {
+  /**
+   * The value to give, known from this answer.
+   */
+  value?: Scalar;
+  /**
+   * What leaving it out means.
+   */
+  default?: Scalar;
+  /**
+   * The only values that it takes.
+   */
+  enum?: string[];
+  /**
+   * What it means in the command.
+   */
+  description?: string;
+}
+
+/**
+ * A value that is written as one word of a command line.
+ */
+export type Scalar = number | string;
+
+/**
+ * The answer of a command that did not do what was asked.
+ */
+export interface Refused {
+  /**
+   * Always false: the command did not do what was asked.
+   */
+  ok: false;
+  /**
+   * The command that was asked for, as far as it was understood.
+   */
+  command: string;
+  /**
+   * The arguments that it ran with. Absent where it never ran.
+   */
+  args?: {
+    [k: string]: unknown;
+  };
+  error: Refusal;
+  /**
+   * What to do about it. It never says the message again.
+   */
+  fix?: string;
+  /**
+   * What can be run next.
+   */
+  next_actions: NextAction[];
+}

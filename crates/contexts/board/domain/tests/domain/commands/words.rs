@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the board's page says of comments beside who may send each: a reply answers a comment on the card, words are never empty, an edit changes the words, and a comment withdrawn already is neither edited nor withdrawn again.
+//! What the board's page says of comments beside who may send each: a reply answers a comment on the card, words are never empty, private words are for somebody, an edit changes the words, and a comment withdrawn already is neither edited nor withdrawn again.
 
 use firstorder_board_domain::{Card, decide};
-use wire::Code;
 use wire::board::{
-    Command, Comment, CommentEdited, CommentWithdrawn, EditComment, WithdrawComment,
+    Addressee, Ask, Command, Comment, CommentEdited, CommentWithdrawn, EditComment, WithdrawComment,
 };
 use wire::log::Event;
+use wire::{Code, Sample as _};
 
 use crate::fixtures::{apply, code_of, engineer, given, id, now};
 use crate::table::marked;
@@ -77,6 +77,53 @@ fn a_comment_of_no_words_is_not_written() {
 
     assert_eq!(met(&card, &comment("", None)), Err(Code::EmptyWords));
     assert_eq!(met(&card, &edit(30, "  ")), Err(Code::EmptyWords));
+}
+
+/// Private words are for somebody: a comment, or an ask, that is private and for everyone on the card is refused, since every reader of the card would be shown what its writer meant to hide.
+///
+/// Scenario: the engineer comments on the bug of the command table privately, for everyone by saying so and by naming nobody, and then for the reporter and for the engineer; and puts an ask privately, for everyone, and then for the reporter.
+///
+/// Expected behavior:
+/// - what is for everyone is refused `bad_request`;
+/// - what is for the reporter or for the engineer is written, one line.
+#[test]
+fn private_words_for_everyone_are_not_written() {
+    let card = marked();
+    let commented = |to| {
+        Command::Comment(Comment {
+            comment: id(34),
+            body: "The vendor's name is in the log.".to_owned(),
+            to,
+            private: Some(true),
+            reply_to: None,
+        })
+    };
+    let asked = |to| {
+        Command::Ask(Ask {
+            ask: id(41),
+            to,
+            private: Some(true),
+            ..Ask::samples().swap_remove(0)
+        })
+    };
+    let everyone = [
+        commented(None),
+        commented(Some(Addressee::Everyone)),
+        asked(Addressee::Everyone),
+    ];
+    let somebody = [
+        commented(Some(Addressee::Reporter)),
+        commented(Some(Addressee::Engineer)),
+        asked(Addressee::Reporter),
+    ];
+
+    for command in everyone {
+        assert_eq!(met(&card, &command), Err(Code::BadRequest), "{command:?}");
+    }
+    for command in somebody {
+        let written = met(&card, &command).map(|events| events.len());
+        assert_eq!(written, Ok(1), "{command:?}");
+    }
 }
 
 /// An edit gives a comment new words at its next revision, and one that gives it the words that it holds already is refused.

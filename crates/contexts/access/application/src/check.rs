@@ -129,6 +129,7 @@ pub async fn permitted<Unit, G: Grants<Unit>>(
             actor: _,
             kind,
             card: _,
+            number: _,
             live: _,
         }) => (None, declares(*kind), asker.cites),
         Caller::Extension { actor: _ }

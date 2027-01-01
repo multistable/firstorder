@@ -27,7 +27,7 @@ pub use apart::{
     a_unit_of_another_organisation_or_of_none_is_misused,
     an_organisations_actors_and_tokens_are_not_found_under_another,
     an_organisations_grants_are_not_found_under_another,
-    each_organisation_keeps_a_platform_of_its_own,
+    each_organisation_keeps_a_platform_of_its_own, each_organisation_keeps_agents_of_its_own,
     one_organisations_grants_lock_keeps_no_other_waiting,
     one_organisations_tokens_lock_keeps_no_other_waiting,
 };
@@ -72,7 +72,9 @@ pub use organisations::{
 };
 pub use persons::whoever_is_no_person_is_neither_invited_nor_bound;
 pub use platform::{
-    a_token_kept_for_the_platforms_actor_is_corrupt, the_platform_keeps_the_first_id_given_for_it,
+    a_token_kept_for_an_actor_of_the_programs_own_is_corrupt,
+    each_kind_of_agent_keeps_the_first_id_given_for_it,
+    the_platform_keeps_the_first_id_given_for_it,
 };
 pub use requests::{
     a_hundred_ended_requests_go_at_the_most_as_the_next_is_kept,

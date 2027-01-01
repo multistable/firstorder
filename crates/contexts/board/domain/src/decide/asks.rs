@@ -11,7 +11,7 @@ use wire::board::{
 use wire::log::Event;
 use wire::{Code, Open};
 
-use super::who::{Refused, Who, actor, may, refuse, words};
+use super::who::{Refused, Who, actor, may, private, refuse, words};
 use crate::card::{Ask as Put, Card};
 
 /// Decides an ask.
@@ -44,7 +44,7 @@ pub(super) fn ask(card: &Card, command: &Ask, caller: &Caller) -> Result<Vec<Eve
         ask: command.ask,
         kind: Open::Known(command.kind),
         to: Open::Known(command.to),
-        private: command.private.unwrap_or(false),
+        private: private(command.private, command.to)?,
         question: command.question.clone(),
         options: command.options.clone(),
         recommend: command.recommend.clone(),

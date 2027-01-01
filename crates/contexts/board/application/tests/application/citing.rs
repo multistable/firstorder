@@ -49,6 +49,7 @@ async fn a_turn_drops_a_card_on_its_reporters_words_through_the_page_and_not_the
         actor: ActorId::numbered(0xd001),
         kind: Kind::Build,
         card: card(1),
+        number: wire::flow::TurnNumber::FIRST,
         live: true,
     });
     let (on_laptops, on_page) = (dropping(2), dropping(1));
