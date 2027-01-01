@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A token and a proof are secrets: neither is in a line of the log, in a span or in what a call answers, as law 30 of `docs/spec/landing.md` says, and nor is any of the forge's own words.
 
+use std::collections::BTreeSet;
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
 
@@ -36,7 +37,7 @@ impl Write for Kept {
 ///
 /// Expected behavior:
 /// - the logger wrote the span of each of the seven questions;
-/// - nothing that it wrote, and no answer's `Debug`, holds the made-up token, or a part of it between its full stops; a proof that the forge heard, or its signature; or the forge's sentence.
+/// - nothing that it wrote, and no answer's `Debug`, holds the forge's sentence, or a part of the made-up token or of a proof that the forge heard, each of which has two parts after its first full stop.
 #[tokio::test]
 async fn nothing_writes_a_token_or_a_proof() {
     let kept = Kept::default();
@@ -88,17 +89,24 @@ async fn nothing_writes_a_token_or_a_proof() {
     written.push(lines);
     let heard = server.heard();
     assert_eq!(heard.len(), 7);
-    let mut secrets = vec![FORGES.to_owned()];
-    for question in heard {
+    let mut secrets = vec![("the forge's sentence", FORGES)];
+    for question in &heard {
         let bearer = question
             .lines()
             .find_map(|line| line.strip_prefix("authorization: Bearer "));
-        let bearer = bearer.unwrap().to_owned();
-        secrets.extend(bearer.split('.').skip(1).map(str::to_owned));
-        secrets.push(bearer);
+        let name = if question.starts_with("DELETE ") {
+            "a token"
+        } else {
+            "a proof"
+        };
+        // A proof's first part says how it is signed, and is no secret.
+        let parts = bearer.unwrap().split('.').skip(1);
+        secrets.extend(parts.map(|part| (name, part)));
     }
-    for (n, secret) in secrets.iter().enumerate() {
-        let held = written.iter().any(|text| text.contains(secret));
-        assert!(!held, "the secret {n} was written");
-    }
+    let found: BTreeSet<&str> = secrets
+        .into_iter()
+        .filter(|(_, secret)| written.iter().any(|text| text.contains(secret)))
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(found, BTreeSet::new(), "was written");
 }

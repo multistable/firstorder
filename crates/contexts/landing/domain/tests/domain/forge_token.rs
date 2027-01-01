@@ -95,13 +95,16 @@ fn a_token_is_taken_whole_and_its_debug_writes_its_end_alone() {
         "d".repeat(218)
     );
     for text in [older, newer, "e".repeat(100_000)] {
-        let token = ForgeToken::read(text.clone(), ends()).unwrap();
+        let long = text.len();
+        let token = ForgeToken::read(text.clone(), ends());
 
-        assert!(token.reveal() == text, "of {} characters", text.len());
-        assert_eq!(token.ends(), ends());
-        assert_eq!(
-            format!("{token:?}"),
-            "ForgeToken { ends: 2026-12-31T13:00:00Z, .. }"
+        let whole = token.as_ref().is_some_and(|token| token.reveal() == text);
+        assert!(whole, "a text of {long} characters is no token, or is cut");
+        assert_eq!(token.as_ref().map(ForgeToken::ends), Some(ends()));
+        let written = format!("{token:?}") == "Some(ForgeToken { ends: 2026-12-31T13:00:00Z, .. })";
+        assert!(
+            written,
+            "the `Debug` of one of {long} writes something else"
         );
     }
     for text in [
