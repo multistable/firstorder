@@ -6,25 +6,26 @@ use std::slice;
 
 use access_domain::sign_in::Binding;
 use access_domain::{Bearer, ConsentOutcome, Email};
-use wire::access::{GrantGiven, GrantId, Kind, OrganisationId};
+use wire::access::{GrantGiven, GrantId, Kind, OrganisationId, TokenId};
 use wire::board::ActorId;
 
 use crate::suite::browsers::sign_in;
 use crate::suite::given::{
-    ORGANISATION, OTHER, actor, at, at_board, automation, case, email, given, granted, kept,
-    members, organisation, sure, token,
+    ORGANISATION, OTHER, actor, at, at_board, automation, case, email, far_ahead, given, granted,
+    kept, members, organisation, sure, token,
 };
 use crate::suite::{Stores, asking, consent, identity, installed};
 use crate::{
     Automations, Failure, Found, FoundGrant, Installations, NOT_ITS_ORGANISATIONS, SignIns, Store,
+    Tokens,
 };
 
 /// A unit bound to another organisation than the store's, or to none, is misused by each call that writes or reads in a unit, and by its finishing, by the port's one sentence for it, and keeps nothing.
 ///
-/// Scenario: `acme`'s store is handed units bound to `beta`, one for each call that [`asked_of_each`] lists, then units bound to none, one for each of the same twenty-six; none of them has taken a lock, so that each call that comes only after one would refuse the unit for its order too, were its organisation not asked first; last, it is asked to finish a unit bound to `beta` in which `beta`'s store kept Grace's actor 2, and a unit bound to none; the actors of Grace's address are then read in `acme` and in `beta`.
+/// Scenario: `acme`'s store is handed units bound to `beta`, one for each call that [`asked_of_each`] lists, then units bound to none, one for each of the same twenty-nine; none of them has taken a lock, so that each call that comes only after one would refuse the unit for its order too, were its organisation not asked first; last, it is asked to finish a unit bound to `beta` in which `beta`'s store kept Grace's actor 2, and a unit bound to none; the actors of Grace's address are then read in `acme` and in `beta`.
 ///
 /// Expected behavior:
-/// - each of the fifty-four calls is `Misused` of [`NOT_ITS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
+/// - each of the sixty calls is `Misused` of [`NOT_ITS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
 /// - no actor of Grace's address is kept in either: the unit of `beta` that `acme`'s store was asked to finish keeps nothing.
 ///
 /// # Panics
@@ -56,16 +57,19 @@ pub async fn a_unit_of_another_organisation_or_of_none_is_misused<S: Stores>(sto
     );
 
     let refused = Some(Failure::Misused(NOT_ITS_ORGANISATIONS));
-    assert_eq!(met, vec![refused; 54]);
+    assert_eq!(met, vec![refused; 60]);
     assert!(in_acme.is_empty(), "{in_acme:?}");
     assert!(in_beta.is_empty(), "{in_beta:?}");
 }
 
-/// Returns what each call of a unit but its finishing and an organisation's making fails with, each in a unit of its own that `begun` begins: it asks for the platform's actor, for the builds' and for Grace's, to keep the actor 1 as a member, to lock the tokens, whether Grace holds a live token, to keep the token 1 for the actor 1, to lock the grants, for the actor 1's grants and for the grant 1, to keep the grant 1 to the actor 1, and to revoke it, for the unit's time, for whoever signs in by an identity and Grace's address, for the member who is the actor 1, to keep that one as bound to the identity, to keep a request to sign in to `acme`, to take it by its state and its own secret, to keep a browser's sign-in of the actor 1, to end it, to end every one of theirs, to keep an automation as the actor 1, to keep the consent 1, to lock it, to bind its installation, and to end it.
-async fn asked_of_each<S: SignIns + Automations + Installations, B: Future<Output = S::Unit>>(
+/// Returns what each call of a unit but its finishing and an organisation's making fails with, each in a unit of its own that `begun` begins: it asks for the platform's actor, for the builds' and for Grace's, to keep the actor 1 as a member, to lock the tokens, whether Grace holds a live token, to keep the token 1 for the actor 1, to lock the grants, for the actor 1's grants and for the grant 1, to keep the grant 1 to the actor 1, and to revoke it, for the unit's time, whether the organisation is there, for whoever signs in by an identity and Grace's address, for the member who is the actor 1, to keep that one as bound to the identity, to keep a request to sign in to `acme`, to take it by its state and its own secret, to keep a browser's sign-in of the actor 1, to end it, to end every one of theirs, to keep an automation as the actor 1, to keep the consent 1, to lock it, to bind its installation, and to end it, and for the token of the id 1, and to end it.
+async fn asked_of_each<S, B: Future<Output = S::Unit>>(
     store: &S,
     begun: impl Fn() -> B,
-) -> Vec<Option<Failure>> {
+) -> Vec<Option<Failure>>
+where
+    S: SignIns + Automations + Installations + Tokens,
+{
     let grace = email("grace@example.com");
     let hash = token(1).hash();
     let id = GrantId::numbered(1);
@@ -74,6 +78,7 @@ async fn asked_of_each<S: SignIns + Automations + Installations, B: Future<Outpu
     let request = asking(&organisation(ORGANISATION), 1).request;
     let (browsers, _) = sign_in(actor(1), 1);
     let consent = consent(1, 42);
+    let named = TokenId::numbered(1);
     vec![
         store.platform(begun().await, actor(1)).await.err(),
         store
@@ -100,6 +105,7 @@ async fn asked_of_each<S: SignIns + Automations + Installations, B: Future<Outpu
             .err(),
         store.revoke_grant(begun().await, id, actor(1)).await.err(),
         store.now(begun().await).await.err(),
+        store.organisation_is_there(begun().await).await.err(),
         store
             .signing_in(begun().await, &whose, Some(&grace))
             .await
@@ -134,6 +140,8 @@ async fn asked_of_each<S: SignIns + Automations + Installations, B: Future<Outpu
             .end_consent(begun().await, consent.id, ConsentOutcome::Lost)
             .await
             .err(),
+        store.kept_token(begun().await, named).await.err(),
+        store.end_token(begun().await, named).await.err(),
     ]
 }
 
@@ -243,7 +251,7 @@ async fn grants_in<S: Stores>(stores: &S, id: &OrganisationId) -> (FoundGrant, V
 pub async fn an_organisations_actors_and_tokens_are_not_found_under_another<S: Stores>(stores: &S) {
     let grace = email("grace@example.com");
     let beta = stores.store_of(&organisation(OTHER));
-    let made = kept(stores, at(0, 0), "grace@example.com", 1, 1).await;
+    let made = kept(stores, far_ahead(), "grace@example.com", 1, 1).await;
 
     let found = sure(beta.token(&token(1).hash()).await, "token");
     let actors = sure(beta.actors(slice::from_ref(&grace)).await, "actors");
@@ -317,7 +325,7 @@ pub async fn each_organisation_keeps_agents_of_its_own<S: Stores>(stores: &S) {
 
 /// A token is refused for an organisation's platform's actor by that organisation's own actor alone: an id that names a person in another organisation does not let it through.
 ///
-/// Scenario: in `acme`, Grace's actor 1 keeps the laptop's token 1; in `beta`, the platform's actor is kept with the same id, 1; a later unit of `beta` locks its tokens, and keeps the laptop's token 2 for the actor 1; the token 2 is then read in `beta`, and the token 1 in `acme`.
+/// Scenario: in `acme`, Grace's actor 1 keeps the laptop's token 1, made far ahead, so that it is live; in `beta`, the platform's actor is kept with the same id, 1; a later unit of `beta` locks its tokens, and keeps the laptop's token 2 for the actor 1; the token 2 is then read in `beta`, and the token 1 in `acme`.
 ///
 /// Expected behavior:
 /// - the keeping in `beta` is `Corrupt`, since the actor 1 is `beta`'s platform, and the token 2 is not kept;
@@ -328,7 +336,7 @@ pub async fn each_organisation_keeps_agents_of_its_own<S: Stores>(stores: &S) {
 /// Where the store does not do what the clause states, as an assertion does.
 pub async fn a_token_is_refused_for_the_platform_of_its_own_organisation<S: Stores>(stores: &S) {
     let beta = stores.store_of(&organisation(OTHER));
-    let made = kept(stores, at(0, 0), "grace@example.com", 1, 1).await;
+    let made = kept(stores, far_ahead(), "grace@example.com", 1, 1).await;
     let platform = platform(
         stores,
         &beta,

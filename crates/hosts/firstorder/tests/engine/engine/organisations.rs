@@ -15,7 +15,7 @@ use flow_application::{
 use flow_infrastructure::{
     PostgresAttempts, PostgresCell as FlowCell, PostgresEffects, PostgresStore as FlowStore,
 };
-use flow_processes::{NotAdvanced, Rotation, Tried, Worked, beat};
+use flow_processes::{Calls, HandedOut, NotAdvanced, Rotation, Tried, Worked, beat};
 use landing_application::Landing;
 use landing_application::testing::{Scripted, found};
 use pg::Timeouts;
@@ -27,7 +27,7 @@ use wire::log::Event;
 use super::advance::{Parts, accepted, left_investigation, platform, unheld};
 use super::effects::{again, scripted};
 use super::offers::EngineKey;
-use super::{Both, at, card, each, following, line, micros};
+use super::{Both, at, back, card, each, following, line, micros};
 use crate::policy::policy;
 
 /// What gives the tests' engine its parts in one organisation, on the tests' database.
@@ -83,11 +83,13 @@ impl Both {
         }
     }
 
-    /// Beats once at `seconds` for an engine with no lease before, and returns what it did in each organisation, in order.
+    /// Beats once at `seconds` for an engine with no lease before, waits for the calls that the beat handed out, and returns what it did in each organisation, in order.
     pub(super) async fn beaten(&self, seconds: u32) -> Vec<(OrganisationId, Worked)> {
         let engine = self.engine(seconds, &Scripted::default());
-        let rotation = &mut Rotation::default();
-        each(beat(&engine, &mut None, &mut None, rotation).await)
+        let (mut calls, rotation) = (Calls::default(), &mut Rotation::default());
+        let beaten = beat(&engine, &mut None, &mut calls, rotation).await;
+        back(&mut calls).await;
+        each(beaten)
     }
 
     /// Returns the engine's place in each organisation where it followed a line, by the organisation's id.
@@ -155,15 +157,15 @@ async fn an_organisation_has_work_where_its_log_moved_or_its_card_is_due() {
     assert_eq!(before, Ok(["acme", "beta"].map(organisation).into()));
 }
 
-/// An organisation that owes an effect that is due, and nothing else, has work, but while the forge rests, and the beat performs it there.
+/// An organisation that owes an effect that is due, and nothing else, has work, but while the forge rests, and the beat hands it out there.
 ///
 /// Scenario: in `beta` a card owes the reading of pull 1 from 8 s, its log is followed and the card is due at no time. The engine beats at 60 s, once the first lease ran out, over a forge that holds the pull open.
 ///
 /// Expected behavior:
 /// - at 7 s, before the effect is due, no organisation has work, and at 60 s `beta` alone has, but none where the forge rests until 61 s;
-/// - the beat works in `beta` alone, where it follows no line and advances no card, and performs the effect, which is due again at the floor, 900 s after.
+/// - the beat works in `beta` alone, where it follows no line and advances no card, and hands out the effect, whose call comes back with that it is due again at the floor, 900 s after.
 #[tokio::test]
-async fn an_organisation_that_owes_only_an_effect_has_work_and_the_beat_performs_it() {
+async fn an_organisation_that_owes_only_an_effect_has_work_and_the_beat_hands_it_out() {
     let mut both = Both::create().await;
     both.within("beta");
     both.keep(&policy()).await;
@@ -176,24 +178,28 @@ async fn an_organisation_that_owes_only_an_effect_has_work_and_the_beat_performs
     let engine = both.engine(60, &forge);
     let resting = engine.organisations_with_work(Some(at(61))).await;
     let work = engine.organisations_with_work(Some(at(60))).await;
-    let rotation = &mut Rotation::default();
-    let worked = each(beat(&engine, &mut None, &mut None, rotation).await);
+    let (mut calls, rotation) = (Calls::default(), &mut Rotation::default());
+    let worked = each(beat(&engine, &mut None, &mut calls, rotation).await);
+    let came = back(&mut calls).await;
     both.remove().await;
 
     assert_eq!((before, resting), (Ok([].into()), Ok([].into())));
     assert_eq!(work, Ok([organisation("beta")].into()));
-    let performed = Worked {
+    let effect = EffectKey::ReadPulls(made);
+    let handed = Worked {
         taken: vec![],
         set_aside: None,
         followed: following(0),
         advanced: vec![],
-        performed: Ok(vec![Tried {
-            effect: EffectKey::ReadPulls(made),
-            became: Ok(again(960)),
-            rest: None,
-        }]),
+        handed: HandedOut::To(vec![effect]),
     };
-    assert_eq!(worked, [(organisation("beta"), performed)]);
+    assert_eq!(worked, [(organisation("beta"), handed)]);
+    let performed = Tried {
+        effect,
+        became: Ok(again(960)),
+        rest: None,
+    };
+    assert_eq!(came, [performed]);
 }
 
 /// The engine judges each organisation's cards by that organisation's own policy, and moves them by its own platform's actor, though the two organisations' cards share their ids.

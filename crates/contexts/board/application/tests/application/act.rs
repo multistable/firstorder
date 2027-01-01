@@ -238,7 +238,11 @@ pub(crate) const fn misused(failure: Option<&Failure>) -> bool {
             | Failure::Lost
             | Failure::Raced
             | Failure::Unread(_)
-            | Failure::Corrupt(_),
+            | Failure::Corrupt(_)
+            | Failure::AnotherStore {
+                code: _,
+                sentence: _,
+            },
         )
         | None => false,
     }

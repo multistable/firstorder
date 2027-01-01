@@ -42,6 +42,8 @@ impl Default for Turn {
 pub struct Running {
     /// The turn.
     pub turn: TurnNumber,
+    /// The `seq` of its start, which was begun on the lines (of the log) before it: the last line that the program knows its attempts were given.
+    pub start: Seq,
     /// Its attempt that runs now.
     pub attempt: AttemptNumber,
     /// Where that attempt is, as the card's log has it, and whether the line of its claim is written.
@@ -82,6 +84,18 @@ pub struct Ended {
     pub how: Open<Ending>,
 }
 
+impl Ended {
+    /// Returns whether it was an answering turn: the investigation's that a consult began.
+    pub(crate) fn answers_a_consult(&self) -> bool {
+        is_answering(&self.occasion)
+    }
+}
+
+/// Returns whether a turn that began for `occasion` is an answering turn.
+pub(crate) fn is_answering(occasion: &Open<Occasion>) -> bool {
+    *occasion == Open::Known(Occasion::Consulted)
+}
+
 /// An event of a turn, as the run reads it.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum TurnEvent<'a> {
@@ -118,13 +132,14 @@ pub(crate) enum Moved<'a> {
 }
 
 impl Turn {
-    /// Returns the turn after `event`, a line (of the log) written `at`, and what the event did to it: the turn's state is matched first, and the event inside it. An event that the state has no row for, or that names another turn or another attempt, leaves the turn as it was.
-    pub(crate) fn after(self, event: TurnEvent<'_>, at: Time) -> (Self, Moved<'_>) {
+    /// Returns the turn after `event`, the line (of the log) `seq`, written `at`, and what the event did to it: the turn's state is matched first, and the event inside it. An event that the state has no row for, or that names another turn or another attempt, leaves the turn as it was.
+    pub(crate) fn after(self, event: TurnEvent<'_>, seq: Seq, at: Time) -> (Self, Moved<'_>) {
         match self {
             Self::Settled(ended) => match event {
                 TurnEvent::Started(started) => (
                     Self::Running(Running {
                         turn: started.turn,
+                        start: seq,
                         attempt: AttemptNumber::FIRST,
                         is: LoggedAttempt::Offered,
                         session: started.session,

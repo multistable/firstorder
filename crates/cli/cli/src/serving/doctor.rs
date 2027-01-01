@@ -147,7 +147,7 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Doctor> {
     Refused::of(refusal, &fixes.join(" ")).offering(&DOCTOR, args, next)
 }
 
-/// Returns the refusal that `found` is, with the whole of it as its details: `not_well` where a line says a fault; where none does, and the checks that `unread` names could read nothing, each refused as it holds, `away` where one of them may read it later, and else the refusal of the first, which the same line would meet again; none where neither is so.
+/// Returns the refusal that `found` is, with the whole of it as its details: `not_well` where a line says a fault; where none does, and the checks that `unread` names could read nothing, each refused as it holds, `away`, with the reason `unread`, where one of them may read it later, and else the refusal of the first, which the same line would meet again; none where neither is so.
 fn refusal(found: &Doctor, unread: &[(&str, Refusal)]) -> Option<Refusal> {
     let faulty = |check: &&DoctorCheck| {
         let mut levels = check.lines.iter().map(|line| line.level);
@@ -164,7 +164,7 @@ fn refusal(found: &Doctor, unread: &[(&str, Refusal)]) -> Option<Refusal> {
             let names = named(unread.iter().map(|(name, _)| *name)).unwrap_or_default();
             let says = format!("No fault was found, and nothing could be read of {names}.");
             if unread.iter().any(|(_, refusal)| refusal.retryable()) {
-                Refusal::new(Code::Away, &says)
+                Refusal::new(Code::Away, &says).with_reason("unread")
             } else {
                 first.clone().with_sentence(&says)
             }

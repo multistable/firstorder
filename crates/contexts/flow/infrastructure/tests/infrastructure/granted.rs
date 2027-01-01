@@ -4,7 +4,7 @@
 use pg::TestDatabase;
 
 /// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, the front's read of the fleet's row, and its read of what no line says of a card, and nothing else.
-pub(crate) const GRANTED: [(&str, &str, &str); 62] = [
+pub(crate) const GRANTED: [(&str, &str, &str); 63] = [
     // `lock_claims` and `lock_offers`, which read what a pool claimed and what waits for it;
     // `keep_claim`, which reads the work order, and what signed it; `keep_listed`, which finds
     // each attempt; and `share_attempt`, `lock_attempt` and `keep_report`, which read one.
@@ -169,10 +169,11 @@ pub(crate) const GRANTED: [(&str, &str, &str); 62] = [
     // `organisations_due` and `renew`, which read which organisations have one, and the
     // last of the two when each one's first was made.
     (TestDatabase::ROLES.platform, "pooled", "SELECT"),
-    // `offer_to`, which reads the organisation's first pool made.
+    // `offer_to`, which reads the organisation's first pool made, and its slots.
     (TestDatabase::ROLES.platform, "pools.id", "SELECT"),
     (TestDatabase::ROLES.platform, "pools.made", "SELECT"),
     (TestDatabase::ROLES.platform, "pools.org", "SELECT"),
+    (TestDatabase::ROLES.platform, "pools.slots", "SELECT"),
     // `make_due`, `mark_due`, `keep_due`, `await_pool` and `keep_failing`, which make a
     // card's due time where it has none.
     (TestDatabase::ROLES.platform, "runs", "INSERT"),

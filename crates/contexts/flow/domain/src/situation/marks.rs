@@ -45,8 +45,14 @@ pub(crate) enum Marked {
     Untagged(TagId),
     /// This ask was put on it.
     Asked(AskId),
+    /// A build of its asked an investigation a question.
+    Consulted,
+    /// A consult on it went unanswered.
+    Unanswered,
     /// A yes, a no or a duplicate link, which the platform's move follows.
     Decided,
+    /// A yes, by `card.accepted`.
+    Accepted,
     /// A no, by `card.declined` or by a move that declines.
     Declined,
     /// A pull of its opened, or merged.
@@ -101,7 +107,8 @@ impl Marks {
         let declined = |declines: bool| declines.then_some(Marked::Declined);
         let (what, too) = match Said::of(&entry.event) {
             Said::Turn(event) => (turned(event), None),
-            Said::Accepted | Said::Duplicate => (Some(Marked::Decided), None),
+            Said::Accepted => (Some(Marked::Decided), Some(Marked::Accepted)),
+            Said::Duplicate => (Some(Marked::Decided), None),
             Said::Declined => (Some(Marked::Decided), declined(true)),
             Said::Moved(moved) => (
                 Some(Marked::Moved),
@@ -119,6 +126,8 @@ impl Marks {
             Said::Tagged(tag) => (Some(Marked::Tagged(tag.clone())), None),
             Said::Untagged(tag) => (Some(Marked::Untagged(tag.clone())), None),
             Said::Asked(ask) => (Some(Marked::Asked(*ask)), None),
+            Said::Consulted => (Some(Marked::Consulted), None),
+            Said::Unanswered => (Some(Marked::Unanswered), None),
             Said::Closed => (Some(Marked::Closed), None),
             Said::Reopened => (Some(Marked::Reopened), None),
             Said::HandedOn => (Some(Marked::HandedOn), None),

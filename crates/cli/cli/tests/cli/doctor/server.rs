@@ -218,7 +218,7 @@ fn left_unread(answer: Answer) -> (u8, Value, Vec<String>) {
 /// Scenario: `doctor --check server` runs against a page that answers 503, as a gateway does; against a server of ours that answers 500; and where the connection ended before an answer: of each, the transport says `away`.
 ///
 /// Expected behavior:
-/// - each exits 7 `away`, its one line at `not_known`, in the words of the transport, and by its fix;
+/// - each exits 7 `away`, for the reason `unread`, its one line at `not_known`, in the words of the transport, and by its fix;
 /// - each offers the same line again and then `describe`.
 #[test]
 fn what_may_answer_later_leaves_the_server_unread() {
@@ -242,6 +242,7 @@ fn what_may_answer_later_leaves_the_server_unread() {
                 "code": "away",
                 "class": "transient",
                 "message": "No fault was found, and nothing could be read of `server`.",
+                "reason": "unread",
                 "retryable": true,
             })
         );

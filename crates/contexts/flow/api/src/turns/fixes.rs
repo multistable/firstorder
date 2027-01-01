@@ -75,6 +75,12 @@ const A_PERSONS: &str = "Do not send it again: from a turn it is refused, whatev
 /// The fix of a command that changes nothing, or makes a thing anew.
 const THERE_ALREADY: &str = "Read the turn's card, and send nothing where it holds what was asked already; where the command makes a thing of an id that exists, make a new id for it, and send the command again under a new key.";
 
+/// The fix of a consult that is refused since another stands on its card: nothing that the turn sends gets another question through while it runs, and its end is what begins the investigation.
+pub(super) const ONE_CONSULT_STANDS: &str = "Read the turn's card: a consult stands on it already, and a card has one at a time. Ask no more of an investigation now, and end this turn: the investigation begins once it has ended, and a build of the card goes on after.";
+
+/// The fix of `before_acceptance`: a turn asks once for the yes that its card lacks, by the kind of ask that the yes settles, as [`A_PERSONS`] says of each.
+const BEFORE_ACCEPTANCE: &str = "Read the turn's card. Where its `gate` is `gated` and nobody has said yes to it, put one ask of the kind `acceptance` on it, once, to `engineer`, or to `everyone` where the card has no engineer, and go on with what does not wait for it; otherwise send what its role allows now, under a new key.";
+
 /// The fix of a command that its card does not take now.
 const NOT_NOW: &str = "Read the turn's card, and send what its role allows now, under a new key.";
 
@@ -131,7 +137,8 @@ const fn known(code: Code) -> &'static str {
         | Code::ReservedTag
         | Code::NeverWaivable => NOT_THE_TURNS,
         Code::AlreadySettled | Code::Duplicate => THERE_ALREADY,
-        Code::BeforeAcceptance | Code::NoBrief | Code::NoSuchMove => NOT_NOW,
+        Code::BeforeAcceptance => BEFORE_ACCEPTANCE,
+        Code::NoBrief | Code::NoSuchMove => NOT_NOW,
         Code::Taken => TAKEN,
         Code::Held => HELD,
         Code::TagConflict => TAG_CONFLICT,

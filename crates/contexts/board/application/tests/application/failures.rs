@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A failure of the store, and what a command that met it is answered: `busy` where the same command sent again may pass, and `bug` where the program cannot decide on what the store gave it.
 
+use access_application::Failure as Access;
 use board_infrastructure::testing::Empty;
-use firstorder_board_application::{Busy, Failure, Unread};
+use firstorder_board_application::{Busy, Failure, Unread, access_failed};
 use wire::Code;
 use wire::board::Seq;
 
@@ -67,6 +68,10 @@ fn a_failure_is_told_by_a_word_of_the_programs_own() {
             sentence: said(),
         }),
         Failure::Corrupt(said()),
+        Failure::AnotherStore {
+            code: "access_corrupt",
+            sentence: said(),
+        },
     ];
 
     let codes = failures.map(|failure| failure.code());
@@ -80,18 +85,61 @@ fn a_failure_is_told_by_a_word_of_the_programs_own() {
             "board_raced",
             "board_misused",
             "board_corrupt",
-            "board_corrupt"
+            "board_corrupt",
+            "access_corrupt"
         ]
     );
 }
 
-/// What the program cannot decide on is answered `bug` or `newer_card`, never `busy`, and the key keeps none of it: a call out of the unit's order and what the store holds and cannot read are bugs, and a card that holds a line that a newer program wrote is `newer_card`. The same command sent again under its key commits.
+/// What access's store fails with in a unit of the board's is told as access's, by access's own code, so that whoever runs the program looks at access's rows; but busy and lost are the one database's, and are the board's own.
 ///
-/// Scenario: the card 1 is created; a comment is sent to it under the key `bug`, through a store whose read of the time is a misuse, then through one whose read of the time is corrupt, then through one whose lock of the card reads a line of a newer program; last, through the store itself.
+/// Scenario: each failure of access's store is read as one of the board's, each that holds a sentence with a sentence of a marked word, one of them a failure of the board's that access handed on.
 ///
 /// Expected behavior:
-/// - the first two are refused `bug`, the third `newer_card`, and the log's head does not move;
-/// - the first gives `board_misused` as its reason, the second `board_corrupt`, and neither holds a word of what the store said;
+/// - a store that was busy or lost is `board_busy` and `board_lost`, and may pass;
+/// - each other keeps its own code, `access_misused`, `access_corrupt` and `board_corrupt`, and its sentence, and may not pass.
+#[test]
+fn what_accesss_store_fails_with_keeps_its_own_code() {
+    let said = || "Zebuwords.".to_owned();
+    let another = |code| Failure::AnotherStore {
+        code,
+        sentence: said(),
+    };
+    let handed_on = Access::AnotherStore {
+        code: "board_corrupt",
+        sentence: said(),
+    };
+    let failures = [
+        (Access::Busy, Failure::Busy(Busy::NotGiven), "board_busy"),
+        (Access::Lost, Failure::Lost, "board_lost"),
+        (
+            Access::Misused("Zebuwords."),
+            another("access_misused"),
+            "access_misused",
+        ),
+        (
+            Access::Corrupt(said()),
+            another("access_corrupt"),
+            "access_corrupt",
+        ),
+        (handed_on, another("board_corrupt"), "board_corrupt"),
+    ];
+
+    for (failure, owed, code) in failures {
+        let passes = failure.may_pass();
+        let read = access_failed(failure);
+        assert_eq!(read, owed);
+        assert_eq!((read.code(), read.may_pass()), (code, passes));
+    }
+}
+
+/// What the program cannot decide on is answered `bug` or `newer_card`, never `busy`, and the key keeps none of it: a call out of the unit's order and what the store holds and cannot read are bugs, and a card that holds a line that a newer program wrote is `newer_card`. The same command sent again under its key commits.
+///
+/// Scenario: the card 1 is created; a comment is sent to it under the key `bug`, through a store whose read of the time is a misuse, then through one whose read of the time is corrupt, then through one where access's store fails so at that point, then through one whose lock of the card reads a line of a newer program; last, through the store itself.
+///
+/// Expected behavior:
+/// - the first three are refused `bug`, the fourth `newer_card`, and the log's head does not move;
+/// - the first gives `board_misused` as its reason, the second `board_corrupt` and the third `access_corrupt`, in a sentence that names access's store where each of the two before it names the board's; and none holds a word of what the store said;
 /// - the last commits.
 #[tokio::test]
 async fn a_misuse_a_corrupt_store_and_a_newer_line_are_refusals_that_the_key_never_keeps() {
@@ -104,6 +152,10 @@ async fn a_misuse_a_corrupt_store_and_a_newer_line_are_refusals_that_the_key_nev
     let twists = [
         Twist::FailedAtNow(Failure::Misused("Zebuwords in the store's order.")),
         Twist::FailedAtNow(Failure::Corrupt("Zebuwords in the head.".to_owned())),
+        Twist::FailedAtNow(Failure::AnotherStore {
+            code: "access_corrupt",
+            sentence: "Zebuwords in a grant.".to_owned(),
+        }),
         Twist::Newer,
     ];
 
@@ -116,13 +168,25 @@ async fn a_misuse_a_corrupt_store_and_a_newer_line_are_refusals_that_the_key_nev
     empty.remove().await.unwrap();
 
     let codes: Vec<_> = bugs.iter().map(code).collect();
-    assert_eq!(
-        codes,
-        [Some(Code::Bug), Some(Code::Bug), Some(Code::NewerCard)]
-    );
-    let reasons = bugs.iter().map(|bug| bug.as_ref().unwrap_err().reason());
-    let expected = [Some("board_misused"), Some("board_corrupt"), None];
-    assert_eq!(reasons.collect::<Vec<_>>(), expected);
+    let bug = Some(Code::Bug);
+    assert_eq!(codes, [bug, bug, bug, Some(Code::NewerCard)]);
+    let refusals = bugs.iter().map(|bug| bug.as_ref().unwrap_err());
+    let expected = [
+        Some("board_misused"),
+        Some("board_corrupt"),
+        Some("access_corrupt"),
+        None,
+    ];
+    let reasons: Vec<_> = refusals.clone().map(|refusal| refusal.reason()).collect();
+    assert_eq!(reasons, expected);
+    let whose = [
+        "The board's store ",
+        "The board's store ",
+        "Access's store ",
+    ];
+    for (refusal, whose) in refusals.zip(whose) {
+        assert!(refusal.to_string().contains(whose), "{refusal:?}");
+    }
     assert!(!format!("{bugs:?}").contains("Zebuwords"), "{bugs:?}");
     assert_eq!(after, before);
     assert!(again.is_ok(), "{again:?}");

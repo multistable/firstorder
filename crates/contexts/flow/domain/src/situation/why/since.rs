@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Since when a card is as it is told: the line (of the log) that makes it so, by the card's marks, or, of a turn past its limit (of a turn), a time that no line says.
 
+use wire::access::Kind;
 use wire::flow::{Occasion, Since};
 
 use super::super::Reason;
 use super::super::marks::{Mark, Marked};
 use super::{Known, only};
-use crate::begin::unread;
+use crate::begin::{Begin, unread};
 use crate::run::Follow;
 use crate::step::{Judgement, Step};
 use crate::turn::Running;
@@ -33,7 +34,7 @@ impl Known<'_> {
             Reason::TurnClaimed => last(&[Marked::AttemptClaimed]),
             Reason::TurnGoing => last(&[Marked::TurnStarted, Marked::AttemptLost]),
             Reason::TurnStopping => last(&[Marked::TurnStopping]),
-            Reason::HandOnOwed => last(&[Marked::TurnEnded]),
+            Reason::HandOnOwed | Reason::NoAnswer => last(&[Marked::TurnEnded]),
             Reason::NothingNew => self.let_go(last(&[Marked::TurnEnded])),
             // The board offers some moves of a card that a person holds, and the others of one
             // that the program does, so that the change of hands may be what makes one owed.
@@ -43,7 +44,7 @@ impl Known<'_> {
                 Marked::HandedBack,
             ]),
             Reason::TurnOwed | Reason::NewsGathers => self.let_go(match judged.step {
-                Step::Begin(begin) => self.owed_by(begin.occasion),
+                Step::Begin(begin) => self.owed_by(&begin),
                 Step::Stop {
                     turn: _,
                     attempt: _,
@@ -53,6 +54,7 @@ impl Known<'_> {
                     turn: _,
                     attempt: _,
                 }
+                | Step::Unanswered { consult: _ }
                 | Step::HandOn { turn: _ }
                 | Step::Move { to: _, why: _ }
                 | Step::Wait { until: _ }
@@ -97,6 +99,7 @@ impl Known<'_> {
                 turn: _,
                 attempt: _,
             }
+            | Step::Unanswered { consult: _ }
             | Step::HandOn { turn: _ }
             | Step::Wait { until: _ }
             | Step::Retire => Marked::Pulled,
@@ -114,14 +117,21 @@ impl Known<'_> {
         )
     }
 
-    /// Returns the line (of the log) that owes the card a turn for `occasion`: the no, the move or the opening again that calls for it, or, where the last turn ended later, that end, which owes a stopped turn again; or the first news that its session has not read.
-    fn owed_by(&self, occasion: Occasion) -> Mark {
+    /// Returns the line (of the log) that owes the card the turn `begin`: the no, the move, the opening again, the consult or its going unanswered that calls for it, or, where the last turn ended later, that end, which owes a stopped turn again; or the first news that its session has not read. A build is owed by no line before the card's yes, which is given where the card stands and moves it nowhere; an investigation waits for none.
+    fn owed_by(&self, begin: &Begin) -> Mark {
         let marks = &self.logged.marks;
-        match occasion {
+        let yes = match begin.kind {
+            Kind::Build => marks.last(&Marked::Accepted),
+            Kind::Investigate => None,
+        };
+        let called = match begin.occasion {
             Occasion::Declined => marks.since(&[Marked::Declined]),
             Occasion::First => marks.since(&[Marked::Moved, Marked::TurnEnded]),
             Occasion::Reopened => marks.since(&[Marked::Reopened, Marked::TurnEnded]),
+            Occasion::Consulted => marks.since(&[Marked::Consulted, Marked::TurnEnded]),
+            Occasion::Unanswered => marks.since(&[Marked::Unanswered, Marked::TurnEnded]),
             Occasion::News => self.news(),
-        }
+        };
+        yes.map_or(called, |yes| called.max(yes))
     }
 }

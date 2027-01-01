@@ -49,7 +49,7 @@ pub enum Taking {
 ///
 /// # Errors
 ///
-/// [`Failure::Board`] where the board's store fails, or access's as the board's store words the same case, or the store keeps no policy, or one that does not read, or where the arrival's body does not read; [`Failure::HeadBusy`] where another unit holds the head of the organisation's log for longer than the lock is waited for; [`Failure::Flow`] where the flow's store fails, but for a later lease, which answers [`Taking::Superseded`]; [`Failure::NoSuchCard`] where the board holds no card that the arrival names; and [`Failure::Refused`] where the board refuses the line, or the move that it offered, and it refuses neither. Nothing of the unit is kept then, but where the connection went while the unit finished, which leaves it unknown whether the unit was kept.
+/// [`Failure::Board`] where the board's store fails, or access's, by access's own code, in a unit of the board's, or the store keeps no policy, or one that does not read, or where the arrival's body does not read; [`Failure::HeadBusy`] where another unit holds the head of the organisation's log for longer than the lock is waited for; [`Failure::Flow`] where the flow's store fails, but for a later lease, which answers [`Taking::Superseded`]; [`Failure::NoSuchCard`] where the board holds no card that the arrival names; and [`Failure::Refused`] where the board refuses the line, or the move that it offered, and it refuses neither. Nothing of the unit is kept then, but where the connection went while the unit finished, which leaves it unknown whether the unit was kept.
 pub async fn take_once<B, F, T, E, A, S>(
     parts: &EngineParts<B, F, T, E, A, S>,
     lease: LeaseNumber,
@@ -269,10 +269,7 @@ fn owed(run: &Run, told: AttemptArrival, kept: Option<&KeptAttempt>) -> Option<T
 /// Returns the last line (of the log) that the program knows was given to the attempt that `run` has running: the start of its turn, which was begun on the lines before it. A read of the card tells its turn a later one, of which nothing is kept. None where no turn runs, whose attempts owe no line.
 fn given(run: &Run) -> Option<Seq> {
     match &run.turn {
-        Turn::Running(running) => {
-            let session = run.sessions.get(&running.session);
-            session.map(|session| session.last_start)
-        }
+        Turn::Running(running) => Some(running.start),
         Turn::Settled(_) => None,
     }
 }
@@ -316,6 +313,7 @@ async fn written<B: Inbox>(
             cause: _,
         }
         | Step::Wait { until: _ }
+        | Step::Unanswered { consult: _ }
         | Step::HandOn { turn: _ }
         | Step::Retire
         | Step::Begin(_) => return Ok(unit),

@@ -10,7 +10,7 @@ use crate::in_force::access_failed;
 /// Why [`first_token`] kept no first token, or does not know whether it kept one, from a closed set.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unkept {
-    /// The store failed before the unit was kept, or refused to keep it, so nothing was kept: its failure, access's read as the board's case of the same name.
+    /// The store failed before the unit was kept, or refused to keep it, so nothing was kept: its failure, or access's, as [`access_failed`] reads it.
     Failed(Failure),
     /// The connection went as the unit was being kept, before the database answered, so the token may be kept or not.
     Unknown,
@@ -49,7 +49,11 @@ where
             | Failure::Raced
             | Failure::Misused(_)
             | Failure::Unread(_)
-            | Failure::Corrupt(_)),
+            | Failure::Corrupt(_)
+            | Failure::AnotherStore {
+                code: _,
+                sentence: _,
+            }),
         ) => Err(Unkept::Failed(failure)),
     }
 }

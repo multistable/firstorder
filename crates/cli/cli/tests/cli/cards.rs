@@ -2,6 +2,7 @@
 //! The card commands, as the command line reads their words and prints what a stand-in server answers. HTTP itself is held by the host's tests.
 
 mod asks;
+mod consult;
 mod evidence;
 mod itself;
 mod list;

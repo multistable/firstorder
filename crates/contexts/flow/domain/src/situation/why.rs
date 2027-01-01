@@ -10,12 +10,13 @@ use wire::{Open, Time};
 
 use super::marks::Marked;
 use super::{
-    AgentState, AskedOf, CardState, Decided, Detail, Gate, HandedOnFor, Logged, PoolHeard, Reason,
-    Situation, Unlogged,
+    AfterSignoff, AgentState, AskedOf, CardState, Decided, Detail, Gate, HandedOnFor, Logged,
+    PoolHeard, Reason, Situation, Unlogged, of_an_open_card,
 };
 use crate::attempt::{Attempt, KeptAttempt};
 use crate::begin::untold;
 use crate::pool::lapses_at;
+use crate::run::Follow;
 use crate::step::{JudgedStep, Judgement, Step, judge, judge_step};
 use crate::turn::{Running, Turn};
 
@@ -156,11 +157,17 @@ impl<'a> Known<'a> {
                 Step::Retire => Ok((CardState::Closed, since)),
                 Step::Begin(begin) => match self.pool()? {
                     None => of(AgentState::NowhereToRun),
+                    // No agent is called for it: the program says that the consult goes unanswered.
+                    Some(pool) if begin.finds_no_slot(pool.slots) => {
+                        Ok((CardState::NextStepOwed, since))
+                    }
                     Some(_) => match begin.occasion {
                         Occasion::Declined => Ok((CardState::DeclineUntold, since)),
-                        Occasion::First | Occasion::Reopened | Occasion::News => {
-                            of(AgentState::Calling)
-                        }
+                        Occasion::First
+                        | Occasion::Reopened
+                        | Occasion::News
+                        | Occasion::Consulted
+                        | Occasion::Unanswered => of(AgentState::Calling),
                     },
                 },
                 Step::Stop {
@@ -172,6 +179,7 @@ impl<'a> Known<'a> {
                     turn: _,
                     attempt: _,
                 }
+                | Step::Unanswered { consult: _ }
                 | Step::HandOn { turn: _ }
                 | Step::Move { to: _, why: _ } => Ok((CardState::NextStepOwed, since)),
                 Step::Wait { until: _ } => self.waits(judged.reason, since),
@@ -186,7 +194,7 @@ impl<'a> Known<'a> {
             Reason::NothingNew => return self.settled(since),
             Reason::TurnStopping => return Ok(self.stopping(since)),
             Reason::NewsGathers => CardState::Agent(AgentState::Gathering),
-            Reason::HeldByAPerson => CardState::Taken,
+            Reason::HeldByAPerson => return Ok(self.in_a_persons_hands(since)),
             Reason::HeldByNobody => {
                 return Err(match &self.situation.holder {
                     Open::Known(_) => Unsaid::NoOneHolds,
@@ -206,16 +214,30 @@ impl<'a> Known<'a> {
             },
             Reason::NoYes => CardState::NoYes,
             Reason::NeedsAPerson => CardState::PutToAPerson,
-            Reason::AwaitsSignoff => CardState::AwaitsSignoff,
+            Reason::AwaitsSignoff => CardState::AwaitsSignoff(AfterSignoff::Move),
             // Each of these comes with a step of its own, which is no wait.
             Reason::LimitReached
             | Reason::Closed
             | Reason::TurnClaimed
+            | Reason::NoAnswer
             | Reason::HandOnOwed
             | Reason::MoveOwed
             | Reason::TurnOwed => CardState::NextStepOwed,
         };
         Ok((state, since))
+    }
+
+    /// Returns the state (of a card) of one that a person holds: that they took it over, and `since`; or that it awaits its sign-off, where it is open and a last merge still owes it its end, since that merge, or its taking where that came later. Such a card is told here only where the board does not offer the move that the merge owes, and nothing but an open sign-off keeps that move back from a card that a person holds, which needs no yes: flow restates this from board's laws 4 and 5.
+    fn in_a_persons_hands(&self, since: Since) -> (CardState, Since) {
+        let merged = self.logged.run.follows.pulled() == Some(Follow::LastMerged);
+        let open = !self.situation.closed && of_an_open_card(&self.situation.role);
+        if merged && open {
+            let marks = &self.logged.marks;
+            let merge = marks.since(&[Marked::Pulled, Marked::Taken]);
+            (CardState::AwaitsSignoff(AfterSignoff::Done), merge.into())
+        } else {
+            (CardState::Taken, since)
+        }
     }
 
     /// Returns the tag that is told of those that hold the card's turns: `paused` first, whose sentence says until when no agent works on the card and stays true while another tag holds it too; and else the first by its id, whose sentence says that one can work on it again once that tag is off.
@@ -401,7 +423,7 @@ impl<'a> Known<'a> {
         })
     }
 
-    /// Returns the card's station: the kind of its agent while one has it, claimed and not known to be gone, else what the role of its column says. A card in working, or that needs a person, is where the kind of its last session is.
+    /// Returns the card's station: the kind of its agent while one has it, claimed and not known to be gone, else what the role of its column says. A card in working, or that needs a person, is where the kind of its last session is, but for one in which only answering turns ran, since none of them worked on the card.
     fn station(&self) -> Option<Station> {
         if self.situation.closed {
             return None;
@@ -417,9 +439,9 @@ impl<'a> Known<'a> {
             Open::Known(Role::Intake | Role::WaitingForYes) => Some(Station::Intake),
             Open::Known(Role::WaitingToStart) => Some(Station::Queue),
             Open::Known(Role::Working | Role::NeedsPerson) => {
-                let last = self.logged.run.sessions.last_key_value();
-                let kind = last.map(|(_, session)| &session.kind);
-                Some(match kind {
+                let mut sessions = self.logged.run.sessions.values().rev();
+                let last = sessions.find(|session| session.last_start.is_some());
+                Some(match last.map(|session| &session.kind) {
                     Some(Open::Known(kind)) => of_kind(*kind),
                     Some(Open::Unknown(_)) | None => Station::Build,
                 })
@@ -447,7 +469,7 @@ impl<'a> Known<'a> {
             | CardState::Asked(_)
             | CardState::HandedOn(_)
             | CardState::NothingNew
-            | CardState::AwaitsSignoff
+            | CardState::AwaitsSignoff(_)
             | CardState::Landing
             | CardState::Late
             | CardState::StoodStill

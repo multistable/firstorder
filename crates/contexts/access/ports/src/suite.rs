@@ -113,18 +113,22 @@ pub use sign_in::{
     a_later_invitation_takes_the_place_of_the_one_before,
     a_member_is_found_by_their_identity_and_by_their_address,
     a_member_kept_as_uninvited_is_misused, a_removed_organisations_members_are_not_found,
-    a_unit_says_its_one_time, an_identity_is_bound_to_one_member_alone, bound, identity,
-    invitation, invited, whoever_is_no_person_is_neither_invited_nor_bound,
+    a_unit_says_its_one_time, an_identity_is_bound_to_one_member_alone,
+    an_organisation_is_there_until_it_is_removed, bound, identity, invitation, invited,
+    whoever_is_no_person_is_neither_invited_nor_bound,
 };
 pub use stores::Stores;
 pub use tokens::{
     a_pools_token_is_its_pools_until_it_ends_and_no_persons,
-    a_removed_organisations_tokens_are_not_kept, a_token_is_kept_for_an_actor_of_its_own_kind,
+    a_removed_organisations_tokens_are_not_kept,
+    a_token_found_or_ended_without_the_tokens_lock_is_misused,
+    a_token_is_ended_by_its_id_and_no_other_is, a_token_is_kept_for_an_actor_of_its_own_kind,
     a_token_is_live_for_any_owner_asked,
     a_token_is_live_until_its_type_has_lasted_by_the_units_time,
+    a_token_is_neither_found_nor_ended_by_another_organisation,
     a_token_is_read_as_not_kept_ended_or_live_by_the_databases_clock,
     a_token_kept_for_an_actor_that_no_unit_kept_is_corrupt, a_token_kept_twice_is_corrupt,
-    a_token_kept_without_the_tokens_lock_is_misused,
+    a_token_kept_without_the_tokens_lock_is_misused, a_token_that_has_ended_is_not_ended_again,
     of_two_units_that_ask_at_once_the_second_waits_and_finds_the_token_live,
     of_two_units_that_lock_the_tokens_at_once_the_second_waits,
 };

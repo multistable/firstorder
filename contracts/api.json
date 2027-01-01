@@ -3,7 +3,7 @@
   "info": {
     "title": "firstorder",
     "version": "v1",
-    "description": "The endpoints that the program answers for an organisation. The `security` of each says which credentials open it, each by a scheme of its own, and every other is refused. The list under each scheme is the same: the permissions that the endpoint asks, as `permissions.json` publishes them, in the order in which it asks them. An endpoint's own description says where another permission is asked in the place of one of these, and where a caller that lacks one is answered with what it may read and is not refused. Where the list is empty it names none, and the description says who alone calls it, or that whoever calls asks of themselves alone; a command that a turn sends is judged by the permission of the same command to a card. Each command is judged by its permission, and so is the making of a pool, and each read but a caller's of themselves, the feed's line by line: `docs/spec/access.md` says what else judges who may act on a card. One endpoint that a credential opens names no organisation in its path, since it answers for the credential's own. And no credential opens one, which is no organisation's: a forge sends its deliveries there and signs each, and the program finds whose it is. A shape that another contract of this folder publishes is referred to there, by the contract's file."
+    "description": "The endpoints that the program answers for an organisation. The `security` of each says which credentials open it, each by a scheme of its own, and every other is refused. The list under each scheme is the same: the permissions that the endpoint asks, as `permissions.json` publishes them, in the order in which it asks them. An endpoint's own description says where another permission is asked in the place of one of these, and where a person who lacks one is answered with what they may read and is not refused. Where the list is empty it names none, and the description says who alone calls it, or that whoever calls asks of themselves alone; a command that a turn sends is judged by the permission of the same command to a card. Each command is judged by its permission, and so is the making of a pool, and each read but a caller's of themselves, the feed's line by line: `docs/spec/access.md` says what else judges who may act on a card. One endpoint that a credential opens names no organisation in its path, since it answers for the credential's own. And no credential opens one, which is no organisation's: a forge sends its deliveries there and signs each, and the program finds whose it is. A shape that another contract of this folder publishes is referred to there, by the contract's file."
   },
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "paths": {
@@ -2207,6 +2207,76 @@
         }
       }
     },
+    "/v1/orgs/{org}/cards/{card}/consult": {
+      "post": {
+        "operationId": "cards.consult",
+        "description": "Puts a build's question to an investigation of its own card. The investigation begins once the build's turn has ended. A build's turn sends it, of its own card and once its question before is settled, and nobody else.",
+        "security": [
+          {
+            "laptop": [
+              "card.ask"
+            ]
+          },
+          {
+            "automation": [
+              "card.ask"
+            ]
+          },
+          {
+            "sign-in": [
+              "card.ask"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/card"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          },
+          {
+            "$ref": "#/components/parameters/expect"
+          }
+        ],
+        "requestBody": {
+          "description": "The command's arguments, in 262144 bytes at most: a longer body is refused before it is read whole.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "commands.json#/$defs/consult"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "committed.json#/$defs/Answered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "committed.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orgs/{org}/cards/{card}": {
       "get": {
         "operationId": "cards.read",
@@ -2375,7 +2445,7 @@
     "/v1/orgs/{org}/feed": {
       "get": {
         "operationId": "feed.read",
-        "description": "Reads a page of the feed: the organisation's log, in its order, as the caller may read it, 500 lines at most and then the page's end, whose `after` is the line after which the next page begins, whatever this one held. A line of a board is read by whoever holds the permission on that board; the organisation's own lines are read by its administrators, but the making of the organisation, which every member reads, and no guest. A line that the caller may not read is passed over, and nothing but numbers says so: one who may read none is answered a page with no item, and is not refused.",
+        "description": "Reads a page of the feed: the organisation's log, in its order, as the caller may read it, 500 lines at most and then the page's end, whose `after` is the line after which the next page begins, whatever this one held. A line of a board is read by whoever holds the permission on that board; the organisation's own lines are read by its administrators, but the making of the organisation, which every member reads, and no guest. A line that the caller may not read is passed over, and nothing but numbers says so: a person who may read none is answered a page with no item, and is not refused.",
         "security": [
           {
             "laptop": [
@@ -3137,7 +3207,7 @@
     "/v1/orgs/{org}/turns/{card}/{turn}/card": {
       "get": {
         "operationId": "turns.card",
-        "description": "Answers the card that the turn works on, as the turn may read it, with the people whom it names and the number of its last line, as often as it is asked while the attempt whose token the request shows is live. Private words for somebody else are left out. Every text is told without the characters that hide text, by the one list that the crate `hidden-text` holds: a character that shows nothing and is not on it is told as it stands. The title, the body, a comment and an ask, with what settled it, each stand beside a mark where the text held some as it was given; any other text has no mark. It keeps nothing. It is refused `not_live` once the program asked the attempt to go, or holds that its claim lapsed, or that it is gone. The attempt's turn host alone calls it, and it asks no permission.",
+        "description": "Answers the card that the turn works on, as the turn may read it, with the people whom it names and the number of its last line, as often as it is asked while the attempt whose token the request shows is live. Private words for somebody else are left out. Every text is told without the characters that hide text, by the one list that the crate `hidden-text` holds: a character that shows nothing and is not on it is told as it stands. The title, the body, a comment, a consult's question and an ask, with what settled it, each stand beside a mark where the text held some as it was given; any other text has no mark. It keeps nothing. It is refused `not_live` once the program asked the attempt to go, or holds that its claim lapsed, or that it is gone. The attempt's turn host alone calls it, and it asks no permission.",
         "security": [
           {
             "attempt": []
@@ -5128,6 +5198,67 @@
             "application/json": {
               "schema": {
                 "$ref": "commands.json#/$defs/proof"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "committed.json#/$defs/Answered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "committed.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org}/turns/{card}/{turn}/commands/consult": {
+      "post": {
+        "operationId": "turns.consult",
+        "description": "Puts a build's question to an investigation of its own card. The investigation begins once the build's turn has ended. The attempt's turn host alone calls it, and the turn sends the command: on its own card, which the path names, or, where the command makes a card, on that card's board. It is judged as the same command to a card is, by the permission that one asks and by who may act on the card. A build's turn alone sends it: an investigation's is refused it each time, `not_yours`.",
+        "security": [
+          {
+            "attempt": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/turns-card"
+          },
+          {
+            "$ref": "#/components/parameters/turn"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          },
+          {
+            "$ref": "#/components/parameters/expect"
+          }
+        ],
+        "requestBody": {
+          "description": "The command's arguments, in 262144 bytes at most: a longer body is refused before it is read whole.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "commands.json#/$defs/consult"
               }
             }
           }

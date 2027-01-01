@@ -7,6 +7,7 @@ mod asks;
 mod card;
 mod channels;
 mod checks;
+mod consulting;
 mod create;
 mod decision;
 mod held;
@@ -113,7 +114,8 @@ fn decided(
             | Command::ConfirmShown(_)
             | Command::Check(_)
             | Command::Waive(_)
-            | Command::Proof(_) => Err(who::refuse(Code::NoCard, "No card has this id.")),
+            | Command::Proof(_)
+            | Command::Consult(_) => Err(who::refuse(Code::NoCard, "No card has this id.")),
         };
     };
     who::turn_guard(caller, card)?;
@@ -150,7 +152,7 @@ fn on_card(
             Ok(moved)
         }
         Command::Accept(accept) => decision::accept(card, accept, caller, given),
-        Command::Decline(decline) => decision::decline(card, decline, caller, given),
+        Command::Decline(decline) => decision::decline(card, decline, caller),
         Command::Close(close) => card::close(card, close, caller),
         Command::Reopen(reopen) => card::reopen(card, reopen, caller),
         Command::Split(split) => create::split(card, split, caller),
@@ -176,6 +178,7 @@ fn on_card(
         Command::Check(check) => checks::check(card, check, caller, given),
         Command::Waive(waive) => checks::waive(card, waive, caller),
         Command::Proof(proof) => proving::proof(proof, caller),
+        Command::Consult(consult) => consulting::consult(card, consult, caller),
     }
 }
 
@@ -211,7 +214,8 @@ fn pieces(card: &Card, command: &Command, given: &Given) -> Vec<Written> {
         | Command::ConfirmShown(_)
         | Command::Check(_)
         | Command::Waive(_)
-        | Command::Proof(_) => Vec::new(),
+        | Command::Proof(_)
+        | Command::Consult(_) => Vec::new(),
     }
 }
 
@@ -219,7 +223,7 @@ fn pieces(card: &Card, command: &Command, given: &Given) -> Vec<Written> {
 ///
 /// # Errors
 ///
-/// Returns `no_such_move` where the platform's table opens no such move, or where it would follow a decline that no engineer made; `before_acceptance` where it would follow a yes that no one gave; `no_link` for a duplicate with no link of that kind; and `taken` where only a card that the program holds may make it and a person holds this one.
+/// Returns `no_such_move` where the platform's table opens no such move, or where it would follow a decline that no engineer made; `before_acceptance` where it would follow a yes that no one gave, or carry the card past one; `person_signoff` the same of a sign-off; `no_link` for a duplicate with no link of that kind; and `taken` where only a card that the program holds may make it and a person holds this one.
 pub fn decide_platform(
     card: &Card,
     command: &PlatformCommand,

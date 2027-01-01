@@ -74,12 +74,12 @@ async fn the_policy_names_whoever_is_asked_for_and_nobody_else() {
     );
 }
 
-/// A store that keeps no policy names nobody, and fails as one that is corrupt.
+/// A store that keeps no policy names nobody, and fails by the board's own code, whose store it is.
 ///
 /// Scenario: a store that keeps no policy is asked what it calls its organisation.
 ///
 /// Expected behavior:
-/// - it fails as `Corrupt`.
+/// - it fails as the store of another context than access, by the code `board_corrupt`, in the board's sentence.
 #[tokio::test]
 async fn a_store_with_no_policy_names_nobody() {
     let empty = Empty::create().await.unwrap();
@@ -90,5 +90,10 @@ async fn a_store_with_no_policy_names_nobody() {
     let called = names.called(None).await;
     empty.remove().await.unwrap();
 
-    assert!(matches!(called, Err(Failure::Corrupt(_))), "{called:?}");
+    let boards = Failure::AnotherStore {
+        code: "board_corrupt",
+        sentence: "The store keeps no policy, which the making of an organisation keeps."
+            .to_owned(),
+    };
+    assert_eq!(called, Err(boards));
 }

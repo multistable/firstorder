@@ -26,7 +26,7 @@ use crate::contracts::{API, schema};
 /// Each endpoint but those of a turn's commands and the forge's, by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, but for `caller.read`, whose path names no organisation; and each permission that it asks, in the order in which it asks them.
 ///
 /// It repeats by hand what the rows say, on purpose: whoever opens an endpoint and whoever publishes it read the row, so that this list, and the credentials of each in the test that holds them, are what a wrong row is caught by.
-const ROWS: [(&str, &str, &str, &[&str]); 52] = [
+const ROWS: [(&str, &str, &str, &[&str]); 53] = [
     ("caller.read", "GET", "", &[]),
     ("cards.list", "GET", "", &["card.read"]),
     ("cards.create", "POST", "", &["card.create"]),
@@ -94,6 +94,7 @@ const ROWS: [(&str, &str, &str, &[&str]); 52] = [
     ("cards.check", "POST", "/{card}/check", &["card.check"]),
     ("cards.waive", "POST", "/{card}/waive", &["card.waive"]),
     ("cards.proof", "POST", "/{card}/proof", &["card.proof"]),
+    ("cards.consult", "POST", "/{card}/consult", &["card.ask"]),
     ("cards.read", "GET", "/{card}", &["card.read"]),
     ("cards.why", "GET", "/{card}/why", &["card.read"]),
     ("asks.list", "GET", "", &["card.read"]),
@@ -295,7 +296,7 @@ fn each_endpoint_says_which_credentials_open_it() {
 /// Expected behavior:
 /// - it names its organisation and nothing else, takes no body, and answers what the policy's contract states;
 /// - under each credential that opens it, it lists `policy.read`, `member.read`, `repository.read` and `settings.read`, in this order, and the program asks these, in this order;
-/// - its description names no permission, and says that the first that its caller lacks refuses it, while the document says that a list holds each that is asked, and that an endpoint's own description says where a caller that lacks one is not refused.
+/// - its description names no permission, and says that the first that its caller lacks refuses it, while the document says that a list holds each that is asked, and that an endpoint's own description says where a person who lacks one is not refused.
 #[test]
 fn the_read_of_the_whole_policy_names_each_permission_that_it_asks() {
     let api = schema(API);
@@ -327,7 +328,7 @@ fn the_read_of_the_whole_policy_names_each_permission_that_it_asks() {
     );
     assert!(
         document.contains(
-            "the permissions that the endpoint asks, as `permissions.json` publishes them, in the order in which it asks them. An endpoint's own description says where another permission is asked in the place of one of these, and where a caller that lacks one is answered with what it may read and is not refused."
+            "the permissions that the endpoint asks, as `permissions.json` publishes them, in the order in which it asks them. An endpoint's own description says where another permission is asked in the place of one of these, and where a person who lacks one is answered with what they may read and is not refused."
         ),
         "{document}"
     );

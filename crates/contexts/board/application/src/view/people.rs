@@ -29,6 +29,7 @@ pub(super) fn of_card(card: &CardView, judging: &Judging) -> Vec<OnCard> {
         .asks
         .iter()
         .flat_map(|ask| once(ask.asker).chain(ask.settled_by));
+    let consulted = card.consults.iter().map(|consult| consult.asker);
     let set = card.checks.iter().map(|check| check.setter);
     let paused = card.paused.iter().flat_map(|paused| {
         let also = paused.also.iter().map(|pause| pause.by);
@@ -36,6 +37,7 @@ pub(super) fn of_card(card: &CardView, judging: &Judging) -> Vec<OnCard> {
     });
     let mut named: BTreeMap<ActorId, Vec<Open<Part>>> = wrote
         .chain(asked)
+        .chain(consulted)
         .chain(set)
         .chain(paused)
         .map(|actor| (actor, Vec::new()))

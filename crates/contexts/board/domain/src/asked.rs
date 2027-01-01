@@ -91,7 +91,7 @@ pub fn asked(
         Command::Note(_) => Permission::CardNote,
         Command::Link(_) | Command::Unlink(_) => Permission::CardLink,
         Command::Attach(_) => Permission::CardAttach,
-        Command::Ask(_) | Command::WithdrawAsk(_) => Permission::CardAsk,
+        Command::Ask(_) | Command::WithdrawAsk(_) | Command::Consult(_) => Permission::CardAsk,
         Command::Waive(_) => Permission::CardWaive,
         Command::Proof(_) => Permission::CardProof,
     };

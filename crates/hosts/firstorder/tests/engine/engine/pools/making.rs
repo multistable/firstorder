@@ -182,7 +182,7 @@ async fn of_two_who_ask_for_the_first_pool_at_once_the_second_waits_and_is_refus
     let second = asked(&given, 2, laptop(GRACE, Role::Owner), "spare", 1);
     let (second, ()) = TestDatabase::both(second, async {
         both.empty.waiting().await;
-        board.finish(unit.unwrap()).await.unwrap();
+        board.finish(unit.unwrap().0).await.unwrap();
     })
     .await;
     let main = kept(&both, "main").await.unwrap().pool;

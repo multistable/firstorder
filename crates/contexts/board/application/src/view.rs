@@ -13,11 +13,13 @@ mod turn;
 use std::num::NonZeroU16;
 
 use access_application::{Grants, Holding, Resource, Target};
-use board_domain::{Ask, Card, Comment, Gate, Settling, Standing, Stop};
+use board_domain::{Ask, Card, Comment, Consult, ConsultSettling, Gate, Settling, Standing, Stop};
 use board_ports::{Failure, Read, Store};
 use hidden_text::hides;
 use wire::access::Permission;
-use wire::board::{self as published, ActorId, Addressee, CardId, CardKey, CardView, CommentId};
+use wire::board::{
+    self as published, ActorId, Addressee, CardId, CardKey, CardView, CommentId, ConsultId,
+};
 use wire::{Code, Open, Refusal};
 
 use crate::act::permitted::as_checked;
@@ -132,7 +134,7 @@ const fn asking<'a>(judging: &'a Judging, sender: &Sender<'a>) -> Asking<'a> {
 
 /// Returns the view of the card that `named` names, by its id or its key, as `sender` reads it under `judging`, where the check says that they read it, by the grants that `access` holds, as [`opened`] opens it to them. A card that they may not read is answered in the words of one that is not there, whatever it holds.
 ///
-/// The view is all of the card but what a person decided of it, which it shows as the gate that its board gives it, and but the private words of each comment and ask that `sender` neither wrote nor is whom they are for, where they hold no `private.read` on the card's board. Beside each title, body, comment and ask whose words it shows, those that settled an ask among them, it says whether they hold hidden text. It says what `sender` may do on the card, each thing as the check would say it of their command, and logs nothing of what they may not. Last, it says by what name the policy calls each whom it names by their actor, and never their address.
+/// The view is all of the card but what a person decided of it, which it shows as the gate that its board gives it, and but the private words of each comment and ask that `sender` neither wrote nor is whom they are for, where they hold no `private.read` on the card's board. Beside each title, body, comment, consult and ask whose words it shows, those that settled an ask among them, it says whether they hold hidden text. It says what `sender` may do on the card, each thing as the check would say it of their command, and logs nothing of what they may not. Last, it says by what name the policy calls each whom it names by their actor, and never their address.
 ///
 /// # Errors
 ///
@@ -243,6 +245,7 @@ fn viewed(
         comments,
         files: card.files.into_values().collect(),
         asks,
+        consults: card.consults.into_iter().map(consult_view).collect(),
         checks: card
             .checks
             .into_iter()
@@ -436,6 +439,32 @@ fn ask_view(ask: Ask, words: Words) -> published::AskView {
             settled: Some(published::Settling::Withdrawn.into()),
             settled_hides: shown && hides(&reason),
             reason: shown.then_some(reason),
+            ..view
+        },
+    }
+}
+
+/// Returns the view of `consult`, whose id is `id`: whole, to every reader, since no turn whose words are held may ask one.
+fn consult_view((id, consult): (ConsultId, Consult)) -> published::ConsultView {
+    let view = published::ConsultView {
+        consult: id,
+        asker: consult.asker,
+        at: consult.at,
+        question_hides: hides(&consult.question),
+        question: consult.question,
+        settled: None,
+        settled_at: consult.settled.as_ref().map(|settled| settled.at),
+        why: None,
+    };
+    match consult.settled.map(|settled| settled.how) {
+        None => view,
+        Some(ConsultSettling::Unanswered { why }) => published::ConsultView {
+            settled: Some(published::ConsultSettling::Unanswered.into()),
+            why: Some(why),
+            ..view
+        },
+        Some(ConsultSettling::CardClosed) => published::ConsultView {
+            settled: Some(published::ConsultSettling::CardClosed.into()),
             ..view
         },
     }
