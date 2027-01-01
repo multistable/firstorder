@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why a card waits, told to whoever reads the card. What the engine would read as it advanced the card at that moment is read here, with no lock and in a unit that reads one moment, and the flow's own judgement of it is asked: this file adds no rule of its own.
+//! Why a card waits, told to whoever reads the card. What the engine would read as it advanced the card at that moment is read here, with no lock and in a unit that reads one moment, and the flow's own judgement of it is asked: this file adds no rule of its own, but that no agent waits for what becomes of a comment that is held.
 
 use std::future::Future;
 
@@ -11,9 +11,10 @@ use board_application::{
 use flow_domain::{Detail, Known, Logged, Unlogged, Unsaid};
 use flow_ports::Readers;
 use wire::access::OrganisationId;
+use wire::board::AskKind;
 use wire::flow::{CardWhy, PolicyRow};
 use wire::log::Entry;
-use wire::{Code, Refusal, Time};
+use wire::{Code, Open, Refusal, Time};
 
 use super::filling::{situation, turns_stopped_by};
 use crate::Token;
@@ -180,7 +181,10 @@ fn told(
 
 /// Returns what the board reads of `card` under the policy in force, `judging`, that no step of it reads and that is told of it.
 fn detail(card: &Card, judging: &Judging) -> Detail {
-    let open = card.asks.values().filter(|ask| ask.settled.is_none());
+    // By an ask of the kind `held`, an agent's words wait for the engineer, and no agent waits for what becomes of them.
+    let held = Open::Known(AskKind::Held);
+    let asks = card.asks.values();
+    let open = asks.filter(|ask| ask.settled.is_none() && ask.put.kind != held);
     let barring = in_effect(card.tags.values(), &judging.tags)
         .find(|(_, declared)| declared.acceptance == Some(Acceptance::Nobody));
     Detail {

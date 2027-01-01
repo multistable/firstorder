@@ -17,7 +17,7 @@ pub struct CommandWhole {
     pub given: String,
     /// Each word that it takes by place, in their order. Empty where it takes none.
     pub places: Vec<CommandPlace>,
-    /// Each flag that it takes, once and anywhere after its words, but `--help`, which every command takes. Empty where it takes no other.
+    /// Each flag that it takes, anywhere after its words: once, or, where it is `repeated`, once for each value. `--help`, which every command takes, is not among them. Empty where it takes no other.
     pub flags: Vec<CommandFlag>,
     /// The two of its flags of which a line gives one, and never both. Absent where it has no such flags.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -35,19 +35,21 @@ pub struct CommandWhole {
 }
 
 impl CommandWhole {
-    /// Returns one command that takes a word by place and one of two flags, whose parts each leave out what another gives.
+    /// Returns one command that takes a word by place, one of two flags and one flag again and again, whose parts each leave out what another gives.
     pub(crate) fn sample() -> Self {
         let flag = |name: &str, written: Option<&str>| CommandFlag {
             name: name.to_owned(),
             takes_value: true,
             required: false,
+            repeated: false,
             valid: None,
             written: written.map(str::to_owned),
         };
         Self {
             words: "card tie".to_owned(),
             says: "Tie a card to another.".to_owned(),
-            given: "and a kind, with `--card` or `--pull`".to_owned(),
+            given: "and a kind, with `--card` or `--pull`, and `--reason` once for each reason"
+                .to_owned(),
             places: vec![CommandPlace {
                 name: "kind".to_owned(),
                 what: None,
@@ -59,6 +61,10 @@ impl CommandWhole {
             flags: vec![
                 flag("--card", None),
                 flag("--pull", Some("owner/name#number")),
+                CommandFlag {
+                    repeated: true,
+                    ..flag("--reason", None)
+                },
             ],
             either: Some(CommandEither {
                 name: "target".to_owned(),
@@ -103,6 +109,9 @@ pub struct CommandFlag {
     pub takes_value: bool,
     /// Whether a line must give it.
     pub required: bool,
+    /// Whether a line may give it again, each time with one more value. Absent where a line gives it once.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub repeated: bool,
     /// The only values that it takes, in their order. Absent where it takes others, or none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub valid: Option<Vec<String>>,

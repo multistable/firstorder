@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve` as the command line reads its words and its database's address, refused before anything connects; the lines that the chart gives it are in `charted`, and the three flags of the issuer that people sign in at in `issuer`. What it serves is held by the built program's tests, in `crates/hosts/firstorder/`, which may reach a database.
+//! `serve` as the command line reads its words and its database's address, refused before anything connects; the lines that the chart gives it are in `charted`, the three flags of the issuer that people sign in at in `issuer`, and that of the issuers of pools in `pool_issuers`. What it serves is held by the built program's tests, in `crates/hosts/firstorder/`, which may reach a database.
 
 mod charted;
 mod issuer;
+mod pool_issuers;
 
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
@@ -215,7 +216,7 @@ fn a_line_that_serve_does_not_take_is_refused() {
         ),
         (
             "serve --listen 127.0.0.1:0 --listen 127.0.0.1:1",
-            "This line gives `--listen` twice, and `serve` takes each flag once.",
+            "This line gives `--listen` twice, and `serve` takes it once.",
         ),
         (
             "serve --listen",

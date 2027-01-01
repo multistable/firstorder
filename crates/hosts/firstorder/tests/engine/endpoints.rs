@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What each of the four endpoints of a pool's calls reads, hands on and answers, asked over HTTP, on a stand-in for the calls that they hand on: held here since a test of the endpoints' own crate may not reach the network. The same endpoints over the program's own stores are in `engine`, in `claims/answered/served.rs`; what the endpoint that makes a pool answers where it makes none is in `making`, and what those of a turn host read and answer in `turns`.
+//! What each of the four endpoints of a pool's calls reads, hands on and answers, asked over HTTP, on a stand-in for the calls that they hand on: held here since a test of the endpoints' own crate may not reach the network. The same endpoints over the program's own stores are in `engine`, in `claims/answered/served.rs`; what the endpoint that makes a pool answers where it makes none is in `making`, what those of a turn host read and answer in `turns`, and what the four answer to a text that is no token of ours, and that an issuer may have signed, in `workloads`.
 
 mod making;
 mod standing;
 mod turns;
+mod workloads;
 
 use std::net::SocketAddr;
 
@@ -166,7 +167,7 @@ async fn a_call_that_signs_no_pool_in_is_refused_by_one_answer_for_each_reason()
                 "unauthenticated",
                 "The request shows no token of ours that this endpoint takes and the program keeps.",
             ),
-            "Make the call with the token of the pool that the address names, whose text begins with `fo_pool_`.",
+            "Make the call with what proves the pool that the address names: its token, whose text begins with `fo_pool_`; or, where the pool is kept with an issuer and a subject, a token that the issuer signs for that subject and for the audience `firstorder:<organisation>/pool/<pool>`.",
         );
         let ended = refusing(
             name,

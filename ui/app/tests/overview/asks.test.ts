@@ -144,9 +144,10 @@ function wordless(): Waiting {
   return { ask: { ...rest, private: true } as NonNullable<Waiting["ask"]> };
 }
 
-/** What may wait that no signed board draws. */
+/** What may wait that no signed board draws, or that the adapter does not give it. */
 const UNDRAWN: readonly (readonly [string, Waiting])[] = [
   ["a trial", waiting(2, "trial")],
+  ["whether to pass on an agent's words", waiting(2, "held")],
   ["an ask of a kind that the page does not know", waiting(2, "budget", { options: OPTIONS })],
   ["an ask whose words are left out", wordless()],
   ["a question that offers no answer", waiting(2, "question")],
@@ -160,8 +161,9 @@ const UNDRAWN: readonly (readonly [string, Waiting])[] = [
 /**
  * What waits and no signed board draws is said to be undrawn: it is never left out, and never made up.
  *
- * Scenario: a sign-off waits, and beside it one thing that no board of the page draws: a trial; an ask of a
- * kind that a newer server may know; a private one whose words are left out; a question with no answers to
+ * Scenario: a sign-off waits, and beside it one thing that no board of the page draws: a trial; an
+ * agent's words that are held, which a board draws and no command passes on; an ask of a kind that a newer
+ * server may know; a private one whose words are left out; a question with no answers to
  * choose from; one whose line the server does not read; and something of a sort that is not known at all.
  *
  * Expected behavior:

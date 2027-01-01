@@ -59,7 +59,7 @@ fn card_moved_enters_its_role_and_means_its_act() {
         stop: stop(&engineer(), at("2026-12-19T09:00:00Z"), None),
         how: Some(Open::Known(Closing::Merged)),
     });
-    let cases = [
+    let cases = vec![
         (
             standing(Role::Intake, Decision::Awaited, None),
             moved(Role::Intake, Role::WaitingToStart),

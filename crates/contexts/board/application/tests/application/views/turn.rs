@@ -225,6 +225,7 @@ async fn private_for_everyone(store: &impl Store) {
         reply_to: None,
         to: Addressee::Everyone.into(),
         private: true,
+        held_for: None,
         body: secret(),
     };
     let answer = AskAnswered {
@@ -359,6 +360,7 @@ async fn the_last_line_is_the_one_that_the_card_was_read_by() {
     let note = |n: u16| {
         Event::NoteAdded(NoteAdded {
             text: format!("The step {n}"),
+            private: false,
         })
     };
     let on = board("main");
