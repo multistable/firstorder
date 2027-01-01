@@ -1,4 +1,4 @@
-What `serve`, `up`, `smoke`, `doctor` and `/readyz` say, the credentials file, and an attempt token's text.
+What `serve`, `up`, `smoke`, `doctor` and `/readyz` say, the credentials file, and an attempt's token.
 
 The module `serve/` of the crate `wire/`, whose [hub](../../AGENTS.md) holds its rules.
 
