@@ -371,12 +371,6 @@ pub fn address(text: &str) -> Option<String> {
     read(text).ok()
 }
 
-/// Returns whether `address`, one that [`address`](self::address) gave, is of a server on this machine that speaks plain HTTP, as the one that `up` brings up does: no other is called so.
-#[must_use]
-pub fn local(address: &str) -> bool {
-    address.starts_with("http://")
-}
-
 /// Returns `text` as [`address`] does, or why it is none. What is returned is written again from the host and the port that were judged, so that no other are called.
 fn read(text: &str) -> Result<String, Unaddressed> {
     let uri: Uri = text.parse().map_err(|_| Unaddressed::Unwritten)?;

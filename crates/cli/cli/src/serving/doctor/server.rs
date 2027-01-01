@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The check `server` of `doctor`: whether the server answers, whether it reaches its database, and which version it is beside this program's.
 
-use client::{Client, LATE, NO_CONNECTION, Ready, Server, local};
+use client::{Client, LATE, NO_CONNECTION, Ready, Server};
 use wire::{LineLevel, NextAction, Refusal};
 
 use super::{Check, Found, Known, Looked};
@@ -36,7 +36,7 @@ fn looks(program: &Program<'_>, known: &mut Known) -> Looked {
         }
         Ok(Ready::Another(stop)) => return Err(stop),
         Err(stop) => match stop.refusal.reason() {
-            Some(NO_CONNECTION) => silent(at),
+            Some(NO_CONNECTION) => silent(server),
             Some(LATE) => late(server, &stop.refusal),
             Some(_) | None => return Err(stop),
         },
@@ -53,19 +53,23 @@ fn late(server: &Server, refusal: &Refusal) -> Found {
     Found::at(LineLevel::Fail, server.url(), refusal.to_string()).mended(Some(fix), None)
 }
 
-/// Returns what was found where nothing answers at `at`, the server's address: a fault, which `up` mends where the address is this machine's, and else whoever runs the server.
-fn silent(at: &str) -> Found {
-    let (fix, next) = if local(at) {
+/// Returns what was found where nothing answers at the address of `server`: a fault, which `up` mends where it is the server that `up` brings up, and else whoever runs it, since `up` would bring up another server at another address.
+fn silent(server: &Server) -> Found {
+    let (fix, next) = if server.is_of_up() {
         (
-            "Run `firstorder up` in a git repository on this machine, and leave it running.",
+            "Run `firstorder up` in a git repository on this machine, and leave it running."
+                .to_owned(),
             Some(NextAction::literal(&UP.line(), UP.says)),
         )
     } else {
         (
-            "Ask whoever runs the server whether it is up, and whether that is still its address.",
+            format!(
+                "Ask whoever runs the server whether it is up, and whether the address that {} holds is still its own.",
+                server.whence()
+            ),
             None,
         )
     };
-    let says = format!("Nothing answers at `{at}`.");
-    Found::at(LineLevel::Fail, at, says).mended(Some(fix.to_owned()), next)
+    let says = format!("Nothing answers at `{}`.", server.url());
+    Found::at(LineLevel::Fail, server.url(), says).mended(Some(fix), next)
 }

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Where the address and the token of a server were found, and the words by which a refusal names that place.
+//! Where the address and the token of a server were found, and what follows from it: the words by which a refusal names that place, and whether the server is the one that `up` brings up on this machine.
 
 use crate::credentials::{Server, URL_VARIABLE};
+
+/// The id of the organisation that `up` makes, whose token it leaves in the credentials file: access's `LOCAL`, which this row does not read, and to which a test of the built program holds it.
+const OF_UP: &str = "local";
 
 /// Where the server's address and the token were found.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,5 +26,15 @@ impl Server {
             Source::File(path) => format!("the credentials file at `{path}`"),
             Source::Given(place) => place.clone(),
         }
+    }
+
+    /// Returns whether it is the server that `up` brings up on this machine, and so brings back: the one that the credentials file holds first, at an address of this machine, with a token of the organisation that `up` makes, as `up` leaves it there. It is no other: `up` listens where that file says, whatever a variable names.
+    #[must_use]
+    pub fn is_of_up(&self) -> bool {
+        let filed = match self.source() {
+            Source::File(_) => true,
+            Source::Variables | Source::Given(_) => false,
+        };
+        filed && !self.over_tls() && self.organisation().as_str() == OF_UP
     }
 }

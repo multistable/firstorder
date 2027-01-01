@@ -110,14 +110,14 @@ fn a_credential_is_not_asked_about_where_the_server_lacks_its_database() {
 
 /// What to do about each line is said once, in the order of the checks, and a command that mends one is offered alone.
 ///
-/// Scenario: `doctor` runs where nothing answers, at an address of this machine.
+/// Scenario: `doctor` runs where nothing answers, at the address that a credentials file holds as `up` leaves it.
 ///
 /// Expected behavior:
 /// - its fix is that of the server's line and then that of the credential's;
 /// - it offers `up`, and nothing else.
 #[test]
 fn a_refusal_says_what_to_do_about_each_line() {
-    let server = Answering::new(vec![silence(), silence()]).at(HERE);
+    let server = Answering::new(vec![silence(), silence()]).filed(HERE, "local");
 
     let (_, said) = answered("doctor", &server);
 

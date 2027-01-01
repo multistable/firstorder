@@ -5,9 +5,9 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 
 use serde_json::{Value, json};
-use wire::Code;
 use wire::board::{CardFilter, Seq};
 use wire::flow::AttemptRef;
+use wire::{Code, Credentials, CredentialsFile};
 
 use crate::{Call, Filed, Response, Server, Stop, Transport, found};
 
@@ -31,6 +31,11 @@ fn list(filter: &CardFilter, after: Option<Seq>, limit: usize) -> Value {
         "after": after,
         "limit": limit,
     }})
+}
+
+/// Returns the text of a laptop's token of `organisation`, which no server keeps.
+fn token_of(organisation: &str) -> String {
+    format!("fo_laptop_{organisation}_xxxx")
 }
 
 /// Returns the answer of a server of status 200 whose body is `body`, with `usage` as what the client says where that is no envelope.
@@ -83,9 +88,27 @@ impl Answering {
     /// Returns this server at `address`, as the two variables name it, with a token of the organisation `acme`, for a test of what names the server that it calls.
     #[must_use]
     pub fn at(self, address: &str) -> Self {
-        let (url, token) = (address.into(), "fo_laptop_acme_xxxx".into());
+        let (url, token) = (address.into(), token_of("acme").into());
         Self {
             server: found(Some(url), Some(token), || Filed::Missing(None)),
+            ..self
+        }
+    }
+
+    /// Returns this server at `address`, as a credentials file holds it, with a token of `organisation`: of `local`, at an address of this machine, as `up` leaves it there.
+    #[must_use]
+    pub fn filed(self, address: &str, organisation: &str) -> Self {
+        let first = Credentials {
+            url: address.to_owned(),
+            token: token_of(organisation),
+        };
+        let credentials = CredentialsFile {
+            first,
+            others: Vec::new(),
+        };
+        let path = "/home/ada/credentials.toml".to_owned();
+        Self {
+            server: found(None, None, || Filed::Read { path, credentials }),
             ..self
         }
     }

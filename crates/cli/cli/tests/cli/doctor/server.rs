@@ -90,18 +90,17 @@ fn a_database_that_is_away_is_a_fault_of_the_server() {
     );
 }
 
-/// Where nothing answers, the server is at fault, and `up` mends it on this machine, and on no other.
+/// Where nothing answers, the server is at fault, and `up` mends it where it is the server that `up` brings up, and nowhere else: `up` would bring up another server, at another address, and the one that was called would answer no sooner.
 ///
-/// Scenario: `doctor --check server` runs where nothing answers, at an address of this machine; and then at one of another.
+/// Scenario: `doctor --check server` runs where nothing answers, at the address that a credentials file holds with a token of `local`, as `up` leaves it; at one of this machine that the file holds with a token of another organisation; at one of another machine, with a token of `local`; and at one of this machine that the variables name.
 ///
 /// Expected behavior:
 /// - each exits 6 `not_well`, its one line at `fail`, which says that nothing answers at that address;
 /// - the first line names `up`, which the answer offers and the program takes;
-/// - the second names no command, its fix says whom to ask, and `describe` alone is offered.
+/// - no other names a command, its fix is to ask whoever runs the server, and names the place that holds the address, and `up` is not offered.
 #[test]
-fn a_server_that_does_not_answer_is_mended_by_up_on_this_machine_alone() {
-    let fault = |address: &str| {
-        let server = Answering::new(vec![silence()]).at(address);
+fn a_server_that_does_not_answer_is_mended_by_up_where_up_brought_it_up() {
+    let fault = |address: &str, server: Answering| {
         let (exit, said) = answered("doctor --check server", &server);
         assert_eq!((exit, &said["error"]["code"]), (6, &json!("not_well")));
         let line = said["error"]["details"]["checks"][0]["lines"][0].clone();
@@ -114,38 +113,51 @@ fn a_server_that_does_not_answer_is_mended_by_up_on_this_machine_alone() {
         );
         (said, line)
     };
+    let unanswered = || Answering::new(vec![silence()]);
+    let (elsewhere, file) = (
+        "https://board.example",
+        "the credentials file at `/home/ada/credentials.toml`",
+    );
+    let others = [
+        (HERE, unanswered().filed(HERE, "acme"), file),
+        (elsewhere, unanswered().filed(elsewhere, "local"), file),
+        (HERE, unanswered().at(HERE), "`FIRSTORDER_URL`"),
+    ];
 
-    let (here, line) = fault(HERE);
-    let (elsewhere, other) = fault("https://board.example");
-
+    let (said, line) = fault(HERE, unanswered().filed(HERE, "local"));
     assert_eq!(line["next"]["command"], json!("firstorder up"), "{line}");
-    assert_eq!(here["next_actions"], json!([line["next"]]));
-    let words = shell_words(next_lines(&here)[0]).unwrap();
-    assert!(takes(&words[1..]), "{here}");
+    assert_eq!(said["next_actions"][0], line["next"]);
+    let words = shell_words(next_lines(&said)[0]).unwrap();
+    assert!(takes(&words[1..]), "{said}");
     assert_eq!(
-        here["fix"],
+        said["fix"],
         json!("Run `firstorder up` in a git repository on this machine, and leave it running.")
     );
-    assert_eq!(other.get("next"), None, "{other}");
-    assert_eq!(elsewhere["next_actions"], json!([describe_action()]));
-    assert_eq!(
-        elsewhere["fix"],
-        json!(
-            "Ask whoever runs the server whether it is up, and whether that is still its address."
-        )
-    );
+
+    for (address, server, place) in others {
+        let (said, line) = fault(address, server);
+
+        assert_eq!(line.get("next"), None, "{line}");
+        assert_eq!(said["next_actions"], json!([describe_action()]));
+        assert_eq!(
+            said["fix"],
+            json!(format!(
+                "Ask whoever runs the server whether it is up, and whether the address that {place} holds is still its own."
+            ))
+        );
+    }
 }
 
-/// A server that does not answer in time is at fault, and is never told as one that is not there: something may be, so `up` is not offered, though the address is this machine's.
+/// A server that does not answer in time is at fault, and is never told as one that is not there: something may be, so `up` is not offered, though the server is the one that `up` brings up.
 ///
-/// Scenario: `doctor --check server` runs where no answer comes in time, at an address of this machine that the variables name.
+/// Scenario: `doctor --check server` runs where no answer comes in time, at the address that a credentials file holds with a token of `local`.
 ///
 /// Expected behavior:
 /// - it exits 6 `not_well`, its one line at `fail`, in the client's words, which names no command;
-/// - its fix is to ask whoever runs the server, and names the variable that holds the address; and `describe` alone is offered.
+/// - its fix is to ask whoever runs the server, and names the file that holds the address; and `describe` alone is offered.
 #[test]
 fn a_server_that_does_not_answer_in_time_is_mended_by_no_command() {
-    let server = Answering::new(vec![late()]).at(HERE);
+    let server = Answering::new(vec![late()]).filed(HERE, "local");
 
     let (exit, said) = answered("doctor --check server", &server);
 
@@ -157,7 +169,7 @@ fn a_server_that_does_not_answer_in_time_is_mended_by_no_command() {
     assert_eq!(
         said["fix"],
         json!(
-            "Ask whoever runs the server why it does not answer, and whether the address that `FIRSTORDER_URL` holds is still its own."
+            "Ask whoever runs the server why it does not answer, and whether the address that the credentials file at `/home/ada/credentials.toml` holds is still its own."
         )
     );
     assert_eq!(said["next_actions"], json!([describe_action()]));

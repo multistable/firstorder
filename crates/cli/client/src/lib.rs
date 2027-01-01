@@ -19,7 +19,7 @@ mod turn;
 
 pub use call::{Call, LATE, NO_CONNECTION, REPORT, Response, Stop, Transport};
 pub use client::{Client, Read};
-pub use credentials::{Filed, Reach, Server, TOKEN_VARIABLE, URL_VARIABLE, address, found, local};
+pub use credentials::{Filed, Reach, Server, TOKEN_VARIABLE, URL_VARIABLE, address, found};
 pub use http::{CALL, Http};
 pub use ids::{ask, card, comment, link, pieces};
 pub use ready::Ready;

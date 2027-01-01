@@ -14,7 +14,7 @@ use wire::flow::CardWhy;
 use wire::log::FeedLine;
 use wire::object::{Object, RepositorySpec};
 use wire::policy::PolicyWhole;
-use wire::{Code, Envelope, Page, Readiness, Refusal, Sample};
+use wire::{Code, Credentials, CredentialsFile, Envelope, Page, Readiness, Refusal, Sample};
 
 use firstorder_cli::testing::{answered_json, next_lines, program, shell_words};
 
@@ -29,13 +29,18 @@ fn told(command: &str, result: impl Serialize) -> serde_json::Result<Vec<u8>> {
 /// The server that answers every call: a read with a card, one of why a card waits with why one does, a list of the cards or of the asks with a page that more follow, a read of the feed with lines of it, the read of the policy with one, a list of the repositories with a page that more follow, the read of one with a repository, that of its readiness with its build, that of who the caller is with a caller, and any other with what a command committed, where it holds no code; else each with a refusal of its code, but that of its readiness, which no server refuses and which then fails with that code, as where nothing answers.
 struct Server(Option<Code>);
 
-/// Where the server of these tests is, as the two variables name it.
+/// The server of these tests, as a credentials file holds the one that `up` brings up.
 static CALLED: LazyLock<client::Server> = LazyLock::new(|| {
-    let (url, token) = ("http://127.0.0.1:7171", "fo_laptop_acme_xxxx");
-    found(Some(url.into()), Some(token.into()), || {
-        Filed::Missing(None)
-    })
-    .unwrap()
+    let first = Credentials {
+        url: "http://127.0.0.1:7171".to_owned(),
+        token: "fo_laptop_local_xxxx".to_owned(),
+    };
+    let credentials = CredentialsFile {
+        first,
+        others: Vec::new(),
+    };
+    let path = "/home/ada/credentials.toml".to_owned();
+    found(None, None, || Filed::Read { path, credentials }).unwrap()
 });
 
 impl Server {
@@ -164,7 +169,7 @@ fn untaken(said: &Value) -> Vec<&'static str> {
 /// Expected behavior:
 /// - no answer offers a line that the program does not take, or a placeholder of which it says nothing;
 /// - the card commands' answers are among those read: `card show ABC-1` offers two lines;
-/// - so is that of a line that one command alone offers: `doctor` offers `up` where nothing answers on this machine.
+/// - so is that of a line that one command alone offers: `doctor` offers `up` where nothing answers at the address that a credentials file holds as `up` leaves it.
 #[test]
 fn each_command_offers_lines_that_the_program_takes() {
     for command in COMMANDS {

@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `doctor` of the built program: what it sends over HTTP, and that it prints no byte of the token, against a listener of the test's own; and what it finds of a served program, of its database that is gone and of a token that it does not keep. What it finds of one whose Postgres was stopped, and of one that never answers, is in `away`.
+//! `doctor` of the built program: what it sends over HTTP, and that it prints no byte of the token, against a listener of the test's own; and what it finds of a served program, of its database that is gone and of a token that it does not keep; and where it offers `up`. What it finds of one whose Postgres was stopped, and of one that never answers, is in `away`.
 
 mod away;
+
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
 
 use serde_json::{Value, json};
 use wire::access::CallerView;
 use wire::{Envelope, Sample};
 
-use crate::calls::{made_up, served};
+use crate::calls::{made_up, place, served};
 use crate::cards::http::{Canned, answer, nowhere};
 use crate::cards::served::commanding;
 use crate::policy::folder;
@@ -86,6 +90,56 @@ fn each_check_makes_its_call_and_prints_no_byte_of_the_token() {
         );
     }
     run(&["doctor"], &nowhere(), 6);
+}
+
+/// `up` is offered where nothing answers at the address that the credentials file holds with a token of the organisation that `up` makes, and not where the variables name that same address and token, since `up` listens where the file says.
+///
+/// Scenario: a credentials file of its owner alone holds an address of this machine where nothing listens, and a token of `local`; `doctor --check server` runs with neither variable, and then with both, which name the same two.
+///
+/// Expected behavior:
+/// - each exits 6 `not_well`, in an answer that the committed schema of `doctor` admits;
+/// - the line of the first names `firstorder up`, and that of the second no command;
+/// - the fix of the second names `FIRSTORDER_URL`.
+#[test]
+fn up_is_offered_for_the_server_that_the_file_of_up_names() {
+    let home = place("doctor of up");
+    let folder = home.join(".config").join("firstorder");
+    fs::create_dir_all(&folder).unwrap();
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(folder.join("credentials.toml"))
+        .unwrap();
+    let (url, token) = (nowhere(), made_up(LOCAL));
+    let held = format!("url = \"{url}\"\ntoken = \"{token}\"\n");
+    file.write_all(held.as_bytes()).unwrap();
+    let words = ["doctor", "--check", "server"];
+
+    let filed = ended(program(&words).env("HOME", &home));
+    let mut named = program(&words);
+    named
+        .env("FIRSTORDER_URL", &url)
+        .env("FIRSTORDER_TOKEN", &token)
+        .env("HOME", &home);
+    let named = ended(&mut named);
+    fs::remove_dir_all(&home).unwrap();
+
+    for (exit, said) in [&filed, &named] {
+        assert!(admitted(SCHEMA, said), "{said}");
+        assert_eq!(
+            (*exit, &said["error"]["code"]),
+            (Some(6), &json!("not_well"))
+        );
+    }
+    let next = |said: &Value| {
+        let line = &said["error"]["details"]["checks"][0]["lines"][0];
+        line.pointer("/next/command").cloned()
+    };
+    assert_eq!(next(&filed.1), Some(json!("firstorder up")), "{}", filed.1);
+    assert_eq!(next(&named.1), None, "{}", named.1);
+    let fix = named.1["fix"].as_str().unwrap();
+    assert!(fix.contains("`FIRSTORDER_URL`"), "{fix}");
 }
 
 /// `doctor` tells a served program that is well from one whose token is nobody's, and from one whose database is gone.
