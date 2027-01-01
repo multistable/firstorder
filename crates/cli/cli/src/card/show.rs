@@ -28,7 +28,7 @@ pub(crate) const CARD_SHOW: Command = Command {
     run: |program, given, _, _| Answer::of(&answer(program, given)),
 };
 
-/// Answers `card show` with what its form read of the words after its own, one card by its id or its key: the card as the server answers it, whole, or the refusal whole.
+/// Answers `card show` with what its form read of the words after its own, one card by its id or its key: the card as the server answers it, whole, or the refusal whole. Where a turn runs the line, it is the turn's own card, and a line that names another is refused before any call.
 fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<CardView>> {
     let &[card] = given.places.as_slice() else {
         return misread(&CARD_SHOW, &Unread::Places(given.places.len()));
@@ -36,6 +36,7 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<CardView>> 
     let next = vec![moving(card), linking(card)];
     let shown = Client::new(program.transport).card(card);
     called(
+        program,
         &CARD_SHOW,
         card,
         shown,

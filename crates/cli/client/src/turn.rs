@@ -3,10 +3,8 @@
 
 use std::ffi::OsString;
 
-use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use wire::Code;
 use wire::flow::AttemptRef;
+use wire::{AttemptText, Code};
 
 use crate::call::Stop;
 use crate::credentials::{Held, Server, Source, URL_VARIABLE, addressed, judged};
@@ -14,15 +12,11 @@ use crate::credentials::{Held, Server, Source, URL_VARIABLE, addressed, judged};
 /// The variable of the program's environment that names the file that holds the token of a turn's attempt, as what runs the turn writes it there and keeps it renewed; nothing in a build sets it yet. The token goes only with the address of [`URL_VARIABLE`].
 pub const TOKEN_FILE_VARIABLE: &str = "FIRSTORDER_TOKEN_FILE";
 
-/// What an attempt's token opens with, which says its type.
-const OPENING: &str = "fo_attempt_";
-
 impl Server {
     /// Returns the attempt that the token is of, where it is an attempt's, as its text says it: its card and its turn are those whose endpoints it opens. It judges nothing: whether the program signed it, and whether it has ended, are the server's to say.
     pub(crate) fn attempt(&self) -> Option<AttemptRef> {
-        let mut parts = self.token().strip_prefix(OPENING)?.split('.');
-        let says = URL_SAFE_NO_PAD.decode(parts.nth(1)?).ok()?;
-        serde_json::from_slice(&says).ok()
+        let (text, _) = AttemptText::read(self.token())?;
+        serde_json::from_slice(&text.says).ok()
     }
 }
 

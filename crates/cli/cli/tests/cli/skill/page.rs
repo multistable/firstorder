@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The page that teaches an agent the board, as `skill show` gives it, held to the program: it names no line that the program does not take, and none that is not the agent's to run; it says what is a person's to do; each refusal that the program publishes has its move; and it is short enough to be read whole.
+//! The page that teaches an agent the board, as `skill show` gives it, held to the program: it says whom it is for, whether a person or a turn started the agent; it names no line that the program does not take, and none that is not the agent's to run; it says what is a person's to do; each refusal that the program publishes has its move; and it is short enough to be read whole.
 
 use std::collections::BTreeSet;
 
+use client::TOKEN_FILE_VARIABLE;
 use serde_json::json;
 use wire::{Code, Level};
 
@@ -144,13 +145,14 @@ fn fits(page: &str) -> bool {
 ///
 /// Expected behavior:
 /// - nothing is wrong with any of them;
-/// - the page holds `firstorder card take ABC-1` in a code block and names `firstorder card comment` in a sentence, so that lines of both sorts were read.
+/// - the page holds `firstorder card take ABC-1` in a code block, and a line of `card proof` in another, and names `firstorder card comment` in a sentence, so that lines of both sorts were read.
 #[test]
 fn every_line_of_the_page_is_one_that_the_program_takes() {
     let page = page();
 
     assert_eq!(wrong_lines(&page), [""; 0]);
     assert!(page.contains("\n```\nfirstorder card take ABC-1\n```\n"));
+    assert!(page.contains("\n```\nfirstorder card proof ABC-1 --entries '[{"));
     assert!(page.contains(" `firstorder card comment` is"));
 }
 
@@ -215,6 +217,31 @@ fn the_page_says_what_is_a_persons() {
     assert_eq!(unsaid(&page()), [""; 0]);
     for (words, _) in A_PERSONS {
         assert_eq!(command_of(words).map(|command| command.words), Some(words));
+    }
+}
+
+/// The page says, before its first heading, how an agent knows whether a person or a turn started it, and what each is told of whose act it makes: by the variable that the program itself reads.
+///
+/// Scenario: the page is read from its title to its first heading.
+///
+/// Expected behavior:
+/// - it says of an agent that a person started that the board keeps what it does as theirs;
+/// - and then, where the variable that names the file of a turn's token is set, that a turn started it, that what it does is the turn's, and that it takes no card and hands none back.
+#[test]
+fn the_page_says_whom_it_is_for() {
+    let page = page();
+    let (_, opens) = page.split_once("\n# Using the board\n").unwrap();
+    let (opens, _) = opens.split_once("\n## ").unwrap();
+
+    let (persons, turns) = opens
+        .split_once(&format!("**Where `{TOKEN_FILE_VARIABLE}` is set"))
+        .unwrap();
+    assert!(persons.contains("the board keeps what you do as theirs"));
+    for words in [
+        "a turn started you instead,** and what you do is kept as the turn's.",
+        "take none, hand none back, and for `ABC-1` write its id.",
+    ] {
+        assert!(turns.contains(words), "{words}");
     }
 }
 

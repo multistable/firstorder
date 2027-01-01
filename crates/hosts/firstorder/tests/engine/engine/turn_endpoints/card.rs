@@ -3,11 +3,10 @@
 
 use std::sync::{Arc, Mutex};
 
-use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use board_ports::suite::{Twist, Twisted};
 use flow_application::Taking;
 use serde_json::{Value, json};
+use wire::AttemptText;
 use wire::board::{ActorId, Addressee, CommentAdded, CommentId};
 use wire::log::Event;
 
@@ -155,12 +154,11 @@ async fn a_stopped_attempt_whose_card_holds_a_newer_programs_line_is_told_that_i
 
 /// Returns `token` as the program would have signed it for a session of the kind `kind`, one that only a newer program knows among them.
 pub(super) fn of_kind(token: &str, kind: &str) -> String {
-    let parts: Vec<&str> = token.split('.').collect();
-    let says = URL_SAFE_NO_PAD.decode(parts[1]).unwrap();
-    let mut says: Value = serde_json::from_slice(&says).unwrap();
+    let (mut text, signature) = AttemptText::read(token).unwrap();
+    let mut says: Value = serde_json::from_slice(&text.says).unwrap();
     says["kind"] = json!(kind);
-    let says = URL_SAFE_NO_PAD.encode(says.to_string());
-    [parts[0], &says, parts[2]].join(".")
+    text.says = says.to_string().into_bytes();
+    text.signed(&signature)
 }
 
 /// A turn of a kind that only a newer program knows is told no card by this one, which does not know what such a turn reads.
