@@ -32,9 +32,11 @@ fn misdescribed(form: &Form, said: &Value) -> Vec<&'static str> {
             Takes::Nothing => false,
             Takes::Value(_) => true,
         };
-        json!([flag.name, valued, flag.is_required()])
+        let repeated = flag.is_repeated().then_some(true);
+        json!([flag.name, valued, flag.is_required(), repeated])
     });
-    if of("flags", &["name", "takes_value", "required"]) != flags.collect::<Vec<_>>() {
+    let fields = ["name", "takes_value", "required", "repeated"];
+    if of("flags", &fields) != flags.collect::<Vec<_>>() {
         faults.push("its flags are not the form's");
     }
     let either = form
@@ -84,7 +86,7 @@ fn each_command_is_told_as_its_entry_and_its_form_say_it() {
 
 /// The test refuses a command told otherwise than its form reads it.
 ///
-/// Scenario: `serve`, told whole, is planted with one fault at a time: its last flag left out; `--listen` said to be one that a line must give; a word by place that it does not take; and an either that it does not have.
+/// Scenario: `serve`, told whole, is planted with one fault at a time: its last flag left out; `--listen` said to be one that a line must give; `--pool-issuer` said as one that a line gives once; a word by place that it does not take; and an either that it does not have.
 ///
 /// Expected behavior:
 /// - each is refused for its own fault alone.
@@ -101,11 +103,16 @@ fn a_command_told_otherwise_than_its_form_is_refused() {
     let mut required = good["flags"].clone();
     let mut flags = required.as_array_mut().unwrap().iter_mut();
     flags.find(|flag| flag["name"] == "--listen").unwrap()["required"] = json!(true);
+    let mut once = good["flags"].clone();
+    let mut flags = once.as_array_mut().unwrap().iter_mut();
+    let again = flags.find(|flag| flag["name"] == "--pool-issuer").unwrap();
+    again.as_object_mut().unwrap().remove("repeated").unwrap();
     let place = json!([{"name": "folder", "required": true, "repeated": false}]);
     let either = json!({"name": "target", "one": "--listen", "other": "--database"});
     let planted = [
         (with("flags", json!(short)), "its flags are not the form's"),
         (with("flags", required), "its flags are not the form's"),
+        (with("flags", once), "its flags are not the form's"),
         (with("places", place), "its places are not the form's"),
         (with("either", either), "its either is not the form's"),
     ];
@@ -140,7 +147,7 @@ fn a_choice_and_a_way_of_writing_are_told() {
     assert_eq!(read["places"][0]["written"], "owner/name#number");
 }
 
-/// A form of the tests' own, whose flags are held each in its own way: `--size` to a choice, `--pull` to a way of writing, `--title` to neither, and `--quiet`, which stands alone. No one command of the list has a flag of each.
+/// A form of the tests' own, whose flags are held each in its own way: `--size` to a choice, `--pull` to a way of writing, `--title` to neither, `--again` to neither, once for each of its values, and `--quiet`, which stands alone. No one command of the list has a flag of each.
 const HELD: Form = Form {
     places: Places::These(&[]),
     flags: &[
@@ -152,18 +159,19 @@ const HELD: Form = Form {
         ),
         Flag::written("--pull", PULL),
         Flag::valued("--title"),
+        Flag::valued("--again").repeated(),
         Flag::alone("--quiet"),
     ],
     either: None,
 };
 
-/// A flag whose value is held to a choice, or to a way of writing, is told with it, as a word by place is, and any other with neither.
+/// A flag whose value is held to a choice, or to a way of writing, is told with it, as a word by place is, and any other with neither; and one that a line may give again is told so, and no other.
 ///
-/// Scenario: a command of a form of the test's own is told whole: `--size`, held to `low` and `high`; `--pull`, written as a pull; `--title`, held to nothing; and `--quiet`, which takes no value.
+/// Scenario: a command of a form of the test's own is told whole: `--size`, held to `low` and `high`; `--pull`, written as a pull; `--title`, held to nothing; `--again`, which a line may give again; and `--quiet`, which takes no value.
 ///
 /// Expected behavior:
-/// - `--size` holds the two under `valid`, and `--pull` holds `owner/name#number` under `written`;
-/// - nothing else is said of either, and `--title` and `--quiet` hold neither key.
+/// - `--size` holds the two under `valid`, `--pull` holds `owner/name#number` under `written`, and `--again` holds `repeated`;
+/// - nothing else is said of any, and `--title` and `--quiet` hold none of the three keys.
 #[test]
 fn a_flags_choice_and_its_way_of_writing_are_told() {
     let said = told(&Command {
@@ -177,6 +185,7 @@ fn a_flags_choice_and_its_way_of_writing_are_told() {
             {"name": "--size", "takes_value": true, "required": false, "valid": ["low", "high"]},
             {"name": "--pull", "takes_value": true, "required": false, "written": "owner/name#number"},
             {"name": "--title", "takes_value": true, "required": false},
+            {"name": "--again", "takes_value": true, "required": false, "repeated": true},
             {"name": "--quiet", "takes_value": false, "required": false},
         ])
     );

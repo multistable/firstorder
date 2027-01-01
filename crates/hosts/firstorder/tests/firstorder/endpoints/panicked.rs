@@ -7,7 +7,7 @@ use std::net::SocketAddr;
 
 use access_api::CallersOwn;
 use access_application::TokenType;
-use access_infrastructure::PostgresStore as AccessStore;
+use access_infrastructure::{ClusterIssuers, PostgresStore as AccessStore};
 use axum::Router;
 use axum::http::HeaderMap;
 use board_api::Stores;
@@ -205,6 +205,7 @@ pub(super) fn endpoints_over(made: impl Fn() -> ! + Clone + Send + Sync + 'stati
         PostgresPools,
         Unmade,
         Unmade,
+        ClusterIssuers,
     > { made() };
     access_api::caller(own, None)
         .merge(board_api::endpoints(stores, None))

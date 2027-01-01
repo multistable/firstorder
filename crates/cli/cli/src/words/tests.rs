@@ -104,6 +104,7 @@ fn given<'a>(places: &[&'a str], named: &[(&'a str, &'a str)], alone: &[&'a str]
         places: places.to_vec(),
         named: named.iter().copied().collect::<BTreeMap<_, _>>(),
         alone: alone.iter().copied().collect::<BTreeSet<_>>(),
+        ..Given::default()
     }
 }
 

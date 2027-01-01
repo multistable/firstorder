@@ -79,6 +79,7 @@ fn the_line_to_run_again_holds_what_was_typed_and_no_words_of_a_card() {
         ]
         .into(),
         alone: ["--private"].into(),
+        ..Given::default()
     };
 
     let said = serde_json::to_value(planted(&program, &given)).unwrap();

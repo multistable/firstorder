@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The issuer that people sign in at from a browser, by the built program: what each of its three flags takes, refused before the program listens or its database is asked anything. A person signed in over HTTP is in `whole`, and whoever is not, with what they are told and what the program's log says of it, in `refused`; what a person who is signed in then does from a page is in `acts`, what they are told of who they are in `caller`, and what every endpoint of the table answers them in `every`. All five use the program, the stand-in for an issuer and the browser of `browsers`.
+//! The issuer that people sign in at from a browser, by the built program: what each of its three flags takes, refused before the program listens or its database is asked anything; and what the flag of the issuers of pools takes, by the same rules. A person signed in over HTTP is in `whole`, and whoever is not, with what they are told and what the program's log says of it, in `refused`; what a person who is signed in then does from a page is in `acts`, what they are told of who they are in `caller`, and what every endpoint of the table answers them in `every`. All five use the program, the stand-in for an issuer and the browser of `browsers`.
 
 mod acts;
 mod browsers;
@@ -70,6 +70,52 @@ fn what_an_issuers_flag_gives_wrong_is_refused_by_that_flag_as_the_program_start
         let fix = answer["fix"].as_str().unwrap();
         assert!(fix.starts_with(&format!("Give `{flag}` ")), "{fix}");
         assert!(!answer.to_string().contains("planted"), "{answer}");
+    }
+}
+
+/// What the flag of the issuers of pools gives that names no issuer is refused by that flag, as the program starts, and never said back: a pool kept with an issuer that could not be asked would be refused at each call.
+///
+/// Scenario: the program's front is run with two issuers of pools, of which the first is one that it takes and the second is, in turn, an address of `http` that is no loopback's, a word that is no address, an address with a query, one with a fragment, and nothing; and then with one issuer given twice, and one of `http` at the loopback; each on a database that cannot be reached, and at an address that the test holds.
+///
+/// Expected behavior:
+/// - each of the first five exits 2 with one line, which the committed schema admits: the refusal `usage`, which names `--pool-issuer` under `argument`, and neither `address_taken` nor `away`;
+/// - its fix opens with that flag, and the line holds `planted`, a part of what each but the empty one gave, nowhere;
+/// - the last two are refused `address_taken`, and for no issuer.
+#[test]
+fn what_names_no_issuer_of_pools_is_refused_as_the_program_starts() {
+    let held = TcpListener::bind(LOOPBACK).unwrap();
+    let listen = held.local_addr().unwrap().to_string();
+    let told_of = |issuers: [&str; 2]| {
+        let mut command = front(&["--listen", &listen]);
+        for issuer in issuers {
+            command.args(["--pool-issuer", issuer]);
+        }
+        ended(command.env(VARIABLE, NOWHERE))
+    };
+    let taken = "https://cluster.example/made-up";
+
+    for wrong in [
+        "http://cluster.example/planted",
+        "planted",
+        "https://cluster.example/one?planted=two",
+        "https://cluster.example/one#planted",
+        "",
+    ] {
+        let (exit, answer) = told_of([taken, wrong]);
+
+        assert_eq!(exit, Some(2), "{wrong}: {answer}");
+        assert!(admitted(SCHEMA, &answer), "{answer}");
+        assert_eq!(answer["error"]["code"], "usage", "{answer}");
+        let argument = json!({"argument": "--pool-issuer"});
+        assert_eq!(answer["error"]["details"], argument);
+        let fix = answer["fix"].as_str().unwrap();
+        assert!(fix.starts_with("Give `--pool-issuer` "), "{fix}");
+        assert!(!answer.to_string().contains("planted"), "{answer}");
+    }
+    for issuers in [[taken, taken], [taken, "http://127.0.0.1:7272"]] {
+        let (exit, answer) = told_of(issuers);
+        assert_eq!(exit, Some(4), "{answer}");
+        assert_eq!(answer["error"]["code"], "address_taken", "{answer}");
     }
 }
 
