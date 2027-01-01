@@ -99,7 +99,7 @@ pub enum Code {
     PersonAcceptance,
     /// The platform moves a card into that role, never an agent.
     PlatformColumn,
-    /// The card has not passed the gate: it stands in a role that waits for a yes.
+    /// The card lacks the yes that what was asked waits for: it stands in a role that waits for one, or its type waits for one and nobody has said it.
     BeforeAcceptance,
     /// Nothing opens what was asked of the card as it stands.
     NoSuchMove,

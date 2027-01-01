@@ -80,7 +80,7 @@ async fn each_command_of_a_turn_is_handed_on_whole() {
 const A_PERSONS: &str = "Do not send it again: from a turn it is refused, whatever anybody answers. Put one ask on the card, unless the card holds one for it already, for a person to do the act themselves, by its name, and go on with what does not wait for it. Its kind is `acceptance` for the card's yes or no, `signoff` for its sign-off, `trial` for a trial's verdict, and `question` for any other act; it is to `engineer`, or to `everyone` where the card has no engineer. Of `ci` ask nothing: landing settles it.";
 
 /// A code by which the board refuses a command, for each thing that a turn may do about one, with the status of its answer and how the fix opens.
-const FIXES: [(Code, u16, &str); 20] = [
+const FIXES: [(Code, u16, &str); 21] = [
     (
         Code::NoComment,
         404,
@@ -102,6 +102,11 @@ const FIXES: [(Code, u16, &str); 20] = [
         Code::Duplicate,
         409,
         "Read the turn's card, and send nothing where it holds",
+    ),
+    (
+        Code::BeforeAcceptance,
+        409,
+        "Read the turn's card. Where nobody has said yes to it, put one ask of the kind `acceptance` on it, once",
     ),
     (
         Code::NoSuchMove,
