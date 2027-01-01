@@ -118,11 +118,11 @@ In its pod, a session finds its work order and its token under `/run/order`, and
 
 ### The file that its Job is made of
 
-What the Job of every session is made of is one file, the key `sessions.json` of the ConfigMap `<release>-sessions`, in the release's own namespace, of the shape that [`contracts/pool-sessions.json`](../../contracts/pool-sessions.json) states. The rule is rendered of the same values, so that neither asks for what the other does not say. It names each Secret of a kind, and holds none. The longest turn and the grace of a stop are not in it, since they are no values: the program and the rule each state them, and a test holds the two together. Nothing mounts the file yet, as [no command](#what-it-cannot-do-yet) runs the pool's runner.
+What the Job of every session is made of is one file, the key `sessions.json` of the ConfigMap `<release>-sessions`, in the release's own namespace, of the shape that [`contracts/pool-sessions.json`](../../contracts/pool-sessions.json) states. The rule is rendered of the same values, so that neither asks for what the other does not say. The file names each Secret of a kind, and holds nothing of what is in one. The longest turn and the grace of a stop are not in it, since they are no values: the program and the rule each state them, and a test holds the two together. Nothing mounts the file yet, as [no command](#what-it-cannot-do-yet) runs the pool's runner.
 
 **The program refuses a file that holds a field that it does not know,** and says which, and passes over none: a runner that did would make Jobs that the rule refuses. So a version of the chart runs with the image that it names, and not with an older one.
 
-**The pod of the pool's runner carries the file's sha256, as the annotation `checksum/sessions`,** so that an upgrade that changes a session's values alone starts the pool's runner again, which reads the file as it starts, and only then. For some seconds of such an upgrade the new runner meets the old rule, since helm writes the rule after the Deployment, and a start that the old rule refuses is handed back as never started, and costs its turn an attempt.
+**The pod of the pool's runner carries the file's sha256, as the annotation `checksum/sessions`,** so that an upgrade that changes a session's values alone starts the pool's runner again: a cluster starts nothing again for a changed ConfigMap. For some seconds of such an upgrade the new runner meets the old rule, since helm writes the rule after the Deployment, and a start that the old rule refuses is handed back as never started, and costs its turn an attempt.
 
 ### What the rule leaves open
 
