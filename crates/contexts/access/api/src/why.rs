@@ -125,7 +125,7 @@ fn issuer_away(away: Away) -> Case {
     }
 }
 
-/// Returns the case of a store that failed, whose word is the failure's own code, so that the log says whose store it was: access's, or the board's, which keeps the policy and the log. It is one that may pass, or a failure of the program's own, whose sentence is told to nobody, since it may hold what a person wrote.
+/// Returns the case of a store that failed, whose word is the failure's own code. One that was busy or lost has access's word, whichever store met it, since the two are in one database; any other word says whose store it was: access's, or the board's, which keeps the policy and the log. It is one that may pass, or a failure of the program's own, whose sentence is told to nobody, since it may hold what a person wrote.
 pub(crate) fn store(failure: &Failure) -> Case {
     let told = if failure.may_pass() {
         Told::Busy

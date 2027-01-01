@@ -127,7 +127,7 @@ fn a_person_is_told_one_thing_for_every_case_of_one_kind() {
     }
 }
 
-/// The program's log says whose store failed a sign-in, by the failure's own code, since access's store and the board's are both written in as a person signs in, and whoever runs the program looks at the rows of the one that it names.
+/// The program's log says whose store failed a sign-in, by the failure's own code, since access's store and the board's are both written in as a person signs in, and whoever runs the program looks at the rows of the one that it names. One that was busy or lost is the one database's, and has access's word whichever store met it.
 ///
 /// Scenario: the word of the log, and what the person is told, are asked for of each failure of access's store and of one of the board's that does not read, as a request begins, as it comes back and as a code is shown at `up`.
 ///
