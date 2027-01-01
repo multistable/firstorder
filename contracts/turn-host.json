@@ -224,7 +224,7 @@
       "properties": {
         "doing": {
           "$ref": "#/$defs/Doing",
-          "description": "What the turn does now. Absent where its agent has noted nothing yet, and then what an earlier report said stands."
+          "description": "What the turn does now. Absent where its agent has noted nothing yet, and then what an earlier report said stands, as it does where these words hold a credential: those are kept nowhere, and the rest of the report is taken."
         },
         "spend": {
           "$ref": "#/$defs/Spend",

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How people sign in from a browser to the program that serves them: by an issuer, as a line of `serve` says of it by its three flags, read before the program listens or connects; by the opening of `up`, which is told of none; or not at all, where `serve` is told of none. And the addresses of signing in, each so, over the two stores of the organisation that a request names.
+//! How people sign in from a browser to the program that serves them: by an issuer, as a line of `serve` says of it by its three flags, read before the program listens or connects; by the opening of `up`, which is told of none; or not at all, where `serve` is told of none. And the addresses of signing in, each so, over the two stores of the organisation that a request names. And beside them the endpoint at which a caller asks who they are, over the same two stores, however people sign in.
 
-use access_api::{BACK, SignsIn};
+use access_api::{BACK, CallersOwn, SignsIn};
 use access_application::{Client, Expected, IssuerName};
 use access_infrastructure::{OpenIdIssuer, Unbuilt, safe_address};
 use axum::Router;
-use board_application::BrowserParts;
+use board_api::Stores;
+use board_application::{BrowserParts, PolicyNames};
 use board_infrastructure::PostgresStore;
 use cli::{IssuerGiven, Refused};
 use firstorder_http::PublicAddress;
@@ -132,4 +133,22 @@ pub(super) fn addresses(
         )),
         SigningIn::Opening(opened) => access_api::by_opening(opened.into_opens(), browsers, draw),
     }
+}
+
+/// Returns the endpoint at which a caller asks who they are, on the two stores that `stores` makes of the organisation that their own credential names: access's, which knows whose it is, and the board's, whose policy in force names the organisation and the person. A browser's sign-in opens it where `public` is the address at which browsers reach the program.
+pub(super) fn caller(
+    stores: impl Fn(&OrganisationId) -> Stores<PostgresStore, access_infrastructure::PostgresStore>
+    + Send
+    + Sync
+    + 'static,
+    public: Option<PublicAddress>,
+) -> Router {
+    let own = move |organisation: &OrganisationId| {
+        let Stores { board, access } = stores(organisation);
+        CallersOwn {
+            access,
+            names: PolicyNames { board },
+        }
+    };
+    access_api::caller(own, public)
 }

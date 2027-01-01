@@ -181,7 +181,7 @@ export type UsdMicros = number;
  */
 export interface ReportCall {
   /**
-   * What the turn does now. Absent where its agent has noted nothing yet, and then what an earlier report said stands.
+   * What the turn does now. Absent where its agent has noted nothing yet, and then what an earlier report said stands, as it does where these words hold a credential: those are kept nowhere, and the rest of the report is taken.
    */
   doing?: Doing;
   /**
