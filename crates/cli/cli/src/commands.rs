@@ -18,7 +18,7 @@ use crate::org::{create::ORG_CREATE, invite::ORG_INVITE, list::ORG_LIST, migrate
 use crate::permission::PERMISSION_LIST;
 use crate::policy::show::POLICY_SHOW;
 use crate::serve::ListenFlag;
-use crate::serving::{smoke::SMOKE, up::UP};
+use crate::serving::{doctor::DOCTOR, smoke::SMOKE, up::UP};
 use crate::skill::{install::SKILL_INSTALL, show::SKILL_SHOW};
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
 use crate::{card, cases, describe, policy, read, replay, serve};
@@ -191,6 +191,7 @@ pub const COMMANDS: &[Command] = &[
     SKILL_INSTALL,
     SERVE,
     UP,
+    DOCTOR,
     SMOKE,
     FEED,
     card::create::CARD_CREATE,

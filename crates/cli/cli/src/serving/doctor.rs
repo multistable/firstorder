@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: Apache-2.0
+//! `doctor`: whether the server is there, and whom it takes its caller for, asked by somebody whose command failed.
+//!
+//! [`CHECKS`] is the one list of what it looks at. A check is one entry of it, in a file of its own, which says what it found, or why it could read nothing. Here alone the lines are put together and the answer is judged by them, so that no check knows of another, and none hides another's lines.
+
+mod credential;
+mod server;
+
+use client::Stop;
+use wire::{
+    Code, Doctor, DoctorCheck, DoctorLine, Effect, Envelope, Level, LineLevel, NextAction, Refusal,
+    capital,
+};
+
+use crate::answers::{Answer, Program};
+use crate::commands::Command;
+use crate::describe::offered;
+use crate::refused::Refused;
+use crate::words::{Choice, Flag, Form, Given, Places};
+
+/// The server and the caller's credential looked at, each thing that was found a line.
+pub(crate) const DOCTOR: Command = Command {
+    words: "doctor",
+    says: "Find out why another command failed: ask the server whether it answers and reaches its database, and whom it takes your credential for, and say each thing that was found as a line, with the command that mends it where there is one. `--check` makes one check alone. A line stands at `ok`, `warn`, `fail` or `not_known`, and the last, said where nothing could be read, is no sign that all is well. A check that finds a fault hides no other's lines: the line is then refused `not_well`, whose details hold them all, or `away` where no check found a fault and one could read nothing. It writes nothing, and never says the credential, nor a part of it.",
+    effect: Effect::Reads,
+    reversible: true,
+    external: false,
+    level: Level::Zero,
+    examples: &["doctor", "doctor --check credential"],
+    given: "and at most `--check` with the name of one check",
+    form: Form {
+        places: Places::These(&[]),
+        flags: &[Flag::one_of("--check", NAMES)],
+        either: None,
+    },
+    run: |program, given, _, _| Answer::of(&answer(program, given)),
+};
+
+/// The names of the checks, of which the flag takes one.
+const NAMES: Choice = Choice {
+    valid: || CHECKS.iter().map(|check| check.name.to_owned()).collect(),
+};
+
+/// Every check, in the order in which they are told.
+const CHECKS: &[Check] = &[server::SERVER, credential::CREDENTIAL];
+
+/// What to do about a refusal where no line gives its own, as where the server that refused wrote none.
+const READ_THEM: &str = "Read each line in the refusal's details, and mend what it says.";
+
+/// One check that `doctor` makes.
+struct Check {
+    /// Its name, which the flag takes and under which its lines are told.
+    name: &'static str,
+    /// What looks, with the parts of the program: it returns each thing that it found, one at least, or why it could read nothing.
+    looks: fn(&Program<'_>) -> Result<Vec<Found>, Box<Stop>>,
+}
+
+/// One thing that a check found.
+struct Found {
+    /// The line that tells it.
+    line: DoctorLine,
+    /// What to do about it; none where there is nothing to do, or the server that refused wrote nothing of it.
+    fix: Option<String>,
+}
+
+impl Found {
+    /// Returns what was found at `level`: what it is `about`, and its sentence, `says`, with nothing to do about it.
+    fn at(level: LineLevel, about: &str, says: String) -> Self {
+        Self {
+            line: DoctorLine {
+                level,
+                about: about.to_owned(),
+                says,
+                next: None,
+            },
+            fix: None,
+        }
+    }
+
+    /// Returns this thing with `fix`, what to do about it, and `next`, the command that mends it, where the program has one.
+    fn mended(self, fix: Option<String>, next: Option<NextAction>) -> Self {
+        Self {
+            line: DoctorLine { next, ..self.line },
+            fix,
+        }
+    }
+
+    /// Returns the one thing that is found of the check `name` where it could read nothing, in the words and with the fix of `stop`, which says why.
+    fn unread(name: &str, stop: Stop) -> Self {
+        let Stop { refusal, fix } = stop;
+        let says = format!(
+            "{} could not be read: {refusal} That is no sign that all is well.",
+            capital(name)
+        );
+        Self::at(LineLevel::NotKnown, name, says).mended(fix, None)
+    }
+}
+
+/// Answers `doctor` with what its form read of the words after its own: makes each check, or the one that the flag names, whatever another found, and gives what they found, or the refusal that [`refusal`] makes of it. A refusal's fix is what to do about each line, and it offers the command that mends each, or, where none has one, what [`offered`] offers.
+fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Doctor> {
+    let named = given.value("--check");
+    let at = (program.now)();
+    let (mut checks, mut fixes, mut next) = (Vec::new(), Vec::new(), Vec::new());
+    for check in CHECKS {
+        if named.is_some_and(|name| name != check.name) {
+            continue;
+        }
+        let found = (check.looks)(program);
+        let found = found.unwrap_or_else(|stop| vec![Found::unread(check.name, *stop)]);
+        let mut lines = Vec::new();
+        for Found { line, fix } in found {
+            fixes.extend(fix.filter(|fix| !fixes.contains(fix)));
+            next.extend(line.next.clone());
+            lines.push(line);
+        }
+        let name = check.name.to_owned();
+        checks.push(DoctorCheck { name, lines });
+    }
+    let found = Doctor { at, checks };
+    let args = DOCTOR.args(given);
+    let Some(refusal) = refusal(&found) else {
+        return Envelope::answered(&DOCTOR.line(), found, next).with_args(args);
+    };
+    if fixes.is_empty() {
+        fixes.push(READ_THEM.to_owned());
+    }
+    if next.is_empty() {
+        next = offered(&refusal, Some(DOCTOR.again(given)));
+    }
+    Refused::of(refusal, &fixes.join(" ")).offering(&DOCTOR, args, next)
+}
+
+/// Returns the refusal that `found` is, with the whole of it as its details: `not_well` where a line says a fault; `away` where none does, and a check could read nothing; none where neither is so.
+fn refusal(found: &Doctor) -> Option<Refusal> {
+    let named = |so: fn(&[DoctorLine]) -> bool| -> Vec<String> {
+        let checks = found.checks.iter().filter(|check| so(&check.lines));
+        checks.map(|check| format!("`{}`", check.name)).collect()
+    };
+    let at_fault = named(|lines| lines.iter().any(|line| line.level == LineLevel::Fail));
+    let unread = named(|lines| lines.iter().all(|line| line.level == LineLevel::NotKnown));
+    let (code, message) = match (at_fault.as_slice(), unread.as_slice()) {
+        ([], []) => return None,
+        ([], unread) => (
+            Code::Away,
+            format!(
+                "No fault was found, and nothing could be read of {}.",
+                unread.join(", ")
+            ),
+        ),
+        (at_fault, _) => (
+            Code::NotWell,
+            format!("A fault was found in {}.", at_fault.join(", ")),
+        ),
+    };
+    Some(Refusal::new(code, &message).with_shape(found))
+}

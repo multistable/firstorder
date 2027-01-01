@@ -64,6 +64,9 @@ pub(crate) const UP: &str = include_str!("../../../../contracts/up.json");
 /// The schema of `smoke`, as the repository holds it.
 pub(crate) const SMOKE: &str = include_str!("../../../../contracts/smoke.json");
 
+/// The schema of `doctor`, as the repository holds it.
+pub(crate) const DOCTOR: &str = include_str!("../../../../contracts/doctor.json");
+
 /// The schema of what `/readyz` answers of the program, as the repository holds it.
 pub(crate) const READY: &str = include_str!("../../../../contracts/ready.json");
 

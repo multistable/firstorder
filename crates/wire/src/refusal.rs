@@ -137,6 +137,8 @@ pub enum Code {
     Drifted,
     /// The walk of the card that `smoke` created is not whole. `reason` says why: the step whose line did not come in its time, `created`, `begun`, `claimed`, `started`, `ended` or `closed`; or `other_pool`, where another pool claimed the attempt, `lost`, where the attempt was lost, `ended_otherwise`, where the turn ended and not completed, `spent`, where it spent something, or `interrupted`, where a signal stopped the command. `details` says how far the walk came, and by which line the card was closed.
     SmokeFailed,
+    /// A check that `doctor` made found a fault. `details` holds each check that it made, with what it found, those that found none among them.
+    NotWell,
     /// The text does not read as a plan: it holds a key that a plan does not hold, a card's headline or acceptance block among them, a value of the wrong form, or a shape of a brief other than the second; or the plan names one id twice. `details` says where.
     PlanShape,
     /// The plan says no aim: what will be true when its project is done.
@@ -173,7 +175,7 @@ pub enum Code {
     Busy,
     /// A write does not hold: a field that it does not know, or a value that does not read; `details` lists its problems, each where it is.
     Invalid,
-    /// Something that the program needs in order to answer, the database, the server that it calls or the issuer that people sign in at, cannot be reached now or did not answer in time; a refusal names the first two by their host, with its port or its database's name, and never by a user or a password. Or a signal stopped `up` before it served, and the same line again goes on from what it made. Or a member's invitation was sent, and its answer was lost, which `reason` says, `invitation_lost`: the file of its code is removed, and the same line again makes another code.
+    /// Something that the program needs in order to answer, the database, the server that it calls or the issuer that people sign in at, cannot be reached now or did not answer in time; a refusal names the first two by their host, with its port or its database's name, and never by a user or a password. Or a signal stopped `up` before it served, and the same line again goes on from what it made. Or a member's invitation was sent, and its answer was lost, which `reason` says, `invitation_lost`: the file of its code is removed, and the same line again makes another code. Or a whole check of `doctor` read nothing and none found a fault, and `details` says what each check found.
     Away,
     /// The program failed, and its trace says where.
     Bug,
@@ -242,6 +244,7 @@ impl Code {
         Self::BadPolicy,
         Self::Drifted,
         Self::SmokeFailed,
+        Self::NotWell,
         Self::PlanShape,
         Self::PlanWithoutAim,
         Self::PlanWithoutProof,
@@ -329,6 +332,7 @@ impl Code {
             | Self::BadPolicy
             | Self::Drifted
             | Self::SmokeFailed
+            | Self::NotWell
             | Self::PlanShape
             | Self::PlanWithoutAim
             | Self::PlanWithoutProof

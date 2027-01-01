@@ -117,6 +117,7 @@ const fn known(code: Code) -> &'static str {
         | Code::AddressTaken
         | Code::DatabaseDown
         | Code::SmokeFailed
+        | Code::NotWell
         | Code::NotACase
         | Code::UnknownRule
         | Code::BadPolicy

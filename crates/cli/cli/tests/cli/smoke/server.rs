@@ -220,6 +220,8 @@ impl Transport for Server {
                 limit: _,
             }
             | Call::Policy
+            | Call::Ready
+            | Call::Caller
             | Call::Register { pool: _, call: _ }
             | Call::Claim { pool: _, call: _ }
             | Call::Return { pool: _, call: _ }

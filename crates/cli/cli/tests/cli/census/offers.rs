@@ -5,18 +5,19 @@ use client::testing::response;
 use client::{Call, Response, Stop, Transport};
 use firstorder_cli::{COMMANDS, Program, takes};
 use serde_json::{Value, json};
+use wire::access::CallerView;
 use wire::board::{AsksPage, CardView, CardsPage, Committed};
 use wire::flow::CardWhy;
 use wire::log::FeedLine;
 use wire::policy::PolicyWhole;
-use wire::{Code, Envelope, Refusal, Sample};
+use wire::{Code, Envelope, Readiness, Refusal, Sample};
 
-use firstorder_cli::testing::{answered_json, program, shell_words};
+use firstorder_cli::testing::{answered_json, next_lines, program, shell_words};
 
 /// What fills a placeholder that says no closed set of what it takes: a text that each such placeholder of the commands takes.
 const FILLED: &str = "example/widgets#12";
 
-/// The server that answers every call: a read with a card, one of why a card waits with why one does, a list of the cards or of the asks with a page that more follow, a read of the feed with lines of it, the read of the policy with one, and any other with what a command committed, where it holds no code; else each with a refusal of its code.
+/// The server that answers every call: a read with a card, one of why a card waits with why one does, a list of the cards or of the asks with a page that more follow, a read of the feed with lines of it, the read of the policy with one, that of its readiness with its build, that of who the caller is with a caller, and any other with what a command committed, where it holds no code; else each with a refusal of its code, but that of its readiness, which no server refuses and which then fails with that code, as where nothing answers.
 struct Server(Option<Code>);
 
 impl Server {
@@ -64,6 +65,11 @@ impl Server {
                 let policy = PolicyWhole::sample();
                 serde_json::to_vec(&Envelope::answered("policy", policy, Vec::new()))
             }
+            Call::Ready => serde_json::to_vec(&Readiness::sample()),
+            Call::Caller => {
+                let caller = CallerView::sample();
+                serde_json::to_vec(&Envelope::answered("caller", caller, Vec::new()))
+            }
             Call::Create { create: _, key: _ }
             | Call::Send {
                 card: _,
@@ -95,7 +101,14 @@ impl Server {
 
 impl Transport for Server {
     fn call(&self, call: &Call<'_>) -> Result<Response, Box<Stop>> {
+        if let (Call::Ready, Some(code)) = (call, self.0) {
+            return Err(Box::new(Stop::new(code, "Nothing answers.", "Ask again.")));
+        }
         Ok(response(self.body(call)))
+    }
+
+    fn server(&self) -> Result<&str, Box<Stop>> {
+        Ok("http://127.0.0.1:7171")
     }
 }
 
@@ -137,7 +150,8 @@ fn untaken(said: &Value) -> Vec<&'static str> {
 ///
 /// Expected behavior:
 /// - no answer offers a line that the program does not take, or a placeholder of which it says nothing;
-/// - the card commands' answers are among those read: `card show ABC-1` offers two lines.
+/// - the card commands' answers are among those read: `card show ABC-1` offers two lines;
+/// - so is that of a line that one command alone offers: `doctor` offers `up` where nothing answers on this machine.
 #[test]
 fn each_command_offers_lines_that_the_program_takes() {
     for command in COMMANDS {
@@ -151,6 +165,8 @@ fn each_command_offers_lines_that_the_program_takes() {
     }
     let shown = answered("card show ABC-1", &Server(None));
     assert_eq!(shown["next_actions"].as_array().map(Vec::len), Some(2));
+    let silent = answered("doctor", &Server(Some(Code::Away)));
+    assert_eq!(next_lines(&silent), ["firstorder up"]);
 }
 
 /// The census refuses what is offered and that the program does not take.

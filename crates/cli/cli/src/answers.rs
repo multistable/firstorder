@@ -7,7 +7,7 @@ use std::io::{BufRead, ErrorKind, Write};
 use client::{Stop, Transport};
 use serde::Serialize;
 use serde_json::{Map, Value};
-use wire::{Code, Envelope, NextAction, Refusal, Saying};
+use wire::{Code, Envelope, NextAction, Refusal, Saying, Time};
 
 use crate::card::Keys;
 use crate::cases::Rules;
@@ -56,12 +56,14 @@ pub struct Program<'a> {
     pub dev_replay: &'a dyn DevReplay,
     /// What the commands of organisations work on a database with.
     pub operate: &'a dyn Operate,
-    /// What carries the calls to the server, of the card commands, of those that read and of `smoke`.
+    /// What carries the calls to the server, of the card commands, of those that read, of `smoke` and of `doctor`.
     pub transport: &'a dyn Transport,
     /// What makes the keys of the card commands and of `smoke`.
     pub keys: &'a dyn Keys,
     /// What tells `smoke` the time between its calls, and that the program is asked to end.
     pub pace: &'a dyn Pace,
+    /// The clock by which `doctor` says when it looked.
+    pub now: fn() -> Time,
 }
 
 /// What a command answers a line with: the line to write, and the status to exit with.

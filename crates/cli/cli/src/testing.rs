@@ -7,11 +7,11 @@ use std::time::Duration;
 
 use client::{Call, Response, Stop, Transport};
 use serde_json::{Value, json};
-use wire::access::{Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations};
+use wire::access::{CallerView, Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations};
 use wire::board::{CommandKey, ReplayFound};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::policy::Policy;
-use wire::{Code, Problem, Refusal, Saying, Served, Up};
+use wire::{Code, Problem, Refusal, Sample, Saying, Served, Up};
 
 use crate::{
     AddressRead, Addresses, Asked, DatabaseGiven, DevRead, DevReplay, Granted, Inviting,
@@ -323,7 +323,7 @@ pub fn describe_action() -> Value {
     })
 }
 
-/// Returns the program of version `1.2.3` made of the stand-ins above, with no database named and every text read as an address, and keys that make `k1`. A test gives the parts that it asks in place of these, as `Program { transport: &server, ..program() }`, so that a part that enters `Program` enters here alone.
+/// Returns the program of version `1.2.3` made of the stand-ins above, with no database named and every text read as an address, keys that make `k1`, and a clock that stands at the instant of the samples, `2026-12-19T08:00:00Z`. A test gives the parts that it asks in place of these, as `Program { transport: &server, ..program() }`, so that a part that enters `Program` enters here alone.
 #[must_use]
 pub fn program() -> Program<'static> {
     Program {
@@ -339,5 +339,6 @@ pub fn program() -> Program<'static> {
         transport: &NoCalls,
         keys: &OneKey,
         pace: &Rests { before: None },
+        now: || CallerView::sample().ends,
     }
 }

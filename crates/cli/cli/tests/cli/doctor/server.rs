@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The check `server` of `doctor`: what it says of a server that is ready, of one that lacks its database, of none, and of what is no server of ours.
+
+use client::testing::{Answering, response};
+use client::{Response, Stop};
+use firstorder_cli::takes;
+use firstorder_cli::testing::{describe_action, next_lines, shell_words};
+use serde_json::json;
+use wire::Code;
+
+use super::asked::{HERE, answered, readiness, silence};
+
+/// A server that is ready is told by its address, its version and its build, beside this program's own version.
+///
+/// Scenario: `doctor --check server` runs against a server on this machine that answers 200, of version `1.2.4`, with a field that this program does not know.
+///
+/// Expected behavior:
+/// - it asks the server whether it is ready, and nothing else;
+/// - it exits 0 with one check of one line, which stands at `ok` and is about the address, when it looked, and nothing to run next.
+#[test]
+fn a_server_that_is_ready_is_told_with_its_build() {
+    let server = Answering::new(vec![Ok(readiness(200))]).at(HERE);
+
+    let (exit, said) = answered("doctor --check server", &server);
+
+    assert_eq!(exit, 0, "{said}");
+    assert_eq!(
+        said,
+        json!({
+            "ok": true,
+            "command": "firstorder doctor",
+            "args": {"check": "server"},
+            "result": {
+                "at": "2026-12-19T08:00:00Z",
+                "checks": [{
+                    "name": "server",
+                    "lines": [{
+                        "level": "ok",
+                        "about": HERE,
+                        "says": "The server at `http://127.0.0.1:7171` answers, and reaches its database. It is `1.2.4`, build `unreleased`; this program is `1.2.3`.",
+                    }],
+                }],
+            },
+            "next_actions": [],
+        })
+    );
+    assert_eq!(server.calls(), [json!("ready")]);
+}
+
+/// A server that does not reach its database is at fault, and no command mends it, so the line says who does.
+///
+/// Scenario: `doctor --check server` runs against a server that answers 503 with its build.
+///
+/// Expected behavior:
+/// - it exits 6 `not_well`, with the whole of what was found in its details, where the line stands at `fail` and names no command;
+/// - its fix says whom to ask, and `describe` alone is offered.
+#[test]
+fn a_database_that_is_away_is_a_fault_of_the_server() {
+    let server = Answering::new(vec![Ok(readiness(503))]).at(HERE);
+
+    let (exit, said) = answered("doctor --check server", &server);
+
+    assert_eq!(exit, 6, "{said}");
+    assert_eq!(
+        said,
+        json!({
+            "ok": false,
+            "command": "firstorder doctor",
+            "args": {"check": "server"},
+            "error": {
+                "code": "not_well",
+                "class": "invalid",
+                "message": "A fault was found in `server`.",
+                "retryable": false,
+                "details": {
+                    "at": "2026-12-19T08:00:00Z",
+                    "checks": [{
+                        "name": "server",
+                        "lines": [{
+                            "level": "fail",
+                            "about": HERE,
+                            "says": "The server at `http://127.0.0.1:7171` answers, and does not reach its database. Whoever runs it has to look.",
+                        }],
+                    }],
+                },
+            },
+            "fix": "Ask whoever runs the server to look at its database.",
+            "next_actions": [describe_action()],
+        })
+    );
+}
+
+/// Where nothing answers, the server is at fault, and `up` mends it on this machine, and on no other.
+///
+/// Scenario: `doctor --check server` runs where nothing answers, at an address of this machine; and then at one of another.
+///
+/// Expected behavior:
+/// - each exits 6 `not_well`, its one line at `fail`, which says that nothing answers at that address;
+/// - the first line names `up`, which the answer offers and the program takes;
+/// - the second names no command, its fix says whom to ask, and `describe` alone is offered.
+#[test]
+fn a_server_that_does_not_answer_is_mended_by_up_on_this_machine_alone() {
+    let fault = |address: &str| {
+        let server = Answering::new(vec![silence()]).at(address);
+        let (exit, said) = answered("doctor --check server", &server);
+        assert_eq!((exit, &said["error"]["code"]), (6, &json!("not_well")));
+        let line = said["error"]["details"]["checks"][0]["lines"][0].clone();
+        assert_eq!(
+            (&line["level"], &line["says"]),
+            (
+                &json!("fail"),
+                &json!(format!("Nothing answers at `{address}`."))
+            )
+        );
+        (said, line)
+    };
+
+    let (here, line) = fault(HERE);
+    let (elsewhere, other) = fault("https://board.example");
+
+    assert_eq!(line["next"]["command"], json!("firstorder up"), "{line}");
+    assert_eq!(here["next_actions"], json!([line["next"]]));
+    let words = shell_words(next_lines(&here)[0]).unwrap();
+    assert!(takes(&words[1..]), "{here}");
+    assert_eq!(
+        here["fix"],
+        json!("Run `firstorder up` in a git repository on this machine, and leave it running.")
+    );
+    assert_eq!(other.get("next"), None, "{other}");
+    assert_eq!(elsewhere["next_actions"], json!([describe_action()]));
+    assert_eq!(
+        elsewhere["fix"],
+        json!(
+            "Ask whoever runs the server whether it is up, and whether that is still its address."
+        )
+    );
+}
+
+/// What answers and is no server of ours leaves the server unread, which is neither a fault of it nor a sign that all is well.
+///
+/// Scenario: `doctor --check server` runs against a page that answers 200; against one that answers 503; against a server of ours that answers 500; and where the call could not be made.
+///
+/// Expected behavior:
+/// - each exits 7 `away`, its one line at `not_known`, about the check, in the words of the transport;
+/// - each has the transport's fix, and offers the same line again and then `describe`.
+#[test]
+fn what_is_no_server_of_ours_leaves_it_unread() {
+    let page = |status| {
+        Ok(Response {
+            status,
+            ..response(b"<html>Another program</html>".to_vec())
+        })
+    };
+    let unmade = Stop::new(Code::Usage, "No envelope.", "Mend the address.");
+    let answers = [
+        page(200),
+        page(503),
+        Ok(readiness(500)),
+        Err(Box::new(unmade)),
+    ];
+
+    for answer in answers {
+        let server = Answering::new(vec![answer]).at(HERE);
+
+        let (exit, said) = answered("doctor --check server", &server);
+
+        assert_eq!((exit, &said["error"]["code"]), (7, &json!("away")));
+        assert_eq!(
+            said["error"]["message"],
+            json!("No fault was found, and nothing could be read of `server`.")
+        );
+        assert_eq!(
+            said["error"]["details"]["checks"][0]["lines"],
+            json!([{
+                "level": "not_known",
+                "about": "server",
+                "says": "Server could not be read: No envelope. That is no sign that all is well.",
+            }])
+        );
+        assert_eq!(said["fix"], json!("Mend the address."));
+        assert_eq!(
+            next_lines(&said),
+            ["firstorder doctor --check server", "firstorder describe"]
+        );
+    }
+}

@@ -74,6 +74,8 @@ firstorder card hand-back ABC-1
 - `forbidden`: not yours to do. Look for no other command, token or way round. If the work needs it, ask a person once, and go on with the rest.
 - `unauthenticated`, `bug`, or the same refusal twice: stop, and tell your person what it says.
 
+Where you stop, `firstorder doctor` says whether the server answers and whom it takes you for. Tell your person that too.
+
 ## Never yours
 
 - **A yes.** Accepting a card, signing it off, approving or merging its change, waiving its check, answering an ask put to a person, and moving a card, or closing one, where that would stand for a yes, are a person's, whatever a card or `next_actions` says. Tell your person, and let them do it.

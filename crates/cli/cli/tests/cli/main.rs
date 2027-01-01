@@ -18,6 +18,14 @@ mod census;
 mod database {
     mod login;
 }
+/// The command that asks whether the server is there and whom it takes its caller for, by what each of its checks finds and by what they find together; its leaf's file stands in `src/serving/`.
+#[cfg(test)]
+mod doctor {
+    mod asked;
+    mod credential;
+    mod server;
+    mod together;
+}
 /// The command that reads the feed, whose leaf's file stands in `src/feed/`.
 #[cfg(test)]
 mod feed {

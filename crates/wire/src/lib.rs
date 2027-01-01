@@ -132,9 +132,10 @@ mod problem {
     pub use sentence::capital;
 }
 
-/// What `serve`, `up` and `smoke` say before their answer, what each answers, what `/readyz` answers of the program, and the credentials file that `up` and `org create` each write a token to, with the organisation that a token names. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
+/// What `serve`, `up` and `smoke` say before their answer, what each of them and `doctor` answers, what `/readyz` answers of the program, and the credentials file that `up` and `org create` each write a token to, with the organisation that a token names. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
 mod serve {
     mod credentials;
+    mod doctor;
     mod ready;
     mod saying;
     mod served;
@@ -142,6 +143,7 @@ mod serve {
     mod up;
 
     pub use credentials::{Credentials, CredentialsFile, organisation_of};
+    pub use doctor::{Doctor, DoctorCheck, DoctorLine, LineLevel};
     pub use ready::Readiness;
     pub use saying::{Saying, Whom};
     pub use served::Served;
@@ -176,8 +178,8 @@ pub use problem::{Location, Problem, Problems, capital};
 pub use refusal::{Class, Code, Refusal};
 pub use sample::Sample;
 pub use serve::{
-    Credentials, CredentialsFile, Readiness, Saying, Served, Smoke, Step, Unfinished, Up, Walked,
-    Whom, organisation_of,
+    Credentials, CredentialsFile, Doctor, DoctorCheck, DoctorLine, LineLevel, Readiness, Saying,
+    Served, Smoke, Step, Unfinished, Up, Walked, Whom, organisation_of,
 };
 pub use time::Time;
 pub use tree::{

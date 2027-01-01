@@ -17,7 +17,7 @@ use crate::serve::{LOCAL, fresh};
 const STALE: &str = "Read the card again and decide on it as it stands; send what is still wanted under a new key, expecting the revision that its card view now shows.";
 
 /// Returns the built program with `words` against `server`, as the laptop of its organisation's first admin: the address where it listens and that admin's token, in `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, with no folder of settings of the machine's.
-pub(super) fn commanding(server: &Served, words: &[&str]) -> Command {
+pub(crate) fn commanding(server: &Served, words: &[&str]) -> Command {
     let mut command = program(words);
     command
         .env("FIRSTORDER_URL", format!("http://{}", server.listen))

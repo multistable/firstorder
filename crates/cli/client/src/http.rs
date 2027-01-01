@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The transport over HTTP: each call made once to the endpoint that it names, of the organisation that the caller's token names, with that token and the command's key in their headers, a command under the token of a turn's attempt to that turn's own endpoint, and in its query the revision that a command expects, where a page of the feed or of the list of asks begins and of which card it is, or what narrows a list of cards and which page of it is read, as `wire::endpoints` publishes them.
+//! The transport over HTTP: each call made once to the endpoint that it names, of the organisation that the caller's token names, or to the address of the server's readiness, with that token and the command's key in their headers, a command under the token of a turn's attempt to that turn's own endpoint, and in its query the revision that a command expects, where a page of the feed or of the list of asks begins and of which card it is, or what narrows a list of cards and which page of it is read, as `wire::endpoints` publishes them.
 
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -10,14 +10,14 @@ use ureq::tls::TlsConfig;
 use ureq::unversioned::resolver::DefaultResolver;
 use wire::board::{CardFilter, CardId, CommandKey, Seq};
 use wire::endpoints::{
-    AFTER, ASKS_AT, Address, CARD_AT, CARDS_AT, CLAIM_AT, COMMAND_AT, CREATE_AT, END_AT, EXPECT,
-    FEED_AT, KEY, LONGEST_ANSWER, Method, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG,
-    OF_TYPE, PAGE_LIMIT, POLICY_AT, REGISTER_AT, REPORT_AT, RETIRE_AT, RETURN_AT, TOKEN,
+    AFTER, ASKS_AT, Address, CALLER_AT, CARD_AT, CARDS_AT, CLAIM_AT, COMMAND_AT, CREATE_AT, END_AT,
+    EXPECT, FEED_AT, KEY, LONGEST_ANSWER, Method, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE,
+    OF_TAG, OF_TYPE, PAGE_LIMIT, POLICY_AT, REGISTER_AT, REPORT_AT, RETIRE_AT, RETURN_AT, TOKEN,
     TURN_COMMAND_AT, WHY_AT, written_holder,
 };
 use wire::flow::TurnNumber;
 use wire::object::Id;
-use wire::{Code, Refusal};
+use wire::{Code, Readiness, Refusal};
 
 use crate::call::{Call, Response, Stop, Transport};
 use crate::credentials::{Server, Source, URL_VARIABLE, addressed, asked_for};
@@ -131,6 +131,8 @@ impl Transport for Http {
             }
             Call::Feed { after, card } => of_a_list(server, FEED_AT, &asked(after, card, None)),
             Call::Policy => (POLICY_AT.method, of(server, POLICY_AT), None, Vec::new()),
+            Call::Ready => (Method::Get, Readiness::PATH.to_owned(), None, Vec::new()),
+            Call::Caller => (CALLER_AT.method, of(server, CALLER_AT), None, Vec::new()),
             Call::Register { pool, call } => of_a_pool(server, REGISTER_AT, pool, json(call)?),
             Call::Claim { pool, call } => of_a_pool(server, CLAIM_AT, pool, json(call)?),
             Call::Return { pool, call } => of_a_pool(server, RETURN_AT, pool, json(call)?),
@@ -173,9 +175,14 @@ impl Transport for Http {
             Err(error) => return Err(Box::new(unanswered(&error, call, server))),
         };
         Ok(Response {
+            status,
             body,
             unread: unread(status, call, server),
         })
+    }
+
+    fn server(&self) -> Result<&str, Box<Stop>> {
+        self.server.as_ref().map(Server::url).map_err(Clone::clone)
     }
 }
 

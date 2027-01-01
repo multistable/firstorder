@@ -68,6 +68,10 @@ pub enum Call<'a> {
     },
     /// Reads the policy in force, whole.
     Policy,
+    /// Asks whether the server is ready, which is no endpoint of an organisation's.
+    Ready,
+    /// Asks whom the server takes the caller for, by the token alone.
+    Caller,
     /// Makes the call `register` of `pool`, as one of its runners does.
     Register {
         /// The pool.
@@ -138,6 +142,8 @@ impl Call<'_> {
                 "Read the feed again once the server answers.".to_owned()
             }
             Self::Policy => "Read the policy again once the server answers.".to_owned(),
+            Self::Ready => "Ask again once the server answers.".to_owned(),
+            Self::Caller => "Ask again who you are once the server answers.".to_owned(),
             Self::Create { create: _, key }
             | Self::Send {
                 card: _,
@@ -202,9 +208,11 @@ impl Stop {
     }
 }
 
-/// What answered a call: its body, and what the client says where that body is no envelope and, where the feed was read, no page of it either, which the transport alone can word, since it knows its door.
+/// What answered a call: its status, its body, and what the client says where that body is no envelope and, where the feed was read, no page of it either, which the transport alone can word, since it knows its door.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Response {
+    /// The status of the answer, which the client reads of readiness alone.
+    pub status: u16,
     /// The body of the answer, as it came.
     pub body: Vec<u8>,
     /// What the client says where the body is neither: `away` where trying again may help, as where a gateway answered for the server, and `usage` where it cannot.
@@ -219,4 +227,15 @@ pub trait Transport {
     ///
     /// Where nothing answered the call, `away`: no connection, a connection that ended before an answer, or no answer within its time. Where the call could not be made, as where no server is named, the refusal that says why.
     fn call(&self, call: &Call<'_>) -> Result<Response, Box<Stop>>;
+
+    /// Returns the address of the server that it calls. One that says no address, as a test's that no command asks for it, refuses with `bug`.
+    ///
+    /// # Errors
+    ///
+    /// Where it calls none, as where no server is named, the refusal that says why, as each call of it is refused.
+    fn server(&self) -> Result<&str, Box<Stop>> {
+        Err(Box::new(Stop::bug(
+            "The transport says no address of the server that it calls.",
+        )))
+    }
 }

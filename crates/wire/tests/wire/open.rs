@@ -23,6 +23,7 @@ const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/serve.json", &["Envelope"]),
     ("contracts/up.json", &["Envelope"]),
     ("contracts/smoke.json", &["Envelope"]),
+    ("contracts/doctor.json", &["Envelope"]),
     ("contracts/card-view.json", &["Envelope"]),
     ("contracts/card-why.json", &["Envelope"]),
     ("contracts/cards-page.json", &["Envelope"]),
@@ -97,7 +98,7 @@ fn told(node: &Value) -> Vec<&Value> {
 }
 
 /// How many sets that may grow each contract tells, in the order in which the crate writes them.
-const OPEN: [(&str, usize); 46] = [
+const OPEN: [(&str, usize); 47] = [
     ("contracts/describe.json", 4),
     ("contracts/listing.json", 0),
     ("contracts/skill-show.json", 0),
@@ -112,6 +113,7 @@ const OPEN: [(&str, usize); 46] = [
     ("contracts/serve-sayings.json", 2),
     ("contracts/up.json", 0),
     ("contracts/smoke.json", 1),
+    ("contracts/doctor.json", 1),
     ("contracts/ready.json", 0),
     ("contracts/card-view.json", 16),
     ("contracts/card-why.json", 3),
