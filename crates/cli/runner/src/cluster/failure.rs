@@ -24,8 +24,6 @@ pub enum ClusterFailure {
     Away(String),
     /// The cluster listed a part of what the pool has there, since it is more than one list asks for.
     NotWhole,
-    /// The Job of this name, which is of the form of an attempt's, is not that attempt's by its labels: somebody else made it.
-    Strange(String),
     /// This process has no cluster to ask. It holds why, as [`Away`](Self::Away) does.
     Outside(String),
 }
@@ -49,6 +47,32 @@ impl ClusterFailure {
         Self::Away(format!("its answer has no {what}"))
     }
 
+    /// Whether it is not known that the call did nothing: every failure but a refusal.
+    pub(super) const fn is_unknown(&self) -> bool {
+        match self {
+            Self::Refused {
+                code: _,
+                reason: _,
+                sentence: _,
+            } => false,
+            Self::Away(_) | Self::NotWhole | Self::Outside(_) => true,
+        }
+    }
+
+    /// Returns the failure in one word, for a log line: the status of a refusal, and no word of the cluster's.
+    pub(super) fn code(&self) -> String {
+        match self {
+            Self::Refused {
+                code,
+                reason: _,
+                sentence: _,
+            } => code.to_string(),
+            Self::Away(_) => "away".to_owned(),
+            Self::NotWhole => "not_whole".to_owned(),
+            Self::Outside(_) => "outside".to_owned(),
+        }
+    }
+
     /// Whether the cluster refused to make something since its name is taken. Another conflict says something else, as where two calls count against one quota at once.
     pub(super) fn is_a_name_taken(&self) -> bool {
         self.is_refused_as(409, "AlreadyExists")
@@ -67,7 +91,7 @@ impl ClusterFailure {
                 reason: word,
                 sentence: _,
             } => *refused == code && word == reason,
-            Self::Away(_) | Self::NotWhole | Self::Strange(_) | Self::Outside(_) => false,
+            Self::Away(_) | Self::NotWhole | Self::Outside(_) => false,
         }
     }
 
@@ -83,7 +107,7 @@ impl ClusterFailure {
                 reason,
                 sentence: None,
             },
-            other @ (Self::Away(_) | Self::NotWhole | Self::Strange(_) | Self::Outside(_)) => other,
+            other @ (Self::Away(_) | Self::NotWhole | Self::Outside(_)) => other,
         }
     }
 }
@@ -142,10 +166,6 @@ impl Display for ClusterFailure {
             ),
             Self::NotWhole => formatter.write_str(
                 "The cluster holds more of the pool than one list asks for, and listed a part.",
-            ),
-            Self::Strange(name) => write!(
-                formatter,
-                "The Job `{name}` has the name of an attempt's, and its labels name no such attempt, so somebody else made it."
             ),
             Self::Outside(why) => write!(
                 formatter,

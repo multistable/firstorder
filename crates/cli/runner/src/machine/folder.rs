@@ -25,7 +25,7 @@ use nix::sys::signal::{SigSet, Signal, kill};
 use nix::sys::stat::Mode;
 use nix::sys::wait::{WaitPidFlag, WaitStatus, waitpid};
 use nix::unistd::{Pid, mkfifo};
-use serde_json::{Value, json};
+use serde_json::json;
 use wire::board::CardId;
 use wire::flow::{AttemptNumber, AttemptRef, HandedClaim, ReturnedLoss, TurnNumber};
 
@@ -146,9 +146,7 @@ impl Folder {
             DirBuilder::new().mode(0o700).create(folder)?;
         }
         fs::write(work.join(ORDER), serde_json::to_vec(&claim.work_order)?)?;
-        if let Value::String(token) = json!(claim.attempt_token) {
-            fs::write(work.join(TOKEN), token)?;
-        }
+        fs::write(work.join(TOKEN), claim.attempt_token.as_str())?;
         if let Some(claimed) = claim.claimed {
             fs::write(work.join(CLAIMED), claimed.to_string())?;
         }

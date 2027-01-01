@@ -9,8 +9,7 @@ use ring::signature::{
     ECDSA_P256_SHA256_FIXED, ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair,
     UnparsedPublicKey,
 };
-use runner::OrderKey;
-use wire::access::{KeyId, Signature};
+use wire::access::{KeyId, KnownKeys, Signature};
 use wire::flow::SignedOrder;
 
 /// The key, with its id. A key's id is a text that its reader compares with the one that it holds, so the digest of the point is as good a one here as the thumbprint that the program gives its own.
@@ -43,7 +42,7 @@ impl EnginesKey {
     }
 }
 
-impl OrderKey for EnginesKey {
+impl KnownKeys for EnginesKey {
     fn holds(&self, key: &KeyId, message: &[u8], signature: &Signature) -> bool {
         let point = self.pair.public_key().as_ref();
         let by = UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, point);

@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # A container that starts again in its pod, where it fails.
+# A cluster takes no such Job that has a `podFailurePolicy`, and says so itself: so the patch takes that
+# off, and the rule is asked.
 # The cluster says: The Job may start a container again in its pod
 spec:
+  podFailurePolicy: null
   template:
     spec:
       restartPolicy: OnFailure

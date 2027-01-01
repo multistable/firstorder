@@ -2,10 +2,10 @@
 //! Which work orders a runner starts an attempt from, and that each is handed on as it came.
 
 use firstorder_runner::testing::{Act, LauncherInMemory, ProgramOfAPool};
-use firstorder_runner::{Outcome, Unstarted, WhyUnstarted};
+use firstorder_runner::{Outcome, Unstarted};
 use serde_json::{Value, json};
 use wire::board::CardId;
-use wire::flow::{AttemptRef, HandedClaim, ReturnedLoss};
+use wire::flow::{AttemptRef, HandedClaim, ReturnedLoss, WhyNeverStarted};
 
 use crate::made::{attempt, claim, claim_with, last_time, returns, runner};
 
@@ -25,7 +25,7 @@ fn beside_a_good_one(odd: HandedClaim) -> Round {
 }
 
 /// Returns the round that did `acts`, and in which card 1's attempt alone was not started, for `why`, and was returned as never started.
-fn unstarted(why: WhyUnstarted, acts: Vec<Act>) -> Round {
+fn unstarted(why: WhyNeverStarted, acts: Vec<Act>) -> Round {
     let attempt = attempt(1);
     let outcome = Outcome {
         unstarted: vec![Unstarted { attempt, why }],
@@ -42,16 +42,16 @@ fn unstarted(why: WhyUnstarted, acts: Vec<Act>) -> Round {
 /// - each time, card 1's attempt is returned as never started, for another attempt or another pool as the order's name says, and card 2's is started.
 #[test]
 fn an_order_for_another_attempt_or_pool_costs_its_claim_alone() {
-    let cases: [(&str, Value, WhyUnstarted); 5] = [
+    let cases: [(&str, Value, WhyNeverStarted); 5] = [
         (
             "card",
             json!(CardId::numbered(9)),
-            WhyUnstarted::AnotherAttempt,
+            WhyNeverStarted::AnotherAttempt,
         ),
-        ("turn", json!(2), WhyUnstarted::AnotherAttempt),
-        ("attempt", json!(2), WhyUnstarted::AnotherAttempt),
-        ("org", json!("another"), WhyUnstarted::AnotherPool),
-        ("pool", json!("another"), WhyUnstarted::AnotherPool),
+        ("turn", json!(2), WhyNeverStarted::AnotherAttempt),
+        ("attempt", json!(2), WhyNeverStarted::AnotherAttempt),
+        ("org", json!("another"), WhyNeverStarted::AnotherPool),
+        ("pool", json!("another"), WhyNeverStarted::AnotherPool),
     ];
 
     for (field, value, why) in cases {
@@ -75,13 +75,9 @@ fn an_order_for_another_attempt_or_pool_costs_its_claim_alone() {
 fn an_order_of_another_shape_costs_its_claim_alone() {
     let odd = claim_with(1, |order| order["v"] = json!(2));
 
-    let why = WhyUnstarted::Unreadable(
-        "A work order of the shape 2 is not one that this program knows: it reads the shape 1."
-            .to_owned(),
-    );
     assert_eq!(
         beside_a_good_one(odd),
-        unstarted(why, vec![Act::Started(claim(2))])
+        unstarted(WhyNeverStarted::Unreadable, vec![Act::Started(claim(2))])
     );
 }
 
@@ -108,7 +104,7 @@ fn an_attempt_is_started_until_its_orders_last_time_and_never_after() {
     );
     assert_eq!(
         handed_after(1),
-        unstarted(WhyUnstarted::TooLate, Vec::new())
+        unstarted(WhyNeverStarted::TooLate, Vec::new())
     );
 }
 
@@ -135,7 +131,7 @@ fn the_time_is_asked_as_an_attempt_is_to_be_started() {
     assert_eq!(
         (outcome, returns(&program), launcher.acts()),
         unstarted(
-            WhyUnstarted::TooLate,
+            WhyNeverStarted::TooLate,
             vec![Act::Started(claim(2)), Act::Removed(attempt(2))]
         )
     );
