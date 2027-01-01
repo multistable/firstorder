@@ -131,7 +131,7 @@ fn why_a_file_did_not_read_is_one_sentence() {
         ),
         (
             Unreadable::NoMap,
-            "The workflow's file is not one map of YAML that the program reads within its limits.",
+            "The workflow's file is not one map of YAML that the program reads within its limits, or it holds a letter that ends a line in one version of YAML and not in another.",
         ),
         (
             Unreadable::UnknownKey,
@@ -166,7 +166,7 @@ proptest! {
         bytes in prop::collection::vec(any::<u8>(), 0..200),
         parts in prop::collection::vec(prop::sample::select(vec![
             "on: ", "push", "jobs:", "\n", "  ", "test:", "- ", "{", "}", "[", "]", "&a ", "*a", "'", "${{", "}}",
-            "secrets", ".", "KEY", "['", "']", "branches: ", "permissions: ", "uses: ", "with: ", "ref: ", "é",
+            "secrets", ".", "KEY", "['", "']", "branches: ", "permissions: ", "uses: ", "with: ", "ref: ", "é", "\u{2028}", "\u{feff}",
         ]), 0..40),
     ) {
         let _ = read(".github/workflows/build.yml".parse().unwrap(), &bytes);

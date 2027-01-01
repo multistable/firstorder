@@ -129,6 +129,34 @@ fn a_files_anchors_keep_as_much_as_their_bound_and_no_more() {
     assert_eq!(refused(&kept(30_000)), Some(Unreadable::NoMap));
 }
 
+/// What is copied for a file's anchors is no more text than a file may hold.
+///
+/// Scenario: a file of 32 lists one inside another, each with its anchor, around one text of 262,143 letters and an escape, which makes 8,388,608 bytes of copies; the same with one letter more; and one of 22 such lists around 400,000 letters and an escape.
+///
+/// Expected behavior:
+/// - the first is read;
+/// - each of the others is refused as no map within the program's limits.
+#[test]
+fn what_is_copied_for_a_files_anchors_is_bound_as_its_text_is() {
+    let copied = |lists: usize, letters: usize| {
+        let anchors = (0..lists).fold(String::new(), |mut anchors, level| {
+            write!(anchors, "&a{level} [").unwrap();
+            anchors
+        });
+        let text = "x".repeat(letters);
+        with(&format!("{anchors}\"{text}\\n\"{}", "]".repeat(lists)))
+    };
+
+    assert_eq!(refused(&copied(32, 262_143)), None);
+    for (lists, letters) in [(32, 262_144), (22, 400_000)] {
+        assert_eq!(
+            refused(&copied(lists, letters)),
+            Some(Unreadable::NoMap),
+            "{lists}"
+        );
+    }
+}
+
 /// What a file says once and has read again and again counts each time.
 ///
 /// Scenario: a file of nine lists, each but the first of nine aliases of the one before, which is 43,046,721 values at its end; and one whose map holds itself.

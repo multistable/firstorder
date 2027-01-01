@@ -23,7 +23,7 @@ pub const LONGEST: usize = 512 * 1024;
 /// The most values that a file may hold: each map, list, key and other value is one. What an alias repeats counts each time, and so does a secret that the workflow gives to every job, once for each.
 pub const MOST_VALUES: usize = 100_000;
 
-/// The most bytes of text that a file may hold, counted as [`MOST_VALUES`] counts its values.
+/// The most bytes of text that a file may hold, counted as [`MOST_VALUES`] counts its values. As many again may be copied for an alias to repeat: a text that does not stand in the file as it reads, such as one with an escape, is copied once for every anchor that it stands inside.
 pub const MOST_TEXT: usize = 8 * 1024 * 1024;
 
 /// The most maps and lists that may stand one inside another, the file's own map the first of them. What goes down into a value by calling itself, here and in the reader of YAML, goes no deeper.
@@ -50,7 +50,7 @@ const KEYS: [&str; 9] = [
 pub enum Unreadable {
     /// It is longer than [`LONGEST`].
     TooLong,
-    /// It is not one map of YAML that the program reads within its limits: it is no YAML, another kind of value or several documents; it gives a key twice, merges one map into another or has a tag that is not YAML's own; or it passes [`MOST_VALUES`], [`MOST_TEXT`], [`DEEPEST`] or [`MOST_KEPT`].
+    /// It is not one map of YAML that the program reads within its limits: it is no YAML, another kind of value or several documents; it gives a key twice, merges one map into another or has a tag that is not YAML's own; it holds a number that 64 bits do not hold or that is not finite, or a key that is nothing, a list or a map; or it passes [`MOST_VALUES`], [`MOST_TEXT`], [`DEEPEST`] or [`MOST_KEPT`]. Or it holds a letter that ends a line in one version of YAML and not in the other, or a byte-order mark anywhere but at its head.
     NoMap,
     /// It has a key at its top that the program does not know.
     UnknownKey,
@@ -67,7 +67,7 @@ impl Display for Unreadable {
         match self {
             Self::TooLong => write!(formatter, "The workflow's file is longer than {LONGEST} bytes."),
             Self::NoMap => formatter.write_str(
-                "The workflow's file is not one map of YAML that the program reads within its limits.",
+                "The workflow's file is not one map of YAML that the program reads within its limits, or it holds a letter that ends a line in one version of YAML and not in another.",
             ),
             Self::UnknownKey => {
                 formatter.write_str("The workflow has a key at its top that the program does not know.")

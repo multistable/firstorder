@@ -23,14 +23,22 @@ fn given(text: &str) -> Vec<(String, BTreeSet<Secret>)> {
 
 /// A file that is not one map of YAML is not read.
 ///
-/// Scenario: a text that holds nothing, one that holds a remark alone, one that is no YAML, a list, a word, two documents, tags that are not YAML's own, on a value and on a key, and bytes that are no text.
+/// Scenario: a text that holds nothing, one that holds a remark alone, one that is no YAML, a list, a word, two documents, tags that are not YAML's own, on a value and on a key, and bytes that are no text. Then a map that holds the greatest whole number of 64 bits, the least, one past each of these, and a number of 41 digits; two that are not finite; and a key that is nothing, one that is a list and one that is a map.
 ///
 /// Expected behavior:
-/// - each is refused as no map.
+/// - a map that holds one of the two numbers of 64 bits is read;
+/// - each of the others is refused as no map.
 #[test]
 fn a_file_that_is_not_one_map_is_not_read() {
     let whole = "on: push\njobs: {test: {}}\n";
+    let with = |env: &str| format!("env: {{{env}}}\n{whole}");
     assert!(read_text(whole).is_ok());
+    for number in ["18446744073709551615", "-9223372036854775808"] {
+        assert!(
+            read_text(&with(&format!("A: {number}"))).is_ok(),
+            "{number}"
+        );
+    }
     for text in [
         String::new(),
         "# on: push\n".to_owned(),
@@ -40,11 +48,62 @@ fn a_file_that_is_not_one_map_is_not_read() {
         format!("{whole}---\n{whole}"),
         "on: !mine push\njobs: {test: {}}\n".to_owned(),
         "!mine on: push\njobs: {test: {}}\n".to_owned(),
+        with("A: 18446744073709551616"),
+        with("A: -9223372036854775809"),
+        with("A: 10000000000000000000000000000000000000000"),
+        with("A: .inf"),
+        with("A: .nan"),
+        with("~: a"),
+        with("[a]: b"),
+        with("{a: b}: c"),
     ] {
         assert_eq!(read_text(&text), Err(Unreadable::NoMap), "{text}");
     }
     let path = ".github/workflows/build.yml".parse().unwrap();
     assert_eq!(read(path, b"on: \xff\xfe"), Err(Unreadable::NoMap));
+}
+
+/// A file that holds a letter at which one version of YAML ends a line, and another does not, is not read.
+///
+/// Scenario: a file with each of U+0085, U+2028 and U+2029, as it is, in a remark with a variable after it that reads a secret, and in a script of several lines; and a script that holds each of them by its escape.
+///
+/// Expected behavior:
+/// - each of the first six is refused as no map, so that what follows the letter is never taken for a remark;
+/// - each of the others is read.
+#[test]
+fn a_letter_that_ends_a_line_in_one_yaml_alone_leaves_the_file_unread() {
+    for (letter, escape) in [('\u{85}', "\\N"), ('\u{2028}', "\\L"), ('\u{2029}', "\\P")] {
+        let remark = format!(
+            "on: push\n# a remark{letter}env: {{A: '${{{{ secrets.KEY }}}}'}}\njobs: {{test: {{}}}}\n"
+        );
+        assert_eq!(read_text(&remark), Err(Unreadable::NoMap), "{letter:?}");
+        let script =
+            format!("    steps:\n      - run: |\n          make{letter}          deploy\n");
+        assert_eq!(job(&script), Err(Unreadable::NoMap), "{letter:?}");
+        let escaped = format!("    steps: [{{run: \"make{escape}deploy\"}}]\n");
+        assert!(job(&escaped).is_ok(), "{escape}");
+    }
+}
+
+/// The byte-order mark is passed over at the head of a file, and leaves the file unread anywhere else.
+///
+/// Scenario: a file with the mark at its head; with two of them there; before its second key; in a remark; and in a script.
+///
+/// Expected behavior:
+/// - the first is read as the same file without the mark;
+/// - each of the others is refused as no map.
+#[test]
+fn a_byte_order_mark_is_passed_over_at_the_head_alone() {
+    let whole = "on: push\njobs: {test: {}}\n";
+    assert_eq!(read_text(&format!("\u{feff}{whole}")), read_text(whole));
+    for text in [
+        format!("\u{feff}\u{feff}{whole}"),
+        "on: push\n\u{feff}jobs: {test: {}}\n".to_owned(),
+        format!("# a \u{feff}remark\n{whole}"),
+        "on: push\njobs: {test: {steps: [{run: 'a \u{feff}b'}]}}\n".to_owned(),
+    ] {
+        assert_eq!(read_text(&text), Err(Unreadable::NoMap), "{text:?}");
+    }
 }
 
 /// A key that a map gives twice leaves the file unread, whatever the case of its letters.
