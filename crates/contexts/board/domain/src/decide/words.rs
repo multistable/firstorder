@@ -45,7 +45,7 @@ pub(super) fn comment(
         held_for: None,
         body: command.body.clone(),
     };
-    match Keeping::of(caller, given) {
+    match Keeping::of(Some(card), caller, given) {
         Keeping::AsSent => Ok(vec![Event::CommentAdded(added)]),
         Keeping::Held => held::comment(card, added, given),
     }
@@ -113,7 +113,12 @@ fn own<'card>(
 }
 
 /// Decides a note, a step that an agent took: private, where its words are held. Nothing waits on it.
-pub(super) fn note(command: &Note, caller: &Caller, given: &Given) -> Result<Vec<Event>, Refused> {
+pub(super) fn note(
+    card: &Card,
+    command: &Note,
+    caller: &Caller,
+    given: &Given,
+) -> Result<Vec<Event>, Refused> {
     may(
         Who::of(caller),
         &[Who::Laptop, Who::Build, Who::Investigation],
@@ -122,7 +127,7 @@ pub(super) fn note(command: &Note, caller: &Caller, given: &Given) -> Result<Vec
     words(&command.text, "note")?;
     Ok(vec![Event::NoteAdded(NoteAdded {
         text: command.text.clone(),
-        private: match Keeping::of(caller, given) {
+        private: match Keeping::of(Some(card), caller, given) {
             Keeping::AsSent => false,
             Keeping::Held => true,
         },

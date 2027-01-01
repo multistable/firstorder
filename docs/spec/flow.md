@@ -240,7 +240,7 @@ The table of a turn's lines, of law 42. Each row is one thing that happens to a 
 
 | what happens | the line (of the log) | what else it carries |
 |---|---|---|
-| a turn begins | `turn.started` | its session, the session's kind and the occasion |
+| a turn begins | `turn.started` | its session, the session's kind, the occasion, and, as `may_read`, what the policy that judges its start lets that kind read ([access's law 68](access.md#laws)) |
 | a pool claims the attempt, and no line of its claim is written yet, whether the run has it as offered, started or leaving | `attempt.claimed` | the pool, and its runner that claimed it |
 | a pool claims the attempt, and the line of its claim is written, whether the run has it as claimed, started or leaving | none | |
 | the attempt is heard to run, and the run has it as offered or claimed | `attempt.started` | |

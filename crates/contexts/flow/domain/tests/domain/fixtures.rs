@@ -61,13 +61,14 @@ pub(crate) fn started(n: u32, s: u32, kind: Kind) -> Event {
     begun(n, s, kind, Occasion::First)
 }
 
-/// Returns the start of turn `n` in session `s` of `kind`, for `occasion`.
+/// Returns the start of turn `n` in session `s` of `kind`, for `occasion`, which says nothing of what the turn may read, since flow reads none of that.
 pub(crate) fn begun(n: u32, s: u32, kind: Kind, occasion: Occasion) -> Event {
     Event::TurnStarted(TurnStarted {
         turn: turn(n),
         session: session(s),
         kind: Open::Known(kind),
         occasion: Open::Known(occasion),
+        may_read: None,
     })
 }
 

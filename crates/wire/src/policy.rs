@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The policy: an organisation's rules as data, which a person writes by hand in TOML and every context reads. [`Boards`], [`People`], [`Tags`], [`Repositories`], [`Limits`] and [`SettingsSpec`](crate::object::SettingsSpec) are each one file of it, and [`Policy`] is the whole, as [`Policy::read`] reads it from the files' texts.
+//! The policy: an organisation's rules as data, which a person writes by hand in TOML and every context reads. [`Boards`], [`People`], [`Tags`], [`Repositories`], [`Limits`], [`SettingsSpec`](crate::object::SettingsSpec) and [`Kinds`] are each one file of it, and [`Policy`] is the whole, as [`Policy::read`] reads it from the files' texts.
 //!
 //! A key that no type here knows refuses the whole file, so that a misspelt key never passes as no rule. A key that a file may leave out says what its absence means; any other is required. The policy leaves the program as the objects of [`object`](crate::object), whose schemas are written, and whole, as its number and each file's text, [`PolicyWhole`]; no schema is written of a file. A write of those objects is told in the log by [`PolicyChanged`].
 //!
@@ -11,6 +11,7 @@ mod checked;
 mod default;
 mod dollars;
 mod files;
+mod kinds;
 mod limits;
 mod people;
 mod problems;
@@ -24,6 +25,7 @@ pub use changed::{ChangedObject, PolicyChanged};
 pub use checked::{Checked, Disagreeing, Over};
 pub use default::{PAUSED, QUARANTINED, default_policy};
 pub use files::{Policy, PolicyFile};
+pub use kinds::Kinds;
 pub use limits::{LeastToStart, Limits, TurnLimits};
 pub use people::{Email, Identity, People, Person};
 pub use problems::refusal;
