@@ -127,7 +127,7 @@ pub enum Method {
 /// What a caller needs to call an endpoint: each permission that it asks whatever its caller sends, or to be the one sort of caller that sends it, or, for who they are themselves, nothing but a credential that opens it. Each command is judged by it, and so is each write of an object, and each read but a caller's of themselves, the feed's line by line: access's page says what else judges who may act. By which credentials a caller may show who they are is said beside it, as [`Endpoint::opened_by`]; the one that a forge calls takes none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asks {
-    /// Permissions, in the order in which they are asked: a caller that lacks one is refused by it. An endpoint that sends a command asks the one of the act that the command's name says. Where what a caller sends means another act, that act's permission is asked in its place, so that a caller may hold that one alone, and a create asks others beside it, as the row of each says.
+    /// Permissions, in the order in which they are asked. A caller that lacks one is refused by it, but where the row says that another is asked in its place, or that such a caller is answered with what it may read. An endpoint that sends a command asks the one of the act that the command's name says. Where what a caller sends means another act, that act's permission is asked in its place, so that a caller may hold that one alone, and a create asks others beside it, as the row of each says.
     Permissions {
         /// The one that is asked first. It stands apart so that no row asks nothing by mistake.
         first: Permission,
