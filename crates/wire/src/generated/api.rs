@@ -346,6 +346,11 @@ fn of_a_path() -> Map<String, Value> {
             "The app that the delivery is told to, by the name of its forge: `github`.",
             json!({ "type": "string" }),
         ),
+        (
+            "repository",
+            "The repository, by its id, and never by its name at the forge.",
+            json!({ "type": "string" }),
+        ),
     ]
     .into_iter()
     .map(|(name, says, schema)| {

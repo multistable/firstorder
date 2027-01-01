@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The query of a read of the feed, of one of the list of asks and of one of the list of cards, as the transport writes each. Held here since a test of this row opens no socket, so no caller can show the path that a call is made to.
+//! The query of a read of the feed, of one of the list of asks, of one of a list of objects and of one of the list of cards, as the transport writes each. Held here since a test of this row opens no socket, so no caller can show the path that a call is made to.
 
 use wire::board::{ActorId, CardFilter, CardId, Holder, Role, Seq};
 
-use super::{asked, narrowed};
+use super::{asked, narrowed, paged};
 
 /// A read of the feed asks for where its page begins and for its card under the names that the endpoint reads, and for neither where neither is given.
 ///
@@ -57,6 +57,21 @@ fn a_read_of_the_list_of_asks_asks_for_its_card_and_its_page() {
             "?limit=100".to_owned(),
         ]
     );
+}
+
+/// A read of a list of objects asks for where its page begins, by the id of an object, and for how many it holds, under the names that the endpoint reads.
+///
+/// Scenario: the query is written for a page of 20 after the object `core`, and for one of 100 from the first.
+///
+/// Expected behavior:
+/// - the first holds each name once, with its value, after one `?`;
+/// - the second holds `limit` alone.
+#[test]
+fn a_read_of_a_list_of_objects_asks_for_its_page() {
+    let core = "core".parse().unwrap();
+
+    assert_eq!(paged(Some(&core), 20), "?after=core&limit=20");
+    assert_eq!(paged(None, 100), "?limit=100");
 }
 
 /// A read of the list of cards asks for each of what narrows it, under the name that the endpoint reads, and for nothing that is not given; and a value holds no character that a query sets apart.

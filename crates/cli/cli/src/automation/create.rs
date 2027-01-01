@@ -11,7 +11,7 @@ use crate::answers::{Answer, Program, misread};
 use crate::commands::Command;
 use crate::database::{DATABASE_LOGIN, answered};
 use crate::org::operate::{Automating, FirstToken, ID, SERVER};
-use crate::words::{Flag, Form, Given, Place, Places, Unread, Written};
+use crate::words::{Flag, Form, Given, Place, Places, SLUG, Unread, Written};
 
 /// An automation made on a database, whose token goes to a new file.
 pub const AUTOMATION_CREATE: Command = Command {
@@ -46,7 +46,7 @@ const FIRST_TOKEN: &str = "--first-token";
 
 /// An automation's id, as a word of a line: any that whoever makes it chooses, so it is not said where one is found.
 const AUTOMATIONS_ID: Written = Written {
-    how: "[a-z]([a-z0-9-]{0,61}[a-z0-9])?",
+    how: SLUG,
     reads: |word| word.parse::<Id>().is_ok(),
     found: None,
 };

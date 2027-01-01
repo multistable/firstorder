@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use wire::access::{At, Caller, OrganisationId, Permission, Role};
 use wire::board::ActorId;
 use wire::endpoints::{Asks, Method, declared};
-use wire::object::{BoardSpec, Id, InForce, Object, SettingsSpec};
+use wire::object::{BoardSpec, Id, InForce, Object, RepositorySpec, SettingsSpec};
 use wire::policy::{Policy, Tag};
 use wire::{Code, Open, Page, Refusal};
 
@@ -299,6 +299,7 @@ fn each_collections_rows_ask_what_its_reads_ask() {
         (SettingsSpec::COLLECTION, SettingsSpec::READ),
         (BoardSpec::COLLECTION, BoardSpec::READ),
         (Tag::COLLECTION, Tag::READ),
+        (RepositorySpec::COLLECTION, RepositorySpec::READ),
     ];
 
     let mut rows: Vec<(&str, Asks)> = declared()

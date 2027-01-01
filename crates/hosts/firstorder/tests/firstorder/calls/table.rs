@@ -14,13 +14,14 @@ use super::{CARD, OTHER, answer_text, by, pairs};
 use crate::endpoints::runners;
 use crate::serve::LOCAL;
 
-/// What a request puts for each part of a path that stands in braces: `local`, and the id of a thing that `local` holds as the test asks; and the app at GitHub, whose secret each front of the tests is given.
-pub(crate) const HELD: [(&str, &str); 7] = [
+/// What a request puts for each part of a path that stands in braces: `local`, and the id of a thing that `local` holds as the test asks, a repository where its policy is that of `with_repositories`; and the app at GitHub, whose secret each front of the tests is given.
+pub(crate) const HELD: [(&str, &str); 8] = [
     ("{org}", LOCAL),
     ("{card}", CARD),
     ("{pool}", "main"),
     ("{board}", "fo"),
     ("{tag}", "paused"),
+    ("{repository}", "core"),
     ("{turn}", "1"),
     ("{app}", "github"),
 ];

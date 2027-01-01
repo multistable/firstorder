@@ -2,10 +2,10 @@
 //! The names that a pull as read is written in, as each is read from text, and the schema of the one that a line of the log carries.
 
 use firstorder_wire::Code;
-use firstorder_wire::landing::{Commit, PullNumber, RepositoryName};
-use serde_json::json;
+use firstorder_wire::landing::{BranchName, Commit, PullNumber, RepositoryName, RepositoryNumber};
+use serde_json::{Value, json};
 
-use crate::contracts::{DEV_READ, EVENTS, admits, definition, schema, validator};
+use crate::contracts::{DEV_READ, EVENTS, REPOSITORIES, admits, definition, schema, validator};
 
 /// A repository is named `owner/name`: two parts, neither empty, with no space and no other `/`; a pull's number is never 0.
 ///
@@ -45,6 +45,50 @@ fn a_repository_is_an_owner_and_a_name() {
         1
     );
     assert!(serde_json::from_value::<PullNumber>(json!(0)).is_err());
+}
+
+/// A repository's number is a whole number from 1 that every reader of JSON holds exactly, and the contract admits what the type reads.
+///
+/// Scenario: a number is read from 1 and from 2^53 − 1, and from 0, 2^53, -1, 1.5 and the text `1`; and the definition `RepositoryNumber` of the repositories' contract is asked of each.
+///
+/// Expected behavior:
+/// - the first two are read, admitted and written as they were;
+/// - each other is refused by both.
+#[test]
+fn a_repositorys_number_is_one_that_every_reader_holds_exactly() {
+    let contract = definition(&schema(REPOSITORIES), "RepositoryNumber");
+    let read = |value: &Value| serde_json::from_value::<RepositoryNumber>(value.clone());
+
+    for number in [1, 9_007_199_254_740_991_u64] {
+        let value = json!(number);
+        assert_eq!(read(&value).unwrap().to_string(), number.to_string());
+        assert_eq!(serde_json::to_value(read(&value).unwrap()).unwrap(), value);
+        assert!(admits(&contract, &value), "{value}");
+    }
+    for value in [
+        json!(0),
+        json!(9_007_199_254_740_992_u64),
+        json!(-1),
+        json!(1.5),
+        json!("1"),
+    ] {
+        assert!(read(&value).is_err(), "{value}");
+        assert!(!admits(&contract, &value), "{value}");
+    }
+}
+
+/// A card's branch is named `fo/` and the card's key, as it is written: a person reads the card in it, and it is one name in every repository.
+///
+/// Scenario: the branch of card `FO-12`, and of card `OPS-3`, is asked for.
+///
+/// Expected behavior:
+/// - they are `fo/FO-12` and `fo/OPS-3`, the key's capitals kept.
+#[test]
+fn a_cards_branch_is_named_by_its_key() {
+    let branch = |key: &str| BranchName::of_card(&key.parse().unwrap()).to_string();
+
+    assert_eq!(branch("FO-12"), "fo/FO-12");
+    assert_eq!(branch("OPS-3"), "fo/OPS-3");
 }
 
 /// A commit is named by its id, forty lowercase hexadecimal digits, and by nothing else.

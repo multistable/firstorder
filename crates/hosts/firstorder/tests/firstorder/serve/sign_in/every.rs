@@ -11,7 +11,7 @@ use crate::calls::table::{Asked, asked_of, making};
 use crate::calls::{BETA, CARD, cards_of, made_up};
 use crate::endpoints::every::unread;
 use crate::organisations::files;
-use crate::policy::folder;
+use crate::policy::with_repositories;
 
 /// Has `browser` send each of `requests` to `cell`, as a page of the program's own does, showing `token` beside its cookies where there is one, and returns what each is answered.
 fn sends<'a>(
@@ -122,7 +122,7 @@ async fn a_signed_in_person_opens_each_endpoint_that_says_so_and_no_other() {
     let mut cell = Cell::logging("every endpoint", "error").await;
     let (mut browser, mut nobody) = (Browser::default(), Browser::default());
     let held = browser.signs_grace_in(&cell).await;
-    let policy = files(&folder("every endpoint", "OPS", "grace@example.com"));
+    let policy = files(&with_repositories("every endpoint"));
     cell.is_under(&policy).await;
     let card = acts::card(CARD, "fo", &[]);
     let created = acts::sends(&mut browser, &cell, "create-1", &cards_of("acme"), &card);

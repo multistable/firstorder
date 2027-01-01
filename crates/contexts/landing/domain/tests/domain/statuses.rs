@@ -3,6 +3,8 @@
 
 use firstorder_landing_domain::{Status, WhoActs, statuses};
 use serde_json::{Value, json};
+use wire::landing::OpenPull;
+use wire::object::RepositorySpec;
 
 use crate::fixtures::{bot, open, person, repository, status};
 
@@ -16,9 +18,18 @@ fn run(state: &str, second: Option<u32>) -> Value {
     }
 }
 
+/// Returns what keeps `pull` in `repository`, whose entry says what it requires.
+fn keeping(pull: &OpenPull, repository: &RepositorySpec) -> Vec<Status> {
+    statuses(
+        pull,
+        repository.required.as_deref().unwrap(),
+        repository.merges(),
+    )
+}
+
 /// Returns what keeps a pull whose runs are `runs` in the repository that requires `ci-ok` and merges directly.
 fn kept(runs: &[Value]) -> Vec<Status> {
-    statuses(&open(&json!({"statuses": runs})), &repository(&json!({})))
+    keeping(&open(&json!({"statuses": runs})), &repository(&json!({})))
 }
 
 /// The status `ci-ok`, waiting.
@@ -127,7 +138,7 @@ fn a_status_that_the_repository_does_not_require_keeps_nothing() {
     ];
     let with = |ci: Value| {
         let runs: Vec<Value> = others.iter().cloned().chain([ci]).collect();
-        statuses(&open(&json!({"statuses": runs})), &twice)
+        keeping(&open(&json!({"statuses": runs})), &twice)
     };
 
     assert_eq!(with(run("passed", Some(1))), []);
@@ -167,14 +178,14 @@ fn a_conflict_and_a_pull_far_behind_keep_it_where_no_queue_tests_it() {
     let direct = repository(&json!({}));
     let queue = repository(&json!({"merge": "queue"}));
 
-    assert_eq!(statuses(&pull(20, false), &direct), []);
-    assert_eq!(statuses(&pull(21, false), &direct), [Status::Behind(21)]);
+    assert_eq!(keeping(&pull(20, false), &direct), []);
+    assert_eq!(keeping(&pull(21, false), &direct), [Status::Behind(21)]);
     assert_eq!(
-        statuses(&pull(21, true), &direct),
+        keeping(&pull(21, true), &direct),
         [Status::Conflict, Status::Behind(21)]
     );
-    assert_eq!(statuses(&pull(50, true), &queue), [Status::Conflict]);
-    assert_eq!(statuses(&pull(u32::MAX, false), &queue), []);
+    assert_eq!(keeping(&pull(50, true), &queue), [Status::Conflict]);
+    assert_eq!(keeping(&pull(u32::MAX, false), &queue), []);
     assert_eq!(Status::Behind(21).acts(), WhoActs::Author);
     assert_eq!(Status::Conflict.acts(), WhoActs::Author);
 }
@@ -192,7 +203,7 @@ fn each_open_thread_keeps_the_pull_for_its_opener() {
         "threads": [{"by": {"person": "ada"}}, {"by": {"bot": "reviewer"}}, {"by": {"person": "ada"}}],
     }));
 
-    let kept = statuses(&pull, &repository(&json!({})));
+    let kept = keeping(&pull, &repository(&json!({})));
 
     assert_eq!(
         kept,
@@ -222,7 +233,7 @@ fn the_statuses_come_in_their_order_and_each_says_who_acts() {
         "reviews": [{"by": {"person": "ada"}, "said": "changes_asked"}],
     }));
 
-    let kept = statuses(&pull, &repository(&json!({"required": ["lint", "ci-ok"]})));
+    let kept = keeping(&pull, &repository(&json!({"required": ["lint", "ci-ok"]})));
 
     assert_eq!(
         kept,
@@ -250,7 +261,7 @@ fn the_statuses_come_in_their_order_and_each_says_who_acts() {
 
 /// Returns the requests for changes that keep a pull whose required `ci-ok` passed and whose reviews, oldest first, are `reviews`.
 fn asked(reviews: &[Value]) -> Vec<Status> {
-    statuses(
+    keeping(
         &open(&json!({"statuses": [run("passed", Some(1))], "reviews": reviews})),
         &repository(&json!({})),
     )

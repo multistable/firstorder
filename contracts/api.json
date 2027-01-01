@@ -2174,6 +2174,95 @@
         }
       }
     },
+    "/v1/orgs/{org}/repositories": {
+      "get": {
+        "operationId": "repositories.list",
+        "description": "Lists a page of the repositories that an organisation's policy names, in the order of their ids and not in the order in which a change lands, each as the read of it answers it. Where more follow, the page's `after` says after which repository the next begins.",
+        "security": [
+          {
+            "token": [
+              "repository.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/after-id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "repositories.json#/$defs/ListAnswered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "repositories.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org}/repositories/{repository}": {
+      "get": {
+        "operationId": "repositories.read",
+        "description": "Reads a repository that an organisation's policy names: its name and its number at the forge, what it requires and how it merges, and each value in force that it left out, with where that value comes from. A value that is the forge's to say is given none, since the program has not read it: what a repository then requires is not known, and is never nothing.",
+        "security": [
+          {
+            "token": [
+              "repository.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/repository"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "repositories.json#/$defs/ReadAnswered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "repositories.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orgs/{org}/policy": {
       "get": {
         "operationId": "policy.read",
@@ -4441,6 +4530,15 @@
         "in": "path",
         "required": true,
         "description": "The app that the delivery is told to, by the name of its forge: `github`.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "repository": {
+        "name": "repository",
+        "in": "path",
+        "required": true,
+        "description": "The repository, by its id, and never by its name at the forge.",
         "schema": {
           "type": "string"
         }

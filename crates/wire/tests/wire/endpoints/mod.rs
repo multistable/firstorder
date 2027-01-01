@@ -7,6 +7,7 @@ mod boards;
 mod caller;
 mod deliveries;
 mod listed;
+mod repositories;
 mod turns;
 mod why;
 
@@ -21,7 +22,7 @@ use serde_json::{Value, json};
 use crate::contracts::{API, schema};
 
 /// Each endpoint but those of a turn's commands and the forge's, by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, but for `caller.read`, whose path names no organisation; and the permission that it holds, or none.
-const ROWS: [(&str, &str, &str, Option<&str>); 48] = [
+const ROWS: [(&str, &str, &str, Option<&str>); 50] = [
     ("caller.read", "GET", "", None),
     ("cards.list", "GET", "", Some("card.read")),
     ("cards.create", "POST", "", Some("card.create")),
@@ -121,6 +122,13 @@ const ROWS: [(&str, &str, &str, Option<&str>); 48] = [
     ("boards.read", "GET", "/{board}", Some("board.read")),
     ("tags.list", "GET", "", Some("policy.read")),
     ("tags.read", "GET", "/{tag}", Some("policy.read")),
+    ("repositories.list", "GET", "", Some("repository.read")),
+    (
+        "repositories.read",
+        "GET",
+        "/{repository}",
+        Some("repository.read"),
+    ),
     ("policy.read", "GET", "", Some("policy.read")),
     ("pools.make", "PUT", "/{pool}", Some("pool.manage")),
     (

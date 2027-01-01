@@ -15,6 +15,7 @@ Owns:
 - **`permission list`**: the command that lists the published permissions, not what its caller holds.
 - **`policy check`**: the command that reads a folder's policy, as `policy::held` says whole.
 - **`policy show`**: the command that gives the policy in force, whole, as the server answers it.
+- **repository commands**: the group `repository`, which reads the repositories of the policy in force as objects: `repository list`, a page of them in the order of their ids; and `repository get`, one by its id.
 - **`serve`**: the command that runs one `Part`, as its sentence says whole.
 - **`up`**: the command that brings the program up on one machine, as its sentence says whole.
 - **`smoke`**: the command that makes one **walk** over a server that is up, as its sentence says whole, and closes the card that it made; where that card still stands open, the run was killed, or the server did not close it: close it.
