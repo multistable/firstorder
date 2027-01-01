@@ -5,9 +5,9 @@ use std::future::Future;
 
 use access_application::{
     Asker, Bearer, NoBearer, NoSignIn, Resource, SignInSecret, SignIns, Store as Access, Target,
-    Token, TokenType, actor_of, permitted, signed_in_as, token_at,
+    Token, TokenType, actor_of, permitted, signed_in_as,
 };
-use board_application::{Busy, Judging, SignedIn, Store, caller, etag, finish, unpermitted};
+use board_application::{Busy, Judging, SignedIn, Store, caller, etag, unpermitted};
 use flow_domain::{Pool, Proof, Slots};
 use flow_ports::Pools;
 use wire::Refusal;
@@ -17,6 +17,7 @@ use wire::object::{Generation, Id, Object, PoolSlots, PoolSpec, PoolToken, Writt
 use super::{Making, Means, PoolParts, make_pool};
 use crate::advance::judged;
 use crate::failure::Failure;
+use crate::organisation::{Unmade, keep};
 
 /// What the making of a pool, asked by a caller, came to.
 #[derive(Debug)]
@@ -61,16 +62,7 @@ pub trait PoolMaker: Send + Sync {
         maker: SignedIn,
         id: &Id,
         spec: PoolSpec,
-    ) -> impl Future<Output = Result<MakingAsked, Failure>> + Send;
-}
-
-/// Returns the laptop's token that a request shows as `shown`, where the organisation that its text names is `org`, the text that the request's address gives for its organisation; or why it signs nobody in. A pool's token, or an automation's, is as unknown here as one that is none of ours. It asks no store.
-///
-/// # Errors
-///
-/// [`NoBearer::Unknown`] and [`NoBearer::Elsewhere`], as access's `token_at` says.
-pub fn laptop_token_at(org: &str, shown: Option<&str>) -> Result<Token, NoBearer> {
-    token_at(org, shown, &[TokenType::Laptop])
+    ) -> impl Future<Output = Result<MakingAsked, Unmade>> + Send;
 }
 
 impl<A, B, P, M, S, I> PoolMaker for PoolParts<A, B, P, M, S, I>
@@ -96,7 +88,7 @@ where
         Ok(member.map(SignedIn::Page).ok_or(NoSignIn::Gone))
     }
 
-    async fn make(&self, maker: SignedIn, id: &Id, spec: PoolSpec) -> Result<MakingAsked, Failure> {
+    async fn make(&self, maker: SignedIn, id: &Id, spec: PoolSpec) -> Result<MakingAsked, Unmade> {
         self.make_as(|judging| caller(maker, judging), id, spec)
             .await
     }
@@ -117,13 +109,13 @@ where
     ///
     /// # Errors
     ///
-    /// [`Failure::Board`], [`Failure::Access`] or [`Failure::Flow`] where that store fails, the first busy too where a policy was kept twice as this read the one in force; and [`Failure::NoToken`] where the program could draw no bytes. Nothing is kept then, but where the connection went as the unit was finished, which leaves it unknown whether the pool was made; its token is then shown to nobody.
+    /// [`Unmade::Failed`] where nothing was kept: with [`Failure::Board`], [`Failure::Access`] or [`Failure::Flow`] where that store fails, the first busy too where a policy was kept twice as this read the one in force; and with [`Failure::NoToken`] where the program could draw no bytes. And [`Unmade::Unknown`] where the connection went as the unit was being kept, which leaves it unknown whether the pool was made; its token is then shown to nobody.
     pub async fn make_as(
         &self,
         asking: impl FnOnce(&Judging) -> Caller + Send,
         id: &Id,
         spec: PoolSpec,
-    ) -> Result<MakingAsked, Failure> {
+    ) -> Result<MakingAsked, Unmade> {
         let (access, board, pools) = (&self.access, &self.board, &self.pools);
         let drawn = self.means.drawn().ok_or(Failure::NoToken)?;
         let token = Token::made(TokenType::Pool, &self.organisation, &drawn);
@@ -164,7 +156,7 @@ where
         let whose = Bearer::Pool(id.clone());
         let kept = access.keep_token(unit, &token.hash(), &whose).await;
         let unit = kept.map_err(Failure::Access)?;
-        finish(board, unit).await.map_err(Failure::Board)?;
+        keep(board, unit).await?;
         tracing::info!(
             event = "flow.pool",
             outcome = "made",

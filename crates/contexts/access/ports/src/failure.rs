@@ -12,4 +12,39 @@ pub enum Failure {
     Misused(&'static str),
     /// What the store holds, or would write, breaks a bound of its shape, as the sentence says: a row that does not read, an id that another address holds, a token, a grant, a request to sign in or a browser's sign-in kept twice, an identity that another member is bound to, or a grant, a binding or a browser's sign-in of an actor who is no member; or the database failed in a way that no other case names, and the sentence says its code. The caller refuses with `bug`.
     Corrupt(String),
+    /// What the store of another context failed with, by that context's own code; never a failure that may pass, since busy and lost are the one database's. The caller refuses with `bug`.
+    AnotherStore {
+        /// The failure's code, a word of that context's.
+        code: &'static str,
+        /// What that store says of it, in a sentence.
+        sentence: String,
+    },
+}
+
+impl Failure {
+    /// Returns the failure's code, a word that names its case, and nothing of the sentence that the case holds: what a line about the failure, or the refusal of whoever met it, says of it. What another context's store failed with has that context's code.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Busy => "access_busy",
+            Self::Lost => "access_lost",
+            Self::Misused(_) => "access_misused",
+            Self::Corrupt(_) => "access_corrupt",
+            Self::AnotherStore { code, sentence: _ } => code,
+        }
+    }
+
+    /// Returns whether the same call, made again, may succeed: the store was busy, or was lost, and says nothing of what was asked.
+    #[must_use]
+    pub const fn may_pass(&self) -> bool {
+        match self {
+            Self::Busy | Self::Lost => true,
+            Self::Misused(_)
+            | Self::Corrupt(_)
+            | Self::AnotherStore {
+                code: _,
+                sentence: _,
+            } => false,
+        }
+    }
 }

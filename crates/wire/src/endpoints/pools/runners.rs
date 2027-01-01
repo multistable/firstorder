@@ -39,34 +39,34 @@ pub const RETIRE_AT: Address = Address {
 /// The rows of the four calls, in the order in which a runner (of a pool) first makes them.
 pub(in crate::endpoints) const ROWS: &[Endpoint] = &[
     called(
-        "runner-register",
+        ["runner-register", "register"],
         REGISTER_AT,
         ["RegisterCall", "RegisterAnswered"],
         "Makes the runner that calls its pool's active one, in the place of the one before it.",
     ),
     called(
-        "runner-claim",
+        ["runner-claim", "claim"],
         CLAIM_AT,
         ["ClaimCall", "ClaimAnswered"],
         "Tells the program which attempts the pool holds, and hands the pool new ones to start and those to remove. It answers at once where there is something to hand, and else waits for as long as the call says, 30 seconds at most, and answers with nothing where nothing came, or where the program stops.",
     ),
     called(
-        "runner-return",
+        ["runner-return", "return"],
         RETURN_AT,
         ["ReturnCall", "ReturnAnswered"],
         "Hands an attempt back that its runner lost, with what took it.",
     ),
     called(
-        "runner-retire",
+        ["runner-retire", "retire"],
         RETIRE_AT,
         ["RetireCall", "RetireAnswered"],
         "Says that the runner that calls makes no more calls, so that its pool has no active one until another registers.",
     ),
 ];
 
-/// Returns the row of the call of the act `act` at `address`, which `says` what it does, and whose body and answer are the definitions `body` and `answered` of the calls' contract.
+/// Returns the row of the call of the act `act` at `address`, which answers as `answers_as` and `says` what it does, and whose body and answer are the definitions `body` and `answered` of the calls' contract.
 const fn called(
-    act: &'static str,
+    [act, answers_as]: [&'static str; 2],
     address: Address,
     [body, answered]: [&'static str; 2],
     says: &'static str,
@@ -75,6 +75,7 @@ const fn called(
         collection: PoolSpec::COLLECTION,
         act,
         address,
+        answers_as,
         asks: Asks::Pool,
         opened_by: &[Credential::Pool],
         query: &[],
@@ -87,5 +88,6 @@ const fn called(
             definition: answered,
         }),
         says,
+        sent_by: None,
     }
 }

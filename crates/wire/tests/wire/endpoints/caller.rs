@@ -5,6 +5,7 @@ use firstorder_wire::Sample;
 use firstorder_wire::access::CallerView;
 use serde_json::{Value, json};
 
+use super::by_people_and_automations;
 use crate::contracts::{API, schema};
 
 /// The read by which a caller is told who they are is published as one that names no organisation, asks no permission and takes nothing, and that every credential of a person or of an automation opens.
@@ -12,7 +13,7 @@ use crate::contracts::{API, schema};
 /// Scenario: the endpoint `GET /v1/caller` of the committed contract is read, with the document's own description.
 ///
 /// Expected behavior:
-/// - it takes no parameter and no body, is under the scheme of a laptop's token and an automation's with no permission, and answers what the caller's contract states;
+/// - it takes no parameter and no body, is under the schemes of a laptop's token, an automation's and a browser's sign-in with no permission, and answers what the caller's contract states;
 /// - its description says that the credential's own organisation is the one that it answers for, that it says nothing of anybody else, and that whoever calls asks of themselves alone;
 /// - the document says that it is the one endpoint that a credential opens whose path names no organisation.
 #[test]
@@ -24,7 +25,7 @@ fn the_contract_holds_the_read_of_who_calls() {
 
     assert_eq!(caller["parameters"], json!([]));
     assert_eq!(caller.get("requestBody"), None);
-    assert_eq!(caller["security"], json!([{"token": []}]));
+    assert_eq!(caller["security"], by_people_and_automations(&[]));
     assert_eq!(
         caller["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
         "caller.json#/$defs/Answered"
@@ -38,7 +39,7 @@ fn the_contract_holds_the_read_of_who_calls() {
     }
     assert!(
         document.contains(
-            "which is the one endpoint that a credential opens whose path names no organisation, since it answers for the credential's own."
+            "One endpoint that a credential opens names no organisation in its path, since it answers for the credential's own."
         ),
         "{document}"
     );

@@ -48,21 +48,15 @@ where
     let parts = Parts { stores, public };
     let (creating, sending, reading) = (parts.clone(), parts.clone(), parts.clone());
     Router::new()
-        .merge(mounted(
-            CREATE_AT,
-            |_| "create",
-            move |asked, org, request| created(creating, asked, org, request),
-        ))
-        .merge(mounted(
-            COMMAND_AT,
-            |named: &OfCommand| &named.2,
-            move |asked, named, request| sent(sending, asked, named, request),
-        ))
-        .merge(mounted(
-            CARD_AT,
-            |_| "card",
-            move |asked, named, request| shown(reading, asked, named, request),
-        ))
+        .merge(mounted(CREATE_AT, move |asked, org, request| {
+            created(creating, asked, org, request)
+        }))
+        .merge(mounted(COMMAND_AT, move |asked, named, request| {
+            sent(sending, asked, named, request)
+        }))
+        .merge(mounted(CARD_AT, move |asked, named, request| {
+            shown(reading, asked, named, request)
+        }))
         .merge(listed::endpoints(parts.clone()))
         .merge(feed::endpoints(parts.clone()))
         .merge(objects::endpoints(parts.clone()))

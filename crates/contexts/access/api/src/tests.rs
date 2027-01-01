@@ -9,7 +9,7 @@ use access_application::{
 };
 use firstorder_http::Stop;
 use serde_json::json;
-use wire::Code;
+use wire::{Code, Refusal};
 
 use crate::ALL;
 use crate::opened::Unopened;
@@ -127,6 +127,44 @@ fn a_person_is_told_one_thing_for_every_case_of_one_kind() {
     }
 }
 
+/// The program's log says whose store failed a sign-in, by the failure's own code, since access's store and the board's are both written in as a person signs in, and whoever runs the program looks at the rows of the one that it names. One that was busy or lost is the one database's, and has access's word whichever store met it.
+///
+/// Scenario: the word of the log, and what the person is told, are asked for of each failure of access's store and of one of the board's that does not read, as a request begins, as it comes back and as a code is shown at `up`.
+///
+/// Expected behavior:
+/// - each has one word at all three, its own code: `access_busy`, `access_lost`, `access_misused`, `access_corrupt`, and `board_corrupt` of the board's;
+/// - the first two are told as `Busy`, and the others as `Bug`.
+#[test]
+fn a_store_that_failed_a_sign_in_is_named_by_its_own_code() {
+    let failures = || {
+        [
+            Failure::Busy,
+            Failure::Lost,
+            Failure::Misused("one"),
+            Failure::Corrupt("two".to_owned()),
+            Failure::AnotherStore {
+                code: "board_corrupt",
+                sentence: "three".to_owned(),
+            },
+        ]
+    };
+    let owed = [
+        ("access_busy", Told::Busy),
+        ("access_lost", Told::Busy),
+        ("access_misused", Told::Bug),
+        ("access_corrupt", Told::Bug),
+        ("board_corrupt", Told::Bug),
+    ];
+    for cases in [
+        begun(failures().map(NotBegun::Store)),
+        back(failures().map(NotBack::Store)),
+        shown(failures().map(Unopened::Store)),
+    ] {
+        let said: Vec<_> = cases.iter().map(|case| (case.word, case.told)).collect();
+        assert_eq!(said, owed);
+    }
+}
+
 /// Whoever shows a code at `up` and is not signed in is told what became of it, as far as they may know, and what to do next; and where the store did not answer, so that the code may be spent, what to do if it was.
 ///
 /// Scenario: what a person is answered is asked for, of an `up` that said no address, of a code that was used, of what reads as no code, of another code and of one that has ended, and of a store that did not answer in time and one whose connection went.
@@ -167,6 +205,28 @@ fn whoever_shows_a_code_at_up_is_told_what_became_of_it_and_what_to_do() {
         (Unopened::Store(Failure::Lost), &busy),
     ] {
         assert_eq!(why.stop(None), *told, "{why:?}");
+    }
+}
+
+/// An issuer that is away is told by one answer, whether it passes or stays so until somebody mends it: the log alone says which, since nobody who signs in can mend either.
+///
+/// Scenario: what a page is answered is asked for, of an issuer that cannot be reached as a request begins, and of one that answers as no issuer does.
+///
+/// Expected behavior:
+/// - each is `away`, for the reason `no_issuer`, with the sentence and the fix that this test writes out.
+#[test]
+fn an_issuer_that_is_away_has_one_reason_whoever_can_mend_it() {
+    let refusal = Refusal::new(
+        Code::Away,
+        "The issuer that people sign in at cannot be asked now, so nothing began.",
+    );
+    let told = Stop::of(
+        refusal.with_reason("no_issuer"),
+        "Ask to sign in again later; while it stays so, whoever runs the program finds in its log which case it is.",
+    );
+
+    for why in [Away::Unreachable, Away::Unreadable] {
+        assert_eq!(NotBegun::Away(why).stop(None), told, "{why:?}");
     }
 }
 

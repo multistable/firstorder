@@ -18,6 +18,19 @@ function judge(root: URL, path: string): System {
   return signedWith(root, path, SYSTEM) ?? SYSTEM;
 }
 
+/** The committed signed screens. */
+const COMMITTED = boards(ROOT)
+  .filter(({ path }) => path.startsWith(`${CANVAS}/`))
+  .map(({ path, text }) => ({ text, name: basename(path) }));
+
+/** What each of them is judged by, which is one for them all: the sheet beside them is read once. It is nothing where their canvas has no record. */
+const BESIDE = signedWith(ROOT, `${CANVAS}/sign-off.md`, SYSTEM);
+
+/** Returns each fault of a committed signed screen, with its line, or nothing where there is no sheet to judge it by. */
+function faultsBeside(text: string): string[] | undefined {
+  return BESIDE && signedFaults(text, BESIDE).map(({ line, says }) => `${line}: ${says}`);
+}
+
 /**
  * Every file of the signed screens is the one that was signed off, and each has its line in the
  * record.
@@ -51,14 +64,12 @@ test("a signed screen is kept byte for byte", () => {
  *
  * Scenario: one board draws a part of the additions and a class of its own, with no post-it, and a
  * part that only the sheet beside it defines, a part that no sheet defines and a raw colour. It is
- * judged in a canvas that carries the record `sign-off.md`, then in one that carries none. Last, the
- * committed signed screens are judged.
+ * judged in a canvas that carries the record `sign-off.md`, then in one that carries none.
  *
  * Expected behavior:
  * - with the record, the unknown part and the raw colour alone are refused;
  * - with none, there is no sheet beside the board to judge it by, and against the design system's
- *   the two additions and the part of the older sheet are refused too;
- * - the committed signed screens have no fault.
+ *   the two additions and the part of the older sheet are refused too.
  */
 test("a signed screen needs no post-it, and is refused for all else", () => {
   const source = board(
@@ -71,13 +82,6 @@ test("a signed screen needs no post-it, and is refused for all else", () => {
 
   const signed = judge(rooted(holding({ ...files, ...record })), path);
   const unsigned = judge(rooted(holding(files)), path);
-  const committed = boards(ROOT)
-    .filter((one) => one.path.startsWith(`${CANVAS}/`))
-    .flatMap((one) =>
-      signedFaults(one.text, judge(ROOT, one.path)).map(
-        ({ says }) => `${basename(one.path)}: ${says}`,
-      ),
-    );
 
   expect(signedFaults(source, signed).map(({ title }) => title)).toEqual([
     "board-colour",
@@ -91,7 +95,20 @@ test("a signed screen needs no post-it, and is refused for all else", () => {
     "board-part",
     "board-part",
   ]);
-  expect(committed).toEqual([]);
+});
+
+/**
+ * Every committed signed screen is drawn on the sheet that was signed off with it. Each is a test of
+ * its own, so that no number of boards outgrows the time that one test has.
+ *
+ * Scenario: the check `boards` reads each signed board against the sheet beside it and the type
+ * scale.
+ *
+ * Expected behavior:
+ * - there is a sheet that it was signed off with, and by that sheet the board has no fault.
+ */
+test.each(COMMITTED)("the signed screen $name is drawn on its sheet", ({ text }) => {
+  expect(faultsBeside(text)).toEqual([]);
 });
 
 /**

@@ -63,9 +63,10 @@ pub(crate) const GRANTED: [(&str, &str, &str); 46] = [
     ),
     // `signing_in` and `of_member`, which find members alone.
     (TestDatabase::ROLES.callers, "members", "SELECT"),
-    // `token` and `route`, which read whether the organisation was removed; `signing_in` and
-    // `of_member`, which find no member of one that was, `keep_request`, which keeps no
-    // request for one, and `sign_in`, which finds no sign-in of one.
+    // `token` and `route`, which read whether the organisation was removed;
+    // `organisation_is_there`, which reads whether it is kept too; `signing_in` and
+    // `of_member`, which find no member of one that was removed, `keep_request`, which keeps
+    // no request for one, and `sign_in`, which finds no sign-in of one.
     (TestDatabase::ROLES.callers, "organisations", "SELECT"),
     // `revoke_grant`, as a grant is revoked.
     (TestDatabase::ROLES.callers, "revocations", "INSERT"),

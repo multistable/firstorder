@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 
+use super::by_people_and_automations;
 use crate::contracts::{API, schema};
 
 /// The two reads of the repositories are published as one that lists them a page at a time and one that names a repository, each answered as the repositories' own contract says.
@@ -38,7 +39,10 @@ fn the_contract_holds_the_two_reads_of_the_repositories() {
             .map(|name| json!({"$ref": format!("#/components/parameters/{name}")}))
             .collect();
         assert_eq!(read["parameters"], json!(taken), "{path}");
-        assert_eq!(read["security"], json!([{"token": ["repository.read"]}]));
+        assert_eq!(
+            read["security"],
+            by_people_and_automations(&["repository.read"])
+        );
         assert_eq!(read.get("requestBody"), None);
         assert_eq!(
             shape("200"),

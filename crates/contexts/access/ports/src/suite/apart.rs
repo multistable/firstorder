@@ -21,10 +21,10 @@ use crate::{
 
 /// A unit bound to another organisation than the store's, or to none, is misused by each call that writes or reads in a unit, and by its finishing, by the port's one sentence for it, and keeps nothing.
 ///
-/// Scenario: `acme`'s store is handed units bound to `beta`, one for each call that [`asked_of_each`] lists, then units bound to none, one for each of the same twenty-six; none of them has taken a lock, so that each call that comes only after one would refuse the unit for its order too, were its organisation not asked first; last, it is asked to finish a unit bound to `beta` in which `beta`'s store kept Grace's actor 2, and a unit bound to none; the actors of Grace's address are then read in `acme` and in `beta`.
+/// Scenario: `acme`'s store is handed units bound to `beta`, one for each call that [`asked_of_each`] lists, then units bound to none, one for each of the same twenty-seven; none of them has taken a lock, so that each call that comes only after one would refuse the unit for its order too, were its organisation not asked first; last, it is asked to finish a unit bound to `beta` in which `beta`'s store kept Grace's actor 2, and a unit bound to none; the actors of Grace's address are then read in `acme` and in `beta`.
 ///
 /// Expected behavior:
-/// - each of the fifty-four calls is `Misused` of [`NOT_ITS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
+/// - each of the fifty-six calls is `Misused` of [`NOT_ITS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
 /// - no actor of Grace's address is kept in either: the unit of `beta` that `acme`'s store was asked to finish keeps nothing.
 ///
 /// # Panics
@@ -56,12 +56,12 @@ pub async fn a_unit_of_another_organisation_or_of_none_is_misused<S: Stores>(sto
     );
 
     let refused = Some(Failure::Misused(NOT_ITS_ORGANISATIONS));
-    assert_eq!(met, vec![refused; 54]);
+    assert_eq!(met, vec![refused; 56]);
     assert!(in_acme.is_empty(), "{in_acme:?}");
     assert!(in_beta.is_empty(), "{in_beta:?}");
 }
 
-/// Returns what each call of a unit but its finishing and an organisation's making fails with, each in a unit of its own that `begun` begins: it asks for the platform's actor, for the builds' and for Grace's, to keep the actor 1 as a member, to lock the tokens, whether Grace holds a live token, to keep the token 1 for the actor 1, to lock the grants, for the actor 1's grants and for the grant 1, to keep the grant 1 to the actor 1, and to revoke it, for the unit's time, for whoever signs in by an identity and Grace's address, for the member who is the actor 1, to keep that one as bound to the identity, to keep a request to sign in to `acme`, to take it by its state and its own secret, to keep a browser's sign-in of the actor 1, to end it, to end every one of theirs, to keep an automation as the actor 1, to keep the consent 1, to lock it, to bind its installation, and to end it.
+/// Returns what each call of a unit but its finishing and an organisation's making fails with, each in a unit of its own that `begun` begins: it asks for the platform's actor, for the builds' and for Grace's, to keep the actor 1 as a member, to lock the tokens, whether Grace holds a live token, to keep the token 1 for the actor 1, to lock the grants, for the actor 1's grants and for the grant 1, to keep the grant 1 to the actor 1, and to revoke it, for the unit's time, whether the organisation is there, for whoever signs in by an identity and Grace's address, for the member who is the actor 1, to keep that one as bound to the identity, to keep a request to sign in to `acme`, to take it by its state and its own secret, to keep a browser's sign-in of the actor 1, to end it, to end every one of theirs, to keep an automation as the actor 1, to keep the consent 1, to lock it, to bind its installation, and to end it.
 async fn asked_of_each<S: SignIns + Automations + Installations, B: Future<Output = S::Unit>>(
     store: &S,
     begun: impl Fn() -> B,
@@ -100,6 +100,7 @@ async fn asked_of_each<S: SignIns + Automations + Installations, B: Future<Outpu
             .err(),
         store.revoke_grant(begun().await, id, actor(1)).await.err(),
         store.now(begun().await).await.err(),
+        store.organisation_is_there(begun().await).await.err(),
         store
             .signing_in(begun().await, &whose, Some(&grace))
             .await
