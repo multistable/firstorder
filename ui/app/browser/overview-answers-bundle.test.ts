@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // What an answer to an ask of Overview does, as the built app draws it in the pinned browser: when its row goes,
-// where the focus is then, and what the next press is taken for.
+// where the focus is then, what the next press is taken for, and what is left of it for another reader.
 // `pnpm --dir ui run screens` runs it.
-import { type Browser, type Page, started } from "firstorder-ui-tools/browser";
+import { type Browser, open, ORIGIN, type Page, started } from "firstorder-ui-tools/browser";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
 import { STILL } from "../src/shell/holding.tsx";
+import { CALLER } from "../tests/helpers/card.ts";
 import { askedCard, waiting } from "../tests/helpers/work.ts";
 import {
   ACCEPTANCE,
@@ -219,5 +220,62 @@ test("each answer gives the focus to the ask that follows it", async () => {
   await shut();
 
   expect(stood.map((words) => /QUI-\d+/u.exec(words)?.[0])).toEqual(["QUI-5", "QUI-12", "QUI-5"]);
+  expect(wrong).toEqual([]);
+});
+
+/** Has the server refuse each sign-off, and answer each accept by a line that the log is not read at as long as a test runs. Returns the keys of the accepts. */
+function keepsWaiting(server: Server): (string | null)[] {
+  const keys: (string | null)[] = [];
+  server.instead = ({ to, key }) => {
+    if (to.endsWith("/accept")) {
+      keys.push(key);
+      return wrote(900);
+    }
+    return to.includes("/check") ? refusal("stale", "conflict", "It moved on.") : undefined;
+  };
+  return keys;
+}
+
+/** Ben Ode, who reads in the same organisation. */
+const BEN = { ...CALLER, actor: "a-ben", name: "Ben Ode", address: "ben@quillmoor.example" };
+
+/**
+ * A page is one person's: as another signs in in the same browser it begins anew, with nothing of the last reader's.
+ *
+ * Scenario: an accept of the reader's wrote a line that the log is not read at yet, so that it is said to be
+ * sending, and a sign-off of theirs was refused. Ben signs in in another window, and opens the app there. Nothing is
+ * written. He presses Accept in the first window.
+ *
+ * Expected behavior:
+ * - the first page is Ben's with no wait for its next asking, and has no mark, no refusal and no focus;
+ * - his press is taken, under a key of its own.
+ */
+test("a page begins anew for another reader, with nothing of the last one's", async () => {
+  const { page, server, wrong, passes, settles, shut } = await opened(browser, DAY);
+  await row(page, "QUI-2").waitFor();
+  await passes(STILL);
+  const keys = keepsWaiting(server);
+  await row(page, "QUI-9").getByRole("button", { name: "Sign off" }).press("Enter");
+  await row(page, "QUI-9").getByRole("alert").waitFor();
+  await passes(STILL);
+  await row(page, "QUI-2").getByRole("button", { name: "Accept" }).press("Enter");
+  await row(page, "QUI-2").getByRole("status").waitFor();
+  server.work = { ...DAY, caller: BEN };
+  const other = await open(page.context(), `${ORIGIN}/`);
+  await settles(row(other, "QUI-2"), 1);
+  await settles(page.getByText("BO", { exact: true }), 1);
+  await settles(row(page, "QUI-2"), 1);
+  const stands = {
+    marks: await page.locator("main").getByRole("status").count(),
+    refusals: await page.getByRole("alert").count(),
+    focus: await page.evaluate(() => document.activeElement?.tagName),
+  };
+  await passes(STILL);
+  await row(page, "QUI-2").getByRole("button", { name: "Accept" }).press("Enter");
+  await expect.poll(() => keys.length, PATIENCE).toBe(2);
+  await shut();
+
+  expect(stands).toEqual({ marks: 0, refusals: 0, focus: "BODY" });
+  expect(new Set(keys).size).toBe(2);
   expect(wrong).toEqual([]);
 });

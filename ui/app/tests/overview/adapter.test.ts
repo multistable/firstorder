@@ -6,7 +6,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { type Facts, overviewOf } from "../../src/pages/overview/adapter/adapter.ts";
 import type { Asked, Stands } from "../../src/pages/overview/port.ts";
-import type { Read } from "../../src/shell/again.ts";
+import type { Calls, Read } from "../../src/shell/again.ts";
 import { sender } from "../../src/shell/calls.ts";
 import { type Answers, CALLER } from "../helpers/card.ts";
 import { CREDENTIALS } from "../helpers/read.ts";
@@ -20,22 +20,21 @@ afterEach(() => {
 /** Where the server answers of the reader's organisation. */
 const ORG = "GET /v1/orgs/quillmoor";
 
-/** What a reading of a page gave, what it gave early, and what was asked for it. */
+/** What a reading of a page gave, whose it said before that the page is, and what was asked for it. */
 interface Was {
   readonly reading: Read<Facts>;
-  readonly early: readonly Facts[];
+  readonly who: Awaited<ReturnType<Calls<Facts>["who"]>>;
   readonly asked: readonly string[];
 }
 
-/** Reads the whole page from a server that answers so. */
+/** Reads the whole page from a server that answers so: whose it is, and then all else where that was said. */
 async function read(answers: Answers): Promise<Was> {
   const asked = serve(answers);
-  const early: Facts[] = [];
   const { calls } = overviewOf(CREDENTIALS, sender(), vi.fn<() => void>());
-  const reading = await calls.whole((facts) => {
-    early.push(facts);
-  });
-  return { reading, early, asked: asked.map(({ to }) => to) };
+  const who = await calls.who();
+  const reading: Read<Facts> =
+    "message" in who ? { kind: "refused", refused: who } : await calls.whole();
+  return { reading, who, asked: asked.map(({ to }) => to) };
 }
 
 /** Returns how the page of a reading stands, or the kind of a reading that gives no page. */
@@ -232,32 +231,6 @@ test.for(STANDS)("a day with %s stands so", async ([, work, stands]) => {
   expect(standsOf(reading)).toEqual(stands);
 });
 
-/**
- * Whether there ever was a card is asked only where nothing tells it, and no further than the first line that does.
- *
- * Scenario: a day is read with nothing open, whose feed the server gives two lines to a page: first the
- * organisation's own, then that of a card, and then more than a page of others. A day with an ask that waits is
- * read, and one with a piece open.
- *
- * Expected behavior:
- * - the first asks for two pages of the feed, and for no third;
- * - the two others ask for none.
- */
-test("whether a card ever was is asked only where nothing is open and nothing waits", async () => {
-  const lines = [LINES.made, LINES.made, LINES.work, LINES.made, LINES.made];
-  const days = [
-    await read(working({ lines, most: 2 })),
-    await read(working({ lines, asks: [waiting(1, "signoff")] })),
-    await read(working({ lines, cards: CARDS })),
-  ];
-
-  expect(days.map(({ asked }) => asked.filter((to) => to.includes("/feed")))).toEqual([
-    [`${ORG}/feed`, `${ORG}/feed?after=2`],
-    [],
-    [],
-  ]);
-});
-
 /** Who may read the page, and what its bar is to say of them. */
 const READERS = [
   [
@@ -285,16 +258,17 @@ const READERS = [
  * zone; and by somebody who has an address alone, in one that goes by its id.
  *
  * Expected behavior:
- * - the facts that are known early have the organisation and the person, each by its name, or else by its id and
- *   by their address, and the day as one that is being read;
+ * - whose the page is is said by the ids of the two, and the facts that go with it have the organisation and the
+ *   person, each by its name, or else by its id and by their address, and the day as one that is being read;
  * - the facts of the day have the same, with the place that the log had as the asks were read.
  */
 test.for(READERS)("a reader with %s is told so, and early", async ([, caller, frame]) => {
-  const { reading, early } = await read(working({ caller, cards: CARDS, place: 41 }));
+  const { reading, who } = await read(working({ caller, cards: CARDS, place: 41 }));
 
-  expect(early).toEqual([
-    { ...frame, stands: { kind: "reading" }, acts: expect.any(Object) as unknown },
-  ]);
+  expect(who).toEqual({
+    whose: { organisation: "quillmoor", actor: CALLER.actor },
+    facts: { ...frame, stands: { kind: "reading" }, acts: expect.any(Object) as unknown },
+  });
   expect(reading).toEqual({
     kind: "read",
     facts: {
@@ -369,7 +343,7 @@ function brokenAt(call: string, answer: ReturnType<Answers>, answers: Answers): 
  *
  * Scenario: two asks wait, one to a page, and seven cards are open. The server refuses one call of the
  * reading, each in its turn, and answers every other; and so where nothing answers that one. A day with nothing
- * open is read so too, whose feed is refused.
+ * open is read so too, where the list of every card is refused, and then the feed.
  *
  * Expected behavior:
  * - each reading is refused, with the server's words as it wrote them, or with the TypeScript client's
@@ -383,10 +357,15 @@ test.for(FAILS)("a server that %s gives no day", async ([, answer, refused]) => 
     const { reading } = await read(brokenAt(call, answer, working(DAY)));
     readings.push(reading);
   }
-  const { reading } = await read(brokenAt(`${ORG}/feed`, answer, working({})));
-  readings.push(reading);
+  for (const call of [`${ORG}/cards?limit=1`, `${ORG}/feed`]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- as above
+    const { reading } = await read(brokenAt(call, answer, working({})));
+    readings.push(reading);
+  }
 
-  expect(readings).toEqual([...CALLS, "the feed"].map(() => ({ kind: "refused", refused })));
+  expect(readings).toEqual(
+    [...CALLS, "every card", "the feed"].map(() => ({ kind: "refused", refused })),
+  );
 });
 
 /** Returns what refuses each of these calls, with the call as the refusal's words, and answers every other as it did. */
@@ -424,8 +403,8 @@ test("of several calls that are refused the first is the refusal", async () => {
 /**
  * Where the log stands is asked for by one call, in the organisation that the page was read of.
  *
- * Scenario: a page is read, and its place is asked for three times: as the server answers, as it refuses and as
- * nothing answers. Then the sign-in is over; and so for a page that was never read.
+ * Scenario: whose a page is is read, and its place is asked for three times: as the server answers, as it refuses
+ * and as nothing answers. Then the sign-in is over; and so for a page that was never read.
  *
  * Expected behavior:
  * - the first is the number of the log's last line, by one call for a page of one ask, and the others the
@@ -436,7 +415,7 @@ test("where the log stands is asked for by one call, and the sign-in is that of 
   const leave = vi.fn<(organisation: string | undefined) => void>();
   const { calls } = overviewOf(CREDENTIALS, sender(), leave);
   serve(working({ place: 41 }));
-  await calls.whole(vi.fn<() => void>());
+  await calls.who();
   const asked = serve(working({ place: 42, asks: [waiting(1, "signoff"), waiting(2, "signoff")] }));
   const places = [await calls.place()];
   serve(() => WENT);

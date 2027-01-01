@@ -57,8 +57,8 @@ export interface Asked {
 export type Wants =
   /** Their sign-off of what a piece made. */
   | { readonly kind: "sign-off" }
-  /** Their acceptance of a piece's brief, or of a plan as it was revised. */
-  | { readonly kind: "acceptance" }
+  /** Their acceptance of a piece's brief, or of a plan as it was revised. Where the server does not read the piece, it is `unread`, and takes no yes here. */
+  | { readonly kind: "acceptance"; readonly unread?: true }
   /** Their word on a piece that spent its budget, which they may raise to a sum in whole dollars. */
   | { readonly kind: "budget"; readonly to: number }
   /** Their answer, one of those that it offers. It offers none where words of their own would answer it, or something that the page does not know. */
@@ -80,8 +80,9 @@ export interface Project {
 
 /** What the page may do about an ask, by the page's name for it: each is one call, and gives the server's refusal where there is one. An act that is absent has no press. */
 export interface Acts {
-  /** Signs off the piece as the page draws it. It is refused where anything was written about the piece since. */
+  /** Signs off the piece as it stood when the reader was asked: as its row first came, or as they read it again since. It is refused where anyone else wrote about the piece since. */
   readonly signOff: (ask: string) => Done;
+  /** Accepts the brief as it stood when the reader was asked, in the same way. It is refused where the brief was written anew since. */
   readonly accept: (ask: string) => Done;
   /** Raises the budget to the sum that the ask names. No command does yet. */
   readonly raise?: (ask: string) => Done;

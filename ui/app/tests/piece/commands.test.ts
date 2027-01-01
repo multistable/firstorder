@@ -348,8 +348,9 @@ async function onOverview(revision: number, send: Send) {
     }),
   );
   serve(working({ cards: [listed(1, "platform", "working")], asks }));
-  const nothing = vi.fn<() => void>();
-  const day = await overviewOf(CREDENTIALS, send, nothing).calls.whole(nothing);
+  const { calls } = overviewOf(CREDENTIALS, send, vi.fn<() => void>());
+  await calls.who();
+  const day = await calls.whole();
   return day.kind === "read" ? unanswered(OF_OVERVIEW, day.facts.acts) : [];
 }
 

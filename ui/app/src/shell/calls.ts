@@ -48,45 +48,90 @@ export function written({ error }: { readonly error: Refusal }): RefusalDrawn {
   };
 }
 
-/** Reads the feed a page at a time, every line of it or those about one card, to the first line that is `enough`, with it, or to the last; or gives the refusal of the page that was refused. */
-async function linesUntil(
+/** How long a call of a reading may take before it counts as one that nothing answered: a connection that is gone may say nothing for minutes. */
+export const PATIENCE = 30_000;
+
+/**
+ * Returns what a call gives, or fails once it took too long, as a call that nothing answered does. The time is
+ * that of one call, so that a server that is slow and answers each is read to the end; and the reading that
+ * made a call which is given up ends there, so that it asks nothing more beside the next. What the call gives
+ * after that is dropped.
+ */
+export async function inTime<Given>(call: Promise<Given>): Promise<Given> {
+  const late = Promise.withResolvers<never>();
+  const timer = setTimeout(() => {
+    late.reject(new Unanswered("Nothing answered in time."));
+  }, PATIENCE);
+  try {
+    return await Promise.race([call, late.promise]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Where in the feed a page of it is read, and whether it is the lines about one card or every line. */
+interface FeedAt {
+  readonly org: string;
+  readonly ofCard?: string;
+  readonly after: number | undefined;
+}
+
+/** A page of the feed, as far as it was read. */
+interface FeedRead {
+  readonly lines: readonly FeedItem[];
+  /** Whether it was read to a line that is enough, and no further. */
+  readonly isEnough: boolean;
+  /** Whether another page stands after it, and the line after which that one begins. */
+  readonly isMore: boolean;
+  readonly after: number | undefined;
+}
+
+/** Reads a page of the feed to the first line that is `enough`, with it, or to the page's end; or gives its refusal. */
+async function feedPage(
   enough: (line: FeedItem) => boolean,
   credentials: Credentials,
-  at: { readonly org: string; readonly ofCard?: string },
+  { after, ...at }: FeedAt,
+): Promise<FeedRead | RefusalDrawn> {
+  const page = await feed.read(credentials, { ...at, ...(after === undefined ? {} : { after }) });
+  if ("ok" in page) {
+    return written(page);
+  }
+  const lines: FeedItem[] = [];
+  let [isMore, next] = [false, after];
+  for await (const { item, end } of page) {
+    if (item !== undefined) {
+      lines.push(item);
+      if (enough(item)) {
+        return { lines, isEnough: true, isMore, after: next };
+      }
+    }
+    if (end !== undefined) {
+      [isMore, next] = [end.why === "limit", end.after];
+    }
+  }
+  return { lines, isEnough: false, isMore, after: next };
+}
+
+/** Reads every line about a card, or gives the refusal of the page that was refused. */
+export async function linesOf(
+  credentials: Credentials,
+  org: string,
+  card: string,
 ): Promise<FeedItem[] | RefusalDrawn> {
   const lines: FeedItem[] = [];
   let after: number | undefined;
   for (;;) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- a page says where the next one begins
-    const page = await feed.read(credentials, { ...at, ...(after === undefined ? {} : { after }) });
-    if ("ok" in page) {
-      return written(page);
+    const page = await inTime(feedPage(() => false, credentials, { org, ofCard: card, after }));
+    if ("message" in page) {
+      return page;
     }
-    let why = "";
-    // oxlint-disable-next-line eslint/no-await-in-loop -- as above
-    for await (const { item, end } of page) {
-      if (item !== undefined) {
-        lines.push(item);
-        if (enough(item)) {
-          return lines;
-        }
-      }
-      why = end?.why ?? why;
-      after = end?.after ?? after;
-    }
-    if (why !== "limit") {
+    lines.push(...page.lines);
+    if (!page.isMore) {
       return lines;
     }
+    ({ after } = page);
   }
-}
-
-/** Reads every line about a card, or gives the refusal of the page that was refused. */
-export function linesOf(
-  credentials: Credentials,
-  org: string,
-  card: string,
-): Promise<FeedItem[] | RefusalDrawn> {
-  return linesUntil(() => false, credentials, { org, ofCard: card });
 }
 
 /** Returns whether a line of the feed is about a card. The others are the organisation's own, as that of its making. */
@@ -94,13 +139,32 @@ function isWork({ card }: FeedItem): boolean {
   return card !== undefined;
 }
 
-/** Reads the feed to its first line about a card, and returns whether it has one that its reader may read; or gives the refusal of the page that was refused. */
-export async function anyWork(
+/**
+ * Returns what says whether an organisation never had a card, by the feed as its reader may read it; or gives
+ * the refusal of the page that was refused. It is no where a line is about a card, and where the reader may read
+ * no line at all: who may read the organisation's making and nothing after it knows that nothing came after it,
+ * and who may read nothing knows nothing. A page that was looked through is not read again, so each asking goes
+ * on where the last one ended.
+ */
+export function asksWhetherNew(
   credentials: Credentials,
-  org: string,
-): Promise<boolean | RefusalDrawn> {
-  const lines = await linesUntil(isWork, credentials, { org });
-  return Array.isArray(lines) ? lines.some((line) => isWork(line)) : lines;
+): (org: string) => Promise<boolean | RefusalDrawn> {
+  let after: number | undefined;
+  let [wasWork, wasAny] = [false, false];
+  return async (org) => {
+    let isMore = true;
+    while (isMore && !wasWork) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- as above
+      const page = await inTime(feedPage(isWork, credentials, { org, after }));
+      if ("message" in page) {
+        return page;
+      }
+      wasWork = page.isEnough;
+      wasAny ||= page.lines.length > 0;
+      ({ isMore, after } = page);
+    }
+    return wasAny && !wasWork;
+  };
 }
 
 /**

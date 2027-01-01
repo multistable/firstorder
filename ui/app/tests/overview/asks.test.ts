@@ -31,8 +31,9 @@ async function read(
 ): Promise<{ reading: Read<Facts>; asked: Request[] }> {
   const cards = [listed(1, "platform", "working")];
   const asked = serve(working({ cards, asks, most, unbriefed }));
-  const nothing = vi.fn<() => void>();
-  const reading = await overviewOf(CREDENTIALS, send, nothing).calls.whole(nothing);
+  const { calls } = overviewOf(CREDENTIALS, send, vi.fn<() => void>());
+  await calls.who();
+  const reading = await calls.whole();
   return { reading, asked };
 }
 
@@ -176,6 +177,66 @@ test.for(PRESSLESS)("%s is given with its words, and no answer", async ([, asked
   expect(factsOf(reading).stands).not.toHaveProperty("unsaid");
 });
 
+/** Returns the refusal of one card, as the server writes it, by its code. */
+function unread(code: string, retryable = false): object {
+  const error = { code, class: "conflict", message: "The card does not read.", retryable };
+  return { ok: false, command: "show", error, fix: "Ask later.", next_actions: [] };
+}
+
+/** Reads a day on which three asks wait, the second of them for the yes to the brief of a card that is refused so. */
+async function readBeside(refused: object): Promise<Read<Facts>> {
+  const asks = [waiting(1, "acceptance"), waiting(2, "acceptance"), waiting(3, "signoff")];
+  const answers = working({ asks });
+  serve((asked) => (asked.to === "GET /v1/orgs/quillmoor/cards/c-2" ? refused : answers(asked)));
+  const { calls } = overviewOf(CREDENTIALS, sender(), vi.fn<() => void>());
+  await calls.who();
+  return calls.whole();
+}
+
+/**
+ * A card that the server does not read holds up its own ask alone.
+ *
+ * Scenario: three asks wait, the second of them for the yes to a brief. The server does not read that card, since a
+ * newer one wrote on it, or by a fault of its own.
+ *
+ * Expected behavior:
+ * - the day is read, and each of the three stands with its words, in its place;
+ * - the second is said to be of a card that is not read, and an accept of it sends nothing; the first is as any.
+ */
+test.for(["newer_card", "bug"])(
+  "an ask of a card that is refused with %s holds up no other",
+  async (code) => {
+    const reading = await readBeside(unread(code));
+    const ended = await factsOf(reading).acts.accept("2");
+
+    expect(asksOf(reading).map(({ ask, says, wants }) => [ask, says, wants])).toEqual([
+      ["1", "Its checks passed.", { kind: "acceptance" }],
+      ["2", "Its checks passed.", { kind: "acceptance", unread: true }],
+      ["3", "Its checks passed.", { kind: "sign-off" }],
+    ]);
+    expect(ended).toHaveProperty("message");
+  },
+);
+
+/**
+ * A refusal that is of no single card is that of the day, whichever call it answers.
+ *
+ * Scenario: three asks wait, and the read of one's card is refused since the sign-in is over, since the
+ * organisation is the reader's no more, and since the server is busy.
+ *
+ * Expected behavior:
+ * - no day is given, but that refusal.
+ */
+test.for([
+  ["not_signed_in", false],
+  ["no_organisation", false],
+  ["busy", true],
+] as const)("a card that is refused with %s gives no day", async ([code, retryable]) => {
+  const reading = await readBeside(unread(code, retryable));
+
+  expect(reading).toMatchObject({ kind: "refused", refused: { code } });
+});
+
 /** What may wait that the reader gets no words of. */
 const UNSAID: readonly (readonly [string, Waiting])[] = [
   ["an ask whose words are left out", wordless()],
@@ -246,7 +307,7 @@ const FOUR = [
  * Expected behavior:
  * - each of the four sends its own command to its own ask's card, under a key of its own, and is done;
  * - the acceptance names the revision of the card's brief, and not how many lines are about the card;
- * - the sign-off sets the check that a landing reads, and names the card's revision as it was read;
+ * - the sign-off sets the check that a landing reads, and names the card's revision as it was first read;
  * - the page is given no other act, so that it has no press for one that no command is.
  */
 test("each act is one command to the card of its ask", async () => {
@@ -381,42 +442,6 @@ test("an acceptance on a card with no brief names the first revision", async () 
   expect(asked.map(({ to, body }) => [to, body])).toEqual([
     [`${CARD(2)}/accept`, { brief_revision: 1 }],
   ]);
-});
-
-/**
- * A sign-off is of the piece as the page was read, and is refused once anything was written about it since.
- *
- * Scenario: a sign-off waits as the day is read. A line is then written about its card, as a comment is, and
- * the reader signs off by the page that they have. The day is read again, and they sign off again.
- *
- * Expected behavior:
- * - the first is refused in the server's words, which say that the card moved on, and the second is done;
- * - each names the card's revision as its own reading had it, under a key of its own.
- */
-test("a sign-off is refused where the card moved on since the page was read", async () => {
-  const send = sender();
-  const before = factsOf((await read([waiting(3, "signoff")], { send })).reading);
-  const moved = [waiting(3, "signoff", { card: { ...askedCard(3), revision: 44 } })];
-  const first = serve(working({ asks: moved }));
-  const refused = await before.acts.signOff("3");
-  const { reading, asked } = await read(moved, { send });
-  asked.length = 0;
-  const done = await factsOf(reading).acts.signOff("3");
-
-  expect(refused).toEqual({
-    message:
-      "The card is at revision 44, and the command expected 43. Read the card again, and send what is still wanted under a new key.",
-    code: "stale",
-    class: "conflict",
-    retryable: false,
-  });
-  expect(done).toBe("done");
-  const sent = [...first, ...asked];
-  expect(sent.map(({ to }) => to)).toEqual([
-    `${CARD(3)}/check?expect=43`,
-    `${CARD(3)}/check?expect=44`,
-  ]);
-  expect(new Set(sent.map(({ key }) => key)).size).toBe(2);
 });
 
 /**

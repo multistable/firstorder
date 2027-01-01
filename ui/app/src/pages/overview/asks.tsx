@@ -60,7 +60,7 @@ function answers(asked: Asked, { asks, port, holding }: Among): readonly Answer[
       ];
     case "acceptance":
       return [
-        ...taken("Accept", "person", "accept", () => accept(ask)),
+        ...taken("Accept", "person", "accept", wants.unread ? undefined : () => accept(ask)),
         ...opens("Ask for changes"),
       ];
     case "budget": {

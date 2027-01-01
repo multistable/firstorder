@@ -8,7 +8,7 @@ import type { CardsPage } from "firstorder/contracts/cards-page";
 import type { Credentials } from "firstorder/send";
 import type { RefusalDrawn } from "firstorder-kit/refusal";
 
-import { written } from "../../../shell/calls.ts";
+import { inTime, written } from "../../../shell/calls.ts";
 
 /** How many open cards of a list stand in each role that one stands in, over all of its pages. */
 export type Columns = CardsPage["columns"];
@@ -35,10 +35,9 @@ export async function shownBoards(
   let after: string | undefined;
   do {
     // oxlint-disable-next-line eslint/no-await-in-loop -- a page says after which board the next one begins
-    const page = await boards.list(credentials, {
-      org,
-      ...(after === undefined ? {} : { afterId: after }),
-    });
+    const page = await inTime(
+      boards.list(credentials, { org, ...(after === undefined ? {} : { afterId: after }) }),
+    );
     if (!page.ok) {
       return written(page);
     }
@@ -54,6 +53,20 @@ export async function counted(
   org: string,
   { id, spec }: Board,
 ): Promise<BoardRead | RefusalDrawn> {
-  const page = await cards.list(credentials, { org, ofBoard: id, limit: 1 });
+  const page = await inTime(cards.list(credentials, { org, ofBoard: id, limit: 1 }));
   return page.ok ? { id, name: spec.name ?? id, columns: page.result.columns } : written(page);
+}
+
+/** Returns whether a card of these counts is open. */
+export function isAnyOpen(columns: Columns): boolean {
+  return columns.some(({ cards: open }) => open > 0);
+}
+
+/** Returns whether the reader may read a card that is open, on whatever board that is not hidden, or gives the refusal. A guest is listed no board, and may read the cards that they reported or own all the same. */
+export async function isAnyAtWork(
+  credentials: Credentials,
+  org: string,
+): Promise<boolean | RefusalDrawn> {
+  const page = await inTime(cards.list(credentials, { org, limit: 1 }));
+  return page.ok ? isAnyOpen(page.result.columns) : written(page);
 }

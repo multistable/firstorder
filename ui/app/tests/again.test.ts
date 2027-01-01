@@ -6,99 +6,28 @@ import type { RefusalDrawn } from "firstorder-kit/refusal";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { Again, type Calls, EVERY, LONGEST, type Read, useAgain } from "../src/shell/again.ts";
+import {
+  Again,
+  type Calls,
+  EVERY,
+  LONGEST,
+  type Read,
+  useAgain,
+  type Who,
+} from "../src/shell/again.ts";
 import { running } from "./helpers/hook.ts";
+import { ADA, gone, open, type Page, passes, stands, START } from "./helpers/open.ts";
 
-/** When each test begins. */
-const START = "2026-12-10T14:20:00.000Z";
-
-/** What stands for the browser's document: whether its window is shown, and what hears that this changed. */
-class Page extends EventTarget {
-  visibilityState = "visible";
-
-  /** Shows the window or hides it, and says so. */
-  turns(visibilityState: "visible" | "hidden"): void {
-    this.visibilityState = visibilityState;
-    this.dispatchEvent(new Event("visibilitychange"));
-  }
-}
-
-let page = new Page();
-let network = new EventTarget();
+let page: Page;
+let network: EventTarget;
 
 beforeEach(() => {
-  vi.useFakeTimers({ now: new Date(START) });
-  page = new Page();
-  network = new EventTarget();
-  vi.stubGlobal("document", page);
-  vi.stubGlobal("addEventListener", network.addEventListener.bind(network));
+  ({ page, network } = stands());
 });
 
 afterEach(() => {
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
+  gone();
 });
-
-/** What a call of the server ends as in place of its answer: a refusal, no answer for as long as the test runs, or a fault of the code's own. */
-type Ends = RefusalDrawn | "never" | Error;
-
-/** A server whose log the test writes, and a page that is kept right by it. */
-interface Open {
-  /** What was asked since this was last read: the place of the log, or the whole page. */
-  readonly asked: () => string[];
-  /** The log's last line, and what each call ends as in place of its answer. */
-  readonly server: { place: number | undefined; ends: Ends | undefined };
-  readonly again: Again<string>;
-  readonly signedOut: ReturnType<typeof vi.fn<() => void>>;
-  /** Ends the following. */
-  readonly leave: () => void;
-}
-
-/** Returns what a call ends as. */
-async function ended<Answer>(
-  ends: Ends | undefined,
-  answer: Answer,
-): Promise<Answer | RefusalDrawn> {
-  if (ends === "never") {
-    return Promise.withResolvers<never>().promise;
-  }
-  if (ends instanceof Error) {
-    throw ends;
-  }
-  await Promise.resolve();
-  return ends ?? answer;
-}
-
-/** Opens a page whose facts are a text, `day` with the log's last line, and follows it. */
-function open(): Open {
-  const calls: string[] = [];
-  const server: Open["server"] = { place: 1, ends: undefined };
-  const signedOut = vi.fn<() => void>();
-  const all: Calls<string> = {
-    whole: async (early): Promise<Read<string>> => {
-      calls.push("whole");
-      const { place, ends } = server;
-      early("who");
-      const facts = await ended(ends, `day ${String(place)}`);
-      return typeof facts === "string"
-        ? { kind: "read", facts, place }
-        : { kind: "refused", refused: facts };
-    },
-    place: () => {
-      calls.push("place");
-      return ended(server.ends, server.place);
-    },
-    signedOut,
-  };
-  const again = new Again(all, "nothing");
-  const leave = again.follow(vi.fn<() => void>());
-  return { asked: () => calls.splice(0), server, again, signedOut, leave };
-}
-
-/** Lets time pass. */
-async function passes(milliseconds: number): Promise<void> {
-  await vi.advanceTimersByTimeAsync(milliseconds);
-}
 
 /**
  * A page that is shown asks every ten seconds whether the log moved, and reads everything only where it did.
@@ -187,21 +116,26 @@ test("a page asks as its browser is online again, and nothing once it is left", 
 /**
  * One asking is under way at a time.
  *
- * Scenario: a page is told three times to read again while a reading is under way, which then ends.
+ * Scenario: a page is told three times to read again while a reading is under way, which ends half a minute later.
  *
  * Expected behavior:
  * - nothing is asked until the first ended, and one whole reading follows it at once.
  */
 test("a page that is told to read again while it reads does so once, after it", async () => {
-  const { asked, again } = open();
-  vi.advanceTimersToNextTimer();
-  again.now();
-  again.now();
-  again.now();
-  expect(asked()).toEqual(["whole"]);
+  const { asked, server, again } = open();
+  const { promise, resolve } = Promise.withResolvers<void>();
+  server.until = promise;
   await passes(0);
+  again.now();
+  again.now();
+  again.now();
+  await passes(LONGEST);
   expect(asked()).toEqual(["whole"]);
-  await passes(EVERY - 1);
+  server.until = undefined;
+  resolve();
+  await passes(1);
+  expect(asked()).toEqual(["whole"]);
+  await passes(EVERY - 2);
   expect(asked()).toEqual([]);
 });
 
@@ -317,34 +251,29 @@ test("a page shows what is known of it early until it was read once", async () =
   expect(again.shown()).toMatchObject({ facts: "day 1", away: {} });
 });
 
-/** What an asking may end as that is no refusal, and is one that failed all the same: no answer at all, and a fault. */
-const FAILS = [
-  ["that nothing answers", "never", LONGEST, 0],
-  ["that fails by a fault of the code's own", new TypeError("no such field"), 0, 1],
-] as const;
-
 /**
- * An asking that nothing answers, or that a fault ends, is one that failed, and the page asks again after it.
+ * An asking that a fault of the code's own ends is one that failed, and the page asks again after it.
  *
- * Scenario: a page was read. Then a call gets no answer for as long as the test runs; and then so where a call
- * ends by a fault of the code's own.
+ * Scenario: a page was read. Then the call that asks where the log stands ends by a fault; and then the server
+ * answers again.
  *
  * Expected behavior:
- * - once the longest wait is over, or at once for the fault, the page says since when it is not known to be right;
- * - a fault is told to the browser, as any that nobody caught is;
+ * - the page says at once since when it is not known to be right, and the fault is told to the browser, as any
+ *   that nobody caught is;
  * - once the server answers the page is right again.
  */
-test.for(FAILS)("an asking %s is one that failed", async ([, ends, after, faults]) => {
+test("an asking that fails by a fault of the code's own is one that failed", async () => {
   const reported = vi.fn<(error: unknown) => void>();
   vi.stubGlobal("reportError", reported);
   const { server, again } = open();
   await passes(0);
-  server.ends = ends;
-  await passes(EVERY + after - 1);
+  const fault = new TypeError("no such field");
+  server.ends = fault;
+  await passes(EVERY - 1);
   expect(again.shown()).not.toHaveProperty("away");
   await passes(1);
   expect(again.shown()).toMatchObject({ facts: "day 1", away: { read: START } });
-  expect(reported).toHaveBeenCalledTimes(faults);
+  expect(reported.mock.calls).toEqual([[fault]]);
   server.ends = undefined;
   await passes(2000);
   expect(again.shown()).not.toHaveProperty("away");
@@ -386,31 +315,46 @@ test("a page whose sign-in is over brings its reader to the sign-in, and asks no
 });
 
 /**
- * Where the reader signed in to another organisation in another window, the page is read anew, as that one's.
+ * Where the page's organisation is the reader's no more, whose the page is is read at once.
  *
- * Scenario: a page was read. To the next call the server says that the reader has no such organisation, and it
- * answers the calls after it.
+ * Scenario: a page was read. To the next call the server says that the reader has no such organisation, since they
+ * signed in to another; and so where they are in it again by the call after it.
  *
  * Expected behavior:
- * - that call is followed by a whole reading at once, whose facts the page shows, and nothing is said to be away.
+ * - the first page is over, with nothing of the other organisation's read for it, and a new one is asked for;
+ * - the second is read whole at once, shows what that gave, and is said to be away nowhere.
  */
-test("a page whose organisation is the reader's no more is read anew", async () => {
-  const { asked, server, again } = open();
+test("a page whose organisation is the reader's no more asks whose it is", async () => {
+  const [left, back] = [open(), open()];
   await passes(0);
-  asked();
-  server.ends = { message: "There is no such organisation.", code: "no_organisation" };
+  for (const { asked, server } of [left, back]) {
+    asked();
+    server.ends = { message: "There is no such organisation.", code: "no_organisation" };
+  }
   vi.advanceTimersByTime(EVERY);
-  server.ends = undefined;
-  server.place = 9;
+  left.server.whose = { ...ADA, organisation: "marrow" };
+  for (const { server } of [left, back]) {
+    server.ends = undefined;
+    server.place = 9;
+  }
   await passes(0);
 
-  expect(asked()).toEqual(["place", "whole"]);
-  expect(again.shown()).toEqual({ facts: "day 9", now: "2026-12-10T14:20:10.000Z" });
+  expect([left.asked(), back.asked()]).toEqual([["place"], ["place", "whole"]]);
+  expect([left.another.mock.calls.length, back.another.mock.calls.length]).toEqual([1, 0]);
+  expect(back.again.shown()).toEqual({ facts: "day 9", now: "2026-12-10T14:20:10.000Z" });
 });
 
 /** The facts of a page that React draws. */
 interface Day {
   readonly day: string;
+}
+
+/** Whose that page is. */
+const ADAS: Who<Day> = { whose: ADA, facts: { day: "none" } };
+
+/** Says whose it is. */
+function who(): Promise<Who<Day>> {
+  return Promise.resolve(ADAS);
 }
 
 /** Returns the calls of a page, which are refused while the test says so. */
@@ -423,7 +367,11 @@ function refusing(): { readonly server: { refuses: boolean }; readonly calls: Ca
         : { kind: "read", facts: { day: "1" }, place: 1 },
     );
   const place = (): Promise<number | RefusalDrawn> => Promise.resolve(server.refuses ? BUSY : 1);
-  return { server, calls: { whole, place, signedOut: vi.fn<() => void>() } };
+  const nothing = vi.fn<() => void>();
+  return {
+    server,
+    calls: { who, whole, place, looksAgain: nothing, signedOut: nothing, another: nothing },
+  };
 }
 
 /** Lets time pass, and draws what changed in it. */
@@ -441,7 +389,8 @@ async function draws(milliseconds: number): Promise<void> {
  *
  * Expected behavior:
  * - the page has its facts, its instant and what reads it again, and nothing in force while the server answers;
- * - where it does not, the port says since when, and its press reads the page at once.
+ * - where it does not, the port says since when, and its press reads the page at once;
+ * - whoever reads the page is told before it where the reader asked to read it again.
  */
 test("a page that is drawn has what its frame says of its being read again", async () => {
   const { server, calls } = refusing();
@@ -457,7 +406,8 @@ test("a page that is drawn has what its frame says of its being read again", asy
   await draws(0);
   stood.push(now());
 
-  const right = { day: "1", now: expect.any(String) as unknown, readAgain: again.now };
+  const right = { day: "1", now: expect.any(String) as unknown, readAgain: again.readAgain };
+  expect(calls.looksAgain).toHaveBeenCalledExactlyOnceWith("41");
   expect(stood).toEqual([
     right,
     { ...right, inForce: { kind: "out-of-reach", read: START, tryAgain: again.now } },

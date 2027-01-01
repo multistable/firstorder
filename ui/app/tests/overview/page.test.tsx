@@ -17,7 +17,6 @@ import type { Asked, OverviewPort, Project, Today } from "../../src/pages/overvi
 import { Projects } from "../../src/pages/overview/projects.tsx";
 import { boardAt, pageAs, partsAs, wordsOf } from "../helpers/markup.ts";
 import { framed, still } from "../helpers/overview.tsx";
-import { pressesOf } from "../helpers/presses.ts";
 
 /** Each state that was signed at both widths, by its board, with what the page holds in it. */
 const STATES = [
@@ -140,41 +139,6 @@ test("a page that was never read says that it is offline, and no more", () => {
   expect(partsAs(page, "sheet")).toEqual([["main .sheet"]]);
   expect(partsAs(page, "k-who")).toEqual([]);
   expect(partsAs(page, "k-mono-title")).toEqual([["span .k-mono-title"]]);
-});
-
-/**
- * The page that a reader has draws no press and no link that does nothing.
- *
- * Scenario: the ordinary day is drawn with what the app gives: the acts that a command is, no address of a page
- * that is not built, and nothing for Search.
- *
- * Expected behavior:
- * - the presses are those of the sign-off, the acceptance and the take-over, and the answers of both questions;
- * - the one link is that of Overview, and every other word of the page stands as its boards have it.
- */
-test("the page of a reader has no press and no link that does nothing", () => {
-  const { search: _search, leads: _leads, ...rest } = today;
-  const { raise: _raise, passOn: _passOn, write: _write, ...acts } = today.acts;
-  const asks = ASKS.map(({ thing, ...ask }) => ({ ...ask, thing: { ...thing, href: undefined } }));
-  const { href: _href, ...platform } = project("Platform", 4, 3);
-  const stands: Today = { kind: "today", asks, projects: [platform] };
-  const port: OverviewPort = { ...rest, acts, stands };
-  const page = framed(port, "desk", still(unfolded));
-  const marks = pageAs(page).filter((line) => /^(?:a|button)\b/u.test(line));
-
-  expect(pressesOf(page)).toEqual([
-    "Sign off",
-    "Accept",
-    "Take over",
-    "By the day they settled",
-    "By the day they were made",
-    "Link it",
-    "Not this piece",
-    "Show fewer",
-  ]);
-  expect(marks.filter((line) => line.startsWith("a "))).toEqual(["a .k-tab aria-current=page"]);
-  expect(partsAs(page, "k-item")).toHaveLength(6);
-  expect(partsAs(page, "k-item-acts")).toHaveLength(5);
 });
 
 /** Returns the page of a day with as many of the ordinary day's asks as are told. */

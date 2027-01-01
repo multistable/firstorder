@@ -93,7 +93,7 @@ function columns(cards: readonly ListedCard[]): object[] {
   }));
 }
 
-/** What a server has for its reader: the boards, the open cards, what waits for them and the lines of the log, `most` to a page of each list. No list and no count tells of the board that is `closed` to them, or of a card on it. The card of the id `unbriefed` has no brief. `place` is the number of the log's last line. */
+/** What a server has for its reader: the boards, the open cards, what waits for them and the lines of the log, `most` to a page of each list. No list and no count tells of the board that is `closed` to them, or of a card on it, and the list of every board's cards leaves out those on a hidden one. The card of the id `unbriefed` has no brief; that of any other stands at the revision `brief`, or else at one further on than the card's number. `place` is the number of the log's last line. */
 export interface Work {
   readonly caller?: CallerView;
   readonly boards?: readonly Board[];
@@ -103,6 +103,7 @@ export interface Work {
   readonly most?: number;
   readonly closed?: string;
   readonly unbriefed?: string;
+  readonly brief?: number;
   readonly place?: number;
 }
 
@@ -126,12 +127,12 @@ function pageOf<Item>(
   };
 }
 
-/** Returns a card as it is read by its id: with a brief that is one revision further on than the card's number, or with none. */
-function readCard(id: string, briefed: boolean): CardView {
+/** Returns a card as it is read by its id: with a brief at a revision, which is one further on than the card's number where none is given, or with none. */
+function readCard(id: string, briefed: boolean, revision = Number(id.slice(2)) + 1): CardView {
   const { brief, ...card } = CARD;
   return brief === undefined || !briefed
     ? { ...card, id }
-    : { ...card, id, brief: { ...brief, revision: Number(id.slice(2)) + 1 } };
+    : { ...card, id, brief: { ...brief, revision } };
 }
 
 /** Returns the refusal of a command that expects another revision than its card's, as the server writes it. */
@@ -172,8 +173,10 @@ export function working({
   most = 100,
   closed,
   unbriefed,
+  brief,
   place = 40,
 }: Work): Answers {
+  const hidden = new Set(boards.filter(({ spec }) => spec.hidden === true).map(({ id }) => id));
   const resultOf = (path: string, query: URLSearchParams, id: string): object => {
     const after = query.get("after");
     const limit = Number(query.get("limit") ?? most);
@@ -187,13 +190,15 @@ export function working({
         return pageOf(open, (one) => one.id, limit, after);
       }
       case "/v1/orgs/quillmoor/cards": {
+        const on = query.get("board");
         const all = cards
-          .filter((card) => card.board !== closed && card.board === query.get("board"))
+          .filter(({ board }) => (on === null ? !hidden.has(board) : board === on))
+          .filter(({ board }) => board !== closed)
           .toSorted((one, other) => other.created - one.created);
         return { ...pageOf(all, ({ created }) => created, limit, after), columns: columns(all) };
       }
       default:
-        return readCard(id, id !== unbriefed);
+        return readCard(id, id !== unbriefed, brief);
     }
   };
   return ({ to }) => {
