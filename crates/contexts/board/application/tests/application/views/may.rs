@@ -11,7 +11,7 @@ use tracing::Level;
 use wire::access::{At, Caller, Role, Surface};
 use wire::board::{
     ActorId, Addressee, Answer, AskAnswered, AskId, AskKind, AskPut, CardView, Check, Command,
-    CommentAdded, Move, SIGNOFF, Tag,
+    Comment, CommentAdded, Move, SIGNOFF, Tag,
 };
 use wire::log::Event;
 use wire::{Code, Open, Refusal, Sample as _, board};
@@ -447,29 +447,46 @@ async fn a_reader_is_told_each_ask_that_they_may_answer_and_no_other() {
     empty.remove().await.unwrap();
 }
 
-/// A reader is told what they may do, and what they may not is no refusal: the program's log holds no line of it, and the store is asked for their grants once more than to open the card, however much they are told.
+/// A reader is told what they may do, and what they may not is no refusal: the program's log holds no line of it, and the store is asked for their grants once for all of it. Whether they are shown the words that a card holds back is asked apart, of the check, and its refusal is logged, as it is wherever such words are read.
 ///
-/// Scenario: a viewer of the board, who may do little on the card 1, which holds private words and a trial, views it, and then sends it an edit.
+/// Scenario: a viewer of the board, who may only read there, views the card 1, which holds a trial and no private words; an engineer writes a private comment on it for the card's engineer; the viewer views it again, and then sends it an edit.
 ///
 /// Expected behavior:
-/// - after the view, the log holds no refusal of the check, and the viewer's grants were read twice;
-/// - after the edit, it holds that one, of `card.edit`.
+/// - each view tells the viewer that they hold `card.read` and nothing else;
+/// - the first leaves no refusal of the check in the log, and reads the viewer's grants twice: to open the card, and for what they may do;
+/// - the second is without the comment's words, leaves one refusal, of `private.read`, and reads the grants three times;
+/// - the edit leaves one more, of `card.edit`.
 #[tokio::test]
 async fn what_a_reader_may_not_do_is_told_with_no_line_in_the_log() {
     let empty = kept(&["main"]).await;
-    let door = Door::on(empty.store(), &words()).await;
+    let [trial, _] = words();
+    let door = Door::on(empty.store(), &[trial]).await;
     let [_, _, _, _, (_, viewer, _), ..] = readers(&door.access);
     let [_, (_, edit), ..] = commands();
+    let private = Command::Comment(Comment {
+        to: Some(Addressee::Engineer),
+        private: Some(true),
+        reply_to: None,
+        ..Comment::samples().remove(0)
+    });
 
     let logged = listening();
-    let view = door.views(&viewer).await.unwrap();
-    let (by_view, reads) = (refusals(&logged), door.access.asked());
+    let open = door.views(&viewer).await.unwrap();
+    let by_open = (refusals(&logged), door.access.asked());
+    let wrote = door.sends(&caller(), &private, "private", None).await;
+    let before = door.access.asked();
+    let held_back = door.views(&viewer).await.unwrap();
+    let by_held_back = (refusals(&logged), door.access.asked() - before);
     let edited = door.sends(&viewer, &edit, "edit", None).await;
     let after = refusals(&logged);
     empty.remove().await.unwrap();
 
-    assert_eq!(view.comments[0].body, None);
-    assert_eq!((by_view, reads), (Vec::new(), 2));
+    let told = [&open, &held_back].map(|view| json!(view.may)["holds"].clone());
+    assert_eq!(told, [json!(["card.read"]), json!(["card.read"])]);
+    assert_eq!(by_open, (Vec::new(), 2));
+    assert_eq!(wrote, None);
+    assert_eq!(held_back.comments[0].body, None);
+    assert_eq!(by_held_back, (vec!["private.read".to_owned()], 3));
     assert_eq!(edited, Some(Code::NotPermitted));
-    assert_eq!(after, ["card.edit"]);
+    assert_eq!(after, ["private.read", "card.edit"]);
 }

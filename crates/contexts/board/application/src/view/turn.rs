@@ -35,8 +35,9 @@ pub async fn turn_card<S: Store, A: Grants<S::Unit>>(
         organisation,
         caller: &caller,
     };
-    let (card, holding) = read_for(store, access, judging, &sender, &named).await?;
-    let card = viewed(card, judging, &sender, &holding)?;
+    // The unit wrote nothing, and is dropped.
+    let (_, card, reader) = read_for(store, access, judging, &sender, &named).await?;
+    let card = viewed(card, judging, reader)?;
     let through = last_line(store, &card)
         .await
         .map_err(|failure| met(failure, Doing::Reading))?;
