@@ -11,4 +11,4 @@ ALTER POLICY the_callers_kinds ON events WITH CHECK (kind = ANY (ARRAY[
     'link.removed', 'file.attached', 'ask.put', 'ask.shown', 'ask.answered',
     'ask.withdrawn', 'check.set', 'check.waived', 'proof.given', 'consult.asked',
     'grant.given', 'grant.revoked', 'policy.changed', 'identity.bound',
-    'identity.unbound']));
+    'identity.unbound', 'token.ended']));

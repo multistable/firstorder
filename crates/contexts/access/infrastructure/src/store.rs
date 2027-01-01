@@ -7,7 +7,7 @@ use access_domain::{Bearer, Email, Hash};
 use access_ports::{Failure, Found, FoundGrant, NOT_ITS_ORGANISATIONS, Organisation, Store};
 use pg::{Bound, Database, Key, Transaction};
 use uuid::Uuid;
-use wire::access::{GrantGiven, GrantId, Kind, OrganisationId};
+use wire::access::{GrantGiven, GrantId, Kind, OrganisationId, TokenId};
 use wire::board::ActorId;
 
 use crate::failures::{of, read};
@@ -291,10 +291,10 @@ impl Store for PostgresStore {
         mut unit: Transaction,
         hash: &Hash,
         bearer: &Bearer,
-    ) -> Result<Transaction, Failure> {
+    ) -> Result<(Transaction, TokenId), Failure> {
         let key = self.ours(&unit)?;
-        tokens::keep(&mut unit, &key, hash, bearer).await?;
-        Ok(unit)
+        let id = tokens::keep(&mut unit, &key, hash, bearer).await?;
+        Ok((unit, id))
     }
 
     async fn lock_grants(&self, mut unit: Transaction) -> Result<Transaction, Failure> {

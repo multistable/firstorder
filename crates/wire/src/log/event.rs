@@ -8,7 +8,9 @@ use std::num::NonZeroU16;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::access::{GrantGiven, GrantRevoked, IdentityBound, IdentityUnbound, OrgCreated};
+use crate::access::{
+    GrantGiven, GrantRevoked, IdentityBound, IdentityUnbound, OrgCreated, TokenEnded,
+};
 use crate::board::{
     AskAnswered, AskPut, AskShown, AskWithdrawn, CardAccepted, CardAssigned, CardClosed,
     CardCreated, CardDeclined, CardEdited, CardHandedBack, CardMoved, CardOwnerSet, CardReopened,
@@ -162,6 +164,9 @@ pub enum Event {
     /// A card's proof was given: what whoever gave it says ran on the card's change, one entry for each repository that it names.
     #[serde(rename = "proof.given")]
     ProofGiven(ProofGiven),
+    /// A token was ended before its time, by its id.
+    #[serde(rename = "token.ended")]
+    TokenEnded(TokenEnded),
     /// A build's turn put a question to an investigation of its own card.
     #[serde(rename = "consult.asked")]
     ConsultAsked(ConsultAsked),
@@ -218,6 +223,7 @@ impl Event {
         ("identity.unbound", NonZeroU16::MIN),
         ("effect.failed", NonZeroU16::MIN),
         ("proof.given", NonZeroU16::MIN),
+        ("token.ended", NonZeroU16::MIN),
         ("consult.asked", NonZeroU16::MIN),
         ("consult.unanswered", NonZeroU16::MIN),
     ];
@@ -282,8 +288,9 @@ impl Event {
             Self::IdentityUnbound(_) => Self::at::<42>(),
             Self::EffectFailed(_) => Self::at::<43>(),
             Self::ProofGiven(_) => Self::at::<44>(),
-            Self::ConsultAsked(_) => Self::at::<45>(),
-            Self::ConsultUnanswered(_) => Self::at::<46>(),
+            Self::TokenEnded(_) => Self::at::<45>(),
+            Self::ConsultAsked(_) => Self::at::<46>(),
+            Self::ConsultUnanswered(_) => Self::at::<47>(),
         }
     }
 
@@ -385,6 +392,7 @@ impl Sample for Event {
         );
         all.extend(EffectFailed::samples().into_iter().map(Self::EffectFailed));
         all.extend(ProofGiven::samples().into_iter().map(Self::ProofGiven));
+        all.extend(TokenEnded::samples().into_iter().map(Self::TokenEnded));
         all.extend(ConsultAsked::samples().into_iter().map(Self::ConsultAsked));
         all.extend(
             ConsultUnanswered::samples()
