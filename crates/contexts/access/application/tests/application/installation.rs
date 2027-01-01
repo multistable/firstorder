@@ -143,20 +143,29 @@ async fn a_consent_is_bound_in_its_stores_organisation_alone() {
     assert_eq!([before, after], [now(43), now(42)]);
 }
 
-/// Whoever may not manage the organisation's installations binds none, whatever they could do as they brought the consent back: their right is asked in the unit that binds.
+/// Whoever may not manage the organisation's installations binds none, whatever they could do as they brought the consent back: their right is asked in the unit that binds, and before the installation is, so that they are told nothing of it.
 ///
-/// Scenario: each of the members of `test` who holds no grant, who maintains every board, and who administers it brings back a consent of an installation of its own, 42, 43 and 44; the administrator's grant is then revoked; each consent is bound while the log lines of access's crates are kept, and then the first once more.
+/// Scenario: the installation 45 is bound to `beta`, by its owner; each of the members of `test` who holds no grant, who maintains every board, and who administers it brings back a consent of an installation of its own, 42, 43 and 44, and the first of them one of 45 too; the administrator's grant is then revoked; each consent is bound while the log lines of access's crates are kept, and then the first once more.
 ///
 /// Expected behavior:
-/// - none is bound, each for want of the right, and the first answers the same again;
-/// - each of the three writes one line, which names the member and the permission `installation.manage`, and the fourth binding, of a consent that has ended, none;
-/// - none of the three installations is anyone's.
+/// - none is bound, each for want of the right, that of 45 too, which is never told to be another's, and the first answers the same again;
+/// - each of the four writes one line, which names the member and the permission `installation.manage`, and the fifth binding, of a consent that has ended, none;
+/// - 42, 43 and 44 are nobody's, and 45 is `beta`'s.
 #[tokio::test]
 async fn whoever_may_not_manage_installations_binds_none() {
     let empty = people().await;
-    let (test, unlisted) = (ours(), BTreeMap::new());
+    let (test, beta, unlisted) = (ours(), organisation("beta"), BTreeMap::new());
+    members(&empty, &beta, &[actor(ENGINEER)]).await;
+    let owner = BTreeMap::from([(actor(ENGINEER), Role::Owner)]);
+    let theirs = brought(&empty, &beta, ENGINEER, 1, 45).await;
+    binding(&empty, &beta, theirs, &owner).await;
     let mut consents = Vec::new();
-    for (n, by, number) in [(1, NOBODY, 42), (2, EVERY_BOARDS, 43), (3, ADMIN, 44)] {
+    for (n, by, number) in [
+        (1, NOBODY, 42),
+        (2, EVERY_BOARDS, 43),
+        (3, ADMIN, 44),
+        (4, NOBODY, 45),
+    ] {
         consents.push(brought(&empty, &test, by, n, number).await);
     }
     consents.push(consents[0]);
@@ -174,16 +183,16 @@ async fn whoever_may_not_manage_installations_binds_none() {
         .iter()
         .map(|line| ["event", "actor", "permission"].map(|field| line[field].clone()))
         .collect();
-    let whose = asked(&empty, &[42, 43, 44]).await;
+    let whose = asked(&empty, &[42, 43, 44, 45]).await;
     empty.remove().await.unwrap();
 
-    assert_eq!(met, vec![Bound::NotNow(ConsentOutcome::NoRight); 4]);
-    let refused = [NOBODY, EVERY_BOARDS, ADMIN].map(|n| {
+    assert_eq!(met, vec![Bound::NotNow(ConsentOutcome::NoRight); 5]);
+    let refused = [NOBODY, EVERY_BOARDS, ADMIN, NOBODY].map(|n| {
         let actor = actor(n).to_string();
         ["access.decision", &actor, "installation.manage"].map(serde_json::Value::from)
     });
     assert_eq!(lines, refused);
-    assert_eq!(whose, [None, None, None]);
+    assert_eq!(whose, [None, None, None, Some(beta)]);
 }
 
 /// Makes a database that keeps `acme` and `beta`, the installations 42 and 43 as `acme`'s, and 7 as `beta`'s, each bound by a consent of its organisation's one member, and whose store runs as the platform's database role, which binds them.
