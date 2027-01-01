@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Which of its board's channels a new card comes through, and who owns the card, as the channel's rule says.
+//! Which of its board's channels a new card comes through, and who owns the card, as the channel's rule says, or as the own card of the turn that creates it does.
 
 use wire::Code;
 use wire::board::{ActorId, ChannelId, Create};
@@ -34,12 +34,15 @@ pub(super) fn through<'given>(
         })
 }
 
-/// Returns who owns a new card that `reporter` asked for and that comes through `channel`: the reporter, where the channel's rule gives them the card and they may own one on the board, and else the channel's owner; refused `bug` where the channel has none.
+/// Returns who owns a new card that `reporter` asked for and that comes through `channel`: where a turn creates it, the owner of the turn's own card, whatever the channel; and else the reporter, where the channel's rule gives them the card and they may own one on the board, and else the channel's owner; refused `bug` where the channel has none.
 pub(super) fn owner_of(
     channel: &Channel,
     reporter: ActorId,
     given: &Given,
 ) -> Result<ActorId, Refused> {
+    if let Some(own) = given.turns_card {
+        return Ok(own.owner);
+    }
     let to_reporter = match channel.owned_by {
         OwnedBy::Reporter => given.may_own.contains(&reporter),
         OwnedBy::Channel => false,

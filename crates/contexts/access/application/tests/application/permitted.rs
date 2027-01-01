@@ -196,6 +196,7 @@ async fn a_turn_is_judged_on_its_kind_and_on_the_person_whom_it_cites() {
         actor: actor(9),
         kind: Kind::Build,
         card: CardId::numbered(1),
+        number: wire::flow::TurnNumber::FIRST,
         live: true,
     });
     let listed = BTreeMap::from([
