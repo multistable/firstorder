@@ -26,7 +26,7 @@ How a refusal is made as a value, and how its texts are worded, is [`failure.md`
 
 Exemplar: `Refusal`, in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs), and the refusals that `unnamed` and `misread` make, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs).
 
-Held by the types of `crates/wire`; by [the census of commands](a-command.md#the-census-holds-every-command), for a refusal that says its code, its fix and at least one command to run next; by the test `a_refusal_holds_its_error_and_its_fix`; and by the test `the_published_sentence_lists_each_cause_that_up_gives`, for the causes that the sentence of `database_down` lists. The rules of the list are held by review.
+Held by the types of `crates/wire`; by [the census of commands](a-command.md#the-census-holds-every-command), for a refusal that says its code, its fix and at least one command to run next; by the test `a_refusal_holds_its_error_and_its_fix`; and by the tests `the_published_sentence_lists_each_cause_that_up_gives` and `the_published_sentence_lists_each_reason_of_away`, for the causes that the sentences of `database_down` and of `away` list. The rules of the list are held by review.
 
 ## The codes are the published language's
 
@@ -34,9 +34,11 @@ Held by the types of `crates/wire`; by [the census of commands](a-command.md#the
 
 A command adds no code of its own. Where no code says what happened, one is added to the set: [`failure.md`](../../coding-style/references/failure.md#a-refusal-is-whole-where-it-is-made) of `coding-style` says where, and with what. The set is closed in the code and open where it is published, so that an older reader takes a code that a newer program wrote: [`types.md`](../../coding-style/references/types.md#a-set-that-may-grow-says-so). A code that was published stays.
 
+**An act whose answer was lost takes one of two codes, and what the same line again comes to says which.** It was sent, and may have been kept or not, and its refusal says so. It is `away` where the same line, run again, ends as was asked, or says that it was done, and nothing that it made is out of reach: an invitation, whose code is made again, and an organisation made with no token. It is `answer_lost` where, had it been kept, a secret that it made is shown to nobody any more, or the same line is refused for the file that it left: an organisation made with a first token, an automation, and a pool. Its fix then says how to see which it was, and what to do in each case.
+
 [`contracts/refusal.json`](../../../../contracts/refusal.json) lists each code under `x-known-values`, with its sentence; each contract that holds a refusal refers to it.
 
-Held by the types of `crates/wire`; by OUT-003, for a code that a change takes away; and by the test `the_schema_admits_what_a_newer_program_may_say`, for a code that a reader does not know.
+Held by the types of `crates/wire`; by OUT-003, for a code that a change takes away; by the test `the_schema_admits_what_a_newer_program_may_say`, for a code that a reader does not know; and by the tests `a_lost_making_that_asked_for_no_token_is_away_and_offers_the_same_line`, `an_invitation_that_is_not_known_to_be_kept_leaves_no_file`, `a_making_whose_answer_was_lost_leaves_its_file_and_offers_the_list`, `a_lost_answer_leaves_the_file` and `a_pool_that_was_not_made_is_answered_by_why`, for the code of each act whose answer was lost.
 
 ## The exit status follows from the code alone
 

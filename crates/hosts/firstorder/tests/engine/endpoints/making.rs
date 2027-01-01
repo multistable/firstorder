@@ -11,7 +11,9 @@ use axum::http::Uri;
 use board_application::SignedIn;
 use firstorder_http::PublicAddress;
 use flow_api::making;
-use flow_application::{Failure, MakingAsked, NoBearer, NoSignIn, PoolMaker, SignInSecret, Token};
+use flow_application::{
+    Failure, MakingAsked, NoBearer, NoSignIn, PoolMaker, SignInSecret, Token, Unmade,
+};
 use serde_json::{Value, json};
 use wire::board::ActorId;
 use wire::object::{Id, PoolSpec};
@@ -39,8 +41,8 @@ enum Does {
     Keeps,
     /// It says that its caller may not make one.
     Refuses,
-    /// It fails so.
-    Fails(Failure),
+    /// It makes none, or does not know that it made one, for this reason.
+    Fails(Unmade),
     /// It fails so before any pool is asked for, as it looks the token or the sign-in up.
     KnowsNobody(Failure),
 }
@@ -96,7 +98,7 @@ impl PoolMaker for Standing {
         _: SignedIn,
         _: &Id,
         _: PoolSpec,
-    ) -> impl Future<Output = Result<MakingAsked, Failure>> + Send {
+    ) -> impl Future<Output = Result<MakingAsked, Unmade>> + Send {
         self.asked.fetch_add(1, Ordering::Relaxed);
         ready(match &self.does {
             Does::Keeps => Ok(MakingAsked::Kept),
@@ -104,7 +106,8 @@ impl PoolMaker for Standing {
                 let refusal = Refusal::new(Code::NotPermitted, "This caller may not do this.");
                 Ok(MakingAsked::NotPermitted(Box::new(refusal)))
             }
-            Does::Fails(failure) | Does::KnowsNobody(failure) => Err(failure.clone()),
+            Does::Fails(why) => Err(why.clone()),
+            Does::KnowsNobody(failure) => Err(Unmade::Failed(failure.clone())),
         })
     }
 }
@@ -412,20 +415,21 @@ async fn each_refusal_of_what_is_no_making_says_what_to_do() {
 
 /// A making that made no pool is answered by why, and says what to do: where the pool is there already, where its caller may not make one, and where it failed, so that whoever lost the answer to one that was made learns what they then meet, and whom to tell, since its token was shown to nobody.
 ///
-/// Scenario: the pool `main` is asked for over a stand-in that has it already; over one that refuses its caller; over one whose store is busy as the pool is made; over one that could draw no token; and over one whose store is busy as it looks the caller's token up.
+/// Scenario: the pool `main` is asked for over a stand-in that has it already; over one that refuses its caller; over one whose answer was lost as the pool was being kept; over one whose connection was lost before that; over one that could draw no token; and over one whose store is busy as it looks the caller's token up.
 ///
 /// Expected behavior:
-/// - they are 409 `already_exists`, 403 `not_permitted`, 503 `busy`, 500 `bug` and 503 `busy`, and the two that are busy alone may be sent again;
-/// - each has the fix that this test writes out;
-/// - the bug's sentence says `no_token`.
+/// - they are 409 `already_exists`, 403 `not_permitted`, 409 `answer_lost`, 503 `busy`, 500 `bug` and 503 `busy`, and the two that are busy alone may be sent again;
+/// - each has the fix that this test writes out, and the third, the fourth and the bug the sentence, which says of the third that the pool may have been kept, of the fourth that nothing was, and of the bug `no_token`.
 #[tokio::test]
 async fn a_pool_that_was_not_made_is_answered_by_why() {
+    let lost = Failure::Board(board_application::Failure::Lost);
     let mut answers: Vec<(u16, Value)> = Vec::new();
     for does in [
         Does::Keeps,
         Does::Refuses,
-        Does::Fails(Failure::HeadBusy),
-        Does::Fails(Failure::NoToken),
+        Does::Fails(Unmade::Unknown),
+        Does::Fails(Unmade::Failed(lost)),
+        Does::Fails(Unmade::Failed(Failure::NoToken)),
         Does::KnowsNobody(Failure::Access(access_ports::Failure::Busy)),
     ] {
         let answered = stood(does, |listen| {
@@ -444,8 +448,12 @@ async fn a_pool_that_was_not_made_is_answered_by_why() {
             "Leave it to whoever holds `admin` at the organisation: their laptop's token makes its first pool, and no later one. A person makes each later pool signed in from a browser: at a program that is told of an issuer, or at `up`, by the address that it says at their terminal.",
         ),
         (
+            (409, "answer_lost", false),
+            "Send the same request again once the store answers. A refusal `already_exists`, or `not_permitted` with `missing` as `ceiling` in its `details`, then says that the organisation has a pool. Where nobody else made one, this request did, and its token was shown to nobody: tell whoever runs the server, since no request gives a pool another token yet.",
+        ),
+        (
             (503, "busy", true),
-            "Send the same request again once the store answers. A refusal `already_exists`, or `not_permitted` with `missing` as `ceiling` in its `details`, then says that the organisation has a pool. Where nobody else made one, this request did, and its token was shown to nobody: tell whoever runs this program, since no request gives a pool another token yet.",
+            "Make the same request again once the store answers.",
         ),
         (
             (500, "bug", false),
@@ -460,9 +468,13 @@ async fn a_pool_that_was_not_made_is_answered_by_why() {
         assert_eq!(refusal(answer), (status, json!(code), json!(again)));
         assert_eq!(answer.1["fix"], fix);
     }
-    let bug = &answers[3].1["error"]["message"];
+    let said = [2, 3, 4].map(|n| answers[n].1["error"]["message"].as_str().unwrap());
     assert_eq!(
-        bug,
-        "The request was not answered: it failed as `no_token`."
+        said,
+        [
+            "The making of the pool was sent to the store, and its answer was lost: the pool and its token may both have been kept, or neither, and which it was is not known.",
+            "The store did not answer in time, or the connection to it went, before the pool was kept, so nothing was kept.",
+            "The request was not answered: it failed as `no_token`.",
+        ]
     );
 }

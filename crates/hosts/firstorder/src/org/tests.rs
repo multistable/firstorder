@@ -281,7 +281,8 @@ async fn a_making_whose_answer_was_lost_leaves_its_file_and_offers_the_list() {
 /// Scenario: `org create acme` is run through the command line with no first token, on a database that the environment names, where the board's store keeps the unit and then answers that the connection went; and again, on a database of its own, where the store drops the unit and answers the same.
 ///
 /// Expected behavior:
-/// - each exits 7, refused `away` and `retryable`, and offers the same line first, and then `describe`;
+/// - each exits 7, refused `away` for the reason `making_lost` and `retryable`, saying that the making was sent and its answer lost, with the database and the organisation in its details;
+/// - each fix says to run `org create` again, and what it then does; and each offers the same line first, and then `describe`;
 /// - no file is left;
 /// - the first database keeps the organisation, and the second keeps nothing.
 #[tokio::test]
@@ -298,6 +299,21 @@ async fn a_lost_making_that_asked_for_no_token_is_away_and_offers_the_same_line(
             (ran.exit, &error["code"], &error["retryable"]),
             (7, &json!("away"), &json!(true)),
             "{said}"
+        );
+        let database = error["details"]["database"].as_str().unwrap();
+        assert_eq!(
+            (&error["reason"], &error["message"], &error["details"]),
+            (
+                &json!("making_lost"),
+                &json!(format!(
+                    "The making of the organisation `acme` was sent to the database at `{database}`, and its answer was lost, so it is not known whether it was kept."
+                )),
+                &json!({ "database": database, "organisation": "acme" })
+            )
+        );
+        assert_eq!(
+            said["fix"],
+            "Run `org create` again once this machine reaches the database: it makes the organisation where nothing was kept, and else finds it there, which `org create` says as `already_exists`."
         );
         assert_eq!(
             next_lines(said),

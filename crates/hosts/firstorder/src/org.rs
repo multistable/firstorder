@@ -13,12 +13,12 @@ use cli::{
 use flow_application::{Failure, Unmade};
 use pg::{Address, Bound, Database, DatabaseRoles, Transaction};
 use serde_json::Value;
-use wire::Code;
 use wire::access::{
     AutomationMade, Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations,
 };
 use wire::object::Id;
 use wire::policy::Email;
+use wire::{Code, Refusal};
 
 use crate::credentials::{self, Held, removed};
 use crate::database::Opener;
@@ -177,7 +177,7 @@ async fn created<B: Store<Unit = Transaction>>(
         Err(Unmade::Unknown) if let Some(file) = file => {
             return Err(Uncreated::Unknown(unknown(file, &asked.id, address)));
         }
-        Err(unmade) => not_made(unmade, address, command),
+        Err(unmade) => not_made(unmade, &asked.id, address, command),
     };
     if let Some(file) = file {
         removed(file)?;
@@ -249,7 +249,7 @@ pub(crate) async fn made(
 ) -> Result<MadeWhole<OrgCreated>, Box<Refused>> {
     whole(database, &making(asked)?, PostgresStore::new)
         .await
-        .map_err(|unmade| not_made(unmade, address, command))
+        .map_err(|unmade| not_made(unmade, &asked.id, address, command))
 }
 
 /// Makes the organisation of `making` whole on `database`, in one unit, by the flow's act, on access's store and the flow's and the board's, which `board` builds.
@@ -276,12 +276,23 @@ async fn whole<B: Store<Unit = Transaction>>(
     .await
 }
 
-/// Reads why an organisation was not made on the database at `address` for `command`, as [`unstored`] and [`unflowed`] read a store's failure; and a making whose answer was lost as `away`, since the same command again finds the organisation kept, or makes it.
-fn not_made(unmade: Unmade, address: &Address, command: &str) -> Box<Refused> {
+/// Reads why the organisation `id`, whose making left no file, was not made on the database at `address` for `command`, or is not known to be. A store's failure is read as [`unstored`] and [`unflowed`] read one. A making whose answer was lost is `away`, for the reason `making_lost`, since the same command again finds the organisation kept, or makes it.
+fn not_made(unmade: Unmade, id: &OrganisationId, address: &Address, command: &str) -> Box<Refused> {
     let doing = "The organisation's making";
     let failure = match unmade {
         Unmade::Failed(failure) => failure,
-        Unmade::Unknown => Failure::Board(board_application::Failure::Lost),
+        Unmade::Unknown => {
+            let says = format!(
+                "The making of the organisation `{id}` was sent to the database at `{address}`, and its answer was lost, so it is not known whether it was kept."
+            );
+            let refused = Refused::of(
+                Refusal::new(Code::Away, &says).with_reason("making_lost"),
+                &format!(
+                    "Run `{command}` again once this machine reaches the database: it makes the organisation where nothing was kept, and else finds it there, which `org create` says as `already_exists`."
+                ),
+            );
+            return details(refused, id, address, &[]);
+        }
     };
     match failure {
         Failure::Board(failure) => unstored(failure, address, doing, command),

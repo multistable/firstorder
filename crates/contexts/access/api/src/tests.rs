@@ -9,7 +9,7 @@ use access_application::{
 };
 use firstorder_http::Stop;
 use serde_json::json;
-use wire::Code;
+use wire::{Code, Refusal};
 
 use crate::ALL;
 use crate::opened::Unopened;
@@ -167,6 +167,28 @@ fn whoever_shows_a_code_at_up_is_told_what_became_of_it_and_what_to_do() {
         (Unopened::Store(Failure::Lost), &busy),
     ] {
         assert_eq!(why.stop(None), *told, "{why:?}");
+    }
+}
+
+/// An issuer that is away is told by one answer, whether it passes or stays so until somebody mends it: the log alone says which, since nobody who signs in can mend either.
+///
+/// Scenario: what a page is answered is asked for, of an issuer that cannot be reached as a request begins, and of one that answers as no issuer does.
+///
+/// Expected behavior:
+/// - each is `away`, for the reason `no_issuer`, with the sentence and the fix that this test writes out.
+#[test]
+fn an_issuer_that_is_away_has_one_reason_whoever_can_mend_it() {
+    let refusal = Refusal::new(
+        Code::Away,
+        "The issuer that people sign in at cannot be asked now, so nothing began.",
+    );
+    let told = Stop::of(
+        refusal.with_reason("no_issuer"),
+        "Ask to sign in again later; while it stays so, whoever runs the program finds in its log which case it is.",
+    );
+
+    for why in [Away::Unreachable, Away::Unreadable] {
+        assert_eq!(NotBegun::Away(why).stop(None), told, "{why:?}");
     }
 }
 
