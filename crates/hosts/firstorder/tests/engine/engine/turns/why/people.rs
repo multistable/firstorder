@@ -262,7 +262,7 @@ async fn a_card_that_waits_for_people_is_told_so_and_the_engine_waits_for_a_line
 
 /// Returns `lines`, a card's, with `said` by its agent before the last of its turns ends, as one says it at its work.
 fn said_at_work(mut lines: Vec<Line>, card: CardId, said: impl Into<Vec<Event>>) -> Vec<Line> {
-    let ends = |line: &Line| matches!(line.event, Event::TurnEnded(_));
+    let ends = |line: &Line| line.event.kind() == "turn.ended";
     let end = lines.iter().rposition(ends).unwrap();
     let said = said.into().into_iter().map(|event| Line {
         actor: platform(),

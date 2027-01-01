@@ -9,7 +9,7 @@ use board_domain::{Data, Engineer, MayRead, Presence, decide, evolve};
 use board_ports::Facts;
 use wire::access::{Caller, Kind, Role, Surface};
 use wire::board::{ActorId, Assign, Command, PolicyNumber};
-use wire::log::{Entry, Event};
+use wire::log::Entry;
 use wire::policy::{Hold, People, Person, Policy, Stops, Tag};
 use wire::{Code, Open, Sample};
 
@@ -286,7 +286,7 @@ fn an_admin_stands_in_the_round_robin_where_no_engineer_has_an_actor() {
 fn assigned_to(judging: &Judging, n: u128) -> Option<Open<Code>> {
     let created = Entry::samples()
         .into_iter()
-        .find(|entry| matches!(entry.event, Event::CardCreated(_)))
+        .find(|entry| entry.event.kind() == "card.created")
         .unwrap();
     let card = evolve(None, &created).unwrap();
     let facts = Facts {
