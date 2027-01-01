@@ -27,8 +27,6 @@ card.pause no
 card.redact no
 card.tag_guarded no
 card.verdict no
-card.quarantine no
-card.clear no
 card.pass no
 card.signoff no
 card.withdraw no

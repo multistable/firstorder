@@ -6,6 +6,7 @@ use std::ffi::OsString;
 use cli::{DevRead, FORGE_TOKEN_VARIABLE, Refused};
 use landing_application::Landing;
 use landing_infrastructure::{GitHub, Unbuilt};
+use outward::{NoRoots, Outward};
 use wire::Code;
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 
@@ -17,14 +18,16 @@ pub(crate) struct OnGitHub<'a> {
     pub(crate) address: &'a str,
     /// The value of `FIRSTORDER_FORGE_TOKEN`, where it is set.
     pub(crate) token: Option<OsString>,
+    /// What makes the client that asks it: [`Outward::new`] in the program, a stand-in's in a test. It is called where a forge is made and not before, since making a client reads the machine's roots of trust, and most commands ask no forge.
+    pub(crate) outward: &'a dyn Fn() -> Result<Outward, NoRoots>,
 }
 
 impl OnGitHub<'_> {
-    /// Returns GitHub at the address, asked by the account whose token is set, or by none where none is: built, and asked nothing. It is built in a runtime, which its client takes.
+    /// Returns GitHub at the address, asked by the account whose token is set, or by none where none is: built, and asked nothing.
     ///
     /// # Errors
     ///
-    /// `usage` where the token is no UTF-8 text, or holds a character that no header may hold; `bug` where the client finds no roots of trust on this machine.
+    /// `usage` where the token is no UTF-8 text, or holds a character that no header may hold; `bug` where this machine has no roots of trust for a client, or where the address, which is the program's own, may not be asked.
     pub(crate) fn forge(&self) -> Result<GitHub, Box<Refused>> {
         let token = match self.token.clone().filter(|token| !token.is_empty()) {
             None => None,
@@ -35,16 +38,19 @@ impl OnGitHub<'_> {
                 )
             })?),
         };
-        GitHub::new(self.address, token).map_err(|unbuilt| match unbuilt {
+        let outward = (self.outward)().map_err(|none| {
+            Refused::new(
+                Code::Bug,
+                &format!("GitHub's client could not be made: {none}."),
+                "Give the machine the roots of trust that its system keeps, and run it again.",
+            )
+        })?;
+        GitHub::new(outward, self.address, token).map_err(|unbuilt| match unbuilt {
             Unbuilt::Token => Refused::usage(
                 &format!("`{FORGE_TOKEN_VARIABLE}` holds a character that no header may hold, as a control character or a line's end, and a token holds none."),
                 &format!("Set `{FORGE_TOKEN_VARIABLE}` to the token alone, with no line's end after it, or unset it to ask by no account."),
             ),
-            Unbuilt::Client(_) => Refused::new(
-                Code::Bug,
-                &format!("{unbuilt}."),
-                "Give the machine the roots of trust that its system keeps, and run it again.",
-            ),
+            Unbuilt::Address => Refused::bug(&format!("{unbuilt}.")),
         })
     }
 }

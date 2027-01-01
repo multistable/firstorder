@@ -90,7 +90,7 @@ impl<K: AppKey> GitHubTokens<K> {
     ///
     /// # Errors
     ///
-    /// [`Unbuilt::Client`] where `address` may not be asked, as [`GitHub::new`](crate::GitHub::new) says.
+    /// [`Unbuilt::Address`] where `address` may not be asked, as [`GitHub::new`](crate::GitHub::new) says.
     pub fn new(outward: Outward, address: &str, app: Option<App<K>>) -> Result<Self, Unbuilt> {
         Ok(Self {
             outward,

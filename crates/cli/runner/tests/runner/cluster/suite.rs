@@ -246,3 +246,16 @@ fn a_launcher_made_anew_knows_what_the_pool_holds() {
 fn an_attempt_that_is_held_is_held_still_once_a_start_of_it_failed() {
     suite::an_attempt_that_is_held_is_held_still_once_a_start_of_it_failed(&OverACluster::default());
 }
+
+/// Attempts that are removed together are each told as gone only where nothing of it runs.
+///
+/// Scenario: the suite's clause of that name, on the launcher over a cluster, where one attempt's pod does not go once it is asked to.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[test]
+fn attempts_removed_together_are_gone_only_where_nothing_of_them_runs() {
+    suite::attempts_removed_together_are_gone_only_where_nothing_of_them_runs(
+        &OverACluster::default(),
+    );
+}

@@ -95,12 +95,6 @@ pub enum Permission {
     /// Give a trial's verdict.
     #[serde(rename = "card.verdict")]
     CardVerdict,
-    /// Quarantine a card.
-    #[serde(rename = "card.quarantine")]
-    CardQuarantine,
-    /// Clear a card's quarantine.
-    #[serde(rename = "card.clear")]
-    CardClear,
     /// Send on an agent's words that were held for a member.
     #[serde(rename = "card.pass")]
     CardPass,
@@ -271,8 +265,6 @@ impl Permission {
         Self::CardRedact,
         Self::CardTagGuarded,
         Self::CardVerdict,
-        Self::CardQuarantine,
-        Self::CardClear,
         Self::CardPass,
         Self::CardSignoff,
         Self::CardWithdraw,
@@ -358,8 +350,6 @@ impl Permission {
             | Self::CardRaise
             | Self::CardRedact
             | Self::CardTagGuarded
-            | Self::CardQuarantine
-            | Self::CardClear
             | Self::CardPass
             | Self::PlanAccept
             | Self::OrgPause

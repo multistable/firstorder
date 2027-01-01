@@ -525,6 +525,26 @@ export const OCCASION_VALUES = [
 export type KnownOccasion = (typeof OCCASION_VALUES)[number];
 
 /**
+ * A classification of data: how restricted it is, from the least to the most, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `public`: What anyone may read, as a public repository's code. `internal`: What the organisation's own people may read, as a private repository's code. `confidential`: Private data, which some of the organisation's people may read. `restricted`: Private data of the most restricted sort, which the fewest may read.
+ */
+export type Classification = string;
+
+/**
+ * Each value of `Classification` that its contract knows.
+ */
+export const CLASSIFICATION_VALUES = [
+  "public",
+  "internal",
+  "confidential",
+  "restricted",
+] as const;
+
+/**
+ * A value of `Classification` that its contract knows.
+ */
+export type KnownClassification = (typeof CLASSIFICATION_VALUES)[number];
+
+/**
  * The number of an attempt at its turn, from 1. Each attempt after the first has the number after the one before it.
  */
 export type AttemptNumber = number;
@@ -1342,6 +1362,10 @@ export interface TurnStarted {
    * Why it began.
    */
   occasion: Occasion;
+  /**
+   * The most restricted data that the policy let its kind read as it began. Absent, the line says nothing of it, as an earlier program wrote each, and it is then what every policy gave the kind: internal data for a build, and restricted data for an investigation.
+   */
+  may_read?: Classification;
 }
 
 /**

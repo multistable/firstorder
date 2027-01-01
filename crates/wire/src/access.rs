@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who sends a command, as access knows them: the caller, of which the door that an act came through follows; the id of an organisation, by which every token names its own, and every address of an endpoint but the caller's own and the forge's; the permissions, each one thing that may be done, and one as the published list gives it; the kinds (of session), each with the permissions that it declares; a grant of a role, with its two lines; the two lines of a member's binding to an identity; an organisation's making, with its line, and the list of those kept; a member invited, and an automation made, by whoever runs the program; the id of a consent, given at an outside service; what a caller is told of themselves; and the port by which the program signs what it says of a caller, and knows it again.
+//! Who sends a command, as access knows them: the caller, of which the door that an act came through follows; the id of an organisation, by which every token names its own, and every address of an endpoint but the caller's own and the forge's; the permissions, each one thing that may be done, and one as the published list gives it; the kinds (of session), each with the permissions that it declares; a grant of a role, with its two lines; the two lines of a member's binding to an identity; an organisation's making, with its line, and the list of those kept; a member invited, and an automation made, by whoever runs the program; the id of a consent, given at an outside service; what a caller is told of themselves; the kinds of session, and the classifications of the data that one may read; and the port by which the program signs what it says of a caller, and knows it again.
 //!
 //! No caller is written as such: an entry writes the caller's actor and the door, its `via`, which [`Caller::via`] gives, so that the two never disagree.
 
@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::board::{ActorId, CardId, Via};
 use crate::flow::TurnNumber;
 use crate::object::{Ending, slug};
-use crate::{Code, Refusal};
+use crate::{Code, Grows, Refusal};
 
 mod automation;
 mod consent;
@@ -226,6 +226,25 @@ pub enum Role {
     /// Creates a few cards a day, and follows their own.
     Guest,
 }
+
+/// A classification of data: how restricted it is, from the least to the most, from a set that may grow.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[schemars(transform = crate::open::open)]
+#[serde(rename_all = "snake_case")]
+pub enum Classification {
+    /// What anyone may read, as a public repository's code.
+    Public,
+    /// What the organisation's own people may read, as a private repository's code.
+    Internal,
+    /// Private data, which some of the organisation's people may read.
+    Confidential,
+    /// Private data of the most restricted sort, which the fewest may read.
+    Restricted,
+}
+
+impl Grows for Classification {}
 
 /// Where a person sends a command from, of the program's own two. Each gives its via.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

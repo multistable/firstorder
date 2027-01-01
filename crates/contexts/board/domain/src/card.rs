@@ -16,6 +16,7 @@ use wire::flow::TurnNumber;
 use wire::{Open, Time};
 
 use crate::decide::turn;
+use crate::given::MayRead;
 use crate::withdrawers::Withdrawers;
 
 /// A card, as the log folds it.
@@ -81,6 +82,8 @@ pub struct Card {
     pub brief: Option<Brief>,
     /// The line (of the log) that each of its turns began by, its `turn.started`, by the turn's number.
     pub turns: BTreeMap<TurnNumber, Seq>,
+    /// For each kind of session, the most restricted data that the policy let it read as any of the card's turns of that kind began.
+    pub began_under: MayRead,
 }
 
 /// What a person, or a rule a person set, decided of a card.

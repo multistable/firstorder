@@ -74,8 +74,6 @@ const ENGINEER: &[Permission] = &[
     Permission::CardRedact,
     Permission::CardTagGuarded,
     Permission::CardVerdict,
-    Permission::CardQuarantine,
-    Permission::CardClear,
     Permission::CardPass,
     Permission::PlanBrief,
     Permission::PlanAccept,

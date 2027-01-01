@@ -11,8 +11,9 @@ use crate::contracts::{
     CARD_WHY, CARDS_PAGE, COMMANDS, COMMITTED, DELIVERIES, DELIVERY_ARRIVAL, DESCRIBE, DEV_CASES,
     DEV_READ, DEV_REPLAY, DOCTOR, EVENTS, FEED, FEED_PAGE, LISTING, MIGRATE, ORG_CREATE,
     ORG_INVITE, ORG_LIST, ORGANISATION_ID, PERMISSION_LIST, PERMISSIONS, PLAN, POLICY,
-    POLICY_CHECK, POOL_RUNNER, POOLS, READY, RECEIPT, REFUSAL, REPOSITORIES, SERVE, SERVE_SAYINGS,
-    SETTINGS, SKILL_INSTALL, SKILL_SHOW, SMOKE, TAGS, TURN_HOST, UP, WORK_ORDER, admits, schema,
+    POLICY_CHECK, POOL_RUNNER, POOL_SESSIONS, POOLS, READY, RECEIPT, REFUSAL, REPOSITORIES, SERVE,
+    SERVE_SAYINGS, SETTINGS, SKILL_INSTALL, SKILL_SHOW, SMOKE, TAGS, TURN_HOST, UP, WORK_ORDER,
+    admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -110,6 +111,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/pool-runner.json", POOL_RUNNER),
         ("contracts/turn-host.json", TURN_HOST),
         ("contracts/attempt-arrivals.json", ATTEMPT_ARRIVALS),
+        ("contracts/pool-sessions.json", POOL_SESSIONS),
         ("contracts/delivery-arrival.json", DELIVERY_ARRIVAL),
         ("contracts/deliveries.json", DELIVERIES),
         ("contracts/api.json", API),

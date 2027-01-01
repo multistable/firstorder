@@ -8,7 +8,7 @@ use std::num::NonZeroU32;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::access::Kind;
+use crate::access::{Classification, Kind};
 use crate::board::Seq;
 use crate::flow::{AttemptNumber, SessionNumber, Spend, TurnNumber, UsdMicros};
 use crate::sample::Sample;
@@ -86,6 +86,9 @@ pub struct TurnStarted {
     pub kind: Open<Kind>,
     /// Why it began.
     pub occasion: Open<Occasion>,
+    /// The most restricted data that the policy let its kind read as it began. Absent, the line says nothing of it, as an earlier program wrote each, and it is then what every policy gave the kind: internal data for a build, and restricted data for an investigation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub may_read: Option<Open<Classification>>,
 }
 
 /// The payload of `attempt.lost`: an attempt of a turn was lost, whatever took it, and the turn goes on with its next attempt.
@@ -128,13 +131,20 @@ pub struct TurnEnded {
 }
 
 impl Sample for TurnStarted {
+    /// Returns an investigation that may read restricted data; and the same, of which the line does not say what it may read.
     fn samples() -> Vec<Self> {
-        vec![Self {
+        let said = Self {
             turn: TurnNumber::new(NonZeroU32::MIN),
             session: SessionNumber::new(NonZeroU32::MIN),
             kind: Kind::Investigate.into(),
             occasion: Occasion::First.into(),
-        }]
+            may_read: Some(Classification::Restricted.into()),
+        };
+        let unsaid = Self {
+            may_read: None,
+            ..said.clone()
+        };
+        vec![said, unsaid]
     }
 }
 

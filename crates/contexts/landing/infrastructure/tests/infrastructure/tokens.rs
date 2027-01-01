@@ -17,11 +17,10 @@ use serde_json::{Value, json};
 use wire::Time;
 use wire::access::Unsigned;
 
+use crate::stand_in::{GITHUB, answers};
+
 /// The client id of the tests' app.
 const CLIENT: &str = "made-up-client-id";
-
-/// The address of the stand-in, which is in memory whatever the address.
-const GITHUB: &str = "http://127.0.0.1";
 
 /// The numbers of the repositories that the tests ask a token to open.
 const REPOSITORIES: [u64; 2] = [11, 42];
@@ -153,13 +152,6 @@ fn body(text: &str, rights: &Value) -> Value {
             {"id": 11, "name": "made-up-too", "private": false},
         ],
     })
-}
-
-/// Returns what a server answers with `status`, `headers`, each with its line's end, and `body`.
-fn answers(status: &str, headers: &str, body: &str) -> Does {
-    let length = body.len();
-    let head = format!("HTTP/1.1 {status}\r\n{headers}content-length: {length}\r\n\r\n");
-    Does::Answers(format!("{head}{body}").into_bytes())
 }
 
 /// Returns a stand-in for GitHub that does each of `does`, and the tokens that are asked of it, by an app whose key is `key`, or by none.

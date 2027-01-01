@@ -14,7 +14,7 @@ use wire::landing::{
 use wiremock::matchers::{body_partial_json, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-use crate::stand_in::{answer, answering, open_body};
+use crate::stand_in::{answer, answering, forge_at, open_body};
 use crate::standing::{everything, no_pull};
 
 /// Returns what GitHub answers a question that is scripted as `scripts` says: `holds`, or the answer that its documentation gives for the failure.
@@ -46,7 +46,7 @@ struct Served {
 impl Served {
     /// Returns the forge that asks `server`.
     fn by(server: MockServer) -> Self {
-        let forge = GitHub::new(&server.uri(), None).unwrap();
+        let forge = forge_at(&server);
         Self {
             _server: server,
             forge,
