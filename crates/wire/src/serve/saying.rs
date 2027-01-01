@@ -22,7 +22,7 @@ pub struct Whom {
 /// Where the person who runs `up` signs in from a browser, once. Whoever reads the address can sign in as them until it ends, so no other line or answer holds it.
 #[derive(Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct OpenAt {
-    /// The address, for that person to open in a browser of this machine: the program's own page of signing in, with the code that signs them in after its `#`, which no browser sends to a server or writes in its log. It works once.
+    /// The address, for that person to open in a browser of this machine: the program's own page of signing in, with the code that signs them in after its `#`. It works once. No browser sends what follows a `#` to a server, so no server's log holds the code. The browser's own history may keep the address, which signs nobody in once it was used or its minute is over.
     pub address: String,
     /// When it works no more, by the database's clock: a minute after `up` made it.
     pub ends: Time,
@@ -57,7 +57,7 @@ pub enum Saying {
     StandingBy,
     /// `smoke` saw a step of its card's walk. Said once of each step, as its line comes, but for `closed` where the walk failed, whose answer says whether the card was closed.
     Step(Walked),
-    /// `up` says where the person who runs it signs in from a browser. Said once, right after `listening`, and only where a terminal reads what it says: a program that reads its lines is told nothing in its place.
+    /// `up` says where the person who runs it signs in from a browser. Said once, right after `listening`, and only where a terminal reads what it says: a pipe or a file is told nothing in its place, and a program that gives `up` a terminal of its own making is taken for the person who runs it.
     Opens(OpenAt),
 }
 

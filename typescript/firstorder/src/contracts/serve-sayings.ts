@@ -67,7 +67,7 @@ export type Time = string;
  */
 export interface OpenAt {
   /**
-   * The address, for that person to open in a browser of this machine: the program's own page of signing in, with the code that signs them in after its `#`, which no browser sends to a server or writes in its log. It works once.
+   * The address, for that person to open in a browser of this machine: the program's own page of signing in, with the code that signs them in after its `#`. It works once. No browser sends what follows a `#` to a server, so no server's log holds the code. The browser's own history may keep the address, which signs nobody in once it was used or its minute is over.
    */
   address: string;
   /**
@@ -78,7 +78,7 @@ export interface OpenAt {
 
 export interface Saying {
   /**
-   * Which case this is, from a set that may grow. The definition named `Saying.` and the case states the case's other fields. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `listening`: It listens at `address` and serves there, from this line until it answers. `beating`: Its engine beats, from this line until it answers, whether or not it holds the lease: a program that runs the engine alone, and so listens nowhere, says it once, as its first line, in the place of `listening`. `standing_by`: Another program's engine holds the lease, so this one's engine stands by, and takes up the work once that lease runs out. Said once each time the engine begins to stand by, and always after the program's first line, `listening` or `beating`. Taking the lease is not said: silence after this line does not mean that the engine still stands by. `step`: `smoke` saw a step of its card's walk. Said once of each step, as its line comes, but for `closed` where the walk failed, whose answer says whether the card was closed. `opens`: `up` says where the person who runs it signs in from a browser. Said once, right after `listening`, and only where a terminal reads what it says: a program that reads its lines is told nothing in its place.
+   * Which case this is, from a set that may grow. The definition named `Saying.` and the case states the case's other fields. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `listening`: It listens at `address` and serves there, from this line until it answers. `beating`: Its engine beats, from this line until it answers, whether or not it holds the lease: a program that runs the engine alone, and so listens nowhere, says it once, as its first line, in the place of `listening`. `standing_by`: Another program's engine holds the lease, so this one's engine stands by, and takes up the work once that lease runs out. Said once each time the engine begins to stand by, and always after the program's first line, `listening` or `beating`. Taking the lease is not said: silence after this line does not mean that the engine still stands by. `step`: `smoke` saw a step of its card's walk. Said once of each step, as its line comes, but for `closed` where the walk failed, whose answer says whether the card was closed. `opens`: `up` says where the person who runs it signs in from a browser. Said once, right after `listening`, and only where a terminal reads what it says: a pipe or a file is told nothing in its place, and a program that gives `up` a terminal of its own making is taken for the person who runs it.
    */
   said: string;
 }

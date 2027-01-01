@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How the person who runs `up` is signed in from a browser of their own machine, with no issuer: as it begins to serve, `up` makes an opening for them, and says the address that holds its code. This is the one place that makes an opening, and the one that decides whether there is one: only where a terminal reads what the program says, since whoever reads the address can sign in as them. An agent that runs `up` reads a pipe, and is given nothing to sign in by.
+//! How the person who runs `up` is signed in from a browser of their own machine, with no issuer: as it begins to serve, `up` makes an opening for them, and says the address that holds its code. This is the one place that makes an opening, and the one that decides whether there is one: only where a terminal reads what the program says, since whoever reads the address can sign in as them. A pipe or a file is told nothing, so an agent that runs `up` by one is given nothing to sign in by. An agent that gives it a terminal of its own making is taken for the person who runs it, since the program cannot tell the two apart.
 
 use std::io::IsTerminal;
 use std::net::SocketAddr;
@@ -22,7 +22,7 @@ pub(super) mod tests;
 /// What reads the lines that the program says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Output {
-    /// A terminal, where a person reads them.
+    /// A terminal, whose reader is taken for the person who runs the program.
     Terminal,
     /// Anything else, as a file, or the pipe by which another program reads them.
     Elsewhere,
