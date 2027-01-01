@@ -295,71 +295,29 @@ fn line_at(field: &str, n: u64) -> Value {
     line
 }
 
-/// Each whole number in a contract is bounded, never past 2^53 − 1, but for the scalar's, which `describe` and `dev cases` published unbounded and the other envelopes hold as they do.
+/// Each whole number in a contract is bounded, never past 2^53 − 1, but for the one of an envelope's scalar, which the first envelopes published unbounded and each other holds as they do.
 ///
-/// Scenario: every whole number's schema in each committed contract is asked for its bounds; then one is planted without its greatest, and one with the greatest of a 64-bit number.
+/// Scenario: every whole number's schema in each contract that the crate generates is asked for its bounds; then one is planted without its greatest, and one with the greatest of a 64-bit number.
 ///
 /// Expected behavior:
-/// - in the events', the commands', the receipt's, `serve`'s sayings', the plan's, a work order's, an attempt's arrivals', the API's and the refusal's contracts, each whole number has a least and a greatest, and no greatest is past 2^53 − 1;
-/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' four, a page's of the cards and one of the asks, an ask's, a board's as an object, the settings', the tags', a pool's calls', a turn host's, a pool's as an object, `dev replay`, the listing, `permission list`, `feed`, the whole policy's, `smoke`'s, `doctor`'s and what the forge is answered of a delivery, only the scalar's number has neither;
+/// - each has a least and a greatest, but the scalar's in each contract that defines one, and no greatest is past 2^53 − 1;
 /// - each planted number is found.
 #[test]
 fn each_whole_number_in_a_contract_is_bounded() {
-    let bounded = [
-        EVENTS,
-        COMMANDS,
-        RECEIPT,
-        SERVE_SAYINGS,
-        PLAN,
-        WORK_ORDER,
-        REFUSAL,
-        API,
-        ATTEMPT_ARRIVALS,
-    ]
-    .map(schema);
-    let but_for_a_scalar = [
-        DESCRIBE,
-        DEV_CASES,
-        DEV_READ,
-        POLICY_CHECK,
-        SERVE,
-        CARD_VIEW,
-        CARDS_PAGE,
-        ASKS_PAGE,
-        ASK_VIEW,
-        COMMITTED,
-        DEV_REPLAY,
-        BOARDS,
-        POOL_RUNNER,
-        LISTING,
-        SETTINGS,
-        POOLS,
-        FEED,
-        PERMISSION_LIST,
-        FEED_PAGE,
-        TAGS,
-        POLICY,
-        TURN_HOST,
-        SMOKE,
-        DOCTOR,
-        DELIVERIES,
-    ]
-    .map(schema);
     let (planted, wide) = (without_a_greatest(), with_a_greatest_of_64_bits());
 
-    assert_eq!(
-        bounded.iter().map(unbounded).collect::<Vec<_>>(),
-        vec![Vec::<String>::new(); bounded.len()]
-    );
-    assert_eq!(
-        but_for_a_scalar.iter().map(unbounded).collect::<Vec<_>>(),
-        vec![["/$defs/Scalar/anyOf/0"]; but_for_a_scalar.len()]
-    );
-    let contracts = || bounded.iter().chain(&but_for_a_scalar);
-    assert_eq!(
-        contracts().map(past_exact).collect::<Vec<_>>(),
-        vec![Vec::<String>::new(); contracts().count()]
-    );
+    for file in generated() {
+        let contract = schema(&file.text);
+        let scalar = contract.pointer("/$defs/Scalar").is_some();
+        let but_for = scalar.then_some("/$defs/Scalar/anyOf/0");
+        assert_eq!(
+            unbounded(&contract),
+            Vec::from_iter(but_for),
+            "{}",
+            file.path
+        );
+        assert_eq!(past_exact(&contract), Vec::<String>::new(), "{}", file.path);
+    }
     let accepts = "/$defs/accept/properties/brief_revision";
     assert_eq!(unbounded(&planted), [accepts]);
     assert_eq!(past_exact(&wide), ["/$defs/Seq"]);
