@@ -165,6 +165,35 @@ async fn a_body_that_is_not_what_a_turn_host_tells_is_refused_before_it_is_hande
     assert_eq!(names, ["report", "end"]);
 }
 
+/// A text that stands in the place of an object is not said back to a turn host: it may be words of the card that its turn works on.
+///
+/// Scenario: a report and an end are each told of the attempt by its token, with words of a card in the place of what was spent.
+///
+/// Expected behavior:
+/// - each is 422 `bad_request`, whose sentence says that a text was there;
+/// - neither answer holds the words, and nothing is handed on.
+#[tokio::test]
+async fn a_text_in_the_place_of_an_object_is_not_said_back_to_a_turn_host() {
+    let (answers, asked) = stood(Does::Answers, |listen| {
+        told().map(|(act, mut body)| {
+            body["spend"] = json!("Grace said no");
+            post(listen, &path(1, act), Some(&own()), &body.to_string())
+        })
+    })
+    .await;
+
+    for answer in &answers {
+        assert_eq!(refusal(answer), (422, json!("bad_request"), json!(false)));
+        let message = answer.1["error"]["message"].as_str().unwrap();
+        assert!(
+            message.contains("invalid type: string \"\u{2026}\""),
+            "{message}"
+        );
+        assert!(!answer.1.to_string().contains("Grace"), "{}", answer.1);
+    }
+    assert_eq!(asked, [lasting(), lasting()]);
+}
+
 /// What a turn host is refused holds no hidden text either, though some refusals say back what was sent: they are written by the same place as what it is told.
 ///
 /// Scenario: an end whose `how` is `completed` with a zero-width space inside it is told of the attempt by its token; and a report is told at an address whose turn is no text once its percent-encoding is read, and holds a zero-width space as it stands.

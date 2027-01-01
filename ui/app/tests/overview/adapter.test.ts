@@ -348,7 +348,6 @@ const FAILS = [
       code: "busy",
       class: "transient",
       retryable: true,
-      fix: "Ask again once the store answers.",
     },
   ],
   ["does not answer", "nothing", { message: "Nothing answered the call." }],

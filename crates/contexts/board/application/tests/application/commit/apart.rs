@@ -452,8 +452,7 @@ fn comments() -> impl Strategy<Value = (u8, Command)> {
 
 /// Draws a move past the gate of the card 1.
 fn moves() -> impl Strategy<Value = (u8, Command)> {
-    select(vec![Role::WaitingToStart, Role::Working])
-        .prop_map(|to| (1, Command::Move(Move { to, cites: None })))
+    select(vec![Role::WaitingToStart, Role::Working]).prop_map(|to| (1, Command::Move(Move { to })))
 }
 
 /// Draws a split of the card 1 into the card 3, which a create may make too, the card 4, which none does, or both.

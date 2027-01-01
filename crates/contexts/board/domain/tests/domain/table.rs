@@ -10,17 +10,17 @@ mod automations;
 
 use std::num::NonZeroU32;
 
-use firstorder_board_domain::{Attempt, Author, Card, Given, decide};
+use firstorder_board_domain::{Attempt, Card, Given, decide};
 use serde_json::json;
 use wire::access::{Caller, Connector, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Addressee, Answer, Ask, AskKind, AskOption, AskWithdrawn, Assign, Attach, Check,
     CheckState, Close, Closing, Command, Comment, ConfirmShown, Decline, Edit, EditComment,
-    HandBack, Holder, Link, LinkKind, Need, Note, Pause, Piece, Proof, Reopen, Resume, SetOwner,
-    Split, Subject, Tag, Take, Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
+    HandBack, Link, LinkKind, Need, Note, Pause, Piece, Proof, Reopen, Resume, SetOwner, Split,
+    Subject, Tag, Take, Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
 };
 use wire::log::Event;
-use wire::{Code, Open, Sample};
+use wire::{Code, Sample};
 
 use crate::fixtures::{
     a_file, ada, apply, bug, create_bug, engineer, given, grace, id, in_role, now, pausable,
@@ -40,7 +40,7 @@ const TABLE: &[(&str, &str)] = &[
     ),
     (
         "accept",
-        "ok ok not_yours not_yours person_only person_only ok ok not_yours not_yours ok",
+        "ok ok not_yours not_yours person_only person_only person_only person_only not_yours not_yours ok",
     ),
     (
         "decline",
@@ -52,7 +52,7 @@ const TABLE: &[(&str, &str)] = &[
     ),
     (
         "reopen",
-        "ok ok not_yours not_yours ok not_yours not_yours not_yours not_yours not_yours ok",
+        "ok ok not_yours not_yours person_only not_yours not_yours not_yours not_yours not_yours ok",
     ),
     (
         "split",
@@ -64,7 +64,7 @@ const TABLE: &[(&str, &str)] = &[
     ),
     (
         "hand_back",
-        "ok ok not_yours not_yours ok not_yours taken taken not_yours not_yours ok",
+        "ok ok not_yours not_yours person_only not_yours taken taken not_yours not_yours ok",
     ),
     (
         "assign",
@@ -134,7 +134,7 @@ const TABLE: &[(&str, &str)] = &[
     ),
     (
         "waive",
-        "ok ok not_yours not_yours person_only person_only ok person_only not_yours not_yours ok",
+        "ok ok not_yours not_yours person_only person_only person_only person_only not_yours not_yours ok",
     ),
     (
         "proof",
@@ -177,15 +177,12 @@ fn card_command(name: &str) -> Option<Command> {
         }),
         "move" => Command::Move(wire::board::Move {
             to: wire::board::Role::Dropped,
-            cites: None,
         }),
         "accept" => Command::Accept(Accept {
             brief_revision: first,
-            cites: Some(id(30)),
         }),
         "decline" => Command::Decline(Decline {
             brief_revision: first,
-            cites: Some(id(32)),
             reason: "The reporter withdrew it.".to_owned(),
         }),
         "close" => Command::Close(Close {
@@ -270,7 +267,6 @@ fn mark_command(name: &str) -> Option<Command> {
             check: "lint".parse().unwrap(),
             subject: Subject::Card,
             reason: "It runs in the nightly job.".to_owned(),
-            cites: Some(id(30)),
         }),
         "proof" => Command::Proof(Proof::sample()),
         _ => return None,
@@ -278,7 +274,7 @@ fn mark_command(name: &str) -> Option<Command> {
 }
 
 /// Returns the command of the row `name`.
-fn command_for(name: &str) -> Command {
+pub(crate) fn command_for(name: &str) -> Command {
     card_command(name)
         .or_else(|| word_command(name))
         .or_else(|| mark_command(name))
@@ -365,36 +361,29 @@ fn pending_lint() -> Command {
     })
 }
 
-/// Returns the card that the row `name` is sent to: none for a create, the marked bug closed by grace for a reopen, held by her for a hand back, in working for a split, since a card that waits for a yes is not split, paused for a resume, else the marked bug.
+/// Returns the card that the row `name` is sent to: none for a create, the marked bug closed by grace for a reopen, taken by her for a hand back, in working for a split, since a card that waits for a yes is not split, paused for a resume, else the marked bug.
 fn card_for(name: &str) -> Option<Card> {
     let card = marked();
+    let stopped_by_grace = |card, stop| {
+        let (stop, grace) = (
+            card_command(stop).unwrap(),
+            person(grace(), PersonRole::Engineer),
+        );
+        apply(Some(card), &stop, &grace, now(), &mut 20).0
+    };
     match name {
         "create" => None,
-        "reopen" => {
-            let mut seq = 20;
-            let close = card_command("close").unwrap();
-            let closer = person(grace(), PersonRole::Engineer);
-            apply(Some(card), &close, &closer, now(), &mut seq).0
-        }
-        "hand_back" => Some(Card {
-            holder: Open::Known(Holder::Person { actor: grace() }),
-            ..card
-        }),
+        "reopen" => stopped_by_grace(card, "close"),
+        "hand_back" => stopped_by_grace(card, "take"),
         "split" => Some(in_role(&card, wire::board::Role::Working)),
         "resume" => Some(paused(card)),
         _ => Some(card),
     }
 }
 
-/// Returns the facts that the row `name` is decided with: the cited words' author for an acceptance, a decline and a waiver, the stored file for an attach, the tag `paused` for a pause, else the given facts.
+/// Returns the facts that the row `name` is decided with: the stored file for an attach, the tag `paused` for a pause, else the given facts.
 pub(crate) fn given_for(name: &str) -> Given {
-    let cited = |role| Given {
-        cited: Some(Author::Person(role)),
-        ..given()
-    };
     match name {
-        "accept" | "waive" => cited(PersonRole::Engineer),
-        "decline" => cited(PersonRole::Reporter),
         "attach" => Given {
             file: Some(a_file()),
             ..given()
@@ -415,11 +404,11 @@ fn met_by_each(card: Option<&Card>, command: &Command, given: &Given) -> String 
 
 /// Each command is sent by the callers that its row of the command table names, and by no other.
 ///
-/// Scenario: the bug in intake carries ada's comment and the reporter's, a plain tag, a link, ada's ask to everyone and a check that a build's turn set. Each sort of caller sends each of the 30 commands to it, to no card for a create, to the bug that grace closed for a reopen, to the bug that grace holds for a hand back, to the bug in working for a split and to the bug paused for a resume, each citing the words that its act needs.
+/// Scenario: the bug in intake carries ada's comment and the reporter's, a plain tag, a link, ada's ask to everyone and a check that a build's turn set. Each sort of caller sends each of the 30 commands to it, to no card for a create, to the bug that grace closed for a reopen, to the bug that grace holds for a hand back, to the bug in working for a split and to the bug paused for a resume.
 ///
 /// Expected behavior:
 /// - each command meets, from each sort of caller, what its row of `TABLE` says: `ok` from the callers that its row of the page's command table names, and a refusal from every other;
-/// - so ada's laptop reopens the bug that grace closed, and hands back the one that grace holds, since neither command asks whose the stop was.
+/// - so ada's laptop is refused `person_only` when it reopens the bug that grace closed, and when it hands back the one that grace holds, since each asks whose the stop was.
 #[test]
 fn the_command_table_gives_each_command_to_its_callers() {
     assert_eq!(TABLE.len(), 30);

@@ -318,6 +318,7 @@ async fn a_held_head_of_one_organisations_log_holds_up_no_others_cards_within_a_
 
     let note = Event::NoteAdded(NoteAdded {
         text: "Seen.".to_owned(),
+        private: false,
     });
     let held = both.writing(9, &[line(card(3), note)]).await;
     let first = both.beaten(10).await;

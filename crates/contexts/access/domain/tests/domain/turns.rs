@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The check of a turn's permission against the laws of `docs/spec/access.md`: its own card, a create with its tags and the search on its card's board as its kind declares, the words of a person that it cites, and nothing once its attempt has ended. What each kind declares is access's own table, which `kinds.rs` holds to board's table of commands.
+//! The check of a turn's permission against the laws of `docs/spec/access.md`: its own card, a create with its tags and the search on its card's board as its kind declares, no act that is a person's own, and nothing once its attempt has ended. What each kind declares is access's own table, which `kinds.rs` holds to board's table of commands.
 
 use firstorder_access_domain::check::{
-    Allowed, CallerGrants, Card, Cited, Missing, Resource, Step, Target, check,
+    Allowed, CallerGrants, Card, Missing, Resource, Step, Target, check,
 };
-use firstorder_access_domain::{DefaultRole, Relation, declares};
+use firstorder_access_domain::declares;
 use wire::access::{Caller, Kind, Permission, Turn};
 use wire::board::CardId;
 
-use crate::checks::{actor, asking, at_board, card, in_acme, open, refused};
+use crate::checks::{actor, asking, card, in_acme, open, refused};
 
-/// Returns a turn of `kind`, of the agent numbered 5, on card 1 of the board `main`, declaring what its kind declares and citing no one.
+/// Returns a turn of `kind`, of the agent numbered 5, on card 1 of the board `main`, declaring what its kind declares.
 pub(crate) fn turn(kind: Kind) -> CallerGrants {
     let caller = Caller::Turn(Turn {
         actor: actor(5),
@@ -203,36 +203,23 @@ fn a_turn_is_still_refused_another_cards_command() {
     );
 }
 
-/// A turn whose attempt has ended is refused at its ceiling, whatever it asks or cites, but its command to another card of its board, which is refused first, as not its own.
+/// A turn whose attempt has ended is refused at its ceiling, whatever it asks, but its command to another card of its board, which is refused first, as not its own.
 ///
-/// Scenario: an investigation's turn on card 1 of `main` whose attempt has ended, declaring what board's table of commands lets it send, asks `card.note` on card 1, `card.create` and `board.read` on `main`, and `card.accept` on card 1 citing a person who holds an engineer's grant at `main`; then `card.note` on card 2 of `main`.
+/// Scenario: an investigation's turn on card 1 of `main` whose attempt has ended, declaring what board's table of commands lets it send, asks `card.note` on card 1, and `card.create` and `board.read` on `main`; then `card.note` on card 2 of `main`.
 ///
 /// Expected behavior:
-/// - each of the first four is refused at Ceiling, its live attempt missing, asking no one, though the same turn while live is permitted each;
+/// - each of the first three is refused at Ceiling, its live attempt missing, asking no one, though the same turn while live is permitted each;
 /// - the note on card 2 of `main` is refused at Organisation as `OwnCard`, as law 1 of board's page refuses a turn's command to another card before any other reason.
 #[test]
 fn a_turn_whose_attempt_has_ended_is_refused_at_its_ceiling() {
-    let own = card(open("main"), Vec::new());
-    let engineer = Some(Cited {
-        actor: actor(2),
-        grants: vec![at_board(DefaultRole::Engineer, "main")],
-    });
+    let (live, gone) = (turn(Kind::Investigate), ended(Kind::Investigate));
     let asks = [
-        (Permission::CardNote, own.clone(), None),
-        (Permission::CardCreate, the_board("main"), None),
-        (Permission::BoardRead, the_board("main"), None),
-        (Permission::CardAccept, own, engineer),
+        (Permission::CardNote, card(open("main"), Vec::new())),
+        (Permission::CardCreate, the_board("main")),
+        (Permission::BoardRead, the_board("main")),
     ];
 
-    for (permission, on, cited) in asks {
-        let live = CallerGrants {
-            cited: cited.clone(),
-            ..turn(Kind::Investigate)
-        };
-        let gone = CallerGrants {
-            cited,
-            ..ended(Kind::Investigate)
-        };
+    for (permission, on) in asks {
         assert!(check(&live, permission, &on).is_ok(), "{permission:?}");
         let denied = check(&gone, permission, &on).unwrap_err();
         assert_eq!(
@@ -242,79 +229,45 @@ fn a_turn_whose_attempt_has_ended_is_refused_at_its_ceiling() {
         );
     }
     assert_eq!(
-        refused(&check(
-            &ended(Kind::Investigate),
-            Permission::CardNote,
-            &another_card("main")
-        )),
+        refused(&check(&gone, Permission::CardNote, &another_card("main"))),
         Some((Step::Organisation, Missing::OwnCard))
     );
 }
 
-/// A personal act a turn does only citing a person's words, for an acceptance, a waiver or a withdrawal, as that person.
+/// A turn does no act that is a person's own: no kind declares one, and a turn that declared every permission would be refused each all the same.
 ///
-/// Scenario: a build's turn on card 1 asks `card.accept` on card 1 citing no one, citing a person with an engineer's grant at `main`, and citing a person with a viewer's.
+/// Scenario: a build's turn on card 1 of `main` asks each personal permission of the published list on card 1, as its kind declares, and then declaring every permission.
 ///
 /// Expected behavior:
-/// - citing no one, it is refused at Personal; citing the engineer, it is permitted, naming the cited person; citing the viewer, it is refused at Given.
+/// - as its kind declares, each is refused at Ceiling, its kind's declaration missing;
+/// - declaring every permission, each is refused at Personal, as a person's own act;
+/// - the list holds some, `card.accept`, `card.waive` and `card.withdraw` among them.
 #[test]
-fn a_turn_acts_as_the_person_it_cites() {
+fn a_turn_does_no_act_that_is_a_persons_own() {
     let own = card(open("main"), Vec::new());
-    let citing = |role| CallerGrants {
-        cited: Some(Cited {
-            actor: actor(2),
-            grants: vec![at_board(role, "main")],
-        }),
-        ..turn(Kind::Build)
-    };
+    let personal: Vec<Permission> = Permission::ALL
+        .iter()
+        .copied()
+        .filter(|permission| permission.personal())
+        .collect();
 
-    assert_eq!(
-        refused(&check(&turn(Kind::Build), Permission::CardAccept, &own)),
-        Some((Step::Personal, Missing::OwnAct))
-    );
-    let permit = check(&citing(DefaultRole::Engineer), Permission::CardAccept, &own);
-    assert_eq!(permit.unwrap().cited(), Some(actor(2)));
-    assert_eq!(
-        refused(&check(
-            &citing(DefaultRole::Viewer),
-            Permission::CardAccept,
-            &own
-        )),
-        Some((Step::Given, Missing::Grant))
-    );
-}
-
-/// Citing counts for an acceptance, a waiver and a withdrawal alone: a turn that cites a person's words for any other personal act is refused it.
-///
-/// Scenario: a turn on card 1 of `main` that declares every permission cites a person who holds an engineer's grant at `main` and reported card 1, and asks `card.accept`, `card.waive` and `card.withdraw` on card 1; then `card.stop` and `card.raise`, personal acts that may not be cited.
-///
-/// Expected behavior:
-/// - each of the three is permitted, naming the cited person: the acceptance and the waiver by the engineer's grant, the withdrawal by the reporter's relation;
-/// - `card.stop` and `card.raise` are refused at Personal, though the cited engineer holds both.
-#[test]
-fn a_turn_cites_a_persons_words_for_three_acts_alone() {
-    let reported = card(open("main"), vec![(actor(2), Relation::Reporter)]);
-    let citing = CallerGrants {
-        cited: Some(Cited {
-            actor: actor(2),
-            grants: vec![at_board(DefaultRole::Engineer, "main")],
-        }),
-        ..declaring_all()
-    };
-
+    for permission in &personal {
+        assert_eq!(
+            refused(&check(&turn(Kind::Build), *permission, &own)),
+            Some((Step::Ceiling, Missing::Ceiling)),
+            "{permission:?}"
+        );
+        assert_eq!(
+            refused(&check(&declaring_all(), *permission, &own)),
+            Some((Step::Personal, Missing::OwnAct)),
+            "{permission:?}"
+        );
+    }
     for permission in [
         Permission::CardAccept,
         Permission::CardWaive,
         Permission::CardWithdraw,
     ] {
-        let permit = check(&citing, permission, &reported);
-        assert_eq!(permit.unwrap().cited(), Some(actor(2)), "{permission:?}");
-    }
-    for permission in [Permission::CardStop, Permission::CardRaise] {
-        assert_eq!(
-            refused(&check(&citing, permission, &reported)),
-            Some((Step::Personal, Missing::OwnAct)),
-            "{permission:?}"
-        );
+        assert!(personal.contains(&permission), "{permission:?}");
     }
 }

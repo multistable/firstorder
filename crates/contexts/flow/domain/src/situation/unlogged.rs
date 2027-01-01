@@ -45,7 +45,7 @@ impl PoolHeard {
 /// What the board reads of a card that no step of it reads, and that is told of it: its open asks, the tag that bars its yes, the tags that would hold its turns, and what gates it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Detail {
-    /// Its asks that are not settled, each with whom it is for.
+    /// Its asks that are not settled and that an agent waits for, each with whom it is for.
     pub asks: Vec<(AskId, Open<Addressee>)>,
     /// The first of its tags in effect that says that nobody accepts it.
     pub barred_by: Option<TagId>,

@@ -55,6 +55,10 @@ export interface Committed {
    * The `seq` of each line that the command wrote, in their order.
    */
   seqs: Seq[];
+  /**
+   * That the words of the command are held, in a sentence for the agent that sent them: they are kept private, for the card's engineer, and the command is done. Absent where they are kept as they were sent, and of a note, which is held too and waits for nobody.
+   */
+  held?: string;
 }
 
 /**

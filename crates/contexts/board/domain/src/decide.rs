@@ -7,9 +7,9 @@ mod asks;
 mod card;
 mod channels;
 mod checks;
-mod citing;
 mod create;
 mod decision;
+mod held;
 mod marks;
 mod moving;
 mod pausing;
@@ -79,7 +79,11 @@ fn decided(
 ) -> Result<Vec<Written>, Refused> {
     let Some(card) = card else {
         return match command {
-            Command::Create(create) => create::create(create, caller, given),
+            Command::Create(create) => {
+                let written = create::create(create, caller, given)?;
+                held::formed(None, command, caller, given)?;
+                Ok(written)
+            }
             Command::Edit(_)
             | Command::Move(_)
             | Command::Accept(_)
@@ -114,6 +118,7 @@ fn decided(
     who::turn_guard(caller, card)?;
     who::tabled(caller)?;
     let events = on_card(card, command, caller, given, now)?;
+    held::formed(Some(card), command, caller, given)?;
     Ok(events
         .into_iter()
         .map(|event| Written {
@@ -138,7 +143,11 @@ fn on_card(
             "A card of this id exists already.",
         )),
         Command::Edit(edit) => card::edit(card, edit, caller),
-        Command::Move(command) => moving::move_card(card, command, caller, given, now),
+        Command::Move(command) => {
+            let moved = moving::move_card(card, command, caller, given, now)?;
+            held::unfinished(card, command.to, caller)?;
+            Ok(moved)
+        }
         Command::Accept(accept) => decision::accept(card, accept, caller, given),
         Command::Decline(decline) => decision::decline(card, decline, caller, given),
         Command::Close(close) => card::close(card, close, caller),
@@ -148,10 +157,10 @@ fn on_card(
         Command::HandBack(_) => card::hand_back(card, caller),
         Command::Assign(assign) => card::assign(card, assign, caller, given),
         Command::SetOwner(set) => card::set_owner(card, set, caller, given),
-        Command::Comment(comment) => words::comment(card, comment),
+        Command::Comment(comment) => words::comment(card, comment, caller, given),
         Command::EditComment(edit) => words::edit(card, edit, caller),
         Command::WithdrawComment(withdraw) => words::withdraw(card, withdraw, caller),
-        Command::Note(note) => words::note(note, caller),
+        Command::Note(note) => words::note(note, caller, given),
         Command::Tag(tag) => marks::tag(card, tag, caller, given),
         Command::Untag(untag) => marks::untag(card, untag, caller, given),
         Command::Pause(pause) => pausing::pause(card, pause, caller, given),
@@ -159,12 +168,12 @@ fn on_card(
         Command::Link(link) => marks::link(card, link, caller),
         Command::Unlink(unlink) => marks::unlink(card, unlink, caller),
         Command::Attach(attach) => marks::attach(card, attach, caller, given),
-        Command::Ask(ask) => asks::ask(card, ask, caller),
+        Command::Ask(ask) => asks::ask(card, ask, caller, given),
         Command::Answer(answer) => asks::answer(card, answer, caller),
         Command::WithdrawAsk(withdraw) => asks::withdraw(card, withdraw, caller),
         Command::ConfirmShown(shown) => asks::shown(card, shown, caller),
         Command::Check(check) => checks::check(card, check, caller, given),
-        Command::Waive(waive) => checks::waive(card, waive, caller, given),
+        Command::Waive(waive) => checks::waive(card, waive, caller),
         Command::Proof(proof) => proving::proof(proof, caller),
     }
 }

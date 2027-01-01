@@ -22,11 +22,12 @@ pub(super) const GRACE: u128 = 0xa110;
 pub(super) const ALAN: u128 = 3;
 
 /// Returns the line of the comment `n`, whose words are `body`: private and for `to`, or, where that is none, for everyone.
-pub(super) fn comment(n: u128, to: Option<Addressee>, body: &str) -> Event {
+fn comment(n: u128, to: Option<Addressee>, body: &str) -> Event {
     Event::CommentAdded(CommentAdded {
         comment: CommentId::numbered(n),
         reply_to: None,
         private: to.is_some(),
+        held_for: None,
         to: to.unwrap_or(Addressee::Everyone).into(),
         body: body.to_owned(),
     })

@@ -82,14 +82,13 @@ fn no_ask(card: &str, ask: AskId) -> Stop {
     )
 }
 
-/// Returns `card answer` of `ask`, on `card`, as a next action: with an option that its caller chooses among its own, or, where it offers none, with words of theirs. None where it is settled, where its words are not shown, and where it is no question, since a laptop's token answers nothing else.
+/// Returns `card answer` of `ask`, on `card`, as a next action: with an option that its caller chooses among its own, or, where it offers none, with words of theirs. None where it is settled, where its words are not shown, and where it is no question, since a laptop's token answers nothing else, and nobody answers an ask that holds an agent's words.
 fn answering(card: &str, ask: &AskView) -> Option<NextAction> {
     let put = ask.put.as_ref().filter(|_| ask.settled.is_none())?;
     match put.kind {
         Open::Known(AskKind::Question) => {}
-        Open::Known(AskKind::Acceptance | AskKind::Signoff | AskKind::Trial) | Open::Unknown(_) => {
-            return None;
-        }
+        Open::Known(AskKind::Acceptance | AskKind::Signoff | AskKind::Trial | AskKind::Held)
+        | Open::Unknown(_) => return None,
     }
     let keys = put.options.iter().map(|option| option.key.to_string());
     let keys: Vec<String> = keys.collect();

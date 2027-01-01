@@ -75,7 +75,7 @@ pub enum Code {
     Held,
     /// The ask is settled already: answered, withdrawn or defaulted.
     AlreadySettled,
-    /// It is paused already, so a pause writes nothing; `details` says since when, `since`, by whom, `by`, and why, `reason`, where the pause said it.
+    /// Whoever asks the pause paused it already, themselves or by an agent of theirs, so it writes nothing; `details` says since when, `since`, by whom, `by`, and why, `reason`, where that pause said it.
     AlreadyPaused,
     /// It is not paused, so there is nothing to resume.
     NotPaused,
@@ -123,29 +123,29 @@ pub enum Code {
     TokenEnded,
     /// The card, or what was asked of it, is another's.
     NotYours,
-    /// Only a person may ask this, never an agent.
+    /// Only a person may ask this, never an agent. Where it would let a card go on that somebody else paused, took or closed, or the program, `details` says since when, `since`, by whom, `by`, and why, `reason`, where the stop said it.
     PersonOnly,
     /// No grant or relation gives the caller what was asked, or their credential does not hold it, whoever they are; `details` names the permission, the step that refused and the roles whose holders can grant it.
     NotPermitted,
     /// No one may waive this check: continuous integration, a sign-off or an approval.
     NeverWaivable,
-    /// The actor named, or the author of the cited words, is no engineer of the policy.
+    /// The actor named is no engineer of the policy.
     NotAnEngineer,
     /// The actor named as the card's owner may not own a card on its board.
     NotAnOwner,
-    /// The cited words are neither the reporter's nor the owner's of the card, and only theirs drop it.
+    /// The cited words are neither the reporter's nor the owner's of the card, and only theirs drop it. Nothing is refused with it any longer, since no command cites a person's words: it is kept because it was published.
     NotTheReporter,
     /// Another manager manages the object, and only it writes the object or hands it over; `details` names it.
     ManagedElsewhere,
     /// Commands of its own put the tag on a card and take it off, `pause` and `resume` for `paused`, so no other command names it.
     ReservedTag,
-    /// The move takes no citation.
+    /// The move takes no citation. Nothing is refused with it any longer, since no command cites a person's words: it is kept because it was published.
     NotCitable,
-    /// The cited words are not on the card.
+    /// The cited words are not on the card. Nothing is refused with it any longer, since no command cites a person's words: it is kept because it was published.
     NotOnCard,
-    /// The cited words are no person's.
+    /// The cited words are no person's. Nothing is refused with it any longer, since no command cites a person's words: it is kept because it was published.
     NotAPerson,
-    /// The cited words came before the brief that they would answer.
+    /// The cited words came before the brief that they would answer. Nothing is refused with it any longer, since no command cites a person's words: it is kept because it was published.
     BeforeBrief,
     /// The words are empty.
     EmptyWords,
@@ -153,7 +153,7 @@ pub enum Code {
     TooLong,
     /// A reference is malformed, or names something of the wrong sort.
     BadRef,
-    /// The request is one that the program cannot take as it is written, where a command line would have been refused before any request left: a `check` that says `waived`, a `split` with no piece, or, in the order that an endpoint reads a request, a path or a method that no endpoint holds, a command that the program does not know, a body past its endpoint's limit, or a body that is not the command's. Or a delivery of a forge's carries no id or no name of its event, or an id that is longer than the program keeps. Or it shows two credentials, a token and a browser's sign-in or two tokens; or it is a request by the sign-in of a person's browser, or one by which a page signs its person in or out, that does not say that it comes from a page of the program's own, or a sign-in by an issuer, at a program that is told of none. The message says which, and what to send instead.
+    /// The request is one that the program cannot take as it is written, where a command line would have been refused before any request left: a `check` that says `waived`, a `split` with no piece, or, in the order that an endpoint reads a request, a path or a method that no endpoint holds, a command that the program does not know, a body past its endpoint's limit, or a body that is not the command's. Or it holds words of an agent whose words are held, and has no private form to keep them in, as a new card has none. Or a delivery of a forge's carries no id or no name of its event, or an id that is longer than the program keeps. Or it shows two credentials, a token and a browser's sign-in or two tokens; or it is a request by the sign-in of a person's browser, or one by which a page signs its person in or out, that does not say that it comes from a page of the program's own, or a sign-in by an issuer, at a program that is told of none. The message says which, and what to send instead.
     BadRequest,
     /// A text of the request's body holds a NUL character, which the program's store keeps in no text.
     HoldsNul,
@@ -209,7 +209,7 @@ pub enum Code {
     NoRoute,
     /// A write does not hold: a field that it does not know, or a value that does not read; `details` lists its problems, each where it is.
     Invalid,
-    /// Something that the program needs in order to answer, the database, the server that it calls or the issuer that people sign in at, cannot be reached now or did not answer in time; a refusal names the first two by their host, with its port or its database's name, and never by a user or a password. Or a signal stopped `up` before it served, and the same line again goes on from what it made. Or a member's invitation was sent, and its answer was lost, which `reason` says, `invitation_lost`: the file of its code is removed, and the same line again makes another code.
+    /// Something that the program needs in order to answer, the database, the server that it calls, the issuer that people sign in at or the one that vouches for a pool's runner, cannot be reached now or did not answer in time; a refusal names the first two by their host, with its port or its database's name, and never by a user or a password. Or a signal stopped `up` before it served, and the same line again goes on from what it made. Or a member's invitation was sent, and its answer was lost, which `reason` says, `invitation_lost`: the file of its code is removed, and the same line again makes another code.
     Away,
     /// The program failed, and its trace says where.
     Bug,
@@ -218,7 +218,7 @@ pub enum Code {
 }
 
 impl Code {
-    /// Every code that this program knows, in the order of the cases, each once: a test holds the list to the codes that the published schema knows.
+    /// Every code that this program refuses with, in the order of the cases, each once: a test holds the list to the codes that the published schema knows, but for the five that nothing is refused with any longer.
     pub const ALL: &[Self] = &[
         Self::NoCard,
         Self::NoComment,
@@ -262,13 +262,8 @@ impl Code {
         Self::NeverWaivable,
         Self::NotAnEngineer,
         Self::NotAnOwner,
-        Self::NotTheReporter,
         Self::ManagedElsewhere,
         Self::ReservedTag,
-        Self::NotCitable,
-        Self::NotOnCard,
-        Self::NotAPerson,
-        Self::BeforeBrief,
         Self::EmptyWords,
         Self::TooLong,
         Self::BadRef,

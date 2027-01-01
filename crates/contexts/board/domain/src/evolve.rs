@@ -8,15 +8,13 @@ use std::num::NonZeroU32;
 
 use wire::Open;
 use wire::board::{
-    ActorId, AskId, AskKind, CardClosed, CardCreated, CardEdited, CardMoved, ChannelId, CheckSet,
-    CheckState, Closing, CommentAdded, Grounds, Holder, Role, SIGNOFF, Subject, TagAdded,
+    AskId, AskKind, CardClosed, CardCreated, CardEdited, CardMoved, ChannelId, CheckSet,
+    CheckState, Closing, CommentAdded, Grounds, Holder, Role, SIGNOFF, Subject, TagAdded, TagId,
 };
 use wire::log::{Entry, Event};
 use wire::policy::PAUSED;
 
-use crate::card::{
-    Ask, Card, Check, Closed, Comment, Decision, Paused, Settled, Settling, Standing,
-};
+use crate::card::{Ask, Card, Check, Closed, Comment, Decision, Settled, Settling, Standing, Stop};
 use crate::moves::awaits_yes;
 
 pub use listed::{Listed, listed};
@@ -26,7 +24,7 @@ pub use waits::{WaitingAsk, waiting, waits_for};
 #[must_use]
 pub fn evolve(card: Option<Card>, entry: &Entry) -> Option<Card> {
     if let Event::CardCreated(created) = &entry.event {
-        return Some(self::created(created, entry.actor));
+        return Some(self::created(created, entry));
     }
     let mut card = card?;
     card.revision = card.revision.saturating_add(1);
@@ -40,8 +38,15 @@ pub fn replay<'a>(entries: impl IntoIterator<Item = &'a Entry>) -> Option<Card> 
     entries.into_iter().fold(None, evolve)
 }
 
-/// Returns the card that `card.created` makes, which `creator` created. A line that an earlier program wrote, with no channel and no owner, makes a card of `direct`, which its reporter owns.
-pub(crate) fn created(created: &CardCreated, creator: ActorId) -> Card {
+/// Returns the card that `created`, the payload of `entry`, makes, which the line's actor created. A line that an earlier program wrote, with no channel and no owner, makes a card of `direct`, which its reporter owns. A card that is created in a person's hands, as one that its creator takes is, and as each piece of a held card is, whoever splits it, stands taken by that person.
+fn created(created: &CardCreated, entry: &Entry) -> Card {
+    let taken = match &created.holder {
+        Open::Known(Holder::Person { actor }) => Some(Stop {
+            by: *actor,
+            ..stop(entry, None)
+        }),
+        Open::Known(Holder::Program | Holder::NoOne) | Open::Unknown(_) => None,
+    };
     Card {
         id: created.id,
         board: created.board.clone(),
@@ -51,11 +56,12 @@ pub(crate) fn created(created: &CardCreated, creator: ActorId) -> Card {
         card_type: created.r#type.clone(),
         priority: created.priority,
         reporter: created.reporter,
-        creator,
+        creator: entry.actor,
         channel: created.channel.clone().unwrap_or_else(ChannelId::direct),
         owner: created.owner.unwrap_or(created.reporter),
         engineer: created.engineer,
         holder: created.holder.clone(),
+        taken,
         role: created.role.clone(),
         from: created.from,
         revision: NonZeroU32::MIN,
@@ -63,7 +69,7 @@ pub(crate) fn created(created: &CardCreated, creator: ActorId) -> Card {
         closed: None,
         pieces: Vec::new(),
         tags: std::collections::BTreeMap::new(),
-        paused: None,
+        pauses: Vec::new(),
         links: std::collections::BTreeMap::new(),
         comments: std::collections::BTreeMap::new(),
         files: std::collections::BTreeMap::new(),
@@ -118,17 +124,18 @@ fn fold(card: &mut Card, entry: &Entry) {
         Event::CardSplit(split) => card
             .pieces
             .extend(split.pieces.iter().map(|piece| piece.card)),
-        Event::CardTaken(_) => card.holder = Open::Known(Holder::Person { actor: entry.actor }),
-        Event::CardHandedBack(_) => card.holder = Open::Known(Holder::Program),
+        Event::CardTaken(_) => {
+            card.holder = Open::Known(Holder::Person { actor: entry.actor });
+            card.taken = Some(stop(entry, None));
+        }
+        Event::CardHandedBack(_) => {
+            card.holder = Open::Known(Holder::Program);
+            card.taken = None;
+        }
         Event::CardAssigned(assigned) => card.engineer = Some(assigned.engineer),
         Event::CardOwnerSet(set) => card.owner = set.owner,
         Event::TagAdded(tag) => fold_tag(card, tag, entry),
-        Event::TagRemoved(tag) => {
-            if tag.tag.as_str() == PAUSED {
-                card.paused = None;
-            }
-            card.tags.remove(&tag.tag);
-        }
+        Event::TagRemoved(removed) => fold_untag(card, &removed.tag),
         Event::LinkAdded(link) => {
             card.links.insert(link.link, link.clone());
         }
@@ -158,17 +165,41 @@ fn fold(card: &mut Card, entry: &Entry) {
     }
 }
 
-/// Folds a tag put on the card, which pauses it where the tag is `paused` and is put in effect.
+/// Returns the stop that `entry` makes, for the `reason` that it gives, if it gives one.
+fn stop(entry: &Entry, reason: Option<&String>) -> Stop {
+    Stop {
+        by: entry.actor,
+        via: entry.via.clone(),
+        at: entry.at,
+        reason: reason.cloned(),
+    }
+}
+
+/// Folds a tag put on the card, which pauses it where the tag is `paused` and is put in effect. A card that stands paused keeps its tag as the first pause put it there, and a pause after it stands beside it, unless one of the same person's, or of the program's, stands already.
 fn fold_tag(card: &mut Card, tag: &TagAdded, entry: &Entry) {
     if tag.tag.as_str() == PAUSED {
-        let paused = Paused {
-            by: entry.actor,
-            via: entry.via.clone(),
-            at: entry.at,
-        };
-        card.paused = (!tag.plain).then_some(paused);
+        let paused = !card.pauses.is_empty();
+        let pause = stop(entry, tag.reason.as_ref());
+        let stands = card
+            .pauses
+            .iter()
+            .any(|other| other.whose() == pause.whose());
+        if !tag.plain && !stands {
+            card.pauses.push(pause);
+        }
+        if paused {
+            return;
+        }
     }
     card.tags.insert(tag.tag.clone(), tag.clone());
+}
+
+/// Folds a tag taken off the card, which ends every pause of it where the tag is `paused`.
+fn fold_untag(card: &mut Card, tag: &TagId) {
+    if tag.as_str() == PAUSED {
+        card.pauses.clear();
+    }
+    card.tags.remove(tag);
 }
 
 /// Folds an edit: each field that it names takes its new value.
@@ -193,14 +224,14 @@ fn fold_decision(card: &mut Card, decision: Decision, entry: &Entry) {
     settle_by_act(card, AskKind::Acceptance, entry);
 }
 
-/// Folds a move: the card enters its role, closes where the role is done or dropped, and, by a person's or a turn's move, is accepted or declined where it leaves a role that waits for a yes for waiting to start or dropped, whatever was decided before: the last yes or no stands, and a yes on a card that is accepted already keeps its acceptance. Either settles the open asks of an acceptance, as [`fold_decision`] does. The move into dropped of the card's reporter, or of who owns it at that line, withdraws the card, and decides nothing: their own, or a turn's that cites their words. The platform's moves follow a decision, and make none.
+/// Folds a move: the card enters its role, closes where the role is done or dropped, and, by a person's or a turn's move, is accepted or declined where it leaves a role that waits for a yes for waiting to start or dropped, whatever was decided before: the last yes or no stands, and a yes on a card that is accepted already keeps its acceptance. Either settles the open asks of an acceptance, as [`fold_decision`] does. The move into dropped of the card's reporter, or of who owns it at that line, withdraws the card, and decides nothing: their own, or, in an old log, a turn's that cites their words. The platform's moves follow a decision, and make none.
 fn fold_move(card: &mut Card, moved: &CardMoved, entry: &Entry) {
     let from = card.known_role();
     card.role = moved.to.clone();
     match moved.to {
         Open::Known(Role::Done | Role::Dropped) => {
             card.closed = Some(Closed {
-                at: entry.at,
+                stop: stop(entry, None),
                 how: None,
             });
         }
@@ -250,7 +281,7 @@ fn fold_close(card: &mut Card, closed: &CardClosed, entry: &Entry) {
         card.role = Open::Known(closing_role(how));
     }
     card.closed = Some(Closed {
-        at: entry.at,
+        stop: stop(entry, closed.words.as_ref()),
         how: Some(closed.how.clone()),
     });
 }
@@ -296,6 +327,7 @@ fn comment(added: &CommentAdded, entry: &Entry) -> Comment {
         reply_to: added.reply_to,
         to: added.to.clone(),
         private: added.private,
+        held_for: added.held_for.clone(),
         body: added.body.clone(),
         revision: NonZeroU32::MIN,
         standing: Standing::Stands,

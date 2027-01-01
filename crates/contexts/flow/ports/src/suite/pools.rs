@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of an organisation's pools and of its pause: a pool is kept once by its id, its active runner (of a pool) is the last kept, or none once it is kept with none, a pause stands until it is resumed, and a second unit waits for the first's lock.
+//! The clauses of an organisation's pools and of its pause: a pool is kept once by its id, its active runner (of a pool) is the last kept, or none once it is kept with none, a pause stands until it is resumed, and a second unit waits for the first's lock. The clause of how a pool proves itself is in `proof`.
+
+pub(super) mod proof;
 
 use std::future::Future;
 

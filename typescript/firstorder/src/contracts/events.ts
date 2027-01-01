@@ -221,7 +221,7 @@ export interface Piece {
 }
 
 /**
- * How a card got its engineer, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `round_robin`: By the round robin over the engineers that the policy lists. `mover`: As the engineer who moved the card. `person`: A person named the engineer.
+ * How a card got its engineer, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `round_robin`: By the round robin over the engineers that the policy lists, or to an admin of the organisation where it lists none who can act. `mover`: As the engineer who moved the card. `person`: A person named the engineer.
  */
 export type Assignment = string;
 
@@ -258,6 +258,20 @@ export const ADDRESSEE_VALUES = [
  * A value of `Addressee` that its contract knows.
  */
 export type KnownAddressee = (typeof ADDRESSEE_VALUES)[number];
+
+/**
+ * Whom an agent meant held words for. They are kept private, for the card's engineer, because the agent may have read private data as it wrote them; this is what the agent asked for.
+ */
+export interface HeldFor {
+  /**
+   * Whom the agent meant the words for.
+   */
+  to: Addressee;
+  /**
+   * Whether the agent sent them as private.
+   */
+  private: boolean;
+}
 
 /**
  * A tag's id, by which the policy declares the tag and a card carries it: a slug, in the form of every object's id, that names one tag in the whole organisation. A tag that the policy does not declare has an id of the same form, since the policy may declare it later, and it is then the same tag.
@@ -317,7 +331,7 @@ export type Bytes = number;
 export type AskId = string;
 
 /**
- * What sort of question an ask is, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked.
+ * What sort of question an ask is, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked. `held`: Whether to pass on an agent's words, a comment that is held for the card's engineer: its question is that comment's words, and its id the comment's id. The board alone puts one, with the comment, and no answer settles it: the engineer who does not pass the words on withdraws it, with a reason.
  */
 export type AskKind = string;
 
@@ -329,6 +343,7 @@ export const ASK_KIND_VALUES = [
   "acceptance",
   "signoff",
   "trial",
+  "held",
 ] as const;
 
 /**
@@ -893,7 +908,7 @@ export interface CardMoved {
    */
   why?: Why;
   /**
-   * The person's words that allowed the move, which the mover cited. Absent from a move that cited none.
+   * The person's words that allowed the move, which the mover cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent from a move that cited none.
    */
   cites?: CommentId;
 }
@@ -907,7 +922,7 @@ export interface CardAccepted {
    */
   brief_revision?: number;
   /**
-   * The person's words that accepted it, which an agent cited. Absent where the person accepted it themself.
+   * The person's words that accepted it, which an agent cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent where the person accepted it themself.
    */
   cites?: CommentId;
 }
@@ -921,7 +936,7 @@ export interface CardDeclined {
    */
   brief_revision?: number;
   /**
-   * The person's words that declined it, which an agent cited. Absent where the person declined it themself.
+   * The person's words that declined it, which an agent cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent where the person declined it themself.
    */
   cites?: CommentId;
   /**
@@ -1014,6 +1029,10 @@ export interface CommentAdded {
    */
   private: boolean;
   /**
+   * Whom its words were meant for, where they are held: the words of an agent that may have read private data, kept private for the card's engineer. Absent where they are not held.
+   */
+  held_for?: HeldFor;
+  /**
    * Its words.
    */
   body: string;
@@ -1055,6 +1074,10 @@ export interface NoteAdded {
    * What the agent did, in words.
    */
   text: string;
+  /**
+   * Whether it is private, since the agent may have read private data as it wrote it: it is shown to the card's engineer, to whoever wrote it and to whoever holds `private.read` on the card's board, and to nobody else. Absent where it is not.
+   */
+  private?: boolean;
 }
 
 /**
@@ -1167,6 +1190,10 @@ export interface AskPut {
    * Whether it is private: it is shown as it was put to whom it is for, to whoever asked it and to whoever holds `private.read` on the card's board, and to nobody else.
    */
   private: boolean;
+  /**
+   * Whom its words were meant for, where they are held: the words of an agent that may have read private data, kept private for the card's engineer. Absent where they are not held.
+   */
+  held_for?: HeldFor;
   /**
    * The question, in words.
    */
@@ -1290,7 +1317,7 @@ export interface CheckWaived {
    */
   reason: string;
   /**
-   * The person's words that waived it, which an agent cited. Absent where a person waived it themself.
+   * The person's words that waived it, which an agent cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent where a person waived it themself.
    */
   cites?: CommentId;
 }

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's view, as each caller reads it: private words for their writer, whom they are for, the card's engineer among them, and whoever holds `private.read` on its board; and the card's channel, its owner, its proof and who paused it, for everyone. Who may read a card of a board that the policy closes, and one that a newer program wrote, is in `closed`. Which of its texts hide something is in `hidden`, the feed's pages, as each caller reads them, in `feed`, the list of the open cards in `listed`, and that of the asks that wait in `asked`. What it tells of an ask that is settled is in `settled`, and what a turn is told of its own card in `turn`.
+//! A card's view, as each caller reads it: private words for their writer, whom they are for, the card's engineer among them, and whoever holds `private.read` on its board; and the card's channel, its owner, its proof and who paused it, for everyone. Who may read a card of a board that the policy closes, and one that a newer program wrote, is in `closed`. Who is told an agent's words that are held, whichever way they read the card, is in `held`. Which of its texts hide something is in `hidden`, the feed's pages, as each caller reads them, in `feed`, the list of the open cards in `listed`, and that of the asks that wait in `asked`. What it tells of an ask that is settled is in `settled`, and what a turn is told of its own card in `turn`.
 
 mod asked;
 mod closed;
 mod feed;
+mod held;
 mod hidden;
 mod listed;
 mod settled;
@@ -345,6 +346,77 @@ async fn a_card_says_who_paused_it_for_as_long_as_it_stands_paused() {
         "{again:?}"
     );
     assert_eq!(stands.tags[0].reason, reason);
+}
+
+/// A card's view says who paused the card first, and beside it who paused it as well, through which door, when and why, until a resume ends each pause; and it says nothing of anybody else where nobody did.
+///
+/// Scenario: the person of the tests creates the card 1, and their laptop pauses it for a reason; an engineer pauses it from a page, for another; and the person resumes it. The card is viewed by a reporter after each.
+///
+/// Expected behavior:
+/// - after the first pause, the view says that the person paused it, and its JSON names nobody else under `paused`;
+/// - after the second, it says so still, with the reason of the first as its tag's, and lists the engineer's under `also`, through the page, for their reason and no earlier than the first;
+/// - after the resume, it says that nobody paused it.
+#[tokio::test]
+async fn a_card_says_who_paused_it_as_well_until_a_resume_ends_each_pause() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let third = ActorId::numbered(0xe003);
+    let mut reading = reading(&[third]);
+    reading.tags = [given::paused_tag()].into();
+    let laptop = Caller::Laptop {
+        actor: given::person(),
+        role: Role::Engineer,
+    };
+    let holder = Caller::Person {
+        actor: HOLDER,
+        role: Role::Engineer,
+        surface: Surface::Page,
+    };
+    let pause = |reason: &str| {
+        Command::Pause(Pause {
+            reason: Some(reason.to_owned()),
+        })
+    };
+    let steps = [
+        (given::caller(), create(1, None)),
+        (laptop, pause("The brief is wrong.")),
+        (holder, pause("It writes to my table.")),
+        (given::caller(), Command::Resume(Resume { reason: None })),
+    ];
+    let mut told = Vec::new();
+    for (at, (caller, command)) in steps.iter().enumerate() {
+        let (one, key) = (given::card(1), given::key(&format!("step-{at}")));
+        commit(&store, &reading, one, command, caller, &key, None)
+            .await
+            .unwrap();
+        told.push(viewed(&store, &reading, third).await);
+    }
+    empty.remove().await.unwrap();
+
+    let [_, first, second, resumed] = told.as_slice() else {
+        panic!("a view after each of the four steps: {told:?}")
+    };
+    let (alone, beside) = (
+        first.paused.clone().unwrap(),
+        second.paused.clone().unwrap(),
+    );
+    assert_eq!(
+        (alone.by, alone.via.clone()),
+        (given::person(), Via::Laptop.into())
+    );
+    assert_eq!(json!(alone).get("also"), None);
+    assert_eq!((beside.by, beside.at), (alone.by, alone.at));
+    assert_eq!(second.tags, first.tags);
+    let [also] = beside.also.as_slice() else {
+        panic!("one pause beside the first: {beside:?}")
+    };
+    let why = Some("It writes to my table.".to_owned());
+    assert_eq!(
+        (also.by, also.via.clone(), also.reason.clone()),
+        (HOLDER, Via::Page.into(), why)
+    );
+    assert!(also.at >= beside.at, "{beside:?}");
+    assert_eq!(resumed.paused, None);
 }
 
 /// Returns the card 1 as the laptop of `reader` views it under `reading`, where nobody holds a grant but the one that the policy implies.

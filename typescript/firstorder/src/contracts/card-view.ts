@@ -317,11 +317,11 @@ export interface TagAdded {
 export type TagId = string;
 
 /**
- * Who paused a card, and when. Why, where they said it, is the `reason` of the card's tag `paused`.
+ * Who paused a card first, and when, and who paused it as well. Why the first did, where they said it, is the `reason` of the card's tag `paused`.
  */
 export interface PausedView {
   /**
-   * Who paused it: the person, where an agent on their laptop did. An agent on a laptop resumes the card where this is its own person, and is refused where it is anybody else.
+   * Who paused it first: the person, where an agent on their laptop did. An agent on a laptop resumes the card where this is its own person and nobody paused it as well, and is refused otherwise; a person resumes it, whoever paused it.
    */
   by: ActorId;
   /**
@@ -332,6 +332,10 @@ export interface PausedView {
    * When.
    */
   at: Time;
+  /**
+   * Who paused it as well, while it stood paused, each once and in their order. One resume ends every pause of the card. Absent where nobody did.
+   */
+  also?: AlsoPausedView[];
 }
 
 /**
@@ -358,6 +362,28 @@ export const VIA_VALUES = [
  * A value of `Via` that its contract knows.
  */
 export type KnownVia = (typeof VIA_VALUES)[number];
+
+/**
+ * Who paused a card that stood paused already, when and why.
+ */
+export interface AlsoPausedView {
+  /**
+   * Who paused it: the person, where an agent on their laptop did.
+   */
+  by: ActorId;
+  /**
+   * The door that they came through: `engine` where the program paused the card by itself.
+   */
+  via: Via;
+  /**
+   * When.
+   */
+  at: Time;
+  /**
+   * Why, in words, as their pause gave. Absent where it gave none.
+   */
+  reason?: string;
+}
 
 /**
  * The payload of `link.added`.
@@ -447,6 +473,10 @@ export interface CommentView {
    */
   private: boolean;
   /**
+   * Whom its words were meant for, where they are held for the card's engineer. Absent where they are not held, and where its words are left out.
+   */
+  held_for?: HeldFor;
+  /**
    * Its words, as last written. Absent where they are private, and the reader neither wrote them, nor is whom they are for, nor holds `private.read` on the card's board.
    */
   body?: string;
@@ -488,6 +518,20 @@ export const ADDRESSEE_VALUES = [
  * A value of `Addressee` that its contract knows.
  */
 export type KnownAddressee = (typeof ADDRESSEE_VALUES)[number];
+
+/**
+ * Whom an agent meant held words for. They are kept private, for the card's engineer, because the agent may have read private data as it wrote them; this is what the agent asked for.
+ */
+export interface HeldFor {
+  /**
+   * Whom the agent meant the words for.
+   */
+  to: Addressee;
+  /**
+   * Whether the agent sent them as private.
+   */
+  private: boolean;
+}
 
 /**
  * Whether a comment or an ask still stands, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `stands`: It stands. `withdrawn`: Its author withdrew it.
@@ -631,6 +675,10 @@ export interface AskPut {
    */
   private: boolean;
   /**
+   * Whom its words were meant for, where they are held: the words of an agent that may have read private data, kept private for the card's engineer. Absent where they are not held.
+   */
+  held_for?: HeldFor;
+  /**
    * The question, in words.
    */
   question: string;
@@ -661,7 +709,7 @@ export interface AskPut {
 }
 
 /**
- * What sort of question an ask is, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked.
+ * What sort of question an ask is, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked. `held`: Whether to pass on an agent's words, a comment that is held for the card's engineer: its question is that comment's words, and its id the comment's id. The board alone puts one, with the comment, and no answer settles it: the engineer who does not pass the words on withdraws it, with a reason.
  */
 export type AskKind = string;
 
@@ -673,6 +721,7 @@ export const ASK_KIND_VALUES = [
   "acceptance",
   "signoff",
   "trial",
+  "held",
 ] as const;
 
 /**

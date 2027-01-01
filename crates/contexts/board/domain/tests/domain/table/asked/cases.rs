@@ -4,10 +4,10 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use firstorder_board_domain::{Author, Brief, Card, Closed, Declared, Given, ROLES, Setter};
+use firstorder_board_domain::{Brief, Card, Closed, Declared, Given, ROLES, Setter};
 use serde_json::json;
 use wire::Open;
-use wire::access::{Kind, Role as PersonRole};
+use wire::access::Kind;
 use wire::board::{
     ActorId, Addressee, AskKind, Command, CommentId, Create, Role, SIGNOFF, Tag, TagAdded, TagId,
     Untag,
@@ -15,7 +15,8 @@ use wire::board::{
 
 use super::super::{TABLE, card_for, command_for, given_for, marked};
 use crate::fixtures::{
-    a_bug, ada, at, declared, given, grace, id, in_role, now, pausable, paused, reporter,
+    a_bug, ada, at, declared, engineer, given, grace, id, in_role, now, pausable, paused, reporter,
+    stop,
 };
 
 /// Returns every case of the golden file.
@@ -24,7 +25,6 @@ pub(super) fn every() -> Vec<Case> {
         rows(),
         creates(),
         moves(),
-        citations(),
         guarded_tags(),
         reserved_tag(),
         guests_words(),
@@ -57,23 +57,9 @@ fn case(name: &str, card: Option<Card>, command: Command, tags: BTreeMap<TagId, 
     }
 }
 
-/// Returns `case`, whose command cites words of the engineer's, comment 30, or of the reporter's, comment 32.
-fn citing(case: Case, role: PersonRole) -> Case {
-    let given = Given {
-        cited: Some(Author::Person(role)),
-        ..case.given
-    };
-    Case { given, ..case }
-}
-
 /// Returns the command `name` with the arguments `args`.
 fn command(name: &str, args: &serde_json::Value) -> Command {
     serde_json::from_value(json!({ "command": name, "args": args })).unwrap()
-}
-
-/// Returns the comment numbered `n`, as a command cites it.
-fn comment(n: u128) -> CommentId {
-    id(n)
 }
 
 /// Returns the policy's one declared tag, `urgent`, which `setters` may set.
@@ -171,12 +157,12 @@ fn creates() -> Vec<Case> {
 /// Returns the marked bug as it stands in `role`, briefed an hour ago, and closed now where `role` closes it, so that no condition of the agent's table stops a move.
 fn standing(role: Role) -> Card {
     let closed = (role == Role::Done || role == Role::Dropped).then_some(Closed {
-        at: now(),
+        stop: stop(&engineer(), now(), None),
         how: None,
     });
     Card {
         brief: Some(Brief {
-            comment: comment(30),
+            comment: id(30),
             revision: NonZeroU32::MIN,
             at: at("2026-12-19T11:00:00Z"),
         }),
@@ -185,28 +171,18 @@ fn standing(role: Role) -> Card {
     }
 }
 
-/// Returns the move of a card from `from` into `to`, which cites the engineer's words, comment 30, the reporter's, comment 32, or none.
-pub(super) fn moving(from: Role, to: Role, author: Option<PersonRole>) -> Case {
+/// Returns the move of a card from `from` into `to`.
+pub(super) fn moving(from: Role, to: Role) -> Case {
     let written = |role: Role| json!(role).as_str().unwrap().to_owned();
-    let (words, whose) = match author {
-        None => (None, ""),
-        Some(PersonRole::Engineer | PersonRole::Owner) => {
-            (Some(comment(30)), ", citing the engineer")
-        }
-        Some(PersonRole::Reporter | PersonRole::Guest) => {
-            (Some(comment(32)), ", citing the reporter")
-        }
-    };
-    let sent = case(
-        &format!("move, {} into {}{whose}", written(from), written(to)),
+    case(
+        &format!("move, {} into {}", written(from), written(to)),
         Some(standing(from)),
-        command("move", &json!({ "to": to, "cites": words })),
+        command("move", &json!({ "to": to })),
         BTreeMap::new(),
-    );
-    author.map_or(sent.clone(), |role| citing(sent, role))
+    )
 }
 
-/// Returns every move from one role into another, one of a card that another than its reporter owns, and those of a turn that cites a person's words.
+/// Returns every move from one role into another, and one of a card that another than its reporter owns.
 fn moves() -> Vec<Case> {
     let mut cases: Vec<Case> = ROLES
         .into_iter()
@@ -214,10 +190,10 @@ fn moves() -> Vec<Case> {
             ROLES
                 .into_iter()
                 .filter(move |to| *to != from)
-                .map(move |to| moving(from, to, None))
+                .map(move |to| moving(from, to))
         })
         .collect();
-    let dropped = moving(Role::Working, Role::Dropped, None);
+    let dropped = moving(Role::Working, Role::Dropped);
     cases.push(Case {
         name: format!("{}, of a card that another owns", dropped.name),
         card: dropped.card.map(|card| Card {
@@ -226,46 +202,7 @@ fn moves() -> Vec<Case> {
         }),
         ..dropped
     });
-    let (engineers, reporters) = (Some(PersonRole::Engineer), Some(PersonRole::Reporter));
-    cases.extend([
-        moving(Role::Intake, Role::WaitingToStart, engineers),
-        moving(Role::WaitingForYes, Role::WaitingToStart, reporters),
-        moving(Role::Intake, Role::Dropped, reporters),
-        moving(Role::Intake, Role::Dropped, engineers),
-        moving(Role::Working, Role::WaitingToStart, engineers),
-        moving(Role::Working, Role::Dropped, reporters),
-        moving(Role::Working, Role::Done, engineers),
-    ]);
     cases
-}
-
-/// Returns an acceptance and a waiver that cite nobody, and an acceptance that cites the reporter.
-fn citations() -> Vec<Case> {
-    let nobody = |name: &str, args: &serde_json::Value| {
-        case(
-            &format!("{name}, citing nobody"),
-            Some(marked()),
-            command(name, args),
-            BTreeMap::new(),
-        )
-    };
-    let reporters = case(
-        "accept, citing the reporter",
-        Some(marked()),
-        command(
-            "accept",
-            &json!({ "brief_revision": 1, "cites": comment(32) }),
-        ),
-        BTreeMap::new(),
-    );
-    vec![
-        nobody("accept", &json!({ "brief_revision": 1 })),
-        citing(reporters, PersonRole::Reporter),
-        nobody(
-            "waive",
-            &json!({ "check": "lint", "subject": "card", "reason": "It runs at night." }),
-        ),
-    ]
 }
 
 /// Returns the tag and the untag of a guarded tag, by whom the policy names as its setter: nobody, builds, the reporter, or the extension.
@@ -333,15 +270,16 @@ fn reserved_tag() -> Vec<Case> {
 /// Returns the edit and the withdrawal of a comment that the guest wrote, on the marked bug, which they neither reported nor own.
 fn guests_words() -> Vec<Case> {
     let mut card = marked();
-    let mut said = card.comments.get(&comment(32)).unwrap().clone();
+    let mut said = card.comments.get(&id(32)).unwrap().clone();
     said.author = id(4);
-    card.comments.insert(comment(33), said);
+    let theirs: CommentId = id(33);
+    card.comments.insert(theirs, said);
     [
         (
             "edit",
-            json!({ "comment": comment(33), "body": "Still needed." }),
+            json!({ "comment": theirs, "body": "Still needed." }),
         ),
-        ("withdraw", json!({ "comment": comment(33) })),
+        ("withdraw", json!({ "comment": theirs })),
     ]
     .into_iter()
     .map(|(act, args)| {

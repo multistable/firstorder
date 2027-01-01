@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A card's moves, and the acceptance and the decline that a move to waiting to start or to dropped means.
 //!
-//! What allowed a move is one value of [`Grounds`]: the platform's code (`why`), a person's cited words, or the mover's own right. Outside it is written as two fields that are never both there, `why` and `cites`.
+//! What allowed a move is one value of [`Grounds`]: the platform's code (`why`), or the mover's own right; and, in a log that an older program wrote, a person's cited words. Outside it is written as two fields that are never both there, `why` and `cites`.
+//!
+//! [`Move`], [`Accept`] and [`Decline`], and [`Waive`](crate::board::Waive) beside them, each once took a comment as its leave. They refuse a field that they do not hold, where every other command reads past one, so that an older client which still sends `cites` is told, and its act is never taken as one that cites nobody.
 
 use std::num::NonZeroU32;
 
@@ -83,7 +85,7 @@ impl Grows for Why {}
 pub enum Grounds {
     /// The platform moved the card, for this code.
     Platform(Open<Why>),
-    /// The mover moved the card on these cited words of a person.
+    /// The mover moved the card on these cited words of a person. No move is written on them any longer: the case is kept because it was published, and a log that holds one reads as it did.
     Cited(CommentId),
     /// The mover moved the card by its own right.
     Own,
@@ -111,7 +113,7 @@ struct Moved {
     /// Why the platform moved the card. Absent from a move that the platform did not make.
     #[serde(skip_serializing_if = "Option::is_none")]
     why: Option<Open<Why>>,
-    /// The person's words that allowed the move, which the mover cited. Absent from a move that cited none.
+    /// The person's words that allowed the move, which the mover cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent from a move that cited none.
     #[serde(skip_serializing_if = "Option::is_none")]
     cites: Option<CommentId>,
 }
@@ -159,7 +161,7 @@ pub struct CardAccepted {
     /// The revision of the brief that was accepted. Absent where the card had no brief.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub brief_revision: Option<NonZeroU32>,
-    /// The person's words that accepted it, which an agent cited. Absent where the person accepted it themself.
+    /// The person's words that accepted it, which an agent cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent where the person accepted it themself.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cites: Option<CommentId>,
 }
@@ -170,41 +172,35 @@ pub struct CardDeclined {
     /// The revision of the brief that was declined. Absent where the card had no brief.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub brief_revision: Option<NonZeroU32>,
-    /// The person's words that declined it, which an agent cited. Absent where the person declined it themself.
+    /// The person's words that declined it, which an agent cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent where the person declined it themself.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cites: Option<CommentId>,
     /// Why it was declined.
     pub reason: String,
 }
 
-/// What `move` takes.
+/// What `move` takes. A field that it does not hold is refused.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Move {
     /// The role to move the card to.
     pub to: Role,
-    /// A person's words that allow the move, which the mover cites. Absent where the mover moves the card by its own right.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cites: Option<CommentId>,
 }
 
-/// What `accept` takes.
+/// What `accept` takes. A field that it does not hold is refused.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Accept {
     /// The revision of the brief that is accepted.
     pub brief_revision: NonZeroU32,
-    /// A person's words that accept the card, which an agent cites. Absent where a person accepts it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cites: Option<CommentId>,
 }
 
-/// What `decline` takes.
+/// What `decline` takes. A field that it does not hold is refused.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Decline {
     /// The revision of the brief that is declined.
     pub brief_revision: NonZeroU32,
-    /// A person's words that decline the card, which an agent cites. Absent where a person declines it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cites: Option<CommentId>,
     /// Why it is declined.
     pub reason: String,
 }
@@ -233,7 +229,7 @@ impl Sample for CardMoved {
 }
 
 impl Sample for CardAccepted {
-    /// Returns an acceptance that an agent cited, of a brief's revision, and one that a person gave with neither.
+    /// Returns an acceptance that an agent cited, of a brief's revision, as an old log may hold one, and one that a person gave with neither.
     fn samples() -> Vec<Self> {
         vec![
             Self {
@@ -262,24 +258,15 @@ impl Sample for Move {
     fn samples() -> Vec<Self> {
         vec![Self {
             to: Role::NeedsPerson,
-            cites: None,
         }]
     }
 }
 
 impl Sample for Accept {
-    /// Returns an acceptance that an agent cites, and one that a person gives.
     fn samples() -> Vec<Self> {
-        vec![
-            Self {
-                brief_revision: NonZeroU32::MIN,
-                cites: Some(CommentId::numbered(21)),
-            },
-            Self {
-                brief_revision: NonZeroU32::MIN,
-                cites: None,
-            },
-        ]
+        vec![Self {
+            brief_revision: NonZeroU32::MIN,
+        }]
     }
 }
 
@@ -287,7 +274,6 @@ impl Sample for Decline {
     fn samples() -> Vec<Self> {
         vec![Self {
             brief_revision: NonZeroU32::MIN,
-            cites: None,
             reason: "No one needs the export.".to_owned(),
         }]
     }

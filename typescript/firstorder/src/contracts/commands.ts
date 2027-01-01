@@ -65,11 +65,6 @@ export const ROLE_VALUES = [
 export type KnownRole = (typeof ROLE_VALUES)[number];
 
 /**
- * A comment's id.
- */
-export type CommentId = string;
-
-/**
  * How a card was closed, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `merged`: Its work merged. `data`: Its work was done to data, outside any repository. `answer`: It was answered, in words. `duplicate`: It asks what another card asks, and that one goes on. `not_planned`: It ended with nothing done, since no one plans its work.
  */
 export type Closing = string;
@@ -108,6 +103,11 @@ export interface Piece {
  * An actor's id: a person's, an agent's, an automation's or the platform's.
  */
 export type ActorId = string;
+
+/**
+ * A comment's id.
+ */
+export type CommentId = string;
 
 /**
  * Whom words or an ask are for: who, never where, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `everyone`: Everyone on the card. `reporter`: The card's reporter. `engineer`: The card's engineer. `duplicate_reporters`: The reporters of the cards closed as duplicates of this one.
@@ -177,7 +177,7 @@ export type FileId = string;
 export type AskId = string;
 
 /**
- * What sort of question an ask is, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked.
+ * What sort of question an ask is, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked. `held`: Whether to pass on an agent's words, a comment that is held for the card's engineer: its question is that comment's words, and its id the comment's id. The board alone puts one, with the comment, and no answer settles it: the engineer who does not pass the words on withdraws it, with a reason.
  */
 export type AskKind = string;
 
@@ -189,6 +189,7 @@ export const ASK_KIND_VALUES = [
   "acceptance",
   "signoff",
   "trial",
+  "held",
 ] as const;
 
 /**
@@ -482,45 +483,33 @@ export interface Edit {
 }
 
 /**
- * What `move` takes.
+ * What `move` takes. A field that it does not hold is refused.
  */
 export interface Move {
   /**
    * The role to move the card to.
    */
   to: Role;
-  /**
-   * A person's words that allow the move, which the mover cites. Absent where the mover moves the card by its own right.
-   */
-  cites?: CommentId;
 }
 
 /**
- * What `accept` takes.
+ * What `accept` takes. A field that it does not hold is refused.
  */
 export interface Accept {
   /**
    * The revision of the brief that is accepted.
    */
   brief_revision: number;
-  /**
-   * A person's words that accept the card, which an agent cites. Absent where a person accepts it.
-   */
-  cites?: CommentId;
 }
 
 /**
- * What `decline` takes.
+ * What `decline` takes. A field that it does not hold is refused.
  */
 export interface Decline {
   /**
    * The revision of the brief that is declined.
    */
   brief_revision: number;
-  /**
-   * A person's words that decline the card, which an agent cites. Absent where a person declines it.
-   */
-  cites?: CommentId;
   /**
    * Why it is declined.
    */
@@ -856,7 +845,7 @@ export interface Check {
 }
 
 /**
- * What `waive` takes: the check, named by its subject and its name, as `check` names it.
+ * What `waive` takes: the check, named by its subject and its name, as `check` names it. A field that it does not hold is refused.
  */
 export interface Waive {
   /**
@@ -871,10 +860,6 @@ export interface Waive {
    * Why it is waived.
    */
   reason: string;
-  /**
-   * A person's words that waive it, which an agent cites. Absent where a person waives it.
-   */
-  cites?: CommentId;
 }
 
 /**

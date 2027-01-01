@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoints of a pool's runner (of a pool), as `serve` answers them: whose token opens them and what that token opens besides; a `claim` that waits as the program stops; and the one answer to a path near them that no endpoint holds. A pool and its token are made over HTTP in `pools`; here each test keeps its own on the program's database, as a laptop makes the first pool alone. What each endpoint reads and refuses, step by step, is in the test target `engine`, in `endpoints.rs`.
+//! The endpoints of a pool's runner (of a pool), as `serve` answers them: whose token opens them and what that token opens besides; a `claim` that waits as the program stops; and the one answer to a path near them that no endpoint holds. A pool and its token are made over HTTP in `pools`; here each test keeps its own on the program's database, as a laptop makes the first pool alone. What each endpoint reads and refuses, step by step, is in the test target `engine`, in `endpoints.rs`; and a pool that its own cluster's issuer vouches for, in `workloads`.
+
+mod workloads;
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
@@ -22,6 +24,14 @@ use crate::serve::{LOCAL, fresh, local, signalled, stopped};
 
 /// The contract of what the four calls take and answer, as the repository holds it.
 const POOL_RUNNER: &str = include_str!("../../../../../../contracts/pool-runner.json");
+
+/// What that contract calls the answer of each of the four calls, in the order of [`calls`].
+const ANSWERED: [&str; 4] = [
+    "RegisterAnswered",
+    "ClaimAnswered",
+    "ReturnAnswered",
+    "RetireAnswered",
+];
 
 /// The runner (of a pool) that makes every call here.
 const RUNNER: &str = "runner-1";
@@ -140,13 +150,7 @@ async fn a_pools_own_token_alone_opens_its_endpoints_and_opens_no_other() {
             assert!(defined(POOL_RUNNER, "Refused", answer), "{answer}");
         }
     }
-    let names = [
-        "RegisterAnswered",
-        "ClaimAnswered",
-        "ReturnAnswered",
-        "RetireAnswered",
-    ];
-    for ((status, answer), name) in answers.iter().zip(names) {
+    for ((status, answer), name) in answers.iter().zip(ANSWERED) {
         assert_eq!(*status, 200, "{answer}");
         assert!(defined(POOL_RUNNER, name, answer), "{name}: {answer}");
     }

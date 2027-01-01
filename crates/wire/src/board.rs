@@ -60,13 +60,14 @@ mod view {
     mod asked;
     mod card;
     mod listed;
+    mod turn;
 
     pub use asked::{AskedCard, AsksPage, ListedAsk, UnreadableAsk, UnreadableWhy, Waiting};
     pub use card::{
-        AskView, BriefView, CardView, CheckView, ClosedView, CommentView, Gate, OnCard, Part,
-        Settling, Standing, TurnCard,
+        AskView, BriefView, CardView, CheckView, ClosedView, CommentView, Gate, Settling, Standing,
     };
     pub use listed::{CardFilter, CardsPage, ColumnCount, ListedCard};
+    pub use turn::{OnCard, Part, TurnCard};
 }
 
 pub use ask::{
@@ -80,7 +81,7 @@ pub use card::{
 pub use check::{Check, CheckSet, CheckState, CheckWaived, SIGNOFF, Stage, Subject, Waive};
 pub use command::{Command, PlatformCommand};
 pub use comment::{
-    Addressee, Comment, CommentAdded, CommentEdited, CommentWithdrawn, EditComment, Note,
+    Addressee, Comment, CommentAdded, CommentEdited, CommentWithdrawn, EditComment, HeldFor, Note,
     NoteAdded, WithdrawComment,
 };
 pub use file::{Attach, Bytes, FileAttached};
@@ -101,7 +102,7 @@ pub use proof::{Ended, EntryGiven, NotRun, PROOF, Proof, ProofEntry, ProofGiven,
 pub use receipt::{Committed, Receipt};
 pub use replay::{BrokenChain, DriftedCard, HowBroken, ReplayFound, Replayed, UnreadLine};
 pub use role::Role;
-pub use tag::{Pause, PausedView, Resume, Tag, TagAdded, TagRemoved, Untag};
+pub use tag::{AlsoPausedView, Pause, PausedView, Resume, Tag, TagAdded, TagRemoved, Untag};
 pub use view::{
     AskView, AskedCard, AsksPage, BriefView, CardFilter, CardView, CardsPage, CheckView,
     ClosedView, ColumnCount, CommentView, Gate, ListedAsk, ListedCard, OnCard, Part, Settling,
