@@ -96,7 +96,7 @@ pub enum Code {
     ReopenWindow,
     /// A person moves a card into that role, never an agent.
     PersonColumn,
-    /// A move to waiting to start accepts the card, which only a person does.
+    /// A person moves a card into waiting to start, never an agent: out of a role that waits for a yes, that move accepts it.
     PersonAcceptance,
     /// The platform moves a card into that role, never an agent.
     PlatformColumn,
