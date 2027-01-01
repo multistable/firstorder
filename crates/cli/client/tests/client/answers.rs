@@ -60,6 +60,31 @@ fn every_code_crosses_the_client_whole() {
     }
 }
 
+/// A call may pass if it is made again, unchanged, where the program was busy or away, or met a fault of its own; and after any other refusal it would be refused again.
+///
+/// Scenario: for each code that the published language knows, a call is refused with it; and then with a code of a newer program, once where the refusal says that the call may be tried again, and once where it says that it may not.
+///
+/// Expected behavior:
+/// - the call may pass after `busy`, `away` and `bug`, and after no other code that is known;
+/// - after one that is not known, it may pass where the refusal says so.
+#[test]
+fn a_call_may_pass_if_made_again_after_what_passes_and_after_a_bug() {
+    let may: Vec<_> = codes()
+        .into_iter()
+        .filter(|code| Stop::new(*code, "Refused.", "A fix.").may_pass())
+        .collect();
+    let newer = [true, false].map(|again| {
+        let refusal = json!({"code": "not_thought_of_yet", "message": "m", "retryable": again});
+        Stop::of(serde_json::from_value(refusal).unwrap(), "A fix.").may_pass()
+    });
+
+    assert_eq!(may.len(), 3, "{may:?}");
+    for code in [Code::Busy, Code::Away, Code::Bug] {
+        assert!(may.contains(&code), "{code:?}");
+    }
+    assert_eq!(newer, [true, false]);
+}
+
 /// A reader keeps what it does not know: a refusal of a newer program, with a code, a class and a field that this program has never seen, beside the error and inside it, is read with them as they came, and its exit status is a bug's; a card of a newer program, with a role and a field unknown here, is read.
 ///
 /// Scenario: the client reads a refusal whose code is `not_thought_of_yet` and class `not_classed_yet`, with a field `newer` beside its error and a field `hint` inside it; and the card view of the samples with its role `reviewing` and a field `newer`.
