@@ -6,7 +6,7 @@ use firstorder_http::testing::of_http_alone;
 use serde_json::json;
 use wire::endpoints::{
     ASKS_AT, Address, BOARD_AT, BOARDS_AT, CARD_AT, CARDS_AT, COMMAND_AT, CREATE_AT, FEED_AT,
-    POLICY_AT, SETTINGS_AT, TAG_AT, TAGS_AT,
+    POLICY_AT, REPOSITORIES_AT, REPOSITORY_AT, SETTINGS_AT, TAG_AT, TAGS_AT,
 };
 use wire::{Code, Open};
 
@@ -24,6 +24,7 @@ const UNMET: &[Code] = &[
     Code::NoPool,
     Code::NoTurn,
     Code::HoldsNul,
+    Code::NoRoute,
     Code::Away,
     Code::NotLive,
     Code::PersonAcceptance,
@@ -58,7 +59,7 @@ const UNMET: &[Code] = &[
     Code::Usage,
 ];
 
-/// The codes that a read can meet, of a card, of a page of the open cards, of the asks that wait or of the feed, of an organisation's settings, of its boards, of its tags or of its policy: a token's, an organisation's, what the caller may not read, a card or an object named, a query, and a store's.
+/// The codes that a read can meet, of a card, of a page of the open cards, of the asks that wait or of the feed, of an organisation's settings, of its boards, of its tags, of its repositories or of its policy: a token's, an organisation's, what the caller may not read, a card or an object named, a query, and a store's.
 const READ: &[Code] = &[
     Code::NotSignedIn,
     Code::TokenEnded,
@@ -74,7 +75,7 @@ const READ: &[Code] = &[
 ];
 
 /// The addresses at which the board's endpoints are mounted.
-const ENDPOINTS: [Address; 12] = [
+const ENDPOINTS: [Address; 14] = [
     CARDS_AT,
     ASKS_AT,
     CREATE_AT,
@@ -86,6 +87,8 @@ const ENDPOINTS: [Address; 12] = [
     BOARD_AT,
     TAGS_AT,
     TAG_AT,
+    REPOSITORIES_AT,
+    REPOSITORY_AT,
     POLICY_AT,
 ];
 

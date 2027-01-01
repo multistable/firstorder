@@ -3,6 +3,8 @@
 //!
 //! Each path begins `/v1/orgs/{org}`, where `{org}` is the id of the organisation whose cards they are, the one that the caller's credential names.
 
+pub(super) mod listed;
+
 use std::num::NonZeroU32;
 
 use super::pages::number;

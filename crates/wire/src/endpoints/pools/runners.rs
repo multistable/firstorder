@@ -3,7 +3,7 @@
 //!
 //! In each path `{org}` is the id of an organisation, and `{pool}` the id of a pool of its own. Each takes `POST`, with the call's body.
 
-use super::table::{Address, Answers, Asks, Credential, Endpoint, Method, Shape, Takes};
+use crate::endpoints::table::{Address, Answers, Asks, Credential, Endpoint, Method, Shape, Takes};
 use crate::object::PoolSpec;
 
 /// The contract that publishes what each call takes, and what it answers.
@@ -37,7 +37,7 @@ pub const RETIRE_AT: Address = Address {
 };
 
 /// The rows of the four calls, in the order in which a runner (of a pool) first makes them.
-pub(super) const ROWS: &[Endpoint] = &[
+pub(in crate::endpoints) const ROWS: &[Endpoint] = &[
     called(
         "runner-register",
         REGISTER_AT,

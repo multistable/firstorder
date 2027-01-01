@@ -8,15 +8,16 @@ use serde_json::{Value, json};
 use wire::board::{AsksPage, CardView, CardsPage, Committed};
 use wire::flow::CardWhy;
 use wire::log::FeedLine;
+use wire::object::{Object, RepositorySpec};
 use wire::policy::PolicyWhole;
-use wire::{Code, Envelope, Refusal, Sample};
+use wire::{Code, Envelope, Page, Refusal, Sample};
 
 use firstorder_cli::testing::{answered_json, program, shell_words};
 
 /// What fills a placeholder that says no closed set of what it takes: a text that each such placeholder of the commands takes.
 const FILLED: &str = "example/widgets#12";
 
-/// The server that answers every call: a read with a card, one of why a card waits with why one does, a list of the cards or of the asks with a page that more follow, a read of the feed with lines of it, the read of the policy with one, and any other with what a command committed, where it holds no code; else each with a refusal of its code.
+/// The server that answers every call: a read with a card, one of why a card waits with why one does, a list of the cards or of the asks with a page that more follow, a read of the feed with lines of it, the read of the policy with one, a list of the repositories with a page that more follow, the read of one with a repository, and any other with what a command committed, where it holds no code; else each with a refusal of its code.
 struct Server(Option<Code>);
 
 impl Server {
@@ -63,6 +64,16 @@ impl Server {
             Call::Policy => {
                 let policy = PolicyWhole::sample();
                 serde_json::to_vec(&Envelope::answered("policy", policy, Vec::new()))
+            }
+            Call::Repositories { after: _, limit: _ } => {
+                let page = Page::<Object<RepositorySpec>>::samples().remove(0);
+                let mut page = serde_json::to_value(page).unwrap();
+                page["after"] = json!("core");
+                serde_json::to_vec(&Envelope::answered("repositories", page, Vec::new()))
+            }
+            Call::Repository { repository: _ } => {
+                let repository = Object::<RepositorySpec>::samples().remove(0);
+                serde_json::to_vec(&Envelope::answered("repository", repository, Vec::new()))
             }
             Call::Create { create: _, key: _ }
             | Call::Send {

@@ -21,7 +21,7 @@ fn delivery(event: &str, body: &str) -> DeliveryArrival {
 /// Expected behavior:
 /// - the first is heard as pull 2;
 /// - the second and the third are heard as naming no pull;
-/// - the last is heard as one whose body could not be read;
+/// - the last is heard as one whose body could not be read, for no field, since the stand-in takes it for no JSON object;
 /// - the forge was asked for no pull.
 #[test]
 fn a_delivery_is_heard_as_the_pull_that_it_names_or_as_none() {
@@ -30,7 +30,7 @@ fn a_delivery_is_heard_as_the_pull_that_it_names_or_as_none() {
         "a comment",
         Said::Comment {
             pull: pull(2),
-            by: Account::Person("ada".parse().unwrap()),
+            by: Some(Account::Person("ada".parse().unwrap())),
         },
     );
     forge.script_delivery(
@@ -53,6 +53,7 @@ fn a_delivery_is_heard_as_the_pull_that_it_names_or_as_none() {
     assert_eq!(hear("issue_comment", "a comment"), Heard::Pull(pull(2)));
     assert_eq!(hear("installation", "a removal"), Heard::NoPull);
     assert_eq!(hear("pull_request", "a label"), Heard::NoPull);
-    assert_eq!(hear("pull_request", "another"), Heard::Unreadable);
+    let unreadable = Heard::Unreadable { field: None };
+    assert_eq!(hear("pull_request", "another"), unreadable);
     assert_eq!(forge.asked(), Vec::<Vec<PullRef>>::new());
 }

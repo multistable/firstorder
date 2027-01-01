@@ -459,7 +459,7 @@
       "type": "object",
       "properties": {
         "value": {
-          "description": "The value, as the field of the spec would write it. Absent where it is read from its source only when it is needed."
+          "description": "The value, as the field of the spec would write it. Absent where the source alone knows it and the program has not read it there."
         },
         "from": {
           "$ref": "#/$defs/Source",
@@ -472,13 +472,15 @@
       "description": "A value in force that a spec leaves out, and where it comes from."
     },
     "Source": {
-      "description": "Where a value in force comes from, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `binary`: The program, which gives it.",
+      "description": "Where a value in force comes from, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `binary`: The program, which gives it. `forge`: The forge that holds the repository, which alone says the value: it is absent until the program has read it there.",
       "type": "string",
       "examples": [
-        "binary"
+        "binary",
+        "forge"
       ],
       "x-known-values": {
-        "binary": "The program, which gives it."
+        "binary": "The program, which gives it.",
+        "forge": "The forge that holds the repository, which alone says the value: it is absent until the program has read it there."
       }
     },
     "Status": {

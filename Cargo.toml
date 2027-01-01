@@ -26,6 +26,7 @@ members = [
     "crates/contexts/flow/infrastructure",
     "crates/contexts/flow/ports",
     "crates/contexts/flow/processes",
+    "crates/contexts/landing/api",
     "crates/contexts/landing/application",
     "crates/contexts/landing/domain",
     "crates/contexts/landing/infrastructure",
@@ -91,6 +92,7 @@ flow-infrastructure = { package = "firstorder-flow-infrastructure", path = "crat
 flow-ports = { package = "firstorder-flow-ports", path = "crates/contexts/flow/ports" }
 flow-processes = { package = "firstorder-flow-processes", path = "crates/contexts/flow/processes" }
 hidden-text = { package = "firstorder-hidden-text", path = "crates/mechanisms/hidden-text" }
+landing-api = { package = "firstorder-landing-api", path = "crates/contexts/landing/api" }
 landing-application = { package = "firstorder-landing-application", path = "crates/contexts/landing/application" }
 landing-domain = { package = "firstorder-landing-domain", path = "crates/contexts/landing/domain" }
 landing-infrastructure = { package = "firstorder-landing-infrastructure", path = "crates/contexts/landing/infrastructure" }
@@ -104,6 +106,12 @@ wire = { package = "firstorder-wire", path = "crates/wire" }
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 sha1 = { version = "0.11.0", default-features = false }
 serde_json = { version = "1.0.154", default-features = false, features = ["preserve_order", "std"] }
+# The reader of YAML, which is safe code alone: `deserialize`, its reader and none of its
+# writer. It runs nothing for a tag; it refuses a key given twice, and a merge of one map into
+# another where it is asked to; and it counts what an alias repeats against bounds that its
+# caller sets. Left out: `include`, `include_fs` and `properties`, by which a file could name
+# another file or a variable to be read into it.
+serde-saphyr = { version = "3.0.0", default-features = false, features = ["deserialize"] }
 # Postgres's driver, which only the crates that its line of `deny.toml` lists may name:
 # `postgres`, the one database; `runtime-tokio`, the runtime that it runs on; `macros`,
 # the queries that are checked against the schema as they are built; `migrate`, each

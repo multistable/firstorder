@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Every endpoint of the table, asked by requests that each break one thing of what every endpoint reads alike: its token, the text of its path, that it makes an object, its query and its body. What each answers, in every byte, is the golden file's to say, `form.txt`, so that an endpoint is held from the change that declares it, and a change of one byte of an answer is a change of that file. A token of another organisation is `every`'s own, and what an endpoint answers a request that breaks more than one of these is in `order`.
+//! Every endpoint of the table, asked by requests that each break one thing of what every endpoint reads alike: its token, or the signature of the one that a forge calls, the text of its path, that it makes an object, its query and its body. What each answers, in every byte, is the golden file's to say, `form.txt`, so that an endpoint is held from the change that declares it, and a change of one byte of an answer is a change of that file. A token of another organisation is `every`'s own, and what an endpoint answers a request that breaks more than one of these is in `order`.
 
 mod order;
 
@@ -9,8 +9,8 @@ use access_ports::suite::LONG_AGO;
 use pg::TestDatabase;
 use serde_json::{Value, json};
 use wire::endpoints::{
-    AFTER, Asks, EXPECT, Endpoint, LIMIT, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG,
-    OF_TYPE, PAGE_LIMIT, Query, Takes, declared,
+    AFTER, Asks, DELIVERY_LIMIT, EXPECT, Endpoint, LIMIT, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER,
+    OF_ROLE, OF_TAG, OF_TYPE, PAGE_LIMIT, Query, Takes, declared,
 };
 
 use super::{lines, runners};
@@ -22,6 +22,7 @@ use crate::calls::{
 };
 use crate::policy::folder;
 use crate::serve::{LOCAL, fresh, local};
+use crate::signed::{Header, SHARED, named, signature};
 
 /// The sorts of token of `local` that the endpoints take between them.
 struct Shown {
@@ -34,12 +35,13 @@ struct Shown {
 }
 
 impl Shown {
-    /// Returns the one that an endpoint takes that asks `asks` of its caller.
-    fn to(&self, asks: Asks) -> &str {
+    /// Returns the one that an endpoint takes that asks `asks` of its caller, and none for the one that a forge calls.
+    fn to(&self, asks: Asks) -> Option<&str> {
         match asks {
-            Asks::Permission(_) | Asks::Connector | Asks::Themselves => &self.laptop,
-            Asks::Pool => &self.pool,
-            Asks::Attempt => &self.attempt,
+            Asks::Permission(_) | Asks::Connector | Asks::Themselves => Some(&self.laptop),
+            Asks::Pool => Some(&self.pool),
+            Asks::Attempt => Some(&self.attempt),
+            Asks::Signature => None,
         }
     }
 }
@@ -66,8 +68,8 @@ async fn shown(test: &TestDatabase, laptop: &str) -> (Shown, Shown) {
 struct Sent {
     /// The path, with its query.
     path: String,
-    /// The token, where it shows one.
-    token: Option<String>,
+    /// What it shows of its caller.
+    shows: Shows,
     /// The header by which it says that it makes an object, where it does.
     makes: Option<(&'static str, String)>,
     /// How it says the length of its body.
@@ -76,7 +78,29 @@ struct Sent {
     body: String,
 }
 
-/// Returns the requests to `endpoint` that each break one thing, each with what it breaks as the golden file says it, made from `request`, which the endpoint reads: it shows the endpoint `live`, or `ended` where its token has ended.
+/// What a request shows of its caller.
+#[derive(Clone)]
+enum Shows {
+    /// Nothing.
+    Nothing,
+    /// This token.
+    Token(String),
+    /// A forge's signature of its body, by this secret.
+    Signature(&'static str),
+}
+
+impl Shows {
+    /// Returns the headers that show it, of a request whose body is `body`.
+    fn headers(&self, body: &str) -> Vec<Header> {
+        match self {
+            Self::Nothing => Vec::new(),
+            Self::Token(token) => by(token, None),
+            Self::Signature(secret) => vec![signature(secret, body)],
+        }
+    }
+}
+
+/// Returns the requests to `endpoint` that each break one thing, each with what it breaks as the golden file says it, made from `request`, which the endpoint reads: it shows the endpoint `live`, or `ended` where its token has ended; or, to the one that a forge calls, the signature of its body by the secret that the front was given.
 fn broken(
     endpoint: &Endpoint,
     request: &Asked,
@@ -85,30 +109,43 @@ fn broken(
 ) -> Vec<(String, Sent)> {
     let sound = Sent {
         path: request.path.clone(),
-        token: Some(live.to(request.asks).to_owned()),
+        shows: match live.to(request.asks) {
+            Some(token) => Shows::Token(token.to_owned()),
+            None => Shows::Signature(SHARED),
+        },
         makes: making(request.takes),
         length: Length::Stated,
         body: request.body.clone(),
     };
-    let showing = |token: Option<&str>| Sent {
-        token: token.map(str::to_owned),
+    let showing = |shows: Shows| Sent {
+        shows,
         ..sound.clone()
     };
     let at = |path: String| Sent {
         path,
         ..sound.clone()
     };
-    let mut each = vec![
-        ("no token".to_owned(), showing(None)),
-        (
-            "a text that is no token".to_owned(),
-            showing(Some("fo_laptop_not-a-token")),
-        ),
-        (
-            "a token that has ended".to_owned(),
-            showing(Some(ended.to(request.asks))),
-        ),
-    ];
+    let callers = match ended.to(request.asks) {
+        Some(ended) => vec![
+            ("no token", Shows::Nothing),
+            (
+                "a text that is no token",
+                Shows::Token("fo_laptop_not-a-token".to_owned()),
+            ),
+            ("a token that has ended", Shows::Token(ended.to_owned())),
+        ],
+        None => vec![
+            ("no signature", Shows::Nothing),
+            (
+                "a signature by another secret",
+                Shows::Signature("told to others"),
+            ),
+        ],
+    };
+    let mut each: Vec<_> = callers
+        .into_iter()
+        .map(|(what, shows)| (what.to_owned(), showing(shows)))
+        .collect();
     let parts = endpoint.address.path.split('/');
     for part in parts.filter(|part| part.starts_with('{')) {
         each.push((
@@ -179,11 +216,15 @@ fn queries(endpoint: &Endpoint) -> Vec<(String, String)> {
     each
 }
 
-/// Returns the bodies that the endpoint of `request` refuses, where it takes one, each with what is wrong with it. One that holds a NUL character is refused by a pool's endpoints and a turn host's alone, since the board keeps such a text, so none is a command's.
+/// Returns the bodies that the endpoint of `request` refuses, where it takes one, each with what is wrong with it. One that holds a NUL character is refused by a pool's endpoints and a turn host's alone, since the board keeps such a text, so none is a command's. And of a delivery that its forge signed, one that is too long alone is refused: any other is answered as taken, whatever it holds.
 fn bodies(request: &Asked) -> Vec<(&'static str, Length, String)> {
-    let past = " ".repeat(LIMIT + 1);
+    let limit = match request.takes {
+        Takes::Nothing => return Vec::new(),
+        Takes::Command(_) | Takes::Call(_) | Takes::Make(_) => LIMIT,
+        Takes::Delivery => DELIVERY_LIMIT,
+    };
+    let past = " ".repeat(limit + 1);
     let mut each = vec![
-        ("no body", Length::Stated, String::new()),
         (
             "a body whose stated length is past the limit",
             Length::Stated,
@@ -194,15 +235,18 @@ fn bodies(request: &Asked) -> Vec<(&'static str, Length, String)> {
             Length::InChunks,
             past,
         ),
-        (
-            "a body that is no JSON",
-            Length::Stated,
-            "no JSON".to_owned(),
-        ),
     ];
+    if request.takes == Takes::Delivery {
+        return each;
+    }
+    each.push(("no body", Length::Stated, String::new()));
+    each.push((
+        "a body that is no JSON",
+        Length::Stated,
+        "no JSON".to_owned(),
+    ));
     match request.takes {
-        Takes::Nothing => each.clear(),
-        Takes::Command(_) => {}
+        Takes::Nothing | Takes::Command(_) | Takes::Delivery => {}
         Takes::Call(_) | Takes::Make(_) => {
             let mut spoilt: Value = serde_json::from_str(&request.body).unwrap();
             spoilt["newer"] = json!("a\0b");
@@ -256,9 +300,9 @@ fn golden() -> BTreeSet<String> {
     each
 }
 
-/// Each endpoint answers a request that breaks one thing of what every endpoint reads alike as the golden file says: the token, the text of the path, that it makes an object, the query and the body.
+/// Each endpoint answers a request that breaks one thing of what every endpoint reads alike as the golden file says: the token, or the signature of the one that a forge calls, the text of the path, that it makes an object, the query and the body.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and a pool `main` is made there with a live token and one that has ended, beside a laptop's that has ended and an attempt's two, written by hand; for each row of the table of the endpoints, one request that the endpoint reads is made from the row, and is then sent once for each thing that it may break, with that one thing broken: it shows no token, a text that is none, or one of the endpoint's type that has ended; a part of its path is a byte that is no text; it does not say that it makes an object, where the row takes a making; its query, where the row names one or takes a making, holds another name, or gives a name twice or no value; and its body, where the row takes one, is missing, states a length one byte past the limit, runs as far past it in chunks, is no JSON, or, where it is not a command's, holds a NUL character. A body is sent once the program asks for it.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and a pool `main` is made there with a live token and one that has ended, beside a laptop's that has ended and an attempt's two, written by hand; for each row of the table of the endpoints, one request that the endpoint reads is made from the row, and is then sent once for each thing that it may break, with that one thing broken: it shows no token, a text that is none, or one of the endpoint's type that has ended, or, at the one that a forge calls, no signature, or one by another secret than the front's; a part of its path is a byte that is no text; it does not say that it makes an object, where the row takes a making; its query, where the row names one or takes a making, holds another name, or gives a name twice or no value; and its body, where the row takes one, is missing, states a length one byte past the limit, runs as far past it in chunks, is no JSON, or, where it is not a command's, holds a NUL character, but that a delivery's is only too long, by its own limit. A body is sent once the program asks for it.
 ///
 /// Expected behavior:
 /// - each answer is the golden file's for what is broken and for the endpoint's address: whether the program asked for the body before it answered, the status, the head, and every byte of the body but the word by which the endpoint names itself;
@@ -275,9 +319,12 @@ async fn each_endpoint_refuses_a_request_for_its_form_as_the_golden_file_says() 
     for endpoint in declared() {
         let request = asked(endpoint).unwrap();
         for (breaks, sent) in broken(endpoint, &request, &live, &ended) {
-            let mut headers = sent.token.map_or_else(Vec::new, |token| by(&token, None));
+            let mut headers = sent.shows.headers(&sent.body);
             headers.extend(request.key.clone().map(|key| ("Idempotency-Key", key)));
             headers.extend(sent.makes);
+            if request.asks == Asks::Signature {
+                headers.extend(named("form", "ping"));
+            }
             let answer = answer_once_asked(
                 listen,
                 (&request.method, &sent.path),

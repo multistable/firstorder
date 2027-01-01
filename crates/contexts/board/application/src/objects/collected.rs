@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 use wire::access::{OrganisationId, Permission};
-use wire::object::{Id, InForce, SettingsSpec};
+use wire::object::{Id, InForce, RepositorySpec, SettingsSpec};
 use wire::policy::{Policy, Settings, Tag};
 
 /// What a read of a collection asks its permission on.
@@ -59,6 +59,21 @@ impl Collected for Tag {
     fn taken(policy: Policy) -> BTreeMap<Id, Self> {
         let tags = policy.tags.tag.into_iter();
         tags.map(|(id, tag)| (Id::from(&id), tag)).collect()
+    }
+
+    fn left_out(&self, _: &OrganisationId, _: &Id) -> BTreeMap<String, InForce> {
+        self.defaults()
+    }
+}
+
+/// An entry of `repositories.toml` with no id that an address may name it by is no object, and the first of two entries that share one is: landing has each such entry mended before a policy is kept, and one kept earlier still reads.
+impl Collected for RepositorySpec {
+    const COLLECTION: &'static str = RepositorySpec::COLLECTION;
+    const READ: Permission = Permission::RepositoryRead;
+    const ON: On = On::Organisation;
+
+    fn taken(policy: Policy) -> BTreeMap<Id, Self> {
+        policy.repositories.by_id()
     }
 
     fn left_out(&self, _: &OrganisationId, _: &Id) -> BTreeMap<String, InForce> {

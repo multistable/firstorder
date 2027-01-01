@@ -3,7 +3,7 @@
   "info": {
     "title": "firstorder",
     "version": "v1",
-    "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform, or a pool's runner, or a turn host, whose turn's commands are judged by the permission of the same command to a card, or where whoever calls asks who they are themselves, which is the one endpoint whose path names no organisation, since it answers for the credential's own. One asks more than the one that is listed of it, whatever its caller sends: the read of the whole policy, whose description names each permission that it asks. A shape that another contract of this folder publishes is referred to there, by the contract's file."
+    "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform, or a pool's runner, or a turn host, whose turn's commands are judged by the permission of the same command to a card, or where whoever calls asks who they are themselves, which is the one endpoint that a credential opens whose path names no organisation, since it answers for the credential's own. One is no organisation's: a forge sends its deliveries there, shows no token and signs each, and the program finds whose it is. One asks more than the one that is listed of it, whatever its caller sends: the read of the whole policy, whose description names each permission that it asks. A shape that another contract of this folder publishes is referred to there, by the contract's file."
   },
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "paths": {
@@ -2294,6 +2294,95 @@
         }
       }
     },
+    "/v1/orgs/{org}/repositories": {
+      "get": {
+        "operationId": "repositories.list",
+        "description": "Lists a page of the repositories that an organisation's policy names, in the order of their ids and not in the order in which a change lands, each as the read of it answers it. Where more follow, the page's `after` says after which repository the next begins.",
+        "security": [
+          {
+            "token": [
+              "repository.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/after-id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "repositories.json#/$defs/ListAnswered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "repositories.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org}/repositories/{repository}": {
+      "get": {
+        "operationId": "repositories.read",
+        "description": "Reads a repository that an organisation's policy names: its name and its number at the forge, what it requires and how it merges, and each value in force that it left out, with where that value comes from. A value that is the forge's to say is given none, since the program has not read it: what a repository then requires is not known, and is never nothing.",
+        "security": [
+          {
+            "token": [
+              "repository.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/repository"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "repositories.json#/$defs/ReadAnswered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "repositories.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orgs/{org}/policy": {
       "get": {
         "operationId": "policy.read",
@@ -2746,6 +2835,47 @@
               "application/json": {
                 "schema": {
                   "$ref": "turn-host.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deliveries/{app}": {
+      "post": {
+        "operationId": "deliveries.receive",
+        "description": "Takes in what the forge tells of a pull, and answers what became of it: kept for the organisation whose installation of the forge's app it is of, or left, as its `outcome` says. The signature is of the body's bytes as they were sent, and nothing else of a delivery is read before it is found to be the forge's. A delivery that is sent again is kept once. A forge alone calls it, with no token: it signs what it sends with the secret of the app that the path names, and the endpoint asks no permission.",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/app"
+          }
+        ],
+        "requestBody": {
+          "description": "The delivery, as its forge writes one, in 2097152 bytes at most: a longer body is refused before it is read whole.",
+          "required": true,
+          "content": {
+            "application/json": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "deliveries.json#/$defs/ReceiveAnswered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "deliveries.json#/$defs/Refused"
                 }
               }
             }
@@ -4633,6 +4763,24 @@
         "in": "path",
         "required": true,
         "description": "The tag, by its id.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "app": {
+        "name": "app",
+        "in": "path",
+        "required": true,
+        "description": "The app that the delivery is told to, by the name of its forge: `github`.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "repository": {
+        "name": "repository",
+        "in": "path",
+        "required": true,
+        "description": "The repository, by its id, and never by its name at the forge.",
         "schema": {
           "type": "string"
         }

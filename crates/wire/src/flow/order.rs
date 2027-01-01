@@ -9,7 +9,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::access::{KeyId, Kind, OrganisationId, Signature};
-use crate::board::CardId;
+use crate::board::{CardId, CardKey, Prefix};
 use crate::flow::{AttemptNumber, Occasion, SessionNumber, TurnNumber};
 use crate::landing::{BranchName, RepositoryName};
 use crate::object::Id;
@@ -204,7 +204,7 @@ impl Sample for WorkOrder {
             repositories: vec![OrderRepository {
                 name: RepositoryName::named("acme/core"),
                 base: BranchName::named("main"),
-                branch: BranchName::named("fo/the-change"),
+                branch: BranchName::of_card(&CardKey::of(&Prefix::named("FO"), n(1))),
                 write: true,
             }],
             runner: TagRunner {

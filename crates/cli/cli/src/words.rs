@@ -37,6 +37,9 @@ pub(crate) struct Written {
     pub(crate) found: Option<&'static str>,
 }
 
+/// How a slug is written, as [`Written::how`] says it: the form of an id that whoever makes a thing chooses for it, as a tag's, an automation's or a repository's.
+pub(crate) const SLUG: &str = "[a-z]([a-z0-9-]{0,61}[a-z0-9])?";
+
 /// What a word by place, or a flag's value, may be.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Values {
