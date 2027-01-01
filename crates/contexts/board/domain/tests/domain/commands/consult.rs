@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A consult: a build's turn puts one question at a time to an investigation of its own card, on a card that is open. Who else is refused it is the command table's, and its columns are `table`'s to hold.
 
-use firstorder_board_domain::{Attempt, Card, decide, evolve};
+use firstorder_board_domain::{Attempt, Card, Data, Given, MayRead, decide, evolve};
 use wire::access::{Caller, Kind};
 use wire::board::{
     Close, Closing, Command, Consult, ConsultAsked, ConsultUnanswered, Reopen, Role, UnansweredWhy,
@@ -24,8 +24,13 @@ fn consult(n: u128, question: &str) -> Command {
 
 /// Returns what `command`, sent by a build's live turn to `card`, writes; or the code of its refusal, with its sentence.
 fn met(card: &Card, command: &Command) -> Result<Vec<Event>, (Code, String)> {
+    met_under(card, command, &given())
+}
+
+/// Returns what [`met`] does, where the command is judged by `given`.
+fn met_under(card: &Card, command: &Command, given: &Given) -> Result<Vec<Event>, (Code, String)> {
     let build = turn(Kind::Build, Attempt::Live);
-    decide(Some(card), command, &build, &given(), now())
+    decide(Some(card), command, &build, given, now())
         .map(|written| written.into_iter().map(|line| line.event).collect())
         .map_err(|refusal| (code_of(&refusal), refusal.to_string()))
 }
@@ -127,5 +132,36 @@ fn a_consult_is_asked_on_an_open_card_in_words() {
     assert_eq!(
         in_no_words,
         refused(Code::EmptyWords, "The question is empty: give it words.")
+    );
+}
+
+/// A consult is shown to everyone who reads its card, and has no private form: so a build whose words are held is refused one, and is told where to write them.
+///
+/// Scenario: a build's turn sends a consult to the bug, in working, where the policy lets a build read internal data alone, and the same where it lets one read private data.
+///
+/// Expected behavior:
+/// - the first is written;
+/// - the second is refused `bad_request`, in the sentence that says to write it in a comment, which is held.
+#[test]
+fn a_build_whose_words_are_held_is_refused_a_consult() {
+    let working = in_role(&bug().0, Role::Working);
+    let reading = |build| Given {
+        may_read: MayRead {
+            build,
+            investigate: Data::Private,
+        },
+        ..given()
+    };
+
+    let [open, held] = [Data::Internal, Data::Private]
+        .map(|data| met_under(&working, &consult(70, QUESTION), &reading(data)));
+
+    assert_eq!(open, Ok(vec![asked(70)]));
+    assert_eq!(
+        held,
+        Err((
+            Code::BadRequest,
+            "This turn's words are held for the card's engineer, and a question to an investigation has no private form to hold them in: write it in a comment, which is held.".to_owned()
+        ))
     );
 }

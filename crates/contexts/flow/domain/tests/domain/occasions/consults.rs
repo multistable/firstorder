@@ -173,6 +173,40 @@ fn a_consult_whose_answering_turn_ended_goes_unanswered_and_hands_no_card_on() {
     );
 }
 
+/// A build that asked and then ended in a way that owes its card's hand-on is handed on first, and its consult stands all the same: the investigation begins, and then the one build, though the card needs a person by then.
+///
+/// Scenario: a card's first turn, a build in session 1, asks an investigation a question and fails. The card is asked its step a minute after noon in working; then, handed on, where it needs a person; and there again once its answering turn, turn 2 in session 2, ended, and the consult went unanswered.
+///
+/// Expected behavior:
+/// - it hands the card on for turn 1;
+/// - then it begins turn 2, an investigation in session 2, for the consult;
+/// - last it begins turn 3, a build in session 1, since the consult went unanswered.
+#[test]
+fn a_failed_build_that_asked_is_handed_on_and_its_consult_stands() {
+    let failed = asking(Log::default(), 1, 1).program(ended(1, 1, Ending::Failed));
+    let handed = failed.clone().program(sample("card.handed_on"));
+    let settled = handed
+        .clone()
+        .program(begun(2, 2, Kind::Investigate, Occasion::Consulted))
+        .program(ended(2, 1, Ending::Completed))
+        .program(sample("consult.unanswered"));
+
+    let steps = [
+        next_step(&failed.run(), &asked(Role::Working), at(60)),
+        next_step(&handed.run(), &asked(Role::NeedsPerson), at(60)),
+        next_step(&settled.run(), &situation(Role::NeedsPerson), at(60)),
+    ];
+
+    assert_eq!(
+        steps,
+        [
+            Step::HandOn { turn: turn(1) },
+            begin(2, 2, Kind::Investigate, Occasion::Consulted),
+            begin(3, 1, Kind::Build, Occasion::Unanswered),
+        ]
+    );
+}
+
 /// Where the pool that the card's offers go to has no slot for an investigation, the one that a consult asks for begins nowhere, and no other turn is held back so; and the build that goes on once the consult went unanswered waits for a role of the card that gives a build.
 ///
 /// Scenario: a turn for each occasion is an investigation's, and is asked of a pool with two slots of a build and none of an investigation, and of one with a slot of an investigation alone. A card's build asked an investigation a question, and the consult went unanswered with no turn between; the card is asked its step in intake, where a person moved it back to, and in working, a minute after noon.
