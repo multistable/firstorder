@@ -147,8 +147,10 @@ function lineOf(text: string, status: number): unknown {
 }
 
 /**
- * Reads the lines of an answer as they arrive, up to the one that holds `end`. It fails with
- * `Unanswered` where the answer breaks off before it, and at a line that is no JSON.
+ * Reads the lines of an answer as they arrive, up to the one that holds `end`, and then the answer
+ * to its close: whatever comes of it after that line is dropped, and a break there is no failure,
+ * since the lines are whole. It fails with `Unanswered` where the answer breaks off before that
+ * line, and at a line that is no JSON.
  *
  * @yields {Line} each line, once it arrived whole.
  */
@@ -159,8 +161,14 @@ async function* arriving<Line>(
   const broken = "The lines that answered the call broke off before their end.";
   const decoder = new TextDecoder();
   let rest = "";
+  let hasEnded = false;
   try {
     for await (const bytes of body) {
+      // An answer that is left before its close is a failed request to a browser, which over HTTP/1.1
+      // drops the connection with it.
+      if (hasEnded) {
+        continue;
+      }
       const texts = `${rest}${decoder.decode(bytes, { stream: true })}`.split("\n");
       rest = texts.pop() ?? "";
       for (const text of texts) {
@@ -168,7 +176,8 @@ async function* arriving<Line>(
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- what a line of the server's holds is the contract's to say, as an envelope's is
         yield line as Line;
         if (typeof line === "object" && line !== null && "end" in line) {
-          return;
+          hasEnded = true;
+          break;
         }
       }
     }
@@ -176,9 +185,13 @@ async function* arriving<Line>(
     if (error instanceof Unanswered) {
       throw error;
     }
-    throw new Unanswered(broken, status, { cause: error });
+    if (!hasEnded) {
+      throw new Unanswered(broken, status, { cause: error });
+    }
   }
-  throw new Unanswered(broken, status);
+  if (!hasEnded) {
+    throw new Unanswered(broken, status);
+  }
 }
 
 /**
@@ -188,6 +201,11 @@ async function* arriving<Line>(
  * that break off before their end or hold one that is no JSON: what was read of them stands, and a
  * reader goes on after the last of them. The answer's media type is read without its parameters. After a page that ended, a reader goes on from the `after` of its end, whatever the page
  * held.
+ *
+ * The line that holds `end` is given at once. A reader that asks for more is given nothing, once the
+ * answer closed: by then a browser counts the request as one that succeeded, and keeps its connection
+ * for the next. How long to wait for that is the reader's to say, as it is for a line; one that stops
+ * before the close, at the end or sooner, cancels the answer.
  */
 export async function lines<Line, Refused>(
   credentials: Credentials,
