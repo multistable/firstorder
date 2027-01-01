@@ -293,6 +293,34 @@ fn a_person_is_told_once_of_a_session_that_does_not_begin() {
     assert_eq!(begun, [none.clone(), none]);
 }
 
+/// A person is told once of a Job that has had no pod for ten minutes, as where the cluster may make it none, and never of one that is over, whose pod may be long gone.
+///
+/// Scenario: a pool holds card 1's attempt, whose Job gets no pod, and card 2's, whose Job has none and completed. It is listed at once, and after nine minutes, ten and eleven.
+///
+/// Expected behavior:
+/// - the list after ten minutes writes one line, at `warn`, with card 1's attempt and its Job;
+/// - no other list writes any.
+#[test]
+fn a_person_is_told_once_of_a_job_that_has_no_pod() {
+    let pool = OverACluster::over(ClusterInMemory::default());
+    for card in [1, 2] {
+        pool.launcher.start(&claim(card)).unwrap();
+    }
+    let completed = json!({"conditions": [{"type": "Complete", "status": "True"}]});
+    pool.cluster.show(attempt(2), completed, Vec::new());
+
+    let lines = [0, 9, 1, 1].map(|after| {
+        pool.let_pass(Duration::from_mins(after));
+        but_their_words(&written(|| drop(pool.launcher.held())))
+    });
+
+    let podless = json!({
+        "level": "WARN", "event": "launcher.pod", "outcome": "podless",
+        "card": attempt(1).card, "turn": "1", "attempt": "1", "job": super::NAME,
+    });
+    assert_eq!(lines, [vec![], vec![], vec![podless], vec![]]);
+}
+
 /// Each call of the cluster that failed is one line, which names the call, with a code and no word of the cluster's; and nothing that an attempt starts from is in a line, or in what the launcher says of a failure: no token, no order and no signature.
 ///
 /// Scenario: an attempt is started and removed, each time with calls that a cluster refuses in words that repeat what the attempt starts from, or does not answer: the call for its Job, for its Secret, the one that reads the Job, the list and the removal. And its claim is started without the order that was signed.

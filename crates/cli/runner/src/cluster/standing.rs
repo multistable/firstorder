@@ -33,9 +33,12 @@ pub(super) fn outlives_its_job(pod: &Pod, jobs: &[&Job]) -> bool {
     !pod.status.as_ref().is_some_and(is_over) && !jobs.iter().any(|job| is_of(pod, job))
 }
 
-/// Returns the pod of `job` in `pods` whose session has not begun, where there is one.
+/// Returns what of `job` waits for its session to begin: its pod in `pods` whose session has not, or the Job itself where it has no pod and is not over.
 pub(super) fn unbegun_of(job: &Job, pods: &[Pod]) -> Option<Unbegun> {
-    let mut own = pods.iter().filter(|pod| is_of(pod, job));
+    let mut own = pods.iter().filter(|pod| is_of(pod, job)).peekable();
+    if own.peek().is_none() && of_job(job).is_none() {
+        return job.metadata.name.clone().map(Unbegun::Podless);
+    }
     own.find_map(|pod| unbegun(pod, Unbegun::Waits))
 }
 

@@ -49,7 +49,6 @@ Owns:
 - **end (of an attempt)**: how a clause of the suite has what runs of an attempt end by itself: well, or by a crash (`End`).
 - **program's calls**: a pool's four calls as its runner makes them of the program, `ProgramCalls`.
 - **away**: said of the program, or a cluster, where nothing answered a call, or a gateway did, at 408, 429, a 5xx or, for a cluster, 404, so that it is not known whether the call took effect.
-- **untaken**: said of an attempt's pod that no machine took yet. One that was taken and whose session has not begun is **unbegun**.
 - **passed over**: said of a Job that has the pool's labels and is no attempt's.
 - **fault (of a launcher)**: what a clause of the suite makes a launcher fail at: reading what the pool holds, starting an attempt or removing one (`Fault`). Another sense than the tools' **fault**.
 

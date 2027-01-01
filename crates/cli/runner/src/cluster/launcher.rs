@@ -37,7 +37,7 @@ const GONE: Duration = Duration::from_secs(5);
 /// How often a removal asks meanwhile.
 const AGAIN: Duration = Duration::from_secs(1);
 
-/// How long a pod may wait for a machine before a person is told, and how long its session may then take to begin.
+/// How long a Job may wait for its pod before a person is told, how long the pod may then wait for a machine, and how long its session may then take to begin.
 const TOLD_AFTER: Duration = Duration::from_secs(600);
 
 /// The launcher over a cluster. It asks the cluster on a runtime of its own, and each thing that it is asked returns once the cluster has answered.
@@ -55,7 +55,7 @@ pub struct ClusterLauncher {
 /// What a person was told of the pool, for as long as it is so.
 #[derive(Debug, Default)]
 struct Told {
-    /// Each pod whose session has not begun: since when it is seen as it is, and whether a person was told.
+    /// Each pod whose session has not begun, and each Job that has no pod: since when it is seen as it is, and whether a person was told.
     unbegun: BTreeMap<Unbegun, (Instant, bool)>,
     /// Each Job that is no attempt's, by its name.
     passed_over: BTreeSet<String>,
@@ -266,7 +266,7 @@ impl ClusterLauncher {
         removed
     }
 
-    /// Writes one log line at `warn` for what a person is to know of `seen`, once for as long as it is so: each Job that is no attempt's, and each pod that no machine took in [`TOLD_AFTER`], or whose session has not begun in as long since one did.
+    /// Writes one log line at `warn` for what a person is to know of `seen`, once for as long as it is so: each Job that is no attempt's, each Job of an attempt that has had no pod for [`TOLD_AFTER`], and each pod that no machine took in as long, or whose session has not begun in as long since one did.
     fn tell(&self, seen: &PoolSeen) {
         let now = {
             let _within = self.runtime.enter();
@@ -285,16 +285,16 @@ impl ClusterLauncher {
         told.passed_over = passed_over;
         let mut unbegun = BTreeMap::new();
         for one in &seen.attempts {
-            let Some(pod) = &one.unbegun else {
+            let Some(waits) = &one.unbegun else {
                 continue;
             };
-            let before = told.unbegun.get(pod).copied();
+            let before = told.unbegun.get(waits).copied();
             let (since, mut is_told) = before.unwrap_or((now, false));
             if !is_told && now.duration_since(since) >= TOLD_AFTER {
-                tell_of(one.held.attempt, pod);
+                tell_of(one.held.attempt, waits);
                 is_told = true;
             }
-            unbegun.insert(pod.clone(), (since, is_told));
+            unbegun.insert(waits.clone(), (since, is_told));
         }
         told.unbegun = unbegun;
     }
@@ -392,14 +392,23 @@ fn tell_failed<T>(call: &str, answer: &Result<T, ClusterFailure>) {
     }
 }
 
-/// Writes the log line of `pod`, whose session has not begun, and is of `attempt`.
-fn tell_of(attempt: AttemptRef, pod: &Unbegun) {
+/// Writes the log line of `waits`, which is of `attempt`, whose session has not begun.
+fn tell_of(attempt: AttemptRef, waits: &Unbegun) {
     let AttemptRef {
         card,
         turn,
         attempt,
     } = attempt;
-    match pod {
+    match waits {
+        Unbegun::Podless(job) => tracing::warn!(
+            event = "launcher.pod",
+            outcome = "podless",
+            card = %card,
+            turn = %turn,
+            attempt = %attempt,
+            job = %job,
+            "An attempt's Job has had no pod for ten minutes. The Job's events say why the cluster makes it none, as where a quota of the sessions' namespace leaves no room. It waits until its deadline, or until its turn is stopped."
+        ),
         Unbegun::Waits(pod) => tracing::warn!(
             event = "launcher.pod",
             outcome = "untaken",
@@ -425,7 +434,7 @@ fn tell_of(attempt: AttemptRef, pod: &Unbegun) {
             turn = %turn,
             attempt = %attempt,
             pod = %pod,
-            "A machine took an attempt's pod, and its session has not begun in ten minutes. See that its image can be pulled and says its user by a number that is not 0, and that each Secret of its kind is there. Where the attempt's own Secret, of its Job's name, is not there, nobody makes it again: stop the turn. Its deadline ends the pod at the latest."
+            "A machine took an attempt's pod, and its session has not begun in ten minutes. Its image may still be on its way, where it is large and the machine is new to it. If it is not, see that it can be pulled and says its user by a number that is not 0, and that each Secret of its kind is there. Where the attempt's own Secret, of its Job's name, is not there, nobody makes it again: stop the turn. Its deadline ends the pod at the latest."
         ),
     }
 }

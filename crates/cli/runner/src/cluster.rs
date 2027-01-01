@@ -87,13 +87,15 @@ pub struct AttemptSeen {
     pub held: Held,
     /// Its Job. None where that is gone, and a pod of its is not over: no runner can end that one.
     pub job: Option<JobUid>,
-    /// The pod of its whose session has not begun, where there is one.
+    /// What of it waits for its session to begin, where that has not.
     pub unbegun: Option<Unbegun>,
 }
 
-/// A pod whose session has not begun, by its name.
+/// What waits for a session that has not begun, by its name: a pod, or a Job that has none.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Unbegun {
+    /// The Job, which is not over and has no pod: the cluster made it none yet, or cannot.
+    Podless(String),
     /// No machine took it yet. Its Job is there, and ends it at its deadline or by its removal.
     Waits(String),
     /// No machine took it yet, and its Job is gone, so that nothing ends it but a person who removes it.
