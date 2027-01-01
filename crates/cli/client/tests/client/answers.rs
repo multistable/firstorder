@@ -5,7 +5,7 @@ use firstorder_client::testing::Answering;
 use firstorder_client::{Client, Response, Stop};
 use serde_json::{Value, json};
 use wire::board::{CardView, Committed};
-use wire::{Code, Envelope, Open, Refusal, Sample};
+use wire::{Class, Code, Envelope, Open, Refusal, Sample};
 
 /// Returns the transport that answers one call with `body`, with `unread` as what the client says where it is no envelope.
 fn answering(body: &[u8], unread: &Stop) -> Answering {
@@ -58,6 +58,40 @@ fn every_code_crosses_the_client_whole() {
         assert_eq!(stop.refusal.exit(), code.class().exit(), "{code:?}");
         assert_eq!(transport.calls().len(), 1, "{code:?}");
     }
+}
+
+/// A call may pass if it is made again, unchanged, where what stopped it passes, or where the program met a fault of its own; and after any other refusal it would be refused again.
+///
+/// Scenario: for each code that the published language knows, a call is refused with it; and then with a code of a newer program, once where the refusal says that the call may be tried again, and once where it says that it may not.
+///
+/// Expected behavior:
+/// - the call may pass after each code of the class `transient`, `busy` and `away` among them, and after `bug`, and after no other code that is known;
+/// - after one that is not known, it may pass where the refusal says so.
+#[test]
+fn a_call_may_pass_if_made_again_after_what_passes_and_after_a_bug() {
+    let (may, may_not): (Vec<_>, Vec<_>) = codes()
+        .into_iter()
+        .partition(|code| Stop::new(*code, "Refused.", "A fix.").may_pass());
+    let newer = [true, false].map(|again| {
+        let refusal = json!({"code": "not_thought_of_yet", "message": "m", "retryable": again});
+        Stop::of(serde_json::from_value(refusal).unwrap(), "A fix.").may_pass()
+    });
+
+    for code in [Code::Busy, Code::Away, Code::Bug] {
+        assert!(may.contains(&code), "{code:?}");
+    }
+    let passes = |code: &Code| match code.class() {
+        Class::Transient | Class::Bug => true,
+        Class::NotFound
+        | Class::Conflict
+        | Class::Forbidden
+        | Class::Unauthenticated
+        | Class::Invalid
+        | Class::Usage => false,
+    };
+    assert!(may.iter().all(passes), "{may:?}");
+    assert!(!may_not.iter().any(passes), "{may_not:?}");
+    assert_eq!(newer, [true, false]);
 }
 
 /// A reader keeps what it does not know: a refusal of a newer program, with a code, a class and a field that this program has never seen, beside the error and inside it, is read with them as they came, and its exit status is a bug's; a card of a newer program, with a role and a field unknown here, is read.

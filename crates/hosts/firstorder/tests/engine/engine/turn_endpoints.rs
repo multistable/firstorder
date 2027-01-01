@@ -120,7 +120,7 @@ fn path(claim: &HandedClaim, act: &str) -> String {
 
 /// Returns the text of the token that `claim` hands.
 pub(super) fn token_of(claim: &HandedClaim) -> String {
-    json!(claim.attempt_token).as_str().unwrap().to_owned()
+    claim.attempt_token.as_str().to_owned()
 }
 
 /// Returns the body of a report that the attempt spent `spent` cents, and that its turn does `doing`, where it says that.

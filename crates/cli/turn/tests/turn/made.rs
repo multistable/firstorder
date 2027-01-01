@@ -176,7 +176,7 @@ impl Outside for InMemory {
 
     fn calling_with(&self, token: &AttemptToken) -> Carrier {
         Carrier {
-            token: json!(token).as_str().unwrap().to_owned(),
+            token: token.as_str().to_owned(),
             server: Rc::clone(&self.server),
             shown: Rc::clone(&self.shown),
         }

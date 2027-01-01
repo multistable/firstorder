@@ -11,7 +11,7 @@ use wire::{Code, Open, Time};
 
 use super::citing::{cite, on_card};
 use super::decision::{Yes, judge_yes};
-use super::who::{Refused, Who, actor, may, refuse};
+use super::who::{Refused, Who, actor, lets_go_on, may, refuse};
 use crate::card::{Card, Decision};
 use crate::given::Given;
 use crate::moves::{
@@ -96,7 +96,7 @@ pub(super) fn move_card(
     Ok(moved(card, from, to, grounds, mover(caller), given))
 }
 
-/// Judges a person's move, or their laptop's, with the act that it means: a laptop never accepts, declines or withdraws the card, which its person does. A person moves by their own right, so the grounds are their own, and a comment that they cite must stand on the card.
+/// Judges a person's move, or their laptop's, with the act that it means: a laptop never accepts, declines or withdraws the card, which its person does, and moves a closed one only where it may reopen it, as [`lets_go_on`] says. A person moves by their own right, so the grounds are their own, and a comment that they cite must stand on the card.
 fn person_move(
     card: &Card,
     command: &Move,
@@ -140,6 +140,9 @@ fn person_move(
     judge_person_move(from, to, role, &actor(caller), &card.withdrawers())
         .map_err(|code| move_refusal(code, from, to))?;
     on_card(card, command.cites)?;
+    // A closed card that moves is opened again, or closed anew as its mover's.
+    let closes = card.closed.iter().map(|closed| &closed.stop);
+    lets_go_on(closes, caller, "close")?;
     Ok(Grounds::Own)
 }
 
@@ -236,7 +239,7 @@ fn facts(card: &Card, given: &Given, attempt: Attempt, cited: Option<Citing>) ->
         holder: card.holder.clone(),
         brief: card.brief.map(|brief| brief.revision),
         signoff: signoff.map(|on| on.set.state.clone()),
-        closed_at: card.closed.as_ref().map(|closed| closed.at),
+        closed_at: card.closed.as_ref().map(|closed| closed.stop.at),
         cited,
         withdrawers: card.withdrawers(),
         reopen_within_days: given.board.reopen_within_days,

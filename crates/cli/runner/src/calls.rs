@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The calls of a pool, as its runner makes them, and why one brings no answer.
 
+use std::fmt::{self, Display, Formatter};
+
 use client::Stop;
 use wire::Code;
 use wire::flow::{
@@ -40,6 +42,30 @@ pub trait ProgramCalls {
     fn retire(&self, call: &RetireCall) -> Result<Acknowledged, Unanswered>;
 }
 
+/// One of a pool's calls, which a log line names by its published word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PoolCall {
+    /// `register`.
+    Register,
+    /// `claim`.
+    Claim,
+    /// `return`.
+    Return,
+    /// `retire`.
+    Retire,
+}
+
+impl Display for PoolCall {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Register => "register",
+            Self::Claim => "claim",
+            Self::Return => "return",
+            Self::Retire => "retire",
+        })
+    }
+}
+
 /// Why a call brought no answer to act on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unanswered {
@@ -50,7 +76,15 @@ pub enum Unanswered {
 }
 
 impl Unanswered {
-    /// Returns the code of what may have passed by the time that the call is made again: `away`, that of a refusal that says that the call may be tried again, or `bug`, which says nothing of whether the program would fail so again.
+    /// Whether the program met a fault of its own, `bug`, which may last: of this one call, and of no other.
+    pub(crate) fn is_a_bug(&self) -> bool {
+        match self {
+            Self::Away => false,
+            Self::Refused(stop) => stop.refusal.code() == Code::Bug,
+        }
+    }
+
+    /// Returns the code of what may have passed by the time that the call is made again: `away`, or that of a refusal after which the client says that it may.
     ///
     /// # Errors
     ///
@@ -58,9 +92,7 @@ impl Unanswered {
     pub(crate) fn passing(self) -> Result<String, Box<Stop>> {
         match self {
             Self::Away => Ok("away".to_owned()),
-            Self::Refused(stop) if stop.refusal.retryable() || stop.refusal.code() == Code::Bug => {
-                Ok(stop.refusal.code().to_string())
-            }
+            Self::Refused(stop) if stop.may_pass() => Ok(stop.refusal.code().to_string()),
             Self::Refused(stop) => Err(stop),
         }
     }

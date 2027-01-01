@@ -63,15 +63,33 @@ pub struct Resume {
     pub reason: Option<String>,
 }
 
-/// Who paused a card, and when. Why, where they said it, is the `reason` of the card's tag `paused`.
+/// Who paused a card first, and when, and who paused it as well. Why the first did, where they said it, is the `reason` of the card's tag `paused`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PausedView {
-    /// Who paused it: the person, where an agent on their laptop did. An agent on a laptop resumes the card where this is its own person, and is refused where it is anybody else.
+    /// Who paused it first: the person, where an agent on their laptop did. An agent on a laptop resumes the card where this is its own person and nobody paused it as well, and is refused otherwise; a person resumes it, whoever paused it.
     pub by: ActorId,
     /// The door that they came through: `engine` where the program paused the card by itself.
     pub via: Open<Via>,
     /// When.
     pub at: Time,
+    /// Who paused it as well, while it stood paused, each once and in their order. One resume ends every pause of the card. Absent where nobody did.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<AlsoPausedView>,
+}
+
+/// Who paused a card that stood paused already, when and why.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AlsoPausedView {
+    /// Who paused it: the person, where an agent on their laptop did.
+    pub by: ActorId,
+    /// The door that they came through: `engine` where the program paused the card by itself.
+    pub via: Open<Via>,
+    /// When.
+    pub at: Time,
+    /// Why, in words, as their pause gave. Absent where it gave none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "String")]
+    pub reason: Option<String>,
 }
 
 impl Sample for TagAdded {
@@ -133,13 +151,31 @@ impl Sample for Resume {
 }
 
 impl Sample for PausedView {
-    /// Returns a card's pause by an agent on a person's laptop.
+    /// Returns a card's pause by an agent on a person's laptop, beside which each pause of [`AlsoPausedView`]'s samples stands, and one that stands alone.
     fn samples() -> Vec<Self> {
-        vec![Self {
-            by: ActorId::numbered(4),
-            via: Via::Laptop.into(),
-            at: Time::sample(),
-        }]
+        [AlsoPausedView::samples(), Vec::new()]
+            .map(|also| Self {
+                by: ActorId::numbered(4),
+                via: Via::Laptop.into(),
+                at: Time::sample(),
+                also,
+            })
+            .into()
+    }
+}
+
+impl Sample for AlsoPausedView {
+    /// Returns a second person's pause, which says why, and a third's, which does not.
+    fn samples() -> Vec<Self> {
+        let why = "It writes to the table that we drop today.";
+        [(5, Some(why)), (6, None)]
+            .map(|(n, reason)| Self {
+                by: ActorId::numbered(n),
+                via: Via::Page.into(),
+                at: Time::sample(),
+                reason: reason.map(str::to_owned),
+            })
+            .into()
     }
 }
 

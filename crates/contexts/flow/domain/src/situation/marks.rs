@@ -39,7 +39,7 @@ pub(crate) enum Marked {
     Taken,
     /// It was handed back to the program.
     HandedBack,
-    /// This tag was added to it.
+    /// This tag was put on it in effect, where it did not stand so.
     Tagged(TagId),
     /// This tag was taken off it.
     Untagged(TagId),
@@ -114,6 +114,8 @@ impl Marks {
             ),
             Said::Taken => (Some(Marked::Taken), None),
             Said::HandedBack => (Some(Marked::HandedBack), None),
+            // The card stands so since the first of them.
+            Said::Tagged(tag) if before.tagged.contains_key(tag) => (None, None),
             Said::Tagged(tag) => (Some(Marked::Tagged(tag.clone())), None),
             Said::Untagged(tag) => (Some(Marked::Untagged(tag.clone())), None),
             Said::Asked(ask) => (Some(Marked::Asked(*ask)), None),

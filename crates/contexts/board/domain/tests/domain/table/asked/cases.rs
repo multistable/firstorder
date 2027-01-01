@@ -15,7 +15,8 @@ use wire::board::{
 
 use super::super::{TABLE, card_for, command_for, given_for, marked};
 use crate::fixtures::{
-    a_bug, ada, at, declared, given, grace, id, in_role, now, pausable, paused, reporter,
+    a_bug, ada, at, declared, engineer, given, grace, id, in_role, now, pausable, paused, reporter,
+    stop,
 };
 
 /// Returns every case of the golden file.
@@ -171,7 +172,7 @@ fn creates() -> Vec<Case> {
 /// Returns the marked bug as it stands in `role`, briefed an hour ago, and closed now where `role` closes it, so that no condition of the agent's table stops a move.
 fn standing(role: Role) -> Card {
     let closed = (role == Role::Done || role == Role::Dropped).then_some(Closed {
-        at: now(),
+        stop: stop(&engineer(), now(), None),
         how: None,
     });
     Card {
