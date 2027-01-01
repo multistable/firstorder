@@ -37,7 +37,7 @@ pub enum NotTaken {
     NewerLine(ArrivalNumber),
 }
 
-/// Why the try of an effect that a card owes did not do what it was to do.
+/// Why the try of an effect that a card or a consent owes did not do what it was to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotPerformed {
     /// The forge itself failed the reading of the card's pulls, so, and the engine reads no card's until its rest ends: once a rest, whatever became of the try after that, which is told after it.

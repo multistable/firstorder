@@ -74,8 +74,8 @@ pub enum Unowned {
     Unverified,
     /// The forge does not take what whoever runs the program set for the app, its client id, its client secret or the address that it sends a browser back to: they have to mend it. The code is not spent: the same may be asked again, and answers once they have, where the code lasts that long.
     Misconfigured,
-    /// The forge itself failed before it took the code, as the case says: it was sent nothing, or it answered that it could not serve the question. The code is not spent, and the same may be asked again.
+    /// The forge itself failed before it took the code, as the case says: it was sent nothing, as where no connection to it was made, or it answered that it could not serve the question. The code is not spent, and the same may be asked again.
     Failed(Failed),
-    /// The forge itself failed, as the case says, once it had taken the code, or may have: it never answered what the code was sent with, or it gave the person's token and failed a question after that, refused where it did not take the token that it had just given. The code is spent, so the same is not asked again: the person has to begin again.
+    /// The forge itself failed, as the case says, once it had taken the code, or may have: the connection broke, or its time ran out, before it had answered whole what the code was sent with, or it gave the person's token and failed a question after that, refused where it did not take the token that it had just given. The code is spent, so the same is not asked again: the person has to begin again.
     Spent(Failed),
 }

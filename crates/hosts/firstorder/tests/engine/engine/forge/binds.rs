@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A consent that binds its installation: to the organisation that keeps the consent, whole and once, whichever call an engine dies at, whoever brings another of the same installation, at once or later, and while the forge rests.
+//! A consent that binds its installation: to the organisation that keeps the consent, whole and once, whichever call an engine dies at, whoever brings another of the same installation, at once or later, and while the forge rests, by a rest that no binding begins.
 
 use std::num::NonZeroU32;
 
@@ -7,20 +7,20 @@ use access_application::ConsentOutcome;
 use access_ports::suite::actor;
 use board_ports::ArrivalKind;
 use flow_application::{EffectKey, EngineParts, Performed, perform};
-use flow_processes::{Calls, Rotation, beat};
-use landing_application::testing::pull;
+use flow_processes::{Calls, HandedOut, Rotation, beat};
+use landing_application::testing::{found, pull};
 use landing_application::{AppExchange, Failed, ForgeCode, InstallationId, Unowned};
 use serde_json::json;
 use wire::Open;
 use wire::access::InstallationBound;
 use wire::board::{PolicyNumber, Seq, Via};
-use wire::landing::ForgeFailure;
+use wire::landing::{ForgeFailure, PullState};
 use wire::log::{Entry, Event};
 
-use super::super::effects::{linked, scripted};
+use super::super::effects::{FAR, linked, scripted};
 use super::super::organisations::Outside;
 use super::super::stalled::Stop;
-use super::super::{Both, at, back};
+use super::super::{Both, at, back, each};
 use super::{Stands, exchanging, theirs};
 use crate::by_hand::told;
 use crate::policy::policy;
@@ -179,6 +179,46 @@ async fn two_organisations_that_return_one_installation_at_once_leave_one_route(
     }
 }
 
+/// Two consents of one installation that members of one organisation brought back, and that are bound at once, each end as bound, and leave one route and one line.
+///
+/// Scenario: two members each bring back at 5 s a consent of the installation 42. Both bindings are performed at 10 s, at once, over a forge that says that the installation is the person's.
+///
+/// Expected behavior:
+/// - both are settled, and both consents end as bound, by the one line that the log holds.
+#[tokio::test]
+async fn two_members_who_return_one_installation_at_once_bind_it_once() {
+    let both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    let mut brought = Vec::new();
+    for n in [1, 2] {
+        both.admits(n).await;
+        brought.push(both.brings(5, n, 42).await);
+        both.takes(8, lease).await.unwrap();
+    }
+    let exchange = exchanging([1, 2].map(|n| (n, vec![Ok(theirs())]))).exchange;
+    let parts = EngineParts {
+        exchange: exchange.map(|exchange| AppExchange::new(exchange).into()),
+        ..both.parts(both.board(10))
+    };
+    let [one, other] = both.owed(FAR).await[..] else {
+        panic!("two bindings")
+    };
+
+    let (ones, others) = (&mut None, &mut None);
+    let performed = tokio::join!(
+        Box::pin(perform(&parts, one.id, ones)),
+        Box::pin(perform(&parts, other.id, others))
+    );
+    let (first, second) = (both.stands(brought[0], 42), both.stands(brought[1], 42));
+    let stands = tokio::join!(first, second);
+    let bound = Stands::bound(&both.organisation, 10);
+    both.remove().await;
+
+    let settled = Ok(Performed::Settled);
+    assert_eq!(performed, (settled.clone(), settled));
+    assert_eq!(stands, (bound.clone(), bound));
+}
+
 /// A consent of an installation that is bound already binds nothing: the organisation that has it is told so, with no second line, and any other is told that it is bound elsewhere, whether or not the organisation that has it was removed.
 ///
 /// Scenario: a member of `acme` brings back at 5 s a consent of the installation 42, which the engine binds at 10 s; the installation 43 belongs to an organisation that was removed. At 55 s another member of `acme` brings back one of 42, and two members of `beta` one of 42 and one of 43. The engine beats at 60 s. The forge says of each that the installation is the person's.
@@ -274,4 +314,52 @@ async fn a_consent_is_bound_while_the_forge_rests() {
     assert_eq!(resting, [Some(until); 3]);
     assert_eq!(stands, [Stands::waits(70), bound]);
     assert_eq!(outside.forge.asked(), [vec![pull(1)]]);
+}
+
+/// A binding that the forge itself fails begins no rest: the forge failed the person who came back, and not the program's own asking, so that no organisation's reading waits for it.
+///
+/// Scenario: two members each bring back a consent at 5 s. The engine beats at 10 s, over a forge that takes no question of the first until 100 s, and that cannot be reached for the second. At 12 s a card is created in `beta`, and linked to pull 1. The same engine beats at 15 s.
+///
+/// Expected behavior:
+/// - the forge was asked for both, and neither asking began a rest;
+/// - the second beat works in `beta` alone, and hands out the reading of its card's pull.
+#[tokio::test]
+async fn a_binding_that_the_forge_fails_begins_no_rest() {
+    let mut both = Both::create().await;
+    let failures = [Failed::Limited { until: at(100) }, Failed::Unreachable];
+    let answers = failures.map(|failed| vec![Err(Unowned::Failed(failed))]);
+    let outside = Outside {
+        forge: scripted(vec![(1, Ok(found(1, PullState::Open)))]),
+        ..exchanging((1..).zip(answers))
+    };
+    for n in [1, 2] {
+        both.admits(n).await;
+        both.brings(5, n, n.into()).await;
+    }
+
+    let mut calls = Calls::default();
+    let (mine, rotation) = (&mut None, &mut Rotation::default());
+    let engine = both.engine(10, &outside);
+    let beating = Box::pin(beat(&engine, mine, &mut calls, rotation));
+    drop(beating.await.unwrap());
+    let bindings = back(&mut calls).await.into_iter();
+    let rests: Vec<_> = bindings.map(|tried| tried.rest).collect();
+    let asked = outside.asked();
+    both.within("beta");
+    both.keep(&policy()).await;
+    let [made] = both.created(12, 1).await[..] else {
+        panic!("one card")
+    };
+    both.written(13, &[linked(made, 1)]).await;
+    let engine = both.engine(15, &outside);
+    let beaten = Box::pin(beat(&engine, mine, &mut calls, rotation)).await;
+    back(&mut calls).await;
+    let beta = both.organisation.clone();
+    both.remove().await;
+
+    assert_eq!((asked, rests), (2, vec![None, None]));
+    let worked = each(beaten).into_iter();
+    let handed: Vec<_> = worked.map(|(name, did)| (name, did.handed)).collect();
+    let reading = HandedOut::To(vec![EffectKey::ReadPulls(made)]);
+    assert_eq!(handed, [(beta, reading)]);
 }

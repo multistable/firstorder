@@ -133,6 +133,44 @@ async fn each_answer_that_says_nothing_of_the_account_is_its_failure() {
     }
 }
 
+/// A code that was never sent, since GitHub took no connection, is as good as it was, so that the same may be asked again.
+///
+/// Scenario: a code is exchanged at a GitHub that takes no connection.
+///
+/// Expected behavior:
+/// - GitHub did not answer, and the code is not spent;
+/// - it heard no question.
+#[tokio::test]
+async fn a_code_that_no_connection_took_is_not_spent() {
+    let (whose, questions) = of_answers(Vec::new()).await;
+
+    assert_eq!(whose, Err(Unowned::Failed(Failed::Unreachable)));
+    assert_eq!(questions, 0);
+}
+
+/// A code whose connection broke may have been taken, so that it is spent; and so is one that GitHub gave the person's token for, though it takes no connection after that.
+///
+/// Scenario: a code is exchanged at a GitHub that hears the question and ends the connection with no word, and at one that ends it within its answer, each of which would answer a second question well; and at one that gives the token, and then takes no connection.
+///
+/// Expected behavior:
+/// - each did not answer, and the code is spent;
+/// - each heard one question.
+#[tokio::test]
+async fn a_code_whose_connection_broke_is_spent() {
+    let well = says(&given());
+    let cut = b"HTTP/1.1 200 OK\r\ncontent-length: 1000\r\n\r\n{\"access_token\":";
+    for (case, does) in [
+        ("no word", vec![Does::Answers(Vec::new()), well.clone()]),
+        ("a part", vec![Does::Answers(cut.into()), well.clone()]),
+        ("the token", vec![well]),
+    ] {
+        let (whose, questions) = of_answers(does).await;
+
+        assert_eq!(whose, Err(Unowned::Spent(Failed::Unreachable)), "{case}");
+        assert_eq!(questions, 1, "{case}");
+    }
+}
+
 /// An installation or a list that lacks what the program reads of it, or says it in no form that it knows, is a failure, and no name that the forge could not have is asked about.
 ///
 /// Scenario: a code is exchanged for an installation on an organisation's account, whose place in the list has no word of the repositories that it covers; an unknown word of them; no name of its account; a name that would lead the next question to another path; or whose list has no count.

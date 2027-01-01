@@ -191,7 +191,7 @@ async fn an_organisation_has_work_where_its_log_moved_or_its_card_is_due() {
     assert_eq!(before, Ok(["acme", "beta"].map(organisation).into()));
 }
 
-/// An organisation that owes an effect that is due, and nothing else, has work, but while the forge rests, and the beat hands it out there.
+/// An organisation that owes an effect that is due, and nothing else, has work, but for a reading while the forge rests, and the beat hands it out there.
 ///
 /// Scenario: in `beta` a card owes the reading of pull 1 from 8 s, its log is followed and the card is due at no time. The engine beats at 60 s, once the first lease ran out, over a forge that holds the pull open.
 ///

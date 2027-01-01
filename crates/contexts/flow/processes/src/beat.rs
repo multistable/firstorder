@@ -46,7 +46,7 @@ pub enum Beat {
 /// What a beat did about the effects that are due in an organisation, once it had advanced the organisation's cards.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HandedOut {
-    /// It handed out the effects of these keys, each to a call that performs it beside the beat, the earliest due first: none where none is due that no call performs, where the forge rests, where the engine was told to stop, or where the beat came to none, its lease gone or the head of the organisation's log busy.
+    /// It handed out the effects of these keys, each to a call that performs it beside the beat, the earliest due first: none where none is due, where each that is due has its call already or waits for the forge's rest, where the engine was told to stop, or where the beat came to none, its lease gone or the head of the organisation's log busy.
     To(Vec<EffectKey>),
     /// It read none: the organisation had no part of the calls that there is room for, so whether one is due is for a later beat.
     NoRoom,
@@ -279,7 +279,7 @@ async fn work<E: Engine<Within: 'static>>(
     Ok(worked)
 }
 
-/// Hands the effects of `organisation` that are due to `calls`, which perform them by `within`, at most `most` of them, the earliest due first, and answers which, by their keys. It hands out none once `holding` holds no lease that it could renew, none that a call performs already, and none while the forge rests, by what the calls that have come back by now say of it. `worked` is what the beat did in the organisation before.
+/// Hands the effects of `organisation` that are due to `calls`, which perform them by `within`, at most `most` of them, the earliest due first, and answers which, by their keys. It hands out none once `holding` holds no lease that it could renew, none that a call performs already, and none that waits for the forge's rest while the forge rests, by what the calls that have come back by now say of it. `worked` is what the beat did in the organisation before.
 async fn hand_out<E: Engine<Within: 'static>>(
     engine: &E,
     within: &Arc<E::Within>,

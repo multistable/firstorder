@@ -379,7 +379,7 @@ impl Held {
 
 /// Returns `answer`, GitHub's to the question that holds the code, where it is a success; and else why there is none, with whether the code is spent.
 ///
-/// GitHub took no code that it was not sent, nor one that it answered with a status that is no success. Where it never answered whole, it may have taken the code. No token was shown yet, so that it refuses this question, or says that it holds nothing there, can only be of the app that asks: either is told as what whoever runs the program has to mend.
+/// GitHub took no code that it was not sent, as where no connection to it was made, nor one that it answered with a status that is no success. Where a connection broke before the whole answer came, or none came in time, it may have taken the code. No token was shown yet, so that it refuses this question, or says that it holds nothing there, can only be of the app that asks: either is told as what whoever runs the program has to mend.
 fn taken(answer: Result<Answer, outward::Unanswered>) -> Result<Answer, Unowned> {
     let (status, left): (Option<StatusCode>, fn(Failed) -> Unowned) = match &answer {
         Ok(answer) => (Some(answer.status), Unowned::Failed),
@@ -389,9 +389,11 @@ fn taken(answer: Result<Answer, outward::Unanswered>) -> Result<Answer, Unowned>
         Err(outward::Unanswered::TooLong { status, headers: _ }) => {
             (Some(*status), Unowned::Failed)
         }
-        Err(outward::Unanswered::Address | outward::Unanswered::Unbelieved) => {
-            (None, Unowned::Failed)
-        }
+        Err(
+            outward::Unanswered::Address
+            | outward::Unanswered::Unconnected
+            | outward::Unanswered::Unbelieved,
+        ) => (None, Unowned::Failed),
         Err(outward::Unanswered::Late | outward::Unanswered::Unreachable) => (None, Unowned::Spent),
     };
     succeeded(answer).map_err(|unanswered| match status {
