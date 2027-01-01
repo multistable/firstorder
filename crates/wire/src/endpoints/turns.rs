@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 
 use super::cards::CARDS;
 use super::table::{Address, Answers, Asks, Credential, Endpoint, Method, Shape, Takes};
+use crate::access::Kind;
 
 /// The contract that publishes what a turn host says, and what it is answered.
 const CONTRACT: &str = "turn-host.json";
@@ -38,7 +39,23 @@ pub const END_AT: Address = Address {
 /// What opens an endpoint of a turn host: the token of the attempt that it runs, and no other.
 const AN_ATTEMPT: &[Credential] = &[Credential::Attempt];
 
-/// The rows of the commands that a turn sends: one for each command that the cards' rows hold, in their order, which takes and answers what that one does, so that a command that is added is a turn's to send too. Which of them a turn may send is no row's to say: whoever judges a person's judges a turn's.
+/// What the row of a command says of who sends it where a turn is always refused it, as [`ever_a_turns`] finds.
+const NEVER_A_TURNS: &str =
+    "A turn is always refused it: no kind of session declares that its turns may send it.";
+
+/// Returns whether a turn of some kind (of session) may send the command whose row among the cards' asks `asks`: where that is a permission, whether a kind declares it, as the one table of what each declares says; and never where a connector alone sends it. Whether one turn may is judged when it sends it, as a person's command is.
+fn ever_a_turns(asks: Asks) -> bool {
+    match asks {
+        Asks::Permissions { first: _, also: _ } => Kind::ALL.into_iter().any(|kind| {
+            let declared = kind.declares();
+            let asked = asks.permissions();
+            asked.iter().all(|permission| declared.contains(permission))
+        }),
+        Asks::Connector | Asks::Pool | Asks::Attempt | Asks::Themselves | Asks::Signature => false,
+    }
+}
+
+/// The rows of the commands that a turn sends: one for each command that the cards' rows hold, in their order, which takes and answers what that one does, so that a command that is added is a turn's to send too. Each says who sends it in words of a turn's: nothing where its kind (of session) may declare it, and else that it is always refused.
 static SENT: LazyLock<Vec<Endpoint>> = LazyLock::new(|| {
     let of_a_card = CARDS.iter().copied();
     let commands = of_a_card.filter(|row| match row.takes {
@@ -51,6 +68,7 @@ static SENT: LazyLock<Vec<Endpoint>> = LazyLock::new(|| {
             address: TURN_COMMAND_AT,
             asks: Asks::Attempt,
             opened_by: AN_ATTEMPT,
+            sent_by: (!ever_a_turns(row.asks)).then_some(NEVER_A_TURNS),
             ..row
         })
         .collect()
@@ -106,6 +124,7 @@ const fn asked(
         collection: "turns",
         act,
         address,
+        answers_as: act,
         asks: Asks::Attempt,
         opened_by: AN_ATTEMPT,
         query: &[],
@@ -115,5 +134,6 @@ const fn asked(
             definition: answered,
         }),
         says,
+        sent_by: None,
     }
 }

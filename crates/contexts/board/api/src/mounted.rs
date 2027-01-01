@@ -22,15 +22,14 @@ use wire::endpoints::{Address, Endpoint, WHY_AT, declared};
 use crate::Stores;
 use crate::answer::{Stop, doing};
 
-/// Returns the endpoint at `at` alone, as [`endpoint`] mounts one: `name` says which command it asks for, by what its path names, and `work` is given what was asked, what the path names and the request. The work runs to its end, as [`whole`] says, and what it refuses is answered with the fix that the refusal has at this endpoint.
-pub(crate) fn mounted<P, N, F, W>(at: Address, name: N, work: W) -> Router
+/// Returns the endpoint at `at` alone, as [`endpoint`] mounts one: `work` is given what was asked, what the path names and the request. The work runs to its end, as [`whole`] says, and what it refuses is answered with the fix that the refusal has at this endpoint.
+pub(crate) fn mounted<P, F, W>(at: Address, work: W) -> Router
 where
     P: DeserializeOwned + Send + 'static,
-    N: Fn(&P) -> &str + Clone + Send + Sync + 'static,
     F: Future<Output = Result<Response, Stop>> + Send + 'static,
     W: FnOnce(Asked, P, Request) -> F + Clone + Send + Sync + 'static,
 {
-    endpoint(at, name, unread, move |asked, named, request| {
+    endpoint(at, unread, move |asked, named, request| {
         let work = work(asked.clone(), named, request);
         whole(asked, async move {
             work.await.map_err(|stop| stop.fixed(at.method))
@@ -93,7 +92,7 @@ pub(crate) struct Entered<S, A> {
 ///
 /// # Errors
 ///
-/// `bad_request` where `headers` show two credentials, or a browser's in a request that does not come from a page of the program's own; `not_signed_in` where they show no token of ours, one of a type that is not taken here, as a pool's, one that is not kept, or one of an organisation that was removed, live or ended, and where they show a browser's sign-in that is no more; `no_organisation` where it is a credential of ours and `org` is not its organisation's id; `token_ended` where any other token has ended; `busy` or `bug` where access's store failed.
+/// `bad_request` where `headers` show two credentials, or a browser's in a request that does not come from a page of the program's own; `not_signed_in` where they show no token of ours, one of a type that does not open the endpoint that was `asked`, as a pool's, one that is not kept, or one of an organisation that was removed, live or ended, and where they show a browser's sign-in that is no more; `no_organisation` where it is a credential of ours and `org` is not its organisation's id; `token_ended` where any other token has ended; `busy` or `bug` where access's store failed.
 pub(crate) async fn entered<S: Store, A: access::SignIns>(
     parts: &Parts<impl Fn(&OrganisationId) -> Stores<S, A>>,
     asked: &Asked,
@@ -112,7 +111,7 @@ pub(crate) async fn entered<S: Store, A: access::SignIns>(
         },
         NoSignIn::refusal,
         |text| async move {
-            let token = token_at(org, Some(text))?;
+            let token = token_at(org, Some(text), asked.opened_by())?;
             let organisation = token.organisation().clone();
             let stores = (parts.stores)(&organisation);
             let signed_in = bearer(&stores.access, &token, doing).await?;

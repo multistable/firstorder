@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 
+use super::by_people_and_automations;
 use crate::contracts::{API, schema};
 
 /// Why a card waits is published as a read of its own beside the card's, by the same permission and of the same card, which answers a contract of its own.
@@ -32,7 +33,7 @@ fn the_contract_holds_the_read_of_why_a_card_waits() {
                 {"$ref": "#/components/parameters/card"},
             ])
         );
-        assert_eq!(read["security"], json!([{"token": ["card.read"]}]));
+        assert_eq!(read["security"], by_people_and_automations(&["card.read"]));
         assert_eq!(read.get("requestBody"), None);
     }
     assert_eq!(shape("200"), "card-why.json#/$defs/Answered");

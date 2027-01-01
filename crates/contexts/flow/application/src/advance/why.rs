@@ -6,7 +6,7 @@ use std::future::Future;
 use access_application::{NoSignIn, SignInSecret, SignIns};
 use board_application::{
     Acceptance, Card, Doing, Judging, Opened, Sender, SignedIn, Store, bearer, caller, in_effect,
-    judging, now, opened, person_at_a_page, token_at,
+    judging, now, opened, person_at_a_page,
 };
 use flow_domain::{Detail, Known, Logged, Unlogged, Unsaid};
 use flow_ports::Readers;
@@ -64,15 +64,6 @@ pub struct CardParts<A, B, R> {
     pub board: B,
     /// The flow's store, of what no line (of the log) says of a card.
     pub readers: R,
-}
-
-/// Returns the token that a request shows as `shown`, a laptop's or an automation's, where the organisation that its text names is `org`, the text that the request's address gives for its organisation; or the refusal of one that signs nobody in there. It asks no store.
-///
-/// # Errors
-///
-/// `not_signed_in` and `no_organisation`, as the board's [`token_at`] says, which reads the tokens of the card's view.
-pub fn reader_token_at(org: &str, shown: Option<&str>) -> Result<Token, Box<Refusal>> {
-    token_at(org, shown)
 }
 
 impl<A, B, R> CardCalls for CardParts<A, B, R>

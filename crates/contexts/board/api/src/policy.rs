@@ -26,11 +26,9 @@ where
     A: access::SignIns<Unit = S::Unit> + Send + Sync + 'static,
     M: Fn(&OrganisationId) -> Stores<S, A> + Clone + Send + Sync + 'static,
 {
-    mounted(
-        POLICY_AT,
-        |_| "policy",
-        move |asked, org, request| shown(parts, asked, org, request),
-    )
+    mounted(POLICY_AT, move |asked, org, request| {
+        shown(parts, asked, org, request)
+    })
 }
 
 /// Reads the policy in force, whole, of the organisation that `org` names, and returns the answer to what was `asked`.
