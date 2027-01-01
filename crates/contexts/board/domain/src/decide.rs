@@ -7,11 +7,14 @@ mod asks;
 mod card;
 mod channels;
 mod checks;
-mod citing;
+mod consulting;
 mod create;
 mod decision;
+mod held;
 mod marks;
 mod moving;
+mod pausing;
+mod proving;
 mod who;
 mod words;
 
@@ -77,7 +80,11 @@ fn decided(
 ) -> Result<Vec<Written>, Refused> {
     let Some(card) = card else {
         return match command {
-            Command::Create(create) => create::create(create, caller, given),
+            Command::Create(create) => {
+                let written = create::create(create, caller, given)?;
+                held::formed(None, command, caller, given)?;
+                Ok(written)
+            }
             Command::Edit(_)
             | Command::Move(_)
             | Command::Accept(_)
@@ -95,6 +102,8 @@ fn decided(
             | Command::Note(_)
             | Command::Tag(_)
             | Command::Untag(_)
+            | Command::Pause(_)
+            | Command::Resume(_)
             | Command::Link(_)
             | Command::Unlink(_)
             | Command::Attach(_)
@@ -103,12 +112,15 @@ fn decided(
             | Command::WithdrawAsk(_)
             | Command::ConfirmShown(_)
             | Command::Check(_)
-            | Command::Waive(_) => Err(who::refuse(Code::NoCard, "No card has this id.")),
+            | Command::Waive(_)
+            | Command::Proof(_)
+            | Command::Consult(_) => Err(who::refuse(Code::NoCard, "No card has this id.")),
         };
     };
     who::turn_guard(caller, card)?;
     who::tabled(caller)?;
     let events = on_card(card, command, caller, given, now)?;
+    held::formed(Some(card), command, caller, given)?;
     Ok(events
         .into_iter()
         .map(|event| Written {
@@ -133,9 +145,13 @@ fn on_card(
             "A card of this id exists already.",
         )),
         Command::Edit(edit) => card::edit(card, edit, caller),
-        Command::Move(command) => moving::move_card(card, command, caller, given, now),
+        Command::Move(command) => {
+            let moved = moving::move_card(card, command, caller, given, now)?;
+            held::unfinished(card, command.to, caller)?;
+            Ok(moved)
+        }
         Command::Accept(accept) => decision::accept(card, accept, caller, given),
-        Command::Decline(decline) => decision::decline(card, decline, caller, given),
+        Command::Decline(decline) => decision::decline(card, decline, caller),
         Command::Close(close) => card::close(card, close, caller),
         Command::Reopen(reopen) => card::reopen(card, reopen, caller),
         Command::Split(split) => create::split(card, split, caller),
@@ -143,21 +159,25 @@ fn on_card(
         Command::HandBack(_) => card::hand_back(card, caller),
         Command::Assign(assign) => card::assign(card, assign, caller, given),
         Command::SetOwner(set) => card::set_owner(card, set, caller, given),
-        Command::Comment(comment) => words::comment(card, comment),
+        Command::Comment(comment) => words::comment(card, comment, caller, given),
         Command::EditComment(edit) => words::edit(card, edit, caller),
         Command::WithdrawComment(withdraw) => words::withdraw(card, withdraw, caller),
-        Command::Note(note) => words::note(note, caller),
+        Command::Note(note) => words::note(card, note, caller, given),
         Command::Tag(tag) => marks::tag(card, tag, caller, given),
         Command::Untag(untag) => marks::untag(card, untag, caller, given),
+        Command::Pause(pause) => pausing::pause(card, pause, caller, given),
+        Command::Resume(resume) => pausing::resume(card, resume, caller),
         Command::Link(link) => marks::link(card, link, caller),
         Command::Unlink(unlink) => marks::unlink(card, unlink, caller),
         Command::Attach(attach) => marks::attach(card, attach, caller, given),
-        Command::Ask(ask) => asks::ask(card, ask, caller),
+        Command::Ask(ask) => asks::ask(card, ask, caller, given),
         Command::Answer(answer) => asks::answer(card, answer, caller),
         Command::WithdrawAsk(withdraw) => asks::withdraw(card, withdraw, caller),
         Command::ConfirmShown(shown) => asks::shown(card, shown, caller),
         Command::Check(check) => checks::check(card, check, caller, given),
-        Command::Waive(waive) => checks::waive(card, waive, caller, given),
+        Command::Waive(waive) => checks::waive(card, waive, caller),
+        Command::Proof(proof) => proving::proof(proof, caller),
+        Command::Consult(consult) => consulting::consult(card, consult, caller),
     }
 }
 
@@ -182,6 +202,8 @@ fn pieces(card: &Card, command: &Command, given: &Given) -> Vec<Written> {
         | Command::Note(_)
         | Command::Tag(_)
         | Command::Untag(_)
+        | Command::Pause(_)
+        | Command::Resume(_)
         | Command::Link(_)
         | Command::Unlink(_)
         | Command::Attach(_)
@@ -190,7 +212,9 @@ fn pieces(card: &Card, command: &Command, given: &Given) -> Vec<Written> {
         | Command::WithdrawAsk(_)
         | Command::ConfirmShown(_)
         | Command::Check(_)
-        | Command::Waive(_) => Vec::new(),
+        | Command::Waive(_)
+        | Command::Proof(_)
+        | Command::Consult(_) => Vec::new(),
     }
 }
 
@@ -198,7 +222,7 @@ fn pieces(card: &Card, command: &Command, given: &Given) -> Vec<Written> {
 ///
 /// # Errors
 ///
-/// Returns `no_such_move` where the platform's table opens no such move, or where it would follow a decline that no engineer made; `before_acceptance` where it would follow a yes that no one gave; `no_link` for a duplicate with no link of that kind; and `taken` where only a card that the program holds may make it and a person holds this one.
+/// Returns `no_such_move` where the platform's table opens no such move, or where it would follow a decline that no engineer made; `before_acceptance` where it would follow a yes that no one gave, or carry the card past one; `person_signoff` the same of a sign-off; `no_link` for a duplicate with no link of that kind; and `taken` where only a card that the program holds may make it and a person holds this one.
 pub fn decide_platform(
     card: &Card,
     command: &PlatformCommand,

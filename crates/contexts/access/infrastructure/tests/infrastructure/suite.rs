@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres, held to each clause of its port's suite, each on an empty database of access's shape, as the database role that runs the clause's calls: the platform's for its actor, the migrations' database role, which owns the tables, for an organisation's making, and the callers' for the rest. What the platform's is refused is the shape's test.
+//! The store on Postgres, held to each clause of its port's suite, each on an empty database of access's shape, as the database role that runs the clause's calls: the platform's for its actor, the migrations' database role, which owns the tables, for an organisation's making, and the callers' for the rest. What the platform's is refused is the shape's test. The clauses of a token's end before its time are in `ended`.
+
+mod ended;
 
 use access_ports::suite;
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
@@ -134,6 +136,19 @@ async fn the_platform_keeps_the_first_id_given_for_it() {
     empty.remove().await.unwrap();
 }
 
+/// The agents of each kind (of session) have an actor of their own, which keeps the first id given for it.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn each_kind_of_agent_keeps_the_first_id_given_for_it() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    suite::each_kind_of_agent_keeps_the_first_id_given_for_it(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// Whether an owner holds a live token is answered for any actor whose address is among the owners asked.
 ///
 /// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
@@ -186,16 +201,16 @@ async fn the_actors_asked_are_those_that_a_unit_kept() {
     empty.remove().await.unwrap();
 }
 
-/// A token kept for the platform's actor is `Corrupt`, and keeps nothing.
+/// A token kept for an actor of the program's own, the platform's or an agent's, is `Corrupt`, and keeps nothing.
 ///
 /// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
-async fn a_token_kept_for_the_platforms_actor_is_corrupt() {
+async fn a_token_kept_for_an_actor_of_the_programs_own_is_corrupt() {
     let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
-    suite::a_token_kept_for_the_platforms_actor_is_corrupt(&empty).await;
+    suite::a_token_kept_for_an_actor_of_the_programs_own_is_corrupt(&empty).await;
     empty.remove().await.unwrap();
 }
 
@@ -327,6 +342,32 @@ async fn each_organisation_keeps_a_platform_of_its_own() {
 async fn each_organisation_keeps_a_platform_of_its_own_as_the_migrations_database_role() {
     let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
     suite::each_organisation_keeps_a_platform_of_its_own(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// Each organisation keeps an actor of its own for the agents of one kind (of session).
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn each_organisation_keeps_agents_of_its_own() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    suite::each_organisation_keeps_agents_of_its_own(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// Each organisation keeps an actor of its own for the agents of one kind (of session), by the store's own statements, as the migrations' database role reads them, which no row rule binds.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn each_organisation_keeps_agents_of_its_own_as_the_migrations_database_role() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::each_organisation_keeps_agents_of_its_own(&empty).await;
     empty.remove().await.unwrap();
 }
 

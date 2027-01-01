@@ -9,7 +9,7 @@ use wire::board::{
 use wire::log::Event;
 use wire::{Code, Open};
 
-use super::who::{Refused, Who, actor, may, refuse, words};
+use super::who::{Refused, Who, actor, lets_go_on, may, refuse, words};
 use crate::card::Card;
 use crate::given::Given;
 use crate::moves::awaits_yes;
@@ -91,20 +91,21 @@ pub(super) fn duplicate_link(card: &Card) -> Result<(), Refused> {
     }
 }
 
-/// Decides a reopen: a card that was done goes back to working, and one that was dropped to intake.
+/// Decides a reopen: a card that was done goes back to working, and one that was dropped to intake. An engineer reopens every closed card, and an agent on their laptop what that engineer closed, as [`lets_go_on`] says.
 pub(super) fn reopen(
     card: &Card,
     command: &Reopen,
     caller: &Caller,
 ) -> Result<Vec<Event>, Refused> {
     may(Who::of(caller), ENGINEERS, "reopen a card")?;
-    if card.closed.is_none() {
+    let Some(closed) = &card.closed else {
         return Err(refuse(
             Code::NoSuchMove,
             "The card is open: only a closed card is reopened.",
         ));
-    }
+    };
     words(&command.reason, "reason")?;
+    lets_go_on([&closed.stop], caller, "close")?;
     Ok(vec![Event::CardReopened(CardReopened {
         reason: command.reason.clone(),
     })])
@@ -129,17 +130,17 @@ pub(super) fn take(card: &Card, caller: &Caller) -> Result<Vec<Event>, Refused> 
     }
 }
 
-/// Decides a hand back: the program holds the card again.
+/// Decides a hand back: the program holds the card again. An engineer hands back every card that a person holds, and an agent on their laptop what that engineer holds, as [`lets_go_on`] says.
 pub(super) fn hand_back(card: &Card, caller: &Caller) -> Result<Vec<Event>, Refused> {
     may(Who::of(caller), ENGINEERS, "hand a card back")?;
-    if card.held_by_a_person() {
-        Ok(vec![Event::CardHandedBack(CardHandedBack {})])
-    } else {
-        Err(refuse(
+    let Some(take) = &card.taken else {
+        return Err(refuse(
             Code::Duplicate,
             "No person holds the card, so there is nothing to hand back.",
-        ))
-    }
+        ));
+    };
+    lets_go_on([take], caller, "take")?;
+    Ok(vec![Event::CardHandedBack(CardHandedBack {})])
 }
 
 /// Decides an assignment by a person.
@@ -157,7 +158,7 @@ pub(super) fn assign(
     {
         return Err(refuse(
             Code::NotAnEngineer,
-            "The actor is not one of the policy's engineers, and only an engineer answers for a card's work.",
+            "The actor is not one of the round robin's engineers, and only an engineer answers for a card's work.",
         ));
     }
     if card.engineer == Some(command.engineer) {

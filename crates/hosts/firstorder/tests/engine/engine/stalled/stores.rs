@@ -12,18 +12,18 @@ use std::sync::{Arc, Mutex};
 
 use board_application::Read;
 use board_ports::{
-    Arrival, ArrivalNumber, Chained, Facts, Failure as Board, Followed, KeptArrival, KeptObject,
-    KeptPolicy, KeptReceipt, Line, ListReader, ListedAsks, ListedCards, Locking, Paged,
-    PolicyAndObject, PolicyAndObjects, Replay, Wanted,
+    Arrival, ArrivalNumber, CardNamed, Chained, Facts, Failure as Board, Followed, KeptArrival,
+    KeptObject, KeptPolicy, KeptReceipt, Line, ListReader, ListedAsks, ListedCards, Locking, Paged,
+    PolicyAndObject, PolicyAndObjects, Replay, Wanted, WithLines,
 };
 use flow_application::{KeptAttempt, OfferTo};
-use flow_ports::Failure as Flow;
+use flow_ports::{Failure as Flow, KeptOffer};
 use tokio::sync::Notify;
 use wire::Time;
 use wire::board::{
     ActorId, BoardId, CardFilter, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq,
 };
-use wire::flow::{AttemptRef, TurnNumber, WorkOrder};
+use wire::flow::{AttemptRef, SignedOrder, TurnNumber, WorkOrder};
 use wire::log::Entry;
 use wire::object::Id;
 
@@ -253,6 +253,11 @@ impl<S: board_ports::Store> board_ports::Store for Stalled<S> {
         self.stall.through("keep_object", acting).await
     }
 
+    async fn begin_on(&self, named: &CardNamed) -> Result<(S::Unit, Option<WithLines>), Board> {
+        let acting = self.store.begin_on(named);
+        self.stall.through("begin_on", acting).await
+    }
+
     async fn read_card(&self, card: CardId) -> Result<Option<Read>, Board> {
         let acting = self.store.read_card(card);
         self.stall.through("read_card", acting).await
@@ -370,6 +375,30 @@ impl<S: flow_ports::Attempts> flow_ports::Attempts for Stalled<S> {
     ) -> Result<Option<S::Unit>, Flow> {
         let acting = self.store.keep_offer(unit, order, at);
         self.stall.through("keep_offer", acting).await
+    }
+
+    async fn offer_of(
+        &self,
+        unit: S::Unit,
+        card: CardId,
+    ) -> Result<(S::Unit, Option<KeptOffer>), Flow> {
+        let acting = self.store.offer_of(unit, card);
+        self.stall.through("offer_of", acting).await
+    }
+
+    async fn unsigned(&self, unit: S::Unit) -> Result<(S::Unit, Vec<CardId>), Flow> {
+        let acting = self.store.unsigned(unit);
+        self.stall.through("unsigned", acting).await
+    }
+
+    async fn keep_signature(
+        &self,
+        unit: S::Unit,
+        attempt: AttemptRef,
+        signed: &SignedOrder,
+    ) -> Result<S::Unit, Flow> {
+        let acting = self.store.keep_signature(unit, attempt, signed);
+        self.stall.through("keep_signature", acting).await
     }
 
     async fn remove_offer(

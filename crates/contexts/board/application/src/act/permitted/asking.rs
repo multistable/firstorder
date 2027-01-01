@@ -57,7 +57,6 @@ impl<'a> Asking<'a> {
             organisation: self.sender.organisation,
             caller: self.sender.caller,
             listed: &self.judging.listed,
-            cites: None,
             board: self.own.clone(),
         };
         let resource = Resource {
@@ -131,6 +130,18 @@ impl<'a> Asking<'a> {
             }),
             None => Target::Board(board),
         }
+    }
+
+    /// Returns what a read of a card that is not there is asked of, so that it is refused as one of a card that is hidden, and the refusal logged: nobody's card, by the id `named`, on `board`, were it closed.
+    pub(crate) const fn nobodys(board: BoardId, named: CardId) -> Target {
+        Target::Card(Checked {
+            board: Judged {
+                id: board,
+                open: false,
+            },
+            id: named,
+            relations: Vec::new(),
+        })
     }
 
     /// Asks whether the caller's credential holds `card.read` at all, whatever they are granted and whatever boards the policy states, so that one whose credential reads no card is told so, and not that there is none. The check is asked of the organisation, which is hidden from no caller but a turn, and what it refuses for another reason than its ceiling is no refusal here.
@@ -221,14 +232,7 @@ impl<'a> Asking<'a> {
         on: &Judged,
     ) -> Result<(Unit, Option<CardId>), Failure> {
         let Some(read) = read else {
-            let nobodys = Target::Card(Checked {
-                board: Judged {
-                    id: on.id.clone(),
-                    open: false,
-                },
-                id: named,
-                relations: Vec::new(),
-            });
+            let nobodys = Self::nobodys(on.id.clone(), named);
             let (unit, _) = self
                 .holds(access, unit, Permission::CardRead, nobodys)
                 .await?;

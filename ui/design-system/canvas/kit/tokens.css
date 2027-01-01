@@ -239,16 +239,6 @@
   --field-text: 14px;
   --sheet-width: 640px;
   --clock-width: 112px;
-  --stop-well-width: 86px;
-  --stop-well-height: 66px;
-  --stop-button-left: 8px;
-  --stop-button-top: 18px;
-  --stop-button-width: 70px;
-  --stop-button-height: 40px;
-  --stop-guard-top: 14px;
-  --stop-guard-height: 50px;
-  --stop-guard-up-width: 86px;
-  --stop-guard-up-height: 14px;
   --motion-press: 60ms;
   --motion-state: 80ms;
   --motion-open: 120ms;
@@ -272,16 +262,6 @@
   --meter: 96px;
   --chart: 72px;
   --field-text: 16px;
-  --stop-well-width: 122px;
-  --stop-well-height: 44px;
-  --stop-button-left: 48px;
-  --stop-button-top: 0px;
-  --stop-button-width: 74px;
-  --stop-button-height: 44px;
-  --stop-guard-top: 0px;
-  --stop-guard-height: 44px;
-  --stop-guard-up-width: 44px;
-  --stop-guard-up-height: 44px;
 }
 
 @media (prefers-reduced-motion: reduce) {

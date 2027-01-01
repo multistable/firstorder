@@ -4,18 +4,15 @@
 //
 // `FIRSTORDER` is the path of a program that was built with the bundle. The test runs its `up` in a
 // folder of its own, which starts a Postgres, so CI alone runs this, in the job `program`, once the
-// build of Postgres stands in the machine's cache folder: nothing is fetched here.
-import { type ChildProcess, spawn } from "node:child_process";
-import { once } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
-import { createInterface } from "node:readline";
-
+// build of Postgres stands in the machine's cache folder: nothing is fetched here. `up` says where its
+// person signs in to a terminal alone, and a job has none, so `script` of util-linux, which Ubuntu has,
+// runs it at one, and a person signs in by that address in the browser.
 import { type Browser, open, type Page, started } from "firstorder-ui-tools/browser";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
 import { ADDRESSES } from "../src/shell/addresses.ts";
+import { STILL } from "../src/shell/holding.tsx";
+import { type Running, runs } from "./program/running.ts";
 
 const ROOT = new URL("../../../", import.meta.url);
 
@@ -23,63 +20,44 @@ const ROOT = new URL("../../../", import.meta.url);
 const POLICY =
   "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
-let folder = "";
-let server: ChildProcess;
+/** What a browser keeps of a sign-in, with which another context of it is signed in too. */
+type SignIn = Awaited<ReturnType<Awaited<ReturnType<Browser["newContext"]>>["storageState"]>>;
+
+let running: Running;
 let origin = "";
 let browser: Browser;
+let signIn: SignIn;
+
+/** Signs in at the address that the program said, as its person does, and returns what the browser keeps of it. */
+async function signsIn(address: string): Promise<SignIn> {
+  const context = await browser.newContext({ serviceWorkers: "block" });
+  const page = await open(context, address);
+  await page.getByRole("button", { name: "Join" }).click();
+  await page.waitForURL(`${origin}/`);
+  const kept = await context.storageState();
+  await context.close();
+  return kept;
+}
 
 beforeAll(async () => {
-  const program = process.env["FIRSTORDER"];
-  if (program === undefined) {
-    throw new Error("give the path of the built program in the variable FIRSTORDER");
-  }
-  folder = mkdtempSync(join(tmpdir(), "firstorder-"));
-  const [home, repository, programs] = ["home", "repository", "programs"].map((name) =>
-    join(folder, name),
-  );
-  for (const made of [home, join(repository ?? "", ".git"), programs]) {
-    mkdirSync(made ?? "", { recursive: true });
-  }
-  const nowhere = "http://127.0.0.1:1";
-  const child = spawn(program, ["up"], {
-    cwd: repository,
-    env: {
-      HOME: home,
-      USER: "ada",
-      PATH: programs,
-      XDG_CACHE_HOME: process.env["XDG_CACHE_HOME"] ?? join(homedir(), ".cache"),
-      HTTPS_PROXY: nowhere,
-      ALL_PROXY: nowhere,
-    },
-    stdio: ["ignore", "pipe", "inherit"],
-  });
-  server = child;
-  const lines = createInterface(child.stdout);
-  const said: unknown[] = await Promise.race([once(lines, "line"), once(lines, "close")]);
-  origin = `http://${address(said[0])}`;
   browser = await started(ROOT);
+  running = runs(process.env["FIRSTORDER"]);
+  const said = await running.says();
+  ({ origin } = said);
+  signIn = await signsIn(said.opens);
 }, 120_000);
 
 afterAll(async () => {
   await browser?.close();
-  if (server !== undefined && server.exitCode === null) {
-    const ended = once(server, "exit");
-    server.kill("SIGTERM");
-    await ended;
-  }
-  rmSync(folder, { recursive: true, force: true });
+  await running?.ends();
 }, 60_000);
 
-/** Returns the address that the program says that it listens on, in its first line. */
-function address(line: unknown): string {
-  const said: unknown = typeof line === "string" ? JSON.parse(line) : undefined;
-  if (typeof said === "object" && said !== null && "address" in said) {
-    return String(said.address);
-  }
-  throw new Error(`the program's first line gives no address: ${String(line)}`);
-}
-
-/** Tells `wrong` each thing that goes wrong in `context`, and keeps in `answered` the headers of each path that is answered. */
+/**
+ * Tells `wrong` each thing that goes wrong in `context`, and keeps in `answered` the headers of each page and
+ * file that is answered: what an endpoint answers has headers of its own. A page reads the lines of an answer to
+ * the last one that it needs, and no further. Where the answer has not closed by then the browser says that its
+ * request failed, though it was answered, so a request is told only where no answer came.
+ */
 function watched(
   context: Awaited<ReturnType<Browser["newContext"]>>,
   wrong: string[],
@@ -93,15 +71,21 @@ function watched(
       wrong.push(said.text());
     }
   });
+  const came = new Set<object>();
   context.on("requestfailed", (request) => {
-    wrong.push(`${request.url()} was not answered`);
+    if (!came.has(request)) {
+      wrong.push(`${request.url()} was not answered`);
+    }
   });
   context.on("response", (response) => {
+    came.add(response.request());
     const asked = new URL(response.url());
     if (asked.origin !== origin || response.status() !== 200) {
       wrong.push(`${asked.href} answered ${response.status()}`);
     }
-    answered.set(asked.pathname, response.headers());
+    if (!asked.pathname.startsWith("/v1/")) {
+      answered.set(asked.pathname, response.headers());
+    }
   });
 }
 
@@ -151,9 +135,10 @@ async function planted(page: Page): Promise<{ refused: string[]; title: string }
 /**
  * The program serves the app at each of its addresses, and a page asks nothing but the program.
  *
- * Scenario: the program's `up` serves in a folder of its own; the browser opens an address of each page
- * of the table, with no token. No page draws anything yet, so an element that names a theme, as every
- * page's own does, is put in each document. The packages' notices are asked for beside them.
+ * Scenario: the program's `up` serves in a folder of its own; the browser of the person who signed in there
+ * opens an address of each page of the table. A page that is not built yet draws nothing, so an element that
+ * names a theme, as every page's own does, is put in each document. The packages' notices are asked for
+ * beside them.
  *
  * Expected behavior:
  * - each address answers 200, throws nothing and says no error, as a refusal by the content policy is;
@@ -166,7 +151,7 @@ async function planted(page: Page): Promise<{ refused: string[]; title: string }
 test("the program serves the app at every address, with its headers", async () => {
   const wrong: string[] = [];
   const answered = new Map<string, Record<string, string>>();
-  const context = await browser.newContext({ serviceWorkers: "block" });
+  const context = await browser.newContext({ serviceWorkers: "block", storageState: signIn });
   watched(context, wrong, answered);
 
   const paths = ADDRESSES.map(([pattern]) => pattern.replace(/:\w+/u, "one"));
@@ -186,11 +171,13 @@ test("the program serves the app at every address, with its headers", async () =
     });
     drawn.push(look);
   }
+  // read before the close, which ends what a page is asking
+  const found = [...wrong];
   await context.close();
   const notices = await fetch(`${origin}/licenses.md`);
   answered.set("/licenses.md", Object.fromEntries(notices.headers));
 
-  expect(wrong).toEqual([]);
+  expect(found).toEqual([]);
   expect(notices.status).toBe(200);
   expect(drawn).toHaveLength(ADDRESSES.length);
   for (const { ground, faces } of drawn) {
@@ -217,7 +204,7 @@ test("the program serves the app at every address, with its headers", async () =
  * - the script did not run.
  */
 test("a page runs no script, takes no style and loads no picture but the program's", async () => {
-  const context = await browser.newContext({ serviceWorkers: "block" });
+  const context = await browser.newContext({ serviceWorkers: "block", storageState: signIn });
   const page = await open(context, `${origin}/`);
 
   const { refused, title } = await planted(page);
@@ -226,3 +213,77 @@ test("a page runs no script, takes no style and loads no picture but the program
   expect(refused).toEqual(["img-src", "script-src-elem", "style-src-elem"]);
   expect(title).toBe("firstorder");
 });
+
+/**
+ * Whoever is not signed in is brought to the sign-in.
+ *
+ * Scenario: a browser that holds no cookie of the program's opens its first address.
+ *
+ * Expected behavior:
+ * - the browser is at the sign-in, which asks for the organisation, since nobody said one.
+ */
+test("whoever is not signed in is brought to the sign-in", async () => {
+  const context = await browser.newContext({ serviceWorkers: "block" });
+  const page = await context.newPage();
+  await page.goto(`${origin}/`);
+  await page.waitForURL(`${origin}/sign-in`);
+  const field = page.getByRole("textbox", { name: "Name" });
+  await field.waitFor();
+  const fields = await field.count();
+  await context.close();
+
+  expect(fields).toBe(1);
+});
+
+/** Returns the row of the ask that says this. */
+function row(page: Page, says: string): ReturnType<Page["locator"]> {
+  return page.locator(".k-item").filter({ hasText: says });
+}
+
+/** How long a test waits for an open page to show what was written: ten seconds, and the calls of a reading. */
+const SHOWN = { timeout: 20_000 };
+
+/**
+ * Whoever signs in sees what waits for them in their organisation, and the page keeps to it while it is open.
+ *
+ * Scenario: the person who signed in opens the app on an organisation that has no piece. Meanwhile their laptop
+ * makes one, and puts two asks on it: for the yes to its brief, and a question, which it then answers. The person
+ * accepts the brief on the page.
+ *
+ * Expected behavior:
+ * - the page says at first that nothing is at work yet;
+ * - both asks come to it, and the question goes from it once it is answered, with no press of the reader's;
+ * - the accept takes the other away, and the page says that nothing needs the reader;
+ * - all of it is in the document that was opened, and nothing goes wrong in it.
+ */
+test("whoever signs in sees what waits for them, and it goes as it is answered", async () => {
+  const wrong: string[] = [];
+  const context = await browser.newContext({ serviceWorkers: "block", storageState: signIn });
+  watched(context, wrong, new Map());
+  const page = await open(context, `${origin}/`);
+  await page.getByText("Nothing is at work yet.").waitFor();
+  await page.evaluate(() => {
+    document.body.dataset["kept"] = "yes";
+  });
+  const [brief, question] = [row(page, "Is the brief right?"), row(page, "Where does it go?")];
+  const laptop = running.laptop();
+  const piece = await laptop.makes("Export the log");
+  await laptop.asks(piece, "acceptance", "Is the brief right?");
+  const ask = await laptop.asks(piece, "question", "Where does it go?");
+  await brief.waitFor(SHOWN);
+  await question.waitFor(SHOWN);
+  await laptop.answers(piece, ask);
+  await question.waitFor({ state: "detached", ...SHOWN });
+  // a press is taken once the rows have stood still, and this page has the clock of the machine
+  await page.waitForTimeout(2 * STILL);
+  await brief.getByRole("button", { name: "Accept" }).click();
+  await brief.waitFor({ state: "detached", ...SHOWN });
+  await page.getByText("Nothing needs you.").waitFor();
+  const kept = await page.evaluate(() => document.body.dataset["kept"]);
+  // read before the close, which ends what the page is asking
+  const found = [...wrong];
+  await context.close();
+
+  expect(kept).toBe("yes");
+  expect(found).toEqual([]);
+}, 90_000);

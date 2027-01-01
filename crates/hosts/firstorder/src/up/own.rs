@@ -159,7 +159,8 @@ fn not_unpacked(why: &NotUnpacked) -> Box<Refused> {
             let fix = format!(
                 "See that this machine reaches that address, by the proxy that `HTTPS_PROXY` names where it needs one, and run `up` again; {OR_NAME_ONE}."
             );
-            Refused::new(Code::Away, &said, &fix).told([("address", Value::from(address.as_str()))])
+            let refusal = Refusal::new(Code::Away, &said).with_reason("not_fetched");
+            Refused::of(refusal, &fix).told([("address", Value::from(address.as_str()))])
         }
         NotUnpacked::AnotherSize {
             address: _,
@@ -193,11 +194,11 @@ fn unusable(said: &str, folder: &Path) -> Box<Refused> {
     down(said, "folder", &fix, Some(folder))
 }
 
-/// The refusal of a run that a signal stopped before it served, once its Postgres has ended: `away`, since the same line again goes on from what the run made.
+/// The refusal of a run that a signal stopped before it served, once its Postgres has ended: `away`, for the reason `stopped`, since the same line again goes on from what the run made.
 pub(super) fn stopped() -> Box<Refused> {
-    Refused::new(
-        Code::Away,
-        "A signal stopped `up` before it served, and it ended its Postgres.",
+    let says = "A signal stopped `up` before it served, and it ended its Postgres.";
+    Refused::of(
+        Refusal::new(Code::Away, says).with_reason("stopped"),
         "Run `up` again, which goes on from what this run made.",
     )
 }

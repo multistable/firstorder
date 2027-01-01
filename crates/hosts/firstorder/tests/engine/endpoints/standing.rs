@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The stand-in for the calls of every organisation's pools: `local` has the pool `main`, and no other organisation has a pool. It keeps a live token of `main`'s, one of a pool `other`'s, one of a pool `gone`'s, which `local` has no longer, and one of `main`'s that has ended; and it would take a laptop's token made of the same bytes as one of those for that one, so that an endpoint that handed one on would be seen. It says each call that it was asked, and does with each what its test chose.
+//! The stand-in for the calls of every organisation's pools: `local` has the pool `main`, and no other organisation has a pool. It keeps a live token of `main`'s, one of a pool `other`'s, one of a pool `gone`'s, which `local` has no longer, and one of `main`'s that has ended; and it would take a laptop's token made of the same bytes as one of those for that one, so that an endpoint that handed one on would be seen. Of a text that is no token of ours it takes [`SIGNED`] as what proves `main`, and none for another pool. It says each call that it was asked, and each text that it was to judge by the word `proven`, and does with each what its test chose.
 
 use std::future::{pending, ready};
 use std::net::SocketAddr;
@@ -7,7 +7,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use access_domain::TokenType;
 use flow_api::endpoints;
-use flow_application::{Failure, NoBearer, PoolCalls, Token};
+use flow_application::{Failure, NoBearer, PoolCalls, Proving, Token};
 use serde_json::{Value, json};
 use wire::access::OrganisationId;
 use wire::flow::{
@@ -23,6 +23,15 @@ const KEPT: [(&str, u8); 3] = [("main", 1), ("other", 2), ("gone", 3)];
 
 /// The byte that `main`'s ended token is made of.
 const ENDED: u8 = 4;
+
+/// A text of the form that an issuer signs, which proves `local`'s pool `main`.
+pub(crate) const SIGNED: &str = "signed.for.main";
+
+/// A text of that form that proves nothing.
+pub(crate) const BY_ANOTHER: &str = "signed.by.another";
+
+/// A text of that form that is shown while the issuer that would say what it proves is away.
+pub(crate) const WHILE_AWAY: &str = "signed.while.away";
 
 /// Returns the text of the live token of `local`'s pool `pool`, one of [`KEPT`].
 pub(crate) fn shown(pool: &str) -> String {
@@ -118,6 +127,24 @@ impl PoolCalls for Standing {
         })
     }
 
+    fn proven(
+        &self,
+        id: &Id,
+        shown: &str,
+    ) -> impl Future<Output = Result<Proving, Failure>> + Send {
+        let org = &self.organisation;
+        self.asked.send(json!([org, id, "proven"])).unwrap();
+        let mains = (org.to_string().as_str(), id.as_str()) == ("local", "main");
+        ready(match &self.does {
+            Does::KnowsNobody(failure) => Err(failure.clone()),
+            Does::Answers | Does::Fails(_) | Does::Panics | Does::Waits => Ok(match shown {
+                SIGNED if mains => Proving::Proven,
+                WHILE_AWAY => Proving::Away,
+                _ => Proving::Refused,
+            }),
+        })
+    }
+
     async fn register(&self, id: &Id, call: RegisterCall) -> Result<Option<Acknowledged>, Failure> {
         let taken = Acknowledged::default();
         self.played("register", id, json!(call), taken).await
@@ -153,10 +180,10 @@ pub(crate) async fn stood<T: Send + 'static>(
     asking: impl FnOnce(SocketAddr, &Receiver<Value>) -> T + Send + 'static,
 ) -> T {
     let (asked, said) = channel();
-    let endpoints = endpoints(move |organisation: &OrganisationId| Standing {
+    let calls = move |organisation: &OrganisationId| Standing {
         organisation: organisation.clone(),
         does: does.clone(),
         asked: asked.clone(),
-    });
-    served(endpoints, move |listen| asking(listen, &said)).await
+    };
+    served(endpoints(calls, None), move |listen| asking(listen, &said)).await
 }

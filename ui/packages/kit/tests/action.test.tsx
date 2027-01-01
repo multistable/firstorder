@@ -7,6 +7,7 @@ import {
   Button,
   ButtonLink,
   Floats,
+  LinkLine,
   LinkPress,
   LinkTo,
   Menu,
@@ -38,6 +39,7 @@ const QUIET_AT_A_DESK = [
   "Link it",
   "Not this piece",
   "Try again",
+  "Read it again",
 ];
 
 /** The words of the quiet buttons that they draw on a phone. */
@@ -54,7 +56,11 @@ const QUIET_ON_A_PHONE = [
   "Link it",
   "Not this piece",
   "Try again",
+  "Read it again",
 ];
+
+/** The words of the filled buttons that the boards draw at both widths. */
+const FILLED = ["Send", "Sign in", "Join", "Continue"];
 
 /** The words of the answers that are recommended, at a desk and on a phone. */
 const PERSONS = ["By the day they settled", "Accept", "Sign off", "Raise to $250", "Pass on"];
@@ -72,7 +78,7 @@ const OUT = [
  * Every button of the signed boards is the kit's, in its look and at its size.
  *
  * Scenario: each button that the boards draw is drawn with the kit: the quiet ones, the person's answer,
- * the act that stops, the filled one, the link that is drawn as one, and More with its menu shut and open.
+ * the act that stops, the filled ones, the links that are drawn as one, and More with its menu shut and open.
  * Those that are out of reach are the next test's.
  *
  * Expected behavior:
@@ -97,13 +103,20 @@ test("every button is drawn as the signed boards draw it", () => {
         </Button>
       )),
     ),
+    ...FILLED.flatMap((word) =>
+      (["small", "regular"] as const).map((size) => (
+        <Button key={word + size} size={size} onPress={press}>
+          {word}
+        </Button>
+      )),
+    ),
     ...(["small", "regular"] as const).flatMap((size) => [
-      <Button key={`Send ${size}`} size={size} onPress={press}>
-        Send
-      </Button>,
       <Button key={`Close ${size}`} look="stop" size={size} onPress={press}>
         Close
       </Button>,
+      <ButtonLink key={`Back ${size}`} size={size} href="#page-sign-in/signed-out">
+        Back to sign-in
+      </ButtonLink>,
     ]),
     ...(["shut", "open"] as const).map((menu) => (
       <Button key={menu} look="quiet" size="small" menu={menu} onPress={press}>
@@ -166,6 +179,9 @@ test("every link, and every press drawn as one, is drawn as the signed boards dr
     <LinkTo key="plan" href="#page-plan/PLT-7">
       Move to Postgres 17
     </LinkTo>,
+    <LinkTo key="another" href="#page-sign-in/choosing">
+      Another organisation
+    </LinkTo>,
     ...["PLT-29", "PLT-46", "INS-12", "STO-20"].map((piece) => (
       <LinkTo key={piece} href={`#page-piece/${piece}`}>
         <PieceKey>{piece}</PieceKey>
@@ -193,6 +209,24 @@ test("every link, and every press drawn as one, is drawn as the signed boards dr
   ]);
 
   expect(drawn).toEqual(boards("k-link"));
+});
+
+/**
+ * A line of its own that holds a link is drawn as the signed boards draw it.
+ *
+ * Scenario: the line under sign-in's button is drawn, which leads to another organisation.
+ *
+ * Expected behavior:
+ * - it is the one line in the smaller style that the boards draw with that link in it.
+ */
+test("a line that holds a link is drawn as the signed boards draw it", () => {
+  const drawn = parts([
+    <LinkLine key="another">
+      <LinkTo href="#page-sign-in/choosing">Another organisation</LinkTo>
+    </LinkLine>,
+  ]);
+
+  expect(drawn).toEqual(boards("k-text-s").filter((line) => line.includes("Another organisation")));
 });
 
 /**

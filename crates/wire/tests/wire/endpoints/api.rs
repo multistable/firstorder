@@ -6,6 +6,7 @@ use firstorder_wire::endpoints::{LIMIT, after, declared, page_limit, revision};
 use firstorder_wire::{Generated, generated};
 use serde_json::{Value, json};
 
+use super::by_people_and_automations;
 use crate::contracts::{API, FEED, admits, schema};
 
 /// Returns each reference that `node` holds, at any depth.
@@ -58,10 +59,10 @@ fn published(document: &Value) -> Vec<(String, String)> {
 ///
 /// Expected behavior:
 /// - the contract holds each row once, by its name, at its path, and nothing else, and no path holds `{command}`;
-/// - `cards.edit` is what this test writes out: its sentence, its permission under the one scheme, its organisation, its card, its key and its query, its body's definition, and its answer and its refusal, by the contract that holds each;
+/// - `cards.edit` is what this test writes out: its sentence, its permission under the scheme of each credential that opens it, its organisation, its card, its key and its query, its body's definition, and its answer and its refusal, by the contract that holds each;
 /// - `cards.read` takes no key, no query and no body, and answers the card's view;
 /// - `cards.confirm-shown` lists no permission, and says who alone calls it;
-/// - the three schemes are each a bearer's token, a laptop's or an automation's, a pool's, and an attempt's, and the first says that an endpoint that takes a laptop's alone says so, that each command is judged by its permission, and so is the making of a pool, and each read, the feed's line by line.
+/// - the document says that each command is judged by its permission, and so is the making of a pool, and each read but a caller's of themselves, the feed's line by line.
 #[test]
 fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
     let api = schema(API);
@@ -70,7 +71,7 @@ fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
         .collect();
     let cards = &api["paths"]["/v1/orgs/{org}/cards/{card}"]["get"];
     let shown = &api["paths"]["/v1/orgs/{org}/cards/{card}/confirm-shown"]["post"];
-    let schemes = &api["components"]["securitySchemes"];
+    let document = api["info"]["description"].as_str().unwrap();
 
     assert_eq!(published(&api), rows);
     assert!(rows.iter().all(|(_, path)| !path.contains("{command}")));
@@ -79,7 +80,7 @@ fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
         json!({"post": {
             "operationId": "cards.edit",
             "description": "Changes a card's title, body, type or priority.",
-            "security": [{"token": ["card.edit"]}],
+            "security": by_people_and_automations(&["card.edit"]),
             "parameters": [
                 {"$ref": "#/components/parameters/org"},
                 {"$ref": "#/components/parameters/card"},
@@ -118,7 +119,7 @@ fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
         cards["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
         "card-view.json#/$defs/Answered"
     );
-    assert_eq!(shown["security"], json!([{"token": []}]));
+    assert_eq!(shown["security"], by_people_and_automations(&[]));
     assert!(
         shown["description"]
             .as_str()
@@ -126,24 +127,12 @@ fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
             .ends_with("A connector alone calls it, or the platform, and it asks no permission."),
         "{shown}"
     );
-    assert_eq!(
-        schemes.as_object().unwrap().keys().collect::<Vec<_>>(),
-        ["token", "pool", "attempt"]
+    assert!(
+        document.contains(
+            "Each command is judged by its permission, and so is the making of a pool, and each read but a caller's of themselves, the feed's line by line: "
+        ),
+        "{document}"
     );
-    for scheme in [&schemes["token"], &schemes["pool"], &schemes["attempt"]] {
-        assert_eq!(
-            (&scheme["type"], &scheme["scheme"]),
-            (&json!("http"), &json!("bearer")),
-            "{scheme}"
-        );
-    }
-    for said in [
-        "a laptop's or an automation's: no other type of token is taken under this scheme, and an endpoint that takes a laptop's alone says so.",
-        "Each command is judged by its permission, and so is the making of a pool, and each read, the feed's line by line: ",
-    ] {
-        let token = schemes["token"]["description"].as_str().unwrap();
-        assert!(token.contains(said), "{schemes}");
-    }
 }
 
 /// The read of an object is published as one of its organisation's alone, which answers the object's own contract.
@@ -161,7 +150,10 @@ fn the_contract_holds_the_read_of_the_settings() {
         settings["parameters"],
         json!([{"$ref": "#/components/parameters/org"}])
     );
-    assert_eq!(settings["security"], json!([{"token": ["settings.read"]}]));
+    assert_eq!(
+        settings["security"],
+        by_people_and_automations(&["settings.read"])
+    );
     assert_eq!(settings.get("requestBody"), None);
     assert_eq!(
         settings["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
@@ -203,7 +195,10 @@ fn the_contract_holds_the_two_reads_of_the_tags() {
             .map(|name| json!({"$ref": format!("#/components/parameters/{name}")}))
             .collect();
         assert_eq!(read["parameters"], json!(taken), "{path}");
-        assert_eq!(read["security"], json!([{"token": ["policy.read"]}]));
+        assert_eq!(
+            read["security"],
+            by_people_and_automations(&["policy.read"])
+        );
         assert_eq!(read.get("requestBody"), None);
         assert_eq!(shape("200"), &json!(format!("tags.json#/$defs/{answers}")));
         assert_eq!(shape("default"), "tags.json#/$defs/Refused");
@@ -260,20 +255,20 @@ fn the_contract_holds_the_read_of_the_feed() {
             "{key}"
         );
     }
-    assert_eq!(feed["security"], json!([{"token": ["board.read"]}]));
+    assert_eq!(feed["security"], by_people_and_automations(&["board.read"]));
     let of =
         |media: &str, shape: &str| vec![(media.to_owned(), format!("feed.json#/$defs/{shape}"))];
     assert_eq!(shapes("200"), of("application/x-ndjson", "FeedLine"));
     assert_eq!(shapes("default"), of("application/json", "Refused"));
 }
 
-/// The making of a pool is published as a write that makes the object that its path names, by the header that says so, under the scheme of a laptop's token with its one permission, and says that its answer alone shows the pool's token, that it reads no query, and that no automation's makes one.
+/// The making of a pool is published as a write that makes the object that its path names, by the header that says so, under the schemes of a laptop's token and of a browser's sign-in with its one permission, and says that its answer alone shows the pool's token, and that it reads no query.
 ///
 /// Scenario: the endpoint `PUT /v1/orgs/{org}/pools/{pool}` of the committed contract is read, with its header.
 ///
 /// Expected behavior:
-/// - it names its organisation and its pool, and no key; needs the header `if-none-match`, whose one value is `*`; declares `pool.manage` under the scheme of a laptop's token; takes the body that the pools' contract states, and answers what that contract does;
-/// - its description says that the answer alone shows the token, and for how long it lasts, that it is refused with a query, and that it takes a laptop's token alone, and refuses an automation's.
+/// - it names its organisation and its pool, and no key; needs the header `if-none-match`, whose one value is `*`; declares `pool.manage` under the scheme of a laptop's token and that of a browser's sign-in, and under no automation's; takes the body that the pools' contract states, and answers what that contract does;
+/// - its description says that the answer alone shows the token, and for how long it lasts, and that it is refused with a query.
 #[test]
 fn the_contract_holds_the_making_of_a_pool() {
     let api = schema(API);
@@ -293,7 +288,10 @@ fn the_contract_holds_the_making_of_a_pool() {
     assert_eq!(header["in"], "header");
     assert_eq!(header["required"], true);
     assert_eq!(header["schema"], json!({"type": "string", "const": "*"}));
-    assert_eq!(make["security"], json!([{"token": ["pool.manage"]}]));
+    assert_eq!(
+        make["security"],
+        json!([{"laptop": ["pool.manage"]}, {"sign-in": ["pool.manage"]}])
+    );
     assert_eq!(
         [
             shape(&make["requestBody"]),
@@ -306,7 +304,6 @@ fn the_contract_holds_the_making_of_a_pool() {
     for said in [
         "This answer alone shows the token, which lasts 90 days",
         "It reads no query, and is refused with one, so that no pool is made for whoever asks what a making would do.",
-        "It takes a laptop's token alone: one of any other type, an automation's among them, is refused `not_signed_in`.",
     ] {
         let does = make["description"].as_str().unwrap();
         assert!(does.contains(said), "{make}");
@@ -339,7 +336,7 @@ fn the_contract_holds_each_call_of_a_pools_runner_under_its_own_scheme() {
         *at("claim"),
         json!({
             "operationId": "pools.runner-claim",
-            "description": "Tells the program which attempts the pool holds, and hands the pool new ones to start and those to remove. It answers at once where there is something to hand, and else waits for as long as the call says, 30 seconds at most, and answers with nothing where nothing came, or where the program stops. The pool's runner alone calls it, with the pool's token, and it asks no permission.",
+            "description": "Tells the program which attempts the pool holds, and hands the pool new ones to start and those to remove. It answers at once where there is something to hand, and else waits for as long as the call says, 30 seconds at most, and answers with nothing where nothing came, or where the program stops. The pool's runner alone calls it, and it asks no permission.",
             "security": [{"pool": []}],
             "parameters": [
                 {"$ref": "#/components/parameters/org"},

@@ -1,0 +1,368 @@
+{
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Answered",
+      "description": "The command did what was asked."
+    },
+    {
+      "$ref": "#/$defs/Refused",
+      "description": "The command did not."
+    }
+  ],
+  "description": "What a command answers.",
+  "title": "Envelope",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Answered": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always true: the command did what was asked.",
+          "const": true
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that ran."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it took none."
+        },
+        "result": {
+          "$ref": "#/$defs/CardWhy",
+          "description": "What it answers."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "result",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did what was asked.",
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "CardWhy": {
+      "type": "object",
+      "properties": {
+        "station": {
+          "$ref": "#/$defs/Station",
+          "description": "Which part of a card's way it is in. Absent on a closed card, and where a newer program wrote the role of its column."
+        },
+        "code": {
+          "$ref": "#/$defs/StateCode",
+          "description": "What holds of the card."
+        },
+        "says": {
+          "type": "string",
+          "description": "The same, as one sentence or two for a person, with no time in it."
+        },
+        "waits_on": {
+          "$ref": "#/$defs/WaitsOn",
+          "description": "Whom the card waits on, by their role alone. Absent where the code is `closed`, of a card that waits on nobody."
+        },
+        "policy": {
+          "$ref": "#/$defs/PolicyRow",
+          "description": "What in the policy decides it. Absent where the policy decides nothing of it."
+        },
+        "since": {
+          "$ref": "#/$defs/Since",
+          "description": "Since when it holds."
+        }
+      },
+      "required": [
+        "code",
+        "says",
+        "since"
+      ],
+      "description": "Why a card waits, or that it waits for nothing: what holds of it, whom it waits on, and since when. It names no person, no pool and no board, so that whoever may read the card may read all of it."
+    },
+    "Station": {
+      "description": "Which part of a card's way it is in, from a set that may grow: the kind of its agent while one has it, else what its column's role says. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `intake`: It came in, and is looked at before its yes. `queue`: It has its yes, and waits for its work to start. `build`: It is being built. `investigate`: It is being investigated. `verify`: Its work is done, and is being verified. `land`: Its work is landing.",
+      "type": "string",
+      "examples": [
+        "intake",
+        "queue",
+        "build",
+        "investigate",
+        "verify",
+        "land"
+      ],
+      "x-known-values": {
+        "intake": "It came in, and is looked at before its yes.",
+        "queue": "It has its yes, and waits for its work to start.",
+        "build": "It is being built.",
+        "investigate": "It is being investigated.",
+        "verify": "Its work is done, and is being verified.",
+        "land": "Its work is landing."
+      }
+    },
+    "StateCode": {
+      "description": "What holds of a card, from a set that may grow: one code for each state (of a card). A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `calling`: It owes a turn now, and nothing holds the turn back. `gathering`: Its news gathers before a turn begins for it. `nowhere_to_run`: It owes a turn, or its turn's next attempt, and its organisation has no pool. `last_not_gone`: It owes a turn, and an attempt of an earlier one is not known to be gone. `in_line`: Its turn is offered, and no pool has claimed it. `offline`: No runner (of a pool) calls for the pool that its turn is offered to, or that claimed an attempt of the card which is not known to be gone. `no_room`: Its turn is offered to a pool that has no slot of its kind. `at_work`: A pool claimed its turn, and what runs it is heard of. `another_called`: An attempt of its turn was lost, and the next is not offered yet. `gone_quiet`: Its attempt was not heard of for as long as a claim lasts, and is not known to be gone. `stopping`: Its turn, or the attempt of its turn, has to stop, and has not ended. `taken`: A person holds it. `paused`: The tag `paused` holds its turns. `held_by_tag`: Another tag of the policy holds its turns, and `paused` does not. `decline_untold`: It was declined, and its reporter was not told yet. `awaits_yes`: It was looked at, stands short of the gate and carries no yes, which an engineer gives it. `nobody_accepts`: It waits for a yes, and a tag of the policy says that nobody gives it one. `no_yes`: It is past the gate, and carries no yes. `put_to_a_person`: It was put to a person, and its last turn gives its next no kind. `asked`: An ask on it is open. `handed_on`: The program handed it on, and nothing new was said since. `nothing_new`: Its last turn did its work, and nothing new was said since. `awaits_signoff`: It awaits a person's sign-off. `landing`: Its work waits to land. `late`: The program fails at it, again and again. `stood_still`: No engine has the lease (of the engine), so that no card of any organisation moves. `next_step_owed`: It owes a step that begins no turn and stops none: its turn's end, its hand-on or a move of the platform's. `closed`: It is closed.",
+      "type": "string",
+      "examples": [
+        "calling",
+        "gathering",
+        "nowhere_to_run",
+        "last_not_gone",
+        "in_line",
+        "offline",
+        "no_room",
+        "at_work",
+        "another_called",
+        "gone_quiet",
+        "stopping",
+        "taken",
+        "paused",
+        "held_by_tag",
+        "decline_untold",
+        "awaits_yes",
+        "nobody_accepts",
+        "no_yes",
+        "put_to_a_person",
+        "asked",
+        "handed_on",
+        "nothing_new",
+        "awaits_signoff",
+        "landing",
+        "late",
+        "stood_still",
+        "next_step_owed",
+        "closed"
+      ],
+      "x-known-values": {
+        "calling": "It owes a turn now, and nothing holds the turn back.",
+        "gathering": "Its news gathers before a turn begins for it.",
+        "nowhere_to_run": "It owes a turn, or its turn's next attempt, and its organisation has no pool.",
+        "last_not_gone": "It owes a turn, and an attempt of an earlier one is not known to be gone.",
+        "in_line": "Its turn is offered, and no pool has claimed it.",
+        "offline": "No runner (of a pool) calls for the pool that its turn is offered to, or that claimed an attempt of the card which is not known to be gone.",
+        "no_room": "Its turn is offered to a pool that has no slot of its kind.",
+        "at_work": "A pool claimed its turn, and what runs it is heard of.",
+        "another_called": "An attempt of its turn was lost, and the next is not offered yet.",
+        "gone_quiet": "Its attempt was not heard of for as long as a claim lasts, and is not known to be gone.",
+        "stopping": "Its turn, or the attempt of its turn, has to stop, and has not ended.",
+        "taken": "A person holds it.",
+        "paused": "The tag `paused` holds its turns.",
+        "held_by_tag": "Another tag of the policy holds its turns, and `paused` does not.",
+        "decline_untold": "It was declined, and its reporter was not told yet.",
+        "awaits_yes": "It was looked at, stands short of the gate and carries no yes, which an engineer gives it.",
+        "nobody_accepts": "It waits for a yes, and a tag of the policy says that nobody gives it one.",
+        "no_yes": "It is past the gate, and carries no yes.",
+        "put_to_a_person": "It was put to a person, and its last turn gives its next no kind.",
+        "asked": "An ask on it is open.",
+        "handed_on": "The program handed it on, and nothing new was said since.",
+        "nothing_new": "Its last turn did its work, and nothing new was said since.",
+        "awaits_signoff": "It awaits a person's sign-off.",
+        "landing": "Its work waits to land.",
+        "late": "The program fails at it, again and again.",
+        "stood_still": "No engine has the lease (of the engine), so that no card of any organisation moves.",
+        "next_step_owed": "It owes a step that begins no turn and stops none: its turn's end, its hand-on or a move of the platform's.",
+        "closed": "It is closed."
+      }
+    },
+    "WaitsOn": {
+      "description": "Whom a card waits on, from a set that may grow: a role, and never a person's name. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `program`: The program itself, and no person. `admin`: An admin of the organisation. `engineer`: An engineer. `reporter`: Whoever asked for the card. `anyone`: Anyone on the card.",
+      "type": "string",
+      "examples": [
+        "program",
+        "admin",
+        "engineer",
+        "reporter",
+        "anyone"
+      ],
+      "x-known-values": {
+        "program": "The program itself, and no person.",
+        "admin": "An admin of the organisation.",
+        "engineer": "An engineer.",
+        "reporter": "Whoever asked for the card.",
+        "anyone": "Anyone on the card."
+      }
+    },
+    "PolicyRow": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "type": "string",
+          "description": "The id of the tag, or the name of the type of card, that decides it, as the code says which."
+        },
+        "number": {
+          "$ref": "#/$defs/PolicyNumber",
+          "description": "The number of the policy that says so."
+        }
+      },
+      "required": [
+        "rule",
+        "number"
+      ],
+      "description": "What in the policy in force decides why a card waits."
+    },
+    "PolicyNumber": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "The number of a policy that the install took, from 1. A policy with a greater number was taken later."
+    },
+    "Since": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Time",
+          "description": "The time."
+        },
+        "line": {
+          "$ref": "#/$defs/Seq",
+          "description": "The `seq` of the line (of the log) that says it, which its reader may not be one to read. Absent where no line does, as of a time that the program alone keeps."
+        }
+      },
+      "required": [
+        "at"
+      ],
+      "description": "Since when what holds of a card does."
+    },
+    "Time": {
+      "type": "string",
+      "description": "An instant, written in RFC 3339 and in UTC.",
+      "format": "date-time"
+    },
+    "Seq": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "A line's number in the whole log, from 1 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly. A line with a greater number was written later."
+    },
+    "NextAction": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "The command line. It runs as written or, with `params`, once each placeholder is filled."
+        },
+        "description": {
+          "type": "string",
+          "description": "What running it does, in one sentence."
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Param"
+          },
+          "description": "What each placeholder of the command takes, by its name."
+        }
+      },
+      "required": [
+        "command",
+        "description"
+      ],
+      "description": "A command that can be run next."
+    },
+    "Param": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/Scalar",
+          "description": "The value to give, known from this answer."
+        },
+        "default": {
+          "$ref": "#/$defs/Scalar",
+          "description": "What leaving it out means."
+        },
+        "enum": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The only values that it takes."
+        },
+        "description": {
+          "type": "string",
+          "description": "What it means in the command."
+        }
+      },
+      "description": "What one placeholder of a command takes."
+    },
+    "Scalar": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "int64",
+          "description": "A whole number."
+        },
+        {
+          "type": "string",
+          "description": "A text."
+        }
+      ],
+      "description": "A value that is written as one word of a command line."
+    },
+    "Refused": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always false: the command did not do what was asked.",
+          "const": false
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that was asked for, as far as it was understood."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it never ran."
+        },
+        "error": {
+          "$ref": "#/$defs/Refusal"
+        },
+        "fix": {
+          "type": "string",
+          "description": "What to do about it. It never says the message again."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "error",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did not do what was asked.",
+      "not": {
+        "required": [
+          "result"
+        ]
+      }
+    },
+    "Refusal": {
+      "$ref": "refusal.json"
+    },
+    "Code": {
+      "$ref": "refusal.json#/$defs/Code"
+    },
+    "Class": {
+      "$ref": "refusal.json#/$defs/Class"
+    }
+  }
+}

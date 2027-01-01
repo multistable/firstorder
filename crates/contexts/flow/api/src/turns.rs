@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The three endpoints of a turn host, each asked by the token of the attempt that it runs: the read of the card that the attempt's turn works on; its report of how its turn goes, whose answer says whether the attempt goes on; and the attempt's end.
+//! The four endpoints of a turn host, each asked by the token of the attempt that it runs: the read of the card that the attempt's turn works on; the board's commands, as the turn sends them, in the file `commands`; its report of how its turn goes, whose answer says whether the attempt goes on; and the attempt's end.
 //!
-//! A request is read in the one order that `firstorder_http` states for every endpoint. It takes an attempt's token and no other, of which the program keeps nothing: the token's text says whose it is, and its signature that the program said so, before any store is asked; and the card and the turn that the path names must be those of its attempt, in the text that the claim writes. Then the store's time says whether the token has ended, which is all that a store says of the token; and only then is the attempt asked for: by a report and an end in the unit that keeps them, and by the read of a card after the card was read, in a unit that does nothing else. So whoever asks of a turn that is not their token's is told that alone, whatever there is of that turn. The body of a report and of an end is read once the token was seen to last, and before the attempt is asked for; the read of a card takes none, and reads none.
+//! A request is read in the one order that `firstorder_http` states for every endpoint that a credential opens. It takes an attempt's token and no other, of which the program keeps nothing: the token's text says whose it is, and its signature that the program said so, before any store is asked; and the card and the turn that the path names must be those of its attempt, in the text that the claim writes. Then the store's time says whether the token has ended, which is all that a store says of the token; and only then is the attempt asked for: by a report and an end in the unit that keeps them, by the read of a card after the card was read, in a unit that does nothing else, and by a command in such a unit before the board is sent it. So whoever asks of a turn that is not their token's is told that alone, whatever there is of that turn. The body of a report, of an end and of a command is read once the token was seen to last, and before the attempt is asked for; the read of a card takes none, and reads none.
 //!
-//! A card is told while the attempt is live, and refused from then on. A report and an end are taken once it is not live too, since they are how the program hears that what it asked to go went. Whatever the three answer, a refusal too, is written with no hidden text, by [`telling`].
+//! A card is told, and a command taken, while the attempt is live, and refused from then on. A report and an end are taken once it is not live too, since they are how the program hears that what it asked to go went. Whatever the four answer, a refusal too, is written with no hidden text, by [`telling`].
+
+mod commands;
+mod fixes;
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
@@ -12,20 +15,25 @@ use axum::http::{HeaderMap, Method, Uri};
 use axum::middleware::map_response;
 use axum::response::Response;
 use firstorder_http::{
-    Asked, ELSEWHERE, REPORT, Stop, answered, body, bug, ended, endpoint, shown,
+    Asked, ELSEWHERE, PublicAddress, Stop, addresses, answered, body, ended, endpoint, judged,
+    shown,
 };
 use flow_application::{
-    Failure, NoAttempt, NoBearer, NotLive, SignedAttempt, TurnCalls, Unhidden, Untold, attempt_of,
+    AttemptBearer, NoAttempt, NoBearer, NotLive, SignedAttempt, TurnCalls, Unhidden, Untold,
+    attempt_of,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use wire::access::{OrganisationId, Signatures};
-use wire::endpoints::{Address, END_AT, LIMIT, REPORT_AT, TURN_CARD_AT};
-use wire::{Code, Refusal};
+use wire::endpoints::{Address, END_AT, LIMIT, REPORT_AT, TURN_CARD_AT, declared};
+use wire::{Code, Open, Refusal};
 
-use crate::http::{failed, read_by};
+use crate::fixes::of_a_turns_card;
+use crate::http::{failed, read_by, unlooked};
 
-/// What a turn host asks, each of which has an endpoint.
+pub use fixes::turns_fix;
+
+/// What a turn host asks for itself, each of which has an endpoint: all but the commands that its turn sends.
 #[derive(Clone, Copy)]
 enum Act {
     /// `card`.
@@ -37,17 +45,8 @@ enum Act {
 }
 
 impl Act {
-    /// Everything that a turn host asks.
+    /// Everything that a turn host asks for itself.
     const ALL: [Self; 3] = [Self::Card, Self::Report, Self::End];
-
-    /// Returns its name, which its answer's envelope says.
-    const fn name(self) -> &'static str {
-        match self {
-            Self::Card => "card",
-            Self::Report => "report",
-            Self::End => "end",
-        }
-    }
 
     /// Returns where its endpoint is mounted.
     const fn address(self) -> Address {
@@ -62,35 +61,34 @@ impl Act {
 /// The texts by which a path names an organisation, a card of its, and a turn of that card.
 type OfTurn = (String, String, String);
 
-/// Returns the endpoints of a turn host alone, with no answer of their own to any other path. `signatures` knows the attempt tokens that the program signed. `hosts` gives what one organisation's turn hosts ask: each request asks it once at most, for the organisation that its token is of, and drops what it gave as it ends, so giving them must ask the database nothing.
-pub fn turn_endpoints<C, M, S>(signatures: S, hosts: M) -> Router
+/// Returns the endpoints of a turn host alone, with no answer of their own to any other path. `signatures` knows the attempt tokens that the program signed. `hosts` gives what one organisation's turn hosts ask: each request asks it once at most, for the organisation that its token is of, and drops what it gave as it ends, so giving them must ask the database nothing. `public` is the address at which people's browsers reach the program, or none where nobody signs in to it from one: no browser's sign-in opens one of these, and a request that shows one beside a token is refused here as everywhere.
+pub fn turn_endpoints<C, M, S>(signatures: S, hosts: M, public: Option<PublicAddress>) -> Router
 where
     C: TurnCalls + 'static,
     M: Fn(&OrganisationId) -> C + Clone + Send + Sync + 'static,
     S: Signatures + Clone + 'static,
 {
-    let given = (signatures, hosts);
-    let endpoints = Act::ALL.into_iter().fold(Router::new(), |router, act| {
-        let (signatures, hosts) = given.clone();
+    let given = (signatures.clone(), hosts.clone(), public.clone());
+    let commands = commands::commands(signatures, hosts, public);
+    let endpoints = Act::ALL.into_iter().fold(commands, |router, act| {
+        let (signatures, hosts, public) = given.clone();
         router.merge(endpoint(
             act.address(),
-            move |_| act.name(),
             unread,
             move |asked, named, request| {
-                ended(
-                    asked.clone(),
-                    taken(act, asked, named, request, signatures, hosts),
-                )
+                let of = asked.clone();
+                let taken = taken(act, of, named, request, signatures, hosts, public);
+                ended(asked, taken)
             },
         ))
     });
     endpoints.route_layer(map_response(telling))
 }
 
-/// Returns `answer`, what an endpoint of a turn host answers, a result or a refusal, with no hidden text in any text of it. Every answer to a turn host passes here, so that none is told a text as it was given.
+/// Returns `answer`, what an endpoint of a turn host answers, a result or a refusal, with no hidden text in any text of it. Whatever an endpoint of theirs answers passes here, a refusal too, so that no text that somebody gave is told as it was given. A method that no endpoint takes, at an address of theirs, is answered by none of them: it passes by, with a body that says nothing.
 async fn telling(answer: Response) -> Response {
     let (head, said) = answer.into_parts();
-    // Each answer is JSON that this program wrote whole. One that is none, as that of a method that no endpoint takes, says nothing, and is answered so.
+    // Each answer is JSON that this program wrote whole. One that is none says nothing, and is answered so.
     let said = to_bytes(said, usize::MAX).await.unwrap_or_default();
     let said = serde_json::from_slice::<Value>(&said)
         .and_then(|said| serde_json::to_vec(&Unhidden(said)))
@@ -98,7 +96,7 @@ async fn telling(answer: Response) -> Response {
     Response::from_parts(head, Body::from(said))
 }
 
-/// Takes `request`, which asks `act` for an attempt of the turn that its path names, by `named`, on what `hosts` gives for the organisation of its token, which `signatures` knows, and returns the answer to what was `asked`.
+/// Takes `request`, which asks `act` for an attempt of the turn that its path names, by `named`, on what `hosts` gives for the organisation of its token, which `signatures` knows, and returns the answer to what was `asked`. `public` is as [`turn_endpoints`] says.
 async fn taken<C: TurnCalls>(
     act: Act,
     asked: Asked,
@@ -106,19 +104,16 @@ async fn taken<C: TurnCalls>(
     request: Request,
     signatures: impl Signatures,
     hosts: impl Fn(&OrganisationId) -> C,
+    public: Option<PublicAddress>,
 ) -> Result<Response, Stop> {
     let (head, sent) = request.into_parts();
-    let signed = signed(&named, &head.headers, &signatures)?;
-    let hosts = hosts(signed.organisation());
-    let lasting = hosts.lasting(signed).await;
-    let bearer = lasting
-        .map_err(|failure| undone(&failure))?
-        .map_err(unproven)?;
+    let entered = entered(&named, &head.headers, &signatures, hosts, public.as_ref());
+    let (hosts, bearer) = entered.await?;
     match act {
         Act::Card => {
             let card = hosts.card(&bearer).await;
-            let card = card.map_err(|failure| undone(&failure))?.map_err(untold)?;
-            answered(&asked, card)
+            let card = card.map_err(|failure| unlooked(&failure, IS_LIVE))?;
+            answered(&asked, card.map_err(|why| untold(why, of_a_turns_card))?)
         }
         Act::Report => {
             let report = told(&asked, &head.headers, sent).await?;
@@ -131,6 +126,28 @@ async fn taken<C: TurnCalls>(
             answered(&asked, answer.map_err(|failure| failed(&failure))?)
         }
     }
+}
+
+/// Returns what `hosts` gives for the organisation of the attempt token that `headers` show, and whom that token is of, once its text and its signature, which `signatures` knows, say an attempt of the turn that a path names, by `named`, and it lasts at the store's time. `public` is as [`turn_endpoints`] says: a browser's sign-in is as nothing here.
+///
+/// # Errors
+///
+/// What [`shown`] refuses, `bad_request` where the headers show two credentials, and what [`signed`] does, each with no store asked; what [`unproven`] does of a token that has ended; and what [`unlooked`] does, where the store did not say its time.
+async fn entered<C: TurnCalls>(
+    named: &OfTurn,
+    headers: &HeaderMap,
+    signatures: &impl Signatures,
+    hosts: impl Fn(&OrganisationId) -> C,
+    public: Option<&PublicAddress>,
+) -> Result<(C, AttemptBearer), Stop> {
+    let shown = shown(headers, public)?.token();
+    let signed = signed(named, shown, signatures)?;
+    let hosts = hosts(signed.organisation());
+    let lasting = hosts.lasting(signed).await;
+    let bearer = lasting
+        .map_err(|failure| unlooked(&failure, IS_LIVE))?
+        .map_err(unproven)?;
+    Ok((hosts, bearer))
 }
 
 /// Reads `sent`, the body that `headers` came with, whole, as what a turn host tells the program by what was `asked`.
@@ -151,17 +168,17 @@ async fn told<T: DeserializeOwned>(
     )
 }
 
-/// Returns what the attempt token that `headers` show says, once the organisation that a path names, by the first of `named`, is its own, `signatures` knows it, and the card and the turn that the path names, by the two others, are its attempt's. It asks no store.
+/// Returns what the attempt token that a request shows, as `shown`, says, once the organisation that a path names, by the first of `named`, is its own, `signatures` knows it, and the card and the turn that the path names, by the two others, are its attempt's. It asks no store.
 ///
 /// # Errors
 ///
-/// What [`unproven`] refuses, where they show no such token; and what [`no_turn`] refuses, where the path does not name that turn.
+/// What [`unproven`] refuses, where it is no such token; and what [`no_turn`] refuses, where the path does not name that turn.
 fn signed(
     (organisation, card, turn): &OfTurn,
-    headers: &HeaderMap,
+    shown: Option<&str>,
     signatures: &impl Signatures,
 ) -> Result<SignedAttempt, Stop> {
-    let signed = attempt_of(organisation, shown(headers), signatures).map_err(unproven)?;
+    let signed = attempt_of(organisation, shown, signatures).map_err(unproven)?;
     let own = signed.attempt_ref();
     // Each has one text here, the one that the claim writes, and is compared as that and never read: a card's id is read in more forms than one, and a turn is its number with no sign and no zero before it.
     if *card != own.card.to_string() || *turn != own.turn.to_string() {
@@ -170,53 +187,31 @@ fn signed(
     Ok(signed)
 }
 
-/// Answers a request of `method` to `uri`, whose path one of the endpoints of a turn host holds, and whose `{org}`, `{card}` or `{turn}` is no text once its percent-encoding is read: `bad_request`, before anything else is read.
+/// Answers a request of `method` to `uri`, whose path one of the endpoints of a turn host holds, and whose `{org}`, `{card}`, `{turn}` or `{command}` is no text once its percent-encoding is read: `bad_request`, before anything else is read.
 fn unread(method: &Method, uri: &Uri) -> Response {
+    let mut rows: Vec<_> = declared().filter(|row| row.collection == "turns").collect();
+    // What a turn itself asks for stands first, its card and then its commands, and what its host tells of it last.
+    rows.sort_by_key(|row| matches!(row.address, REPORT_AT | END_AT));
     firstorder_http::unread(
         method,
         uri,
-        "an `{org}`, a `{card}` or a `{turn}`",
+        "an `{org}`, a `{card}`, a `{turn}` or a `{command}`",
         &format!(
-            "Name the organisation and the card each by its id, and the turn by its number, as `{TURN_CARD_AT}`, `{REPORT_AT}` and `{END_AT}` take them."
+            "Name the organisation and the card each by its id, the turn by its number, and a command by its name, as {} take them.",
+            addresses(rows)
         ),
     )
 }
 
-/// The refusal of a turn host's request whose store failed as `failure`, as the end of its token was judged or as its attempt was asked for: `busy` for a failure that may pass, in words that are true of both, and `bug` for any other, by its code alone. It is for what writes nothing: the judging of a token's end, and the read of a card. A report or an end that failed may have been kept, and is refused by [`failed`].
-fn undone(failure: &Failure) -> Stop {
-    if failure.may_pass() {
-        return Stop::new(
-            Code::Busy,
-            "The store did not answer in time, or the connection to it went, before it said that the token lasts and its attempt is live, so nothing that the request asks was done.",
-            AGAIN,
-        );
-    }
-    bug(failure.code())
-}
+/// What a store that did not answer had to say of a turn host's request, as [`unlooked`] words it, while nothing of it was written: as the end of its token was judged, and as its attempt was asked for, by the read of a card and by a command that did not reach the board. A report or an end that failed may have been kept, and is refused by [`failed`].
+const IS_LIVE: &str = "that the token lasts and its attempt is live";
 
-/// What to do about a request that read nothing, since a store was busy.
-const AGAIN: &str = "Make the same request again once the store answers.";
-
-/// The refusal of a turn that is not told its card, for the reason `why`: that its attempt is not live, before anything else; or what the board refused, in the board's words, where a failure of a store's is answered as [`bug`] says.
-fn untold(why: Untold) -> Stop {
-    let refusal = match why {
-        Untold::NotLive(why) => return not_live(why),
-        Untold::Refused(refusal) => refusal,
-    };
-    let code = refusal.code();
-    if code == Code::Bug
-        && let Some(failure) = refusal.reason()
-    {
-        return bug(failure);
+/// The refusal of a turn that is not told its card, or of a command that it sent, for the reason `why`: that its attempt is not live, before anything else; or what the board refused, in the board's words and with what `fix` says to do about its code, as [`judged`] answers it.
+fn untold(why: Untold, fix: impl Fn(&Open<Code>) -> &'static str) -> Stop {
+    match why {
+        Untold::NotLive(why) => not_live(why),
+        Untold::Refused(refusal) => judged(*refusal, fix),
     }
-    let fix = if code == Code::Busy {
-        AGAIN
-    } else if code == Code::NewerCard {
-        "Ask again once the server runs a program as new as the one that wrote what the refusal names."
-    } else {
-        REPORT
-    };
-    Stop::of(*refusal, fix)
 }
 
 /// The refusal of a request that shows no live attempt token, for the reason `none`, in access's words, with a fix for whoever runs the turn host.

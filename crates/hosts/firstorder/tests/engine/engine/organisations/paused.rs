@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the engine does as an organisation is paused and resumed: which cards each wakes, what it stops, that it begins nothing meanwhile, that a pause which comes as it judges a card stops the card's turn all the same, and that a pause that stands no more stops nothing, whoever follows its line; and that of two pauses at once one is kept.
+//! What the engine does as an organisation is paused and resumed: which cards each wakes, what it stops, that it begins nothing meanwhile, that a pause which comes as it judges a card stops the card's turn all the same, that a pause that stands no more stops nothing, whoever follows its line, and that a card's own pause and its organisation's each end by their own word; and that of two pauses at once one is kept.
 
 use board_ports::Store as _;
 use board_ports::suite::Stores as _;
@@ -7,11 +7,11 @@ use flow_application::{Advanced, Pausing, Turned};
 use landing_application::testing::Scripted;
 use pg::TestDatabase;
 use wire::access::Kind;
-use wire::board::{CardId, TagAdded, TagId};
+use wire::board::CardId;
 use wire::flow::{AttemptRef, Ending, ReturnedLoss, TurnNumber};
-use wire::log::Event;
 
 use super::super::advance::kept_back;
+use super::super::arrivals::kinds::end;
 use super::super::arrivals::reference;
 use super::super::claims::begun;
 use super::super::offers::{LAPSES_AFTER, person};
@@ -50,11 +50,7 @@ async fn a_pause_wakes_what_has_an_attempt_and_a_resume_what_it_kept_back() {
     let second = program.waiting().await;
     program.advances(second).await;
     let third = program.waiting().await;
-    let hold = TagAdded {
-        tag: TagId::try_from("paused".to_owned()).unwrap(),
-        plain: false,
-    };
-    program.writes(Event::TagAdded(hold), third).await;
+    program.tagged(third, "paused").await;
     program.follows().await;
     for card in [first, second, third] {
         program.advances(card).await;
@@ -263,6 +259,89 @@ async fn a_pause_kept_as_the_engine_would_offer_stops_the_turn_however_long_it_l
             vec![Advanced::Turned(stopped), held],
             vec![],
             vec![Advanced::Turned(Turned::Began(second_turn(1)))],
+        ]
+    );
+}
+
+/// A card's pause and its organisation's, one over the other, each end by their own word: whichever came first, and whichever ends first, no turn goes on or begins on the card while either stands, and the next begins once neither does.
+///
+/// Scenario: the turns of four cards are begun and claimed, and the claims taken. The cards 1 and 2 are paused, then the organisation, and then the cards 3 and 4. The pool calls, naming no attempt, and the engine takes what arrived. The cards 1 and 4 are resumed, then the organisation, and then the cards 2 and 3. After each of these the engine looks once at what is due, and once more after the organisation is resumed, so that it has followed the lines of what it began.
+///
+/// Expected behavior:
+/// - each turn is stopping by the first of its two pauses, and under both waits until its limit; each ends, stopped, once its attempt is gone, and its card then waits, for no time;
+/// - as the cards 1 and 4 are resumed, the beginnings of their turns 2 are left, since the organisation is paused; they begin as it is resumed;
+/// - the cards 2 and 3, paused still, are not due then; their turns 2 begin as they are resumed.
+#[tokio::test]
+async fn a_cards_pause_and_its_organisations_each_end_by_their_own_word() {
+    let (both, lease) = begun(4).await;
+    let mut program = both.driven(lease, 1);
+    let mut cards = Vec::new();
+    for _ in 0..4 {
+        let made = program.waiting().await;
+        program.advances(made).await;
+        cards.push(made);
+    }
+    program.claims(&[]).await;
+    // The four claims are taken a second apart, in the order of their cards.
+    let limit = program.seconds + 14_400;
+    program.takes(cards[0]).await;
+    looks(&mut program, 1).await;
+
+    let mut stops = Vec::new();
+    for card in [cards[0], cards[1]] {
+        program.tagged(card, "paused").await;
+    }
+    stops.push(looks(&mut program, 1).await);
+    program.paused().await;
+    stops.push(looks(&mut program, 1).await);
+    for card in [cards[2], cards[3]] {
+        program.tagged(card, "paused").await;
+    }
+    stops.push(looks(&mut program, 1).await);
+    program.claims(&[]).await;
+    program.takes(cards[0]).await;
+    let mut ends = Vec::new();
+    for card in &cards {
+        ends.push(program.both.entries(*card).await.pop().unwrap().event);
+    }
+    stops.push(looks(&mut program, 1).await);
+
+    let mut begins = Vec::new();
+    for card in [cards[0], cards[3]] {
+        program.untagged(card, "paused").await;
+    }
+    begins.push(looks(&mut program, 1).await);
+    program.resumed().await;
+    begins.push(looks(&mut program, 1).await);
+    looks(&mut program, 1).await;
+    for card in [cards[1], cards[2]] {
+        program.untagged(card, "paused").await;
+    }
+    begins.push(looks(&mut program, 1).await);
+    program.both.remove().await;
+
+    let stopping = |n| Advanced::Turned(Turned::Stopping(reference(n, 1)));
+    let waits = |n| Advanced::Waits {
+        until: Some(at(limit + n)),
+    };
+    assert_eq!(
+        stops,
+        [
+            vec![stopping(1), stopping(2)],
+            vec![waits(1), waits(2), stopping(3), stopping(4)],
+            vec![waits(3), waits(4)],
+            vec![Advanced::Waits { until: None }; 4],
+        ]
+    );
+    assert_eq!(ends, vec![end(1, Ending::Stopped); 4]);
+    let held = kept_back(TurnNumber::FIRST.next(), Kind::Build);
+    let begun = |n| Advanced::Turned(Turned::Began(second_turn(n)));
+    assert_eq!(
+        begins,
+        [
+            vec![held; 2],
+            vec![begun(1), begun(4)],
+            vec![begun(2), begun(3)],
         ]
     );
 }

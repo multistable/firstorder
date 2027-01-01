@@ -3,19 +3,21 @@
 
 use std::ffi::OsString;
 use std::io::{BufRead, ErrorKind};
+use std::time::Duration;
 
 use client::{Call, Response, Stop, Transport};
 use serde_json::{Value, json};
-use wire::access::{Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations};
+use wire::access::{CallerView, Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations};
 use wire::board::{CommandKey, ReplayFound};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::policy::Policy;
-use wire::{Code, Problem, Refusal, Saying, Served, Up};
+use wire::{Code, Problem, Refusal, Sample, Saying, Served, Step, Up};
 
+use crate::serving::smoke::waits::of;
 use crate::{
     AddressRead, Addresses, Asked, DatabaseGiven, DevRead, DevReplay, Granted, Inviting,
-    Judgements, KeptWith, Keys, Operate, Program, Refused, Ruled, Rules, Serve, Serving, Start,
-    Uncreated, run,
+    Judgements, KeptWith, Keys, Operate, Pace, Program, Refused, Rested, Ruled, Rules, Serve,
+    Serving, Start, Timer, Uncreated, run,
 };
 
 /// Rules that know no rule.
@@ -130,6 +132,44 @@ impl Keys for OneKey {
                 "The stand-in's key `k1` does not read as a key: {refusal}"
             ))
         })
+    }
+}
+
+/// A time that passes only as a command rests, so that no test waits, and that asks the program to end in place of a rest, once it has rested as often as it is given; never, where it is given nothing.
+#[derive(Default)]
+pub struct Rests {
+    /// How many rests are whole before the program is asked to end.
+    pub before: Option<u32>,
+}
+
+impl Pace for Rests {
+    fn begin(&self) -> Result<Box<dyn Timer>, Box<Refused>> {
+        let left = self.before;
+        let passed = Duration::ZERO;
+        Ok(Box::new(Resting { left, passed }))
+    }
+}
+
+/// The time of one command, as [`Rests`] tells it.
+struct Resting {
+    /// How many more rests are whole; every one, where none is given.
+    left: Option<u32>,
+    /// How long the command has rested.
+    passed: Duration,
+}
+
+impl Timer for Resting {
+    fn passed(&self) -> Duration {
+        self.passed
+    }
+
+    fn rest(&mut self, time: Duration) -> Rested {
+        if self.left == Some(0) {
+            return Rested::Interrupted;
+        }
+        self.left = self.left.map(|left| left.saturating_sub(1));
+        self.passed = self.passed.saturating_add(time);
+        Rested::Whole
     }
 }
 
@@ -275,6 +315,12 @@ pub fn next_lines(said: &Value) -> Vec<&str> {
         .collect()
 }
 
+/// Returns how long `smoke` waits for `step` at the most, from when the step before it came. The program's tests hold it to the times of the flow, which the command line cannot read.
+#[must_use]
+pub const fn longest_wait(step: Step) -> Duration {
+    of(step).longest
+}
+
 /// Returns `describe` as an answer offers it to run next, whole: its line and its sentence. Both are written here by hand, and never read from the command's entry, so that a test which expects them fails where the entry says another.
 #[must_use]
 pub fn describe_action() -> Value {
@@ -284,7 +330,7 @@ pub fn describe_action() -> Value {
     })
 }
 
-/// Returns the program of version `1.2.3` made of the stand-ins above, with no database named and every text read as an address, and keys that make `k1`. A test gives the parts that it asks in place of these, as `Program { transport: &server, ..program() }`, so that a part that enters `Program` enters here alone.
+/// Returns the program of version `1.2.3` made of the stand-ins above, with no database named and every text read as an address, keys that make `k1`, and a clock that stands at the instant of the samples, `2026-12-19T08:00:00Z`. A test gives the parts that it asks in place of these, as `Program { transport: &server, ..program() }`, so that a part that enters `Program` enters here alone.
 #[must_use]
 pub fn program() -> Program<'static> {
     Program {
@@ -299,5 +345,7 @@ pub fn program() -> Program<'static> {
         operate: &NoOperate,
         transport: &NoCalls,
         keys: &OneKey,
+        pace: &Rests { before: None },
+        now: || CallerView::sample().ends,
     }
 }

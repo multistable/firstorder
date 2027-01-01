@@ -41,7 +41,7 @@ pub(crate) fn reported_by(reporter: u8) -> Resource {
     }))
 }
 
-/// Returns `caller` of `organisation`, citing nobody, where the policy lists the people of `listed`.
+/// Returns `caller` of `organisation`, where the policy lists the people of `listed`.
 pub(crate) fn asker<'a>(
     organisation: &'a OrganisationId,
     caller: &'a Caller,
@@ -51,7 +51,6 @@ pub(crate) fn asker<'a>(
         organisation,
         caller,
         listed,
-        cites: None,
         board: None,
     }
 }
@@ -181,41 +180,36 @@ async fn a_grant_revoked_before_the_unit_reads_it_gives_nothing() {
     assert_eq!(after, Err(refused));
 }
 
-/// A turn is judged on what its kind declares, and, for an acceptance that cites a person's words, on what that person holds; and a caller of another organisation than the store's is asked nothing about.
+/// A turn is judged on what its kind declares, and on nothing else; and a caller of another organisation than the store's is asked nothing about.
 ///
-/// Scenario: a live build's turn on the card 1 asks to accept it citing nobody, citing a person whom the policy lists as a reporter, and citing one whom it lists as an engineer; and asks to edit it. Then a person of the organisation `beta` asks to read it.
+/// Scenario: a live build's turn on the card 1 asks to write a note on it, to accept it and to edit it. Then a person of the organisation `beta` asks to read it.
 ///
 /// Expected behavior:
-/// - citing nobody, the turn is refused at the step `personal`; citing the reporter, at `given`; and citing the engineer, it is permitted;
-/// - the edit is refused at the `ceiling`, since the kind declares none;
+/// - the note is permitted; the acceptance and the edit are refused at the `ceiling`, since the kind declares neither;
 /// - the other organisation's caller fails as `Misused`.
 #[tokio::test]
-async fn a_turn_is_judged_on_its_kind_and_on_the_person_whom_it_cites() {
+async fn a_turn_is_judged_on_what_its_kind_declares() {
     let empty = people().await;
     let turn = Caller::Turn(Turn {
         actor: actor(9),
         kind: Kind::Build,
         card: CardId::numbered(1),
+        number: wire::flow::TurnNumber::FIRST,
         live: true,
     });
-    let listed = BTreeMap::from([
-        (actor(NOBODY), Role::Reporter),
-        (actor(ENGINEER), Role::Engineer),
-    ]);
+    let listed = BTreeMap::new();
     let (acme, card) = (ours(), reported_by(ADMIN));
+    let build = Asker {
+        board: Some(factory().id),
+        ..asker(&acme, &turn, &listed)
+    };
     let mut steps = Vec::new();
-    for (cites, permission) in [
-        (None, Permission::CardAccept),
-        (Some(actor(NOBODY)), Permission::CardAccept),
-        (Some(actor(ENGINEER)), Permission::CardAccept),
-        (None, Permission::CardEdit),
+    for permission in [
+        Permission::CardNote,
+        Permission::CardAccept,
+        Permission::CardEdit,
     ] {
-        let asker = Asker {
-            cites,
-            board: Some(factory().id),
-            ..asker(&acme, &turn, &listed)
-        };
-        let answer = judged(&empty, &asker, &[permission], &card).await.unwrap();
+        let answer = judged(&empty, &build, &[permission], &card).await.unwrap();
         steps.push(answer.err().map(|refused| refused.step));
     }
     let (beta, reader) = (organisation("beta"), person(ADMIN));
@@ -223,46 +217,8 @@ async fn a_turn_is_judged_on_its_kind_and_on_the_person_whom_it_cites() {
     let misused = judged(&empty, &elsewhere, &[Permission::CardRead], &card).await;
     empty.remove().await.unwrap();
 
-    assert_eq!(
-        steps,
-        [
-            Some(Step::Personal),
-            Some(Step::Given),
-            None,
-            Some(Step::Ceiling)
-        ]
-    );
+    assert_eq!(steps, [None, Some(Step::Ceiling), Some(Step::Ceiling)]);
     assert!(matches!(misused, Err(Failure::Misused(_))), "{misused:?}");
-}
-
-/// A person whose command cites another's words is judged on their own grants, whoever they cite, since a turn alone is judged as the person whom it cites.
-///
-/// Scenario: the policy lists one person as a reporter and another as an engineer; at the page, each asks to accept a card that they see, citing the other.
-///
-/// Expected behavior:
-/// - the reporter who cites the engineer is refused at the step `given`;
-/// - the engineer who cites the reporter is permitted.
-#[tokio::test]
-async fn a_person_who_cites_is_judged_on_their_own_grants() {
-    let empty = people().await;
-    let listed = BTreeMap::from([
-        (actor(NOBODY), Role::Reporter),
-        (actor(ENGINEER), Role::Engineer),
-    ]);
-    let (acme, card) = (ours(), reported_by(ADMIN));
-    let mut steps = Vec::new();
-    for (asks, cites) in [(NOBODY, ENGINEER), (ENGINEER, NOBODY)] {
-        let caller = person(asks);
-        let asker = Asker {
-            cites: Some(actor(cites)),
-            ..asker(&acme, &caller, &listed)
-        };
-        let answer = judged(&empty, &asker, &[Permission::CardAccept], &card).await;
-        steps.push(answer.unwrap().err().map(|refused| refused.step));
-    }
-    empty.remove().await.unwrap();
-
-    assert_eq!(steps, [Some(Step::Given), None]);
 }
 
 /// A person for whom a connector acts is judged on the grants that they hold.

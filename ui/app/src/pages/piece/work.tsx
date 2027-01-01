@@ -4,10 +4,10 @@ import { Side, Two } from "firstorder-kit/action";
 import { CommentBox } from "firstorder-kit/comment";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 
-import { RefusedAt, takes, writes } from "../../shell/holding.tsx";
+import { because, RefusedAt, takes, writes } from "../../shell/holding.tsx";
 import { Activity } from "./activity.tsx";
 import { BUTTONS, type Drawn, waits } from "./drawn.ts";
-import { help } from "./words.ts";
+import { help, unheld } from "./words.ts";
 
 /** Does nothing: Activity already stands, and no signed board draws what Trace opens. */
 function stay(): void {
@@ -38,7 +38,9 @@ export function Work({
   style,
 }: Drawn & { readonly style?: CSSProperties }): ReactElement {
   const { piece, acts } = port;
-  const { words, closing } = holding.held;
+  const { held, sending } = holding;
+  const { words, closing } = held;
+  const comment = { named: "comment", send: () => acts.comment(words), spent: { words: "" } };
   return (
     <section className="col" style={style} aria-label="The work">
       <Views port={port} width={width} holding={holding} />
@@ -46,11 +48,13 @@ export function Work({
       <CommentBox
         piece={piece.key}
         help={help(piece.standing)}
-        send={waits(piece.standing) || closing ? "quiet" : "primary"}
+        send={waits(piece) || closing ? "quiet" : "primary"}
+        sending={sending.get("comment")?.act}
+        off={because(unheld(port, "comment", "comment"))}
         size={BUTTONS[width]}
         value={words}
         onChange={writes(holding, (written) => ({ words: written }))}
-        onSend={takes(holding, "comment", () => acts.comment(words), { words: "" })}
+        onSend={takes(holding, "comment", comment)}
       />
       <RefusedAt at="comment" refusal={holding.refusal} />
     </section>

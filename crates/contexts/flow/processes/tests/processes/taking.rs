@@ -4,7 +4,7 @@
 use std::num::NonZeroU64;
 
 use firstorder_flow_processes::{
-    CARDS_A_BEAT, FailedTaking, LINES_A_BEAT, NotTaken, Rotation, Told, beat, run,
+    CARDS_A_BEAT, Calls, FailedTaking, LINES_A_BEAT, NotTaken, Rotation, Told, beat, run,
 };
 use flow_application::{ArrivalNumber, Dropped, Failure, Following, Taken, Taking};
 
@@ -42,7 +42,13 @@ async fn a_beat_takes_what_arrived_before_it_follows_and_advances() {
     let engine = StandIn::new(&[Some(lease(1))], &[card(1)], None)
         .arrived(&[Ok(taken(1)), Ok(taken(2)), nothing], 0);
 
-    let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
+    let beaten = beat(
+        &engine,
+        &mut None,
+        &mut Calls::default(),
+        &mut Rotation::default(),
+    )
+    .await;
 
     let holder = lease(1).number;
     assert_eq!(
@@ -79,7 +85,13 @@ async fn an_arrival_not_taken_holds_back_the_later_ones_alone() {
         let engine = StandIn::new(&[Some(lease(1))], &[card(1)], None)
             .arrived(&[first.clone(), Ok(taken(2))], 0);
 
-        let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
+        let beaten = beat(
+            &engine,
+            &mut None,
+            &mut Calls::default(),
+            &mut Rotation::default(),
+        )
+        .await;
 
         let did = worked(beaten);
         assert_eq!(did.taken, [first.map_err(failed)]);
@@ -131,7 +143,13 @@ async fn a_taking_that_finds_the_lease_anothers_ends_the_beat() {
     let engine = StandIn::new(&[Some(lease(1))], &[card(1)], None)
         .arrived(&[Ok(Taking::Superseded), Ok(taken(1))], 0);
 
-    let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
+    let beaten = beat(
+        &engine,
+        &mut None,
+        &mut Calls::default(),
+        &mut Rotation::default(),
+    )
+    .await;
 
     assert_eq!(engine.calls().last(), Some(&Call::Take(lease(1).number)));
     let did = worked(beaten);
@@ -153,7 +171,13 @@ async fn a_beat_takes_no_more_arrivals_than_it_advances_cards() {
     let waiting: Vec<_> = (1..=most + 5).map(|n| Ok(taken(n))).collect();
     let engine = StandIn::new(&[Some(lease(1))], &[card(1)], None).arrived(&waiting, 0);
 
-    let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
+    let beaten = beat(
+        &engine,
+        &mut None,
+        &mut Calls::default(),
+        &mut Rotation::default(),
+    )
+    .await;
 
     let did = worked(beaten);
     assert_eq!(
@@ -193,7 +217,13 @@ async fn a_beat_renews_its_lease_between_two_arrivals_or_takes_no_more() {
             .arrived(&[Ok(taken(1)), Ok(taken(2)), Ok(taken(3))], 10)
             .renewing(answer);
 
-        let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
+        let beaten = beat(
+            &engine,
+            &mut None,
+            &mut Calls::default(),
+            &mut Rotation::default(),
+        )
+        .await;
 
         assert_eq!(engine.calls()[2..], calls);
         let did = worked(beaten);
@@ -321,7 +351,13 @@ async fn a_taking_that_no_later_try_mends_is_kept_once_a_beat() {
             .arrived(&[first, Ok(taken(2))], 0)
             .untaken(Ok(Some(number(1))));
 
-        let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
+        let beaten = beat(
+            &engine,
+            &mut None,
+            &mut Calls::default(),
+            &mut Rotation::default(),
+        )
+        .await;
 
         assert_eq!(engine.calls()[2..2 + calls.len()], calls);
         assert_eq!(worked(beaten).set_aside, aside);
@@ -367,28 +403,29 @@ async fn the_loop_tells_an_arrival_set_aside_or_that_its_failure_was_not_kept() 
     }
 }
 
-/// A delivery that is dropped holds back no later arrival, and the loop tells how many were in each beat that took one, by why each was, after which it goes on to what was not taken: one count of those that name no pull, and one of those whose bodies could not be read, with each event's name once.
+/// A delivery that is dropped holds back no later arrival, and the loop tells how many were in each beat that took one, by why each was, after which it goes on to what was not taken: one count of those that name no pull, and one of those whose bodies could not be read, with each event's name and field at fault once.
 ///
-/// Scenario: an engine loops for three beats. The first takes a delivery that names no pull, an arrival, another delivery that names no pull, two of the event `push` and one of the event `issues` that could not be read, and then meets the store busy. The second takes an arrival alone, and the third one delivery that names no pull. No card is due.
+/// Scenario: an engine loops for three beats. The first takes a delivery that names no pull, an arrival, another delivery that names no pull, four that could not be read, two of the event `push` for its `ref`, one of the same for its `after` and one of the event `issues` for no field, and then meets the store busy. The second takes an arrival alone, and the third one delivery that names no pull. No card is due.
 ///
 /// Expected behavior:
-/// - of the first beat, the loop tells two deliveries that name no pull, then three that could not be read, of the events `issues` and `push`, and then the failed taking;
+/// - of the first beat, the loop tells two deliveries that name no pull, then four that could not be read, by `issues` alone and `push` with each of its two fields, and then the failed taking;
 /// - of the second it tells nothing, and of the third one delivery that names no pull, and nothing of one that could not be read; each with the organisation, and nothing more.
 #[tokio::test(start_paused = true)]
 async fn the_loop_counts_the_deliveries_dropped_once_a_beat_and_by_why() {
     let no_pull = || Ok(Taking::Dropped(Dropped::NoPull));
-    let unreadable = |event: &str| {
+    let unreadable = |event: &str, field| {
         let event = event.parse().unwrap();
-        Ok(Taking::Dropped(Dropped::Unreadable(event)))
+        Ok(Taking::Dropped(Dropped::Unreadable { event, field }))
     };
     let nothing = || Ok(Taking::Nothing);
     let takings = [
         no_pull(),
         Ok(taken(2)),
         no_pull(),
-        unreadable("push"),
-        unreadable("issues"),
-        unreadable("push"),
+        unreadable("push", Some("ref")),
+        unreadable("issues", None),
+        unreadable("push", Some("after")),
+        unreadable("push", Some("ref")),
         Err(BUSY),
         Ok(taken(7)),
         nothing(),
@@ -408,10 +445,14 @@ async fn the_loop_counts_the_deliveries_dropped_once_a_beat_and_by_why() {
     };
     let unread = Told::UnreadableDeliveries {
         organisation: acme(),
-        count: 3,
-        events: ["issues", "push"]
-            .map(|event| event.parse().unwrap())
-            .into(),
+        count: 4,
+        deliveries: [
+            ("issues", None),
+            ("push", Some("after")),
+            ("push", Some("ref")),
+        ]
+        .map(|(event, field)| (event.parse().unwrap(), field))
+        .into(),
     };
     let busy = Told::NotTaken {
         organisation: acme(),

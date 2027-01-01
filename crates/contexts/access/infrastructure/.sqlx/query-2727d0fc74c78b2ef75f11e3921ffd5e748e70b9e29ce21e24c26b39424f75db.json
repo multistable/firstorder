@@ -1,0 +1,91 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT member, app, installation, code,\n                (extract(epoch FROM kept) * 1000000)::bigint AS \"kept!\",\n                outcome, (extract(epoch FROM ended) * 1000000)::bigint AS ended\n            FROM consents WHERE org = $1::text AND id = $2 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "member",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "consents",
+            "name": "member"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "app",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "consents",
+            "name": "app"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "installation",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "consents",
+            "name": "installation"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "consents",
+            "name": "code"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "kept!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "outcome",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "consents",
+            "name": "outcome"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "ended",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      null,
+      true,
+      null
+    ]
+  },
+  "hash": "2727d0fc74c78b2ef75f11e3921ffd5e748e70b9e29ce21e24c26b39424f75db"
+}

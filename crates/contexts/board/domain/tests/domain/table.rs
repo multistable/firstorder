@@ -4,27 +4,28 @@
 #[cfg(test)]
 mod answers;
 #[cfg(test)]
-mod asked;
+pub(crate) mod asked;
 #[cfg(test)]
 mod automations;
 
 use std::num::NonZeroU32;
 
-use firstorder_board_domain::{Attempt, Author, Card, Given, decide};
+use firstorder_board_domain::{Attempt, Card, Given, decide};
 use serde_json::json;
 use wire::access::{Caller, Connector, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Addressee, Answer, Ask, AskKind, AskOption, AskWithdrawn, Assign, Attach, Check,
-    CheckState, Close, Closing, Command, Comment, ConfirmShown, Decline, Edit, EditComment,
-    HandBack, Holder, Link, LinkKind, Need, Note, Piece, Reopen, SetOwner, Split, Subject, Tag,
-    Take, Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
+    CheckState, Close, Closing, Command, Comment, ConfirmShown, Consult, Decline, Edit,
+    EditComment, HandBack, Link, LinkKind, Need, Note, Pause, Piece, Proof, Reopen, Resume,
+    SetOwner, Split, Subject, Tag, Take, Target, Unlink, Untag, Via, Waive, WithdrawAsk,
+    WithdrawComment,
 };
 use wire::log::Event;
-use wire::{Code, Open};
+use wire::{Code, Sample};
 
 use crate::fixtures::{
-    a_file, ada, apply, bug, create_bug, engineer, given, grace, id, in_role, now, person,
-    reporter, turn,
+    a_file, ada, apply, bug, create_bug, engineer, given, grace, id, in_role, now, pausable,
+    paused, person, reporter, turn,
 };
 
 /// What each command meets from each sort of caller of [`callers`], in their order: `ok` where it is written, else its refusal's code.
@@ -40,7 +41,7 @@ const TABLE: &[(&str, &str)] = &[
     ),
     (
         "accept",
-        "ok ok not_yours not_yours person_only person_only ok ok not_yours not_yours ok",
+        "ok ok not_yours not_yours person_only person_only person_only person_only not_yours not_yours ok",
     ),
     (
         "decline",
@@ -52,7 +53,7 @@ const TABLE: &[(&str, &str)] = &[
     ),
     (
         "reopen",
-        "ok ok not_yours not_yours ok not_yours not_yours not_yours not_yours not_yours ok",
+        "ok ok not_yours not_yours person_only not_yours not_yours not_yours not_yours not_yours ok",
     ),
     (
         "split",
@@ -64,7 +65,7 @@ const TABLE: &[(&str, &str)] = &[
     ),
     (
         "hand_back",
-        "ok ok not_yours not_yours ok not_yours taken taken not_yours not_yours ok",
+        "ok ok not_yours not_yours person_only not_yours taken taken not_yours not_yours ok",
     ),
     (
         "assign",
@@ -94,6 +95,14 @@ const TABLE: &[(&str, &str)] = &[
     (
         "untag",
         "ok ok not_yours not_yours ok not_yours ok ok not_yours not_yours ok",
+    ),
+    (
+        "pause",
+        "ok ok not_yours not_yours ok not_yours not_yours not_yours not_yours not_yours ok",
+    ),
+    (
+        "resume",
+        "ok ok not_yours not_yours ok not_yours not_yours not_yours not_yours not_yours ok",
     ),
     (
         "link",
@@ -126,7 +135,15 @@ const TABLE: &[(&str, &str)] = &[
     ),
     (
         "waive",
-        "ok ok not_yours not_yours person_only person_only ok person_only not_yours not_yours ok",
+        "ok ok not_yours not_yours person_only person_only person_only person_only not_yours not_yours ok",
+    ),
+    (
+        "proof",
+        "not_yours not_yours not_yours not_yours ok not_yours ok not_yours not_yours not_yours not_yours",
+    ),
+    (
+        "consult",
+        "not_yours not_yours not_yours not_yours not_yours not_yours ok not_yours not_yours not_yours not_yours",
     ),
 ];
 
@@ -165,15 +182,12 @@ fn card_command(name: &str) -> Option<Command> {
         }),
         "move" => Command::Move(wire::board::Move {
             to: wire::board::Role::Dropped,
-            cites: None,
         }),
         "accept" => Command::Accept(Accept {
             brief_revision: first,
-            cites: Some(id(30)),
         }),
         "decline" => Command::Decline(Decline {
             brief_revision: first,
-            cites: Some(id(32)),
             reason: "The reporter withdrew it.".to_owned(),
         }),
         "close" => Command::Close(Close {
@@ -229,6 +243,7 @@ fn word_command(name: &str) -> Option<Command> {
             ask: id(50),
             r#where: Via::Slack,
         }),
+        "consult" => Command::Consult(Consult::sample()),
         _ => return None,
     })
 }
@@ -239,6 +254,8 @@ fn mark_command(name: &str) -> Option<Command> {
     Some(match name {
         "tag" => Command::Tag(Tag { tag: tag("later") }),
         "untag" => Command::Untag(Untag { tag: tag("triage") }),
+        "pause" => Command::Pause(Pause { reason: None }),
+        "resume" => Command::Resume(Resume { reason: None }),
         "link" => link(41),
         "unlink" => Command::Unlink(Unlink {
             link: id(40),
@@ -256,14 +273,14 @@ fn mark_command(name: &str) -> Option<Command> {
             check: "lint".parse().unwrap(),
             subject: Subject::Card,
             reason: "It runs in the nightly job.".to_owned(),
-            cites: Some(id(30)),
         }),
+        "proof" => Command::Proof(Proof::sample()),
         _ => return None,
     })
 }
 
 /// Returns the command of the row `name`.
-fn command_for(name: &str) -> Command {
+pub(crate) fn command_for(name: &str) -> Command {
     card_command(name)
         .or_else(|| word_command(name))
         .or_else(|| mark_command(name))
@@ -350,67 +367,65 @@ fn pending_lint() -> Command {
     })
 }
 
-/// Returns the card that the row `name` is sent to: none for a create, the marked bug closed for a reopen, held by grace for a hand back, in working for a split, since a card that waits for a yes is not split, else the marked bug.
+/// Returns the card that the row `name` is sent to: none for a create, the marked bug closed by grace for a reopen, taken by her for a hand back, in working for a split, since a card that waits for a yes is not split, paused for a resume, else the marked bug.
 fn card_for(name: &str) -> Option<Card> {
     let card = marked();
+    let stopped_by_grace = |card, stop| {
+        let (stop, grace) = (
+            card_command(stop).unwrap(),
+            person(grace(), PersonRole::Engineer),
+        );
+        apply(Some(card), &stop, &grace, now(), &mut 20).0
+    };
     match name {
         "create" => None,
-        "reopen" => {
-            let mut seq = 20;
-            let close = card_command("close").unwrap();
-            apply(Some(card), &close, &engineer(), now(), &mut seq).0
-        }
-        "hand_back" => Some(Card {
-            holder: Open::Known(Holder::Person { actor: grace() }),
-            ..card
-        }),
+        "reopen" => stopped_by_grace(card, "close"),
+        "hand_back" => stopped_by_grace(card, "take"),
         "split" => Some(in_role(&card, wire::board::Role::Working)),
+        "resume" => Some(paused(card)),
         _ => Some(card),
     }
 }
 
-/// Returns the facts that the row `name` is decided with: the cited words' author for an acceptance, a decline and a waiver, the stored file for an attach, else the given facts.
+/// Returns the facts that the row `name` is decided with: the stored file for an attach, the tag `paused` for a pause, else the given facts.
 pub(crate) fn given_for(name: &str) -> Given {
-    let cited = |role| Given {
-        cited: Some(Author::Person(role)),
-        ..given()
-    };
     match name {
-        "accept" | "waive" => cited(PersonRole::Engineer),
-        "decline" => cited(PersonRole::Reporter),
         "attach" => Given {
             file: Some(a_file()),
             ..given()
         },
+        "pause" => pausable(),
         _ => given(),
     }
 }
 
+/// Returns what `command` meets on `card` from each sort of caller of [`callers`], by the facts `given`, as a row of [`TABLE`] writes it.
+fn met_by_each(card: Option<&Card>, command: &Command, given: &Given) -> String {
+    let met = |caller| match decide(card, command, caller, given, now()) {
+        Ok(_) => "ok".to_owned(),
+        Err(refusal) => json!(refusal.code()).as_str().unwrap().to_owned(),
+    };
+    callers().each_ref().map(met).join(" ")
+}
+
 /// Each command is sent by the callers that its row of the command table names, and by no other.
 ///
-/// Scenario: the bug in intake carries ada's comment and the reporter's, a plain tag, a link, ada's ask to everyone and a check that a build's turn set. Each sort of caller sends each of the 27 commands to it, to no card for a create, to the bug closed for a reopen, to the bug that grace holds for a hand back and to the bug in working for a split, each citing the words that its act needs.
+/// Scenario: the bug in intake carries ada's comment and the reporter's, a plain tag, a link, ada's ask to everyone and a check that a build's turn set. Each sort of caller sends each of the 31 commands to it, to no card for a create, to the bug that grace closed for a reopen, to the bug that grace holds for a hand back, to the bug in working for a split and to the bug paused for a resume.
 ///
 /// Expected behavior:
-/// - each command meets, from each sort of caller, what its row of `TABLE` says: `ok` from the callers that its row of the page's command table names, and a refusal from every other.
+/// - each command meets, from each sort of caller, what its row of `TABLE` says: `ok` from the callers that its row of the page's command table names, and a refusal from every other;
+/// - so ada's laptop is refused `person_only` when it reopens the bug that grace closed, and when it hands back the one that grace holds, since each asks whose the stop was.
 #[test]
 fn the_command_table_gives_each_command_to_its_callers() {
-    assert_eq!(TABLE.len(), 27);
+    assert_eq!(TABLE.len(), 31);
     for (name, expected) in TABLE {
         let command = command_for(name);
         let card = card_for(name);
         let given = given_for(name);
 
-        let met: Vec<String> = callers()
-            .iter()
-            .map(
-                |caller| match decide(card.as_ref(), &command, caller, &given, now()) {
-                    Ok(_) => "ok".to_owned(),
-                    Err(refusal) => json!(refusal.code()).as_str().unwrap().to_owned(),
-                },
-            )
-            .collect();
+        let met = met_by_each(card.as_ref(), &command, &given);
 
-        assert_eq!(met.join(" "), *expected, "{name}");
+        assert_eq!(met, *expected, "{name}");
     }
 }
 
@@ -434,18 +449,10 @@ fn an_ask_for_the_reporters_of_duplicates_is_an_engineers_to_answer() {
         words: None,
     });
 
-    let met: Vec<String> = callers()
-        .iter()
-        .map(
-            |caller| match decide(Some(&card), &answer, caller, &given(), now()) {
-                Ok(_) => "ok".to_owned(),
-                Err(refusal) => json!(refusal.code()).as_str().unwrap().to_owned(),
-            },
-        )
-        .collect();
+    let met = met_by_each(Some(&card), &answer, &given());
 
     assert_eq!(
-        met.join(" "),
+        met,
         "ok ok not_yours not_yours ok not_yours not_yours not_yours not_yours not_yours ok"
     );
 }

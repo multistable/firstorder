@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Checks: who may set a check's state and who may waive it, judged by one guard for both commands.
 
-use firstorder_board_domain::{Attempt, Author, Card, Given, decide};
+use firstorder_board_domain::{Attempt, Card, Given, decide, evolve};
 use serde_json::json;
 use wire::access::{Caller, Connector, Kind, Role as PersonRole};
 use wire::board::{
-    Check, CheckSet, CheckState, CheckWaived, Command, Comment, Role, Split, Subject, Waive,
+    Assign, Check, CheckSet, CheckState, CheckWaived, Command, Proof, Role, Split, Subject, Waive,
 };
 use wire::log::Event;
-use wire::{Code, Open};
+use wire::{Code, Open, Sample};
 
 use crate::fixtures::{
-    ada, apply, bug, code_of, engineer, given, grace, id, in_role, now, person, reporter, turn,
+    ada, apply, bug, code_of, engineer, entry, given, grace, id, in_role, now, person, reporter,
+    turn,
 };
 
 /// Returns a `check` of `name` in `state`, said of the card.
@@ -25,13 +26,12 @@ fn check(name: &str, state: CheckState) -> Command {
     })
 }
 
-/// Returns a waiver of `name`, citing the engineer's comment.
+/// Returns a waiver of `name`.
 fn waive(name: &str) -> Command {
     Command::Waive(Waive {
         check: name.parse().unwrap(),
         subject: Subject::Card,
         reason: "It runs in the nightly job instead.".to_owned(),
-        cites: Some(id(30)),
     })
 }
 
@@ -101,7 +101,7 @@ fn table() -> [(&'static str, Caller, &'static str); 10] {
         (
             "a build's turn",
             turn(Kind::Build, Attempt::Live),
-            "person_only person_only never_waivable bad_request ok ok not_yours never_waivable ok",
+            "person_only person_only never_waivable bad_request ok ok not_yours person_only person_only",
         ),
         (
             "an investigation's turn",
@@ -121,20 +121,12 @@ fn table() -> [(&'static str, Caller, &'static str); 10] {
     ]
 }
 
-/// Returns the bug, ada its engineer, with the engineer's comment, `ci` and `review` pending as the platform set them, and `lint` pending as a build's turn set it.
+/// Returns the bug, ada its engineer, with `ci` and `review` pending as the platform set them, and `lint` pending as a build's turn set it.
 fn checked() -> Card {
     let mut seq = 1;
-    let said = Command::Comment(Comment {
-        comment: id(30),
-        body: "Skip lint here: it runs in the nightly job.".to_owned(),
-        to: None,
-        private: None,
-        reply_to: None,
-    });
     let build = turn(Kind::Build, Attempt::Live);
-    let (card, _) = apply(Some(bug().0), &said, &engineer(), now(), &mut seq);
     let (card, _) = apply(
-        card,
+        Some(bug().0),
         &check("ci", CheckState::Pending),
         &platform(),
         now(),
@@ -162,25 +154,22 @@ fn checked() -> Card {
 
 /// One guard judges `check` and `waive` for every sort of caller: no agent sets `ci`, `signoff` or `approval`, no one waives them or says that they are not needed, `check` never waives, and only the actor that first set a check sets its state after.
 ///
-/// Scenario: the bug, ada its engineer, carries an engineer's comment, `ci` and `review` pending as the platform set them, and `lint` pending as a build's turn set it. Each sort of caller sends nine commands: `ci` passed, `signoff` passed, `ci` not needed, `lint` waived, `lint` not needed, `lint` passed, `review` passed, a waiver of `ci` and a waiver of `lint`, each waiver citing the engineer's comment.
+/// Scenario: the bug, ada its engineer, carries `ci` and `review` pending as the platform set them, and `lint` pending as a build's turn set it. Each sort of caller sends nine commands: `ci` passed, `signoff` passed, `ci` not needed, `lint` waived, `lint` not needed, `lint` passed, `review` passed, a waiver of `ci` and a waiver of `lint`.
 ///
 /// Expected behavior:
 /// - each command meets what the test's table says for its caller;
 /// - the card's engineer and an owner set `signoff` passed, which no one had set, and waive `lint`, but are refused `not_yours` on `ci`, `lint` and `review`, which others first set;
 /// - the platform is refused `not_yours` on `signoff`, which is the card's engineer's or an owner's alone;
-/// - a laptop and a build's turn are refused `person_only` on `ci` and `signoff`;
+/// - a laptop and a build's turn are refused `person_only` on `ci` and `signoff`, and on each waiver;
 /// - everyone is refused `never_waivable` on `ci` not needed, and on a waiver of `ci` where they may waive at all;
 /// - `check` of `lint` as waived is refused `bad_request`, whoever may set a check;
 /// - only the build's turn, which first set `lint`, sets its state, and only the platform, which first set `ci` and `review`, sets theirs: the others who may set a check are refused `not_yours`;
-/// - a reporter, a guest, an investigation's turn and an extension set no check, and only an engineer, an owner or a build's turn that cites an engineer waives one;
-/// - the platform's `ci` passed, the build's `lint` not needed and its waiver of `lint` each write their one event, whole.
+/// - a reporter, a guest, an investigation's turn and an extension set no check, and only an engineer or an owner waives one;
+/// - the platform's `ci` passed, the build's `lint` not needed and the engineer's waiver of `lint` each write their one event, whole.
 #[test]
 fn one_guard_judges_a_checks_state_and_its_waiver_for_every_sort_of_caller() {
     let card = checked();
-    let given = Given {
-        cited: Some(Author::Person(PersonRole::Engineer)),
-        ..given()
-    };
+    let given = given();
     let commands = [
         check("ci", CheckState::Passed),
         check("signoff", CheckState::Passed),
@@ -213,12 +202,12 @@ fn one_guard_judges_a_checks_state_and_its_waiver_for_every_sort_of_caller() {
         Ok(vec![set("lint", CheckState::NotNeeded)])
     );
     assert_eq!(
-        met(&card, &commands[8], &build, &given),
+        met(&card, &commands[8], &engineer(), &given),
         Ok(vec![Event::CheckWaived(CheckWaived {
             check: "lint".parse().unwrap(),
             subject: Open::Known(Subject::Card),
             reason: "It runs in the nightly job instead.".to_owned(),
-            cites: Some(id(30)),
+            cites: None,
         })])
     );
 }
@@ -280,46 +269,51 @@ fn a_signoff_is_set_by_the_cards_engineer_or_an_owner_alone() {
     );
 }
 
-/// A waiver's refusal speaks of waiving a check, never of accepting a card.
+/// A sign-off is settled by whoever may sign off today, the card's engineer or an owner, whoever set it first, since nobody runs it; every other check keeps its first setter, who runs it.
 ///
-/// Scenario: the reporter comments on the bug of [`checked`], and a build's turn waives `lint`, citing the reporter's words.
+/// Scenario: ada, the bug's engineer, sets `signoff` pending, and `demo` too; grace, another engineer, sets each passed; the bug is assigned to grace, and she and then ada set each passed. On the bug with ada its engineer, an owner sets `signoff` rejected, and ada sets it passed.
 ///
 /// Expected behavior:
-/// - the waiver is refused `not_an_engineer`, saying that only an engineer's words waive a check.
+/// - of `signoff`, grace is refused `not_yours` while ada is the bug's engineer, and sets it passed once she is; ada is then refused;
+/// - of `demo`, grace is refused `not_yours` before and after, and ada sets it passed;
+/// - ada sets passed the sign-off that the owner rejected.
 #[test]
-fn a_waivers_refusal_says_that_only_an_engineers_words_waive_a_check() {
-    let mut seq = 10;
-    let said = Command::Comment(Comment {
-        comment: id(31),
-        body: "Skip lint.".to_owned(),
-        to: None,
-        private: None,
-        reply_to: None,
-    });
-    let the_reporter = person(reporter(), PersonRole::Reporter);
-    let (card, _) = apply(Some(checked()), &said, &the_reporter, now(), &mut seq);
-    let waiver = Command::Waive(Waive {
-        check: "lint".parse().unwrap(),
-        subject: Subject::Card,
-        reason: "It runs in the nightly job instead.".to_owned(),
-        cites: Some(id(31)),
-    });
-    let given = Given {
-        cited: Some(Author::Person(PersonRole::Reporter)),
-        ..given()
-    };
-    let build = turn(Kind::Build, Attempt::Live);
-
-    let refusal = decide(card.as_ref(), &waiver, &build, &given, now()).unwrap_err();
-
-    assert_eq!(
-        (code_of(&refusal), refusal.to_string()),
-        (
-            Code::NotAnEngineer,
-            "The cited words are not an engineer's, and only an engineer's words waive a check."
-                .to_owned()
-        )
+fn a_signoff_is_settled_by_whoever_may_sign_off_today_whoever_set_it_first() {
+    let (hers, owner) = (
+        person(grace(), PersonRole::Engineer),
+        person(id(5), PersonRole::Owner),
     );
+    let on = |card: Card, command: &Command, caller: &Caller| {
+        let (card, _) = apply(Some(card), command, caller, now(), &mut 10);
+        card.unwrap()
+    };
+    let passed = |name: &str, card: &Card, caller: &Caller| {
+        met(card, &check(name, CheckState::Passed), caller, &given())
+    };
+    let assign = Command::Assign(Assign { engineer: grace() });
+    let refused = || Err("not_yours".to_owned());
+    let made = |name: &str| Ok(vec![set(name, CheckState::Passed)]);
+
+    let pending = ["signoff", "demo"]
+        .into_iter()
+        .fold(checked(), |card, name| {
+            on(card, &check(name, CheckState::Pending), &engineer())
+        });
+    let assigned = on(pending.clone(), &assign, &engineer());
+    let rejected = check("signoff", CheckState::Rejected);
+    let rejected = on(checked(), &rejected, &owner);
+    let told = |name: &str| {
+        [
+            (&pending, &hers),
+            (&assigned, &hers),
+            (&assigned, &engineer()),
+        ]
+        .map(|(card, caller)| passed(name, card, caller))
+    };
+
+    assert_eq!(told("signoff"), [refused(), made("signoff"), refused()]);
+    assert_eq!(told("demo"), [refused(), refused(), made("demo")]);
+    assert_eq!(passed("signoff", &rejected, &engineer()), made("signoff"));
 }
 
 /// A `check` that would waive and a `split` with no piece are requests that the board cannot take as they are written: each is refused `bad_request`, whose sentence says what was wrong and what to send instead.
@@ -350,7 +344,7 @@ fn a_check_that_would_waive_and_a_split_without_a_piece_are_refused_bad_request(
         met(&split, &engineer()),
     ];
 
-    let let_go = "`check` never sets `waived`: a check is let go by `waive`, which takes the check's subject, its name, `lint`, and a reason. An engineer sends `waive`, or a build's turn that cites an engineer's words; any other caller asks an engineer.";
+    let let_go = "`check` never sets `waived`: a check is let go by `waive`, which takes the check's subject, its name, `lint`, and a reason. An engineer sends `waive`; any other caller asks an engineer.";
     assert_eq!(
         met,
         [
@@ -362,4 +356,104 @@ fn a_check_that_would_waive_and_a_split_without_a_piece_are_refused_bad_request(
             ),
         ]
     );
+}
+
+/// No check is named `proof`, in any state and by anyone who sets checks, so that a check's state is never read as what ran on a change: each is refused, and told the command that says it.
+///
+/// Scenario: on the bug, an engineer, their laptop, a build's turn and the platform each set the check `proof`, passed and then pending; an investigation's turn, which sets no check, sets it too.
+///
+/// Expected behavior:
+/// - each of the four is refused `bad_request`, in a sentence that names the command `proof` and who sends it;
+/// - the investigation's is refused `not_yours`, as each check of its is.
+#[test]
+fn no_check_is_named_proof() {
+    let card = bug().0;
+    let laptop = Caller::Laptop {
+        actor: ada(),
+        role: PersonRole::Engineer,
+    };
+    let build = turn(Kind::Build, Attempt::Live);
+    let sentence = "No check is named `proof`: say what ran on the card's change by the command `proof`, with one entry for each repository. An engineer's laptop sends it, or a build's turn.";
+
+    for caller in [engineer(), laptop, build, platform()] {
+        for state in [CheckState::Passed, CheckState::Pending] {
+            let set = decide(
+                Some(&card),
+                &check("proof", state),
+                &caller,
+                &given(),
+                now(),
+            );
+            let refused = set.map_err(|refusal| (code_of(&refusal), refusal.to_string()));
+            assert_eq!(
+                refused,
+                Err((Code::BadRequest, sentence.to_owned())),
+                "{caller:?} {state:?}"
+            );
+        }
+    }
+    assert_eq!(
+        met(
+            &card,
+            &check("proof", CheckState::Passed),
+            &turn(Kind::Investigate, Attempt::Live),
+            &given()
+        ),
+        Err("not_yours".to_owned())
+    );
+}
+
+/// A check named `proof` that a card holds already, from a release that took the name, stays on its card as it was: nobody sets it again, the actor that set it among them, and an engineer's waiver lets it go.
+///
+/// Scenario: the log of the bug holds the check `proof`, pending, as a build's turn set it, and then a proof that a laptop gave. The turn sets the check passed; and an engineer waives it.
+///
+/// Expected behavior:
+/// - the card holds the check as its line says it, its setter the turn's actor;
+/// - the turn is refused `bad_request`;
+/// - the waiver writes `check.waived` and nothing else, and the card then holds the check as waived.
+#[test]
+fn a_check_named_proof_that_a_card_holds_already_is_let_go_by_a_waiver_alone() {
+    let build = turn(Kind::Build, Attempt::Live);
+    let laptop = Caller::Laptop {
+        actor: ada(),
+        role: PersonRole::Engineer,
+    };
+    let kept = set("proof", CheckState::Pending);
+    let mut seq = 2;
+    let card = evolve(Some(bug().0), &entry(seq, &build, now(), &kept));
+    let given_one = Command::Proof(Proof::sample());
+    let card = apply(card, &given_one, &laptop, now(), &mut seq).0.unwrap();
+    let waiver = Command::Waive(Waive {
+        check: "proof".parse().unwrap(),
+        subject: Subject::Card,
+        reason: "The card's proof says what ran.".to_owned(),
+    });
+
+    let again = met(&card, &check("proof", CheckState::Passed), &build, &given());
+    let (after, written) = apply(Some(card.clone()), &waiver, &engineer(), now(), &mut seq);
+
+    let on: Vec<_> = card
+        .checks
+        .iter()
+        .map(|on| (on.setter, Event::CheckSet(on.set.clone())))
+        .collect();
+    assert_eq!(on, [(*build.actor(), kept)]);
+    assert_eq!(again, Err("bad_request".to_owned()));
+    let events: Vec<Event> = written.into_iter().map(|line| line.event).collect();
+    assert_eq!(
+        events,
+        [Event::CheckWaived(CheckWaived {
+            check: "proof".parse().unwrap(),
+            subject: Open::Known(Subject::Card),
+            reason: "The card's proof says what ran.".to_owned(),
+            cites: None,
+        })]
+    );
+    let states: Vec<_> = after
+        .unwrap()
+        .checks
+        .into_iter()
+        .map(|on| on.set.state)
+        .collect();
+    assert_eq!(states, [Open::Known(CheckState::Waived)]);
 }

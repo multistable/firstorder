@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The client, and the calls of the cards, the read of the policy, the calls of a pool's runner and those of what runs a turn, each answered with the type that it asks for or with the refusal whole.
+//! The client, and the calls of the cards, the reads of the policy, of the repositories and of who the caller is, the calls of a pool's runner and those of what runs a turn, each answered with the type that it asks for or with the refusal whole.
 
 use std::fmt::{self, Debug, Formatter};
 use std::num::NonZeroU32;
@@ -7,16 +7,18 @@ use std::num::NonZeroU32;
 use serde::de::DeserializeOwned;
 use serde::{Serialize, Serializer};
 use serde_json::Value;
-use wire::Envelope;
+use wire::access::CallerView;
 use wire::board::{
     AsksPage, CardFilter, CardId, CardView, CardsPage, Command, CommandKey, Committed, Create, Seq,
+    TurnCard,
 };
 use wire::flow::{
-    Acknowledged, ClaimAnswer, ClaimCall, EndCall, RegisterCall, ReportAnswer, ReportCall,
+    Acknowledged, CardWhy, ClaimAnswer, ClaimCall, EndCall, RegisterCall, ReportAnswer, ReportCall,
     RetireCall, ReturnAnswer, ReturnCall, TurnNumber,
 };
-use wire::object::Id;
+use wire::object::{Id, Object};
 use wire::policy::PolicyWhole;
+use wire::{Code, Envelope, Page};
 
 use crate::call::{Call, Response, Stop, Transport};
 
@@ -89,13 +91,35 @@ impl<'a> Client<'a> {
         })
     }
 
-    /// Returns the card that `card` names, by its id or its key, as the caller sees it.
+    /// Returns the card that `card` names, by its id or its key, as the caller sees it. A turn reads its own card and no other, by its id.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create); and, before any call, `no_turn` where a turn calls and `card` is not its own card's id.
+    pub fn card(&self, card: &str) -> Result<Read<CardView>, Box<Stop>> {
+        let call = Call::Read { card };
+        let Some(own) = self.transport.attempt() else {
+            return self.called(&call);
+        };
+        let own = own.card.to_string();
+        if card != own {
+            return Err(Box::new(not_its_own(card, &own)));
+        }
+        let Read { value, mut written } = self.called::<TurnCard>(&call)?;
+        let written = written.get_mut("card").map(Value::take);
+        Ok(Read {
+            value: value.card,
+            written: written.unwrap_or_default(),
+        })
+    }
+
+    /// Returns why the card waits that `card` names, by its id or its key.
     ///
     /// # Errors
     ///
     /// As [`create`](Self::create).
-    pub fn card(&self, card: &str) -> Result<Read<CardView>, Box<Stop>> {
-        self.called(&Call::Read { card })
+    pub fn why(&self, card: &str) -> Result<Read<CardWhy>, Box<Stop>> {
+        self.called(&Call::Why { card })
     }
 
     /// Returns a page of the open cards that the caller reads, narrowed by `filter`, `limit` of them at the most: the newest first, from the one after that which the line `after` created, or from the newest where it is absent; and beside it the counts of the whole list.
@@ -137,6 +161,37 @@ impl<'a> Client<'a> {
     /// As [`create`](Self::create); among the server's refusals, `not_permitted` with the first of the permissions of the read that the caller lacks.
     pub fn policy(&self) -> Result<Read<PolicyWhole>, Box<Stop>> {
         self.called(&Call::Policy)
+    }
+
+    /// Returns whom the server takes the caller for, by the token that it is called with: their organisation, their sort, their actor, and when the token ends.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create); among the server's refusals, `not_signed_in` for a token that it does not keep, and `token_ended` for one that has ended.
+    pub fn caller(&self) -> Result<Read<CallerView>, Box<Stop>> {
+        self.called(&Call::Caller)
+    }
+
+    /// Returns a page of the repositories that the policy in force of the caller's organisation lists, each as an object, `limit` of them at the most: in the order of their ids, from the one after `after`, or from the first where it is absent. Each spec is read as it came, so that one of a newer server is read too.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create).
+    pub fn repositories(
+        &self,
+        after: Option<&Id>,
+        limit: usize,
+    ) -> Result<Read<Page<Object<Value>>>, Box<Stop>> {
+        self.called(&Call::Repositories { after, limit })
+    }
+
+    /// Returns the repository `repository`, as the policy in force of the caller's organisation says it, its spec read as it came, as [`repositories`](Self::repositories) reads each.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create); among the server's refusals, `no_object` where the policy lists none of that id.
+    pub fn repository(&self, repository: &Id) -> Result<Read<Object<Value>>, Box<Stop>> {
+        self.called(&Call::Repository { repository })
     }
 
     /// Makes the call `register` of `pool`, as `call` says, and returns that it was taken.
@@ -209,7 +264,11 @@ impl<'a> Client<'a> {
 
     /// Returns what the server answered `call` with: its result, read as `R` and as written, or its refusal whole. An envelope whose result does not read as `R` is no answer to the call, as a body that is no envelope is not.
     fn called<R: DeserializeOwned>(&self, call: &Call<'_>) -> Result<Read<R>, Box<Stop>> {
-        let Response { body, unread } = self.transport.call(call)?;
+        let Response {
+            status: _,
+            body,
+            unread,
+        } = self.transport.call(call)?;
         let Ok(envelope) = serde_json::from_slice::<Envelope<Value>>(&body) else {
             return Err(Box::new(unread));
         };
@@ -221,4 +280,17 @@ impl<'a> Client<'a> {
             Err(_) => Err(Box::new(unread)),
         }
     }
+}
+
+/// Returns the refusal of a turn's read of the card that it names as `card`, where its own has the id `own`: its fix is the line that reads the turn's own.
+fn not_its_own(card: &str, own: &str) -> Stop {
+    Stop::new(
+        Code::NoTurn,
+        &format!(
+            "The line reads the card `{card}`, and a turn reads its own card and no other, by that card's id."
+        ),
+        &format!(
+            "Run `firstorder card show {own}`, and name the turn's card by that id in each line."
+        ),
+    )
 }

@@ -47,6 +47,21 @@ async fn a_pool_kept_with_none_active_has_none_until_one_is_kept_as_the_callers_
     empty.remove().await.unwrap();
 }
 
+/// How a pool proves itself is read by its id, in its own organisation alone, with the store's time, and in no unit of the caller's.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the callers' database role; and on another, as the migrations', which no row rule binds.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists, under both.
+#[tokio::test]
+async fn a_pools_proof_is_read_by_itself_with_the_time_under_each_database_role() {
+    for role in [DatabaseRole::Callers, DatabaseRole::Migrations] {
+        let empty = Empty::create_as(role).await.unwrap();
+        suite::a_pools_proof_is_read_by_itself_with_the_time(&empty).await;
+        empty.remove().await.unwrap();
+    }
+}
+
 /// A pause is kept whole, who, why where they said it, since when and by which line, until it is resumed; and a unit dropped changes none.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the callers' database role.

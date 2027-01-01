@@ -9,17 +9,19 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use board_infrastructure::PostgresStore;
-use board_infrastructure::testing::Empty;
+use board_infrastructure::testing::{DatabaseRole, Empty, bound_to};
 use firstorder_board_application::{
-    Addressed, Judging, Sender, Sent, Store, access, follow, keep_policy_files,
+    Addressed, Declared, Judging, MayRead, Sender, Sent, Store, access, follow, keep_policy_files,
 };
 use wire::Refusal;
-use wire::access::{At, Caller, GrantGiven, GrantId, OrganisationId, Role, Surface, To};
+use wire::access::{
+    At, Caller, Classification, GrantGiven, GrantId, OrganisationId, Role, Surface, To,
+};
 use wire::board::{
     ActorId, BoardId, CardId, CardView, Command, CommandKey, Comment, CommentId, Committed, Create,
-    PolicyNumber, Seq,
+    PolicyNumber, Seq, TagId,
 };
-use wire::policy::{Policy, default_board};
+use wire::policy::{Hold, Policy, Stops, default_board};
 
 /// The organisation of every caller of the tests.
 pub(crate) const ORGANISATION: &str = "acme";
@@ -121,7 +123,13 @@ pub(crate) async fn kept(boards: &[&str]) -> Empty {
     empty
 }
 
-/// Returns the policy that states `boards`, the first that the store keeps, as its caller holds it: the person of [`person`] an engineer, and the one of [`first_owner`] its owner.
+/// What the turns of a team may read whose policy lets an investigation read internal data alone, as a build does: none of its words is held.
+const INTERNAL_ALONE: MayRead = MayRead {
+    build: Classification::Internal,
+    investigate: Classification::Internal,
+};
+
+/// Returns the policy that states `boards`, the first that the store keeps, as its caller holds it: the person of [`person`] an engineer, and the one of [`first_owner`] its owner; and every turn one that reads internal data alone, so that none of its words is held.
 pub(crate) fn judging(boards: &[&str]) -> Judging {
     let policy = Policy::read(&files(boards)).unwrap();
     Judging {
@@ -131,10 +139,26 @@ pub(crate) fn judging(boards: &[&str]) -> Judging {
         boards: policy.boards.in_force(default_board()),
         tags: BTreeMap::new(),
         engineers: Vec::new(),
+        may_read: INTERNAL_ALONE,
         listed: BTreeMap::from([(person(), Role::Engineer), (first_owner(), Role::Owner)]),
         roles: BTreeMap::from([(person(), Role::Engineer), (first_owner(), Role::Owner)]),
         first_owner: Some(first_owner()),
     }
+}
+
+/// Returns the tag `paused` as a policy declares it, by its id: a hold of turns and nothing else.
+pub(crate) fn paused_tag() -> (TagId, Declared) {
+    let declared = Declared {
+        group: None,
+        setters: Vec::new(),
+        route: None,
+        card_type: None,
+        acceptance: None,
+        hold: Some(Hold { what: Stops::Turns }),
+        runner: None,
+        requires: Vec::new(),
+    };
+    ("paused".parse().unwrap(), declared)
 }
 
 /// Returns `judging` with its board `closed` closed, and every other open: where it states no such board, every one is open.
@@ -301,6 +325,14 @@ pub(crate) async fn viewed<S: Store>(
         caller,
     };
     firstorder_board_application::view(store, access, judging, &sender, named).await
+}
+
+/// Returns the store of `empty` run as the platform's database role.
+pub(crate) fn platforms(empty: &Empty) -> PostgresStore {
+    PostgresStore::new(bound_to(
+        empty.as_role(DatabaseRole::Platform),
+        &"test".parse().unwrap(),
+    ))
 }
 
 /// Returns the log's head, as a follower reads it.

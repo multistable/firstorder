@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoint that makes a pool, asked over HTTP, on a stand-in for the making: in what order it reads a request, how much of a body it takes, and what each of its refusals says to do, among them what no caller of the program meets yet, since a laptop makes the first pool alone, and what no test has the program's stores do. The endpoint over those stores is in the test target `firstorder`, in `endpoints/pools.rs`.
+//! The endpoint that makes a pool, asked over HTTP, on a stand-in for the making: in what order it reads a request, of a laptop's and of a page's alike, how much of a body it takes, and what each of its refusals says to do, among them what no test has the program's stores do. The endpoint over those stores is in the test target `firstorder`, in `endpoints/pools.rs`.
 
 use std::future::ready;
 use std::net::SocketAddr;
@@ -7,8 +7,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use access_domain::TokenType;
+use axum::http::Uri;
+use board_application::SignedIn;
+use firstorder_http::PublicAddress;
 use flow_api::making;
-use flow_application::{Failure, MakingAsked, NoBearer, PoolMaker, Token};
+use flow_application::{
+    Failure, MakingAsked, NoBearer, NoSignIn, PoolMaker, SignInSecret, Token, Unmade,
+};
 use serde_json::{Value, json};
 use wire::board::ActorId;
 use wire::object::{Id, PoolSpec};
@@ -23,6 +28,12 @@ const LIVE: u8 = 1;
 /// The byte that the laptop's token of `local` that has ended is made of.
 const ENDED: u8 = 2;
 
+/// What the browser of a person of `local` holds, that is signed in.
+const SIGNED_IN: &str = "local_sssssssssssssssssssssssssssssssssssssssssss";
+
+/// What a browser of `local` holds whose sign-in is there no more.
+const GONE: &str = "local_ggggggggggggggggggggggggggggggggggggggggggg";
+
 /// What the stand-in does with a pool that it is asked for.
 #[derive(Clone)]
 enum Does {
@@ -30,13 +41,13 @@ enum Does {
     Keeps,
     /// It says that its caller may not make one.
     Refuses,
-    /// It fails so.
-    Fails(Failure),
-    /// It fails so before any pool is asked for, as it looks the token up.
+    /// It makes none, or does not know that it made one, for this reason.
+    Fails(Unmade),
+    /// It fails so before any pool is asked for, as it looks the token or the sign-in up.
     KnowsNobody(Failure),
 }
 
-/// The making of `local`'s pools, which keeps a live laptop's token and one that has ended; and it would take a pool's token, or an automation's, made of the same bytes as one of those for that one, so that an endpoint that handed one on would be seen. It counts the pools that it was asked for.
+/// The making of `local`'s pools, which keeps the sign-in of one browser, a live laptop's token and one that has ended; and it would take a pool's token, or an automation's, made of the same bytes as one of those for that one, so that an endpoint that handed one on would be seen. It counts the pools that it was asked for.
 #[derive(Clone)]
 struct Standing {
     /// What it does.
@@ -49,14 +60,14 @@ impl PoolMaker for Standing {
     fn maker_of(
         &self,
         shown: &Token,
-    ) -> impl Future<Output = Result<Result<ActorId, NoBearer>, Failure>> + Send {
+    ) -> impl Future<Output = Result<Result<SignedIn, NoBearer>, Failure>> + Send {
         let is = |byte| {
             [TokenType::Laptop, TokenType::Pool, TokenType::Automation]
                 .into_iter()
                 .any(|r#type| shown.hash() == token(r#type, "local", byte).hash())
         };
         let bearer = if is(LIVE) {
-            Ok(ActorId::numbered(1))
+            Ok(SignedIn::Laptop(ActorId::numbered(1)))
         } else if is(ENDED) {
             Err(NoBearer::Ended)
         } else {
@@ -68,12 +79,26 @@ impl PoolMaker for Standing {
         })
     }
 
+    fn maker_at_a_page(
+        &self,
+        secret: &SignInSecret,
+    ) -> impl Future<Output = Result<Result<SignedIn, NoSignIn>, Failure>> + Send {
+        let kept = secret.written() == SIGNED_IN.trim_start_matches("local_");
+        let person = SignedIn::Page(ActorId::numbered(1));
+        ready(match &self.does {
+            Does::KnowsNobody(failure) => Err(failure.clone()),
+            Does::Keeps | Does::Refuses | Does::Fails(_) => {
+                Ok(kept.then_some(person).ok_or(NoSignIn::Gone))
+            }
+        })
+    }
+
     fn make(
         &self,
-        _: ActorId,
+        _: SignedIn,
         _: &Id,
         _: PoolSpec,
-    ) -> impl Future<Output = Result<MakingAsked, Failure>> + Send {
+    ) -> impl Future<Output = Result<MakingAsked, Unmade>> + Send {
         self.asked.fetch_add(1, Ordering::Relaxed);
         ready(match &self.does {
             Does::Keeps => Ok(MakingAsked::Kept),
@@ -81,12 +106,13 @@ impl PoolMaker for Standing {
                 let refusal = Refusal::new(Code::NotPermitted, "This caller may not do this.");
                 Ok(MakingAsked::NotPermitted(Box::new(refusal)))
             }
-            Does::Fails(failure) | Does::KnowsNobody(failure) => Err(failure.clone()),
+            Does::Fails(why) => Err(why.clone()),
+            Does::KnowsNobody(failure) => Err(Unmade::Failed(failure.clone())),
         })
     }
 }
 
-/// Serves the endpoint over a stand-in that does `does`, while `asking` asks it at the address that it is handed; and returns what `asking` returns, and how many pools the stand-in was asked for.
+/// Serves the endpoint, whose pages people open at `https://cards.example`, over a stand-in that does `does`, while `asking` asks it at the address that it is handed; and returns what `asking` returns, and how many pools the stand-in was asked for.
 async fn stood<T: Send + 'static>(
     does: Does,
     asking: impl FnOnce(SocketAddr) -> T + Send + 'static,
@@ -96,7 +122,8 @@ async fn stood<T: Send + 'static>(
         does,
         asked: Arc::clone(&asked),
     };
-    let answers = served(making(move |_| standing.clone()), asking).await;
+    let public = PublicAddress::read(&Uri::from_static("https://cards.example"));
+    let answers = served(making(move |_| standing.clone(), public), asking).await;
     (answers, asked.load(Ordering::Relaxed))
 }
 
@@ -185,6 +212,81 @@ async fn a_making_that_breaks_two_steps_is_refused_by_the_first() {
     assert_eq!(asked, 0);
 }
 
+/// A making from a page is read in the same order as a laptop's, and is refused before all else where it does not come from a page of the program's own; and each refusal of the browser says what its person does, and of no token.
+///
+/// Scenario: over a stand-in that has every pool already, a browser that is signed in to `local` asks for `main` with the words `no JSON`, from a page elsewhere; for a pool `No_Id` at the address of `beta`; and then for that pool of `local`; one whose sign-in is gone asks for `main`, with those words; the first asks for `main`, with an empty object; and then for the same over a stand-in whose store is busy as it looks the sign-in up.
+///
+/// Expected behavior:
+/// - they are 422 `bad_request`, 404 `no_organisation`, 422 `bad_ref`, 401 `not_signed_in`, 409 `already_exists` and 503 `busy`, in the sentences and with the fixes that this test writes out;
+/// - the fifth alone is asked for as a pool.
+#[tokio::test]
+async fn a_making_from_a_page_is_refused_in_the_words_of_a_browser() {
+    let by = |held: &str, site: &str| {
+        format!("{MAKES}Cookie: __Host-firstorder={held}\r\nSec-Fetch-Site: {site}\r\n")
+    };
+    let ours = by(SIGNED_IN, "same-origin");
+    let asks = [
+        ("local", "main", by(SIGNED_IN, "same-site"), "no JSON"),
+        ("beta", "No_Id", ours.clone(), "no JSON"),
+        ("local", "No_Id", ours.clone(), "no JSON"),
+        ("local", "main", by(GONE, "same-origin"), "no JSON"),
+        ("local", "main", ours.clone(), "{}"),
+    ];
+    let (mut answers, asked) = stood(Does::Keeps, move |listen| {
+        let each = asks.iter();
+        each.map(|(org, pool, says, body)| put_saying(listen, &at(org, pool), None, says, body))
+            .collect::<Vec<_>>()
+    })
+    .await;
+    let busy = Does::KnowsNobody(Failure::Access(access_ports::Failure::Busy));
+    let (answer, unasked) = stood(busy, move |listen| {
+        put_saying(listen, &at("local", "main"), None, &ours, "{}")
+    })
+    .await;
+    answers.push(answer);
+
+    let expected = [
+        (
+            (422, "bad_request"),
+            "The request does not say that it comes from a page of the program's own, and a browser may send its person's cookie with what another page asks for.",
+            "Make the request from a page that the program serves, opened at its public address, so that the browser says `Sec-Fetch-Site: same-origin`, or names that address as the `Origin`.",
+        ),
+        (
+            (404, "no_organisation"),
+            "The address names no organisation of the caller's.",
+            "Name the organisation that the browser is signed in to, which is one at a time, or sign in to the other, at the program's own page of signing in.",
+        ),
+        (
+            (422, "bad_ref"),
+            "`No_Id` is no object's id: an id is a lower-case letter, then lower-case letters, digits and hyphens, the last a letter or a digit, 63 characters at most.",
+            "Name the pool in the address by an id of its own, of lower-case letters, digits and hyphens.",
+        ),
+        (
+            (401, "not_signed_in"),
+            "The browser is signed in as nobody: the sign-in that it shows has ended, or never was one.",
+            "Sign in again, at the program's own page of signing in, with the organisation.",
+        ),
+        (
+            (409, "already_exists"),
+            "The organisation has a pool of this id already, which stays as it is, and its token with it.",
+            "Make the pool under an id that no pool of the organisation has. The token of the one that is there was shown as it was made, and no endpoint shows it again.",
+        ),
+        (
+            (503, "busy"),
+            "The store did not answer in time, or the connection to it went, before it said whom the browser is signed in as, so nothing that the request asks was done.",
+            "Make the same request again once the store answers.",
+        ),
+    ];
+    let said = answers.iter().map(|(status, answer)| {
+        let error = &answer["error"];
+        json!([status, error["code"], error["message"], answer["fix"]])
+    });
+    let written =
+        expected.map(|((status, code), message, fix)| json!([status, code, message, fix]));
+    assert_eq!(said.collect::<Vec<_>>(), written);
+    assert_eq!([asked, unasked], [1, 0]);
+}
+
 /// A making that does not say that it makes a pool, and replaces none, makes none, so that a request which means a pool that it read is never taken for one that makes another.
 ///
 /// Scenario: over a stand-in that counts the pools that it is asked for, the live laptop asks for `main` with no word of what it expects; with an etag in its place; and with the word that there is none beside an etag that it read.
@@ -247,15 +349,16 @@ async fn a_makings_body_is_262144_bytes_at_most() {
 
 /// Each refusal of a request that is no making of a pool says what to do about it to whoever makes one, in words that they can follow.
 ///
-/// Scenario: a pool is asked for with no token, and by a laptop's that has ended; by the live one at the address of `beta`, and under the id `No_Id`; and by it with the words `no JSON`, with a NUL character, and with a field that no making has.
+/// Scenario: a pool is asked for with nothing shown, by a laptop's token that is not kept, and by one that has ended; by the live one at the address of `beta`, and under the id `No_Id`; and by it with the words `no JSON`, with a NUL character, and with a field that no making has.
 ///
 /// Expected behavior:
-/// - each is refused by the code, and with the fix, that this test writes out;
+/// - each is refused by the code, and with the fix, that this test writes out, the first alone saying what a person at a page does;
 /// - no pool is asked for.
 #[tokio::test]
 async fn each_refusal_of_what_is_no_making_says_what_to_do() {
     let asks = [
         ("local", "main", None, "{}"),
+        ("local", "main", Some(9), "{}"),
         ("local", "main", Some(ENDED), "{}"),
         ("beta", "main", Some(LIVE), "{}"),
         ("local", "No_Id", Some(LIVE), "{}"),
@@ -272,6 +375,10 @@ async fn each_refusal_of_what_is_no_making_says_what_to_do() {
     .await;
 
     let expected = [
+        (
+            "not_signed_in",
+            "Send the request with a live laptop's token of the organisation, whose text begins with `fo_laptop_`: a pool's token makes no pool, and nor does an automation's; or, at a page, sign in, at the program's own page of signing in, with the organisation.",
+        ),
         (
             "not_signed_in",
             "Send the request with a live laptop's token of the organisation, whose text begins with `fo_laptop_`: a pool's token makes no pool, and nor does an automation's.",
@@ -308,20 +415,22 @@ async fn each_refusal_of_what_is_no_making_says_what_to_do() {
 
 /// A making that made no pool is answered by why, and says what to do: where the pool is there already, where its caller may not make one, and where it failed, so that whoever lost the answer to one that was made learns what they then meet, and whom to tell, since its token was shown to nobody.
 ///
-/// Scenario: the pool `main` is asked for over a stand-in that has it already; over one that refuses its caller; over one whose store is busy as the pool is made; over one that could draw no token; and over one whose store is busy as it looks the caller's token up.
+/// Scenario: the pool `main` is asked for over a stand-in that has it already; over one that refuses its caller; over one whose answer was lost as the pool was being kept; over one whose connection was lost before that, and one where a lock was not given; over one that could draw no token; and over one whose store is busy as it looks the caller's token up.
 ///
 /// Expected behavior:
-/// - they are 409 `already_exists`, 403 `not_permitted`, 503 `busy`, 500 `bug` and 503 `busy`, and the two that are busy alone may be sent again;
-/// - each has the fix that this test writes out;
-/// - the bug's sentence says `no_token`.
+/// - they are 409 `already_exists`, 403 `not_permitted`, 409 `answer_lost`, 503 `busy` twice, 500 `bug` and 503 `busy`, and the three that are busy alone may be sent again;
+/// - each has the fix that this test writes out, and the third to the sixth the sentence, which says of the third that the pool may have been kept, of the two after it that nothing was, and of the bug `no_token`.
 #[tokio::test]
 async fn a_pool_that_was_not_made_is_answered_by_why() {
+    let lost = Failure::Board(board_application::Failure::Lost);
     let mut answers: Vec<(u16, Value)> = Vec::new();
     for does in [
         Does::Keeps,
         Does::Refuses,
-        Does::Fails(Failure::HeadBusy),
-        Does::Fails(Failure::NoToken),
+        Does::Fails(Unmade::Unknown),
+        Does::Fails(Unmade::Failed(lost)),
+        Does::Fails(Unmade::Failed(Failure::HeadBusy)),
+        Does::Fails(Unmade::Failed(Failure::NoToken)),
         Does::KnowsNobody(Failure::Access(access_ports::Failure::Busy)),
     ] {
         let answered = stood(does, |listen| {
@@ -337,11 +446,19 @@ async fn a_pool_that_was_not_made_is_answered_by_why() {
         ),
         (
             (403, "not_permitted", false),
-            "Leave it to whoever holds `admin` at the organisation: their laptop's token makes its first pool, and no later one. A later pool is made by a person who is signed in as themselves, and no endpoint takes such a sign-in yet.",
+            "Leave it to whoever holds `admin` at the organisation: their laptop's token makes its first pool, and no later one. A person makes each later pool signed in from a browser: at a program that is told of an issuer, or at `up`, by the address that it says at their terminal.",
+        ),
+        (
+            (409, "answer_lost", false),
+            "Send the same request again once the store answers. A refusal `already_exists`, or `not_permitted` with `missing` as `ceiling` in its `details`, then says that the organisation has a pool. Where nobody else made one, this request did, and its token was shown to nobody: tell whoever runs the server, since no request gives a pool another token yet.",
         ),
         (
             (503, "busy", true),
-            "Send the same request again once the store answers. A refusal `not_permitted`, with `missing` as `ceiling` in its `details`, then says that the organisation has a pool. Where nobody else made one, this request did, and its token was shown to nobody: tell whoever runs this program, since no request gives a pool another token yet.",
+            "Make the same request again once the store answers.",
+        ),
+        (
+            (503, "busy", true),
+            "Make the same request again once the store answers.",
         ),
         (
             (500, "bug", false),
@@ -356,9 +473,15 @@ async fn a_pool_that_was_not_made_is_answered_by_why() {
         assert_eq!(refusal(answer), (status, json!(code), json!(again)));
         assert_eq!(answer.1["fix"], fix);
     }
-    let bug = &answers[3].1["error"]["message"];
+    let said = [2, 3, 4, 5].map(|n| answers[n].1["error"]["message"].as_str().unwrap());
+    let busy = "The store did not answer in time, or the connection to it went, before the pool was kept, so nothing was kept.";
     assert_eq!(
-        bug,
-        "The request was not answered: it failed as `no_token`."
+        said,
+        [
+            "The making of the pool was sent to the store, and its answer was lost: the pool and its token may both have been kept, or neither, and which it was is not known.",
+            busy,
+            busy,
+            "The request was not answered: it failed as `no_token`.",
+        ]
     );
 }

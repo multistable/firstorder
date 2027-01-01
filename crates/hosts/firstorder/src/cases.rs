@@ -44,14 +44,6 @@ const RULES: &[Rule] = &[
         answer: board::agent_moves,
     },
     Rule {
-        name: "board.citable",
-        answer: board::citable,
-    },
-    Rule {
-        name: "board.citation",
-        answer: board::citation,
-    },
-    Rule {
         name: "board.engineer_for",
         answer: board::engineer_for,
     },

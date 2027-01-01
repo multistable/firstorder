@@ -39,7 +39,7 @@ export interface Entry {
    */
   cause?: Seq;
   /**
-   * Which case this is, from a set that may grow. The definition named for it is what `payload` holds. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `card.created`: A card was created. `card.edited`: A card's title, body, type or priority changed. `card.moved`: A card moved from one role to another. `card.accepted`: A person accepted a card, and its work may begin. `card.declined`: A person declined a card. `card.closed`: A card was closed. `card.reopened`: A closed card was opened again. `card.split`: A card's work was split among new cards. `card.taken`: A person took a card, and the program stopped acting on it. `card.handed_back`: A person handed a card back to the program. `card.assigned`: A card was given an engineer. `comment.added`: Words were added to a card. `comment.edited`: A comment was written again. `comment.withdrawn`: A comment was withdrawn. `note.added`: An agent noted a step that it took, for people to see. `tag.added`: A tag was added to a card. `tag.removed`: A tag was taken away from a card. `link.added`: A card was tied to a thing outside it, or to another card. `link.removed`: A link was taken away. `file.attached`: A file was attached to a card. `ask.put`: An ask was put to a person. `ask.shown`: An ask reached its addressee. `ask.answered`: An ask was answered. `ask.withdrawn`: An ask was withdrawn. `check.set`: A check was set, or its state changed. `check.waived`: A check was waived. `turn.started`: A turn began, in a session of its card. `attempt.lost`: An attempt of a turn went without a result, and the turn goes on with its next. `turn.stopping`: The program asked a turn to stop. `turn.ended`: A turn ended. `card.handed_on`: The program handed a card to a person, since its work on it could go no further. `pull.opened`: The engine found open a pull that a link ties to the card. `pull.merged`: The engine found merged a pull that a link ties to the card. `pull.closed`: The engine found closed without merging a pull that a link ties to the card. `attempt.claimed`: A pool claimed an attempt of a turn. `attempt.started`: An attempt of a turn was heard to run. `grant.given`: A role was given to a member, at the organisation or at one board. `grant.revoked`: A grant was revoked. `card.owner_set`: A card was given another owner. `org.created`: An organisation was made, with its first admin. `policy.changed`: Objects of the policy were written or removed, and the policy took its next number. `identity.bound`: A member was bound to the identity by which they sign in. `identity.unbound`: A member was unbound from the identity by which they signed in. `effect.failed`: An act that the program owes outside for a card has failed for an hour, and the program goes on trying. `org.paused`: A person paused the organisation: no turn of it begins, and each that runs is stopped, until it is resumed. `org.resumed`: A person resumed an organisation that was paused.
+   * Which case this is, from a set that may grow. The definition named for it is what `payload` holds. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `card.created`: A card was created. `card.edited`: A card's title, body, type or priority changed. `card.moved`: A card moved from one role to another. `card.accepted`: A person accepted a card, and its work may begin. `card.declined`: A person declined a card. `card.closed`: A card was closed. `card.reopened`: A closed card was opened again. `card.split`: A card's work was split among new cards. `card.taken`: A person took a card, and the program stopped acting on it. `card.handed_back`: A person handed a card back to the program. `card.assigned`: A card was given an engineer. `comment.added`: Words were added to a card. `comment.edited`: A comment was written again. `comment.withdrawn`: A comment was withdrawn. `note.added`: An agent noted a step that it took, for people to see. `tag.added`: A tag was added to a card. `tag.removed`: A tag was taken away from a card. `link.added`: A card was tied to a thing outside it, or to another card. `link.removed`: A link was taken away. `file.attached`: A file was attached to a card. `ask.put`: An ask was put to a person. `ask.shown`: An ask reached its addressee. `ask.answered`: An ask was answered. `ask.withdrawn`: An ask was withdrawn. `check.set`: A check was set, or its state changed. `check.waived`: A check was waived. `turn.started`: A turn began, in a session of its card. `attempt.lost`: An attempt of a turn went without a result, and the turn goes on with its next. `turn.stopping`: The program asked a turn to stop. `turn.ended`: A turn ended. `card.handed_on`: The program handed a card to a person, since its work on it could go no further. `pull.opened`: The engine found open a pull that a link ties to the card. `pull.merged`: The engine found merged a pull that a link ties to the card. `pull.closed`: The engine found closed without merging a pull that a link ties to the card. `attempt.claimed`: A pool claimed an attempt of a turn. `attempt.started`: An attempt of a turn was heard to run. `grant.given`: A role was given to a member, at the organisation or at one board. `grant.revoked`: A grant was revoked. `card.owner_set`: A card was given another owner. `org.created`: An organisation was made, with its first admin. `policy.changed`: Objects of the policy were written or removed, and the policy took its next number. `identity.bound`: A member was bound to the identity by which they sign in. `identity.unbound`: A member was unbound from the identity by which they signed in. `effect.failed`: An act that the program owes outside for a card has failed for an hour, and the program goes on trying. `proof.given`: A card's proof was given: what whoever gave it says ran on the card's change, one entry for each repository that it names. `token.ended`: A token was ended before its time, by its id. `consult.asked`: A build's turn put a question to an investigation of its own card. `consult.unanswered`: The program said that no investigation answers a consult, and why. `installation.bound`: An installation of the program's app was bound to the organisation, by a member's consent. `org.paused`: A person paused the organisation: no turn of it begins, and each that runs is stopped, until it is resumed. `org.resumed`: A person resumed an organisation that was paused.
    */
   kind: string;
   /**
@@ -221,7 +221,7 @@ export interface Piece {
 }
 
 /**
- * How a card got its engineer, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `round_robin`: By the round robin over the engineers that the policy lists. `mover`: As the engineer who moved the card. `person`: A person named the engineer.
+ * How a card got its engineer, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `round_robin`: By the round robin over the engineers that the policy lists, or to an admin of the organisation where it lists none who can act. `mover`: As the engineer who moved the card. `person`: A person named the engineer.
  */
 export type Assignment = string;
 
@@ -258,6 +258,20 @@ export const ADDRESSEE_VALUES = [
  * A value of `Addressee` that its contract knows.
  */
 export type KnownAddressee = (typeof ADDRESSEE_VALUES)[number];
+
+/**
+ * Whom an agent meant held words for. They are kept private, for the card's engineer, because the agent may have read private data as it wrote them; this is what the agent asked for.
+ */
+export interface HeldFor {
+  /**
+   * Whom the agent meant the words for.
+   */
+  to: Addressee;
+  /**
+   * Whether the agent sent them as private.
+   */
+  private: boolean;
+}
 
 /**
  * A tag's id, by which the policy declares the tag and a card carries it: a slug, in the form of every object's id, that names one tag in the whole organisation. A tag that the policy does not declare has an id of the same form, since the policy may declare it later, and it is then the same tag.
@@ -317,7 +331,7 @@ export type Bytes = number;
 export type AskId = string;
 
 /**
- * What sort of question an ask is, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked.
+ * What sort of question an ask is, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked. `held`: Whether to pass on an agent's words, a comment that is held for the card's engineer: its question is that comment's words, and its id the comment's id. The board alone puts one, with the comment, and no answer settles it: the engineer who does not pass the words on withdraws it, with a reason.
  */
 export type AskKind = string;
 
@@ -329,6 +343,7 @@ export const ASK_KIND_VALUES = [
   "acceptance",
   "signoff",
   "trial",
+  "held",
 ] as const;
 
 /**
@@ -490,7 +505,7 @@ export const KIND_VALUES = [
 export type KnownKind = (typeof KIND_VALUES)[number];
 
 /**
- * Why a turn began, from a set that may grow. A turn begun again after a stop keeps the occasion of the turn that the stop ended. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `first`: It is the card's first turn of its kind. `declined`: It tells the card's reporter that a person declined the card. `reopened`: The card was opened again after its close. `news`: News woke its session.
+ * Why a turn began, from a set that may grow. A turn begun again after a stop keeps the occasion of the turn that the stop ended. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `first`: It is the card's first turn of its kind, but for those that a consult began, which work on a build's question and not on the card. `declined`: It tells the card's reporter that a person declined the card. `reopened`: The card was opened again after its close. `news`: News woke its session. `consulted`: A build of the card asked an investigation a question, by a consult that stands. `unanswered`: The question that the card's last build asked went unanswered, and the build goes on without an answer.
  */
 export type Occasion = string;
 
@@ -502,12 +517,34 @@ export const OCCASION_VALUES = [
   "declined",
   "reopened",
   "news",
+  "consulted",
+  "unanswered",
 ] as const;
 
 /**
  * A value of `Occasion` that its contract knows.
  */
 export type KnownOccasion = (typeof OCCASION_VALUES)[number];
+
+/**
+ * A classification of data: how restricted it is, from the least to the most, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `public`: What anyone may read, as a public repository's code. `internal`: What the organisation's own people may read, as a private repository's code. `confidential`: Private data, which some of the organisation's people may read. `restricted`: Private data of the most restricted sort, which the fewest may read.
+ */
+export type Classification = string;
+
+/**
+ * Each value of `Classification` that its contract knows.
+ */
+export const CLASSIFICATION_VALUES = [
+  "public",
+  "internal",
+  "confidential",
+  "restricted",
+] as const;
+
+/**
+ * A value of `Classification` that its contract knows.
+ */
+export type KnownClassification = (typeof CLASSIFICATION_VALUES)[number];
 
 /**
  * The number of an attempt at its turn, from 1. Each attempt after the first has the number after the one before it.
@@ -710,6 +747,136 @@ export const OWED_ACT_VALUES = [
 export type KnownOwedAct = (typeof OWED_ACT_VALUES)[number];
 
 /**
+ * What a proof says of one repository.
+ */
+export interface EntryGiven {
+  /**
+   * The repository.
+   */
+  repository: RepositoryName;
+  /**
+   * What is said of it: that something ran, or that nothing did.
+   */
+  said: ProofSaid;
+}
+
+/**
+ * A repository, as `owner/name`: two parts, neither empty, with no space and no other `/`.
+ */
+export type RepositoryName = string;
+
+/**
+ * What a proof says of a repository, from a set that may grow, written as one field named for the case. A reader that meets a field that it does not know keeps the object as it came, and decides nothing on it until a newer release knows it.
+ */
+export interface ProofSaid {
+  /**
+   * Something ran, on one commit.
+   */
+  ran?: Ran;
+  /**
+   * Nothing ran, for a reason.
+   */
+  not_run?: NotRun;
+}
+
+/**
+ * A run, in one repository.
+ */
+export interface Ran {
+  /**
+   * The commit that it ran on.
+   */
+  commit: Commit;
+  /**
+   * The command that ran, as it was given.
+   */
+  command: string;
+  /**
+   * How it ended.
+   */
+  ended: Ended;
+}
+
+/**
+ * How a run ended, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `passed`: It passed. `failed`: It failed.
+ */
+export type Ended = string;
+
+/**
+ * Each value of `Ended` that its contract knows.
+ */
+export const ENDED_VALUES = [
+  "passed",
+  "failed",
+] as const;
+
+/**
+ * A value of `Ended` that its contract knows.
+ */
+export type KnownEnded = (typeof ENDED_VALUES)[number];
+
+/**
+ * Why nothing ran, in one repository.
+ */
+export interface NotRun {
+  /**
+   * Why nothing ran, in words.
+   */
+  reason: string;
+  /**
+   * The commit on which nothing ran. Absent where there is none.
+   */
+  commit?: Commit;
+}
+
+/**
+ * A token's id, which the store draws at random as it keeps the token, and by which whoever lists the tokens or ends one names it. It opens nothing, and nothing of the token is read from it.
+ */
+export type TokenId = string;
+
+/**
+ * The type (of a token): whom a token is given to, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `laptop`: A person's own machine, which acts as that person. `pool`: A pool, whose runner (of a pool) shows it. `automation`: An automation: a program of the organisation's own, such as its CI, which acts as itself.
+ */
+export type TokenType = string;
+
+/**
+ * Each value of `TokenType` that its contract knows.
+ */
+export const TOKEN_TYPE_VALUES = [
+  "laptop",
+  "pool",
+  "automation",
+] as const;
+
+/**
+ * A value of `TokenType` that its contract knows.
+ */
+export type KnownTokenType = (typeof TOKEN_TYPE_VALUES)[number];
+
+/**
+ * A consult's id.
+ */
+export type ConsultId = string;
+
+/**
+ * Why no investigation answers a consult, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `turn_ended`: The investigation that was begun for it ended, and settled it by nothing that it wrote. `no_slot`: The pool that the card's turns go to has no slot for an investigation, so none was begun.
+ */
+export type UnansweredWhy = string;
+
+/**
+ * Each value of `UnansweredWhy` that its contract knows.
+ */
+export const UNANSWERED_WHY_VALUES = [
+  "turn_ended",
+  "no_slot",
+] as const;
+
+/**
+ * A value of `UnansweredWhy` that its contract knows.
+ */
+export type KnownUnansweredWhy = (typeof UNANSWERED_WHY_VALUES)[number];
+
+/**
  * The payload of `card.created`: the card as it was created. Its tags and links follow in lines of their own.
  */
 export interface CardCreated {
@@ -810,7 +977,7 @@ export interface CardMoved {
    */
   why?: Why;
   /**
-   * The person's words that allowed the move, which the mover cited. Absent from a move that cited none.
+   * The person's words that allowed the move, which the mover cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent from a move that cited none.
    */
   cites?: CommentId;
 }
@@ -824,7 +991,7 @@ export interface CardAccepted {
    */
   brief_revision?: number;
   /**
-   * The person's words that accepted it, which an agent cited. Absent where the person accepted it themself.
+   * The person's words that accepted it, which an agent cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent where the person accepted it themself.
    */
   cites?: CommentId;
 }
@@ -838,7 +1005,7 @@ export interface CardDeclined {
    */
   brief_revision?: number;
   /**
-   * The person's words that declined it, which an agent cited. Absent where the person declined it themself.
+   * The person's words that declined it, which an agent cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent where the person declined it themself.
    */
   cites?: CommentId;
   /**
@@ -931,6 +1098,10 @@ export interface CommentAdded {
    */
   private: boolean;
   /**
+   * Whom its words were meant for, where they are held: the words of an agent that may have read private data, kept private for the card's engineer. Absent where they are not held.
+   */
+  held_for?: HeldFor;
+  /**
    * Its words.
    */
   body: string;
@@ -972,6 +1143,10 @@ export interface NoteAdded {
    * What the agent did, in words.
    */
   text: string;
+  /**
+   * Whether it is private, since the agent may have read private data as it wrote it: it is shown to the card's engineer, to whoever wrote it and to whoever holds `private.read` on the card's board, and to nobody else. Absent where it is not.
+   */
+  private?: boolean;
 }
 
 /**
@@ -986,6 +1161,10 @@ export interface TagAdded {
    * Whether the policy declared no tag of that id when it was added, so that it had no effect then, and keeps none.
    */
   plain: boolean;
+  /**
+   * Why, in words, as the `pause` that added it gave. Absent from the line of any other command, and of a pause that gave none.
+   */
+  reason?: string;
 }
 
 /**
@@ -996,6 +1175,10 @@ export interface TagRemoved {
    * The tag.
    */
   tag: TagId;
+  /**
+   * Why, in words, as the `resume` that removed it gave. Absent from the line of any other command, and of a resume that gave none.
+   */
+  reason?: string;
 }
 
 /**
@@ -1076,6 +1259,10 @@ export interface AskPut {
    * Whether it is private: it is shown as it was put to whom it is for, to whoever asked it and to whoever holds `private.read` on the card's board, and to nobody else.
    */
   private: boolean;
+  /**
+   * Whom its words were meant for, where they are held: the words of an agent that may have read private data, kept private for the card's engineer. Absent where they are not held.
+   */
+  held_for?: HeldFor;
   /**
    * The question, in words.
    */
@@ -1199,7 +1386,7 @@ export interface CheckWaived {
    */
   reason: string;
   /**
-   * The person's words that waived it, which an agent cited. Absent where a person waived it themself.
+   * The person's words that waived it, which an agent cited. Nothing writes it any longer, and a log that holds one reads as it did. Absent where a person waived it themself.
    */
   cites?: CommentId;
 }
@@ -1224,6 +1411,10 @@ export interface TurnStarted {
    * Why it began.
    */
   occasion: Occasion;
+  /**
+   * The most restricted data that the policy let its kind read as it began. Absent, the line says nothing of it, as an earlier program wrote each, and it is then what every policy gave the kind: internal data for a build, and restricted data for an investigation.
+   */
+  may_read?: Classification;
 }
 
 /**
@@ -1249,7 +1440,7 @@ export interface AttemptLost {
 }
 
 /**
- * The payload of `turn.stopping`: the program asked a turn to stop. Its entry's `cause` names the line (of the log) that led to it, where its writer names one: the engine names that of the organisation's pause, where the pause alone led to it, and that of no other stop yet.
+ * The payload of `turn.stopping`: the program asked a turn to stop. Its entry's `cause` names the line (of the log) that led to it, where its writer names one: the engine names the line that put the hold on the card, where a hold of turns stops the turn, that of the organisation's pause, where the pause alone does, and none where anything else does.
  */
 export interface TurnStopping {
   /**
@@ -1283,7 +1474,7 @@ export interface TurnEnded {
    */
   spend: Spend;
   /**
-   * The `seq` of a line (of the log) that its session is known to have read through. Present, the session's read through moves to it. Absent, the end tells nothing new of what the session read, and it stays where it stood. An end that brought no result names none.
+   * The `seq` of a line (of the log) that its session is known to have read through. Present, the session's read through moves to it, unless a consult began the turn, which then leaves the session where it stood. Absent, the end tells nothing new of what the session read, and it stays where it stood. An end that brought no result names none.
    */
   read_through?: Seq;
 }
@@ -1482,6 +1673,80 @@ export interface EffectFailed {
    * The time from which its tries fail. The card's log says this once for each such time: an act that did what it was to do, and fails again, fails from another.
    */
   since: Time;
+}
+
+/**
+ * The payload of `proof.given`: what whoever gave it says ran on the card's change, one entry for each repository that it names. It takes the place of the proof before it, whole.
+ */
+export interface ProofGiven {
+  /**
+   * One entry for each repository that it names, in the order given.
+   */
+  entries: EntryGiven[];
+}
+
+/**
+ * The payload of `token.ended`: a token was ended before its time, and opens no request that comes after. Who ended it, and when, are the line's own actor and time.
+ */
+export interface TokenEnded {
+  /**
+   * The token, by its id.
+   */
+  token: TokenId;
+  /**
+   * Its type.
+   */
+  type: TokenType;
+  /**
+   * Whose it was, by their actor's id. Absent for a pool's, which is no actor's.
+   */
+  actor?: ActorId;
+  /**
+   * The pool whose it was, by the pool's id. Absent for any other.
+   */
+  pool?: Id;
+}
+
+/**
+ * The payload of `consult.asked`: a build's turn put a question to an investigation of its own card.
+ */
+export interface ConsultAsked {
+  /**
+   * The consult's id.
+   */
+  consult: ConsultId;
+  /**
+   * What the turn asks, in its own words.
+   */
+  question: string;
+}
+
+/**
+ * The payload of `consult.unanswered`: the program says that no investigation answers a consult.
+ */
+export interface ConsultUnanswered {
+  /**
+   * The consult.
+   */
+  consult: ConsultId;
+  /**
+   * Why nothing answers it.
+   */
+  why: UnansweredWhy;
+}
+
+/**
+ * The payload of `installation.bound`: an installation of the program's app was bound to the organisation, by the consent of a member who may manage its installations, so that what the service sends of that installation is the organisation's from then on.
+ */
+export interface InstallationBound {
+  /**
+   * The member who brought the consent back, by their actor's id.
+   */
+  member: ActorId;
+  /**
+   * The installation, by the number that the service gives it, as the service writes it.
+   */
+  installation: string;
 }
 
 /**

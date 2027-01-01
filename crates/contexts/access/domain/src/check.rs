@@ -10,19 +10,12 @@ use std::collections::BTreeSet;
 use wire::access::{Caller, Permission, Turn};
 use wire::board::{ActorId, BoardId};
 
-pub use caller::{CallerGrants, Cited, Grant};
+pub use caller::{CallerGrants, Grant};
 pub use permit::{Allowed, Denied, Missing, Permit, Step};
 pub use resource::{Board, Card, Resource, Target};
 pub use wire::access::At;
 
 use crate::{DefaultRole, Relation, automation_holds};
-
-/// The acts for which a caller that cites a person's words is checked as that person.
-const CITABLE: &[Permission] = &[
-    Permission::CardAccept,
-    Permission::CardWaive,
-    Permission::CardWithdraw,
-];
 
 /// What a turn may do on its own card's board, as its kind declares, beside its own card: create a card there, and search the board. [`by_kind`] adds `card.tag` for a kind that declares a create.
 const ON_ITS_BOARD: &[Permission] = &[Permission::CardCreate, Permission::BoardRead];
@@ -31,8 +24,8 @@ const ON_ITS_BOARD: &[Permission] = &[Permission::CardCreate, Permission::BoardR
 ///
 /// 1. Organisation: the caller and the resource are of one organisation, and the resource is not hidden from the caller. What has no board is seen by every caller of its organisation; a board, where a grant of the caller gives something there, at that board or at the organisation, so by an admin and by a guest whom a connector admitted at a desk of that board, and a closed one by nobody through the role `member` or a guest's at the organisation; a card, where a grant or a relation that counts gives the caller `card.read` on it, or such a relation the very permission that is asked, so that whom an ask is put to answers it and reads nothing. A turn sees its own card and its card's board. Anything else is refused as an unknown resource is, but a turn's command to another card of its own board, which is refused as not its own.
 /// 2. Ceiling: the credential holds the permission. A person's, at a page, a connector or their own token, holds all; a laptop's, none that is personal or of the configuration, but the organisation's first pool; a turn's, what its kind declares while its attempt is live, and none once it has ended; an extension's, what it declares; an automation's, what [`automation_holds`] says; the platform's, none, since what it does is the program's own.
-/// 3. Personal: where the permission is personal, the act is a person's own: theirs, at a page, a connector or their own token; or a turn's that cites a person's words, for an acceptance, a waiver or a withdrawal alone.
-/// 4. Given: a grant, at the organisation or at the resource's board, of a role that holds the permission there; or a relation to the card that gives it, which counts while its person reads the card's board through a grant, or is a guest there; or, for a turn, its kind: on its own card, and on its card's board a create and the board's search, and `card.tag` where the kind declares a create too. A turn that cites a person's words is given what that person is given.
+/// 3. Personal: where the permission is personal, the act is a person's own, at a page, a connector or their own token, and no other caller's.
+/// 4. Given: a grant, at the organisation or at the resource's board, of a role that holds the permission there; or a relation to the card that gives it, which counts while its person reads the card's board through a grant, or is a guest there; or, for a turn, its kind: on its own card, and on its card's board a create and the board's search, and `card.tag` where the kind declares a create too.
 ///
 /// # Errors
 ///
@@ -59,29 +52,21 @@ pub fn check(
     if !ceiling(asker, permission, resource) {
         return Err(refused(Step::Ceiling, Missing::Ceiling, Vec::new()));
     }
-    let cited = asker
-        .cited
-        .as_ref()
-        .filter(|_| CITABLE.contains(&permission));
-    if permission.personal() && !own(&asker.caller, cited) {
+    if permission.personal() && !own(&asker.caller) {
         return Err(refused(Step::Personal, Missing::OwnAct, Vec::new()));
     }
     let actor = *asker.caller.actor();
-    let is_turn = turn(&asker.caller);
-    let allowed = match (cited, is_turn) {
-        (Some(person), _) => given(person.actor, &person.grants, permission, resource),
-        (None, true) => by_kind(&asker.declared, permission, resource),
-        (None, false) => given(actor, &asker.grants, permission, resource),
-    };
-    let ask = if is_turn && cited.is_none() {
-        Vec::new()
+    let (allowed, ask) = if turn(&asker.caller) {
+        (by_kind(&asker.declared, permission, resource), Vec::new())
     } else {
-        givers(permission, resource)
+        (
+            given(actor, &asker.grants, permission, resource),
+            givers(permission, resource),
+        )
     };
     let allowed = allowed.ok_or_else(|| refused(Step::Given, Missing::Grant, ask))?;
     Ok(Permit {
         actor,
-        cited: cited.map(|person| person.actor),
         permission,
         resource: resource.clone(),
         allowed,
@@ -178,6 +163,7 @@ const fn ended(caller: &Caller) -> bool {
             actor: _,
             kind: _,
             card: _,
+            number: _,
             live,
         }) => !*live,
         Caller::Person {
@@ -221,6 +207,7 @@ fn sees(asker: &CallerGrants, permission: Permission, resource: &Resource) -> Re
             actor: _,
             kind: _,
             card,
+            number: _,
             live: _,
         }) => {
             let its_board = |id: &BoardId| asker.board.as_ref() == Some(id);
@@ -287,8 +274,8 @@ fn ceiling(asker: &CallerGrants, permission: Permission, resource: &Resource) ->
     }
 }
 
-/// Returns whether an act of `caller` is a person's own: theirs at a page, a connector or their own token, or a turn's that cites the words of `cited` for an act that may be cited.
-const fn own(caller: &Caller, cited: Option<&Cited>) -> bool {
+/// Returns whether an act of `caller` is a person's own, at a page, a connector or their own token.
+const fn own(caller: &Caller) -> bool {
     match caller {
         Caller::Person {
             actor: _,
@@ -300,8 +287,8 @@ const fn own(caller: &Caller, cited: Option<&Cited>) -> bool {
             actor: _,
             role: _,
         } => true,
-        Caller::Turn(_) => cited.is_some(),
-        Caller::Laptop { actor: _, role: _ }
+        Caller::Turn(_)
+        | Caller::Laptop { actor: _, role: _ }
         | Caller::Extension { actor: _ }
         | Caller::Automation { actor: _ }
         | Caller::Platform { actor: _ } => false,

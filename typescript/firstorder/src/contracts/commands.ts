@@ -65,11 +65,6 @@ export const ROLE_VALUES = [
 export type KnownRole = (typeof ROLE_VALUES)[number];
 
 /**
- * A comment's id.
- */
-export type CommentId = string;
-
-/**
  * How a card was closed, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `merged`: Its work merged. `data`: Its work was done to data, outside any repository. `answer`: It was answered, in words. `duplicate`: It asks what another card asks, and that one goes on. `not_planned`: It ended with nothing done, since no one plans its work.
  */
 export type Closing = string;
@@ -108,6 +103,11 @@ export interface Piece {
  * An actor's id: a person's, an agent's, an automation's or the platform's.
  */
 export type ActorId = string;
+
+/**
+ * A comment's id.
+ */
+export type CommentId = string;
 
 /**
  * Whom words or an ask are for: who, never where, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `everyone`: Everyone on the card. `reporter`: The card's reporter. `engineer`: The card's engineer. `duplicate_reporters`: The reporters of the cards closed as duplicates of this one.
@@ -177,7 +177,7 @@ export type FileId = string;
 export type AskId = string;
 
 /**
- * What sort of question an ask is, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked.
+ * What sort of question an ask is, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked. `held`: Whether to pass on an agent's words, a comment that is held for the card's engineer: its question is that comment's words, and its id the comment's id. The board alone puts one, with the comment, and no answer settles it: the engineer who does not pass the words on withdraws it, with a reason.
  */
 export type AskKind = string;
 
@@ -189,6 +189,7 @@ export const ASK_KIND_VALUES = [
   "acceptance",
   "signoff",
   "trial",
+  "held",
 ] as const;
 
 /**
@@ -326,6 +327,99 @@ export const CHECK_STATE_VALUES = [
 export type KnownCheckState = (typeof CHECK_STATE_VALUES)[number];
 
 /**
+ * What a proof says of one repository, as `proof` takes it.
+ */
+export interface ProofEntry {
+  /**
+   * The repository.
+   */
+  repository: RepositoryName;
+  /**
+   * What is said of it: that something ran, or that nothing did.
+   */
+  said: ProofSaid;
+}
+
+/**
+ * A repository, as `owner/name`: two parts, neither empty, with no space and no other `/`.
+ */
+export type RepositoryName = string;
+
+/**
+ * What a proof says of a repository, from a set that may grow, written as one field named for the case. A command that holds a value that the program does not know is refused as invalid.
+ */
+export interface ProofSaid {
+  /**
+   * Something ran, on one commit.
+   */
+  ran?: Ran;
+  /**
+   * Nothing ran, for a reason.
+   */
+  not_run?: NotRun;
+}
+
+/**
+ * A run, in one repository.
+ */
+export interface Ran {
+  /**
+   * The commit that it ran on.
+   */
+  commit: Commit;
+  /**
+   * The command that ran, as it was given.
+   */
+  command: string;
+  /**
+   * How it ended.
+   */
+  ended: Ended;
+}
+
+/**
+ * A commit, by its id: forty lowercase hexadecimal digits.
+ */
+export type Commit = string;
+
+/**
+ * How a run ended, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `passed`: It passed. `failed`: It failed.
+ */
+export type Ended = string;
+
+/**
+ * Each value of `Ended` that its contract knows.
+ */
+export const ENDED_VALUES = [
+  "passed",
+  "failed",
+] as const;
+
+/**
+ * A value of `Ended` that its contract knows.
+ */
+export type KnownEnded = (typeof ENDED_VALUES)[number];
+
+/**
+ * Why nothing ran, in one repository.
+ */
+export interface NotRun {
+  /**
+   * Why nothing ran, in words.
+   */
+  reason: string;
+  /**
+   * The commit on which nothing ran. Absent where there is none.
+   */
+  commit?: Commit;
+}
+
+/**
+ * A consult's id.
+ */
+export type ConsultId = string;
+
+/**
  * What `create` takes: a new card, to put on a board.
  */
 export interface Create {
@@ -358,7 +452,7 @@ export interface Create {
    */
   board?: BoardId;
   /**
-   * The card that it grows out of, which passes its reporter and its place to it where its caller may read that card, and else nothing, as a card that is not there. Absent where it grows out of none.
+   * The card that it grows out of, which passes its reporter and its place to it where its caller may read that card, and else nothing, as a card that is not there. Absent where it grows out of none. A card that a turn creates takes its reporter and its owner from the turn's own card, whatever this names.
    */
   from?: CardId;
   /**
@@ -394,45 +488,33 @@ export interface Edit {
 }
 
 /**
- * What `move` takes.
+ * What `move` takes. A field that it does not hold is refused.
  */
 export interface Move {
   /**
    * The role to move the card to.
    */
   to: Role;
-  /**
-   * A person's words that allow the move, which the mover cites. Absent where the mover moves the card by its own right.
-   */
-  cites?: CommentId;
 }
 
 /**
- * What `accept` takes.
+ * What `accept` takes. A field that it does not hold is refused.
  */
 export interface Accept {
   /**
    * The revision of the brief that is accepted.
    */
   brief_revision: number;
-  /**
-   * A person's words that accept the card, which an agent cites. Absent where a person accepts it.
-   */
-  cites?: CommentId;
 }
 
 /**
- * What `decline` takes.
+ * What `decline` takes. A field that it does not hold is refused.
  */
 export interface Decline {
   /**
    * The revision of the brief that is declined.
    */
   brief_revision: number;
-  /**
-   * A person's words that decline the card, which an agent cites. Absent where a person declines it.
-   */
-  cites?: CommentId;
   /**
    * Why it is declined.
    */
@@ -581,6 +663,26 @@ export interface Untag {
    * The tag to take away.
    */
   tag: TagId;
+}
+
+/**
+ * What `pause` takes.
+ */
+export interface Pause {
+  /**
+   * Why the card is paused. Absent where the person says nothing of it.
+   */
+  reason?: string;
+}
+
+/**
+ * What `resume` takes.
+ */
+export interface Resume {
+  /**
+   * Why the card is resumed. Absent where the person says nothing of it.
+   */
+  reason?: string;
 }
 
 /**
@@ -748,7 +850,7 @@ export interface Check {
 }
 
 /**
- * What `waive` takes: the check, named by its subject and its name, as `check` names it.
+ * What `waive` takes: the check, named by its subject and its name, as `check` names it. A field that it does not hold is refused.
  */
 export interface Waive {
   /**
@@ -763,10 +865,30 @@ export interface Waive {
    * Why it is waived.
    */
   reason: string;
+}
+
+/**
+ * What `proof` takes: what whoever gives it says ran on the card's change, one entry for each repository that it names.
+ */
+export interface Proof {
   /**
-   * A person's words that waive it, which an agent cites. Absent where a person waives it.
+   * One entry for each repository, and one at the least.
    */
-  cites?: CommentId;
+  entries: ProofEntry[];
+}
+
+/**
+ * What `consult` takes: the consult's id, which the caller makes, and the question.
+ */
+export interface Consult {
+  /**
+   * The consult's id, which the caller makes.
+   */
+  consult: ConsultId;
+  /**
+   * What the turn asks, in words. It is refused empty.
+   */
+  question: string;
 }
 
 /**

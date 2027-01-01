@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A claim answered by the program's own calls and signed by its own keys, whose token flow's check then knows: the one test that joins the two, which each write a token's text for itself everywhere else.
+//! A claim answered by the program's own calls and signed by its own keys, whose token flow's check then knows, and whose work order the public half of the engine's key is enough to check: the one test that joins them, which each write a token's text and an order's for itself everywhere else.
 
+use access_infrastructure::ClusterIssuers;
 use board_ports::ArrivalKind;
 use flow_application::{NoAttempt, PoolCalls as _, attempt_of, hold_lease};
 use flow_infrastructure::{PostgresAttempts, PostgresCell};
 use serde_json::json;
 use tokio::sync::watch;
-use wire::flow::{ClaimAnswer, ClaimCall, RegisterCall, WorkOrder};
+use wire::access::{KnownKeys as _, Signature, Signatures as _};
+use wire::flow::{ClaimAnswer, ClaimCall, RegisterCall, SignedOrder, WorkOrder};
 use wire::{Open, Sample as _, Time};
 
 use super::super::pools::calls;
@@ -23,14 +25,15 @@ fn time(text: &str) -> Time {
     serde_json::from_value(json!(text)).unwrap()
 }
 
-/// The token of a claim that the program's own calls answered, signed by the key of the file that a front reads, is known by that key and by no other.
+/// The token of a claim that the program's own calls answered, signed by the key of the file that a front reads, is known by that key and by no other, the engine's among them; and the claim hands the work order as the engine signed it, by the key of a file that the engine reads, which the front's does not know.
 ///
-/// Scenario: a pool of `local` is made on an empty test database, and an attempt of a build's session is offered to it; its runner registers and claims, each by the calls that the program mounts, whose keys a file holds and whose store's time is midnight. The claim's token is checked at the address of `local`: by the keys of a program that read the same file again, a second before thirty minutes from the claim, and at them; and by those of a program that read another file.
+/// Scenario: a pool of `local` is made on an empty test database, and an attempt of a build's session is offered to it, its order signed by the key of an engine's file; its runner registers and claims, each by the calls that the program mounts, whose keys a file holds and whose store's time is midnight. The claim's token is checked at the address of `local`: by the keys of a program that read the same file again, a second before thirty minutes from the claim, and at them; by those of a program that read another file; and by the engine's. The order's signature is checked by the engine's keys, by keys that hold nothing of the engine's but its public half, and by the front's.
 ///
 /// Expected behavior:
-/// - the claim hands the one attempt that was offered, and the organisation's inbox was told of one claim;
+/// - the claim hands the one attempt that was offered, with the text and the signature that the engine kept beside it, and the organisation's inbox was told of one claim;
+/// - that signature holds of that text by the engine's key and by its public half, and not by the front's;
 /// - the first check answers that attempt, by its card, its turn and its number, with the kind of its session and the token's end, half past midnight; the second that it has ended;
-/// - the third answers that it is not signed.
+/// - the third answers that it is not signed, and so does the engine's.
 #[tokio::test]
 async fn a_claims_token_is_known_by_the_key_that_the_program_signed_it_by() {
     let test = fresh().await;
@@ -43,12 +46,20 @@ async fn a_claims_token_is_known_by_the_key_that_the_program_signed_it_by() {
     let cell = PostgresCell::new(test.database().clone());
     let lease = hold_lease(&cell, None).await.unwrap().unwrap().number;
     let attempts = PostgresAttempts::new(bound.clone());
-    assert!(offered(&bound, &attempts, lease, &order).await);
     let folder = Folder::new("claimed");
+    let [engines, engines_public] = folder.key("engine");
+    let engine = Keys::read_engines(&engines).unwrap();
+    let signs = async |text: String| {
+        let signature = engine.sign(text.as_bytes()).await.unwrap();
+        SignedOrder::new(text, engine.signing_key(), &signature)
+    };
+    let signed = offered(&bound, &attempts, lease, &order, signs).await;
+    let signed = signed.unwrap();
     let [key, another] = ["own", "other"].map(|name| folder.key(name)[0].clone());
     let (_running, stop) = watch::channel(());
     let keys = Keys::read(&key, None).unwrap();
-    let program = calls(&organisation, bound.clone(), keys, stop);
+    let issuers = ClusterIssuers::new([]).unwrap();
+    let program = calls(&organisation, bound.clone(), keys, issuers, stop);
 
     let (runner, version, build) = ("runner-1", "1.2.3", "1a2b3c4");
     let register = RegisterCall {
@@ -73,6 +84,13 @@ async fn a_claims_token_is_known_by_the_key_that_the_program_signed_it_by() {
         answer @ (Some(ClaimAnswer::NotActive(_)) | None) => panic!("no claims: {answer:?}"),
     };
     assert_eq!(handed.claims.len(), 1);
+    assert_eq!(handed.claims[0].signed_order, Some(signed.clone()));
+    let checking = Keys::read(&another, Some(&engines_public)).unwrap();
+    let front = Keys::read(&key, None).unwrap();
+    let signature = Signature::read(&signed.signature).unwrap();
+    let held = [&engine, &checking, &front]
+        .map(|keys| keys.holds(engine.signing_key(), signed.text.as_bytes(), &signature));
+    assert_eq!(held, [true, true, false]);
     let token = json!(handed.claims[0].attempt_token);
     let checked = [
         (&key, "2027-01-01T00:29:59Z"),
@@ -96,4 +114,6 @@ async fn a_claims_token_is_known_by_the_key_that_the_program_signed_it_by() {
         checked,
         [Ok(says), Err(NoAttempt::Ended), Err(NoAttempt::NotSigned)]
     );
+    let by_the_engines = attempt_of("local", token.as_str(), &engine);
+    assert_eq!(by_the_engines, Err(NoAttempt::NotSigned));
 }

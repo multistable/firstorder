@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The card as the log folds it: its fields, and the comments, tags, links, files, asks and checks on it.
+//! The card as the log folds it: its fields, and the comments, tags, links, files, asks, consults and checks on it.
 //!
 //! One field is set by no event yet, and replay leaves it empty until its event is declared: [`Card::brief`]. The board's page names it.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
+use wire::access::Caller;
 use wire::board::{
     ActorId, Addressee, AskId, AskPut, BoardId, CardId, CardType, ChannelId, CheckSet, Closing,
-    CommentId, FileAttached, FileId, Holder, LinkAdded, LinkId, OptionKey, Priority, Role,
-    TagAdded, TagId, Via,
+    CommentId, ConsultId, FileAttached, FileId, HeldFor, Holder, LinkAdded, LinkId, OptionKey,
+    Priority, ProofGiven, Role, Seq, TagAdded, TagId, UnansweredWhy, Via,
 };
+use wire::flow::TurnNumber;
 use wire::{Open, Time};
 
+use crate::decide::turn;
+use crate::given::MayRead;
 use crate::withdrawers::Withdrawers;
 
 /// A card, as the log folds it.
@@ -44,6 +48,8 @@ pub struct Card {
     pub engineer: Option<ActorId>,
     /// Who may act on it.
     pub holder: Open<Holder>,
+    /// The take of the person who holds it, by the line that gave them the card: its `card.taken`, or the line that created it in their hands. Absent where no person holds it.
+    pub taken: Option<Stop>,
     /// The role of its column.
     pub role: Open<Role>,
     /// The card that it grew out of.
@@ -52,12 +58,14 @@ pub struct Card {
     pub revision: NonZeroU32,
     /// What a person, or a rule a person set, decided of it.
     pub decision: Decision,
-    /// When it last entered done or dropped, and how it was closed. Absent while it is open.
+    /// Who closed it, when it last entered done or dropped, and how. Absent while it is open.
     pub closed: Option<Closed>,
     /// The pieces that it was split into, in their order.
     pub pieces: Vec<CardId>,
     /// Its tags, by id.
     pub tags: BTreeMap<TagId, TagAdded>,
+    /// The pauses that stand on it, each person's once and the program's once, in the order that they were made: one at the least where it carries the tag [`PAUSED`](wire::policy::PAUSED) in effect, whose line is the first's, and else none.
+    pub pauses: Vec<Stop>,
     /// Its links, by id.
     pub links: BTreeMap<LinkId, LinkAdded>,
     /// Its comments, by id.
@@ -66,10 +74,18 @@ pub struct Card {
     pub files: BTreeMap<FileId, FileAttached>,
     /// Its asks, by id.
     pub asks: BTreeMap<AskId, Ask>,
+    /// Its consults, by id, of which one at the most stands.
+    pub consults: BTreeMap<ConsultId, Consult>,
     /// Its checks, each named by its subject and its name.
     pub checks: Vec<Check>,
+    /// Its proof, as it was last given, whole. Absent until one is given.
+    pub proof: Option<ProofGiven>,
     /// Its latest brief. No event sets it until `brief.given`, which arrives with the command `brief`.
     pub brief: Option<Brief>,
+    /// The line (of the log) that each of its turns began by, its `turn.started`, by the turn's number.
+    pub turns: BTreeMap<TurnNumber, Seq>,
+    /// For each kind of session, the most restricted data that the policy let it read as any of the card's turns of that kind began.
+    pub began_under: MayRead,
 }
 
 /// What a person, or a rule a person set, decided of a card.
@@ -86,11 +102,60 @@ pub enum Decision {
     Declined,
 }
 
-/// When and how a card was closed.
+/// What keeps a card's work from going on until it is ended, its pause, its take or its close, as the line that made it says it: who made it, through which door, when and why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stop {
+    /// Who made it: a person, where an agent on their laptop did.
+    pub by: ActorId,
+    /// Through which door: the engine's where the program made it by itself.
+    pub via: Open<Via>,
+    /// When.
+    pub at: Time,
+    /// Why, in words. Absent where the line says nothing of it, as no line of a take does.
+    pub reason: Option<String>,
+}
+
+impl Stop {
+    /// Returns whose the stop is.
+    pub(crate) const fn whose(&self) -> StoppedBy {
+        StoppedBy::of(self.by, &self.via)
+    }
+}
+
+/// Whose a stop of a card's work is, as the line that made it says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StoppedBy {
+    /// The program's, by itself.
+    Program,
+    /// Any other actor's: a person's, by an act of their own or by an agent on their laptop, or whoever else's could.
+    Actor(ActorId),
+}
+
+impl StoppedBy {
+    /// Returns who wrote a line by `actor` that came through `via`.
+    pub(crate) const fn of(actor: ActorId, via: &Open<Via>) -> Self {
+        match via {
+            Open::Known(Via::Engine) => Self::Program,
+            Open::Known(
+                Via::Page
+                | Via::Cli
+                | Via::Laptop
+                | Via::Turn
+                | Via::Linear
+                | Via::Slack
+                | Via::Extension
+                | Via::Automation,
+            )
+            | Open::Unknown(_) => Self::Actor(actor),
+        }
+    }
+}
+
+/// How a card was closed, and the stop that its close is.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Closed {
-    /// When it entered done or dropped.
-    pub at: Time,
+    /// Who closed it, through which door, when it entered done or dropped, and the closing's words, if it gave any.
+    pub stop: Stop,
     /// How it was closed. Absent where a move closed it.
     pub how: Option<Open<Closing>>,
 }
@@ -110,6 +175,8 @@ pub struct Comment {
     pub to: Open<Addressee>,
     /// Whether it is private: its words are shown to whom it is for, to whoever wrote them and to whoever holds `private.read` on the card's board, and to nobody else.
     pub private: bool,
+    /// Whom its words were meant for, where they are held for the card's engineer. Absent where they are not held.
+    pub held_for: Option<HeldFor>,
     /// Its words, as last written.
     pub body: String,
     /// How many times it was written, from 1.
@@ -168,10 +235,44 @@ pub enum Settling {
     },
 }
 
+/// A consult on a card: a question that one of its builds put to an investigation of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Consult {
+    /// Who asked it: the actor of the organisation's builds.
+    pub asker: ActorId,
+    /// When.
+    pub at: Time,
+    /// What it asks, in the build's words.
+    pub question: String,
+    /// How it was settled, and when. Absent while it stands.
+    pub settled: Option<ConsultSettled>,
+}
+
+/// How a consult was settled, and when.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConsultSettled {
+    /// When: the time of the line that settled it.
+    pub at: Time,
+    /// How.
+    pub how: ConsultSettling,
+}
+
+/// How a consult was settled.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConsultSettling {
+    /// It went unanswered, as the program said.
+    Unanswered {
+        /// Why nothing answers it.
+        why: Open<UnansweredWhy>,
+    },
+    /// The card was closed while it stood.
+    CardClosed,
+}
+
 /// A check on a card: its latest state, and its setter.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Check {
-    /// The actor that first set it on the card, who runs it: its setter, who alone sets its state after.
+    /// The actor that first set it on the card, who runs it: its setter, who alone sets its state after, but for the check `signoff`, which whoever may sign off sets.
     pub setter: ActorId,
     /// Its latest state, with its stages, as the last `check.set` or `check.waived` left it.
     pub set: CheckSet,
@@ -189,6 +290,13 @@ pub struct Brief {
 }
 
 impl Card {
+    /// Returns the line (of the log) that `caller` began by, where it is a turn of this card's and the card holds that line.
+    #[must_use]
+    pub fn began(&self, caller: &Caller) -> Option<Seq> {
+        let turn = turn(caller).filter(|turn| turn.card == self.id)?;
+        self.turns.get(&turn.number).copied()
+    }
+
     /// Returns the role of the card's column, where the program knows it.
     #[must_use]
     pub const fn known_role(&self) -> Option<Role> {
@@ -196,6 +304,15 @@ impl Card {
             Open::Known(role) => Some(*role),
             Open::Unknown(_) => None,
         }
+    }
+
+    /// Returns the consult that stands on the card, if one does.
+    #[must_use]
+    pub fn standing_consult(&self) -> Option<ConsultId> {
+        self.consults
+            .iter()
+            .find(|(_, consult)| consult.settled.is_none())
+            .map(|(id, _)| *id)
     }
 
     /// Returns whether a person holds the card.

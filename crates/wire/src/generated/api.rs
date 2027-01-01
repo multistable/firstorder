@@ -3,27 +3,21 @@
 
 use serde_json::{Map, Value, json};
 
+use self::schemes::{schemes, security};
 use crate::Page;
 use crate::endpoints::{
-    ABSENT, AFTER, Answers, Asks, EXPECT, Endpoint, IF_NONE_MATCH, KEY, LIMIT, LINES,
-    LONGEST_RUNNER, Method, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG, OF_TYPE,
-    PAGE_LIMIT, Query, REFUSED, Shape, Takes, declared,
+    ABSENT, AFTER, Answers, Asks, DELIVERY_LIMIT, EXPECT, Endpoint, IF_NONE_MATCH, KEY, LIMIT,
+    LINES, LONGEST_RUNNER, Method, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG,
+    OF_TYPE, PAGE_LIMIT, Query, REFUSED, Shape, Takes, declared,
 };
+
+mod schemes;
 
 /// The version of the API, which its paths begin with. It is no release's: a document that named the release would change with each, though no endpoint did.
 const VERSION: &str = "v1";
 
-/// The security scheme of a laptop's token and of an automation's, under which each endpoint that takes them lists the permission that it asks, or, for the read of the whole policy, the first of those that it asks.
-const SCHEME: &str = "token";
-
 /// The media type of a body, and of an answer, that is one object of JSON.
 const JSON: &str = "application/json";
-
-/// The security scheme of a pool's token, which each endpoint that a pool's runner (of a pool) calls takes, and no other.
-const POOL: &str = "pool";
-
-/// The security scheme of an attempt's token, which each endpoint that a turn host calls takes, and no other.
-const ATTEMPT: &str = "attempt";
 
 /// Returns the document: a path for each endpoint of the table, in its order, the parameters that they share, and how a caller shows who they are.
 pub(super) fn api() -> Value {
@@ -46,74 +40,65 @@ pub(super) fn api() -> Value {
         "info": {
             "title": "firstorder",
             "version": VERSION,
-            "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform, or a pool's runner, or a turn host. One asks more than the one that is listed of it, whatever its caller sends: the read of the whole policy, whose description names each permission that it asks. A shape that another contract of this folder publishes is referred to there, by the contract's file.",
+            "description": "The endpoints that the program answers for an organisation. The `security` of each says which credentials open it, each by a scheme of its own, and every other is refused. The list under each scheme is the same: the permissions that the endpoint asks, as `permissions.json` publishes them, in the order in which it asks them. An endpoint's own description says where another permission is asked in the place of one of these, and where a person who lacks one is answered with what they may read and is not refused. Where the list is empty it names none, and the description says who alone calls it, or that whoever calls asks of themselves alone; a command that a turn sends is judged by the permission of the same command to a card. Each command is judged by its permission, and so is the making of a pool, and each read but a caller's of themselves, the feed's line by line: `docs/spec/access.md` says what else judges who may act on a card. One endpoint that a credential opens names no organisation in its path, since it answers for the credential's own. And no credential opens one, which is no organisation's: a forge sends its deliveries there and signs each, and the program finds whose it is. A shape that another contract of this folder publishes is referred to there, by the contract's file.",
         },
         "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
         "paths": paths,
         "components": {
             "parameters": parameters(),
-            "securitySchemes": {
-                SCHEME: {
-                    "type": "http",
-                    "scheme": "bearer",
-                    "description": "The caller's token, a laptop's or an automation's: no other type of token is taken under this scheme, and an endpoint that takes a laptop's alone says so. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it, or, of the read of the whole policy, the first of those that its description names. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and so is the making of a pool, and each read, the feed's line by line: `docs/spec/access.md` says what else judges who may act on a card.",
-                },
-                POOL: {
-                    "type": "http",
-                    "scheme": "bearer",
-                    "description": "The token of the pool that the endpoint's path names, which the pool's runner shows: no other type of token is taken under this scheme, and a pool's is taken under no other. The list that an endpoint's `security` gives under it is empty: the endpoint asks no permission.",
-                },
-                ATTEMPT: {
-                    "type": "http",
-                    "scheme": "bearer",
-                    "description": "The token of an attempt of the turn that the endpoint's path names, which the attempt's claim handed, and the turn host that runs the attempt shows: no other type of token is taken under this scheme, and an attempt's is taken under no other. The list that an endpoint's `security` gives under it is empty: the endpoint asks no permission.",
-                },
-            },
+            "securitySchemes": schemes(),
         },
     })
 }
 
-/// Returns the scheme by which `endpoint` takes a token, with the permissions that it asks, and what its row says with who calls it, where they are asked for no permission.
-fn asked(endpoint: &Endpoint) -> (Value, String) {
-    let (scheme, permissions, calls) = match endpoint.asks {
-        Asks::Permission(permission) => (SCHEME, json!([permission]), None),
-        Asks::Connector => (
-            SCHEME,
-            json!([]),
-            Some("A connector alone calls it, or the platform"),
-        ),
-        Asks::Pool => (
-            POOL,
-            json!([]),
-            Some("The pool's runner alone calls it, with the pool's token"),
-        ),
-        Asks::Attempt => (
-            ATTEMPT,
-            json!([]),
-            Some("The attempt's turn host alone calls it, with the attempt's token"),
+/// Returns what the document says that `endpoint` does: what its row says; who calls it, where it asks no permission; and what the row says of who sends it.
+fn described(endpoint: &Endpoint) -> String {
+    let calls = match endpoint.asks {
+        Asks::Permissions { first: _, also: _ } => None,
+        Asks::Connector => {
+            Some("A connector alone calls it, or the platform, and it asks no permission.")
+        }
+        Asks::Pool => Some("The pool's runner alone calls it, and it asks no permission."),
+        Asks::Attempt => Some(by_a_turn(endpoint.takes)),
+        Asks::Themselves => {
+            Some("Whoever calls asks of themselves alone, and it asks no permission.")
+        }
+        Asks::Signature => Some(
+            "A forge alone calls it: it signs what it sends with the secret of the app that the path names, and the endpoint asks no permission.",
         ),
     };
-    let says = calls.map_or_else(
-        || endpoint.says.to_owned(),
-        |calls| format!("{} {calls}, and it asks no permission.", endpoint.says),
-    );
-    (json!([{ scheme: permissions }]), says)
+    let says = [Some(endpoint.says), calls, endpoint.sent_by];
+    says.into_iter().flatten().collect::<Vec<_>>().join(" ")
+}
+
+/// Returns who calls an endpoint of a turn host's, which `takes` what it takes, and what judges the call.
+const fn by_a_turn(takes: Takes) -> &'static str {
+    match takes {
+        Takes::Command(_) => {
+            "The attempt's turn host alone calls it, and the turn sends the command: on its own card, which the path names, or, where the command makes a card, on that card's board. It is judged as the same command to a card is, by the permission that one asks and by who may act on the card."
+        }
+        Takes::Nothing | Takes::Call(_) | Takes::Make(_) | Takes::Delivery => {
+            "The attempt's turn host alone calls it, and it asks no permission."
+        }
+    }
 }
 
 /// Returns what the document says of `endpoint`.
 fn operation(endpoint: &Endpoint) -> Map<String, Value> {
-    let (security, says) = asked(endpoint);
     let path = endpoint.path();
     let mut names: Vec<&str> = path
         .split('{')
         .skip(1)
         .filter_map(|part| part.split_once('}'))
-        .map(|(name, _)| name)
+        .map(|(name, _)| match (endpoint.asks, name) {
+            (Asks::Attempt, "card") => "turns-card",
+            (_, name) => name,
+        })
         .collect();
     match endpoint.takes {
         Takes::Command(_) => names.push("key"),
         Takes::Make(_) => names.push("if-none-match"),
-        Takes::Nothing | Takes::Call(_) => {}
+        Takes::Nothing | Takes::Call(_) | Takes::Delivery => {}
     }
     names.extend(endpoint.query.iter().map(|name| match name {
         Query::Expect => "expect",
@@ -133,8 +118,8 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
     }));
     let mut operation = Map::from_iter([
         ("operationId".to_owned(), endpoint.name().into()),
-        ("description".to_owned(), says.into()),
-        ("security".to_owned(), security),
+        ("description".to_owned(), described(endpoint).into()),
+        ("security".to_owned(), security(endpoint)),
         (
             "parameters".to_owned(),
             names
@@ -152,25 +137,45 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
 
 /// Returns what the document says of the body of a request to `endpoint`, none where it takes none.
 fn body(endpoint: &Endpoint) -> Option<Value> {
-    let (shape, what, more) = match endpoint.takes {
+    let (held, what, limit, more) = match endpoint.takes {
         Takes::Nothing => return None,
-        Takes::Command(shape) => (shape, "The command's arguments", String::new()),
+        Takes::Command(shape) => (
+            content(JSON, shape),
+            "The command's arguments",
+            LIMIT,
+            String::new(),
+        ),
         Takes::Call(shape) => {
             // Of those that call so, a pool's runner alone gives itself an id.
             let longest = match endpoint.asks {
                 Asks::Pool => format!(
                     " The id that its `runner` gives is {LONGEST_RUNNER} characters at most."
                 ),
-                Asks::Attempt | Asks::Connector | Asks::Permission(_) => String::new(),
+                Asks::Attempt
+                | Asks::Connector
+                | Asks::Themselves
+                | Asks::Permissions { first: _, also: _ }
+                | Asks::Signature => String::new(),
             };
-            (shape, "What the call says", longest)
+            (content(JSON, shape), "What the call says", LIMIT, longest)
         }
-        Takes::Make(shape) => (shape, "What the caller writes of the object", String::new()),
+        Takes::Make(shape) => (
+            content(JSON, shape),
+            "What the caller writes of the object",
+            LIMIT,
+            String::new(),
+        ),
+        Takes::Delivery => (
+            json!({ JSON: {} }),
+            "The delivery, as its forge writes one",
+            DELIVERY_LIMIT,
+            String::new(),
+        ),
     };
     Some(json!({
-        "description": format!("{what}, in {LIMIT} bytes at most: a longer body is refused before it is read whole.{more}"),
+        "description": format!("{what}, in {limit} bytes at most: a longer body is refused before it is read whole.{more}"),
         "required": true,
-        "content": content(JSON, shape),
+        "content": held,
     }))
 }
 
@@ -241,7 +246,7 @@ fn parameters() -> Value {
             "name": AFTER,
             "in": "query",
             "required": false,
-            "description": "The line after which the page begins, by its `seq`: the `after` of the page before, which its end holds. Without it the page begins at the log's first line.",
+            "description": "In the feed, `after` is the number of a line, its `seq`. The page begins after that line: it is the `after` of the page before, which its end holds. Without it the page begins at the log's first line.",
             "schema": { "$ref": "feed.json#/$defs/Seq" },
         },
         "of-card": {
@@ -262,7 +267,7 @@ fn parameters() -> Value {
             "name": AFTER,
             "in": "query",
             "required": false,
-            "description": "The id after which the page begins, in the order of the ids, whether an object has it or not: the `after` of the page before. Without it the page begins at the collection's first object.",
+            "description": "In a list of the objects of a collection, `after` is an object's id. The page begins after that id, in the order of the ids, whether an object has it or not: it is the `after` of the page before. Without it the page begins at the collection's first object.",
             "schema": { "type": "string" },
         },
     });
@@ -274,23 +279,28 @@ fn parameters() -> Value {
     Value::Object(all)
 }
 
-/// Returns each part of a path that an endpoint may take, by its name there.
+/// Returns each part of a path that an endpoint may take, by its name there, but for the card of a turn: a path names it `card` as it does any other, and takes its id alone.
 fn of_a_path() -> Map<String, Value> {
     [
         (
             "org",
-            "The organisation, by its id: the one that the caller's token names.",
+            "The organisation, by its id: the one that the caller's credential names.",
             json!({ "$ref": "organisation-id.json" }),
         ),
         (
             "card",
-            "The card, by its id, or, in a path under `cards`, by its key.",
+            "The card, by its id or by its key.",
             json!({ "type": "string" }),
+        ),
+        (
+            "turns-card",
+            "The card of the turn, by its id alone, as the attempt's claim gives it: its key names it in no path of a turn host's.",
+            json!({ "$ref": "work-order.json#/$defs/CardId" }),
         ),
         (
             "turn",
             "The turn, by its number on its card, as the attempt's claim gives it.",
-            json!({ "type": "string" }),
+            json!({ "type": "string", "pattern": NUMBER }),
         ),
         (
             "pool",
@@ -303,17 +313,27 @@ fn of_a_path() -> Map<String, Value> {
             json!({ "type": "string" }),
         ),
         ("tag", "The tag, by its id.", json!({ "type": "string" })),
+        (
+            "app",
+            "The app that the delivery is told to, by the name of its forge: `github`.",
+            json!({ "type": "string" }),
+        ),
+        (
+            "repository",
+            "The repository, by its id, and never by its name at the forge.",
+            json!({ "type": "string" }),
+        ),
     ]
     .into_iter()
-    .map(|(name, says, schema)| {
+    .map(|(key, says, schema)| {
         let parameter = json!({
-            "name": name,
+            "name": if key == "turns-card" { "card" } else { key },
             "in": "path",
             "required": true,
             "description": says,
             "schema": schema,
         });
-        (name.to_owned(), parameter)
+        (key.to_owned(), parameter)
     })
     .collect()
 }
@@ -343,7 +363,7 @@ fn of_a_list_of_cards() -> Map<String, Value> {
             "of-holder",
             OF_HOLDER,
             "The one holder whose cards the list holds: the program as `program`, no one as `no_one`, or a person by the id of their actor.",
-            json!({ "type": "string" }),
+            json!({ "type": "string", "pattern": whose() }),
         ),
         (
             "of-tag",
@@ -360,7 +380,7 @@ fn of_a_list_of_cards() -> Map<String, Value> {
         (
             "after-card",
             AFTER,
-            "The card after which the page begins, the newest first, by the number of the line that created it: the `after` of the page before. Without it the page begins at the newest.",
+            "In a list of cards, `after` is a card, by the number of the line that created it, and never by its id. The page begins after that card, the newest first: it is the `after` of the page before. Without it the page begins at the newest.",
             json!({ "type": "string", "pattern": LINE }),
         ),
     ]
@@ -381,13 +401,24 @@ fn of_a_list_of_asks() -> Map<String, Value> {
         (
             "after-ask",
             AFTER,
-            "The ask after which the page begins, the one put first first, by the number of the line that put it: the `after` of the page before, which holds its place though that ask was settled since. Without it the page begins at the one put first.",
+            "In a list of asks, `after` is an ask, by the number of the line that put it, and never by its id. The page begins after that ask, the one put first first: it is the `after` of the page before, which holds its place though that ask was settled since. Without it the page begins at the one put first.",
             json!({ "type": "string", "pattern": LINE }),
         ),
     ]
     .map(|(key, name, says, schema)| queried(key, name, says, &schema))
     .into_iter()
     .collect()
+}
+
+/// The form of a turn's number in a path: with no sign, and no zero before it.
+const NUMBER: &str = "^[1-9][0-9]*$";
+
+/// Returns the form of a holder in a query: one of the two words, or an actor's id in any of the forms in which an id is read, as the crate `uuid` reads one, with its hyphens or without them, in braces or as a URN.
+fn whose() -> String {
+    let id = "[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}";
+    format!(
+        "^(program|no_one|[0-9A-Fa-f]{{32}}|{id}|\\{{{id}\\}}|[Uu][Rr][Nn]:[Uu][Uu][Ii][Dd]:{id})$"
+    )
 }
 
 /// The form of a line's number where a query gives it as the text that a page's `after` holds.

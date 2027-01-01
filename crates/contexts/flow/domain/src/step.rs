@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The judgement (of a card): the one thing decided next for it, its step, as the first row of the flow's page's table of steps that holds of its run, its situation and the time, with what made that row hold; and what the attempts of the card that the store keeps make of the step.
 
-use wire::board::{PlatformCommand, Role, Why};
+use wire::board::{ConsultId, PlatformCommand, Role, Seq, TagId, Why};
 use wire::flow::{AttemptNumber, AttemptRef, Ending, Occasion, TurnNumber};
 use wire::{Open, Time};
 
@@ -9,8 +9,8 @@ use crate::attempt::{Attempt, KeptAttempt, LoggedAttempt};
 use crate::begin::{Begin, Due, declining, due};
 use crate::pool::lapses_at;
 use crate::run::Run;
-use crate::situation::{Reason, Situation};
-use crate::turn::{Ended, Phase, Turn};
+use crate::situation::{HandedOnFor, Reason, Situation};
+use crate::turn::{Phase, Turn};
 
 /// The one thing decided next for a card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,11 +28,18 @@ pub enum Step {
         turn: TurnNumber,
         /// Its attempt that runs.
         attempt: AttemptNumber,
+        /// The line (of the log) that put on the card the hold that stops the turn, where a hold of turns is what stops it; or the line by which the card's organisation is paused, where its pause alone is.
+        cause: Option<Seq>,
     },
     /// Wait until `until`, or, where it says no time, until a line (of the log) about the card comes.
     Wait {
         /// When to look again, with no line (of the log).
         until: Option<Time>,
+    },
+    /// Say that `consult` went unanswered, since the turn that was begun for it ended and it stands still.
+    Unanswered {
+        /// The consult.
+        consult: ConsultId,
     },
     /// Hand the card on to a person, as the end of `turn` owes, past which the program's work on the card goes no further.
     HandOn {
@@ -68,6 +75,7 @@ pub fn judge(run: &Run, situation: &Situation, now: Time) -> Judgement {
         .or_else(|| stop(run, situation))
         .or_else(|| begun(run, situation))
         .or_else(|| running(run))
+        .or_else(|| unanswered(run, situation))
         .or_else(|| hand_on(run))
         .or_else(|| owed_move(run, situation))
         .or_else(|| held(run, situation))
@@ -107,21 +115,27 @@ fn over_limit(run: &Run, now: Time) -> Option<Judgement> {
     }
 }
 
-/// The second row: a going turn stops where the card is closed and the turn does not tell a decline, where the program does not hold it, or where a hold of turns stands or its organisation is paused, on an open card or a closed one alike.
+/// The second row: a going turn stops where the card is closed and the turn does not tell a decline, where the program does not hold it, or where a hold of turns stands or its organisation is paused, on an open card or a closed one alike. A stop by a hold has a cause, as [`put_on`] says, one by the organisation's pause has the pause's own line, and any other has none.
 fn stop(run: &Run, situation: &Situation) -> Option<Judgement> {
     match &run.turn {
         Turn::Running(running) => match running.phase {
             Phase::Going => {
                 let telling = running.occasion == Open::Known(Occasion::Declined);
+                let by_a_hold = || {
+                    let reason = situation.turns_held()?;
+                    Some((reason, put_on(run, &situation.turns_held_by)))
+                };
                 (situation.closed && !telling)
                     .then_some(Reason::Closed)
                     .or_else(|| situation.held_by_another())
-                    .or_else(|| situation.turns_held())
-                    .or_else(|| situation.paused())
-                    .map(|reason| Judgement {
+                    .map(|reason| (reason, None))
+                    .or_else(by_a_hold)
+                    .or_else(|| situation.paused().map(|reason| (reason, situation.paused)))
+                    .map(|(reason, cause)| Judgement {
                         step: Step::Stop {
                             turn: running.turn,
                             attempt: running.attempt,
+                            cause,
                         },
                         reason,
                     })
@@ -130,6 +144,12 @@ fn stop(run: &Run, situation: &Situation) -> Option<Judgement> {
         },
         Turn::Settled(_) => None,
     }
+}
+
+/// Returns the earliest of the lines (of the log) that put each of `tags` on the card of `run`, as the run keeps them, since the hold that came first is the one that stopped its turn. None where the run knows no line of any.
+fn put_on(run: &Run, tags: &[TagId]) -> Option<Seq> {
+    let lines = tags.iter().filter_map(|tag| run.tagged.get(tag));
+    lines.min().copied()
 }
 
 /// The third row: a card moves for `begun`, as the board offers that move on it, once a pool has claimed its going turn, so that it waits to start until its turn's first claim.
@@ -165,40 +185,36 @@ fn running(run: &Run) -> Option<Judgement> {
     }
 }
 
-/// The fifth row: the last turn ended lost, over its deadline, failed, out of steps, out of money or in a way that the program does not know, and the card was not handed on since. Of the last nothing is guessed: nothing of the turn runs, and nothing else that the program does would make the card due for it, so a person looks at it.
-fn hand_on(run: &Run) -> Option<Judgement> {
+/// The fifth row: the last turn was an answering turn, which ended in any way but by a stop, one that the program does not know among them, and its consult stands still: nothing that the turn wrote settled it, so it goes unanswered. One that a stop ended is owed again, and its consult stands until then.
+fn unanswered(run: &Run, situation: &Situation) -> Option<Judgement> {
+    let consult = situation.consult?;
     match &run.turn {
-        Turn::Settled(Some(Ended {
-            turn,
-            session: _,
-            occasion: _,
-            how:
-                Open::Known(
-                    Ending::Lost
-                    | Ending::OverDeadline
-                    | Ending::Failed
-                    | Ending::OutOfSteps
-                    | Ending::OutOfMoney,
-                )
-                | Open::Unknown(_),
-        })) => (!run.handed_on).then_some(Judgement {
-            step: Step::HandOn { turn: *turn },
-            reason: Reason::HandOnOwed,
-        }),
-        Turn::Settled(
-            Some(Ended {
-                turn: _,
-                session: _,
-                occasion: _,
-                how: Open::Known(Ending::Stopped | Ending::Completed),
+        Turn::Settled(Some(ended))
+            if ended.answers_a_consult() && ended.how != Open::Known(Ending::Stopped) =>
+        {
+            Some(Judgement {
+                step: Step::Unanswered { consult },
+                reason: Reason::NoAnswer,
             })
-            | None,
-        )
-        | Turn::Running(_) => None,
+        }
+        Turn::Settled(_) | Turn::Running(_) => None,
     }
 }
 
-/// The sixth row: the platform's move that the card's last yes, no or duplicate link calls for, or its last opened pull or last merge, as the board offers it on the card now. The board's offer says whether the move stands, from the card's role, its holder, and the decision or link that the move follows, and where it goes; flow says only which line owes which code. The move owed by a decision's lines is weighed first, though the board offers no move of both at once.
+/// The sixth row: the last turn ended in a way that owes a hand-on, as [`HandedOnFor::of`] lists them, and the card was not handed on since. Of an end that the program does not know nothing is guessed: nothing of the turn runs, and nothing else that the program does would make the card due for it, so a person looks at it. An answering turn owes none, however it ended: its consult goes unanswered, and the build that asked goes on.
+fn hand_on(run: &Run) -> Option<Judgement> {
+    match &run.turn {
+        Turn::Settled(Some(ended)) => HandedOnFor::of(&ended.how)
+            .filter(|_| !run.handed_on && !ended.answers_a_consult())
+            .map(|_| Judgement {
+                step: Step::HandOn { turn: ended.turn },
+                reason: Reason::HandOnOwed,
+            }),
+        Turn::Settled(None) | Turn::Running(_) => None,
+    }
+}
+
+/// The seventh row: the platform's move that the card's last yes, no or duplicate link calls for, or its last opened pull or last merge, as the board offers it on the card now. The board's offer says whether the move stands, from the card's role, its holder, its word on the gate, its sign-off, and the decision or link that the move follows, and where it goes; flow says only which line owes which code. So a last merge's move stays owed, and is not made, while the card's sign-off is open. The move owed by a decision's lines is weighed first, though the board offers no move of both at once.
 fn owed_move(run: &Run, situation: &Situation) -> Option<Judgement> {
     [run.follows.decided(), run.follows.pulled()]
         .into_iter()
@@ -210,7 +226,7 @@ fn owed_move(run: &Run, situation: &Situation) -> Option<Judgement> {
         })
 }
 
-/// The seventh row: an open card waits while the program does not hold it, or while a hold of turns stands; a closed card that owes a decline's telling waits too while a hold of turns stands.
+/// The eighth row: an open card waits while the program does not hold it, or while a hold of turns stands; a closed card that owes a decline's telling waits too while a hold of turns stands.
 fn held(run: &Run, situation: &Situation) -> Option<Judgement> {
     let reason = if situation.closed {
         declining(run, situation).and_then(|_| situation.turns_held())
@@ -225,7 +241,7 @@ fn held(run: &Run, situation: &Situation) -> Option<Judgement> {
     })
 }
 
-/// The eighth row: the run of a closed card that owes no decline's telling is retired.
+/// The ninth row: the run of a closed card that owes no decline's telling is retired.
 fn retire(run: &Run, situation: &Situation) -> Option<Judgement> {
     (situation.closed && declining(run, situation).is_none()).then_some(Judgement {
         step: Step::Retire,
@@ -285,7 +301,9 @@ pub fn judge_step(step: Step, run: &Run, kept: &[KeptAttempt], now: Time) -> Jud
         | Step::Stop {
             turn: _,
             attempt: _,
+            cause: _,
         }
+        | Step::Unanswered { consult: _ }
         | Step::HandOn { turn: _ }
         | Step::Move { to: _, why: _ }
         | Step::Retire => JudgedStep::Taken(step),

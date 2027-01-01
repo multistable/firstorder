@@ -195,8 +195,8 @@ function coloured(board: Part, page: Part): Found[] {
 /**
  * Returns each difference between a signed board and a page: of its words, of its parts, then of
  * each part that both have, where it stands and its colours. The board's markup is read with the
- * departures that a design rule asks for. A page in dark has no signed board: it is held to the
- * light one's words, its parts and where each stands.
+ * departures that a design rule asks for. A page beside a board of the other theme is held to its
+ * words, its parts and where each stands, and to no colour.
  */
 export function differences(board: Seen, page: Seen): Found[] {
   const signed = board.parts.map((part) => expected(part));

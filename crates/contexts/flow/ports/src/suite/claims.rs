@@ -11,7 +11,7 @@ use wire::{Open, Time};
 use crate::suite::Stores;
 use crate::suite::given::{
     ORGANISATION, OTHER, a_pause, active, at, by_token, case, keep, order, organisation, paused,
-    pool_id, runner, sure,
+    pool_id, runner, signed, sure,
 };
 use crate::{Attempts, Pools, Store};
 
@@ -63,7 +63,7 @@ async fn locking_offers<S: Stores>(
 ///
 /// Expected behavior:
 /// - no slot finds none; the two units that ask for the same find the same: the cards 2's and 3's, and the card 6's;
-/// - each claimed is answered its work order as it was offered, and so is the card 2's handed again;
+/// - each claimed is answered its work order as it was offered and as its engine signed it, and so is the card 2's handed again;
 /// - the pool holds those three, by their cards, claimed, each of its kind, and heard of when it was last handed or listed; and none is listed, until the card 3's alone is;
 /// - the third finds the cards 4's and 1's, and neither the card 5's nor the card 7's.
 ///
@@ -130,9 +130,14 @@ pub async fn a_pool_claims_the_offers_first_made_of_each_kind<S: Stores>(stores:
 
     let claimed = [&first, &second, &look].map(WorkOrder::attempt_ref);
     assert_eq!(found, vec![(vec![], claimed.to_vec()); 2]);
-    let read: Vec<_> = handed.iter().map(|order| order.read().ok()).collect();
+    let read = handed
+        .iter()
+        .map(|handed| (handed.order.read().ok(), handed.signed.clone()));
     let written = [&first, &second, &look, &first, &second, &look, &first];
-    assert_eq!(read, written.map(|order| Some(order.clone())));
+    assert_eq!(
+        read.collect::<Vec<_>>(),
+        written.map(|order| (Some(order.clone()), Some(signed(order))))
+    );
     let holds = |listing, heard| {
         [
             held(&first, Listing::Unlisted, heard),
@@ -270,7 +275,7 @@ pub async fn one_turns_attempt_is_claimed_in_each_of_two_organisations_apart<S: 
     let (_, claimed) = locking_claims(stores, &acme, at(3, 0)).await;
 
     assert_eq!(in_acme, [orders[0].attempt_ref()]);
-    assert_eq!(handed.read().ok(), Some(orders[0].clone()));
+    assert_eq!(handed.order.read().ok(), Some(orders[0].clone()));
     assert_eq!(in_beta, [orders[1].attempt_ref()]);
     assert_eq!(none, []);
     assert_eq!(claimed, [held(&orders[0], Listing::Listed, at(2, 0))]);

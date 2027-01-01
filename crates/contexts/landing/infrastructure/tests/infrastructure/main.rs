@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The forge on GitHub, against a stand-in for GitHub that answers what GitHub answered and what its documentation says it may answer; and what the forge sends by itself, against signatures that a standard publishes and bodies written by hand.
+//! The forge on GitHub, the forge tokens of the program's app, and whose an installation of it is, against two stand-ins for GitHub, one on a port of this machine and one in memory, that answer what GitHub answered and what its documentation says it may answer; what the forge sends by itself, against signatures that a standard publishes and bodies written by hand; and the files of workflows, each written by hand.
 
+#[cfg(test)]
+mod app;
 #[cfg(test)]
 mod deliveries;
 #[cfg(test)]
@@ -12,20 +14,32 @@ mod recorded;
 #[cfg(test)]
 mod spans;
 #[cfg(test)]
+mod standing;
+#[cfg(test)]
 mod suite;
 #[cfg(test)]
 mod token;
+#[cfg(test)]
+mod tokens;
+#[cfg(test)]
+mod workflows;
 
 #[cfg(test)]
 pub(crate) mod stand_in {
-    //! The stand-in for GitHub, and what the tests ask it.
+    //! The two stand-ins for GitHub, and what the tests ask them.
+
+    use std::sync::LazyLock;
 
     use firstorder_landing_infrastructure::GitHub;
     use landing_ports::Forge;
+    use outward::{Does, Outward, TestServer};
     use serde_json::{Value, json};
     use wire::landing::{ForgeFailure, PullFound, PullRef};
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, Respond, ResponseTemplate};
+
+    /// The address of the stand-in in memory, which answers whatever the address.
+    pub(crate) const GITHUB: &str = "http://127.0.0.1";
 
     /// Returns the pull `n` of `multistable/firstorder`.
     pub(crate) fn pull(n: u32) -> PullRef {
@@ -52,12 +66,36 @@ pub(crate) mod stand_in {
         server
     }
 
+    /// Returns what asks over the machine's network: one client for all the cases of a test, since making one reads the machine's roots of trust.
+    pub(crate) fn outside() -> Outward {
+        static ONE: LazyLock<Outward> = LazyLock::new(|| Outward::new().unwrap());
+        ONE.clone()
+    }
+
+    /// Returns the forge at `server`, asked by no account.
+    pub(crate) fn forge_at(server: &MockServer) -> GitHub {
+        GitHub::new(outside(), &server.uri(), None).unwrap()
+    }
+
+    /// Returns a stand-in in memory that does each of `does`, and the forge that asks it, by no account. It opens no socket, so a test of a wait begins with its clock stopped: nothing but the clock is waited for.
+    pub(crate) fn in_memory(does: Vec<Does>) -> (TestServer, GitHub) {
+        let (server, outward) = TestServer::start(does, None).unwrap();
+        (server, GitHub::new(outward, GITHUB, None).unwrap())
+    }
+
+    /// Returns what the stand-in in memory answers with `status`, `headers`, each with its line's end, and `body`.
+    pub(crate) fn answers(status: &str, headers: &str, body: &str) -> Does {
+        let length = body.len();
+        let head = format!("HTTP/1.1 {status}\r\n{headers}content-length: {length}\r\n\r\n");
+        Does::Answers(format!("{head}{body}").into_bytes())
+    }
+
     /// Returns what the forge at `server` answers of `pulls`, asked by no account.
     pub(crate) async fn read(
         server: &MockServer,
         pulls: &[PullRef],
     ) -> Vec<Result<PullFound, ForgeFailure>> {
-        GitHub::new(&server.uri(), None).unwrap().read(pulls).await
+        forge_at(server).read(pulls).await
     }
 
     /// Returns the answer that the recorded file `name` holds: its status, its headers and its body.

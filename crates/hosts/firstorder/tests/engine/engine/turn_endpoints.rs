@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoints of a turn host over the program's own stores, asked over HTTP by the token that a claim handed, at times that the test chooses, beside an engine and a pool that a test drives by hand: here until when a turn reads its card, and by which reason it is refused from then on; in `card` what it is told of it; in `told` a turn played by what its turn host tells; in `spent` what an attempt that went without an end is counted to have spent; in `met` what becomes of that where it meets another unit or its answer is lost; and in `paused` how a pause of the organisation stops it. What the endpoints read and refuse before they ask for an attempt is in the test target's own `endpoints/turns.rs`.
+//! The endpoints of a turn host over the program's own stores, asked over HTTP by the token that a claim handed, at times that the test chooses, beside an engine and a pool that a test drives by hand: here until when a turn reads its card, and by which reason it is refused from then on; in `card` what it is told of it; in `commands` what it does to it; in `consulted` the question that a build asks an investigation, from its asking until the build goes on; in `told` a turn played by what its turn host tells; in `spent` what an attempt that went without an end is counted to have spent; in `met` what becomes of that where it meets another unit or its answer is lost; and in `paused` how a pause of the organisation stops it. What the endpoints read and refuse before they ask for an attempt is in the test target's own `endpoints/turns.rs`.
 
 mod card;
+mod commands;
+mod consulted;
 mod met;
 mod paused;
 mod spent;
 mod told;
 
 use std::convert::identity;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use access_infrastructure::PostgresStore as AccessStore;
 use axum::Router;
@@ -21,7 +24,7 @@ use pg::{TestDatabase, Timeouts, Transaction};
 use serde_json::{Value, json};
 use wire::Open;
 use wire::access::OrganisationId;
-use wire::board::{CardId, CardTaken, Holder, Seq};
+use wire::board::{ActorId, CardId, CardTaken, Holder, Seq};
 use wire::flow::HandedClaim;
 use wire::log::Event;
 
@@ -32,6 +35,12 @@ use super::turns::Program;
 use super::{micros, stopped};
 use crate::asking::{Known, get, post, served};
 
+/// Returns an id for an actor that no call before it returned, as the program draws one for each request.
+fn drawn() -> ActorId {
+    static NEXT: AtomicU32 = AtomicU32::new(0x00a9_0000);
+    ActorId::numbered(NEXT.fetch_add(1, Ordering::Relaxed).into())
+}
+
 impl Program {
     /// Returns the endpoints of a turn host over the program's own stores, each of whose units takes `seconds` as its time, the board's as `twisted` gives it, with `keys` to sign by and to check by.
     fn hosts<B: Inbox<Unit = Transaction> + 'static>(
@@ -41,18 +50,21 @@ impl Program {
         twisted: impl Fn(BoardStore) -> B + Clone + Send + Sync + 'static,
     ) -> Router {
         let database = self.both.empty.database().clone();
-        turn_endpoints(keys.clone(), move |organisation: &OrganisationId| {
+        let signatures = keys.clone();
+        let hosts = move |organisation: &OrganisationId| {
             let bound = bound_to(database.clone(), organisation);
             let board = BoardStore::new(bound.clone().fixed(micros(seconds)));
             TurnParts {
                 organisation: organisation.clone(),
                 access: AccessStore::new(bound.clone()),
+                agent: Some(drawn()),
                 board: twisted(board),
                 pools: PostgresPools::new(bound.clone()),
                 hosts: PostgresAttempts::new(bound),
                 signatures: keys.clone(),
             }
-        })
+        };
+        turn_endpoints(signatures, hosts, None)
     }
 
     /// Asks over HTTP, at the second after the last unit's, for the card of the attempt that `claim` hands, at its own address and by its own token; and returns the status and the JSON that it answers.
@@ -110,8 +122,8 @@ fn path(claim: &HandedClaim, act: &str) -> String {
 }
 
 /// Returns the text of the token that `claim` hands.
-fn token_of(claim: &HandedClaim) -> String {
-    json!(claim.attempt_token).as_str().unwrap().to_owned()
+pub(super) fn token_of(claim: &HandedClaim) -> String {
+    claim.attempt_token.as_str().to_owned()
 }
 
 /// Returns the body of a report that the attempt spent `spent` cents, and that its turn does `doing`, where it says that.

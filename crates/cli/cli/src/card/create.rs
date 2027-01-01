@@ -7,7 +7,7 @@ use wire::board::{BoardId, Committed, Create};
 use wire::{Effect, Envelope, Level};
 
 use crate::answers::{Answer, Program, misread};
-use crate::card::{called, key, moving, refusing, show};
+use crate::card::{called, key, moving, of_the_turn, refusing, show};
 use crate::commands::Command;
 use crate::words::{Flag, Form, Given, Place, Places, Unread, Values};
 
@@ -45,7 +45,7 @@ const TITLE: Place = Place {
     ..Place::any("title")
 };
 
-/// Answers `card create` with what its form read of the words after its own, by one call: what the create wrote, whole, with `card show` of the new card to run first; or the refusal whole. The card's id is made from the run's key, so the same line sent again under the key that it printed is the same command; it prints its board and its key, and the card's id, but neither its title nor its body, which are a card's words. A line whose key or whose board does not read, in that order, is refused before the call.
+/// Answers `card create` with what its form read of the words after its own, by one call: what the create wrote, whole, with `card show` of the new card to run first, or of the turn's own where a turn made it, which reads and moves no other; or the refusal whole. The card's id is made from the run's key, so the same line sent again under the key that it printed is the same command; it prints its board and its key, and the card's id, but neither its title nor its body, which are a card's words. A line whose key or whose board does not read, in that order, is refused before the call.
 fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>> {
     let &[title] = given.places.as_slice() else {
         return misread(&CARD_CREATE, &Unread::Places(given.places.len()));
@@ -79,7 +79,10 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>>
     let mut args = CARD_CREATE.args(&given);
     args.insert("card".to_owned(), Value::from(id.as_str()));
     let created = Client::new(program.transport).create(&create, &key);
-    let next = vec![show(&id), moving(&id)];
+    let next = match of_the_turn(program) {
+        Some(own) => vec![show(&own)],
+        None => vec![show(&id), moving(&id)],
+    };
     let again = CARD_CREATE.again(&given);
-    called(&CARD_CREATE, &id, created, args, next, again)
+    called(program, &CARD_CREATE, &id, created, args, next, again)
 }

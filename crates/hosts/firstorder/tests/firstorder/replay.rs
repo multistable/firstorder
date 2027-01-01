@@ -9,6 +9,8 @@ use board_ports::suite::{ByHand, board, card, created_on};
 use pg::TestDatabase;
 use serde_json::json;
 use wire::access::OrganisationId;
+use wire::board::NoteAdded;
+use wire::log::Event;
 
 use crate::running::{ended, program};
 use crate::schema::admitted;
@@ -97,7 +99,7 @@ async fn the_program_exits_0_where_every_card_folds_as_kept_and_6_where_one_drif
 /// Scenario: two organisations hold one card each, of one line; the first one's line is spoilt by hand, to a word; the revision that the store keeps of the second one's card is set by hand to 5; and the program replays their database.
 ///
 /// Expected behavior:
-/// - it exits 1, refused `bug`, whose details name the line by its organisation, its number, its card and its kind, and the second one's card as drifted, beside the counts, which count that card alone as folded;
+/// - it exits 1, refused `bug`, whose details name the line by its organisation, its number, its card and its kind, its log as broken there by the line's digest, and the second one's card as drifted, beside the counts, which count that card alone as folded;
 /// - its one line does not hold the word, and the committed schema admits it.
 #[tokio::test]
 async fn the_program_exits_1_where_a_line_does_not_read_and_says_none_of_its_words() {
@@ -121,9 +123,53 @@ async fn the_program_exits_1_where_a_line_does_not_read_and_says_none_of_its_wor
             "lines": 2,
             "newer": 0,
             "drifted": [{"organisation": "beta", "card": CARD}],
+            "broken": [{"organisation": "acme", "seq": 1, "how": "digest"}],
             "unread": [{"organisation": "acme", "seq": 1, "card": CARD, "kind": "card.created"}],
         })
     );
     assert!(!answer.to_string().contains("swordfish"), "{answer}");
+    assert!(admitted(SCHEMA, &answer), "{answer}");
+}
+
+/// The program exits 6 where the chain of a log is broken, though every card folds as kept and every line reads, and names the log, the line and how, and none of the line's words.
+///
+/// Scenario: two organisations hold one card each, of one line; a card with a note is created in the second one, its lines 2 and 3, and the note's words are changed by hand to other words; and the program replays their database.
+///
+/// Expected behavior:
+/// - its one line holds neither the words that were written nor the words that stand there now;
+/// - it exits 6, refused `drifted`, whose details name the second one's log at the line 3, by its digest, beside the counts, and no card and no line;
+/// - the committed schema admits it.
+#[tokio::test]
+async fn the_program_exits_6_where_a_chain_is_broken_and_says_none_of_the_lines_words() {
+    let empty = of_two().await;
+    let [_, beta] = acme_and_beta();
+    let bound = access_infrastructure::bound(empty.database().clone(), &beta);
+    let noted = Event::NoteAdded(NoteAdded {
+        text: "swordfish".to_owned(),
+        private: false,
+    });
+    let store = PostgresStore::new(bound);
+    created_on(&store, &board("main"), card(2), 2, &[noted]).await;
+    let changed = ByHand::Payload(3, json!({ "text": "haddock" }).to_string());
+    empty.write_in(&beta, changed).await.unwrap();
+
+    let (exit, answer) = ended(&mut replay(&empty));
+    empty.remove().await.unwrap();
+
+    let said = answer.to_string();
+    assert!(!said.contains("swordfish"), "{said}");
+    assert!(!said.contains("haddock"), "{said}");
+    assert_eq!(exit, Some(6), "{answer}");
+    assert_eq!(answer["error"]["code"], json!("drifted"));
+    assert_eq!(
+        answer["error"]["details"],
+        json!({
+            "organisations": 2,
+            "cards": 3,
+            "lines": 4,
+            "newer": 0,
+            "broken": [{"organisation": "beta", "seq": 3, "how": "digest"}],
+        })
+    );
     assert!(admitted(SCHEMA, &answer), "{answer}");
 }

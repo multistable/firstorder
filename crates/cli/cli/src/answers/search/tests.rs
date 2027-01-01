@@ -3,12 +3,12 @@
 
 use wire::{Level, Listing};
 
-use super::{found, nearest};
+use super::{ASKING, OURS, Said, found, nearest};
 use crate::commands::{COMMANDS, Command, DEV_CASES};
 
 /// Returns the words of the commands of the program's list that fit `intent`, the best first.
 fn fitting(intent: &str) -> Vec<String> {
-    let listing = found(COMMANDS, intent);
+    let listing = found(&OURS, intent);
     listing
         .listed
         .into_iter()
@@ -18,10 +18,10 @@ fn fitting(intent: &str) -> Vec<String> {
 
 /// A search gives first the command that does what the caller wants, a letter wrong or not, in capitals or not, whatever other words the intent holds, and nothing where no command fits.
 ///
-/// Scenario: the program's list is searched for twenty intents: seventeen in a command's words or its sentence's, two of them the same with a letter wrong, one the same in capitals, and one, `edit a card`, that another command, `card edit-comment`, fits as well; and three that name a card's command by both its words, beside words that another command's sentence alone holds, as `another` and `pull` or `want`. Then it is searched for a word that is close to none, and for no word at all.
+/// Scenario: the program's list is searched for twenty-three intents: twenty in a command's words or its sentence's, two of them the same with a letter wrong, one the same in capitals, and one, `edit a card`, that another command, `card edit-comment`, fits as well; and three that name a card's command by both its words, beside words that another command's sentence alone holds, as `another` and `pull` or `want`. Then it is searched for a word that is close to none, and for no word at all.
 ///
 /// Expected behavior:
-/// - `move a card`, `moev a card` and `MOVE A CARD` give `card move` first; `read the policy` and `read the polcy` give `policy check` first; `serve the API` gives `serve` first; `set the owner of a card` gives `card assign` first; `comment on a card` gives `card comment` first, and `withdraw a comment` `card withdraw-comment`; and `edit a card` gives `card edit` first, which the list tells before `card edit-comment`; `tag a card`, `untag a card` and `unlink a card` each give the command of that word first, near as two of them are to another's; and `ask a person on a card` gives `card ask` first, `answer an ask` `card answer`, `withdraw an ask` `card withdraw-ask`, and `split a card into pieces` `card split`;
+/// - `move a card`, `moev a card` and `MOVE A CARD` give `card move` first; `read the policy` and `read the polcy` give `policy check` first; `serve the API` gives `serve` first; `set the owner of a card` gives `card assign` first; `comment on a card` gives `card comment` first, and `withdraw a comment` `card withdraw-comment`; and `edit a card` gives `card edit` first, which the list tells before `card edit-comment`; `tag a card`, `untag a card`, `pause a card`, `resume a card` and `unlink a card` each give the command of that word first, near as two of them are to another's; and `ask a person on a card` gives `card ask` first, `answer an ask` `card answer`, `withdraw an ask` `card withdraw-ask`, `split a card into pieces` `card split`, and `why does a card wait` `card why`;
 /// - `link a card to another card` and `link a card to a pull request` give `card link` first, and `I want to show a card` gives `card show` first;
 /// - the word that is close to none, and no word, give nothing, and leave nothing out.
 #[test]
@@ -39,11 +39,14 @@ fn a_search_gives_first_what_the_caller_wants() {
         ("edit a card", "card edit"),
         ("tag a card", "card tag"),
         ("untag a card", "card untag"),
+        ("pause a card", "card pause"),
+        ("resume a card", "card resume"),
         ("unlink a card", "card unlink"),
         ("ask a person on a card", "card ask"),
         ("answer an ask", "card answer"),
         ("withdraw an ask", "card withdraw-ask"),
         ("split a card into pieces", "card split"),
+        ("why does a card wait", "card why"),
         ("link a card to another card", "card link"),
         ("link a card to a pull request", "card link"),
         ("I want to show a card", "card show"),
@@ -56,9 +59,36 @@ fn a_search_gives_first_what_the_caller_wants() {
         );
     }
     for intent in ["xyzzyxyzzy", ""] {
-        let listing = found(COMMANDS, intent);
+        let listing = found(&OURS, intent);
         assert_eq!((listing.listed.len(), listing.more), (0, 0), "{intent}");
     }
+}
+
+/// A word by which a caller asks, as `want`, weighs nothing, and is no word that a caller may mean a command by: no command of the program has it, or one close to it, among its own words.
+///
+/// Scenario: the program's list is searched for each word of the short list alone, and for `I want to close a card` and `to close a card`; and each word is weighed against the list as any other would be.
+///
+/// Expected behavior:
+/// - none of them alone finds a command, though the sentence of `search` says `want`;
+/// - the two intents find the same commands, in one order;
+/// - none is close to a command's own word.
+#[test]
+fn a_word_by_which_a_caller_asks_weighs_nothing() {
+    for word in ASKING {
+        let named: Vec<&str> = OURS
+            .weighed(word)
+            .into_iter()
+            .filter(|(_, (named, _))| *named)
+            .map(|(place, _)| COMMANDS[place].words)
+            .collect();
+        assert_eq!(fitting(word), [""; 0], "{word}");
+        assert_eq!(named, [""; 0], "{word}");
+    }
+    assert!(ASKING.contains(&"want") && !OURS.weighed("want").is_empty());
+    assert_eq!(
+        fitting("I want to close a card"),
+        fitting("to close a card")
+    );
 }
 
 /// A search lists twelve commands at most, whatever their levels, and counts the others that fit.
@@ -79,7 +109,7 @@ fn a_search_lists_twelve_at_most_and_counts_the_rest() {
     list.extend((0..13).map(|_| of("planted", "Gather nothing.", Level::Three)));
     list.push(of("gather", "Answer nothing.", Level::Zero));
 
-    let listing = found(&list, "gather");
+    let listing = found(&Said::by(&list), "gather");
 
     assert_eq!(listing.listed.len(), Listing::MOST);
     assert_eq!(listing.listed[0].words, "gather");
@@ -106,7 +136,7 @@ fn a_word_that_every_command_says_tells_them_apart_by_little() {
         of("three", "Say what is common and rare."),
     ];
 
-    let listing = found(&list, "common rare");
+    let listing = found(&Said::by(&list), "common rare");
 
     let first: Vec<&str> = listing
         .listed
@@ -125,7 +155,7 @@ fn a_word_that_every_command_says_tells_them_apart_by_little() {
 /// - `crd` finds three commands of `card`, and the same three before `--policy`, since a flag names no command; `crad shwo` finds `card show` first;
 /// - each of the four typed with no space finds its command first;
 /// - `card shwo policy` finds what `card shwo` finds, since no command has a third word;
-/// - `docter --replay` finds none, though `dev replay` is a command, since a flag names none;
+/// - `docter --replay` finds `doctor` alone, though `dev replay` is a command, since a flag names none;
 /// - `card crate --body policy` finds `card create` first, and nothing of `policy`;
 /// - `forge` finds none, since no command's own word is more alike to it than the bound, and `org` stands exactly at it.
 #[test]
@@ -154,10 +184,7 @@ fn a_misspelt_group_finds_its_commands() {
         let close = nearest(COMMANDS, &[joined]);
         assert_eq!(close.first(), Some(&words), "{joined}: {close:?}");
     }
-    assert_eq!(
-        nearest(COMMANDS, &["docter", "--replay"]),
-        Vec::<&str>::new()
-    );
+    assert_eq!(nearest(COMMANDS, &["docter", "--replay"]), ["doctor"]);
     assert_eq!(created[0], "card create");
     assert!(!created.contains(&"policy check"), "{created:?}");
     assert_eq!(nearest(COMMANDS, &["forge"]), Vec::<&str>::new());

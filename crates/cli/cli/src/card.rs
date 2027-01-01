@@ -15,9 +15,10 @@ pub(crate) mod comment;
 pub(crate) mod create;
 pub(crate) mod edit;
 pub(crate) mod edit_comment;
-/// The commands of the checks of a card: `card check` and `card waive`, each a leaf's file in `src/card/evidence/`. The board, and access's check before it, judge who may: a leaf sends what its line says.
+/// The commands of the checks and of the proof of a card: `card check`, `card waive` and `card proof`, each a leaf's file in `src/card/evidence/`. The board, and access's check before it, judge who may: a leaf sends what its line says.
 pub(crate) mod evidence {
     pub(crate) mod check;
+    pub(crate) mod proof;
     pub(crate) mod waive;
 }
 pub(crate) mod hand_back;
@@ -31,6 +32,14 @@ pub(crate) mod reopen;
 pub(crate) mod show;
 pub(crate) mod split;
 pub(crate) mod take;
+/// The command that a turn alone sends: `card consult`, a leaf's file in `src/card/turns/`. The board judges who may: a leaf sends what its line says.
+pub(crate) mod turns {
+    pub(crate) mod consult;
+}
+/// The command that says what a card waits for: `card why`, a leaf's file in `src/card/waiting/`.
+pub(crate) mod waiting {
+    pub(crate) mod why;
+}
 pub(crate) mod withdraw_comment;
 
 use std::collections::BTreeMap;
@@ -52,7 +61,7 @@ use crate::card::moves::CARD_MOVE;
 use crate::card::show::CARD_SHOW;
 use crate::commands::Command;
 use crate::describe::{describe, offered};
-use crate::words::{Choice, Flag, Given, Unread, Written};
+use crate::words::{Choice, Flag, Given, Unread, Written, fields_unread};
 
 /// The keys that the card commands make, which the host fills from the system's randomness and hands to [`run`](crate::run), as it hands its server.
 pub trait Keys {
@@ -156,7 +165,7 @@ pub(crate) fn addressee(word: &str) -> Result<Addressee, Unread> {
 ///
 /// # Errors
 ///
-/// `usage`, with what to do about it, where the line gives `--private` and the words are for everyone on the card: the board keeps such words as private and shows them to every reader, whom they are for, so that a caller who meant to hide them would show them. The fix names the reporter and the engineer, who are shown private words for them. Words for the reporters of the card's duplicates are taken as private too, but are shown to none of them for being so, so the fix leaves that addressee out.
+/// `usage`, with what to do about it, where the line gives `--private` and the words are for everyone on the card: the board refuses such words, and the line is refused before it is sent, in the words of its own flags. The fix names the reporter and the engineer, who are shown private words for them. Words for the reporters of the card's duplicates are taken as private too, but are shown to none of them for being so, so the fix leaves that addressee out.
 pub(crate) fn private(
     command: &Command,
     given: &Given<'_>,
@@ -191,30 +200,41 @@ pub(crate) struct ListOf {
     pub(crate) fix: &'static str,
 }
 
-/// Returns what the objects of the JSON list that `word`, the value of `list`'s flag, writes are, each read as a `T`, in their order.
+impl ListOf {
+    /// Returns the refusal, `usage`, of a value of the flag that is no such list, or, where `unknown` names any, whose objects hold those fields, which no reader here knows, with what to do about it. It says nothing else of the value, which may hold a card's words.
+    fn unread(&self, unknown: Vec<String>) -> Box<Refused> {
+        let (flag, what) = (self.flag, self.what);
+        let argument = ("argument", Value::from(flag));
+        if unknown.is_empty() {
+            let why = format!("This line gives `{flag}` a value that is no JSON list of {what}.");
+            return Refused::usage(&why, self.fix).told([argument]);
+        }
+        let fields = unknown.join("`, `");
+        let why = format!("This line gives `{flag}` what {what} do not hold: `{fields}`.");
+        Refused::usage(&why, self.fix).told([argument, ("fields", Value::from(unknown))])
+    }
+}
+
+/// Returns what the objects of the JSON list that `word`, the value of `list`'s flag, writes are, each read as a `T`, in their order, where they say all that it says.
 ///
-/// It reads `word` twice. The first reading holds each member of the list to be an object, since a derived reader takes a list too, as its fields in their order. The second is `T`'s own, of the text and not of the first's objects, which keep the last value alone of a name that is written twice: `T`'s derived reader refuses a field given twice, so that neither of its two values is lost.
+/// It reads `word` twice. The first reading holds each member of the list to be an object, since a derived reader takes a list too, as its fields in their order. The second is `T`'s own, of the text and not of the first's objects, which keep the last value alone of a name that is written twice: `T`'s derived reader refuses a field given twice, so that neither of its two values is lost. It reads past a field that it does not know, as the published language does for the sake of a newer program, and so what it read, written again, is compared with what was given: a line is never sent as less than its caller wrote.
 ///
 /// # Errors
 ///
-/// `usage`, with what to do about it, where `word` writes no list, one of fewer objects than `list`'s fewest, or one that holds anything but objects that `T` reads. It says nothing of the value, which may hold a card's words.
-pub(crate) fn objects<T: DeserializeOwned>(
+/// `usage`, as [`ListOf::unread`] says it, where `word` writes no list, one of fewer objects than `list`'s fewest, or one that holds anything but objects that `T` reads; and, with the name of each, where an object holds a field that `T` does not know.
+pub(crate) fn objects<T: DeserializeOwned + Serialize>(
     list: &ListOf,
     word: &str,
 ) -> Result<Vec<T>, Box<Refused>> {
-    let read = serde_json::from_str::<Vec<Map<String, Value>>>(word)
-        .and_then(|_| serde_json::from_str::<Vec<T>>(word));
-    match read {
-        Ok(objects) if objects.len() >= list.least => Ok(objects),
-        Ok(_) | Err(_) => Err(Refused::usage(
-            &format!(
-                "This line gives `{}` a value that is no JSON list of {}.",
-                list.flag, list.what
-            ),
-            list.fix,
-        )
-        .told([("argument", Value::from(list.flag))])),
+    let given = serde_json::from_str::<Vec<Map<String, Value>>>(word).map(Value::from);
+    let (Ok(given), Ok(objects)) = (given, serde_json::from_str::<Vec<T>>(word)) else {
+        return Err(list.unread(Vec::new()));
+    };
+    let read = serde_json::to_value(&objects).unwrap_or_default();
+    if objects.len() >= list.least && read == given {
+        return Ok(objects);
     }
+    Err(list.unread(fields_unread(&given, &read).into_iter().collect()))
 }
 
 /// Returns the name of each of `set`, the values of a set of the published language that lists none itself, in their order.
@@ -344,7 +364,8 @@ impl Sending<'_> {
         }
         let sent = Client::new(program.transport).send(card, &command, &key, expect);
         let next = vec![show(card)];
-        called(entry, card, sent, args, next, entry.again(&given))
+        let again = entry.again(&given);
+        called(program, entry, card, sent, args, next, again)
     }
 }
 
@@ -356,14 +377,30 @@ const LOOKS: &[Code] = &[
     Code::NoAsk,
     Code::NoLink,
     Code::NoTag,
-    Code::NotOnCard,
     Code::AlreadySettled,
+    Code::Held,
     Code::BeforeAcceptance,
     Code::NoSuchMove,
 ];
 
-/// Returns the envelope of `command`, which ran with `args` and called the server for `card`, named by its id or its key, as the server answered it: `result`, with `next`; or the refusal whole, as the server wrote it, with `card show` of the card and then `describe` after it where its code is one of [`LOOKS`], and else with what [`offered`] offers, `again`, the same line, among it. A refusal made before any call is a part's, which [`Refused::envelope`](crate::Refused::envelope) answers, or one of [`Unsent`].
+/// The codes that send a turn to its card beside [`LOOKS`], as the fix that the server gives a turn says, where a person's fix says another thing; and `no_turn`, whose line names another card than the turn's, or its own by its key.
+const LOOKS_OF_A_TURN: &[Code] = &[
+    Code::NoCard,
+    Code::NoCheck,
+    Code::BadRef,
+    Code::NoBrief,
+    Code::NoTurn,
+];
+
+/// Returns the id of the card of the turn that runs the line; none where no turn does. It is the one card that a turn reads, so what a turn is offered names no other.
+pub(crate) fn of_the_turn(program: &Program<'_>) -> Option<String> {
+    let attempt = program.transport.attempt()?;
+    Some(attempt.card.to_string())
+}
+
+/// Returns the envelope of `command`, which ran with `args` and called the server of `program` for `card`, named by its id or its key, as the server answered it: `result`, with `next`; or the refusal whole, as the server wrote it, with `card show` of the card and then `describe` after it where its code is one of [`LOOKS`], and else with what [`offered`] offers, `again`, the same line, among it. Where a turn runs the line, the card shown is the turn's own, for a code of [`LOOKS_OF_A_TURN`] too. A refusal made before any call is a part's, which [`Refused::envelope`](crate::Refused::envelope) answers, or one of [`Unsent`].
 pub(crate) fn called<R>(
+    program: &Program<'_>,
     command: &Command,
     card: &str,
     result: Result<R, Box<Stop>>,
@@ -376,8 +413,11 @@ pub(crate) fn called<R>(
         Ok(result) => Envelope::answered(&line, result, next).with_args(args),
         Err(stop) => {
             let Stop { refusal, fix } = *stop;
-            let next = if LOOKS.iter().any(|code| refusal.code() == *code) {
-                vec![show(card), describe()]
+            let own = of_the_turn(program);
+            let more = own.as_ref().map_or(&[][..], |_| LOOKS_OF_A_TURN);
+            let mut looks = LOOKS.iter().chain(more);
+            let next = if looks.any(|code| refusal.code() == *code) {
+                vec![show(own.as_deref().unwrap_or(card)), describe()]
             } else {
                 offered(&refusal, Some(again))
             };

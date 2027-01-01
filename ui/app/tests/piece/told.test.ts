@@ -29,10 +29,10 @@ const TAKEN: Partial<CardView> = {
 /**
  * A tag that holds a piece is told among what happened to it, and no other tag is.
  *
- * Scenario: a card is made, then given the tag `billing`, then paused, then stopped, a line for each.
+ * Scenario: a card is made, then given the tag `billing`, then paused, then put aside, a line for each.
  *
  * Expected behavior:
- * - that it was paused is told with its instant and who did it, and that it was stopped with its instant;
+ * - that it was paused, and that it was put aside, are each told with their instant and who did it;
  * - `billing` is not told, since no signed board draws such a line.
  */
 test("a tag that holds a piece is told among what happened", async () => {
@@ -45,31 +45,43 @@ test("a tag that holds a piece is told among what happened", async () => {
     CREATED,
     line(2, PEOPLE.mira, "tag.added", { tag: "billing", plain: true }),
     line(3, PEOPLE.mira, "tag.added", { tag: "paused", plain: false }),
-    line(4, PEOPLE.agent, "tag.added", { tag: "quarantined", plain: false }),
+    line(4, PEOPLE.jun, "tag.added", { tag: "quarantined", plain: false }),
   ]);
 
   expect(activity).toEqual([
     { kind: "created", at: "2026-12-10T09:01:00Z", by: "Mira Okafor" },
     { kind: "paused", at: "2026-12-10T09:03:00Z", by: "Mira Okafor" },
-    { kind: "quarantined", at: "2026-12-10T09:04:00Z" },
+    { kind: "quarantined", at: "2026-12-10T09:04:00Z", by: "Jun Hale" },
   ]);
 });
 
 /**
- * A long log is read to its end, a page at a time, and the page draws its last six lines.
+ * A long log is read to its end, a page at a time, and the page draws the last six of its lines that its
+ * reader may read.
  *
- * Scenario: a card that waits to start has eight notes of its agent, which the feed answers in two pages.
+ * Scenario: a card that waits to start has eight notes of its agent, and then one that is private, whose
+ * words its reader may not read, which the feed answers in two pages.
  *
  * Expected behavior:
  * - the second page is asked for after the end of the first;
- * - the last six notes are drawn, and more stand earlier;
+ * - the last six of the eight are drawn, and more stand earlier; the private one is not;
  * - nothing says that no agent has started it, since one wrote the notes.
  */
 test("a long log is read a page at a time", async () => {
   const notes = Array.from({ length: 8 }, (_, at) =>
     line(at + 1, PEOPLE.agent, "note.added", { text: `Note ${String(at + 1)}` }),
   );
-  const { port, asked } = await read(CARD, notes, { most: 5 });
+  const withheld: FeedItem = {
+    seq: 9,
+    card: "c-28",
+    revision: 9,
+    at: "2026-12-10T09:09:00Z",
+    actor: PEOPLE.agent,
+    via: "turn",
+    kind: "note.added",
+    to: "engineer",
+  };
+  const { port, asked } = await read(CARD, [...notes, withheld], { most: 5 });
 
   expect(asked.at(-1)?.to).toBe("GET /v1/orgs/quillmoor/feed?after=5&card=c-28");
   expect(port.piece.activity).toEqual([

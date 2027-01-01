@@ -5,9 +5,11 @@ use std::collections::BTreeMap;
 
 use access_application::{Email, admins, roles};
 use board_domain::policy::address;
-use board_domain::{Acceptance, Declared, Engineer, Presence, Required, Route, Setter, TagType};
+use board_domain::{
+    Acceptance, Declared, Engineer, MayRead, Presence, Required, Route, Setter, TagType,
+};
 use board_ports::{Busy, Failure, Store};
-use wire::access::Role as PersonRole;
+use wire::access::{Kind, Role as PersonRole};
 use wire::board::{ActorId, PolicyNumber, TagId};
 use wire::policy::{self, People, Policy, Requirement, Tag, default_board};
 
@@ -32,13 +34,13 @@ pub async fn judging<S: Store, A: access_application::Store>(
 
 /// Returns what judges a request now: the last policy that the store kept, read whole, with each person by the actor that `access` keeps for their address, and whoever holds `admin` at the organisation in an owner's role, whatever the policy says of them. It keeps nothing between two requests, so that a policy that another program kept since, or a grant given or revoked since, judges the next one. The grants are read here, outside any unit, and never again for these roles: one revoked between this and the unit of its command still counts for what the board's tables judge, and not for access's check, which reads the grants again in that unit.
 ///
-/// Of the grants, `admin` at the organisation alone is read: what another default role gives, or `admin` at one board, has no place in a role that is one on every board. The round robin's engineers are the policy's, an admin among them where it lists them as one.
+/// Of the grants, `admin` at the organisation alone is read: what another default role gives, or `admin` at one board, has no place in a role that is one on every board. The round robin's engineers are the policy's, an admin among them where it lists them as one; and where no engineer of the policy has an actor, the first owner, who is an admin, stands there alone.
 ///
 /// A person whom the policy lists and who has no actor yet holds no role, is none of the round robin's engineers, leads no route, sets no tag, accepts no card and owns none, until they have one: only an actor shows a token. Every engineer is present, since no one is away until the program is told so.
 ///
 /// # Errors
 ///
-/// The store's failure, or access's as the board's store words the same case; [`Failure::Corrupt`] where the store keeps no policy, which the making of an organisation keeps, or one that does not read, and where the row of an actor or of a grant does not read.
+/// The store's failure, or access's as [`access_failed`] reads it, where the row of an actor or of a grant does not read among them; [`Failure::Corrupt`] where the store keeps no policy, which the making of an organisation keeps, or one that does not read.
 pub async fn read_judging<S: Store, A: access_application::Store>(
     store: &S,
     access: &A,
@@ -62,16 +64,21 @@ fn judging_of(
     actors: &BTreeMap<Email, ActorId>,
     admins: &[ActorId],
 ) -> Judging {
+    let first_owner = first_owner(&policy.people, actors, admins);
     Judging {
         policy: number,
         people: policy.people.clone(),
         names: names(&policy.people, actors),
         boards: policy.boards.in_force(default_board()),
         tags: declared(policy, actors),
-        engineers: engineers(&policy.people, actors),
+        engineers: engineers(&policy.people, actors, first_owner),
+        may_read: MayRead {
+            build: policy.kinds.may_read(Kind::Build),
+            investigate: policy.kinds.may_read(Kind::Investigate),
+        },
         listed: roles(&policy.people, actors),
         roles: roles_with(&policy.people, actors, admins),
-        first_owner: first_owner(&policy.people, actors, admins),
+        first_owner,
     }
 }
 
@@ -89,14 +96,21 @@ pub async fn still_in_force<S: Store>(
     Ok((unit, kept.is_some_and(|kept| kept.number == judging.policy)))
 }
 
-/// Returns access's failure as the board's store words the same case: busy, lost, misused and corrupt, each with its own sentence. The one reading of it for every caller, the host's among them; a `From` would be neither crate's to write, since both failures are their ports' own.
+/// Returns access's failure as one of the board's store's, whose unit it was met in: busy and lost are the one database's, whichever store met them, and any other goes on by access's own code, with its sentence, so that whoever runs the program is told whose rows to look at. The one reading of it for every caller, the host's among them; a `From` would be neither crate's to write, since both failures are their ports' own.
 #[must_use]
 pub fn access_failed(failure: access_application::Failure) -> Failure {
+    let code = failure.code();
     match failure {
         access_application::Failure::Busy => Failure::Busy(Busy::NotGiven),
         access_application::Failure::Lost => Failure::Lost,
-        access_application::Failure::Misused(sentence) => Failure::Misused(sentence),
-        access_application::Failure::Corrupt(sentence) => Failure::Corrupt(sentence),
+        access_application::Failure::Misused(sentence) => Failure::AnotherStore {
+            code,
+            sentence: sentence.to_owned(),
+        },
+        access_application::Failure::Corrupt(sentence)
+        | access_application::Failure::AnotherStore { code: _, sentence } => {
+            Failure::AnotherStore { code, sentence }
+        }
     }
 }
 
@@ -114,9 +128,17 @@ fn names(people: &People, actors: &BTreeMap<Email, ActorId>) -> BTreeMap<ActorId
         .collect()
 }
 
-/// Returns the round robin's engineers: the people of `people` whose role is engineer, as [`of_role`] lists them, each present.
-fn engineers(people: &People, actors: &BTreeMap<Email, ActorId>) -> Vec<Engineer> {
-    of_role(people, actors, PersonRole::Engineer)
+/// Returns the round robin's engineers, each present: the people of `people` whose role is engineer, as [`of_role`] lists them; and where none of them has an actor, `first`, the [first owner](first_owner), alone. They are an admin of the organisation, so a card that waits on its engineer has somebody to wait for while the organisation has an admin.
+fn engineers(
+    people: &People,
+    actors: &BTreeMap<Email, ActorId>,
+    first: Option<ActorId>,
+) -> Vec<Engineer> {
+    let mut engineers = of_role(people, actors, PersonRole::Engineer);
+    if engineers.is_empty() {
+        engineers.extend(first);
+    }
+    engineers
         .into_iter()
         .map(|actor| Engineer {
             actor,

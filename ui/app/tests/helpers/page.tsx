@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What a test draws any page with, and takes its presses by: how it fits its window, what it holds, and a
 // port's acts that say how they were called.
+import type { RefusalDrawn } from "firstorder-kit/refusal";
 import type { Width } from "firstorder-kit/text";
 
 import type { Fit } from "../../src/shell/fit.ts";
@@ -12,23 +13,51 @@ export const LIGHT: Readonly<Record<Width, Fit>> = {
   phone: { width: "phone", theme: "light" },
 };
 
+/** The same, in the dark theme. */
+export const DARK: typeof LIGHT = {
+  desk: { width: "desk", theme: "dark" },
+  phone: { width: "phone", theme: "dark" },
+};
+
 /** Changes nothing: a page that is only drawn takes no act. */
 function none(): void {
   // no test presses what it draws so
 }
 
-/** Returns what a page holds, which nothing changes, and a refusal where one is given. */
-export function unchanged<Held, ActPlace extends string>(
-  held: Held,
-  refusal: Holding<Held, ActPlace>["refusal"],
-): Holding<Held, ActPlace> {
-  return { held, refusal, change: none, take: none };
+/** How the last act of a page stands, at the place where it was taken, and the card that it is about where the page has several: it is sending, or was refused, or neither where none is given. */
+export interface Last<ActPlace extends string> {
+  readonly sending?: { readonly at: ActPlace; readonly act: string; readonly of?: string };
+  readonly refusal?: { readonly at: ActPlace; readonly refused: RefusalDrawn };
 }
 
-/** What a page holds, and what its presses did: where each act was taken and what it uses up, and each change, with the step that it opened or shut. */
+/** Takes a press, as a page whose rows stand still does. */
+function pressed(what: () => void): void {
+  what();
+}
+
+/** Returns what a page holds, which nothing changes, as its last act stands. */
+export function unchanged<Held, ActPlace extends string>(
+  held: Held,
+  { sending, refusal }: Last<ActPlace>,
+): Holding<Held, ActPlace> {
+  return {
+    held,
+    sending: new Map(
+      sending === undefined ? [] : [[sending.at, { act: sending.act, of: sending.of }]],
+    ),
+    refusal: new Map(
+      refusal === undefined ? [] : [[refusal.at, { refused: refusal.refused, of: undefined }]],
+    ),
+    press: pressed,
+    change: none,
+    take: none,
+  };
+}
+
+/** What a page holds, and what its presses did: where each act was taken, what its mark calls it and what it uses up or leaves behind, and each change, with the step that it opened or shut. */
 export interface Told<Held, ActPlace extends string> {
   readonly holding: Holding<Held, ActPlace>;
-  readonly taken: [at: ActPlace, spent: Partial<Held> | undefined][];
+  readonly taken: [at: ActPlace, named: string, spent: Partial<Held> | undefined][];
   readonly changes: [part: Partial<Held>, step?: ActPlace][];
 }
 
@@ -38,13 +67,15 @@ export function told<Held, ActPlace extends string>(held: Held): Told<Held, ActP
   const changes: Told<Held, ActPlace>["changes"] = [];
   const holding: Holding<Held, ActPlace> = {
     held,
-    refusal: undefined,
+    sending: new Map(),
+    refusal: new Map(),
+    press: pressed,
     change: (part, step) => {
       changes.push(step === undefined ? [part] : [part, step]);
     },
-    take: (at, act, spent) => {
-      taken.push([at, spent]);
-      void act();
+    take: (at, { named, send, spent, leaves }) => {
+      taken.push([at, named, leaves === undefined ? spent : { ...spent, ...leaves() }]);
+      void send();
     },
   };
   return { holding, taken, changes };

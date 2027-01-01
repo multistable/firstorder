@@ -10,7 +10,16 @@ import type { Done, FramePort, Option } from "../../shell/port.ts";
 /** The page's port. New facts are a new port. */
 export interface PiecePort extends FramePort {
   readonly piece: Piece;
+  readonly may: May;
   readonly acts: Acts;
+}
+
+/** What the reader may do on the piece, by their role, and by what is asked of them. An act that they may not take is drawn in its place, off, and says why (DS-KIT-002). */
+export interface May {
+  /** The name of their role. */
+  readonly role: string;
+  /** Whether they may take each act of the page's as the piece stands. */
+  readonly holds: Readonly<Record<keyof Acts, boolean>>;
 }
 
 /** What the page says of a piece. */
@@ -27,6 +36,8 @@ export interface Piece {
   readonly spend: number;
   readonly limit: number;
   readonly standing: Standing;
+  /** The ask that the page was opened at, by its address, where it waits for the reader still: it is drawn in the place of any other, wherever the piece stands. */
+  readonly opened?: Asking | undefined;
   /** What happened, the oldest first. */
   readonly activity: readonly Entry[];
   /** Whether more happened before the first of `activity`. */
@@ -87,6 +98,24 @@ export type Turn =
   /** What ran it was lost, and it waits for another try. */
   | { readonly stands: "lost"; readonly at: string };
 
+/** What a piece asks of its reader. Its `ask` is the ask's id. */
+export type Asking =
+  /** Their answer, which is one of the options. */
+  | {
+      readonly kind: "question";
+      readonly ask: string;
+      readonly asked: string;
+      readonly question: string;
+      readonly options: readonly Option[];
+    }
+  /** Their yes to its brief, for the reason given. */
+  | {
+      readonly kind: "brief";
+      readonly ask: string;
+      readonly asked: string;
+      readonly why: string;
+    };
+
 /** Where a piece stands, with what the page says of that. Each has a signed board, at work by one way of its turn alone. */
 export type Standing =
   /** An agent is at work on it, as its turn stands. */
@@ -96,22 +125,15 @@ export type Standing =
       /** Where its agent keeps one. */
       readonly checklist: Checklist | undefined;
     }
-  /** The reader was asked something, and the piece rests on their answer. */
-  | {
-      readonly kind: "question";
-      readonly asked: string;
-      readonly question: string;
-      readonly options: readonly Option[];
-    }
+  /** The reader was asked something, and the piece rests on their word. */
+  | Asking
   /** It waits for its work to begin. */
   | { readonly kind: "waiting" }
-  /** Its brief waits for the reader to accept it, for the reason given. */
-  | { readonly kind: "brief"; readonly asked: string; readonly why: string }
   | { readonly kind: "paused"; readonly by: Person; readonly at: string }
   /** The reader took it over. */
   | { readonly kind: "taken-over" }
-  /** The platform stopped it, for the reason given, and it waits for the reader's word. */
-  | { readonly kind: "quarantined"; readonly at: string; readonly why: string }
+  /** It was put aside, until an engineer has looked at it. What lets it go on is a person's act on its tag, by that command, and no act of the page's. */
+  | { readonly kind: "quarantined"; readonly by: Person; readonly at: string }
   /** It closed with an answer, which rests on the evidence. */
   | {
       readonly kind: "answered";
@@ -141,7 +163,7 @@ export type Entry =
   | { readonly kind: "taken-over"; readonly at: string; readonly by: string }
   /** Where the agent's last work is saved. */
   | { readonly kind: "saved"; readonly branch: string }
-  | { readonly kind: "quarantined"; readonly at: string }
+  | { readonly kind: "quarantined"; readonly at: string; readonly by: string }
   /** Someone asked something, of a person where it was for one alone. */
   | {
       readonly kind: "asked";
@@ -179,8 +201,6 @@ export interface Acts {
   readonly resume: () => Done;
   readonly takeOver: () => Done;
   readonly handBack: () => Done;
-  /** Lets a piece that the platform stopped go on. */
-  readonly clear: () => Done;
   /** Starts its work again, which cannot be undone. The page offers it only where it is given, and does not call it yet: no signed board draws the step that is to come before. */
   readonly restart?: () => Done;
   /** Closes it, saying why where the words are not empty. One that waits for a yes is told no, which the server refuses without a reason. */

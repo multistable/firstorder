@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The stand-in for the engine's use cases in one organisation, on the script that the cell's shares.
 
-use std::future::{Future, ready};
+use std::future::{Future, pending, ready};
 use std::num::NonZeroU16;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use flow_application::{
     Advanced, ArrivalNumber, EffectId, Failing, Failure, Following, InOrganisation, KeptEffect,
-    LeaseNumber, Performed, Rest, Taking,
+    LeaseNumber, Looking, Performed, Rest, Taking,
 };
 use tokio::time;
 use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::CardId;
 
-use super::{BUSY, Call, Part, Script, Step, after};
+use super::{BUSY, Call, Part, Script, StandIn, Step, after, owes};
 
 /// The stand-in in one organisation.
 pub(crate) struct Within {
@@ -24,7 +25,42 @@ pub(crate) struct Within {
     pub(super) organisation: OrganisationId,
 }
 
+impl StandIn {
+    /// Returns the stand-in where an engine has a place in each of `places`, and whose looks there answer `answers`, in order, each after `seconds`, by which it moves the runtime's paused clock, and then that they looked.
+    pub(crate) fn placed(
+        self,
+        places: &[OrganisationId],
+        answers: &[Result<Looking, Failure>],
+        seconds: u64,
+    ) -> Self {
+        let takes = Duration::from_secs(seconds);
+        let looking = answers.iter().map(|answer| (answer.clone(), takes));
+        self.scripted(|script| {
+            script.places = places.to_vec();
+            script.looking = Mutex::new(looking.collect());
+        })
+    }
+
+    /// Returns the stand-in in which keeping that an effect failed never comes back.
+    pub(crate) fn never_untried(self) -> Self {
+        self.scripted(|script| script.untried = None)
+    }
+}
+
 impl InOrganisation for Within {
+    fn make_unsigned_due(
+        &self,
+        lease: LeaseNumber,
+    ) -> impl Future<Output = Result<Looking, Failure>> + Send {
+        self.script
+            .called(Some(&self.organisation), Call::Look(lease));
+        let next = self.script.looking.lock().unwrap().pop_front();
+        let (answer, takes) = next.map_or((Ok(Looking::Looked), None), |(answer, takes)| {
+            (answer, Some(takes))
+        });
+        after(takes, answer)
+    }
+
     /// The call is kept where a test scripts what it answers, or that it panics, and not where the inbox is empty.
     fn take(&self, lease: LeaseNumber) -> impl Future<Output = Result<Taking, Failure>> + Send {
         let next = self.script.arrivals.lock().unwrap().pop_front();
@@ -125,15 +161,14 @@ impl InOrganisation for Within {
     ) -> impl Future<Output = Result<Performed, Failure>> + Send {
         let mut owing = self.script.owing.iter();
         let owing = owing.find(|owing| owing.effect.id == effect).unwrap();
-        self.script.called(
-            Some(&self.organisation),
-            Call::Perform(effect, owing.effect.card),
-        );
+        let card = owes(owing.effect.key);
+        self.script
+            .called(Some(&self.organisation), Call::Perform(effect, card));
         let resting = self.script.resting.iter();
-        let mut began = resting.filter(|(card, _)| *card == owing.effect.card);
+        let mut began = resting.filter(move |(rested, _)| *rested == card);
         async move {
             *rest = began.next().map(|(_, rest)| *rest);
-            self.script.panics(Part::Perform, owing.effect.card);
+            self.script.panics(Part::Perform, card);
             if !owing.takes.is_zero() {
                 time::sleep(owing.takes).await;
             }
@@ -144,7 +179,16 @@ impl InOrganisation for Within {
     fn keep_untried(&self, effect: EffectId) -> impl Future<Output = Result<(), Failure>> + Send {
         self.script
             .called(Some(&self.organisation), Call::Untried(effect));
-        ready(self.script.untried.clone())
+        let mut owing = self.script.owing.iter();
+        let owing = owing.find(|owing| owing.effect.id == effect).unwrap();
+        let card = owes(owing.effect.key);
+        async move {
+            self.script.panics(Part::Untried, card);
+            match self.script.untried.clone() {
+                Some(kept) => kept,
+                None => pending().await,
+            }
+        }
     }
 
     fn keep_failure(

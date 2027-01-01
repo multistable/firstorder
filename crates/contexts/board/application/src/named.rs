@@ -3,7 +3,8 @@
 
 use std::collections::BTreeSet;
 
-use wire::board::{BoardId, CardId, Command, CommentId, Create, Split};
+use wire::access::Caller;
+use wire::board::{BoardId, CardId, Command, Create, Split};
 use wire::policy::Board;
 use wire::{Code, Refusal};
 
@@ -40,6 +41,8 @@ pub(crate) const fn makes(command: &Command) -> Makes<'_> {
         | Command::Note(_)
         | Command::Tag(_)
         | Command::Untag(_)
+        | Command::Pause(_)
+        | Command::Resume(_)
         | Command::Link(_)
         | Command::Unlink(_)
         | Command::Attach(_)
@@ -48,50 +51,58 @@ pub(crate) const fn makes(command: &Command) -> Makes<'_> {
         | Command::WithdrawAsk(_)
         | Command::ConfirmShown(_)
         | Command::Check(_)
-        | Command::Waive(_) => Makes::Nothing,
+        | Command::Waive(_)
+        | Command::Proof(_)
+        | Command::Consult(_) => Makes::Nothing,
     }
 }
 
-/// Returns the cards that `command`, sent to `card`, writes lines on, in ascending id, as the unit locks them: its own, and a split's pieces.
-pub(crate) fn cards(card: CardId, command: &Command) -> BTreeSet<CardId> {
+/// Returns the card that `command` acts on where whoever sends it works on `card`, as a turn does: that one, or, of a create, the one that it makes.
+#[must_use]
+pub const fn acted_on(card: CardId, command: &Command) -> CardId {
+    match makes(command) {
+        Makes::Card(create) => create.id,
+        Makes::Nothing | Makes::Pieces(_) => card,
+    }
+}
+
+/// Returns the card of the turn that `caller` is, where it is one.
+pub(crate) const fn of_turn(caller: &Caller) -> Option<CardId> {
+    match caller {
+        Caller::Turn(turn) => Some(turn.card),
+        Caller::Person {
+            actor: _,
+            role: _,
+            surface: _,
+        }
+        | Caller::Laptop { actor: _, role: _ }
+        | Caller::Connector {
+            connector: _,
+            actor: _,
+            role: _,
+        }
+        | Caller::Extension { actor: _ }
+        | Caller::Automation { actor: _ }
+        | Caller::Platform { actor: _ } => None,
+    }
+}
+
+/// Returns the own card of the turn that `caller` is, where `command` is a create, which is sent to no card: the one that is asked whether the turn may act still, as it is of any other command of the turn's, and whose people pass to the card that the turn makes. None for any other command, and for any other caller.
+pub(crate) const fn creators_card(caller: &Caller, command: &Command) -> Option<CardId> {
+    match makes(command) {
+        Makes::Card(_) => of_turn(caller),
+        Makes::Nothing | Makes::Pieces(_) => None,
+    }
+}
+
+/// Returns the cards that the unit of `command`, sent to `card` by `caller`, locks, in ascending id: those that it writes lines on, its own and a split's pieces; and the own card of a turn that creates one, as [`creators_card`] says.
+pub(crate) fn cards(caller: &Caller, card: CardId, command: &Command) -> BTreeSet<CardId> {
     let mut cards = BTreeSet::from([card]);
+    cards.extend(creators_card(caller, command));
     if let Makes::Pieces(split) = makes(command) {
         cards.extend(split.pieces.iter().map(|piece| piece.card));
     }
     cards
-}
-
-/// Returns the comment that `command` cites, by the name that its arguments give it: a move's, an acceptance's, a decline's or a waiver's.
-pub(crate) const fn cites(command: &Command) -> Option<CommentId> {
-    match command {
-        Command::Move(moved) => moved.cites,
-        Command::Accept(accept) => accept.cites,
-        Command::Decline(decline) => decline.cites,
-        Command::Waive(waive) => waive.cites,
-        Command::Create(_)
-        | Command::Edit(_)
-        | Command::Close(_)
-        | Command::Reopen(_)
-        | Command::Split(_)
-        | Command::Take(_)
-        | Command::HandBack(_)
-        | Command::Assign(_)
-        | Command::SetOwner(_)
-        | Command::Comment(_)
-        | Command::EditComment(_)
-        | Command::WithdrawComment(_)
-        | Command::Note(_)
-        | Command::Tag(_)
-        | Command::Untag(_)
-        | Command::Link(_)
-        | Command::Unlink(_)
-        | Command::Attach(_)
-        | Command::Ask(_)
-        | Command::Answer(_)
-        | Command::WithdrawAsk(_)
-        | Command::ConfirmShown(_)
-        | Command::Check(_) => None,
-    }
 }
 
 /// Returns the card that `command` says its card grows out of, where it is a create that says one.

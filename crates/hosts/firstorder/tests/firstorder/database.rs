@@ -26,7 +26,7 @@ use crate::unreached::NOWHERE;
 /// Expected behavior:
 /// - it exits 7 with one line, which the committed schema admits: the refusal `away`, to be tried again;
 /// - its message names the database as `/firstorder-no-such-folder/firstorder`, and so do its details, under `database`; the line holds no user;
-/// - it offers `serve` again first, as it ran, with its key's file and the database as placeholders, `<signing_key>` and `<database>`, that it says.
+/// - it offers `serve` again first, as it ran, with its key's file, that of the secret of the forge's app and the database as placeholders, `<signing_key>`, `<delivery_secret>` and `<database>`, that it says.
 #[test]
 fn a_database_that_cannot_be_reached_is_away() {
     let mut command = front(&["--listen", LOOPBACK]);
@@ -54,10 +54,10 @@ fn a_database_that_cannot_be_reached_is_away() {
     assert_eq!(
         again["command"],
         format!(
-            "firstorder serve --part front --listen {LOOPBACK} --signing-key <signing_key> --database <database>"
+            "firstorder serve --part front --listen {LOOPBACK} --signing-key <signing_key> --delivery-secret <delivery_secret> --database <database>"
         )
     );
-    for withheld in ["signing_key", "database"] {
+    for withheld in ["signing_key", "delivery_secret", "database"] {
         assert!(
             again["params"][withheld]["description"].is_string(),
             "{again}"

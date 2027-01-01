@@ -40,11 +40,17 @@ pub use attempts::shared::{
     an_attempt_that_a_unit_shares_is_read_as_it_stands,
     units_that_share_an_attempt_wait_for_a_change_of_it_alone,
 };
+pub use attempts::unlogged::{
+    what_no_line_says_of_a_card_is_read_as_the_store_keeps_it,
+    what_no_line_says_of_a_card_is_read_in_its_own_organisation_alone,
+};
 pub use attempts::{
     a_second_unit_waits_for_the_lock_of_a_cards_attempts,
     a_stopped_attempt_stands_and_says_since_when, a_turn_has_one_attempt_at_a_time,
     an_attempt_whose_claim_lapsed_stands_and_is_stopped_at_no_time,
     an_offer_goes_to_the_first_pool_made_unless_the_organisation_is_paused,
+    an_offer_is_found_once_its_engine_signed_it, an_order_written_anew_has_no_signature,
+    the_cards_of_the_offers_that_no_engine_signed_are_read_once_by_their_ids,
 };
 pub use attempts_apart::{
     a_call_of_the_attempts_out_of_order_is_misused,
@@ -64,6 +70,8 @@ pub use due::{
     a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_with_it,
     a_card_that_a_pause_kept_back_is_made_due_once_and_no_other_is,
     a_card_that_found_no_pool_is_due_once_its_organisation_has_one,
+    a_consents_effect_is_due_while_the_forge_rests,
+    a_consents_effect_is_kept_apart_from_a_cards_of_the_same_id,
     a_due_time_is_kept_to_the_microsecond_up_to_the_greatest_time,
     a_second_unit_waits_for_an_effect_and_reads_what_the_first_kept,
     a_unit_that_is_not_the_effects_organisations_is_misused,
@@ -78,7 +86,7 @@ pub use failing::{
     a_card_keeps_since_when_it_failed_beside_when_it_is_due,
     a_due_time_kept_clears_since_when_the_card_failed,
 };
-pub use given::{ORGANISATION, at, by_token, card, lease, runner};
+pub use given::{ORGANISATION, at, by_token, card, lease, runner, signed};
 pub use lease::{
     a_lease_given_back_is_claimed_at_once_under_a_greater_number,
     a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_before,
@@ -88,6 +96,7 @@ pub use lease::{
     of_two_claims_at_once_the_second_waits_and_finds_the_lease_claimed,
 };
 pub use order::a_call_out_of_the_units_order_is_misused;
+pub use pools::proof::a_pools_proof_is_read_by_itself_with_the_time;
 pub use pools::{
     a_pause_is_kept_whole_until_it_is_resumed, a_pool_is_kept_once_by_its_id,
     a_pool_kept_with_none_active_has_none_until_one_is_kept,

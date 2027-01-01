@@ -5,15 +5,19 @@
 #
 # `publishes` are the paths that other members may read, and `reads` the members
 # that this one reads. A member without the line publishes, or reads, nothing.
+# `after` is the member above this one whose tests end before this one's begin, where a run
+# has both.
 # `contracts/` is no member. It is what `crates/` publishes for the others: the
 # generated form of the contracts that the program's types and its table of the endpoints
 # state, committed and never written by hand. The hub of `crates/wire` owns the word.
 #
 # Each `check` is a command that a change to the member owes. `cargo xtask verify` runs
-# them, on a laptop and in CI, from the repository's root: the members at once, and a
-# member's checks in the order of this file. A member without one owes none yet. What
-# no check here builds, a workflow does: `.github/workflows/release.yml` builds and
-# checks the placeholders of `packaging`, and `build.yml` beside it, which
+# them, on a laptop and in CI, from the repository's root: first the checks that run no
+# test, and the tests once all of those have ended, so that a test shares the machine with
+# other tests alone. Of each of the two, the members run at once, but for the tests of one
+# with `after`, and a member's checks in the order of this file. A member without a check
+# owes none yet. What no check here builds, a workflow does: `.github/workflows/release.yml`
+# builds and checks the placeholders of `packaging`, and `build.yml` beside it, which
 # `dev-build.yml` and `image.yml` call, the wheels and the container image of the Linux
 # wheels' programs; and `image.yml` packs the charts.
 #
@@ -26,10 +30,12 @@
 # - `at` is the folder, from the root, that the check's tool names files from, where that
 #   is not the root: the package that `pnpm --dir` runs it in.
 # - `kind = "test"` marks a check that runs tests, or builds against their server, which
-#   `--fast` leaves out.
+#   begins once every other has ended, and which `--fast` leaves out.
 # - `limit` is the seconds that a check may run for. Past it, the check and all that
-#   it started are stopped, and the finding shows the last lines that it printed. Each
-#   check of `kind = "test"` has one. A check with no limit runs as long as it takes.
+#   it started are stopped, and the finding shows the last lines that it printed. It ends
+#   a check that hangs, and is no measure of speed: it leaves room for a machine much slower
+#   than most, so that none is stopped with every test passed. Each check of
+#   `kind = "test"` has one. A check with no limit runs as long as it takes.
 # - `asks` is the variable that a check asks for, where no machine runs it unasked. Where
 #   the variable is not `yes`, the check is left out, and the run says so.
 # - `report` is the form of what the tool prints: `tools/xtask/src/reports.rs` lists
@@ -102,8 +108,8 @@ fix = "Change the workflow as `cargo xtask explain {code}` says."
 
 # Each crate's descriptions of its queries, written again against the tests' server. On a pull
 # request this check and `programs` are the first of their job to build, so where no build is
-# kept they build what the crates depend on inside their own limit; and this one may wait for
-# the build of `terraform/cases` in the same folder.
+# kept they build what the crates depend on inside their own limit; and in a run of every
+# member this one may wait for the build of `terraform/cases` in the same folder.
 [member.crates.check.queries]
 run = "xtask queries --format json"
 kind = "test"
@@ -122,13 +128,13 @@ limit = 1200
 report = "own"
 fix = "Run `cargo xtask programs`, and correct what it says."
 
-# Every test but those of the checks of the Terraform modules, which are the member
-# `terraform`'s to run: they run Terraform and tflint, and no other test does; and those
-# that `server` runs.
+# Every test but the tool's, which are the member `tools`'s to run, and those that `server`
+# runs. With the tool's among them, this check took 456 s in the median whole run of CI, and
+# a machine 1.6 times slower takes 730 s for that: its limit has room for such a machine.
 [member.crates.check.test]
-run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter -E !(package(=xtask)&test(/(^|::)modules::/))&!(binary_id(=firstorder::postgres)&!test(/^unasked::/)) --cargo-message-format json --message-format libtest-json-plus"
+run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter -E !package(=xtask)&!(binary_id(=firstorder::postgres)&!test(/^unasked::/)) --cargo-message-format json --message-format libtest-json-plus"
 kind = "test"
-limit = 600
+limit = 900
 report = "cargo"
 fix = "Do as `cargo xtask explain test` says. `cargo nextest run --workspace` shows the whole report."
 
@@ -152,6 +158,29 @@ kind = "test"
 limit = 300
 report = "cargo"
 fix = "Correct the example, or the code that it shows."
+
+# The tool's tests are a member's own, so that a run can ask for them without the program's,
+# and for the program's without them: a pull request's run has each on its own machine. What
+# judges the tool and runs no test is among the checks of `crates`, which read the whole
+# workspace.
+#
+# Its tests run after those of `crates`: nextest runs one test for each core, and most of the
+# program's are ended at 4 s. Side by side, the two would run twice as many tests as there
+# are cores, and stretch those past their limit.
+[member.tools]
+holds = "The repository's own tools: `xtask`, which judges a change, and `hooks`, which run it before a push and in a coding session."
+after = "crates"
+
+# The tool's tests but those of the checks of the Terraform modules, which are the member
+# `terraform`'s to run: they run Terraform and tflint, and no other test does. Its limit is
+# that of `terraform/cases`, for the same reason: it holds the build of the workspace's tests
+# too, and the wait for that check's.
+[member.tools.check.test]
+run = "cargo-nextest nextest run --locked --workspace --ignore-default-filter -E package(=xtask)&!test(/(^|::)modules::/) --cargo-message-format json --message-format libtest-json-plus"
+kind = "test"
+limit = 1200
+report = "cargo"
+fix = "Do as `cargo xtask explain test` says. `cargo test --package xtask` shows the whole report."
 
 [member.packaging]
 holds = "What packs the wheels, image and Helm charts, the forge app's manifest, and the packages' placeholders until the first release."

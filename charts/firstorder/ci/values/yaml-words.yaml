@@ -2,7 +2,8 @@
 # Values that the schema takes and that YAML would read as no string, were the chart to write them
 # unquoted: a boolean (`on`, `no`, `true`, `off`, `yes`), nothing (`null`) and a number (`1`, `2`,
 # `0.5`). Each is written into the manifests as the string that it is. A size of memory takes no
-# such word, since it ends in its unit.
+# such word, since it ends in its unit. The issuer's name has each part that such a name may have:
+# port 443, a path, a `$`, which the cluster reads too, and a slash at its end.
 host: "yes"
 front:
   resources:
@@ -16,9 +17,17 @@ front:
   deliverySecret:
     secret: "off"
     key: "on"
+  signIn:
+    issuer: https://id.example:443/$one/
+    client: "1"
+    outside:
+      - cidr: 203.0.113.0/28
 engine:
   resources:
     cpu: "0.5"
+  orderSigningKey:
+    secret: "yes"
+    key: "null"
   clientSecret:
     secret: "off"
     key: "2"

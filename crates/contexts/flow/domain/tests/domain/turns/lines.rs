@@ -6,7 +6,7 @@ use firstorder_flow_domain::{
     StopLine, Turn, claim_line, gone_line, limit_line, start_line, stop_line,
 };
 use wire::Open;
-use wire::access::Kind;
+use wire::access::{Classification, Kind};
 use wire::flow::{
     AttemptClaimed, AttemptLost, AttemptNumber, Ending, Loss, Occasion, Spend, TurnEnded,
     TurnStarted, TurnStopping, UsdMicros,
@@ -66,12 +66,12 @@ pub(super) fn settled(log: &[Event]) -> (Open<Ending>, UsdMicros) {
     }
 }
 
-/// A turn that begins writes its start, with its session, the session's kind and why it began, and the run that folds it goes at its first attempt, offered.
+/// A turn that begins writes its start, with its session, the session's kind, why it began and what the policy lets its kind read, and the run that folds it goes at its first attempt, offered.
 ///
-/// Scenario: the turn 3 is to begin, a build in session 2, for news; its line is folded into the run of a card on which nothing happened.
+/// Scenario: the turn 3 is to begin, a build in session 2, for news, where the policy lets a build read public data alone; its line is folded into the run of a card on which nothing happened.
 ///
 /// Expected behavior:
-/// - the line is the start of turn 3 in session 2, of the kind build, for news;
+/// - the line is the start of turn 3 in session 2, of the kind build, for news, and it may read public data;
 /// - the run's turn goes at attempt 1, offered, with none counted.
 #[test]
 fn a_turn_that_begins_writes_its_start() {
@@ -82,7 +82,7 @@ fn a_turn_that_begins_writes_its_start() {
         occasion: Occasion::News,
     };
 
-    let line = start_line(&begin);
+    let line = start_line(&begin, Classification::Public);
 
     assert_eq!(
         line,
@@ -91,6 +91,7 @@ fn a_turn_that_begins_writes_its_start() {
             session: session(2),
             kind: Open::Known(Kind::Build),
             occasion: Open::Known(Occasion::News),
+            may_read: Some(Open::Known(Classification::Public)),
         }
     );
     let running = now(&[Event::TurnStarted(line)]);

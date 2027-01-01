@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-landing-domain"
-description = "Landing's rules: the cards that a pull is for, what an open pull touches, what keeps an open pull from merging, what keeps the pulls of a card from being one change, the verdict on a change, the state of a pull that its card's log is owed, what landing refuses in a policy, and what a repository's workflows would hand to an agent's branch; and the values of a delivery of the forge."
+description = "Landing's rules: the cards that a pull is for, what an open pull touches, what keeps an open pull from merging, what keeps the pulls of a card from being one change, the verdict on a change, the state of a pull that its card's log is owed, what came on a card's own pull since it was last told, what landing refuses in a policy, and what a repository's workflows would hand to an agent's branch; and the values of a delivery of the forge, of a forge token, with the rights of one, and of an installation's account, with who owns it."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

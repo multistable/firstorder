@@ -4,8 +4,8 @@
 use std::time::Duration;
 
 use board_ports::Store as _;
-use flow_application::{Failed, Failure, Performed};
-use flow_processes::{Rotation, beat};
+use flow_application::{EffectKey, Failed, Failure, Performed};
+use flow_processes::{Calls, HandedOut, Rotation, beat};
 use landing_application::testing::{found, pull};
 use pg::Timeouts;
 use wire::Open;
@@ -15,9 +15,9 @@ use wire::landing::{Commit, ForgeFailure, PullRef, PullState};
 use wire::log::Event;
 
 use super::super::advance::{accepted, elsewhere, platform};
-use super::super::{Both, at, line};
+use super::super::{Both, at, back, each, line};
 use super::resting::rest;
-use super::{Came, FAR, Held, again, link, linked, scripted, unlinked};
+use super::{Came, FAR, Held, again, card_of, link, linked, scripted, unlinked};
 
 /// The commit that a merged pull's merge made.
 const MERGE: &str = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391";
@@ -257,43 +257,63 @@ async fn a_reading_that_keeps_failing_waits_as_long_as_it_has_and_never_less_tha
     assert_eq!((since, cleared), (Some(at(10)), None));
 }
 
-/// A card whose reading the forge failed does not come first after the rest: the card that the rest left unread is read before it is asked again.
+/// A card whose reading the forge failed does not come first after the rest: the card whose reading fell due while the forge rested is handed out before it is asked again.
 ///
-/// Scenario: two cards that the program holds are created at 5 s, each linked at 6 s to a pull of its own, and owe their readings, the first from 8 s and the second from 9 s; the forge answers the first's pull unreachable, and holds the second's open. The engine beats at 10 s, and again at 71 s, past the rest's end, keeping the rest between the two.
+/// Scenario: a card that the program holds is created at 5 s and linked at 6 s to pull 1, and owes its reading from 8 s; the forge answers pull 1 unreachable, and holds pull 2 open. The engine beats at 10 s. Another card is created at 20 s and linked at 21 s to pull 2, and owes its reading from 23 s. The engine beats at 71 s, past the rest's end, keeping the rest between the two.
 ///
 /// Expected behavior:
-/// - the forge was asked for the first card's pull at 10 s, then at 71 s for the second's and, after it, for the first's again, and nothing else;
+/// - the first beat hands out the first card's reading, and the second the second card's and, after it, the first's again; the forge is asked for each, and for nothing else;
 /// - the second card's log holds `pull.opened`;
 /// - the first's reading, which has been failing for 61 s at 71 s, is next due at 132 s, and the second's at 971 s, the floor after it.
 #[tokio::test]
-async fn after_a_rest_the_card_left_unread_is_read_before_the_one_that_failed() {
+async fn after_a_rest_the_card_left_unread_is_handed_out_before_the_one_that_failed() {
     let mut both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
-    let [away, waiting] = both.created(5, 2).await[..] else {
-        panic!("two cards")
-    };
-    both.written(6, &[linked(away, 1), linked(waiting, 2)])
-        .await;
+    let away = both.created(5, 1).await[0];
+    both.written(6, &[linked(away, 1)]).await;
     both.advanced(8, lease, away).await;
-    both.advanced(9, lease, waiting).await;
     let forge = scripted(vec![
         (1, Err(ForgeFailure::Unreachable)),
         (2, Ok(found(2, PullState::Open))),
     ]);
-    let (mut mine, mut rest, mut rotation) = (Some(lease), None, Rotation::default());
+    let (mut mine, mut calls, mut rotation) = (Some(lease), Calls::default(), Rotation::default());
 
+    let (mut handed, mut asked) = (Vec::new(), Vec::new());
+    let mut waiting = None;
     for seconds in [10, 71] {
+        if seconds == 71 {
+            let made = both.created(20, 1).await[0];
+            both.written(21, &[linked(made, 2)]).await;
+            both.follow(22, lease, 10).await;
+            both.advanced(23, lease, made).await;
+            waiting = Some(made);
+        }
         let engine = both.engine(seconds, &forge);
-        let beaten = beat(&engine, &mut mine, &mut rest, &mut rotation).await;
-        beaten.unwrap();
+        let beaten = beat(&engine, &mut mine, &mut calls, &mut rotation).await;
+        let did = each(beaten).into_iter().map(|(_, did)| did.handed);
+        handed.extend(did);
+        back(&mut calls).await;
+        asked.push(forge.asked().len());
     }
+    let waiting = waiting.unwrap();
     let lines = both.pull_lines(waiting).await;
     let owed = both.owed(FAR).await;
-    let due: Vec<_> = owed.iter().map(|kept| (kept.card, kept.due)).collect();
+    let due = owed.iter().map(|kept| (card_of(kept.key), kept.due));
+    let due: Vec<_> = due.collect();
     both.remove().await;
 
-    assert_eq!(forge.asked(), [vec![pull(1)], vec![pull(2)], vec![pull(1)]]);
+    let (first, second) = (EffectKey::ReadPulls(away), EffectKey::ReadPulls(waiting));
+    assert_eq!(
+        handed,
+        [vec![first], vec![second, first]].map(HandedOut::To)
+    );
+    assert_eq!(asked, [1, 3]);
+    assert!(
+        forge.asked().contains(&vec![pull(2)]),
+        "{:?}",
+        forge.asked()
+    );
     assert_eq!(lines, [(link(2), PullState::Open)]);
     assert_eq!(due, [(away, at(132)), (waiting, at(971))]);
-    assert_eq!(rest, Some(at(131)));
+    assert_eq!(calls.rest(), Some(at(131)));
 }

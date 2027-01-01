@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Whose token a request shows: the token held to the types that its endpoint takes and to the organisation that its address names; then the actor of a live laptop's token or of a live automation's, or the pool of a live pool's, read outside any unit, in the organisation that its text names; and the refusal of a request that has no bearer, which every context's endpoints answer.
+//! Whose token a request shows: the token held to what opens its endpoint and to the organisation that its address names; then the actor of a live laptop's token or of a live automation's, or the pool of a live pool's, read outside any unit, in the organisation that its text names; and the refusal of a request that has no bearer, which every context's endpoints answer. And, in `tokens`, a token ended by its id, so that it has a bearer no more.
+
+pub(crate) mod tokens;
 
 use access_domain::{Bearer, Token, TokenType};
 use access_ports::{Failure, Found, Store};
 use wire::board::ActorId;
+use wire::endpoints::Credential;
 use wire::object::Id;
 use wire::{Code, Refusal};
 
@@ -33,16 +36,29 @@ impl NoBearer {
     }
 }
 
-/// Returns the token of ours that a request shows as `shown`, where it is of one of the types `takes`, those that the request's endpoint takes, and the organisation that its text names is `org`, the text that the request's address gives for its organisation; or why it signs nobody in. A request that shows no token of ours, or one of another type, is `Unknown` whatever `org` is. A token of ours is `Elsewhere` where `org` is not its organisation's id, whether it is another's, nobody's or no id at all, so that `org` is never judged by itself and no answer says which it was. It asks no store.
+/// Returns the token of ours that a request shows as `shown`, where it is of a type that `opened_by` holds, what opens the request's endpoint, as its row of the table says; or why it signs nobody in. It holds the token to no organisation, so it is for an endpoint whose address names none, which answers for the token's own; any other asks [`token_at`]. It asks no store.
+///
+/// # Errors
+///
+/// [`NoBearer::Unknown`], for a request that shows no token of ours, or one of another type.
+pub fn own_token(shown: Option<&str>, opened_by: &[Credential]) -> Result<Token, NoBearer> {
+    shown
+        .and_then(|text| Token::read(text).ok())
+        .filter(|token| opened_by.contains(&token.r#type().credential()))
+        .ok_or(NoBearer::Unknown)
+}
+
+/// Returns the token of ours that a request shows as `shown`, where it is of a type that `opened_by` holds, what opens the request's endpoint, as its row of the table says, and the organisation that its text names is `org`, the text that the request's address gives for its organisation; or why it signs nobody in. A request that shows no token of ours, or one of another type, is `Unknown` whatever `org` is. A token of ours is `Elsewhere` where `org` is not its organisation's id, whether it is another's, nobody's or no id at all, so that `org` is never judged by itself and no answer says which it was. It asks no store.
 ///
 /// # Errors
 ///
 /// [`NoBearer::Unknown`] and [`NoBearer::Elsewhere`], as above.
-pub fn token_at(org: &str, shown: Option<&str>, takes: &[TokenType]) -> Result<Token, NoBearer> {
-    let token = shown
-        .and_then(|text| Token::read(text).ok())
-        .filter(|token| takes.contains(&token.r#type()))
-        .ok_or(NoBearer::Unknown)?;
+pub fn token_at(
+    org: &str,
+    shown: Option<&str>,
+    opened_by: &[Credential],
+) -> Result<Token, NoBearer> {
+    let token = own_token(shown, opened_by)?;
     if token.organisation().as_str() == org {
         Ok(token)
     } else {

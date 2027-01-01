@@ -4,14 +4,16 @@
 #[cfg(test)]
 mod drifted;
 #[cfg(test)]
+mod not_well;
+#[cfg(test)]
 mod problems;
 #[cfg(test)]
 mod receipts;
 
-use firstorder_wire::{Class, Code, Open, Refusal, generated};
+use firstorder_wire::{Class, Code, Envelope, Open, Refusal, Sample, Smoke, Unfinished, generated};
 use serde_json::{Map, Value, json};
 
-use crate::contracts::{REFUSAL, schema};
+use crate::contracts::{REFUSAL, SMOKE, admits, schema};
 
 /// Each code, as it is written, with the class that the brief's table gives it.
 const CODES: &[(Code, &str, &str)] = &[
@@ -28,6 +30,8 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::TagConflict, "tag_conflict", "conflict"),
     (Code::Held, "held", "conflict"),
     (Code::AlreadySettled, "already_settled", "conflict"),
+    (Code::AlreadyPaused, "already_paused", "conflict"),
+    (Code::NotPaused, "not_paused", "conflict"),
     (Code::Duplicate, "duplicate", "conflict"),
     (Code::OverCap, "over_cap", "conflict"),
     (Code::NotLive, "not_live", "conflict"),
@@ -51,6 +55,7 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::NotAnEngineer, "not_an_engineer", "forbidden"),
     (Code::NotAnOwner, "not_an_owner", "forbidden"),
     (Code::NotTheReporter, "not_the_reporter", "forbidden"),
+    (Code::ReservedTag, "reserved_tag", "invalid"),
     (Code::NotCitable, "not_citable", "invalid"),
     (Code::NotOnCard, "not_on_card", "invalid"),
     (Code::NotAPerson, "not_a_person", "invalid"),
@@ -60,6 +65,7 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::BadRef, "bad_ref", "invalid"),
     (Code::BadRequest, "bad_request", "invalid"),
     (Code::HoldsNul, "holds_nul", "invalid"),
+    (Code::Leak, "leak", "invalid"),
     (Code::BadKey, "bad_key", "invalid"),
     (Code::NewerCard, "newer_card", "conflict"),
     (Code::NotSignedIn, "not_signed_in", "unauthenticated"),
@@ -68,6 +74,8 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::UnknownRule, "unknown_rule", "invalid"),
     (Code::BadPolicy, "bad_policy", "invalid"),
     (Code::Drifted, "drifted", "invalid"),
+    (Code::SmokeFailed, "smoke_failed", "invalid"),
+    (Code::NotWell, "not_well", "invalid"),
     (Code::PlanShape, "plan_shape", "invalid"),
     (Code::PlanWithoutAim, "plan_without_aim", "invalid"),
     (Code::PlanWithoutProof, "plan_without_proof", "invalid"),
@@ -97,6 +105,7 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::ManagedElsewhere, "managed_elsewhere", "forbidden"),
     (Code::Invalid, "invalid", "invalid"),
     (Code::Busy, "busy", "transient"),
+    (Code::NoRoute, "no_route", "transient"),
     (Code::Away, "away", "transient"),
     (Code::Bug, "bug", "bug"),
     (Code::Usage, "usage", "usage"),
@@ -143,13 +152,13 @@ fn each_code_says_the_class_that_the_brief_gives_it() {
     assert_eq!(known, codes);
 }
 
-/// The program's list of codes names each code that the schema knows, once, and no other.
+/// The program's list of codes names each code that the schema knows, once, and no other, but for the five that only a command which cited a person's words met: nothing is refused with them any longer, and the schema keeps them because they were published.
 ///
-/// Scenario: each code of `Code::ALL` is written; the codes that the contract of a refusal knows are read.
+/// Scenario: each code of `Code::ALL`, and each of the five, is printed; the codes that the contract of a refusal knows are read.
 ///
 /// Expected behavior:
-/// - no code is listed twice;
-/// - the list holds the schema's codes, and no other.
+/// - no code is listed twice, and none of the five is listed;
+/// - the list and the five are the schema's codes, and no other.
 #[test]
 fn the_list_of_codes_names_each_known_code_once() {
     let root = schema(REFUSAL);
@@ -159,15 +168,16 @@ fn the_list_of_codes_names_each_known_code_once() {
         .keys()
         .map(String::as_str)
         .collect();
-    let mut listed: Vec<String> = Code::ALL
-        .iter()
-        .map(|code| {
-            serde_json::to_value(code)
-                .unwrap()
-                .as_str()
-                .unwrap()
-                .to_owned()
-        })
+    let retired = [
+        Code::NotTheReporter,
+        Code::NotCitable,
+        Code::NotOnCard,
+        Code::NotAPerson,
+        Code::BeforeBrief,
+    ];
+    let codes = Code::ALL.iter().chain(&retired);
+    let mut listed: Vec<String> = codes
+        .map(|code| Refusal::new(*code, "m").code().to_string())
         .collect();
     known.sort_unstable();
     listed.sort_unstable();
@@ -381,6 +391,34 @@ fn a_code_is_printed_as_it_is_published() {
     assert_eq!(newer.code().to_string(), "overdrawn");
 }
 
+/// A walk that failed says how far it came, as its contract states it: the card, the steps that were seen, and the line that closed the card, where one did.
+///
+/// Scenario: the refusal `smoke_failed` of a sample walk is written in the envelope of `smoke`; then with the line that closed its card left out; then with no details, with no card, and with no steps.
+///
+/// Expected behavior:
+/// - the contract admits the first two, and refuses each of the others.
+#[test]
+fn a_walk_that_failed_says_how_far_it_came() {
+    let contract = schema(SMOKE);
+    let refusal = Refusal::new(Code::SmokeFailed, "Refused.").with_shape(&Unfinished::sample());
+    let envelope = Envelope::<Smoke>::refused("firstorder smoke", refusal, "Ask.", Vec::new());
+    let written = serde_json::to_value(envelope).unwrap();
+
+    let without = |parent: &str, name: &str| {
+        let mut without = written.clone();
+        let fields = without.pointer_mut(parent).unwrap();
+        fields.as_object_mut().unwrap().remove(name).unwrap();
+        without
+    };
+
+    assert!(admits(&contract, &written), "{written}");
+    assert!(admits(&contract, &without("/error/details", "closed")));
+    assert!(!admits(&contract, &without("/error", "details")));
+    for name in ["card", "steps"] {
+        assert!(!admits(&contract, &without("/error/details", name)));
+    }
+}
+
 /// Each contract that holds a refusal refers to the contract of a refusal for the refusal, its code and its class, and holds none of the three itself, so that a code is written in one contract.
 ///
 /// Scenario: the definitions `Refusal`, `Code` and `Class` of each contract that the crate writes, but the refusal's own, are read.
@@ -422,13 +460,18 @@ fn each_contract_refers_to_the_one_refusal() {
         [
             "contracts/describe.json",
             "contracts/listing.json",
+            "contracts/skill-show.json",
+            "contracts/skill-install.json",
             "contracts/dev-cases.json",
             "contracts/dev-read.json",
             "contracts/policy-check.json",
             "contracts/receipt.json",
             "contracts/serve.json",
             "contracts/up.json",
+            "contracts/smoke.json",
+            "contracts/doctor.json",
             "contracts/card-view.json",
+            "contracts/card-why.json",
             "contracts/cards-page.json",
             "contracts/asks-page.json",
             "contracts/ask-view.json",
@@ -441,14 +484,17 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/org-invite.json",
             "contracts/org-list.json",
             "contracts/automation-create.json",
+            "contracts/caller.json",
             "contracts/permission-list.json",
             "contracts/policy.json",
             "contracts/boards.json",
             "contracts/settings.json",
             "contracts/tags.json",
+            "contracts/repositories.json",
             "contracts/pools.json",
             "contracts/pool-runner.json",
             "contracts/turn-host.json",
+            "contracts/deliveries.json",
         ]
     );
 }

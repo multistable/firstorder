@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a decision reads beside the card, the command and the caller: the policy as the board judges it, the board's channels, who may own a card, the number to give, today's count for each capped tag, the engineers in their order, the cited comment's author, and an attached file's facts.
+//! What a decision reads beside the card, the command and the caller: the policy as the board judges it, the board's channels, who may own a card, the people whom a new card takes from another, the number to give, today's count for each capped tag, the engineers in their order, what the turns of each kind of session may read, and an attached file's facts.
 //!
 //! The store and the policy's reader build it in the transaction that decides, and speak ids throughout: a name that a person wrote in a policy file is translated at the policy's edge, never here.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use wire::access::{Kind, Role as PersonRole};
+use wire::Open;
+use wire::access::{Classification, Kind, Role as PersonRole};
 use wire::board::{ActorId, Bytes, CardType, ChannelId, CheckName, FileId, Stage, TagId};
+use wire::flow::TurnStarted;
 use wire::policy::{Board, GroupName, Hold, Runner};
 
 /// The given facts, as the page names them: what a decision reads beside the card, the command and the caller.
@@ -23,16 +25,29 @@ pub struct Given {
     pub tags: BTreeMap<TagId, Declared>,
     /// The reporter of the card that a new card grows out of, which passes to it. Absent where the command names no such card.
     pub from_reporter: Option<ActorId>,
+    /// The own card of the turn that creates a card, whose people pass to it, whatever card it grows out of. Absent where no turn creates one.
+    pub turns_card: Option<TurnsCard>,
     /// The number to give the first card that the command makes; a split's pieces take the numbers after it, in their order.
     pub number: NonZeroU32,
     /// How many cards each capped tag has brought to the card's board today.
     pub today: BTreeMap<TagId, u32>,
     /// The engineers, in the round robin's order.
     pub engineers: Vec<Engineer>,
-    /// Who wrote the comment that the command cites. Absent where it cites none, or names none on the card.
-    pub cited: Option<Author>,
+    /// What the policy in force lets the turns of each kind of session read, by which a turn's words are held or not, with what the turns of its own card began under.
+    pub may_read: MayRead,
     /// The file that an `attach` names, as the store holds it. Absent from any other command.
     pub file: Option<Stored>,
+}
+
+/// What a create of a turn's reads of the turn's own card: its people, who pass to the card that the turn creates, so that whoever is asked about that one is who is asked about the work that it came from, and never an agent; and what its turns began under, by which the turn's words are held or not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TurnsCard {
+    /// Who asked for it.
+    pub reporter: ActorId,
+    /// Who owns it.
+    pub owner: ActorId,
+    /// What its turns of each kind began under, as [`Card::began_under`](crate::Card::began_under) says.
+    pub began_under: MayRead,
 }
 
 /// A channel of a board, as the board judges a create by it.
@@ -98,17 +113,60 @@ pub enum Presence {
     Absent,
 }
 
-/// Who wrote a comment, by the sort of actor.
+/// The most restricted data that the turns of each kind of session may read: as a policy lets them, or as those of one card began.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Author {
-    /// A person, with their role (of a person), whatever surface they wrote from.
-    Person(PersonRole),
-    /// An agent: a turn, or a person's laptop.
-    Agent,
-    /// An extension.
-    Extension,
-    /// The platform.
-    Platform,
+pub struct MayRead {
+    /// What a build's turns may read.
+    pub build: Classification,
+    /// What an investigation's turns may read.
+    pub investigate: Classification,
+}
+
+impl MayRead {
+    /// What every policy let each kind read before one could say it, by which a turn's start that says nothing of it is read: a build internal data, and an investigation restricted data.
+    pub const OF_THE_PROGRAM: Self = Self {
+        build: Classification::Internal,
+        investigate: Classification::Restricted,
+    };
+
+    /// What the turns of a card that had none began under: the least that there is, so that it raises nothing.
+    pub const OF_NO_TURN: Self = Self {
+        build: Classification::Public,
+        investigate: Classification::Public,
+    };
+
+    /// Returns what the turns of `kind` may read.
+    #[must_use]
+    pub const fn of(self, kind: Kind) -> Classification {
+        match kind {
+            Kind::Build => self.build,
+            Kind::Investigate => self.investigate,
+        }
+    }
+
+    /// Returns this with what the turn that `started` says began under, where that is more restricted than what this has for the turn's kind. A start of a kind that this program does not know changes nothing, and one of a classification that it does not know is taken as restricted, since nothing says that it is less.
+    pub(crate) fn with(self, started: &TurnStarted) -> Self {
+        let kind = match started.kind {
+            Open::Known(kind) => kind,
+            Open::Unknown(_) => return self,
+        };
+        let under = match &started.may_read {
+            None => Self::OF_THE_PROGRAM.of(kind),
+            Some(Open::Known(under)) => *under,
+            Some(Open::Unknown(_)) => Classification::Restricted,
+        };
+        let most = self.of(kind).max(under);
+        match kind {
+            Kind::Build => Self {
+                build: most,
+                ..self
+            },
+            Kind::Investigate => Self {
+                investigate: most,
+                ..self
+            },
+        }
+    }
 }
 
 /// Returns whether a person of `role` counts as an engineer, wherever the board judges a role: an engineer or an owner. The round robin's engineers are the policy's list, apart from this.

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the program asks of a person's browser over HTTP, and gives it: the address at which it reaches the program, the two cookies, and where a request of its comes from.
 
+use std::net::SocketAddr;
+
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Uri};
 use firstorder_http::{Cookie, PublicAddress, Stop, from_our_page};
 use wire::Code;
@@ -13,6 +15,17 @@ fn headers(given: &[(&'static str, &str)]) -> HeaderMap {
         headers.append(HeaderName::from_static(name), value);
     }
     headers
+}
+
+/// Returns the public address of a program that people's browsers reach over TLS.
+fn over_tls() -> PublicAddress {
+    PublicAddress::read(&Uri::from_static("https://cards.example")).unwrap()
+}
+
+/// Returns the public address of a program that listens at `listened`, for the browsers of its own machine; none where there is none.
+fn of_this_machine(listened: &str) -> Option<PublicAddress> {
+    let listened: SocketAddr = listened.parse().unwrap();
+    PublicAddress::of_this_machine(listened)
 }
 
 /// Returns the address of `/one` at the public address that `text` writes; none where it writes none.
@@ -89,11 +102,12 @@ fn an_address_that_holds_more_than_where_the_program_is_reached_is_no_public_add
 /// - the last is no cookie.
 #[test]
 fn each_cookie_is_given_and_taken_back_word_for_word() {
+    let public = over_tls();
     let given = [
-        Cookie::SignIn.given("acme_one", 2_592_000).unwrap(),
-        Cookie::Request.given("two", 600).unwrap(),
-        Cookie::SignIn.taken_back().unwrap(),
-        Cookie::Request.taken_back().unwrap(),
+        public.sign_in().given("acme_one", 2_592_000).unwrap(),
+        Cookie::REQUEST.given("two", 600).unwrap(),
+        public.sign_in().taken_back().unwrap(),
+        Cookie::REQUEST.taken_back().unwrap(),
     ];
 
     // As texts, since a header that nothing prints shows a failure of this test nothing either.
@@ -107,7 +121,7 @@ fn each_cookie_is_given_and_taken_back_word_for_word() {
         ]
     );
     assert!(given.iter().all(HeaderValue::is_sensitive));
-    assert!(Cookie::SignIn.given("one\r\ntwo", 1).is_err());
+    assert!(public.sign_in().given("one\r\ntwo", 1).is_err());
 }
 
 /// A cookie is read by its own name alone, whatever stands beside it, and one that a request shows twice is none, since no browser holds two of one of ours.
@@ -120,10 +134,11 @@ fn each_cookie_is_given_and_taken_back_word_for_word() {
 /// - the ones shown twice give none, as no cookie does, and as the last does.
 #[test]
 fn a_cookie_is_read_by_its_own_name_and_once() {
+    let public = over_tls();
     let read = |lines: &[&str]| {
         let lines: Vec<_> = lines.iter().map(|line| ("cookie", *line)).collect();
         let headers = headers(&lines);
-        [Cookie::SignIn, Cookie::Request].map(|cookie| cookie.shown(&headers).map(str::to_owned))
+        [public.sign_in(), &Cookie::REQUEST].map(|cookie| cookie.shown(&headers).map(str::to_owned))
     };
     let both = [Some("acme_one".to_owned()), Some("two".to_owned())];
 
@@ -154,7 +169,70 @@ fn a_cookie_is_read_by_its_own_name_and_once() {
     let mut no_text = HeaderMap::new();
     let value = HeaderValue::from_bytes(b"__Host-firstorder=\xff").unwrap();
     no_text.insert("cookie", value);
-    assert_eq!(Cookie::SignIn.shown(&no_text), None);
+    assert_eq!(public.sign_in().shown(&no_text), None);
+}
+
+/// A program that one machine alone reaches is at a loopback address, over plain HTTP; one that listens at any other has no such public address, since another machine might reach it.
+///
+/// Scenario: the public address is asked for of a program that listens at a loopback address of IPv4, on a port; at another of them, on the port of `http` itself; at that of IPv6; at every address of the machine, of either sort; at one of a network; and at a loopback one of IPv4 that is written as one of IPv6.
+///
+/// Expected behavior:
+/// - each of the first three is where a browser of the machine asks for the program's paths;
+/// - none of the others has one.
+#[test]
+fn a_program_that_one_machine_reaches_is_at_a_loopback_address() {
+    for (listened, written) in [
+        ("127.0.0.1:7171", Some("http://127.0.0.1:7171/one")),
+        ("127.0.0.2:80", Some("http://127.0.0.2/one")),
+        ("[::1]:7171", Some("http://[::1]:7171/one")),
+        ("0.0.0.0:7171", None),
+        ("[::]:7171", None),
+        ("192.0.2.1:7171", None),
+        ("[::ffff:127.0.0.1]:7171", None),
+    ] {
+        let public = of_this_machine(listened);
+        let read = public.map(|public| public.of("/one"));
+        assert_eq!(read.as_deref(), written, "{listened}");
+    }
+}
+
+/// The cookie of a sign-in at one machine's own address is named by the port, is given over plain HTTP, to no script and to no page of another site, and is read by that name alone, so that two programs on one machine sign nobody out of the other.
+///
+/// Scenario: the public addresses of two programs on one machine are asked for their cookies: that of the first is given for 30 days and taken back; a browser that is signed in at both sends both cookies to each; and then it sends the first program the second's alone, and the one of a program that is reached over TLS.
+///
+/// Expected behavior:
+/// - each header is, word for word, what this test writes out, with neither `Secure` nor `__Host-`, and is marked as one that nothing prints;
+/// - each program reads its own cookie of the two;
+/// - the first reads neither of the last two.
+#[test]
+fn the_cookie_of_one_machines_program_is_named_by_its_port() {
+    let one = of_this_machine("127.0.0.1:7171").unwrap();
+    let two = of_this_machine("127.0.0.1:7172").unwrap();
+
+    let given = [
+        one.sign_in().given("local_one", 2_592_000).unwrap(),
+        one.sign_in().taken_back().unwrap(),
+    ];
+    assert_eq!(
+        given.each_ref().map(|given| given.to_str().unwrap()),
+        [
+            "firstorder-7171=local_one; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000",
+            "firstorder-7171=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0",
+        ]
+    );
+    assert!(given.iter().all(HeaderValue::is_sensitive));
+
+    let both = headers(&[(
+        "cookie",
+        "firstorder-7171=local_one; firstorder-7172=local_two",
+    )]);
+    assert_eq!(one.sign_in().shown(&both), Some("local_one"));
+    assert_eq!(two.sign_in().shown(&both), Some("local_two"));
+
+    for others in ["firstorder-7172=local_two", "__Host-firstorder=acme_one"] {
+        let others = headers(&[("cookie", others)]);
+        assert_eq!(one.sign_in().shown(&others), None, "{others:?}");
+    }
 }
 
 /// A write is taken from a page of the program's own alone, as the browser says it: by `Sec-Fetch-Site` where it sends one, whatever the `Origin` says, and by an `Origin` that is the public address, character by character, where it sends none.
@@ -168,7 +246,7 @@ fn a_cookie_is_read_by_its_own_name_and_once() {
 fn a_write_is_taken_from_a_page_of_the_programs_own_alone() {
     const SITE: &str = "sec-fetch-site";
     const ORIGIN: &str = "origin";
-    let public = PublicAddress::read(&Uri::from_static("https://cards.example")).unwrap();
+    let public = over_tls();
     let refused = Stop::new(
         Code::BadRequest,
         "The request does not say that it comes from a page of the program's own, and a browser may send its person's cookie with what another page asks for.",

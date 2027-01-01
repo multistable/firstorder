@@ -31,6 +31,7 @@ fn ask(n: u128, to: Addressee) -> AskPut {
         kind: AskKind::Question.into(),
         to: to.into(),
         private: false,
+        held_for: None,
         question: QUESTION.to_owned(),
         options: vec![option("keep", "Keep it."), option("drop", "Drop it.")],
         recommend: Some("keep".parse().unwrap()),
@@ -348,6 +349,7 @@ async fn whoever_reads_no_card_is_refused_the_asks_or_listed_none() {
         actor: ANOTHER,
         kind: Kind::Build,
         card: card(1),
+        number: wire::flow::TurnNumber::FIRST,
         live: true,
     });
 

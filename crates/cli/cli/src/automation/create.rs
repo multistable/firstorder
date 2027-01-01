@@ -11,12 +11,12 @@ use crate::answers::{Answer, Program, misread};
 use crate::commands::Command;
 use crate::database::{DATABASE_LOGIN, answered};
 use crate::org::operate::{Automating, FirstToken, ID, SERVER};
-use crate::words::{Flag, Form, Given, Place, Places, Unread, Written};
+use crate::words::{Flag, Form, Given, Place, Places, SLUG, Unread, Written};
 
 /// An automation made on a database, whose token goes to a new file.
 pub const AUTOMATION_CREATE: Command = Command {
     words: "automation create",
-    says: "Make an automation, a program of an organisation's own, such as its CI, which may change the organisation's configuration with no person present, and acts on no card: under the id named second, in the organisation whose id is named first, on the database that `--database` or `FIRSTORDER_DATABASE` names, whose address is that of the role that owns the tables. Write its token, with the server's address that `--server` gives, to the new file of `--first-token`, which this user alone may read, and nowhere else; and give the organisation, the automation's id and its actor. The token ends 90 days later, and no command ends it sooner: whoever holds it may do what the automation may, so keep that file as you keep a password. With `--database-login token` it logs in to the database by a token in the place of a password, which it signs with the identity that the cloud gives its workload.",
+    says: "Make an automation, a program of an organisation's own, such as its CI, which may change the organisation's configuration with no person present, and acts on no card: under the id named second, in the organisation whose id is named first, on the database that `--database` or `FIRSTORDER_DATABASE` names, whose address is that of the role that owns the tables. Write its token, with the server's address that `--server` gives, to the new file of `--first-token`, which this user alone may read, and nowhere else; and give the organisation, the automation's id and its actor. The token ends 90 days later, and no command ends it sooner or gives the automation another: it is then made anew, under another id. Whoever holds the token may do what the automation may, so keep that file as you keep a password. With `--database-login token` it logs in to the database by a token in the place of a password, which it signs with the identity that the cloud gives its workload.",
     effect: Effect::Writes,
     reversible: false,
     external: true,
@@ -46,7 +46,7 @@ const FIRST_TOKEN: &str = "--first-token";
 
 /// An automation's id, as a word of a line: any that whoever makes it chooses, so it is not said where one is found.
 const AUTOMATIONS_ID: Written = Written {
-    how: "[a-z]([a-z0-9-]{0,61}[a-z0-9])?",
+    how: SLUG,
     reads: |word| word.parse::<Id>().is_ok(),
     found: None,
 };

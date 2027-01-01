@@ -1,19 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The files of the front's keys in the chart's rendered copies, held to what the program reads: the flag that names each, the volume that gives it, its rights, and that no other workload is given one.
+//! The files of the two parts' keys, and of the secret of the forge's app, in the chart's rendered copies, held to what the program reads: the flag that names each, the volume that gives it, its rights, and that no other workload is given one.
 
 use serde_json::Value;
 
 use super::super::manifests;
 use super::health::RENDERED;
 
-/// The host's own source, which says which rights over a key's file others may not have.
+/// The host's own source, which says which rights over a file whose rights matter others may not have.
 const FILES: &str =
-    include_str!("../../../../../../../crates/hosts/firstorder/src/serve/signing/files.rs");
+    include_str!("../../../../../../../crates/hosts/firstorder/src/machine/private.rs");
 
-/// Each flag that names the file of a key, with what stands before the rights that `files.rs` bars others from having over that file, where it is root's.
-const KEYS: [(&str, &str); 2] = [
-    ("--signing-key", "Self::Private if owner == ROOT => 0o"),
-    ("--checking-key", "Self::Public => 0o"),
+/// What stands in `private.rs` before the rights that it bars others from having over a file of root's that holds a secret, a private half among them.
+const SECRET: &str = "Self::Nothing if owner == ROOT => 0o";
+
+/// What stands there before those that it bars over a file of what is public, such as a public half.
+const PUBLIC: &str = "Self::Read => 0o";
+
+/// Each flag that names the file of a key, or of a secret: the part that takes it, the flag, which of the two texts above stands before the rights that others may not have, and the rendered copies in which the part is passed it.
+const KEYS: [(&str, &str, &str, &[&str]); 4] = [
+    ("front", "--signing-key", SECRET, EVERY),
+    ("front", "--checking-key", PUBLIC, WHOLE),
+    ("front", "--delivery-secret", SECRET, WHOLE),
+    ("engine", "--order-signing-key", SECRET, EVERY),
+];
+
+/// The rendered copies whose values give the front every one of its files.
+const WHOLE: &[&str] = &["example.yaml", "yaml-words.yaml"];
+
+/// Every rendered copy, by its name, in the order of [`RENDERED`].
+const EVERY: &[&str] = &[
+    "cell.yaml",
+    "example.yaml",
+    "values.yaml",
+    "yaml-words.yaml",
 ];
 
 /// The rights of a volume's file where the volume gives none: Kubernetes' own default.
@@ -32,7 +51,7 @@ struct File<'a> {
     mode: Option<u64>,
 }
 
-/// Returns the rights that stand in `files.rs` after `opening`, where it holds them.
+/// Returns the rights that stand in `private.rs` after `opening`, where it holds them.
 fn barred(opening: &str) -> Option<u64> {
     let (_, after) = FILES.split_once(opening)?;
     let (rights, _) = after.split_once(',')?;
@@ -127,39 +146,38 @@ fn is_given(pod: &Value, secret: &Value, key: &Value) -> bool {
     in_volume || as_variable || as_variables
 }
 
-/// The front is told each of its keys by a file that a volume of its pod gives, with rights by which the program reads the file; and no other workload is told or given one.
+/// Each part is told each of its keys, and the front the secret of the forge's app, by a file that a volume of its pod gives, with rights by which the program reads the file; and no other workload is told or given one.
 ///
-/// Scenario: the rights that the host's `files.rs` bars others from having over the file of each half of a key, where it is root's, and the workloads of each rendered copy of the chart: the one that runs `serve --part front`, and the others.
+/// Scenario: the rights that the host's `private.rs` bars others from having over a file that holds a secret, and over one of what is public, where it is root's, and the workloads of each rendered copy of the chart: for each flag, the one that runs the part that takes it, and the others.
 ///
 /// Expected behavior:
-/// - `files.rs` says the rights that it bars for each flag, and the test says for which it does not where they are not found;
-/// - each rendered copy has one front, which is always passed `--signing-key`, and which is passed `--checking-key` in the two whose values give that key;
-/// - what each flag names is a file that a volume of the front's pod gives, of one key of a Secret;
-/// - the file has none of the rights that `files.rs` bars, and its group reads it, which the front's pod names as `fsGroup`;
+/// - `private.rs` says the rights that it bars for each flag, and the test says for which it does not where they are not found;
+/// - each rendered copy has one front and one engine; the front is always passed `--signing-key`, and the engine `--order-signing-key`, and the front is passed `--checking-key` and `--delivery-secret` in the two whose values give them;
+/// - what each flag names is a file that a volume of its part's pod gives, of one key of a Secret;
+/// - the file has none of the rights that `private.rs` bars, and its group reads it, which the part's pod names as `fsGroup`;
 /// - no other workload of the copy is passed the flag, or is given that key of that Secret.
 #[test]
-fn the_front_alone_is_given_its_keys_with_rights_that_the_program_takes() {
-    let rights = KEYS.map(|(flag, opening)| (flag, barred(opening)));
-
+fn each_part_alone_is_given_its_keys_with_rights_that_the_program_takes() {
     let copies = RENDERED.map(|(name, copy)| (name, pods(copy)));
 
-    let mut checking = Vec::new();
-    for (name, pods) in &copies {
-        let pods = pods.as_ref();
-        let pods = pods.unwrap_or_else(|| panic!("`{name}` does not read as YAML"));
-        let (fronts, others): (Vec<&Value>, Vec<&Value>) = pods
-            .iter()
-            .partition(|pod| passed(pod, "--part") == Some("front"));
-        assert_eq!(fronts.len(), 1, "`{name}`: its fronts");
-        assert!(!others.is_empty(), "`{name}` holds the front alone");
-        let front = fronts[0];
-        assert!(takes(front, "--signing-key"), "`{name}`: `--signing-key`");
-        if takes(front, "--checking-key") {
-            checking.push(*name);
-        }
-        for (flag, barred) in rights.iter().filter(|(flag, _)| takes(front, flag)) {
-            let barred = barred.unwrap_or_else(|| panic!("`files.rs` bars nothing for `{flag}`"));
-            let file = passed(front, flag).and_then(|path| file(front, path));
+    for (part, flag, opening, told) in KEYS {
+        let barred = barred(opening);
+        let barred = barred.unwrap_or_else(|| panic!("`private.rs` bars nothing for `{flag}`"));
+        let mut passing = Vec::new();
+        for (name, pods) in &copies {
+            let pods = pods.as_ref();
+            let pods = pods.unwrap_or_else(|| panic!("`{name}` does not read as YAML"));
+            let (parts, others): (Vec<&Value>, Vec<&Value>) = pods
+                .iter()
+                .partition(|pod| passed(pod, "--part") == Some(part));
+            assert_eq!(parts.len(), 1, "`{name}`: the workloads of the {part}");
+            assert!(!others.is_empty(), "`{name}` holds the {part} alone");
+            let holder = parts[0];
+            if !takes(holder, flag) {
+                continue;
+            }
+            passing.push(*name);
+            let file = passed(holder, flag).and_then(|path| file(holder, path));
             assert!(
                 file.is_some(),
                 "`{name}`: no volume gives what `{flag}` names"
@@ -171,8 +189,8 @@ fn the_front_alone_is_given_its_keys_with_rights_that_the_program_takes() {
                 (0, GROUP_READS),
                 "`{name}`: the file of `{flag}` has the rights {mode:04o}, and others may not have {barred:04o}"
             );
-            let group = front.pointer("/securityContext/fsGroup");
-            assert!(group.is_some(), "`{name}`: the front names no `fsGroup`");
+            let group = holder.pointer("/securityContext/fsGroup");
+            assert!(group.is_some(), "`{name}`: the {part} names no `fsGroup`");
             for other in &others {
                 let given = takes(other, flag) || is_given(other, file.secret, file.key);
                 assert!(
@@ -182,6 +200,6 @@ fn the_front_alone_is_given_its_keys_with_rights_that_the_program_takes() {
                 );
             }
         }
+        assert_eq!(passing, told, "the rendered copies that pass `{flag}`");
     }
-    assert_eq!(checking, ["example.yaml", "yaml-words.yaml"]);
 }

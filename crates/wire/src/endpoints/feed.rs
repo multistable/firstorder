@@ -2,7 +2,9 @@
 //! The endpoint of the feed: its path, where a router mounts it, the names that its query may hold and the reader of the one that is a number, and its row of the table.
 
 use super::pages::number;
-use super::table::{Address, Answers, Asks, Endpoint, Method, Query, Shape, Takes};
+use super::table::{
+    Address, Answers, Asks, Endpoint, Method, PEOPLE_AND_AUTOMATIONS, Query, Shape, Takes,
+};
 use crate::access::Permission;
 use crate::board::Seq;
 
@@ -32,12 +34,15 @@ pub(super) const ROWS: &[Endpoint] = &[Endpoint {
     collection: "feed",
     act: "read",
     address: FEED_AT,
-    asks: Asks::Permission(Permission::BoardRead),
+    answers_as: "feed",
+    asks: Asks::one(Permission::BoardRead),
+    opened_by: PEOPLE_AND_AUTOMATIONS,
     query: &[Query::After, Query::OfCard],
     takes: Takes::Nothing,
     answers: Answers::Lines(Shape {
         contract: "feed.json",
         definition: "FeedLine",
     }),
-    says: "Reads a page of the feed: the organisation's log, in its order, as the caller may read it, 500 lines at most and then the page's end, whose `after` is the line after which the next page begins, whatever this one held. A line of a board is read by whoever holds the permission on that board; the organisation's own lines are read by its administrators, but its making, its pause and its resuming, which every member reads, and no guest. A line that the caller may not read is passed over, and nothing but numbers says so: one who may read none is answered a page with no item, and is not refused.",
+    says: "Reads a page of the feed: the organisation's log, in its order, as the caller may read it, 500 lines at most and then the page's end, whose `after` is the line after which the next page begins, whatever this one held. A line of a board is read by whoever holds the permission on that board; the organisation's own lines are read by its administrators, but its making, its pause and its resuming, which every member reads, and no guest. A line that the caller may not read is passed over, and nothing but numbers says so: a person who may read none is answered a page with no item, and is not refused.",
+    sent_by: None,
 }];

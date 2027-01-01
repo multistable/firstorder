@@ -31,6 +31,7 @@ fn tagged(id: &str) -> Event {
     Event::TagAdded(TagAdded {
         tag: id.parse().unwrap(),
         plain: false,
+        reason: None,
     })
 }
 
@@ -97,6 +98,7 @@ fn a_list_tells_which_line_created_a_card_and_since_when_it_stands_in_its_role()
     let by_reporter = person(reporter(), PersonRole::Reporter);
     let seen = Event::NoteAdded(NoteAdded {
         text: "Seen.".to_owned(),
+        private: false,
     });
     let mut lines = vec![
         entry(12, &by_reporter, now(), &creation),

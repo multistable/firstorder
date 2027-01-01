@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Each set that may grow, as every contract publishes it: open, saying what is done with a value that it does not know, and each set that is published closed named as closed; and a line that `serve` or `up` says, whose contract keeps a case that it does not know.
+//! Each set that may grow, as every contract publishes it: open, saying what is done with a value that it does not know, and each set that is published closed named as closed; and a line that `serve`, `up` or `smoke` says, whose contract keeps a case that it does not know.
 
 use firstorder_wire::board::Role;
-use firstorder_wire::{Code, Sample, Saying, generated};
+use firstorder_wire::{Code, OpenAt, Sample, Saying, Time, Walked, generated};
+use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use crate::contracts::{EVENTS, SERVE_SAYINGS, admits, definition, schema};
@@ -11,6 +12,8 @@ use crate::contracts::{EVENTS, SERVE_SAYINGS, admits, definition, schema};
 const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/describe.json", &["Envelope"]),
     ("contracts/listing.json", &["Envelope"]),
+    ("contracts/skill-show.json", &["Envelope"]),
+    ("contracts/skill-install.json", &["Envelope"]),
     ("contracts/dev-cases.json", &["Envelope", "CaseAnswer"]),
     (
         "contracts/dev-read.json",
@@ -20,7 +23,10 @@ const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/receipt.json", &["Receipt"]),
     ("contracts/serve.json", &["Envelope"]),
     ("contracts/up.json", &["Envelope"]),
+    ("contracts/smoke.json", &["Envelope"]),
+    ("contracts/doctor.json", &["Envelope"]),
     ("contracts/card-view.json", &["Envelope"]),
+    ("contracts/card-why.json", &["Envelope"]),
     ("contracts/cards-page.json", &["Envelope"]),
     ("contracts/asks-page.json", &["Envelope"]),
     ("contracts/ask-view.json", &["Envelope"]),
@@ -33,11 +39,13 @@ const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/org-invite.json", &["Envelope"]),
     ("contracts/org-list.json", &["Envelope"]),
     ("contracts/automation-create.json", &["Envelope"]),
+    ("contracts/caller.json", &["Envelope"]),
     ("contracts/permission-list.json", &["Envelope"]),
     ("contracts/policy.json", &["Envelope"]),
     ("contracts/boards.json", &["Holds"]),
     ("contracts/settings.json", &["Envelope", "Weekday", "Holds"]),
     ("contracts/tags.json", &["Holds"]),
+    ("contracts/repositories.json", &["Holds"]),
     ("contracts/pools.json", &["Holds"]),
     ("contracts/plan.json", &["Size"]),
     ("contracts/work-order.json", &["ConversationStart"]),
@@ -91,6 +99,67 @@ fn told(node: &Value) -> Vec<&Value> {
         .collect()
 }
 
+/// Returns what the description `said` of a set says before its known values.
+fn own(said: &str) -> &str {
+    said.split_once("Known values: ")
+        .map_or(said, |(own, _)| own)
+}
+
+/// How many sets that may grow each contract tells, in the order in which the crate writes them.
+const OPEN: [(&str, usize); 51] = [
+    ("contracts/describe.json", 4),
+    ("contracts/listing.json", 0),
+    ("contracts/skill-show.json", 0),
+    ("contracts/skill-install.json", 0),
+    ("contracts/dev-cases.json", 0),
+    ("contracts/dev-read.json", 1),
+    ("contracts/events.json", 26),
+    ("contracts/commands.json", 11),
+    ("contracts/policy-check.json", 3),
+    ("contracts/receipt.json", 0),
+    ("contracts/serve.json", 0),
+    ("contracts/serve-sayings.json", 2),
+    ("contracts/up.json", 0),
+    ("contracts/smoke.json", 1),
+    ("contracts/doctor.json", 1),
+    ("contracts/ready.json", 0),
+    ("contracts/card-view.json", 18),
+    ("contracts/card-why.json", 3),
+    ("contracts/cards-page.json", 2),
+    ("contracts/asks-page.json", 3),
+    ("contracts/ask-view.json", 4),
+    ("contracts/committed.json", 0),
+    ("contracts/feed.json", 3),
+    ("contracts/feed-page.json", 0),
+    ("contracts/dev-replay.json", 1),
+    ("contracts/migrate.json", 0),
+    ("contracts/org-create.json", 0),
+    ("contracts/org-invite.json", 0),
+    ("contracts/org-list.json", 0),
+    ("contracts/automation-create.json", 0),
+    ("contracts/organisation-id.json", 0),
+    ("contracts/caller.json", 1),
+    ("contracts/permissions.json", 1),
+    ("contracts/permission-list.json", 1),
+    ("contracts/policy.json", 0),
+    ("contracts/boards.json", 3),
+    ("contracts/settings.json", 2),
+    ("contracts/tags.json", 5),
+    ("contracts/repositories.json", 3),
+    ("contracts/pools.json", 2),
+    ("contracts/plan.json", 2),
+    ("contracts/work-order.json", 2),
+    ("contracts/pool-runner.json", 1),
+    ("contracts/turn-host.json", 1),
+    ("contracts/attempt-arrivals.json", 2),
+    ("contracts/pool-sessions.json", 0),
+    ("contracts/delivery-arrival.json", 0),
+    ("contracts/consent-arrival.json", 0),
+    ("contracts/deliveries.json", 1),
+    ("contracts/api.json", 0),
+    ("contracts/refusal.json", 2),
+];
+
 /// Each set that may grow is open in every contract, and every closed set is one that is named closed.
 ///
 /// Scenario: each contract that the crate writes, as `generated` lists them, has its closed definitions listed, and each schema in it that tells known values is given a value that no program knows. The files' test holds each to its committed text.
@@ -98,17 +167,15 @@ fn told(node: &Value) -> Vec<&Value> {
 /// Expected behavior:
 /// - each contract publishes closed only the sets named closed for it, and each contract named closed is one that the crate writes;
 /// - each schema that tells known values is any text, lists no values, admits `newer`, and says what is done with a value that it does not know, before its known values;
-/// - of such schemas the page of the cards holds 2, a column's role and who holds a card; the page of the asks 3, an ask's kind, whom it is for, and why the line of one does not read; and an ask shown alone 4: its kind, whom it is for, what its asker needs, and how it was settled;
 /// - it gives its known values as `examples`, in their order, and its description gives each with its sentence;
-/// - a refusal's code and class are told once, by the contract of a refusal, 2, which each other contract that holds a refusal refers to; `describe` tells 4 such sets of its own, a command's effect among them, the listing none, `dev cases` none, `dev read` 1, a failure (of the forge), the events 22, a grant's place written as a word, the kind of manager that a policy's change names and what an act owed outside does among them, the commands 10, the link's kind among them, `policy check` 3: a policy file, what two tags disagree over, and where a problem of a policy is, the receipt, `serve`, `up`, what `/readyz` answers, a committed command's answer, `dev replay`, `migrate`, `org create`, `org invite`, `org list` and `automation create` none, the card view's answer 15, the feed 3: a line's door, whom private words are for, and why a page ended, and `feed` none, which refers to the feed's; `serve`'s sayings 1, what a line says, the organisation's id none, since an id is a pattern and defines nothing beside its root, the permissions 1, a permission, a set published alone as its root, and `permission list` the same 1, the whole policy none, a board as an object 3: its manager, the source of a default, and a column's role; an organisation's settings 2: their manager, and the source of a default; the tags 5: a tag's manager, who may accept its card, what it stops, the stage that a requirement holds up, and the source of a default; a pool as an object 2: its manager, and the source of a default; the plan 2: a criterion's oracle and a piece's holder; a work order 2: a session's kind and why its turn began; a pool's calls none, since an answer holds each order as it came; what a turn host says and is answered 1, a person's part on a card, since the card itself is the card view's; an attempt's arrivals 2: what took it, and how it ended; a delivery's arrival none, since the name of its event is any text; and the API none, which refers to each shape in the contract that publishes it.
+/// - each contract holds as many of such schemas as [`OPEN`] counts for it. A set is counted where it is told, and a contract that refers to another's counts none for it: so a refusal's code and class count for the contract of a refusal alone.
 #[test]
 fn each_set_that_may_grow_is_open_in_every_contract() {
     let mut counts = Vec::new();
     let files = generated();
 
     for file in &files {
-        let name = file.path;
-        let root = schema(&file.text);
+        let (name, root) = (file.path, schema(&file.text));
         let open = told(&root);
 
         assert_eq!(closed(&root), named_closed(name), "{name}");
@@ -120,10 +187,7 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             assert!(admits(set, &json!("newer")), "{name}: {set}");
             let said = set["description"].as_str().unwrap_or_default();
             let known = set["x-known-values"].as_object().unwrap();
-            let own = said
-                .split_once("Known values: ")
-                .map_or(said, |(own, _)| own);
-            assert!(own.contains("does not know"), "{name}: {set}");
+            assert!(own(said).contains("does not know"), "{name}: {set}");
             assert_eq!(
                 set["examples"],
                 Value::from(known.keys().cloned().collect::<Vec<_>>()),
@@ -139,52 +203,7 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
     for (path, _) in CLOSED {
         assert!(files.iter().any(|file| file.path == *path), "{path}");
     }
-    assert_eq!(
-        counts,
-        [
-            ("contracts/describe.json", 4),
-            ("contracts/listing.json", 0),
-            ("contracts/dev-cases.json", 0),
-            ("contracts/dev-read.json", 1),
-            ("contracts/events.json", 22),
-            ("contracts/commands.json", 10),
-            ("contracts/policy-check.json", 3),
-            ("contracts/receipt.json", 0),
-            ("contracts/serve.json", 0),
-            ("contracts/serve-sayings.json", 1),
-            ("contracts/up.json", 0),
-            ("contracts/ready.json", 0),
-            ("contracts/card-view.json", 15),
-            ("contracts/cards-page.json", 2),
-            ("contracts/asks-page.json", 3),
-            ("contracts/ask-view.json", 4),
-            ("contracts/committed.json", 0),
-            ("contracts/feed.json", 3),
-            ("contracts/feed-page.json", 0),
-            ("contracts/dev-replay.json", 0),
-            ("contracts/migrate.json", 0),
-            ("contracts/org-create.json", 0),
-            ("contracts/org-invite.json", 0),
-            ("contracts/org-list.json", 0),
-            ("contracts/automation-create.json", 0),
-            ("contracts/organisation-id.json", 0),
-            ("contracts/permissions.json", 1),
-            ("contracts/permission-list.json", 1),
-            ("contracts/policy.json", 0),
-            ("contracts/boards.json", 3),
-            ("contracts/settings.json", 2),
-            ("contracts/tags.json", 5),
-            ("contracts/pools.json", 2),
-            ("contracts/plan.json", 2),
-            ("contracts/work-order.json", 2),
-            ("contracts/pool-runner.json", 0),
-            ("contracts/turn-host.json", 1),
-            ("contracts/attempt-arrivals.json", 2),
-            ("contracts/delivery-arrival.json", 0),
-            ("contracts/api.json", 0),
-            ("contracts/refusal.json", 2)
-        ]
-    );
+    assert_eq!(counts, OPEN);
 }
 
 /// A set published closed that is not named closed is found, whether it lists its values or is a union of them, and whether it is a definition or the root.
@@ -320,4 +339,70 @@ fn a_line_that_serve_says_is_sorted_by_what_it_says() {
     assert!(admits(&root, &beating));
     assert!(admits(&root, &json!({"said": "standing_by"})));
     assert!(!admits(&root, &json!({"address": "127.0.0.1:54321"})));
+}
+
+/// The line by which `up` says where its person signs in holds the whole address and when it ends, and nothing prints the address but the line itself.
+///
+/// Scenario: a line whose address holds the code `a-code` after its `#` is written as `up` says it, and by `Debug`, plainly and in its alternate form; the definition that the contract names for the case is then given the line's fields, and those fields with each one left out in turn.
+///
+/// Expected behavior:
+/// - it is written with the address and the time beside `"said":"opens"`, and the contract admits it;
+/// - the definition admits the two fields, and refuses them with either left out;
+/// - neither text of `Debug` holds the code.
+#[test]
+fn the_line_that_says_where_up_opens_shows_its_address_in_the_line_alone() {
+    let root = schema(SERVE_SAYINGS);
+    let case = definition(&root, "Saying.opens");
+    let address = "http://127.0.0.1:54321/sign-in?org=local#a-code";
+    let ends = Time::from(Timestamp::constant(1_797_667_200, 0));
+    let fields = json!({"address": address, "ends": ends});
+
+    let saying = Saying::Opens(OpenAt {
+        address: address.to_owned(),
+        ends,
+    });
+    let line = serde_json::to_value(&saying).unwrap();
+
+    assert_eq!(
+        line,
+        json!({"said": "opens", "address": address, "ends": ends})
+    );
+    assert!(admits(&root, &line));
+    assert!(admits(&case, &fields));
+    for name in ["address", "ends"] {
+        let mut without = fields.clone();
+        without.as_object_mut().unwrap().remove(name);
+        assert!(!admits(&case, &without), "{name}");
+    }
+    for printed in [format!("{saying:?}"), format!("{saying:#?}")] {
+        assert!(!printed.contains("a-code"), "{printed}");
+    }
+}
+
+/// A line that `smoke` says names its step beside the line of the log that shows it, and its contract asks for each of the three.
+///
+/// Scenario: the first step of a sample walk is written as `smoke` says it; the definition that the contract names for the case is then given the line's fields, and those fields with each one left out in turn.
+///
+/// Expected behavior:
+/// - it is written `{"said":"step","step":"created","seq":7,"after_ms":0}`, and the contract admits it;
+/// - the definition admits the three fields, and refuses them with any one left out.
+#[test]
+fn a_step_that_smoke_says_names_the_line_that_shows_it() {
+    let root = schema(SERVE_SAYINGS);
+    let case = definition(&root, "Saying.step");
+    let fields = json!({"step": "created", "seq": 7, "after_ms": 0});
+
+    let line = serde_json::to_value(Saying::Step(Walked::sample())).unwrap();
+
+    assert_eq!(
+        line,
+        json!({"said": "step", "step": "created", "seq": 7, "after_ms": 0})
+    );
+    assert!(admits(&root, &line));
+    assert!(admits(&case, &fields));
+    for name in ["step", "seq", "after_ms"] {
+        let mut without = fields.clone();
+        without.as_object_mut().unwrap().remove(name);
+        assert!(!admits(&case, &without), "{name}");
+    }
 }

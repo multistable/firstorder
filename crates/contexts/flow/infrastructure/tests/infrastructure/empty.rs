@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An empty database of the flow's shape, made by the store's test database of `firstorder-pg`, and what the suite asks of a store's tests: the store, its units, the attempts' side, the effects' side and the cell's side run as the platform's database role, as which the engine runs, the pools' side and the turn hosts' as the callers', or each as the migrations' database role, which owns the tables and which no row rule binds.
+//! An empty database of the flow's shape, made by the store's test database of `firstorder-pg`, and what the suite asks of a store's tests: the store, its units, the attempts' side, the effects' side and the cell's side run as the platform's database role, as which the engine runs, the pools' side, the turn hosts' and the readers' as the callers', or each as the migrations' database role, which owns the tables and which no row rule binds.
 
 use std::future::Future;
 use std::num::{NonZeroU32, NonZeroU64};
@@ -9,7 +9,7 @@ use firstorder_flow_infrastructure::{
     HISTORY, PostgresAttempts, PostgresCell, PostgresEffects, PostgresPools, PostgresStore, migrate,
 };
 use flow_domain::{LEASE_SECONDS, LeaseNumber, Pause, Pool};
-use flow_ports::suite::{ORGANISATION, Stores};
+use flow_ports::suite::{ORGANISATION, Stores, signed};
 use flow_ports::{Failure, Pools};
 use jiff::Timestamp;
 pub(crate) use pg::DatabaseRole;
@@ -27,7 +27,7 @@ use wire::flow::{TurnNumber, WorkOrder};
 pub(crate) struct Empty {
     /// The database, and the database role that the store runs as.
     database: StoreDatabase,
-    /// The database role that a unit which answers a turn host runs as: the callers', but the migrations' where the store runs as that one.
+    /// The database role that a unit which answers a turn host, or a reader, runs as: the callers', but the migrations' where the store runs as that one.
     answers: DatabaseRole,
 }
 
@@ -84,11 +84,21 @@ impl Empty {
 
     /// Runs the flow's migrations below `first` on the database, under their history, told its two database roles, as a release before `first` did.
     pub(crate) async fn migrated_below(&self, first: i64) -> Result<(), Unmigrated> {
+        self.migrated_by(|version| version < first).await
+    }
+
+    /// Runs the flow's migrations but the one numbered `left_out` on the database, under their history, told its two database roles, as a release that had those after it and not that one did.
+    pub(crate) async fn migrated_without(&self, left_out: i64) -> Result<(), Unmigrated> {
+        self.migrated_by(|version| version != left_out).await
+    }
+
+    /// Runs, on the database, each of the flow's migrations of whose version `holds` answers so, under their history, told its two database roles.
+    async fn migrated_by(&self, holds: impl Fn(i64) -> bool) -> Result<(), Unmigrated> {
         let every = sqlx::migrate!();
-        let before = every.iter().filter(|one| one.version < first).cloned();
-        let before = Migrator::with_migrations(before.collect());
+        let some = every.iter().filter(|one| holds(one.version)).cloned();
+        let some = Migrator::with_migrations(some.collect());
         let told = TestDatabase::ROLES.told();
-        pg::migrate(self.database(), HISTORY, before, &told).await
+        pg::migrate(self.database(), HISTORY, some, &told).await
     }
 
     /// Returns the database as the migrations' database role takes it, which owns the tables, for what only Postgres shows.
@@ -185,6 +195,7 @@ impl Stores for Empty {
     type Pools = PostgresPools;
     type Attempts = PostgresAttempts;
     type TurnHosts = PostgresAttempts;
+    type Readers = PostgresAttempts;
     type Effects = PostgresEffects;
 
     fn store_of(&self, id: &OrganisationId) -> PostgresStore {
@@ -201,6 +212,10 @@ impl Stores for Empty {
 
     fn hosts_of(&self, id: &OrganisationId) -> PostgresAttempts {
         PostgresAttempts::new(bound(&self.database.as_role(self.answers), id))
+    }
+
+    fn readers_of(&self, id: &OrganisationId) -> PostgresAttempts {
+        self.hosts_of(id)
     }
 
     async fn begin_for_a_host(&self, id: &OrganisationId) -> Transaction {
@@ -280,14 +295,15 @@ impl Stores for Empty {
         kept.finish().await.unwrap();
     }
 
-    /// Offers the attempt as the platform's database role, in a transaction bound to the order's organisation: what the attempts' side writes of an offer.
+    /// Offers the attempt as the platform's database role, in a transaction bound to the order's organisation: what the attempts' side writes of an offer, and then of its signature.
     async fn make_offer(&self, order: &WorkOrder, at: Time) {
         let platform = self.database.as_role(DatabaseRole::Platform);
         let mut writing = bound(&platform, &order.org).begin().await.unwrap();
         let kind = serde_json::to_value(&order.kind).unwrap();
+        let signed = signed(order);
         sqlx::query(
-            "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7::text::json, timestamptz 'epoch' + $8 * interval '1 microsecond')",
+            "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, signed_by, signature)
+            VALUES ($1, $2, $3, $4, $5, $6, $7::text::json, timestamptz 'epoch' + $8 * interval '1 microsecond', $9, $10)",
         )
         .bind(order.org.as_str())
         .bind(order.card.as_uuid())
@@ -295,8 +311,10 @@ impl Stores for Empty {
         .bind(i64::from(order.attempt.get().get()))
         .bind(kind.as_str().unwrap())
         .bind(order.pool.as_str())
-        .bind(serde_json::to_string(order).unwrap())
+        .bind(signed.text)
         .bind(Timestamp::from(at).as_microsecond())
+        .bind(signed.key)
+        .bind(signed.signature)
         .execute(writing.connection())
         .await
         .unwrap();

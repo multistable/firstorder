@@ -75,7 +75,12 @@ const fn placed(event: &Event) -> usize {
         Event::IdentityBound(_) => 41,
         Event::IdentityUnbound(_) => 42,
         Event::EffectFailed(_) => 43,
-        Event::OrgPaused(_) => 44,
-        Event::OrgResumed(_) => 45,
+        Event::ProofGiven(_) => 44,
+        Event::TokenEnded(_) => 45,
+        Event::ConsultAsked(_) => 46,
+        Event::ConsultUnanswered(_) => 47,
+        Event::InstallationBound(_) => 48,
+        Event::OrgPaused(_) => 49,
+        Event::OrgResumed(_) => 50,
     }
 }

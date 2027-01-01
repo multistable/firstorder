@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the given facts: a capped tag's count for the day, the reporter of the card that a new card grows out of, and the line that wrote the cited words.
+//! The clauses of the given facts: a capped tag's count for the day, and the reporter of the card that a new card grows out of.
 
 use std::collections::BTreeMap;
 
-use wire::board::{ActorId, BoardId, CardId, Seq};
+use wire::board::{ActorId, BoardId, CardId};
 
 use crate::suite::given::{
-    board, card, comment, commented, created, edited, grown, instant, kept_policy, policy,
-    reported, split, sure, tag, tagged, untagged, written,
+    board, card, created, grown, instant, kept_policy, policy, reported, split, sure, tag, tagged,
+    untagged, written,
 };
 use crate::suite::{ByHand, Stores};
 use crate::{Facts, Line, Store, Wanted};
@@ -99,7 +99,6 @@ pub async fn a_capped_tags_count_is_the_cards_that_a_create_brought_that_day_wit
     let wanted = Wanted {
         capped: Some((main, vec![tag("ops"), tag("docs"), tag("plan")])),
         from: None,
-        cites: None,
     };
     let (_, facts) = sure(later.facts(unit, &wanted).await, "facts");
 
@@ -108,7 +107,6 @@ pub async fn a_capped_tags_count_is_the_cards_that_a_create_brought_that_day_wit
         Facts {
             today: BTreeMap::from([(tag("ops"), 2), (tag("docs"), 1), (tag("plan"), 0)]),
             from_reporter: None,
-            cause: None,
         }
     );
 }
@@ -156,68 +154,41 @@ pub async fn a_capped_tags_count_goes_past_a_line_that_does_not_read<S: Stores>(
     let wanted = Wanted {
         capped: Some((main, vec![tag("ops")])),
         from: None,
-        cites: None,
     };
     let (_, facts) = sure(later.facts(unit, &wanted).await, "facts");
 
     assert_eq!(facts.today, BTreeMap::from([(tag("ops"), 3)]));
 }
 
-/// The facts give the reporter of the card that a new card grows out of, and the `seq` of the line that last wrote the cited words, on the card that the command acts on.
+/// The facts give the reporter of the card that a new card grows out of.
 ///
-/// Scenario: the card 1 is created, its reporter an actor of its own; its comment 1 is written and then edited. The card 2 is created, with its comment 2. A unit locks the card 1 and reads its time, then asks three times: for the reporter of the card 1 and the comment 1; for the reporter of the card 3, which is not there, and the comment 2 on the card 1; for the comment 3 on the card 1, which no line writes; and once for nothing.
+/// Scenario: the card 1 is created, its reporter an actor of its own. A unit locks the card 1 and reads its time, then asks three times: for the reporter of the card 1; for the reporter of the card 3, which is not there; and for nothing.
 ///
 /// Expected behavior:
-/// - the first answer is the card 1's reporter, and the `seq` 3 of the edit;
-/// - the second gives no reporter and no cause, since the card 3 is not there and the comment 2 is on another card;
-/// - the third and the fourth give no cause and no reporter, and no count.
+/// - the first answer is the card 1's reporter;
+/// - the second and the third give no reporter, and none gives a count.
 ///
 /// # Panics
 ///
 /// Where the store does not do what the clause states, as an assertion does.
-pub async fn the_facts_give_the_reporter_grown_out_of_and_the_line_of_the_cited_words<S: Stores>(
-    stores: &S,
-) {
+pub async fn the_facts_give_the_reporter_of_the_card_grown_out_of<S: Stores>(stores: &S) {
     let store = stores.store();
     let main = board("main");
     let reporter = ActorId::numbered(0xe001);
     kept_policy(&store, &policy(&["main"])).await;
-    let first = [
-        reported(card(1), &main, 1, reporter),
-        commented(card(1), comment(1)),
-        edited(card(1), comment(1)),
-    ];
+    let first = [reported(card(1), &main, 1, reporter)];
     written(&store, Some(&main), &[card(1)], &first).await;
-    let second = [created(card(2), &main, 2), commented(card(2), comment(2))];
-    written(&store, Some(&main), &[card(2)], &second).await;
 
     let unit = sure(store.begin().await, "begin");
     let (unit, _) = sure(store.lock(unit, card(1)).await, "lock");
     let (mut unit, _) = sure(store.now(unit).await, "now");
     let mut answers = Vec::new();
-    for (from, cited) in [
-        (Some(card(1)), Some(comment(1))),
-        (Some(card(3)), Some(comment(2))),
-        (None, Some(comment(3))),
-        (None, None),
-    ] {
-        let wanted = Wanted {
-            capped: None,
-            from,
-            cites: cited.map(|cited| (card(1), cited)),
-        };
+    for from in [Some(card(1)), Some(card(3)), None] {
+        let wanted = Wanted { capped: None, from };
         let (kept, facts) = sure(store.facts(unit, &wanted).await, "facts");
-        answers.push((facts.from_reporter, facts.cause, facts.today.len()));
+        answers.push((facts.from_reporter, facts.today.len()));
         unit = kept;
     }
 
-    assert_eq!(
-        answers,
-        [
-            (Some(reporter), Seq::new(3), 0),
-            (None, None, 0),
-            (None, None, 0),
-            (None, None, 0),
-        ]
-    );
+    assert_eq!(answers, [(Some(reporter), 0), (None, 0), (None, 0)]);
 }

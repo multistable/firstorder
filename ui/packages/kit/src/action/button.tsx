@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// A button: an act of a person's, by its look, at the size of a desk or of a phone; and a link that is
-// drawn as one.
+// A button: an act of a person's, by its look, at the size of a desk or of a phone; the acts that their
+// reader may not take; and a link that is drawn as a button.
 import type { ReactElement, ReactNode } from "react";
 
 import { opensMenu, type Unfolded } from "./opens.ts";
@@ -27,13 +27,15 @@ function classes(look: ButtonLook, size: Size, menu?: Unfolded): string {
 /**
  * A button. One that opens a menu under it says so, and stays down while the menu is open. One whose act
  * cannot be sent, since the server is `out` of reach, is quiet whatever its look, hatched, and takes no
- * press (DS-COND-001).
+ * press (DS-COND-001). One whose act its reader may not take is `off`, with the reason beside it, which
+ * `Off` holds: quiet too, and pressed by nobody, but not hatched, since the server would answer it.
  */
 export function Button({
   look = "primary",
   size = "regular",
   menu,
   out = false,
+  off = false,
   onPress,
   children,
 }: {
@@ -41,33 +43,59 @@ export function Button({
   readonly size?: Size;
   readonly menu?: Unfolded;
   readonly out?: boolean;
+  readonly off?: boolean;
   readonly onPress: () => void;
   readonly children: ReactNode;
 }): ReactElement {
+  const stays = out || off;
   const button = (
     <button
-      className={classes(out ? "quiet" : look, size, menu)}
+      className={classes(stays ? "quiet" : look, size, menu)}
       type="button"
-      disabled={out}
+      disabled={stays}
       {...opensMenu(menu)}
-      onClick={out ? undefined : onPress}
+      onClick={stays ? undefined : onPress}
     >
       {children}
     </button>
   );
-  return out ? <span className="k-out">{button}</span> : button;
+  return out && !off ? <span className="k-out">{button}</span> : button;
 }
 
-/** A link drawn as the filled button: an empty page's one act, which is taken on the page that it leads to. */
-export function ButtonLink({
-  href,
+/**
+ * Acts that their reader may not take, each in its place, with the one reason of them all beneath
+ * (DS-KIT-002). It holds each `Button`, which is `off`: one under the other, as the answers of an ask, or
+ * `across` in one line, which the reason makes no longer.
+ */
+export function Off({
+  why,
+  across = false,
   children,
 }: {
-  readonly href: string;
+  readonly why: string;
+  readonly across?: boolean;
   readonly children: ReactNode;
 }): ReactElement {
   return (
-    <a className={classes("primary", "regular")} href={href}>
+    <span className="k-off">
+      {across ? <span className="row">{children}</span> : children}
+      <span className="k-off-why">{why}</span>
+    </span>
+  );
+}
+
+/** A link drawn as the filled button: a page's one act, which is taken on the page that it leads to. */
+export function ButtonLink({
+  href,
+  size = "regular",
+  children,
+}: {
+  readonly href: string;
+  readonly size?: Size;
+  readonly children: ReactNode;
+}): ReactElement {
+  return (
+    <a className={classes("primary", size)} href={href}>
       {children}
     </a>
   );

@@ -6,7 +6,7 @@ use std::os::unix::ffi::OsStringExt;
 
 use serde_json::json;
 
-use super::{SCHEMA, VARIABLE, serve};
+use super::{SCHEMA, VARIABLE, engine};
 use crate::running::ended;
 use crate::schema::admitted;
 use crate::unreached::NOWHERE;
@@ -27,7 +27,7 @@ fn a_token_that_no_header_may_hold_or_that_is_no_text_is_refused_as_serve_starts
     ];
 
     for token in tokens {
-        let mut command = serve(&["--part", "engine"]);
+        let mut command = engine();
         command
             .env(VARIABLE, NOWHERE)
             .env(cli::FORGE_TOKEN_VARIABLE, &token);

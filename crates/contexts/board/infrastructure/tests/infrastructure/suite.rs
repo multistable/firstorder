@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres, held to each clause of its port's suite, each on a fresh database of the board's shape, with the store run as the callers' database role, one that a row rule binds, but for a clause whose doc names another.
+//! The store on Postgres, held to each clause of its port's suite, each on a fresh database of the board's shape, with the store run as the callers' database role, one that a row rule binds, but for a clause whose doc names another. That of a unit begun on a card is held in `begun`.
+
+mod begun;
 
 use board_ports::suite;
 use firstorder_board_infrastructure::testing::{DatabaseRole, Empty};
@@ -278,16 +280,16 @@ async fn a_capped_tags_count_is_the_cards_that_a_create_brought_that_day_with_it
     empty.remove().await.unwrap();
 }
 
-/// The facts give the reporter of the card that a new card grows out of, and the `seq` of the line that last wrote the cited words, on the card that the command acts on.
+/// The facts give the reporter of the card that a new card grows out of.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
-async fn the_facts_give_the_reporter_grown_out_of_and_the_line_of_the_cited_words() {
+async fn the_facts_give_the_reporter_of_the_card_grown_out_of() {
     let empty = Empty::create().await.unwrap();
-    suite::the_facts_give_the_reporter_grown_out_of_and_the_line_of_the_cited_words(&empty).await;
+    suite::the_facts_give_the_reporter_of_the_card_grown_out_of(&empty).await;
     empty.remove().await.unwrap();
 }
 

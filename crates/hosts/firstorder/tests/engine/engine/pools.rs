@@ -7,14 +7,14 @@ use std::sync::Mutex;
 
 use board_ports::Store as _;
 use flow_application::{
-    ClaimedAttempt, KeptPool, Pause, Pool, Pools, Registering, Retiring, Runner, Slots, register,
-    retire,
+    ClaimedAttempt, KeptPool, Pause, Pool, Pools, Proof, Registering, Retiring, Runner, Slots,
+    register, retire,
 };
 use flow_infrastructure::PostgresPools;
-use flow_ports::Failure;
+use flow_ports::{ClaimedOrder, Failure};
 use wire::Time;
 use wire::board::{ActorId, Seq};
-use wire::flow::{AttemptRef, HandedOrder, RunnerId};
+use wire::flow::{AttemptRef, RunnerId};
 use wire::object::Id;
 
 pub(super) use crate::by_hand::pool;
@@ -57,6 +57,10 @@ impl Pools for Noted {
 
     async fn has_pool(&self, unit: Unit) -> Result<(Unit, bool), Failure> {
         self.real.has_pool(unit).await
+    }
+
+    async fn proof(&self, id: &Id) -> Result<(Option<Proof>, Time), Failure> {
+        self.real.proof(id).await
     }
 
     async fn lock_pool(&self, unit: Unit, id: &Id) -> Result<(Unit, Option<KeptPool>), Failure> {
@@ -120,7 +124,7 @@ impl Pools for Noted {
         attempt: AttemptRef,
         runner: &RunnerId,
         at: Time,
-    ) -> Result<(Unit, HandedOrder), Failure> {
+    ) -> Result<(Unit, ClaimedOrder), Failure> {
         self.real.keep_claim(unit, id, attempt, runner, at).await
     }
 

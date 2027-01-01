@@ -6,7 +6,7 @@ use std::net::SocketAddr;
 use serde_json::json;
 use wire::Sample as _;
 use wire::board::Command;
-use wire::endpoints::{Asks, Endpoint, Shape, Takes, declared};
+use wire::endpoints::{Asks, Credential, Endpoint, Shape, Takes, declared};
 use wire::flow::{EndCall, ReportCall};
 use wire::object::{PoolSpec, Write};
 
@@ -14,23 +14,32 @@ use super::{CARD, OTHER, answer_text, by, pairs};
 use crate::endpoints::runners;
 use crate::serve::LOCAL;
 
-/// What a request puts for each part of a path that stands in braces: `local`, and the id of a thing that `local` holds as the test asks.
-pub(crate) const HELD: [(&str, &str); 6] = [
+/// What a request puts for each part of a path that stands in braces: `local`, and the id of a thing that `local` holds as the test asks, a repository where its policy is that of `with_repositories`; and the app at GitHub, whose secret each front of the tests is given.
+pub(crate) const HELD: [(&str, &str); 8] = [
     ("{org}", LOCAL),
     ("{card}", CARD),
     ("{pool}", "main"),
     ("{board}", "fo"),
     ("{tag}", "paused"),
+    ("{repository}", "core"),
     ("{turn}", "1"),
+    ("{app}", "github"),
 ];
+
+/// The body of a delivery that is of no installation (of the forge's app), as GitHub sends one to an app's own address as the address is given.
+const DELIVERY: &str = r#"{"zen":"Keep it logically awesome."}"#;
 
 /// A request that an endpoint reads.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Asked {
     /// The endpoint's name.
     pub(crate) name: String,
-    /// What the endpoint asks of its caller, which says the type of the token that the request shows.
+    /// What the endpoint asks of its caller.
     pub(crate) asks: Asks,
+    /// The credentials that open the endpoint, as its row says.
+    pub(crate) opened_by: &'static [Credential],
+    /// Whether the path names an organisation, as the row says: where it does not, the endpoint answers for the one that the credential is of, whichever it is.
+    pub(crate) names_its_organisation: bool,
     /// The method.
     pub(crate) method: String,
     /// The path, with nothing left to fill.
@@ -57,7 +66,7 @@ impl Asked {
 pub(crate) fn making(takes: Takes) -> Option<(&'static str, String)> {
     match takes {
         Takes::Make(_) => Some(("If-None-Match", "*".to_owned())),
-        Takes::Nothing | Takes::Command(_) | Takes::Call(_) => None,
+        Takes::Nothing | Takes::Command(_) | Takes::Call(_) | Takes::Delivery => None,
     }
 }
 
@@ -75,7 +84,7 @@ pub(crate) fn asked(endpoint: &Endpoint) -> Result<Asked, String> {
 /// # Errors
 ///
 /// A sentence that names the endpoint and says what to add here, where its row asks for what this cannot make.
-fn asked_of(org: &str, endpoint: &Endpoint) -> Result<Asked, String> {
+pub(crate) fn asked_of(org: &str, endpoint: &Endpoint) -> Result<Asked, String> {
     let name = endpoint.name();
     let named = endpoint.path().replace("{org}", org);
     let path = HELD
@@ -98,12 +107,15 @@ fn asked_of(org: &str, endpoint: &Endpoint) -> Result<Asked, String> {
         Takes::Nothing => (None, String::new()),
         Takes::Command(shape) => (Some(name.clone()), body(shape)?),
         Takes::Call(shape) | Takes::Make(shape) => (None, body(shape)?),
+        Takes::Delivery => (None, DELIVERY.to_owned()),
     };
     let address = endpoint.address.to_string();
     let (method, _) = address.split_once(' ').unwrap();
     Ok(Asked {
         name,
         asks: endpoint.asks,
+        opened_by: endpoint.opened_by,
+        names_its_organisation: endpoint.names_its_organisation(),
         method: method.to_owned(),
         path,
         takes: endpoint.takes,
@@ -112,12 +124,9 @@ fn asked_of(org: &str, endpoint: &Endpoint) -> Result<Asked, String> {
     })
 }
 
-/// Returns a request for each endpoint of the table that a laptop's token opens, which is every one but those of a pool's runner (of a pool) and those of a turn host, at an address of the organisation that `org` gives, whatever text it is. A create is of the card 2 on `fo`, a board of the tests' policy, so that a read finds the card where one was made that should not have been.
+/// Returns a request for each endpoint of the table that a laptop's token opens, which is every one but those of a pool's runner (of a pool), those of a turn host and the one that a forge calls, at an address of the organisation that `org` gives, whatever text it is. A create is of the card 2 on `fo`, a board of the tests' policy, so that a read finds the card where one was made that should not have been.
 pub(crate) fn asked_of_each(org: &str) -> Vec<Asked> {
-    let rows = declared().filter(|row| match row.asks {
-        Asks::Permission(_) | Asks::Connector => true,
-        Asks::Pool | Asks::Attempt => false,
-    });
+    let rows = declared().filter(|row| row.opened_by.contains(&Credential::Laptop));
     let each: Vec<Asked> = rows
         .map(|row| {
             let request = asked_of(org, row).unwrap();

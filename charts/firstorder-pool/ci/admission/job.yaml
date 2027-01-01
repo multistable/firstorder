@@ -1,24 +1,49 @@
 # SPDX-License-Identifier: Apache-2.0
 # A session's Job that the pool's rule of admission lets in, whole, for a trial on a cluster that has
 # the chart by `ci/values/example.yaml`, as the chart's page says. Each file of `refused/` is a patch
-# of it, and no check of the repository reads any of them.
+# of it. It is the Job that the pool's runner makes by those values for the attempt that it names,
+# but for its name, and a test of the runner holds the two to each other.
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: fo-0123456789abcdef0123456789abcdef
   namespace: sessions-example
+  labels:
+    firstorder-organisation: example-one
+    firstorder-pool: large
+    firstorder-card: 00000000-0000-0000-0000-000000000001
+    firstorder-turn: "1"
+    firstorder-attempt: "1"
+    firstorder-kind: build
   annotations:
     cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
 spec:
   backoffLimit: 0
+  parallelism: 1
+  completions: 1
   activeDeadlineSeconds: 14400
+  ttlSecondsAfterFinished: 3600
+  podFailurePolicy:
+    rules:
+      - action: FailJob
+        onPodConditions:
+          - type: DisruptionTarget
+            status: "True"
   template:
     metadata:
+      labels:
+        firstorder-organisation: example-one
+        firstorder-pool: large
+        firstorder-card: 00000000-0000-0000-0000-000000000001
+        firstorder-turn: "1"
+        firstorder-attempt: "1"
+        firstorder-kind: build
       annotations:
         cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
     spec:
       serviceAccountName: firstorder-pool-build
       automountServiceAccountToken: false
+      enableServiceLinks: false
       restartPolicy: Never
       activeDeadlineSeconds: 14400
       terminationGracePeriodSeconds: 180
@@ -32,19 +57,19 @@ spec:
           effect: NoSchedule
       securityContext:
         runAsNonRoot: true
-        runAsUser: 65532
-        runAsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: session
           image: registry.example/sessions/build@sha256:ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb
+          workingDir: /run/order
           env:
-            - name: MODEL_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: model-example
-                  key: key
+            - name: FIRSTORDER_URL
+              value: https://cells.example:8443
+            - name: FIRSTORDER_ORDER_KEY
+              value: the public half of the engine's key
+            - name: FIRSTORDER_ATTEMPT
+              value: 00000000-0000-0000-0000-000000000001/1/1
           resources:
             limits:
               cpu: "4"
@@ -62,6 +87,12 @@ spec:
               readOnly: true
             - name: scratch
               mountPath: /work
+            - name: kind-0
+              mountPath: /run/secrets/model-example
+              readOnly: true
+            - name: kind-1
+              mountPath: /run/secrets/packages-example
+              readOnly: true
       volumes:
         - name: order
           secret:
@@ -69,3 +100,9 @@ spec:
         - name: scratch
           emptyDir:
             sizeLimit: 40Gi
+        - name: kind-0
+          secret:
+            secretName: model-example
+        - name: kind-1
+          secret:
+            secretName: packages-example

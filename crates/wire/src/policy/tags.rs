@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::access::Kind;
 use crate::board::{CardType, CheckName, Stage, TagId, name};
 use crate::landing::{RepositoryName, StatusName};
-use crate::policy::{Email, PAUSED, QUARANTINED};
+use crate::policy::{Email, PAUSED};
 use crate::sample::Sample;
 use crate::{Code, Open, Refusal};
 
@@ -46,7 +46,7 @@ pub struct Tag {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-default-from" = "binary"))]
     pub group: Option<GroupName>,
-    /// Who besides an engineer may add the tag or remove it. Absent, or empty, where only an engineer may.
+    /// Who besides an engineer may add the tag or remove it. Absent, or empty, where only an engineer may. Of the tag `paused` it gives nobody anything, since a pause and a resume alone move that one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schemars(extend("x-default-from" = "binary"))]
     pub set_by: Vec<Setter>,
@@ -357,7 +357,7 @@ impl TryFrom<Requiring> for Requirement {
 }
 
 impl Sample for Tags {
-    /// Returns a tag with each effect, two tags of one group, a plainer one with a meaning alone, and `paused` and `quarantined`, each with a hold of turns.
+    /// Returns a tag with each effect, two tags of one group, a plainer one with a meaning alone, and `paused`, with a hold of turns.
     fn samples() -> Vec<Self> {
         let plain = |means: &str| Tag {
             means: means.to_owned(),
@@ -429,17 +429,12 @@ impl Sample for Tags {
             hold: Some(Hold { what: Stops::Turns }),
             ..plain("Paused by a person.")
         };
-        let quarantined = Tag {
-            hold: Some(Hold { what: Stops::Turns }),
-            ..plain("Put aside until an engineer has looked.")
-        };
         let tags = [
             ("channel-night", night),
             ("channel-manual", manual),
             ("product", product),
             ("good-first", plain("A small change for a newcomer.")),
             (PAUSED, paused),
-            (QUARANTINED, quarantined),
         ]
         .map(|(id, tag)| (TagId::named(id), tag));
         vec![Self { tag: tags.into() }]

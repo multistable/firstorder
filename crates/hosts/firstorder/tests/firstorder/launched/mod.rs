@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The launcher for a machine, held to each clause of the launchers' suite, and to what it alone says: over processes of the tests' own, each of which runs the program `stand-in/turn` under the built program as its supervisor. `called` holds a runner that starts attempts by it and calls a served program over HTTP, `listed` holds what is said of each attempt that a pool holds, `scripted` holds the built program as a scripted turn that a launcher starts, `signals` what signals do to one, `supervised` what is said of the supervisor alone, and `undone` what a start leaves where its supervisor did not answer. They stand here, and not with the launcher, since a test of a row below the hosts starts no process.
+//! The launcher for a machine, held to each clause of the launchers' suite, and to what it alone says: over processes of the tests' own, each of which runs the program `stand-in/turn` under the built program as its supervisor. `called` holds a runner that starts attempts by it and calls a served program over HTTP, `clustered` a runner's calls of a cluster over a connection, `listed` holds what is said of each attempt that a pool holds, `scripted` holds the built program as a scripted turn that a launcher starts, `signing` what signs the work orders that attempts are started from, `signals` what signals do to one, `supervised` what is said of the supervisor alone, and `undone` what a start leaves where its supervisor did not answer. They stand here, and not with the launcher, since a test of a row below the hosts starts no process.
 
 mod called;
+mod clustered;
 mod listed;
 mod pool;
 mod scripted;
 mod signals;
+pub(crate) mod signing;
 mod supervised;
 mod undone;
 
@@ -139,6 +141,21 @@ fn a_removal_that_failed_leaves_the_attempt_held() {
     suite::a_removal_that_failed_leaves_the_attempt_held(&OnThisMachine::staying(
         "a_removal_that_failed_leaves_the_attempt_held",
     ));
+}
+
+/// Attempts that are removed together are each told as gone only where nothing of it runs.
+///
+/// Scenario: the suite's clause of that name, on the launcher for a machine.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[test]
+fn attempts_removed_together_are_gone_only_where_nothing_of_them_runs() {
+    suite::attempts_removed_together_are_gone_only_where_nothing_of_them_runs(
+        &OnThisMachine::staying(
+            "attempts_removed_together_are_gone_only_where_nothing_of_them_runs",
+        ),
+    );
 }
 
 /// Once a removal returned, nothing of its attempt runs.

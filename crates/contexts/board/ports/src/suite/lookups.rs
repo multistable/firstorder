@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the lookups outside any unit: a card by its board and its number, and the cards that hold a link to an address, with what a replay finds of the links; and, in `listed`, those of a list of cards, and, in `asked`, those of a list of asks.
+//! The clauses of the lookups outside any unit: a card by its board and its number, the same card with its lines in a unit that reads one moment, and the cards that hold a link to an address, with what a replay finds of the links; and, in `listed`, those of a list of cards, and, in `asked`, those of a list of asks.
 
 mod asked;
 mod listed;
@@ -13,7 +13,7 @@ use crate::suite::given::{
     unlinked, written,
 };
 use crate::suite::{ByHand, Stores};
-use crate::{Line, Read, Replay, Store};
+use crate::{CardNamed, Line, Read, Replay, Store, WithLines};
 
 pub use asked::{
     a_cards_asks_are_listed_whomever_they_wait_for,
@@ -80,6 +80,65 @@ pub async fn a_card_is_read_by_its_board_and_its_number<S: Stores>(stores: &S) {
 async fn numbered<S: Store>(store: &S, board: &wire::board::BoardId, number: u32) -> Option<Read> {
     let number = sure(NonZeroU32::new(number).ok_or(number), "a card's number");
     sure(store.read_numbered(board, number).await, "read_numbered")
+}
+
+/// A unit that is begun on a card reads the card, by its id and by its board and number alike, with every line of it, and goes on at that moment: what another unit keeps after it began it does not read. A card that the store does not hold is none.
+///
+/// Scenario: a policy keeps the boards `main` and `other`, and the card 1 is created on `main`, numbered 1, and then, in a unit of its own, linked to the address `a`. A unit is begun on the card by its id, and another by its number. Then a third unit links the card to the address `b`, and a second policy, of `main` alone, is kept; and the last policy is read in the first two. One more unit is begun on the card by its id. Then units are begun on the card 2, on the card numbered 2 on `main`, and on the card numbered 1 on `other` and on `none`, a board that the store does not keep.
+///
+/// Expected behavior:
+/// - the first two read the card as `read_card` read it before the third unit, with its two lines, in the order in which they were kept;
+/// - each reads the first policy as the last;
+/// - the one begun after reads the card with its three lines;
+/// - each of the last four reads none.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_unit_begun_on_a_card_reads_it_and_its_lines_at_one_moment<S: Stores>(stores: &S) {
+    let store = stores.store();
+    let main = board("main");
+    kept_policy(&store, &policy(&["main", "other"])).await;
+    let made = [created(card(1), &main, 1)];
+    let mut lines = written(&store, Some(&main), &[card(1)], &made).await;
+    let first = [linked_to(card(1), 1, Target::Address("a".to_owned()))];
+    lines.extend(written(&store, None, &[card(1)], &first).await);
+    let before = read(&store, card(1)).await;
+    let numbered = |on: &str, number| {
+        let number = sure(NonZeroU32::new(number).ok_or(number), "a card's number");
+        CardNamed::Numbered(board(on), number)
+    };
+    let by_id = sure(store.begin_on(&CardNamed::Id(card(1))).await, "begin_on");
+    let by_number = sure(store.begin_on(&numbered("main", 1)).await, "begin_on");
+
+    let second = [linked_to(card(1), 2, Target::Address("b".to_owned()))];
+    let third = written(&store, None, &[card(1)], &second).await;
+    kept_policy(&store, &policy(&["main"])).await;
+    let mut reads = Vec::new();
+    for (unit, whole) in [by_id, by_number] {
+        let (_, last) = sure(store.policy(unit).await, "policy");
+        reads.push((whole, last.map(|last| last.number.get().get())));
+    }
+    let (_, after) = sure(store.begin_on(&CardNamed::Id(card(1))).await, "begin_on");
+    let mut none = Vec::new();
+    for named in [
+        CardNamed::Id(card(2)),
+        numbered("main", 2),
+        numbered("other", 1),
+        numbered("none", 1),
+    ] {
+        none.push(sure(store.begin_on(&named).await, "begin_on").1);
+    }
+
+    let whole = before.map(|read| WithLines {
+        read,
+        lines: lines.clone(),
+    });
+    assert!(whole.is_some(), "no card");
+    assert_eq!(reads, [(whole.clone(), Some(1)), (whole, Some(1))]);
+    lines.extend(third);
+    assert_eq!(after.map(|whole| whole.lines), Some(lines));
+    assert_eq!(none, [None, None, None, None]);
 }
 
 /// The cards that hold a link to an address are found, each once and in the order of their ids: a link counts from the unit that adds it until the unit that removes it.

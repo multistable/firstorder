@@ -9,7 +9,7 @@ use wire::{Code, Effect, Envelope, Level, NextAction, Open, Param};
 
 use crate::answers::{Answer, Program, misread};
 use crate::card::asks::answer::CARD_ANSWER;
-use crate::card::{NAMING_AN_ASK, ask_of, called, show};
+use crate::card::{NAMING_AN_ASK, ask_of, called, of_the_turn, show};
 use crate::commands::Command;
 use crate::words::{Form, Given, Place, Places, Unread};
 
@@ -49,9 +49,12 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<AskView>> {
     let next = shown
         .as_ref()
         .ok()
+        // No turn answers an ask: a person does.
+        .filter(|_| of_the_turn(program).is_none())
         .and_then(|shown| answering(card, &shown.value))
         .unwrap_or_else(|| show(card));
     called(
+        program,
         &ASK_SHOW,
         card,
         shown,
@@ -79,14 +82,13 @@ fn no_ask(card: &str, ask: AskId) -> Stop {
     )
 }
 
-/// Returns `card answer` of `ask`, on `card`, as a next action: with an option that its caller chooses among its own, or, where it offers none, with words of theirs. None where it is settled, where its words are not shown, and where it is no question, since a laptop's token answers nothing else.
+/// Returns `card answer` of `ask`, on `card`, as a next action: with an option that its caller chooses among its own, or, where it offers none, with words of theirs. None where it is settled, where its words are not shown, and where it is no question, since a laptop's token answers nothing else, and nobody answers an ask that holds an agent's words.
 fn answering(card: &str, ask: &AskView) -> Option<NextAction> {
     let put = ask.put.as_ref().filter(|_| ask.settled.is_none())?;
     match put.kind {
         Open::Known(AskKind::Question) => {}
-        Open::Known(AskKind::Acceptance | AskKind::Signoff | AskKind::Trial) | Open::Unknown(_) => {
-            return None;
-        }
+        Open::Known(AskKind::Acceptance | AskKind::Signoff | AskKind::Trial | AskKind::Held)
+        | Open::Unknown(_) => return None,
     }
     let keys = put.options.iter().map(|option| option.key.to_string());
     let keys: Vec<String> = keys.collect();

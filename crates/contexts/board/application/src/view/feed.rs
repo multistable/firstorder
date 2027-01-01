@@ -10,9 +10,9 @@ use access_application::{Grants, Target};
 use board_domain::Card;
 use board_ports::{Failure, Fed, Paged, Store};
 use wire::access::{Caller, Permission, Role};
-use wire::board::{ActorId, AskId, BoardId, CardId, CommentId, Seq};
+use wire::board::{ActorId, Addressee, AskId, BoardId, CardId, CommentId, Seq};
 use wire::log::{Entry, Event, FeedEnd, FeedItem, FeedLine, FeedWhy};
-use wire::{Code, Refusal};
+use wire::{Code, Open, Refusal};
 
 use super::{Reader, Said, Words, asking, judged_on};
 use crate::act::permitted::as_checked;
@@ -23,6 +23,9 @@ use crate::judging::Judging;
 
 /// The most items that a page holds, and the most lines that one read of the store asks for.
 const MOST: NonZeroU16 = NonZeroU16::MIN.saturating_add(499);
+
+/// Whom a private note is for: the card's engineer, as whatever else is held is. Its line names no one, since a note is for nobody where it is not private.
+const NOTED_FOR: Open<Addressee> = Open::Known(Addressee::Engineer);
 
 /// The most times that one request pages through the store's lines, so that it pages through 5,000 lines at most, beside the cards that it folds to judge private words, and never through the whole of a long log for a reader of few of its lines.
 const READS: usize = 10;
@@ -282,7 +285,7 @@ impl Facts {
             Sort::Open | Sort::Administrators | Sort::Members => return None,
         };
         let card = self.cards.get(&entry.spot?.card)?;
-        Some((card, words.said(card)?))
+        Some((card, words.said(card, entry)?))
     }
 
     /// Returns the readers of the private words of each board whose words, on one of `lines` that the reader reads, they are not shown as far as is known.
@@ -383,14 +386,21 @@ enum Written {
     Comment(CommentId),
     /// An ask's: its question, its answer, or why it was withdrawn.
     Ask(AskId),
+    /// A note's, which the card does not keep, so that its line alone says who wrote it.
+    Note,
 }
 
 impl Written {
-    /// Returns who wrote the words on `card` and for whom, as the card's view judges them. None where the card holds no such comment or ask.
-    fn said<'a>(&self, card: &'a Card) -> Option<Said<'a>> {
+    /// Returns who wrote the words of the line `entry` on `card` and for whom, as the card's view judges them. None where the card holds no such comment or ask.
+    fn said<'a>(&self, card: &'a Card, entry: &Entry) -> Option<Said<'a>> {
         match self {
             Self::Comment(id) => card.comments.get(id).map(Said::comment),
             Self::Ask(id) => card.asks.get(id).map(Said::ask),
+            Self::Note => Some(Said {
+                author: entry.actor,
+                to: &NOTED_FOR,
+                private: true,
+            }),
         }
     }
 }
@@ -400,6 +410,7 @@ const fn sort(event: &Event) -> Sort {
     match event {
         Event::CommentAdded(added) if added.private => Sort::Words(Written::Comment(added.comment)),
         Event::CommentEdited(edited) => Sort::Words(Written::Comment(edited.comment)),
+        Event::NoteAdded(added) if added.private => Sort::Words(Written::Note),
         Event::AskPut(put) if put.private => Sort::Words(Written::Ask(put.ask)),
         Event::AskAnswered(answered) => Sort::Words(Written::Ask(answered.ask)),
         Event::AskWithdrawn(withdrawn) => Sort::Words(Written::Ask(withdrawn.ask)),
@@ -407,7 +418,9 @@ const fn sort(event: &Event) -> Sort {
         | Event::GrantRevoked(_)
         | Event::PolicyChanged(_)
         | Event::IdentityBound(_)
-        | Event::IdentityUnbound(_) => Sort::Administrators,
+        | Event::IdentityUnbound(_)
+        | Event::TokenEnded(_)
+        | Event::InstallationBound(_) => Sort::Administrators,
         Event::OrgCreated(_) | Event::OrgPaused(_) | Event::OrgResumed(_) => Sort::Members,
         Event::CardCreated(_)
         | Event::CardEdited(_)
@@ -433,6 +446,9 @@ const fn sort(event: &Event) -> Sort {
         | Event::AskShown(_)
         | Event::CheckSet(_)
         | Event::CheckWaived(_)
+        | Event::ProofGiven(_)
+        | Event::ConsultAsked(_)
+        | Event::ConsultUnanswered(_)
         | Event::TurnStarted(_)
         | Event::AttemptLost(_)
         | Event::TurnStopping(_)

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The kinds of an effect, each with its number and the act that a line says of it; and what a try makes of an effect: when it begins and ends, whether what comes back from it stands, when the effect is due again, after a try that was settled, one that nothing settled and one that could not begin, and what its card's log is told of one that keeps failing.
+//! The kinds of an effect, each with its number, the act that a line says of it, where one says any, and whether the forge's rest holds it; and what a try makes of an effect: when it begins and ends, whether what comes back from it stands, when the effect is due again, after a try that was settled, one that nothing settled and one that could not begin, and what its card's log is told of one that keeps failing.
 
 use firstorder_flow_domain::{
-    EffectId, EffectKind, KeptEffect, Standing, TOLD_AFTER_SECONDS, TRY_SECONDS,
+    EffectId, EffectKey, EffectKind, KeptEffect, Standing, TOLD_AFTER_SECONDS, TRY_SECONDS,
 };
 use wire::Open;
+use wire::access::ConsentId;
 use wire::board::CardId;
 use wire::flow::{EffectFailed, OwedAct};
 
@@ -14,8 +15,7 @@ use crate::fixtures::at;
 fn owed() -> KeptEffect {
     KeptEffect {
         id: EffectId::numbered(1),
-        card: CardId::numbered(1),
-        kind: EffectKind::ReadPulls,
+        key: EffectKey::ReadPulls(CardId::numbered(1)),
         tries: 0,
         due: at(0),
         ends: None,
@@ -25,50 +25,80 @@ fn owed() -> KeptEffect {
 
 /// Each kind keeps its number, and a number that this program gave to none reads as no kind.
 ///
-/// Scenario: the number of each kind; and the kind of each number from 0 to 2.
+/// Scenario: the number of each kind; and the kind of each number from 0 to 3.
 ///
 /// Expected behavior:
-/// - the read of a card's pulls is 1;
-/// - 1 reads as it, and 0 and 2 as none.
+/// - the read of a card's pulls is 1, and the binding of an installation 2;
+/// - 1 and 2 read as them, and 0 and 3 as none.
 #[test]
 fn a_kinds_number_is_its_own_for_good() {
     let numbers = EffectKind::ALL.map(EffectKind::number);
-    let kinds = [0, 1, 2].map(EffectKind::of);
+    let kinds = [0, 1, 2, 3].map(EffectKind::of);
 
-    assert_eq!(numbers, [1]);
-    assert_eq!(kinds, [None, Some(EffectKind::ReadPulls), None]);
+    assert_eq!(numbers, [1, 2]);
+    let (reading, binding) = (EffectKind::ReadPulls, EffectKind::BindInstallation);
+    assert_eq!(kinds, [None, Some(reading), Some(binding), None]);
+}
+
+/// While the forge rests, the kinds that ask it in the program's own name wait, and the binding of an installation, which asks it in the name of the person who came back, does not.
+///
+/// Scenario: which kinds may be tried at 60 seconds past noon is asked where the forge does not rest, where its rest ends then, and where it ends a second later.
+///
+/// Expected behavior:
+/// - with no rest, and once it ended, both kinds may be;
+/// - while it rests, the binding alone.
+#[test]
+fn the_forges_rest_holds_the_reading_and_no_binding() {
+    let now = at(60);
+
+    let free = EffectKind::tried_at(now, None);
+    let rested = EffectKind::tried_at(now, Some(at(60)));
+    let resting = EffectKind::tried_at(now, Some(at(61)));
+
+    assert_eq!(free, EffectKind::ALL);
+    assert_eq!(rested, EffectKind::ALL);
+    assert_eq!(resting, [EffectKind::BindInstallation]);
 }
 
 /// The published contract of the log's events, whose `OwedAct` names every act that a line can say of an effect: what the program's list of its kinds is held to.
 const EVENTS: &str = include_str!("../../../../../../../contracts/events.json");
 
-/// Returns the act that a line says of an effect of `kind`, as the contract names it: a kind that the program gains stops the build here until its own is said.
-const fn act(kind: EffectKind) -> &'static str {
+/// Returns the key of an effect of `kind`, and the act that a line says of it, as the contract names it, where a line says any: a kind that the program gains stops the build here until its own are said.
+const fn of(kind: EffectKind) -> (EffectKey, Option<&'static str>) {
     match kind {
-        EffectKind::ReadPulls => "read_pulls",
+        EffectKind::ReadPulls => {
+            let card = CardId::numbered(1);
+            (EffectKey::ReadPulls(card), Some("read_pulls"))
+        }
+        EffectKind::BindInstallation => {
+            let consent = ConsentId::numbered(1);
+            (EffectKey::BindInstallation(consent), None)
+        }
     }
 }
 
 /// Each act that a line can say of an effect, as the published contract lists them, is that of one kind of the program's own list: so no kind is left out of that list, and no two are said as one act.
 ///
-/// Scenario: an effect of each kind of `EffectKind::ALL` has failed for an hour, and its line says what it does; then the acts that the contract of the log's events names are read.
+/// Scenario: an effect of each kind of `EffectKind::ALL` has failed for an hour, and its line says what it does, where it owes one; then the acts that the contract of the log's events names are read.
 ///
 /// Expected behavior:
-/// - each kind is said as its own act;
+/// - each kind that a card owes is said as its own act, and the binding of an installation, which no card owes, owes no line;
 /// - the acts said are the contract's, each said once. So a kind that is left out of the program's list leaves its act unsaid, and one that is said as another is has that act said twice.
 #[test]
 fn each_act_that_a_line_can_say_is_that_of_one_kind() {
     let mut said = Vec::new();
     for kind in EffectKind::ALL {
+        let (key, act) = of(kind);
         let failing = KeptEffect {
-            kind,
+            key,
             failing_since: Some(at(0)),
             ..owed()
         };
-        let line = failing.told(at(3_600)).unwrap();
-        let written = serde_json::to_value(line.effect).unwrap();
-        assert_eq!(written, act(kind), "{kind:?}");
-        said.push(written.as_str().unwrap().to_owned());
+        let line = failing.told(at(3_600));
+        let written = line.map(|line| serde_json::to_value(line.effect).unwrap());
+        let written = written.map(|effect| effect.as_str().unwrap().to_owned());
+        assert_eq!(written.as_deref(), act, "{kind:?}");
+        said.extend(written);
     }
     said.sort_unstable();
     let contract: serde_json::Value = serde_json::from_str(EVENTS).unwrap();

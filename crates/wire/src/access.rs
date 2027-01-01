@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who sends a command, as access knows them: the caller, of which the door that an act came through follows; the id of an organisation, by which every address and token names its own; the permissions, each one thing that may be done, and one as the published list gives it; a grant of a role, with its two lines; the two lines of a member's binding to an identity; an organisation's making, with its line, and the list of those kept; a member invited, and an automation made, by whoever runs the program; and the port by which the program signs what it says of a caller, and knows it again.
+//! Who sends a command, as access knows them: the caller, of which the door that an act came through follows; the id of an organisation, by which every token names its own, and every address of an endpoint but the caller's own and the forge's; the permissions, each one thing that may be done, and one as the published list gives it; the kinds (of session), each with the permissions that it declares; a grant of a role, with its two lines; the two lines of a member's binding to an identity; an organisation's making, with its line, and the list of those kept; a member invited, and an automation made, by whoever runs the program; a token by its id, and the line that ends it; a consent, given at an outside service, by its id, with the arrival that tells of one and the line of the installation that one bound; what a caller is told of themselves; the kinds of session, and the classifications of the data that one may read; and the port by which the program signs what it says of a caller, and knows it again.
 //!
 //! No caller is written as such: an entry writes the caller's actor and the door, its `via`, which [`Caller::via`] gives, so that the two never disagree.
 
@@ -10,26 +10,35 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::board::{ActorId, CardId, Via};
+use crate::flow::TurnNumber;
 use crate::object::{Ending, slug};
 use crate::{Code, Grows, Refusal};
 
 mod automation;
+mod consent;
 mod grant;
 mod identity;
 mod invited;
+mod kind;
 mod organisation;
 mod permission;
 mod published;
 mod signatures;
+mod token;
+mod view;
 
 pub use automation::AutomationMade;
+pub use consent::{ConsentArrival, ConsentId, InstallationBound};
 pub use grant::{At, GrantGiven, GrantId, GrantRevoked, RoleId, To};
 pub use identity::{IdentityBound, IdentityUnbound};
 pub use invited::OrgInvited;
+pub use kind::Kind;
 pub use organisation::{KeptOrganisation, Migrated, OrgCreated, Organisations};
 pub use permission::Permission;
 pub use published::PublishedPermission;
-pub use signatures::{KeyId, Signature, Signatures, Unsigned};
+pub use signatures::{KeyId, KnownKeys, Signature, Signatures, Unsigned};
+pub use token::{TokenEnded, TokenId, TokenType};
+pub use view::{CallerSort, CallerView, CallersOrganisation};
 
 /// An organisation, by its id: a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens. It holds no underscore, so that a text whose parts an underscore sets off can hold it.
 #[derive(
@@ -152,6 +161,7 @@ impl Caller {
                 actor,
                 kind: _,
                 card: _,
+                number: _,
                 live: _,
             }) => actor,
         }
@@ -199,6 +209,8 @@ pub struct Turn {
     pub kind: Kind,
     /// The card that the turn is for, and the only one that it acts on.
     pub card: CardId,
+    /// Which of the card's turns it is, as its `turn.started` says it.
+    pub number: TurnNumber,
     /// Whether this attempt of the turn still runs: an attempt that has ended, or that a later one replaced, is no longer live.
     pub live: bool,
 }
@@ -209,7 +221,7 @@ pub struct Turn {
 pub enum Role {
     /// Runs the install: an engineer's part, and the install's own acts.
     Owner,
-    /// Answers for cards' work: accepts, declines and moves cards anywhere, and may be a card's engineer, the addressee of its sign-off.
+    /// Answers for cards' work: accepts, declines and moves cards, anywhere but past a yes that they lack, and may be a card's engineer, the addressee of its sign-off.
     Engineer,
     /// Creates cards, comments, and answers what is asked of them.
     Reporter,
@@ -217,18 +229,24 @@ pub enum Role {
     Guest,
 }
 
-/// A kind of session: what a session may read and do, from a set that may grow.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+/// A classification of data: how restricted it is, from the least to the most, from a set that may grow.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
-pub enum Kind {
-    /// A session that changes code, and reads no confidential data.
-    Build,
-    /// A session that may read production, and changes nothing.
-    Investigate,
+pub enum Classification {
+    /// What anyone may read, as a public repository's code.
+    Public,
+    /// What the organisation's own people may read, as a private repository's code.
+    Internal,
+    /// Private data, which some of the organisation's people may read.
+    Confidential,
+    /// Private data of the most restricted sort, which the fewest may read.
+    Restricted,
 }
 
-impl Grows for Kind {}
+impl Grows for Classification {}
 
 /// Where a person sends a command from, of the program's own two. Each gives its via.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -249,9 +249,9 @@ async fn the_front_does_not_start_on_a_database_that_is_not_ready_for_it() {
 /// - the fix of each of the others says first to take that setting out of the address, and the role's own settings after, so that a person who does what it says is not refused again for the same.
 #[tokio::test]
 async fn the_engine_does_not_start_on_a_database_that_is_not_ready_for_it() {
-    let test = fresh().await;
+    let (test, folder) = (fresh().await, Folder::new("unready-engine"));
 
-    let starts = unready_starts(&test, &engine(&test)).await;
+    let starts = unready_starts(&test, &engine(&test, &folder)).await;
     test.remove().await.unwrap();
 
     assert_each_refused("engine", starts);
@@ -279,9 +279,13 @@ async fn unready_starts(test: &TestDatabase, own: &Serving) -> [Start; 4] {
             metrics: _,
             signing_key: _,
             checking_key: _,
+            delivery_secret: _,
             issuer: _,
+            pool_issuers: _,
         } => TestDatabase::ROLES.callers,
-        Part::Engine => TestDatabase::ROLES.platform,
+        Part::Engine {
+            order_signing_key: _,
+        } => TestDatabase::ROLES.platform,
     };
     let on = |database: String| Serving {
         database: by_password(database),
@@ -340,7 +344,7 @@ fn assert_each_refused(part: &str, starts: [Start; 4]) {
     }
 }
 
-/// Runs what `serving` asks for, over a stand-in for the forge, since a part that is refused asks it nothing and GitHub's own client reads the machine's roots of trust each time that one is made, and under a stop that comes at once, and returns how many lines it said and how it ended.
+/// Runs what `serving` asks for, over a stand-in for the forge, since a part that is refused asks it nothing, and under a stop that comes at once, and returns how many lines it said and how it ended.
 async fn started(serving: Serving) -> (u32, Result<Served, Box<Refused>>) {
     let mut said = 0;
     let ended = Box::pin(served(

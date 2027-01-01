@@ -43,8 +43,6 @@ pub enum Allowed {
 pub struct Permit {
     /// The caller's actor.
     pub(super) actor: ActorId,
-    /// The person whose words the caller cited, where it was checked as them.
-    pub(super) cited: Option<ActorId>,
     /// The permission.
     pub(super) permission: Permission,
     /// What it was asked on.
@@ -58,12 +56,6 @@ impl Permit {
     #[must_use]
     pub const fn actor(&self) -> ActorId {
         self.actor
-    }
-
-    /// Returns the person whose words the caller cited, where the check took it as them.
-    #[must_use]
-    pub const fn cited(&self) -> Option<ActorId> {
-        self.cited
     }
 
     /// Returns the permission.
@@ -119,7 +111,7 @@ pub enum Missing {
     OwnCard,
     /// A credential whose ceiling holds the permission.
     Ceiling,
-    /// A live attempt, which the code `not_live` answers: a turn whose attempt has ended acts no more, whatever it asks or cites, but where its command to another card is refused first, as not its own.
+    /// A live attempt, which the code `not_live` answers: a turn whose attempt has ended acts no more, whatever it asks, but where its command to another card is refused first, as not its own.
     NotLive,
     /// A person's own act.
     OwnAct,

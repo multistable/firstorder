@@ -1,30 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The acts that a move means, through `decide`: a drag into done closes, a drag into waiting to start accepts and a drag into dropped declines, each judged as its act; a drop of a card by its reporter or its owner withdraws it; and a tag's word on a card's gate.
+//! The acts that a move means, through `decide`: a drag into done closes, a drag into waiting to start accepts and a drag into dropped declines, each judged as its act; a drop of a card by its reporter or its owner withdraws it; and a tag's word on a card's gate. In `held`, what an agent's words become while they are held.
 
+#[cfg(test)]
+mod held;
 #[cfg(test)]
 mod owners;
 
 use std::num::NonZeroU32;
 
 use firstorder_board_domain::{
-    Attempt, Author, Card, Decision, Declared, Gate, TagType, Written, decide, gate,
+    Attempt, Card, Decision, Declared, Gate, TagType, Written, decide, gate,
 };
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Assignment, CardAssigned, CardClosed, CardDeclined, CardMoved, Close, Closing, Command,
-    Comment, Decline, Grounds, Link, LinkKind, Move, Role, TagAdded, Target, Why,
+    Decline, Grounds, Link, LinkKind, Move, Role, TagAdded, Target, Why,
 };
 use wire::log::{Entry, Event};
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    ada, apply, bug, code_of, create_bug, decided, declared, engineer, given, id, in_role, now,
-    person, platform_decided, refused, reporter, turn,
+    accepted, ada, apply, bug, code_of, create_bug, decided, declared, engineer, given, id,
+    in_role, now, person, platform_decided, refused, reporter, turn,
 };
 
-/// Returns a move into `to`, citing nothing.
+/// Returns a move into `to`.
 pub(crate) fn to(to: Role) -> Command {
-    Command::Move(Move { to, cites: None })
+    Command::Move(Move { to })
 }
 
 /// Returns the events of `entries`, in order.
@@ -39,7 +41,7 @@ fn written(lines: Vec<Written>) -> Vec<Event> {
 
 /// A drag writes `card.moved`, and `card.assigned` beside it where it gives the card an engineer, but never its act's own event; it is judged as the act that it means: a drag into done closes the card by its role, a drag into waiting to start accepts it, and a laptop never accepts or declines.
 ///
-/// Scenario: an engineer drags the bug from working into done; the engineer drags the bug, which has no engineer, from intake into waiting to start; the reporter drags it from working into done; an engineer's laptop drags it from intake into waiting to start, and into dropped.
+/// Scenario: an engineer drags the bug, accepted, from working into done; the engineer drags the bug, which has no engineer, from intake into waiting to start; the reporter drags it from working into done; an engineer's laptop drags it from intake into waiting to start, and into dropped.
 ///
 /// Expected behavior:
 /// - the drag into done writes `card.moved` from working into done on their own grounds, and nothing else, and the card is then closed, with no `how`;
@@ -48,7 +50,7 @@ fn written(lines: Vec<Written>) -> Vec<Event> {
 /// - the laptop is refused `person_only` both times.
 #[test]
 fn a_drag_writes_its_move_and_any_assignment_and_is_judged_as_its_act() {
-    let working = in_role(&bug().0, Role::Working);
+    let working = in_role(&accepted(bug().0), Role::Working);
     let laptop = Caller::Laptop {
         actor: ada(),
         role: PersonRole::Engineer,
@@ -132,6 +134,7 @@ fn a_tags_word_on_its_type_decides_a_cards_gate() {
             TagAdded {
                 tag: "quick".parse().unwrap(),
                 plain: false,
+                reason: None,
             },
         )]
         .into(),
@@ -170,74 +173,39 @@ fn a_tags_word_on_its_type_decides_a_cards_gate() {
     );
 }
 
-/// Returns the bug with the reporter's comment 32 and the engineer ada's comment 33.
-fn with_words() -> Card {
-    let mut seq = 1;
-    let mut card = Some(bug().0);
-    for (n, author) in [
-        (32, person(reporter(), PersonRole::Reporter)),
-        (33, engineer()),
-    ] {
-        let said = Command::Comment(Comment {
-            comment: id(n),
-            body: "Drop it.".to_owned(),
-            to: None,
-            private: None,
-            reply_to: None,
-        });
-        card = apply(card, &said, &author, now(), &mut seq).0;
-    }
-    card.unwrap()
-}
-
-/// A reporter's move of their card into dropped is their withdrawal, never a no, whoever brings it: their own move, or a turn's that cites their words. It writes `card.moved` alone, and the card folds into no decline. A decline is an engineer's no, and no turn declines a card by citing an engineer's words.
+/// A reporter's move of their card into dropped is their withdrawal, never a no. It writes `card.moved` alone, and the card folds into no decline. A decline is an engineer's no.
 ///
-/// Scenario: the bug carries the reporter's comment 32 and the engineer's comment 33. The reporter drags it into dropped, and sends `decline`; a build's turn moves it into dropped citing comment 32; an engineer sends `decline`; a build's turn moves it into dropped citing comment 33.
+/// Scenario: on the bug in intake, the reporter drags it into dropped, and sends `decline`; an engineer sends `decline`.
 ///
 /// Expected behavior:
-/// - the reporter's drag writes `card.moved` on their own grounds, and the turn's citing the reporter writes `card.moved` on the cited grounds, each alone: the card is dropped and still awaits a decision;
+/// - the reporter's drag writes `card.moved` on their own grounds, alone: the card is dropped and still awaits a decision;
 /// - the reporter's `decline` is refused `not_yours`;
-/// - the engineer's `decline` writes `card.declined`, and the card is declined;
-/// - the turn citing the engineer is refused `not_the_reporter`.
+/// - the engineer's `decline` writes `card.declined`, and the card is declined.
 #[test]
 fn a_reporters_drop_of_their_own_card_is_a_withdrawal_and_no_decline() {
-    let card = with_words();
-    let reporters = Author::Person(PersonRole::Reporter);
-    let engineers = Author::Person(PersonRole::Engineer);
+    let card = bug().0;
     let the_reporter = person(reporter(), PersonRole::Reporter);
-    let build = turn(Kind::Build, Attempt::Live);
     let decline = Command::Decline(Decline {
         brief_revision: NonZeroU32::MIN,
-        cites: None,
         reason: "Not needed any more.".to_owned(),
     });
-    let citing = |n| {
-        Command::Move(Move {
-            to: Role::Dropped,
-            cites: Some(id(n)),
-        })
-    };
-    let moved = |grounds| {
-        Event::CardMoved(CardMoved {
+
+    let own = decided(&card, &to(Role::Dropped), &the_reporter).unwrap();
+    let refused = decided(&card, &decline, &the_reporter);
+    let declined = decided(&card, &decline, &engineer()).unwrap();
+
+    assert_eq!(
+        own.0,
+        [Event::CardMoved(CardMoved {
             from: Open::Known(Role::Intake),
             to: Open::Known(Role::Dropped),
-            grounds,
-        })
-    };
-
-    let own = decided(&card, &to(Role::Dropped), &the_reporter, reporters).unwrap();
-    let relayed = decided(&card, &citing(32), &build, reporters).unwrap();
-    let refused = decided(&card, &decline, &the_reporter, reporters);
-    let declined = decided(&card, &decline, &engineer(), engineers).unwrap();
-    let cited_no = decided(&card, &citing(33), &build, engineers);
-
-    for ((events, folded), grounds) in [(own, Grounds::Own), (relayed, Grounds::Cited(id(32)))] {
-        assert_eq!(events, [moved(grounds)]);
-        assert_eq!(
-            (folded.known_role(), folded.decision),
-            (Some(Role::Dropped), Decision::Awaited)
-        );
-    }
+            grounds: Grounds::Own,
+        })]
+    );
+    assert_eq!(
+        (own.1.known_role(), own.1.decision),
+        (Some(Role::Dropped), Decision::Awaited)
+    );
     assert_eq!(refused.unwrap_err(), Code::NotYours);
     assert_eq!(
         declined.0,
@@ -248,7 +216,6 @@ fn a_reporters_drop_of_their_own_card_is_a_withdrawal_and_no_decline() {
         })]
     );
     assert_eq!(declined.1.decision, Decision::Declined);
-    assert_eq!(cited_no.unwrap_err(), Code::NotTheReporter);
 }
 
 /// A reporter who is also an engineer says no to their own card two ways: their own move of it into dropped is their withdrawal, and their `decline` is an engineer's no, written as one.
@@ -266,13 +233,11 @@ fn a_reporter_who_is_an_engineer_withdraws_by_a_move_and_declines_by_decline() {
         .unwrap();
     let decline = Command::Decline(Decline {
         brief_revision: NonZeroU32::MIN,
-        cites: None,
         reason: "Not needed any more.".to_owned(),
     });
-    let cited = Author::Person(PersonRole::Engineer);
 
-    let withdrawn = decided(&card, &to(Role::Dropped), &engineer(), cited).unwrap();
-    let declined = decided(&card, &decline, &engineer(), cited).unwrap();
+    let withdrawn = decided(&card, &to(Role::Dropped), &engineer()).unwrap();
+    let declined = decided(&card, &decline, &engineer()).unwrap();
 
     assert_eq!(card.reporter, ada());
     assert_eq!(
@@ -372,11 +337,9 @@ fn the_platform_follows_a_yes_or_a_no_and_makes_neither() {
     let first = NonZeroU32::MIN;
     let accept = Command::Accept(Accept {
         brief_revision: first,
-        cites: None,
     });
     let decline = Command::Decline(Decline {
         brief_revision: first,
-        cites: None,
         reason: "Not needed any more.".to_owned(),
     });
     let mut seq = 10;
@@ -456,13 +419,7 @@ fn a_duplicate_decides_nothing_and_needs_its_link_on_every_path() {
             .map(|(events, folded)| (events, ended(folded)))
     };
     let closed = |card: &Card| {
-        decided(
-            card,
-            &close,
-            &engineer(),
-            Author::Person(PersonRole::Engineer),
-        )
-        .map(|(events, folded)| (events, ended(folded)))
+        decided(card, &close, &engineer()).map(|(events, folded)| (events, ended(folded)))
     };
     let dropped = (Some(Role::Dropped), Decision::Awaited);
 

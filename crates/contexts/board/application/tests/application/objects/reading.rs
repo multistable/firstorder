@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use wire::access::{At, Caller, OrganisationId, Permission, Role};
 use wire::board::ActorId;
 use wire::endpoints::{Asks, Method, declared};
-use wire::object::{BoardSpec, Id, InForce, Object, SettingsSpec};
+use wire::object::{BoardSpec, Id, InForce, Object, RepositorySpec, SettingsSpec};
 use wire::policy::{Policy, Tag};
 use wire::{Code, Open, Page, Refusal};
 
@@ -288,7 +288,7 @@ async fn an_automation_reads_what_its_credential_holds_and_a_reporters_laptop_no
 
 /// The table of the endpoints publishes, of each collection of the configuration, the permission that its reads ask, so that the two, each written by hand, say one thing.
 ///
-/// Scenario: each row of the table that reads, but the cards', the asks' and the feed's, which hold no configuration, a turn's, which its own attempt reads and which hold none either, and the policy's, which is read whole and as no object, is read for its collection and for what it asks, and held to this test's list of the collections that are read as objects, each with the permission that its reads ask. A new collection is added to the list.
+/// Scenario: each row of the table that reads, but the cards', the asks' and the feed's, which hold no configuration, a turn's, which its own attempt reads and which hold none either, the one whose path names no organisation, since it tells its caller of themselves alone, and the policy's, which is read whole and as no object, is read for its collection and for what it asks, and held to this test's list of the collections that are read as objects, each with the permission that its reads ask. A new collection is added to the list.
 ///
 /// Expected behavior:
 /// - the rows are of the collections of the list, in the table's order, and of no other;
@@ -299,10 +299,12 @@ fn each_collections_rows_ask_what_its_reads_ask() {
         (SettingsSpec::COLLECTION, SettingsSpec::READ),
         (BoardSpec::COLLECTION, BoardSpec::READ),
         (Tag::COLLECTION, Tag::READ),
+        (RepositorySpec::COLLECTION, RepositorySpec::READ),
     ];
 
     let mut rows: Vec<(&str, Asks)> = declared()
         .filter(|row| row.address.method == Method::Get)
+        .filter(|row| row.names_its_organisation())
         .filter(|row| !["cards", "asks", "feed", "turns", "policy"].contains(&row.collection))
         .map(|row| (row.collection, row.asks))
         .collect();
@@ -311,7 +313,10 @@ fn each_collections_rows_ask_what_its_reads_ask() {
 
     assert_eq!(
         rows,
-        read.map(|(collection, permission)| (collection, Asks::Permission(permission)))
+        read.map(|(collection, permission)| {
+            let first = permission;
+            (collection, Asks::Permissions { first, also: &[] })
+        })
     );
 }
 

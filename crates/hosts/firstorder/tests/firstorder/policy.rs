@@ -47,7 +47,7 @@ name = "Alan"
 role = "reporter"
 "#;
 
-/// A made-up policy's `tags.toml`: `channel-night`, which leads to `lead` and lets the extension `night` set it and accept by creating; and `paused` and `quarantined`, each of which holds turns.
+/// A made-up policy's `tags.toml`: `channel-night`, which leads to `lead` and lets the extension `night` set it and accept by creating; and `paused` and `frozen`, each of which holds turns.
 fn tags(lead: &str) -> String {
     format!(
         r#"
@@ -55,8 +55,8 @@ fn tags(lead: &str) -> String {
 means = "Paused by a person."
 hold = {{ what = "turns" }}
 
-[tag.quarantined]
-means = "Put aside until an engineer has looked."
+[tag.frozen]
+means = "Kept as it is until the freeze is over."
 hold = {{ what = "turns" }}
 
 [tag.channel-night]
@@ -82,6 +82,27 @@ pub(crate) fn folder(name: &str, prefix: &str, lead: &str) -> PathBuf {
     fs::write(folder.join("people.toml"), PEOPLE).unwrap();
     fs::write(folder.join("tags.toml"), tags(lead)).unwrap();
     folder
+}
+
+/// A made-up policy's `repositories.toml`, in the order in which a change lands: `acme/Web.site`, whose entry gives each key and the id `site`; and `acme/core`, whose entry gives its name alone.
+const REPOSITORIES: &str = r#"
+[[repository]]
+id = "site"
+forge_id = 870214563
+name = "acme/Web.site"
+required = ["ci-ok"]
+merge = "queue"
+applied_by = "apply/"
+
+[[repository]]
+name = "acme/core"
+"#;
+
+/// Returns the folder `name` of the policy that most tests take of [`folder`], which lists the repositories `site` and `core` besides.
+pub(crate) fn with_repositories(name: &str) -> PathBuf {
+    let policy = folder(name, "OPS", "grace@example.com");
+    fs::write(policy.join("repositories.toml"), REPOSITORIES).unwrap();
+    policy
 }
 
 /// Runs `policy check` of `folder` to its end, within the wait of [`crate::running`], and returns its exit status and the one line that it printed, parsed, with nothing on standard error.
@@ -322,7 +343,7 @@ fn a_people_file_of_the_older_shape_is_refused_one_table_at_a_check() {
 }
 
 /// The policy's reading's sentence of a name that is none of the policy's files.
-const NONE_OF_THEM: &str = "No file of the policy has this name: its files are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml`, `limits.toml` and `settings.toml`.";
+const NONE_OF_THEM: &str = "No file of the policy has this name: its files are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml`, `limits.toml`, `settings.toml` and `kinds.toml`.";
 
 /// An entry whose name is none of the policy's files is told by its name, whatever it holds, and a name that begins with a dot is one such name.
 ///
@@ -422,7 +443,7 @@ fn a_policy_file_that_is_no_text_is_told_as_that() {
 ///
 /// Expected behavior:
 /// - it exits 6 with the refusal `bad_policy`, which the committed schema admits;
-/// - its problems are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml`, `limits.toml` and `settings.toml`, each as a whole, in that order, the three that may be absent too;
+/// - its problems are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml`, `limits.toml`, `settings.toml` and `kinds.toml`, each as a whole, in that order, the four that may be absent too;
 /// - each says that the file cannot be read since that folder cannot be read, and so does the refusal's message, of the first.
 #[test]
 fn a_folder_that_cannot_be_read_says_so_in_each_problem() {
@@ -446,7 +467,8 @@ fn a_folder_that_cannot_be_read_says_so_in_each_problem() {
             "tags.toml",
             "repositories.toml",
             "limits.toml",
-            "settings.toml"
+            "settings.toml",
+            "kinds.toml"
         ]
     );
     assert!(
@@ -457,7 +479,7 @@ fn a_folder_that_cannot_be_read_says_so_in_each_problem() {
     let message = answer["error"]["message"].as_str().unwrap();
     assert!(
         message.starts_with(&format!(
-            "The policy has 6 problems, each in `details`; the first is at `board.toml`: {since}"
+            "The policy has 7 problems, each in `details`; the first is at `board.toml`: {since}"
         )),
         "{message}"
     );

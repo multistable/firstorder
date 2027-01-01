@@ -159,7 +159,7 @@ export interface CommandWhole {
    */
   places: CommandPlace[];
   /**
-   * Each flag that it takes, once and anywhere after its words, but `--help`, which every command takes. Empty where it takes no other.
+   * Each flag that it takes, anywhere after its words: once, or, where it is `repeated`, once for each value. `--help`, which every command takes, is not among them. Empty where it takes no other.
    */
   flags: CommandFlag[];
   /**
@@ -234,6 +234,10 @@ export interface CommandFlag {
    * Whether a line must give it.
    */
   required: boolean;
+  /**
+   * Whether a line may give it again, each time with one more value. Absent where a line gives it once.
+   */
+  repeated?: boolean;
   /**
    * The only values that it takes, in their order. Absent where it takes others, or none.
    */

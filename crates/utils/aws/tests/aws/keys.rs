@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The key service, answered in its place by the SDK's replay client: a digest signed and its signature turned, a key's public key read, and each call made once.
+//! The key service, answered in its place by the SDK's replay client: a digest signed and its signature turned, one signed with RSA, a key's public key read, and each call made once.
 
 use aws_smithy_http_client::test_util::StaticReplayClient;
 use firstorder_aws::{Chain, Digest, Failure};
@@ -79,6 +79,41 @@ async fn a_digest_is_signed_in_one_call_and_its_signature_turned() {
     );
 }
 
+/// A digest is signed by a key of RSA in one call, and the service's signature is given as it came.
+///
+/// Scenario: the key service, answered in its place first with a made-up signature of 256 bytes, as a key of 2048 bits makes, and then with no signature; a made-up key is asked to sign the SHA-256 of `sample` with RSA, once against each.
+///
+/// Expected behavior:
+/// - the first is one request, its target `TrentService.Sign`, whose body names the key, the digest in base64, that it is a digest, and RSASSA-PKCS1-v1_5 with SHA-256; its signature is the 256 bytes;
+/// - the second fails as an answer that cannot be read.
+#[tokio::test]
+async fn a_digest_is_signed_with_rsa_in_one_call_and_given_as_it_came() {
+    let digest = bytes(SAMPLE_DIGEST);
+    let signed_by = async |replay: &StaticReplayClient| {
+        let keys = keys_answered_by(replay, &Chain::given(&made_up_credentials()));
+        let digest = Digest::new(digest.clone().try_into().unwrap());
+        keys.sign_rsa(&made_up_key(), &digest).await
+    };
+    let signature = json!({ "Signature": base64(&[0xfb; 256]) }).to_string();
+    let signs = StaticReplayClient::new(vec![answer(200, &signature)]);
+    let signs_nothing = StaticReplayClient::new(vec![answer(200, "{}")]);
+
+    assert_eq!(signed_by(&signs).await, Ok(vec![0xfb; 256]));
+    assert_eq!(signed_by(&signs_nothing).await, Err(Failure::Unreadable));
+
+    let (_, _, target, _, body) = the_one_request(&signs);
+    assert_eq!(target, "TrentService.Sign");
+    assert_eq!(
+        body,
+        json!({
+            "KeyId": "alias/made-up-key",
+            "Message": base64(&digest),
+            "MessageType": "DIGEST",
+            "SigningAlgorithm": "RSASSA_PKCS1_V1_5_SHA_256",
+        })
+    );
+}
+
 /// A key's public key is read in one call, as its point.
 ///
 /// Scenario: the key service, answered in its place with RFC 6979's key of P-256 (appendix A.2.5) in the form that the service gives a public key; a made-up key's public key is asked for.
@@ -155,7 +190,7 @@ async fn a_key_of_another_curve_signs_and_only_its_public_key_is_refused() {
 
 /// A call that fails is not made again, so that a failed signature is never paid for twice.
 ///
-/// Scenario: the key service, answered in its place first with its internal failure and then with a signature; a digest is signed, and a public key asked for, each once against such a service.
+/// Scenario: the key service, answered in its place first with its internal failure and then with a signature; a digest is signed, one signed with RSA, and a public key asked for, each once against such a service.
 ///
 /// Expected behavior:
 /// - each call fails as the service being unavailable;
@@ -164,11 +199,13 @@ async fn a_key_of_another_curve_signs_and_only_its_public_key_is_refused() {
 async fn a_call_that_fails_is_not_made_again() {
     let failure = json!({ "__type": "KMSInternalException", "message": "made up" }).to_string();
     let success = json!({ "Signature": base64(&sample_in_der()) }).to_string();
-    for call in ["sign", "public key"] {
+    let digest = Digest::new([7; 32]);
+    for call in ["sign", "sign with RSA", "public key"] {
         let replay = StaticReplayClient::new(vec![answer(500, &failure), answer(200, &success)]);
         let keys = keys_answered_by(&replay, &Chain::given(&made_up_credentials()));
         let answered = match call {
-            "sign" => keys.sign(&made_up_key(), &Digest::new([7; 32])).await.err(),
+            "sign" => keys.sign(&made_up_key(), &digest).await.err(),
+            "sign with RSA" => keys.sign_rsa(&made_up_key(), &digest).await.err(),
             _ => keys.public_key(&made_up_key()).await.err(),
         };
         assert_eq!(answered, Some(Failure::Unavailable), "{call}");

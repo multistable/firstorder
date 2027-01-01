@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The endpoints of the cards: the path of each and where a router mounts it, their rows of the table, the headers that each reads, the name that a command's query may hold and the one reader of its value, and the most bytes of body that each reads.
 //!
-//! Each path begins `/v1/orgs/{org}`, where `{org}` is the id of the organisation whose cards they are, the one that the caller's token names.
+//! Each path begins `/v1/orgs/{org}`, where `{org}` is the id of the organisation whose cards they are, the one that the caller's credential names.
+
+pub(super) mod listed;
 
 use std::num::NonZeroU32;
 
 use super::pages::number;
-use super::table::{Address, Answers, Asks, Endpoint, Method, Query, Shape, Takes};
+use super::table::{
+    Address, Answers, Asks, Endpoint, Method, PEOPLE_AND_AUTOMATIONS, Query, Shape, Takes,
+};
 use crate::access::Permission;
-use crate::board::{Command, Create};
+use crate::board::Command;
 
 /// The path of the endpoint that creates a card: `POST`, with the arguments of `create` as its body.
 pub const CREATE: &str = "/v1/orgs/{org}/cards";
@@ -18,6 +22,9 @@ pub const COMMAND: &str = "/v1/orgs/{org}/cards/{card}/{command}";
 
 /// The path of the endpoint that reads a card, named by its id or its key: `GET`, with no body.
 pub const CARD: &str = "/v1/orgs/{org}/cards/{card}";
+
+/// The path of the endpoint that says why a card waits, named as [`CARD`] names it: `GET`, with no body.
+pub const WHY: &str = "/v1/orgs/{org}/cards/{card}/why";
 
 /// Where a router mounts [`CREATE`].
 pub const CREATE_AT: Address = Address {
@@ -37,7 +44,13 @@ pub const CARD_AT: Address = Address {
     path: CARD,
 };
 
-/// The rows of the cards' endpoints: one for each command, in the order of the commands, and last the read of a card.
+/// Where a router mounts [`WHY`].
+pub const WHY_AT: Address = Address {
+    method: Method::Get,
+    path: WHY,
+};
+
+/// The rows of the cards' endpoints: one for each command, in the order of the commands, and last the read of a card and why it waits.
 pub(super) const CARDS: &[Endpoint] = &[
     Endpoint {
         address: CREATE_AT,
@@ -53,11 +66,16 @@ pub(super) const CARDS: &[Endpoint] = &[
         Permission::CardEdit,
         "Changes a card's title, body, type or priority.",
     ),
-    asking(
-        "move",
-        Permission::CardMove,
-        "Moves a card to another role. A move that means another act asks that act's permission in place of `card.move`, as `permissions.json` says of it.",
-    ),
+    Endpoint {
+        sent_by: Some(
+            "An agent on an engineer's laptop that moves a closed card is refused, `person_only`, where anybody but that engineer closed it, or the program.",
+        ),
+        ..asking(
+            "move",
+            Permission::CardMove,
+            "Moves a card to another role. A move that means another act, by anyone but a turn, asks that act's permission in place of `card.move`, as `permissions.json` says of it.",
+        )
+    },
     asking(
         "accept",
         Permission::CardAccept,
@@ -65,26 +83,36 @@ pub(super) const CARDS: &[Endpoint] = &[
     ),
     asking("decline", Permission::CardDecline, "Declines a card."),
     asking("close", Permission::CardClose, "Closes a card."),
-    asking(
-        "reopen",
-        Permission::CardReopen,
-        "Opens a closed card again.",
-    ),
+    Endpoint {
+        sent_by: Some(
+            "An engineer sends it, whoever closed the card; an agent on their laptop is refused it, `person_only`, where anybody but that engineer closed it, or the program.",
+        ),
+        ..asking(
+            "reopen",
+            Permission::CardReopen,
+            "Opens a closed card again.",
+        )
+    },
     asking(
         "split",
         Permission::CardSplit,
-        "Splits a card's work among new cards.",
+        "Splits a card's work among new cards. A paused card is refused `held`: it is split once it is resumed.",
     ),
     asking(
         "take",
         Permission::CardTake,
         "Takes a card, so that the program stops acting on it.",
     ),
-    asking(
-        "hand-back",
-        Permission::CardTake,
-        "Hands a card back to the program.",
-    ),
+    Endpoint {
+        sent_by: Some(
+            "An engineer sends it, whoever holds the card; an agent on their laptop is refused it, `person_only`, where anybody but that engineer does.",
+        ),
+        ..asking(
+            "hand-back",
+            Permission::CardTake,
+            "Hands a card back to the program.",
+        )
+    },
     asking(
         "assign",
         Permission::CardAssign,
@@ -114,13 +142,31 @@ pub(super) const CARDS: &[Endpoint] = &[
     asking(
         "tag",
         Permission::CardTag,
-        "Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop.",
+        "Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop. The tag `paused` asks `card.tag` of everyone, and is refused `reserved_tag` to every caller whom the check lets through: `pause` puts it on.",
     ),
     asking(
         "untag",
         Permission::CardTag,
-        "Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop; and so does one that the policy declares and the card does not carry.",
+        "Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop; and so does one that the policy declares and the card does not carry. The tag `paused` asks `card.tag` of everyone, and is refused `reserved_tag` to every caller whom the check lets through: `resume` takes it off.",
     ),
+    Endpoint {
+        sent_by: Some("An engineer sends it, or an agent on their laptop."),
+        ..asking(
+            "pause",
+            Permission::CardPause,
+            "Pauses a card, so that none of its turns runs until it is resumed. It puts the tag `paused` on the card, and stands beside each pause of somebody else's. It is refused `already_paused` while a pause of the same engineer's stands.",
+        )
+    },
+    Endpoint {
+        sent_by: Some(
+            "An engineer sends it, whoever paused the card; an agent on their laptop is refused it, `person_only`, where anybody but that engineer paused it, alone or as well, or the program.",
+        ),
+        ..asking(
+            "resume",
+            Permission::CardPause,
+            "Resumes a paused card, whose work goes on where it stood. It takes the tag `paused` off the card, and ends every pause of it.",
+        )
+    },
     asking(
         "link",
         Permission::CardLink,
@@ -150,11 +196,28 @@ pub(super) const CARDS: &[Endpoint] = &[
         "Sets the state of a check. The check `signoff` asks `card.signoff` in place of `card.check`.",
     ),
     asking("waive", Permission::CardWaive, "Waives a check."),
+    asking(
+        "proof",
+        Permission::CardProof,
+        "Gives a card's proof: what whoever gives it says ran on the card's change, one entry for each repository that it names.",
+    ),
+    Endpoint {
+        sent_by: Some(
+            "A build's turn sends it, of its own card and once its question before is settled, and nobody else.",
+        ),
+        ..asking(
+            "consult",
+            Permission::CardAsk,
+            "Puts a build's question to an investigation of its own card. The investigation begins once the build's turn has ended.",
+        )
+    },
     Endpoint {
         collection: "cards",
         act: "read",
         address: CARD_AT,
-        asks: Asks::Permission(Permission::CardRead),
+        answers_as: "card",
+        asks: Asks::one(Permission::CardRead),
+        opened_by: PEOPLE_AND_AUTOMATIONS,
         query: &[],
         takes: Takes::Nothing,
         answers: Answers::Envelope(Shape {
@@ -162,12 +225,29 @@ pub(super) const CARDS: &[Endpoint] = &[
             definition: "Answered",
         }),
         says: "Reads a card.",
+        sent_by: None,
+    },
+    Endpoint {
+        collection: "cards",
+        act: "why",
+        address: WHY_AT,
+        answers_as: "why",
+        asks: Asks::one(Permission::CardRead),
+        opened_by: PEOPLE_AND_AUTOMATIONS,
+        query: &[],
+        takes: Takes::Nothing,
+        answers: Answers::Envelope(Shape {
+            contract: "card-why.json",
+            definition: "Answered",
+        }),
+        says: "Says why a card waits: what holds of it, whom it waits on, and since when.",
+        sent_by: None,
     },
 ];
 
 /// Returns the row of the endpoint that sends the command `act` to a card, and asks `permission`.
 const fn asking(act: &'static str, permission: Permission, says: &'static str) -> Endpoint {
-    sending(act, Asks::Permission(permission), says)
+    sending(act, Asks::one(permission), says)
 }
 
 /// Returns the row of the endpoint that sends the command `act` to a card, whose arguments the commands' contract defines under the command's own name.
@@ -176,7 +256,9 @@ const fn sending(act: &'static str, asks: Asks, says: &'static str) -> Endpoint 
         collection: "cards",
         act,
         address: COMMAND_AT,
+        answers_as: act,
         asks,
+        opened_by: PEOPLE_AND_AUTOMATIONS,
         query: &[Query::Expect],
         takes: Takes::Command(Shape {
             contract: "commands.json",
@@ -187,6 +269,7 @@ const fn sending(act: &'static str, asks: Asks, says: &'static str) -> Endpoint 
             definition: "Answered",
         }),
         says,
+        sent_by: None,
     }
 }
 
@@ -228,19 +311,4 @@ pub fn read(name: &str, args: &[u8]) -> Result<Command, String> {
         serde_json::from_slice(args).map_err(|error| format!("it is no JSON: {error}"))?;
     serde_json::from_value(serde_json::json!({ "command": name, "args": args }))
         .map_err(|error| error.to_string())
-}
-
-/// Returns the arguments of `create` that `args` holds.
-///
-/// # Errors
-///
-/// The words that say why they are not read, as [`read`] says.
-pub fn create(args: &[u8]) -> Result<Create, String> {
-    serde_json::from_slice(args).map_err(|error| {
-        if error.is_syntax() || error.is_eof() {
-            format!("it is no JSON: {error}")
-        } else {
-            error.to_string()
-        }
-    })
 }

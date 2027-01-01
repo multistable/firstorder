@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Law 18's clause on the tag `paused`: a policy declares it, with a hold of turns, no kind of session sets it, and it declares no group and no effect but its hold; and the default policy that the program carries has no problem of the board's.
+//! Law 18's clause on the tag `paused`: a policy declares it, with a hold of turns, no kind of session sets it, and it declares no group and no effect but its hold; no other tag is asked any of it; and the default policy that the program carries has no problem of the board's.
 
 use firstorder_board_domain::policy::problems;
 use wire::access::Kind;
@@ -9,7 +9,7 @@ use wire::{Location, Problem, Sample};
 use super::{BY_ID, BY_PREFIX, tag, twice};
 
 /// Returns the default policy, read from the files that the program carries.
-pub(super) fn carried() -> Policy {
+fn carried() -> Policy {
     Policy::read(&default_policy()).unwrap()
 }
 
@@ -19,7 +19,7 @@ fn paused(policy: &mut Policy) -> &mut Tag {
 }
 
 /// Returns the problem of the tag `paused` at `steps` below it, saying `message`.
-pub(super) fn of_paused(steps: &[&str], message: &str) -> Problem {
+fn of_paused(steps: &[&str], message: &str) -> Problem {
     problem_of("paused", steps, message)
 }
 
@@ -30,10 +30,10 @@ pub(super) fn problem_of(id: &str, steps: &[&str], message: &str) -> Problem {
 }
 
 /// What the board says of a policy that declares no tag `paused`.
-pub(super) const UNDECLARED: &str = "`tags.toml` declares no tag `paused`, and every policy declares it, so that a person can stop a card's turns: add `[tag.paused]`, with its `means` and `hold = { what = \"turns\" }`.";
+const UNDECLARED: &str = "`tags.toml` declares no tag `paused`, and every policy declares it, so that a person can stop a card's turns: add `[tag.paused]`, with its `means` and `hold = { what = \"turns\" }`.";
 
 /// What the board says of a tag `paused` that a kind of session sets.
-const SET_BY_A_KIND: &str = "A kind of session may set the tag `paused`, and no agent lifts it: take each `kind:` out of `set_by` under `[tag.paused]` in `tags.toml`.";
+const SET_BY_A_KIND: &str = "A kind of session may set the tag `paused`, and no turn pauses a card or resumes one: take each `kind:` out of `set_by` under `[tag.paused]` in `tags.toml`.";
 
 /// What the board says of a tag `paused` whose hold is of writes or of landing, or none.
 const NOT_TURNS: &str = "The tag `paused` does not hold turns, and it is what stops a card's turns: write `hold = { what = \"turns\" }` under `[tag.paused]` in `tags.toml`.";
@@ -101,6 +101,30 @@ fn a_policy_that_declares_no_paused_is_a_problem_at_the_tag() {
             ],
         ]
     );
+}
+
+/// A tag that a team declares of its own is asked nothing of what `paused` is, under the name `quarantined` as under any other, and it stands for no `paused`.
+///
+/// Scenario: the default policy, given the sample's people, declares a tag `quarantined` that is a copy of the sample's `channel-night`, which a kind of session and an actor set, and which has a group, a hold of writes and every other effect; then that tag holds turns, and the policy loses `paused`.
+///
+/// Expected behavior:
+/// - the first has no problem;
+/// - the second is one problem, at `/tag/paused`.
+#[test]
+fn a_tag_of_a_teams_own_is_asked_nothing_that_paused_is() {
+    let sample = Policy::samples().remove(0);
+    let mut own = carried();
+    own.people = sample.people.clone();
+    let mut night = sample.tags.tag[&tag("channel-night")].clone();
+    own.tags.tag.insert(tag("quarantined"), night.clone());
+    let mut alone = own.clone();
+    night.hold = Some(Hold { what: Stops::Turns });
+    alone.tags.tag.insert(tag("quarantined"), night);
+    alone.tags.tag.remove(&tag(PAUSED));
+
+    let found = [problems(&own), problems(&alone)];
+
+    assert_eq!(found, [vec![], vec![of_paused(&[], UNDECLARED)]]);
 }
 
 /// A tag `paused` with a hold of writes or of landing, or none, is a problem at its hold.

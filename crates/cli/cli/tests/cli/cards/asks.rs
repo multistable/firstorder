@@ -248,11 +248,11 @@ fn an_ask_or_an_answer_that_a_line_does_not_make_is_refused_before_any_call() {
 }
 
 /// Returns `card ask` refused for a value of `--options` that is no list of options, with no argument printed.
-fn no_options() -> RefusedLine {
+pub(super) fn no_options() -> RefusedLine {
     RefusedLine::new(
         (2, "usage"),
         "This line gives `--options` a value that is no JSON list of the options of an ask.",
-        r#"Give `card ask` `--options` a JSON list with an object for each option, its `key`, which is not empty, and its `text`, as `[{"key":"keep","text":"Keep it"}]`, in one word of the line; or leave `--options` out, so that words answer the ask."#,
+        r#"Give `card ask` `--options` a JSON list with an object for each option, which holds its `key`, which is not empty, its `text` and nothing else, as `[{"key":"keep","text":"Keep it"}]`, in one word of the line; or leave `--options` out, so that words answer the ask."#,
     )
     .detailing(json!({"argument": "--options"}))
 }
@@ -285,12 +285,12 @@ fn an_option_that_is_a_list_or_has_two_texts_is_refused_before_any_call() {
     );
 }
 
-/// What an ask may be, whom it may be for and what it may say is needed are, on the command line, the values that the contract of the board's commands publishes: one that the language gains, and that the command does not take, fails here.
+/// What an ask may be, whom it may be for and what it may say is needed are, on the command line, the values that the contract of the board's commands publishes, but for the kind `held`, which the board alone puts: one that the language gains, and that the command does not take, fails here.
 ///
-/// Scenario: the contract is read for the known kinds of ask, addressees and needs; `card ask` is asked with each; and then it is run with `Secret`, which is none, for each of the three flags, against a server that answers nothing.
+/// Scenario: the contract is read for the known kinds of ask but `held`, addressees and needs; `card ask` is asked with each; and then it is run with `Secret`, which is none, for each of the three flags, against a server that answers nothing.
 ///
 /// Expected behavior:
-/// - the program takes each value of the contract;
+/// - the program takes each value of the contract, and not `held`;
 /// - `Secret` is refused `usage`, exit 2, by a sentence and a fix that name the flag, with the contract's values and no other under `valid`, and is not said back;
 /// - no call is made.
 #[test]
@@ -311,13 +311,15 @@ fn what_an_ask_may_say_of_itself_is_what_the_contract_publishes() {
     ];
 
     for (flag, name, others) in sets {
-        let valid = named(&published(name)["examples"]);
+        let mut valid = named(&published(name)["examples"]);
+        valid.retain(|value| value != "held");
         let line = format!("card ask ABC-1 --question Words {others} {flag}");
 
         assert_ne!(valid, Vec::<String>::new(), "{flag}");
         for value in &valid {
             assert!(takes(&words(&format!("{line} {value}"))), "{flag} {value}");
         }
+        assert!(!takes(&words(&format!("{line} held"))), "{flag} held");
         let (exit, said) = answered(&format!("{line} Secret"), &server);
 
         let error = &said["error"];

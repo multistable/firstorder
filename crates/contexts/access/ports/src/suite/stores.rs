@@ -8,12 +8,12 @@ use wire::access::OrganisationId;
 use wire::board::ActorId;
 
 use crate::suite::given::{ORGANISATION, organisation};
-use crate::{Automations, SignIns, Store};
+use crate::{Automations, Callers, Installations, NewConsent, Store, Tokens};
 
-/// What a store's tests hand each clause: an empty database with access's shape, which keeps no organisation, no actor, no automation, no token, no grant, no member's binding, no request to sign in and no browser's sign-in, the store of each organisation over it, and units of the board's store of each. A clause takes the suite's organisation, `acme`, unless it names another.
+/// What a store's tests hand each clause: an empty database with access's shape, which keeps no organisation, no actor, no automation, no token, no grant, no member's binding, no request to sign in, no browser's sign-in, no consent and no installation, the store of each organisation over it, and units of the board's store of each. A clause takes the suite's organisation, `acme`, unless it names another.
 pub trait Stores {
     /// The store under test, over the empty database.
-    type Store: SignIns + Automations;
+    type Store: Callers + Automations + Installations + Tokens;
 
     /// Returns a handle on the store of the organisation `id`: each call another handle, over the same database, whose reads outside a unit are in that organisation and read the database's clock.
     fn store_of(&self, id: &OrganisationId) -> Self::Store;
@@ -65,4 +65,12 @@ pub trait Stores {
 
     /// Keeps `actor` as an automation's in the organisation `id`, by hand, with no id of the automation's: a clause that keeps a token for it runs as another database role than the one that makes an automation. It fails the clause where it is not kept.
     fn automation_in(&self, id: &OrganisationId, actor: ActorId) -> impl Future<Output = ()>;
+
+    /// Keeps `consent` in the organisation `id`, by the store's own call, in a unit of its own whose time is `at`, as the database role of whoever a person comes back to: a clause that reads a consent, or binds by it, runs as another, which may keep none. It fails the clause where it is not kept.
+    fn consent_in(
+        &self,
+        id: &OrganisationId,
+        consent: &NewConsent,
+        at: Time,
+    ) -> impl Future<Output = ()>;
 }

@@ -1,32 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Performing an effect (an act owed outside), by its row, on one database that holds the board's store and the flow's, over a forge that a test holds open, answers late or never lets answer: the two units with the call in neither, the try that the row holds, and what a try that comes back too late keeps. What the reading of a card's pulls records, and when it is due again, is in `reading`; the rest that a try began, whatever became of the try, in `resting`; how a try meets another unit that holds what it locks, or a newer try, in `meeting`; an effect of which no try can begin, or whose tries fail for an hour, in `failing`; and the clauses that an effect of every kind keeps, in `clauses`.
+//! Performing an effect (an act owed outside), by its row, on one database that holds the board's store and the flow's, over a forge that a test holds open, answers late or never lets answer, which is in `held`: the two units with the call in neither, the try that the row holds, and what a try that comes back too late keeps. What the reading of a card's pulls records, and when it is due again, is in `reading`; the rest that a try began, whatever became of the try, in `resting`; how a try meets another unit that holds what it locks, or a newer try, in `meeting`; an effect of which no try can begin, or whose tries fail for an hour, in `failing`; and the clauses that an effect of every kind keeps, in `clauses`.
 
 mod clauses;
 mod failing;
+mod held;
 mod meeting;
 mod reading;
 mod resting;
 
 use std::num::NonZeroU16;
-use std::sync::Arc;
 
 use board_ports::{Line, Store};
 use flow_application::{
-    Effects as _, EngineParts, Failure, KeptEffect, Landing, LeaseNumber, Performed, Rest, perform,
+    EffectKey, Effects as _, EngineParts, Failure, KeptEffect, Landing, LeaseNumber, Performed,
+    Rest, perform,
 };
 use flow_infrastructure::PostgresEffects;
 use landing_application::testing::{Scripted, found, pull};
-use landing_domain::Said;
-use landing_ports::{Forge, Unreadable};
+use landing_ports::Forge;
 use pg::Transaction;
-use tokio::sync::Notify;
 use wire::Open;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, LinkRemoved, Target};
-use wire::landing::{EventName, ForgeFailure, PullFound, PullRef, PullState};
+use wire::landing::{ForgeFailure, PullFound, PullRef, PullState};
 use wire::log::Event;
 
 use super::advance::left_investigation;
 use super::{Both, MANY, at, line};
+pub(super) use held::Held;
 
 /// A time after every other of a test, in seconds, so that an effect or a card due at any time is due by it.
 pub(super) const FAR: u32 = 100_000;
@@ -36,53 +36,6 @@ const LINKS: u128 = 0xa_0000;
 
 /// What became of performing an effect, with the rest (of the forge) that its try began, or none.
 pub(super) type Came = (Result<Performed, Failure>, Option<Rest>);
-
-/// A forge that a test holds open: it tells that it was asked, waits until the test lets it answer, and answers then as it was scripted; it reads a delivery at once. A clone is the same forge.
-#[derive(Clone)]
-struct Held {
-    /// What it answers.
-    answers: Scripted,
-    /// Told once it is asked.
-    asked: Arc<Notify>,
-    /// Told once it may answer.
-    let_go: Arc<Notify>,
-}
-
-impl Held {
-    /// Returns the forge that answers as `answers` does, once it is let answer.
-    fn answering(answers: Scripted) -> Self {
-        Self {
-            answers,
-            asked: Arc::default(),
-            let_go: Arc::default(),
-        }
-    }
-
-    /// Returns the forge that holds pull 1 in `state`, and says so once it is let answer.
-    fn holding(state: PullState) -> Self {
-        Self::answering(scripted(vec![(1, Ok(found(1, state)))]))
-    }
-
-    /// Waits until the forge is asked, does `meanwhile` while the asking is open, and then lets it answer, whatever `meanwhile` found.
-    async fn while_asked<T>(&self, meanwhile: impl Future<Output = T>) -> T {
-        self.asked.notified().await;
-        let did = meanwhile.await;
-        self.let_go.notify_one();
-        did
-    }
-}
-
-impl Forge for Held {
-    async fn read(&self, pulls: &[PullRef]) -> Vec<Result<PullFound, ForgeFailure>> {
-        self.asked.notify_one();
-        self.let_go.notified().await;
-        self.answers.read(pulls).await
-    }
-
-    fn told(&self, event: &EventName, body: &str) -> Result<Said, Unreadable> {
-        self.answers.told(event, body)
-    }
-}
 
 impl Both {
     /// Returns the flow's store of the effects that the organisation owes.
@@ -94,7 +47,7 @@ impl Both {
     pub(super) async fn owed(&self, seconds: u32) -> Vec<KeptEffect> {
         let limit = NonZeroU16::new(MANY).unwrap();
         self.effects()
-            .due_effects(at(seconds), limit)
+            .due_effects(at(seconds), None, limit)
             .await
             .unwrap()
     }
@@ -183,6 +136,14 @@ impl Both {
             .iter()
             .filter_map(pull_line)
             .collect()
+    }
+}
+
+/// Returns the card that owes the effect known by `key`, which is one that a card owes.
+pub(super) fn card_of(key: EffectKey) -> CardId {
+    match key {
+        EffectKey::ReadPulls(card) => card,
+        EffectKey::BindInstallation(consent) => panic!("the consent {consent} owes the effect"),
     }
 }
 
@@ -397,6 +358,33 @@ async fn a_second_call_while_a_try_runs_begins_none() {
     assert_eq!(lines, [(link(1), PullState::Open)]);
 }
 
+/// Whether a try may begin is judged before the card is looked at: a call that comes before the effect is due reads the card's log for no look, and begins nothing.
+///
+/// Scenario: a card owes the reading of pull 1, which a try at 10 s finds open, so that the next may begin at 910 s. An engine performs the effect at 909 s, and another at 910 s, and each time that either reads the card's log for a look is counted.
+///
+/// Expected behavior:
+/// - at 909 s the answer is that the next try may begin at 910 s, and no look reads the log;
+/// - at 910 s two looks do, that of the unit that begins the try and that of the one that settles it, and the next may begin at 1 810 s;
+/// - the forge is asked twice: by the try at 10 s and by the one at 910 s.
+#[tokio::test]
+async fn an_effect_that_may_not_be_tried_yet_is_not_looked_at() {
+    let mut both = Both::create().await;
+    let (_, _, effect) = both.owing_a_reading(&[1]).await;
+    let forge = scripted(vec![(1, Ok(found(1, PullState::Open)))]);
+    let first = both.performs(10, effect, &forge).await;
+
+    let early = both.performs_counted(909, effect, &forge).await;
+    // The unit that began no try was dropped, and may hold the card that the next locks.
+    both.until_free().await;
+    let due = both.performs_counted(910, effect, &forge).await;
+    both.remove().await;
+
+    assert_eq!(first, Ok(again(910)));
+    assert_eq!(early, (Ok(again(910)), 0));
+    assert_eq!(due, (Ok(again(1_810)), 2));
+    assert_eq!(forge.asked().len(), 2);
+}
+
 /// No try begins at a card whose lock another unit holds: the engine waits for none, and the effect stays due as it was.
 ///
 /// Scenario: a card owes the reading of pull 1 from 8 s. Another unit locks the card and holds it, and the effect is performed at 10 s.
@@ -447,7 +435,8 @@ async fn settling_a_try_writes_nothing_of_when_its_card_is_due() {
         both.tries(10, effect, &forge).await.0.unwrap();
     }
     let effects = both.owed(FAR).await;
-    let due: Vec<_> = effects.iter().map(|kept| (kept.card, kept.due)).collect();
+    let due = effects.iter().map(|kept| (card_of(kept.key), kept.due));
+    let due: Vec<_> = due.collect();
     let first = both.failing(lease, cards[0]).await;
     let second = both.failing(lease, cards[1]).await;
     both.remove().await;

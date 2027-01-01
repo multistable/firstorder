@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // The data that the signed boards of a piece draw, as the page's port gives it: a port for each state.
 // It is invented, and stands behind the page for the check alone.
+import { EVERY_PLACE } from "../../shell/frame.tsx";
 import type { Done } from "../../shell/port.ts";
-import type { Acts, Entry, Piece, PiecePort } from "./port.ts";
+import type { Acts, Entry, May, Piece, PiecePort } from "./port.ts";
 
 /** Does nothing, and says that it was done. */
 function done(): Done {
@@ -18,11 +19,28 @@ const ACTS: Acts = {
   resume: done,
   takeOver: done,
   handBack: done,
-  clear: done,
   restart: done,
   close: done,
   reopen: done,
   comment: done,
+};
+
+/** What a reader may do on each board: all that it offers. */
+const MAY: May = {
+  role: "member",
+  holds: {
+    answer: true,
+    accept: true,
+    askForChanges: true,
+    pause: true,
+    resume: true,
+    takeOver: true,
+    handBack: true,
+    restart: true,
+    close: true,
+    reopen: true,
+    comment: true,
+  },
 };
 
 /** Returns the port of a piece that a person reads at an instant. */
@@ -32,8 +50,10 @@ function port(reader: string, now: string, piece: Piece): PiecePort {
     reader,
     zone: "UTC",
     now,
+    leads: EVERY_PLACE,
     search: () => Promise.resolve([]),
     piece,
+    may: MAY,
     acts: ACTS,
   };
 }
@@ -79,6 +99,7 @@ export const question: PiecePort = port("Tomás Reyes", "2026-12-10T14:20:00Z", 
   spend: 6,
   standing: {
     kind: "question",
+    ask: "refunds-day",
     asked: "2026-12-10T14:05:00Z",
     question: QUESTION,
     options: [
@@ -137,6 +158,7 @@ export const brief: PiecePort = port("Priya Lund", "2026-12-10T14:20:00Z", {
   limit: 30,
   standing: {
     kind: "brief",
+    ask: "dark-theme-brief",
     asked: "2026-12-10T09:05:00Z",
     why: "It is small, it touches the account pages alone, and the kit's tokens already carry a dark theme.",
   },
@@ -307,7 +329,7 @@ export const takenOver: PiecePort = port("Tomás Reyes", "2026-12-10T14:20:00Z",
   checks: [],
 });
 
-/** The platform stopped it, and it waits for the reader's word. */
+/** Someone put it aside. Its signed board says that the platform stopped it, and why, which the piece's tag does not hold, and asks for the reader's word. */
 export const quarantined: PiecePort = port("Priya Lund", "2026-12-10T14:20:00Z", {
   key: "STO-19",
   title: "Import the old orders",
@@ -323,8 +345,8 @@ export const quarantined: PiecePort = port("Priya Lund", "2026-12-10T14:20:00Z",
   limit: 60,
   standing: {
     kind: "quarantined",
+    by: { name: "Dara Quinn", you: false },
     at: "2026-12-10T09:45:00Z",
-    why: "It opened a connection to the production orders database, which its brief does not name.",
   },
   activity: [
     {
@@ -338,7 +360,7 @@ export const quarantined: PiecePort = port("Priya Lund", "2026-12-10T14:20:00Z",
       at: "2026-12-10T09:43:00Z",
       says: "Finding the three months whose totals differ",
     },
-    { kind: "quarantined", at: "2026-12-10T09:45:00Z" },
+    { kind: "quarantined", at: "2026-12-10T09:45:00Z", by: "Dara Quinn" },
   ],
   earlier: true,
   traced: true,

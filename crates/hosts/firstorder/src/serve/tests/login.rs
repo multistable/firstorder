@@ -156,7 +156,9 @@ async fn seen() -> Seen {
             metrics: None,
             signing_key,
             checking_key: None,
+            delivery_secret: None,
             issuer: None,
+            pool_issuers: Vec::new(),
         },
     };
 

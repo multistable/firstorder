@@ -1,27 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The contracts of a pool: the work order that a claim hands its runner (of a pool), the four calls that the runner makes, what the turn host of an attempt says and is answered, and the bodies of the arrivals that the inbox holds of its attempts.
+//! The contracts of a pool: the work order that a claim hands its runner (of a pool), the four calls that the runner makes, what the turn host of an attempt says and is answered, the bodies of the arrivals that the inbox holds of its attempts, and the values of its sessions.
 
 use schemars::JsonSchema;
 use serde_json::{Map, Value};
 
-use super::{KEPT, bounded, own_bounded, referred, said, schema};
+use super::{Generated, KEPT, bounded, own_bounded, referred, said, schema, schema_as_read};
 use crate::board::{CardView, TurnCard};
 use crate::flow::{
     Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndCall, EndedArrival, GoneArrival,
-    RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer, ReturnArrival, ReturnCall,
-    StartedArrival, WorkOrder,
+    PoolSessions, RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer, ReturnArrival,
+    ReturnCall, StartedArrival, WorkOrder,
 };
 use crate::{Answered, Refused};
 
+/// Returns the files of a pool: the work order, its four calls, what the turn host of an attempt says and is answered, the bodies of the arrivals, and the values of its sessions, as they are read, since the program reads that file and writes none.
+pub(super) fn files() -> [Generated; 5] {
+    [
+        Generated::of("contracts/work-order.json", work_order()),
+        Generated::of("contracts/pool-runner.json", runner()),
+        Generated::of("contracts/turn-host.json", turn_host()),
+        Generated::of("contracts/attempt-arrivals.json", arrivals()),
+        Generated::of(
+            "contracts/pool-sessions.json",
+            schema_as_read::<PoolSessions>(),
+        ),
+    ]
+}
+
 /// Returns the schema of a work order: every whole number bounded, and each set that may grow kept as the log's are.
-pub(super) fn work_order() -> Map<String, Value> {
+fn work_order() -> Map<String, Value> {
     let mut root = schema::<WorkOrder>();
     root.values_mut().for_each(bounded);
     said(root, KEPT)
 }
 
 /// Returns the definitions of a pool's four calls: what each takes, what it answers, that answer in the envelope that its endpoint writes, named for the call, and a refusal of any of them. No union of them is published, since a call's name is its endpoint.
-pub(super) fn runner() -> Map<String, Value> {
+fn runner() -> Map<String, Value> {
     let root = defined(
         "PoolRunner",
         "What a pool's calls take and answer, each a definition named for its type; and, named for each call, the whole answer that its endpoint writes, as `ClaimAnswered`, beside `Refused`, that of a call that was refused.",
@@ -44,7 +58,7 @@ pub(super) fn runner() -> Map<String, Value> {
 }
 
 /// Returns the definitions of what the turn host of an attempt says and is answered: what each endpoint that takes a body takes, what each answers in the envelope that it writes, and a refusal of any of them.
-pub(super) fn turn_host() -> Map<String, Value> {
+fn turn_host() -> Map<String, Value> {
     let root = defined(
         "TurnHost",
         "What the endpoints of a turn host take and answer, each a definition: `ReportCall` and `EndCall`, what `report` and `end` take; and, named for each endpoint, the whole answer that it writes: `CardAnswered`, which holds the card that the turn works on, as `card-view.json` states a card, `ReportAnswered` and `EndAnswered`, beside `Refused`, that of a request that was refused.",
@@ -84,7 +98,7 @@ pub(super) fn answered<R: JsonSchema>(name: &str) -> Map<String, Value> {
 }
 
 /// Returns the definitions of the bodies of an attempt's arrivals, each set that may grow kept as the log's are. No union of them is published, since an arrival's kind says which its body is.
-pub(super) fn arrivals() -> Map<String, Value> {
+fn arrivals() -> Map<String, Value> {
     let root = defined(
         "AttemptArrivals",
         "The bodies of an attempt's arrivals in the inbox, each a definition named for its type. The arrival's kind says which it is: `claimed`, `ClaimedArrival`; `started`, `StartedArrival`; `ended`, `EndedArrival`; `gone`, `GoneArrival`; `return`, `ReturnArrival`.",

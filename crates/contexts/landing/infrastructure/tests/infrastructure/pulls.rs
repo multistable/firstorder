@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! GitHub's pull, planted with each value that the adapter reads apart, and with what it cannot read.
 
+use landing_ports::Forge;
 use serde_json::{Value, json};
 use wire::landing::{Account, ForgeFailure, PullFound, PullState};
 use wiremock::ResponseTemplate;
 
-use crate::stand_in::{answer, answering, open_body, path_of, pull, read};
+use crate::stand_in::{
+    answer, answering, answers, forge_at, in_memory, open_body, path_of, pull, read,
+};
 
 /// Returns the recorded open pull with `change` made to it.
 fn planted(change: impl FnOnce(&mut Value)) -> Value {
@@ -66,7 +69,7 @@ async fn each_field_that_the_adapter_reads_is_read_apart() {
 
 /// An answer that the adapter cannot read whole is unreadable, never read as a pull that it is not.
 ///
-/// Scenario: the stand-in answers 200 with the recorded open pull planted: with a state that GitHub does not write, `locked`; open and merged at once; merged with no commit of its merge; with an author of the type `Organization`; with no `draft`; with a latest commit that is no commit's id; and then with its text cut off halfway, and with a body that is no JSON.
+/// Scenario: one forge asks for a pull at a time, and the stand-in answers each 200 with the recorded open pull planted: with a state that GitHub does not write, `locked`; open and merged at once; merged with no commit of its merge; with an author of the type `Organization`; with no `draft`; with its branch's repository left out, and its text, each of which GitHub writes as null where there is none; with a latest commit that is no commit's id; and then with its text cut off halfway, and with a body that is no JSON.
 ///
 /// Expected behavior:
 /// - each is unreadable.
@@ -87,14 +90,28 @@ async fn an_answer_that_cannot_be_read_whole_is_unreadable() {
             body.as_object_mut().unwrap().remove("draft");
         })
         .to_string(),
+        planted(|body| {
+            body["head"].as_object_mut().unwrap().remove("repo");
+        })
+        .to_string(),
+        planted(|body| {
+            body.as_object_mut().unwrap().remove("body");
+        })
+        .to_string(),
         planted(|body| body["head"]["sha"] = json!("fdfb94b")).to_string(),
         whole.get(..whole.len() / 2).unwrap().to_owned(),
         "<html>a page</html>".to_owned(),
     ];
 
-    for body in bodies {
+    let answers = (1..).zip(&bodies).map(|(n, body)| {
         let answer = ResponseTemplate::new(200).set_body_raw(body.clone(), "application/json");
-        assert_eq!(one(answer).await, Err(ForgeFailure::Unreadable), "{body}");
+        (path_of(n), answer)
+    });
+    let server = answering(answers.collect()).await;
+    let forge = forge_at(&server);
+    for (n, body) in (1..).zip(&bodies) {
+        let answers = forge.read(&[pull(n)]).await;
+        assert_eq!(answers, [Err(ForgeFailure::Unreadable)], "{body}");
     }
 }
 
@@ -125,4 +142,25 @@ async fn a_redirect_is_part_of_the_one_asking() {
     assert_eq!((found.pull, found.state), (pull(1), PullState::Open));
     assert_eq!(missing, [Err(ForgeFailure::Missing)]);
     assert_eq!(server.received_requests().await.unwrap().len(), 2);
+}
+
+/// A redirect to another server is not followed, so that what a question carries reaches no other server, and the pull is unreadable.
+///
+/// Scenario: a stand-in answers the pull 1 with a redirect, 301, to the same path at another address of this machine, `127.0.0.2`, and would answer whatever is asked next, there too, with the recorded open pull.
+///
+/// Expected behavior:
+/// - the pull is unreadable, and is not the one that the other server holds;
+/// - one question was heard.
+#[tokio::test]
+async fn a_redirect_to_another_server_is_not_followed() {
+    let elsewhere = format!("location: http://127.0.0.2{}\r\n", path_of(1));
+    let (mut server, forge) = in_memory(vec![
+        answers("301 Moved Permanently", &elsewhere, ""),
+        answers("200 OK", "", &open_body().to_string()),
+    ]);
+
+    let found = forge.read(&[pull(1)]).await;
+
+    assert_eq!(found, [Err(ForgeFailure::Unreadable)]);
+    assert_eq!(server.heard().len(), 1);
 }

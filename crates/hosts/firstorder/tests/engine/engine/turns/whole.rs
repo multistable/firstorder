@@ -35,7 +35,7 @@ pub(in crate::engine) struct Program {
     /// Its database.
     pub(in crate::engine) both: Both,
     /// The engine's lease.
-    lease: LeaseNumber,
+    pub(super) lease: LeaseNumber,
     /// The second of the last unit.
     pub(in crate::engine) seconds: u32,
 }
@@ -59,7 +59,7 @@ impl Program {
     }
 
     /// Returns the second of a unit after every one before.
-    const fn next(&mut self) -> u32 {
+    pub(super) const fn next(&mut self) -> u32 {
         self.seconds += 1;
         self.seconds
     }
@@ -88,18 +88,20 @@ impl Program {
     }
 
     /// Adds to `card` the tag `id`.
-    pub(super) async fn tagged(&mut self, card: CardId, id: &str) {
+    pub(in crate::engine) async fn tagged(&mut self, card: CardId, id: &str) {
         let tag = TagAdded {
             tag: TagId::try_from(id.to_owned()).unwrap(),
             plain: false,
+            reason: None,
         };
         self.writes(Event::TagAdded(tag), card).await;
     }
 
     /// Takes from `card` the tag `id`.
-    pub(super) async fn untagged(&mut self, card: CardId, id: &str) {
+    pub(in crate::engine) async fn untagged(&mut self, card: CardId, id: &str) {
         let tag = TagRemoved {
             tag: TagId::try_from(id.to_owned()).unwrap(),
+            reason: None,
         };
         self.writes(Event::TagRemoved(tag), card).await;
     }
@@ -153,9 +155,14 @@ impl Program {
 
     /// Answers a `claim` of the runner `one`, which says that its pool holds `names`.
     pub(in crate::engine) async fn claims(&mut self, names: &[AttemptRef]) -> Claims {
+        self.calls(Some(names)).await
+    }
+
+    /// Answers a `claim` of the runner `one`, which says that its pool holds `named`, or nothing where it could not read what the pool holds.
+    pub(super) async fn calls(&mut self, named: Option<&[AttemptRef]>) -> Claims {
         let seconds = self.next();
         let given = Given::new(&self.both, self.lease);
-        let call = claiming("one", Some(names), 1);
+        let call = claiming("one", named, 1);
         let answer = calls(&self.both, seconds, &given)
             .claim(&POOL.parse().unwrap(), &call)
             .await;
@@ -183,6 +190,7 @@ impl Program {
             turn: attempt.turn,
             attempt: attempt.attempt,
             how,
+            why: None,
         };
         let answer = calls(&self.both, seconds, &given)
             .take_return(&POOL.parse().unwrap(), &call)

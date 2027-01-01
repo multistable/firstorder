@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a command asks: the permissions that its caller needs, read from the command, its arguments, what the card holds and the policy's declared tags.
 //!
-//! Most commands ask the one permission of their endpoint. One whose arguments mean another act asks that act's instead: a move by anyone but a turn that accepts, declines, closes or withdraws the card, a turn's move that cites a person's words to accept or withdraw it, an answer that settles an acceptance, a sign-off or a trial, and the check `signoff`. Whether the caller holds what the command asks is access's to say, and is asked before the command is decided: [`decide`](crate::decide) then judges it by the caller's sort too. The board keeps rules of its own beside the check, among them: to whom an ask was put and who asked it, whose comment it is, that no person writes a note, which checks no agent sets and who first set one, and which moves the agent's table opens.
+//! Most commands ask the one permission of their endpoint. One whose arguments mean another act asks that act's instead: a move by anyone but a turn that accepts, declines, closes or withdraws the card, an answer that settles an acceptance, a sign-off or a trial, and the check `signoff`. Whether the caller holds what the command asks is access's to say, and is asked before the command is decided: [`decide`](crate::decide) then judges it by the caller's sort too. The board keeps rules of its own beside the check, among them: to whom an ask was put and who asked it, whose comment it is, that no person writes a note, which checks no agent sets and who first set one, and which moves the agent's table opens.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use wire::Open;
 use wire::access::{Caller, Permission};
 use wire::board::{Answer, AskKind, Command, Create, Move, Role, SIGNOFF, TagId};
+use wire::policy::PAUSED;
 
 use crate::card::Card;
 use crate::decide::{Who, actor, judged_as, names, turn};
@@ -47,8 +48,9 @@ pub fn asked(
         }
         Command::ConfirmShown(_) => return Asked::Connector,
         Command::Move(command) => by_move(command, card, caller),
-        Command::Tag(tag) => by_tag(tags.get(&tag.tag), caller),
-        Command::Untag(untag) => by_tag(judged_as(card, &untag.tag, tags), caller),
+        Command::Tag(tag) => by_tag(&tag.tag, tags.get(&tag.tag), caller),
+        Command::Untag(untag) => by_tag(&untag.tag, judged_as(card, &untag.tag, tags), caller),
+        Command::Pause(_) | Command::Resume(_) => Permission::CardPause,
         Command::Answer(answer) => match by_answer(answer, card) {
             Some(permission) => permission,
             None => return Asked::Unknown,
@@ -69,8 +71,9 @@ pub fn asked(
         Command::Note(_) => Permission::CardNote,
         Command::Link(_) | Command::Unlink(_) => Permission::CardLink,
         Command::Attach(_) => Permission::CardAttach,
-        Command::Ask(_) | Command::WithdrawAsk(_) => Permission::CardAsk,
+        Command::Ask(_) | Command::WithdrawAsk(_) | Command::Consult(_) => Permission::CardAsk,
         Command::Waive(_) => Permission::CardWaive,
+        Command::Proof(_) => Permission::CardProof,
     };
     Asked::Permissions {
         first,
@@ -88,29 +91,17 @@ fn beside_a_create(
     command
         .tags
         .iter()
-        .map(|id| by_tag(tags.get(id), caller))
+        .map(|id| by_tag(id, tags.get(id), caller))
         .chain(takes)
         .collect()
 }
 
-/// Returns what a move asks. Anyone's but a turn's asks the permission of the act that it means, as the person's table judges it. A turn's own asks `card.move` whatever its target, since the agent's table alone says which moves it may make, one that closes an ungated card among them; one that cites a person's words asks for the act for which a turn may cite them, `card.withdraw` into dropped and `card.accept` into waiting to start out of a role that waits for a yes, and else `card.move`.
+/// Returns what a move asks. A turn's asks `card.move` whatever its target, since the agent's table alone says which moves it may make, one that closes an ungated card among them. Anyone else's asks the permission of the act that it means, as the person's table judges it.
 fn by_move(command: &Move, card: Option<&Card>, caller: &Caller) -> Permission {
-    let waits = card.and_then(Card::known_role).is_some_and(awaits_yes);
     if turn(caller).is_some() {
-        return match command.to {
-            Role::Dropped if command.cites.is_some() => Permission::CardWithdraw,
-            Role::WaitingToStart if command.cites.is_some() && waits => Permission::CardAccept,
-            Role::Dropped
-            | Role::WaitingToStart
-            | Role::Intake
-            | Role::WaitingForYes
-            | Role::Working
-            | Role::NeedsPerson
-            | Role::AwaitingSignoff
-            | Role::Landing
-            | Role::Done => Permission::CardMove,
-        };
+        return Permission::CardMove;
     }
+    let waits = card.and_then(Card::known_role).is_some_and(awaits_yes);
     match command.to {
         Role::Dropped if card.is_some_and(|card| card.withdrawers().include(&actor(caller))) => {
             Permission::CardWithdraw
@@ -128,8 +119,11 @@ fn by_move(command: &Move, card: Option<&Card>, caller: &Caller) -> Permission {
     }
 }
 
-/// Returns what adding or removing a tag asks, by its declaration where it is judged as a declared one: `card.tag` of a plain tag, and of a setter whom the declaration names; `card.tag_guarded` of anyone else, and of a laptop whoever its person is, since a laptop is given no guarded tag.
-fn by_tag(declared: Option<&Declared>, caller: &Caller) -> Permission {
+/// Returns what adding or removing the tag `id` asks, by its declaration where it is judged as a declared one: `card.tag` of a plain tag, and of a setter whom the declaration names; `card.tag_guarded` of anyone else, and of a laptop whoever its person is, since a laptop is given no guarded tag. [`PAUSED`] asks `card.tag` of everyone, since no such command adds or removes it: whoever may tag at all is told which commands do.
+fn by_tag(id: &TagId, declared: Option<&Declared>, caller: &Caller) -> Permission {
+    if id.as_str() == PAUSED {
+        return Permission::CardTag;
+    }
     let laptop = match Who::of(caller) {
         Who::Laptop | Who::ReportersLaptop => true,
         Who::Engineer
@@ -156,7 +150,8 @@ fn by_answer(command: &Answer, card: Option<&Card>) -> Option<Permission> {
         return Some(Permission::CardAnswer);
     };
     match &ask.put.kind {
-        Open::Known(AskKind::Question) => Some(Permission::CardAnswer),
+        // An ask of the kind `held` takes no answer, which the board says to whom it is for.
+        Open::Known(AskKind::Question | AskKind::Held) => Some(Permission::CardAnswer),
         Open::Known(AskKind::Acceptance) => Some(Permission::CardAccept),
         Open::Known(AskKind::Signoff) => Some(Permission::CardSignoff),
         Open::Known(AskKind::Trial) => Some(Permission::CardVerdict),

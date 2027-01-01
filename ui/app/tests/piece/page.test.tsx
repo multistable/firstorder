@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // The page of a piece, held by its markup to its signed boards, as the list of departures has a page draw
 // them, and what the page adds to them once its reader opens something.
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { Body } from "../../src/pages/piece/body.tsx";
+import { type ActPlace, AT_FIRST, type Held } from "../../src/pages/piece/drawn.ts";
 import {
   answered,
   atWork,
@@ -17,8 +18,9 @@ import {
 } from "../../src/pages/piece/invented.ts";
 import type { Piece, PiecePort } from "../../src/pages/piece/port.ts";
 import { boardAt, pageAs, partsAs, partsAt, wordsOf } from "../helpers/markup.ts";
-import { framed, still } from "../helpers/piece.tsx";
-import { keysIn } from "../helpers/presses.ts";
+import { DARK, told } from "../helpers/page.tsx";
+import { framed, LATE, recorded, still } from "../helpers/piece.tsx";
+import { keysIn, press } from "../helpers/presses.ts";
 
 /**
  * The height of a page that is laid out as one screen. A board writes that of the window that it was
@@ -39,15 +41,15 @@ const STATES = [
   ["piece-24-waiting", waiting],
   ["piece-26-brief", brief],
   ["piece-30-paused", paused],
-  ["piece-34-quarantined", quarantined],
   ["piece-36-answered", answered],
 ] as const;
 
 /**
  * Each state of a piece's page is drawn as its signed board draws it, at both widths.
  *
- * Scenario: each of the eight states that were signed at a desk and on a phone is drawn from the data of
- * its board, at both widths.
+ * Scenario: each of the seven states that were signed at a desk and on a phone, but for that of a piece
+ * that was put aside, is drawn from the data of
+ * its board, at both widths, in light.
  *
  * Expected behavior:
  * - the page has every element and every text of the board, in its order, and no other.
@@ -55,6 +57,26 @@ const STATES = [
 test.for(STATES)("%s is drawn as its signed board draws it", ([board, port]) => {
   expect(anyHeight(pageAs(framed(port, "desk")))).toEqual(anyHeight(boardAt(board, 1440)));
   expect(anyHeight(pageAs(framed(port, "phone")))).toEqual(anyHeight(boardAt(board, 390)));
+});
+
+/**
+ * The state that was signed in dark too is drawn in dark as its boards there draw it.
+ *
+ * Scenario: the piece whose agent is at work is drawn in dark, at both widths.
+ *
+ * Expected behavior:
+ * - the page has every element and every text of the dark board, in its order, and no other, its theme
+ *   among them.
+ */
+test("a piece at work is drawn in dark as its signed boards draw it", () => {
+  const board = "piece-10-at-work";
+
+  const desk = pageAs(framed(atWork, "desk", still(), DARK));
+  const phone = pageAs(framed(atWork, "phone", still(), DARK));
+
+  expect(anyHeight(desk)).toEqual(anyHeight(boardAt(board, 1440, "dark")));
+  expect(anyHeight(phone)).toEqual(anyHeight(boardAt(board, 390, "dark")));
+  expect(desk[0]).toContain("data-theme=dark");
 });
 
 /**
@@ -67,6 +89,51 @@ test.for(STATES)("%s is drawn as its signed board draws it", ([board, port]) => 
  */
 test("a piece taken over is drawn as its signed board draws it", () => {
   expect(pageAs(framed(takenOver, "desk"))).toEqual(boardAt("piece-32-taken-over", 1440));
+});
+
+/** What the head says of a piece that Dara Quinn put aside, as the board of a paused piece draws who paused it. */
+const PUT_ASIDE = ["Put aside by Dara Quinn", "09:45"].flatMap((says) => [
+  "span",
+  "span aria-hidden=true data-sep=",
+  '"·"',
+  "span",
+  `"${says}"`,
+]);
+
+/** Returns the board of a piece that was put aside without what asks for its reader's word: no ask, so that nothing is lit and Send is the page's first press; and with who put it aside. */
+function unasked(columns: 390 | 1440): string {
+  const board = "piece-34-quarantined";
+  const ask = partsAt(board, columns, "k-items").flat();
+  return boardAt(board, columns)
+    .join("\n")
+    .replace(`${ask.join("\n")}\n`, "")
+    .replace("data-lit=yes", "data-lit=no")
+    .replace(/ \.k-button--quiet(?=[^\n]*\n"Send")/u, "")
+    .replace('"The platform stopped it"', '"Dara Quinn put it aside"');
+}
+
+/**
+ * A piece that was put aside says so and by whom, and is drawn as its signed board for the rest.
+ *
+ * Scenario: the piece is drawn at both widths. Its board has the platform stop it, and asks its reader to
+ * clear it or to close it.
+ *
+ * Expected behavior:
+ * - the head says, right after the acts, who put it aside and when, in the markup that says who paused one;
+ * - the rest of the page has every element and every text of the board, in its order, and no other, but that
+ *   it asks for nothing, and that the last line says who did it.
+ */
+test.for([
+  ["desk", 1440],
+  ["phone", 390],
+] as const)("a piece that was put aside says by whom, and asks nothing, on a %s", (given) => {
+  const [width, columns] = given;
+  const page = pageAs(framed(quarantined, width));
+  const says = ["p .k-text-m .now", "span data-facts=", "span", ...PUT_ASIDE];
+  const at = page.indexOf('"Put aside by Dara Quinn"') - 7;
+
+  expect(page.slice(at - 1, at + says.length)).toEqual(['"More"', ...says]);
+  expect(page.toSpliced(at, says.length).join("\n")).toBe(unasked(columns));
 });
 
 /**
@@ -225,8 +292,8 @@ test("another person of the reader's name is not you", () => {
 /**
  * A refusal stands where its act was taken, and says what the server wrote and no word of the page's.
  *
- * Scenario: the page is drawn four times with one refusal: of an act of the head, of an answer, of the
- * second step of Close and of a comment.
+ * Scenario: the page is drawn three times with one refusal: of an act of the head, of the second step of
+ * Close and of a comment.
  *
  * Expected behavior:
  * - each page holds one alert more than the page without it, whose words are the refusal's own;
@@ -235,27 +302,27 @@ test("another person of the reader's name is not you", () => {
  */
 test("a refusal says the server's words, where the act was taken", () => {
   const refused = {
-    message: "The ask is settled already.",
-    code: "already_settled",
+    message: "It is paused already.",
+    code: "already_paused",
     class: "conflict",
     retryable: false,
-    fix: "Read the card again.",
+    details: { since: "11:34", by: "Jun Hale" },
   };
   const alert = [
     "div role=alert",
     "div .k-problem",
     "div .k-problem-head",
     "span .k-problem-title",
-    '"The ask is settled already."',
+    '"It is paused already."',
     "span .k-problem-meta",
-    '"conflict · already_settled · retryable: no"',
-    "span .k-problem-fix",
-    '"Read the card again."',
+    '"conflict · already_paused · retryable: no"',
+    "span .k-problem-meta",
+    '"since: 11:34 · by: Jun Hale"',
   ];
-  const before = (["head", "ask", "closing", "comment"] as const).map((at) => {
+  const before = (["head", "closing", "comment"] as const).map((at) => {
     const closing = at === "closing";
     const without = pageAs(framed(question, "desk", still({ closing })));
-    const page = pageAs(framed(question, "desk", still({ closing }, { at, refused })));
+    const page = pageAs(framed(question, "desk", still({ closing }, { refusal: { at, refused } })));
     const stands = page.indexOf("div role=alert");
     expect(page.toSpliced(stands, alert.length)).toEqual(without);
     expect(page.slice(stands, stands + alert.length)).toEqual(alert);
@@ -264,8 +331,113 @@ test("a refusal says the server's words, where the act was taken", () => {
 
   expect(before).toEqual([
     ["head", '"More"', "div .grid"],
-    ["ask", '"By the day they were made"', "p .k-text-m .now"],
     ["closing", "textarea .k-input .k-input--multi rows=2", "div .k-preview-acts"],
     ["comment", '"Send"', "aside .col"],
   ]);
+});
+
+/** Reads nothing again: a page that is only drawn is pressed by nobody. */
+function readAgain(): void {
+  // no test presses what it draws so
+}
+
+/** Two more refusals of an answer: the ask is there no more, and the answer itself does not hold. */
+const GONE = {
+  message: "No ask has this id.",
+  code: "no_ask",
+  class: "not_found",
+  details: { ask: "refunds-day" },
+};
+const EMPTY = { message: "The words are empty.", code: "empty_words", class: "invalid" };
+
+/** Returns the code of a refusal as the ask's line says it. */
+function coded(code: string): string[] {
+  return ["span .k-mono-s .note", `"${code}"`];
+}
+
+/** The question, as the ask's own line says it. */
+const QUESTION = [
+  "p .k-text-s .now",
+  '"Count the refunds by the day they settled, or by the day they were made?"',
+] as const;
+
+/** The press that reads the page again, and the two answers of the question. */
+const AGAIN = ["button .k-button .k-button--quiet .k-button--small type=button", '"Read it again"'];
+const BOTH = [
+  "button .k-button .k-button--person .k-button--small type=button",
+  '"By the day they settled"',
+  "button .k-button .k-button--quiet .k-button--small type=button",
+  '"By the day they were made"',
+];
+
+/** Each way that an answer is refused, on a page that can be read again or not: the refusal, what its line says after the message, and what the ask has of its question and of presses. */
+const REFUSALS = [
+  ["since the piece moved on", { ...question, readAgain }, LATE, coded(LATE.code), [], AGAIN],
+  ["since its ask is gone", { ...question, readAgain }, GONE, coded(GONE.code), [], AGAIN],
+  ["on a page that cannot be read again", question, LATE, coded(LATE.code), QUESTION, BOTH],
+  ["for its own words", { ...question, readAgain }, EMPTY, coded(EMPTY.code), QUESTION, BOTH],
+  [
+    "by none, since nothing answered",
+    { ...question, readAgain },
+    { message: "No." },
+    [],
+    QUESTION,
+    BOTH,
+  ],
+] as const;
+
+/**
+ * The refusal of an answer stands in the ask itself, with the next move.
+ *
+ * Scenario: the page that asks its reader something is drawn with their answer refused: since the piece
+ * moved on, from a port that can be read again and from one that cannot; since the ask is gone; for what the
+ * answer says; and then where nothing answered.
+ *
+ * Expected behavior:
+ * - the ask is as it was before the answer, but for a line that says the refusal's message in bold, with its
+ *   code where it has one and none of its details, and that is read out;
+ * - where another reading can help, and the page can be read again, that line stands in the place of the
+ *   question, and one press in the place of the answers, which reads the page again;
+ * - else the question stands with the line beneath it, and its answers, to be pressed again.
+ */
+test.for(REFUSALS)(
+  "an answer that was refused %s is drawn in its ask",
+  ([, port, refused, code, asks, presses]) => {
+    const holding = still({}, { refusal: { at: "ask refunds-day", refused } });
+    const page = Body({ port, width: "desk", holding });
+    const before = partsAs(framed(question, "desk"), "k-item").flat();
+
+    expect(partsAs(page, "k-item").flat()).toEqual([
+      ...before.slice(0, before.indexOf(QUESTION[1]) - 1),
+      ...asks,
+      "p .k-text-s .now role=alert",
+      "b",
+      `"${refused.message}"`,
+      ...code,
+      "div .k-item-acts",
+      ...presses,
+    ]);
+    expect(partsAs(page, "k-problem")).toEqual([]);
+  },
+);
+
+/**
+ * The press "Read it again" reads the page again, and takes no act.
+ *
+ * Scenario: an answer was refused since the piece moved on, and the press that stands in the answers' place is taken.
+ *
+ * Expected behavior:
+ * - the port is asked to read again, once, at that ask, and none of its acts is called;
+ * - the page is told that the refusal at that ask goes, and nothing else of what it holds changes.
+ */
+test("Read it again reads the page again", () => {
+  const reads = vi.fn<(at: string) => void>();
+  const { port, calls } = recorded({ ...question, readAgain: reads });
+  const { holding, taken, changes } = told<Held, ActPlace>(AT_FIRST);
+  const refusal = new Map([["ask refunds-day" as const, { refused: LATE, of: undefined }]]);
+  press(Body({ port, width: "desk", holding: { ...holding, refusal } }), "Read it again");
+
+  expect(reads.mock.calls).toEqual([["ask refunds-day"]]);
+  expect([...calls, ...taken]).toEqual([]);
+  expect(changes).toEqual([[{}, "ask refunds-day"]]);
 });

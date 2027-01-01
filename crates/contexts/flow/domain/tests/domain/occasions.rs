@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The occasions of a turn and the session that it begins in: the telling of a decline, an opening again, a first session and news that wakes, each in the session of its kind with the greatest number, or a new one.
+//! The occasions of a turn and the session that it begins in: the telling of a decline, an opening again, a first session and news that wakes, each in the session of its kind with the greatest number, or a new one. The turns of a consult are in `consults`.
+
+mod consults;
 
 use firstorder_flow_domain::{Begin, Decided, Owed, Situation, Step};
 use wire::Open;
@@ -301,9 +303,9 @@ fn a_turn_that_a_stop_ended_is_owed_again_once_nothing_stops_it() {
     }
 }
 
-/// A no said by an engineer's move of the card into dropped owes its reporter the telling, as a no by `decline` does; the reporter's withdrawal, by their own move or by a turn's on their cited words, owes none, nor does a move into dropped from past the gate, which says no no.
+/// A no said by an engineer's move of the card into dropped owes its reporter the telling, as a no by `decline` does; the reporter's withdrawal, by their own move or, in an old log, by a turn's on their cited words, owes none, nor does a move into dropped from past the gate, which says no no.
 ///
-/// Scenario: a card that actor 7 reported and owns is investigated in session 1, and then moved into dropped out of waiting for a yes: by actor 5, an engineer, on their own right, after which it carries a no; by actor 7, its reporter; and by a turn, citing a comment. Another such card is moved into dropped out of working by actor 5. A card that no turn worked is moved into dropped out of waiting for a yes by actor 5, after which it carries a no. Each is asked its step a minute after noon, in dropped, carrying what was decided before the move where the move decides nothing.
+/// Scenario: a card that actor 7 reported and owns is investigated in session 1, and then moved into dropped out of waiting for a yes: by actor 5, an engineer, on their own right, after which it carries a no; by actor 7, its reporter; and by a turn, citing a comment, as an older program wrote it. Another such card is moved into dropped out of working by actor 5. A card that no turn worked is moved into dropped out of waiting for a yes by actor 5, after which it carries a no. Each is asked its step a minute after noon, in dropped, carrying what was decided before the move where the move decides nothing.
 ///
 /// Expected behavior:
 /// - the engineer's move out of waiting for a yes owes the telling, and begins turn 2 to tell the decline, in the investigation's session 1;
@@ -352,7 +354,7 @@ fn a_no_said_by_a_move_owes_the_telling_and_a_withdrawal_none() {
             Step::Retire,
         ),
         (
-            "a turn's move on cited words",
+            "a turn's move on cited words, in an old log",
             by(
                 &investigated,
                 9,

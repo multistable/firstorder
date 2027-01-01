@@ -62,13 +62,13 @@ Held by review. Once the crate exists, MAP-001 holds what it imports, which is w
 
 | Behaviour | Decided in | What else takes part |
 |---|---|---|
-| A line that is no command is refused, with what to run in its place. | [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs): how a caller's words are read is the command line's | the code and the shape of a refusal are published, so they are in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs); [`crates/hosts/firstorder/src/main.rs`](../../../../crates/hosts/firstorder/src/main.rs) opens the output and exits |
+| A line that is no command is refused, with what to run in its place. | [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs): how a caller's words are read is the command line's | the code and the shape of a refusal are published, so the one is in [`crates/wire/src/refusal/code.rs`](../../../../crates/wire/src/refusal/code.rs) and the other in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs); [`crates/hosts/firstorder/src/main.rs`](../../../../crates/hosts/firstorder/src/main.rs) opens the output and exits |
 | `describe` names the contexts. | [`crates/wire/src/map/context.rs`](../../../../crates/wire/src/map/context.rs): the list leaves the program | the test `the_answer_and_the_map_agree` holds the list to the map |
 | A value of a set that may grow is read by an older reader. | [`crates/wire/src/open.rs`](../../../../crates/wire/src/open.rs): how a set is published is the published language's | |
 
 ## A command touches three places
 
-A new command is a type in `wire`, an entry of `COMMANDS` with its `Effect` and its leaf, in [`crates/cli/cli/src/commands.rs`](../../../../crates/cli/cli/src/commands.rs) and the leaf's own file, and, where it decides anything, a rule in one `domain`. `describe` decides nothing, and has the first two. A context's first command also brings the layers that it needs: the count is of what a command adds once they stand. A change that needs a fourth place for one command says why in its pull request: it is the sign that some place takes commands one by one where it should take them as a list.
+A new command is a type in `wire`, its entry, a `Command` with its `Effect`, which stands with its leaf in the leaf's own file and is listed in `COMMANDS`, in [`crates/cli/cli/src/commands.rs`](../../../../crates/cli/cli/src/commands.rs), and, where it decides anything, a rule in one `domain`. `describe` decides nothing, and has the first two. A context's first command also brings the layers that it needs: the count is of what a command adds once they stand. A change that needs a fourth place for one command says why in its pull request: it is the sign that some place takes commands one by one where it should take them as a list.
 
 Held by the test `each_command_answers_as_every_command_must`, for a command that is listed; by review, for the count.
 

@@ -58,7 +58,7 @@ const KIND: Choice = Choice {
     valid: || names(&KINDS),
 };
 
-/// Each kind of ask of the published language, which gives no list of them, so that a test holds this one to the kinds that its contract publishes.
+/// Each kind of ask of the published language that a caller puts, which is every one but `held`, which the board puts itself. The language gives no list of them, so that a test holds this one to the kinds that its contract publishes.
 const KINDS: [AskKind; 4] = [
     AskKind::Question,
     AskKind::Acceptance,
@@ -86,7 +86,7 @@ const OPTIONS: ListOf = ListOf {
     flag: "--options",
     what: "the options of an ask",
     least: 0,
-    fix: "Give `card ask` `--options` a JSON list with an object for each option, its `key`, which is not empty, and its `text`, as `[{\"key\":\"keep\",\"text\":\"Keep it\"}]`, in one word of the line; or leave `--options` out, so that words answer the ask.",
+    fix: "Give `card ask` `--options` a JSON list with an object for each option, which holds its `key`, which is not empty, its `text` and nothing else, as `[{\"key\":\"keep\",\"text\":\"Keep it\"}]`, in one word of the line; or leave `--options` out, so that words answer the ask.",
 };
 
 /// A wait in seconds, as a word of a line, which [`seconds`] reads.

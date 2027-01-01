@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The attempts' side of the store on Postgres: each attempt that is offered, claimed, or asked to go and not yet gone, with its work order, each call in a unit of the board's store of the organisation. The same store meets the turn hosts' side, in `turn_hosts`.
+//! The attempts' side of the store on Postgres: each attempt that is offered, claimed, or asked to go and not yet gone, with its work order, each call in a unit of the board's store of the organisation. The same store meets the turn hosts' side, in `turn_hosts`, and the readers', in `readers`.
 
+mod readers;
 mod turn_hosts;
 
 use std::num::NonZeroU32;
 
 use flow_domain::{Attempt, KeptAttempt};
-use flow_ports::{Attempts, Failure, NOT_THE_ATTEMPTS_ORGANISATIONS, OfferTo};
+use flow_ports::{Attempts, Failure, KeptOffer, NOT_THE_ATTEMPTS_ORGANISATIONS, OfferTo};
 use pg::{Bound, Failure as Postgres, Transaction};
 use uuid::Uuid;
 use wire::Time;
 use wire::board::{CardId, Seq};
-use wire::flow::{AttemptNumber, AttemptRef, TurnNumber, UsdMicros, WorkOrder};
-use wire::object::Id;
+use wire::flow::{AttemptNumber, AttemptRef, SignedOrder, TurnNumber, UsdMicros, WorkOrder};
 
 use crate::columns::{pause_line, time, written};
 use crate::failures::{of, read};
+use crate::offers;
 use crate::steps::{ATTEMPTS, fenced};
 
 /// How often `lock_attempts` reads a card's attempts at most. It answers once two reads in a row name the same, so the third is the last that may.
@@ -103,24 +104,8 @@ impl Attempts for PostgresAttempts {
 
     async fn offer_to(&self, mut unit: Transaction) -> Result<(Transaction, OfferTo), Failure> {
         let org = self.ours(&unit)?;
-        let row = sqlx::query!(
-            r#"SELECT EXISTS (
-                    SELECT FROM organisation_flow WHERE org = $1 AND paused_since IS NOT NULL
-                ) AS "paused!",
-                (
-                    SELECT id FROM pools WHERE org = $1 ORDER BY made LIMIT 1
-                ) AS pool"#,
-            org
-        )
-        .fetch_one(unit.connection())
-        .await
-        .map_err(|error| of(&error))?;
-        if row.paused {
-            return Ok((unit, OfferTo::Paused));
-        }
-        let pool = row.pool.map(Id::try_from).transpose();
-        let pool = pool.map_err(|refusal| Failure::Corrupt(refusal.to_string()))?;
-        Ok((unit, pool.map_or(OfferTo::NoPool, OfferTo::Pool)))
+        let to = offers::offer_to(&mut unit, org).await?;
+        Ok((unit, to))
     }
 
     async fn pause_line(
@@ -180,6 +165,39 @@ impl Attempts for PostgresAttempts {
         .await
         .map_err(|error| of(&error))?;
         Ok((kept.rows_affected() > 0).then_some(unit))
+    }
+
+    async fn offer_of(
+        &self,
+        mut unit: Transaction,
+        card: CardId,
+    ) -> Result<(Transaction, Option<KeptOffer>), Failure> {
+        let org = self.ours(&unit)?;
+        let offer = offers::offer_of(&mut unit, org, card).await?;
+        Ok((unit, offer))
+    }
+
+    async fn unsigned(&self, mut unit: Transaction) -> Result<(Transaction, Vec<CardId>), Failure> {
+        let org = self.ours(&unit)?;
+        let cards = offers::unsigned(&mut unit, org).await?;
+        Ok((unit, cards))
+    }
+
+    async fn keep_signature(
+        &self,
+        mut unit: Transaction,
+        attempt: AttemptRef,
+        signed: &SignedOrder,
+    ) -> Result<Transaction, Failure> {
+        let org = self.ours(&unit)?;
+        guarded(
+            &unit,
+            attempt.card,
+            "`keep_signature` came in a unit that has not locked the card's attempts.",
+            "`keep_signature` came in a unit that was not fenced.",
+        )?;
+        offers::keep_signature(&mut unit, org, attempt, signed).await?;
+        Ok(unit)
     }
 
     async fn remove_offer(
@@ -430,7 +448,7 @@ fn locked(unit: &Transaction, card: CardId, misused: &'static str) -> Result<(),
     Err(Failure::Misused(misused))
 }
 
-/// Answers whether `unit` may keep that an attempt of `card` is to go: [`Failure::Misused`] with `unlocked` where it has not locked the card's attempts, and with `unfenced` where it was not fenced.
+/// Answers whether `unit` may write of an attempt of `card` that the store keeps: [`Failure::Misused`] with `unlocked` where it has not locked the card's attempts, and with `unfenced` where it was not fenced.
 fn guarded(
     unit: &Transaction,
     card: CardId,

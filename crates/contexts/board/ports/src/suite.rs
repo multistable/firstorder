@@ -30,7 +30,7 @@ pub use apart::{
 pub use facts::{
     a_capped_tags_count_goes_past_a_line_that_does_not_read,
     a_capped_tags_count_is_the_cards_that_a_create_brought_that_day_with_it,
-    the_facts_give_the_reporter_grown_out_of_and_the_line_of_the_cited_words,
+    the_facts_give_the_reporter_of_the_card_grown_out_of,
 };
 pub use follow::{
     a_follower_beside_writers_reads_every_line_once_in_seq_order,
@@ -68,6 +68,7 @@ pub use lookups::{
     a_reader_is_listed_and_counted_the_open_cards_that_they_read_and_no_other,
     a_replay_finds_a_card_whose_kept_links_are_all_gone,
     a_replay_finds_a_link_kept_off_its_cards_lines,
+    a_unit_begun_on_a_card_reads_it_and_its_lines_at_one_moment,
     an_address_is_kept_and_found_whatever_its_length_and_its_characters,
     asks_are_listed_by_when_each_was_put_a_page_at_a_time,
     each_filter_narrows_a_list_and_its_counts_but_the_role_its_page_alone,

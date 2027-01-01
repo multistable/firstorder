@@ -4,12 +4,13 @@
 use std::collections::BTreeSet;
 
 use axum::Router;
+use wire::endpoints::CALLER_AT;
 
 use crate::mounts::{addresses, mounted, unasked};
 
 /// Returns the board's router, whose stores panic where they are asked for, since nothing here sends a request.
 fn router() -> Router {
-    board_api::endpoints(unasked)
+    board_api::endpoints(unasked, None)
 }
 
 /// The print of a router names each address that it mounts.
@@ -31,6 +32,8 @@ fn a_routers_print_names_each_endpoint_that_it_mounts() {
                 "get /v1/orgs/{org}/cards/{card}",
                 "get /v1/orgs/{org}/feed",
                 "get /v1/orgs/{org}/policy",
+                "get /v1/orgs/{org}/repositories",
+                "get /v1/orgs/{org}/repositories/{repository}",
                 "get /v1/orgs/{org}/settings",
                 "get /v1/orgs/{org}/tags",
                 "get /v1/orgs/{org}/tags/{tag}",
@@ -42,9 +45,9 @@ fn a_routers_print_names_each_endpoint_that_it_mounts() {
     );
 }
 
-/// The board's router mounts what the table declares of it and nothing else, so that no path of the board's is answered that no row declares, and no row but a pool's or a turn host's declares one that the board does not answer.
+/// The board's router mounts what the table declares of it and nothing else, so that no path of the board's is answered that no row declares, and no row but a pool's, a turn host's, that of why a card waits, the one that tells a caller who they are or the one of the forge's deliveries declares one that the board does not answer.
 ///
-/// Scenario: what the board's router mounts is read beside the address of each row of the table, but those of the collections `pools` and `turns`, which are flow's.
+/// Scenario: what the board's router mounts is read beside the address of each row of the table, but those of the collections `pools` and `turns` and the one that says why a card waits, which are flow's, the caller's, which is access's, and that of `deliveries`, which is landing's.
 ///
 /// Expected behavior:
 /// - each of those addresses is mounted, by its method and its path, and each that is mounted is the address of a row.
@@ -52,7 +55,16 @@ fn a_routers_print_names_each_endpoint_that_it_mounts() {
 fn the_router_mounts_each_address_of_the_table_and_no_other() {
     let own: BTreeSet<String> = addresses()
         .into_iter()
-        .filter(|address| !address.contains("/pools/") && !address.contains("/turns/"))
+        .filter(|address| {
+            let others = [
+                "/pools/",
+                "/turns/",
+                "/{card}/why",
+                CALLER_AT.path,
+                "/deliveries/",
+            ];
+            !others.iter().any(|part| address.contains(part))
+        })
         .collect();
 
     assert_eq!(mounted(&router()), own);

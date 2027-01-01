@@ -29,6 +29,7 @@ use super::kinds::loss;
 use super::{attempt, claim, claim_told, reference, started, taken};
 use crate::engine::advance::{accepted, elsewhere, platform, unheld};
 use crate::engine::claims::begun;
+use crate::engine::offers::EngineKey;
 use crate::engine::{Both, card, creation, fo, line, micros, offered, order};
 use crate::policy::policy;
 
@@ -298,7 +299,7 @@ async fn a_taking_needs_one_connection_of_the_store_and_no_second() {
     let board = BoardStore::new(bound.fixed(micros(10)));
     told_of_a_claim(&board).await;
     delivered(&board).await;
-    let by = Account::Person("ada".parse().unwrap());
+    let by = Some(Account::Person("ada".parse().unwrap()));
     let mut forge = Scripted::default();
     forge.script_delivery("comment", Said::Comment { pull: pull(1), by });
     let parts = EngineParts {
@@ -308,6 +309,8 @@ async fn a_taking_needs_one_connection_of_the_store_and_no_second() {
         effects: PostgresEffects::new(bound.clone()),
         access: AccessStore::new(bound),
         landing: Landing::new(forge).into(),
+        exchange: None,
+        signatures: EngineKey::held(),
         organisation: "local".parse().unwrap(),
         actor: platform(),
     };

@@ -122,7 +122,7 @@ async fn an_arrival_for_a_card_that_holds_an_unread_line_is_set_aside_at_its_thi
     assert_eq!((next, claims), (Ok(taken(2)), 1));
 }
 
-/// What is no failure of the next arrival's is not counted as one: that the lease is another's, or that the policy in force does not read, by which what is told of an attempt fails for the policy and not for itself.
+/// What is no failure of the next arrival's is not counted as one: that the lease is another's, or that the policy in force does not read, since nothing that is told of an attempt can be taken then, whatever it says.
 ///
 /// Scenario: the attempt of a card is told to be claimed, and the arrival's body is written by hand as `{}`. The engine fails to take it twice, and keeps each failure; it keeps one more for a lease that another engine's followed; then, for that later lease, one while the last policy kept, which is written by hand, does not read. One that reads is then kept, and the engine fails once more.
 ///
@@ -151,14 +151,14 @@ async fn a_failure_that_is_not_the_arrivals_own_is_not_counted() {
     assert_eq!((before, third), (0, Some(1)));
 }
 
-/// A claim whose arrival is set aside leaves its turn without a limit, and its card is not due when the claim would lapse.
+/// A claim whose arrival is set aside leaves its turn without a limit, and its card is not due when the claim would lapse, but only an hour before the last time of its work order, when an offer that still stood would be written anew.
 ///
 /// Scenario: the engine begins a card's turn, follows its log and advances the card, which no pool has claimed yet. The pool claims the attempt, and the body of the arrival that tells it is written by hand as `{}`: the engine fails to take it three times. The pool is not heard again, no other line is written, and the engine advances the card once, [`LAPSES_AFTER`] seconds after the claim.
 ///
 /// Expected behavior:
 /// - before the claim, the card waits until no time;
-/// - the third failure sets the arrival aside: no claim is written, and no card is due within a day, past the claim's lapse and a turn's limit;
-/// - the advance lapses the claim and asks the attempt to go; no card is due within a day still, and the card's log holds its turn's start last, and no end.
+/// - the third failure sets the arrival aside: no claim is written, and no card is due within 23 hours of the offer, past the claim's lapse and a turn's limit; the card is due then;
+/// - the advance lapses the claim and asks the attempt to go; no card is due within a day then, and the card's log holds its turn's start last, and no end.
 #[tokio::test]
 async fn a_claim_set_aside_leaves_its_turn_without_a_limit() {
     let (mut both, lease) = begun(1).await;
@@ -174,7 +174,8 @@ async fn a_claim_set_aside_leaves_its_turn_without_a_limit() {
     both.unread().await;
     let aside = both.fails_thrice(11, lease).await;
     both.follow(14, lease, MANY).await;
-    let due = both.due(DAY).await;
+    // The attempt was offered at 8 s, to be started within a day.
+    let due = [both.due(82_807).await, both.due(82_808).await];
 
     // The claim was last heard of as the attempt was offered, at 8 s.
     let lapsed = both.advanced(8 + LAPSES_AFTER, lease, made).await;
@@ -184,7 +185,7 @@ async fn a_claim_set_aside_leaves_its_turn_without_a_limit() {
     both.remove().await;
 
     assert_eq!(waits, Advanced::Waits { until: None });
-    assert_eq!((aside, due), (set_aside(1).to_vec(), vec![]));
+    assert_eq!((aside, due), (set_aside(1).to_vec(), [vec![], vec![made]]));
     assert_eq!(lapsed, Advanced::Turned(Turned::Lapsed(reference(1, 1))));
     assert_eq!(
         (kept, after),
@@ -385,7 +386,7 @@ async fn an_arrival_set_aside_is_taken_once_a_person_moves_the_place_back() {
 /// Expected behavior:
 /// - the three failures under the policy that does not read set nothing aside, and the place stays at none, so that the second waits;
 /// - of the three after them, the first two set nothing aside, and the third sets the arrival 1 aside;
-/// - the second is taken, and dropped as unreadable, by its event's name;
+/// - the second is taken, and dropped as unreadable, by its event's name and for no field;
 /// - the arrival 1 is the first that the inbox holds and none took.
 #[tokio::test]
 async fn a_delivery_whose_arrivals_body_does_not_read_is_set_aside() {
@@ -403,7 +404,10 @@ async fn a_delivery_whose_arrivals_body_does_not_read_is_set_aside() {
     let left = both.next().await;
     both.remove().await;
 
-    let unreadable = Dropped::Unreadable("push".parse().unwrap());
+    let unreadable = Dropped::Unreadable {
+        event: "push".parse().unwrap(),
+        field: None,
+    };
     assert_eq!(uncounted, [(None, 0); 3]);
     assert_eq!(failed, set_aside(1));
     assert_eq!((next, left), (Ok(Taking::Dropped(unreadable)), Some(1)));

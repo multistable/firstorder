@@ -1,23 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's loop: a beat each tick that it is handed, and sooner where work waits, until it is stopped, then its lease given back, and what a person reads of it.
+//! The engine's loop: a beat each tick that it is handed, and sooner where work waits, until it is stopped, with the calls that the beats handed out heard between them, then the calls in flight waited for, its lease given back, and what a person reads of it.
 
 use std::collections::BTreeSet;
 use std::future::Future;
-use std::pin::pin;
+use std::pin::{Pin, pin};
+use std::sync::OnceLock;
+use std::time::Duration;
 
 use flow_application::{
-    Advanced, ArrivalNumber, Dropped, Engine, Failed, Failure, Performed, Taking,
+    Advanced, ArrivalNumber, Dropped, EffectId, EffectKey, EffectKind, Engine, Failed, Failure,
+    Performed, Taking,
 };
+use tokio::time::{Instant, timeout_at};
 use wire::access::OrganisationId;
 use wire::board::{CardId, Seq};
 use wire::landing::EventName;
 
-use crate::beat::{
-    Beat, FailedTaking, FailedTry, NotAdvanced, NotWorked, Tried, Worked, beat_after,
-};
+use crate::beat::{Beat, FailedTaking, HandedOut, NotAdvanced, NotWorked, Worked, beat_after};
+use crate::calls::{Back, Calls, FailedTry, Tried};
 use crate::holding::Unrenewed;
+use crate::looks::Looks;
 use crate::portion::Rotation;
-use crate::ticks::{Next, Ticks};
+use crate::ticks::{ASKS_EVERY, Every, Next, Ticks};
+
+/// How many seconds what runs as the engine is told to stop has to end, its beat and its calls together, counted from then: less than the program waits for the engine's loop, so that what is left is told, and the lease is given back, before the program ends.
+pub const STOP_SECONDS: u32 = 8;
 
 /// Why an organisation's next arrival was not taken.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,10 +37,10 @@ pub enum NotTaken {
     NewerLine(ArrivalNumber),
 }
 
-/// Why the try of an effect that a card owes did not do what it was to do.
+/// Why the try of an effect that a card or a consent owes did not do what it was to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotPerformed {
-    /// The forge itself failed the reading of the card's pulls, so, and the engine asks it nothing until its rest ends: once a rest, whatever became of the try after that, which is told after it.
+    /// The forge itself failed the reading of the card's pulls, so, and the engine reads no card's until its rest ends: once a rest, whatever became of the try after that, which is told after it.
     NotRead(Failed),
     /// It failed so, or panicked, with why that was not kept, where it was to be and was not: the effect is due again after as long as it has been failing, from the try's end where a try began.
     Failed(FailedTry),
@@ -73,8 +80,8 @@ pub enum Told {
         organisation: OrganisationId,
         /// How many it took in the beat, never none.
         count: usize,
-        /// The names of their events.
-        events: BTreeSet<EventName>,
+        /// The name of the event of each, with the path of the field at fault, or with none where its body is no JSON object: each such pair once.
+        deliveries: BTreeSet<(EventName, Option<&'static str>)>,
     },
     /// The engine followed the organisation's log past an unread line: told once at most, after the beat in which the engine goes past it, since a connection lost as the follow's unit finishes, or a beat that is cut after that unit at the program's stop or ended by a panic elsewhere in it, may leave it passed and untold. Its card, where it names one, is due from then on, and each advance of it fails and is told so, and so is each effect that it owes; one that names no card stops nothing. No later line mends it, so a person is to look at it.
     Unread {
@@ -101,7 +108,7 @@ pub enum Told {
         /// The card.
         card: CardId,
     },
-    /// The organisation's portion of a beat failed, as given, before the engine advanced any card of it, or as it read the effects due after them: told each time. The other organisations' portions went on, and the next beat tries again.
+    /// The organisation's portion of a beat failed, as given, before the engine advanced any card of it, or as it read the effects due after them, or the look there for the offers (of an attempt) that no engine signed did: told each time, but a look's where the read of which organisations have work then fails, which is told alone. The other organisations' portions and looks went on, and the next beat tries again.
     NotWorked {
         /// The organisation.
         organisation: OrganisationId,
@@ -110,21 +117,30 @@ pub enum Told {
     },
     /// The beat failed, as given, before any organisation's portion, or as it renewed its lease, after which it took up nothing more: told each time, and the next beat tries again.
     Failed(Failure),
-    /// An effect that the organisation's card owes was not performed: told each time. The card is due as it was.
+    /// An effect that the organisation owes, by a card of it or a consent, was not performed: told each time. The card is due as it was.
     NotPerformed {
         /// The organisation.
         organisation: OrganisationId,
-        /// The card.
-        card: CardId,
+        /// The effect, by its key, which names who owes it.
+        effect: EffectKey,
         /// Why it was not.
         why: NotPerformed,
+    },
+    /// The call of an effect that the organisation owes was in flight still once the engine had been told to stop for [`STOP_SECONDS`], and was ended where it stood: told once for each, before the lease is given back. The effect's row says what was kept: where its try had begun and was not settled, that try failed at its end, and the effect is due again after as long as it has been failing.
+    Left {
+        /// The organisation.
+        organisation: OrganisationId,
+        /// The effect, by its row's id.
+        effect: EffectId,
+        /// Its kind.
+        kind: EffectKind,
     },
     /// The engine's lease was not given back as the loop ended, for the failure given: told once, the last that the loop tells. The loop does not try again, and another engine claims a lease once this one runs out.
     NotGivenBack(Failure),
 }
 
-/// Beats for `engine` once each tick of `ticks`, and sooner where work waits, until `stop` ends, and tells `tell` what a person reads of each beat. It beats at the first tick whenever the stop comes, so that an engine beats once, however soon its program is stopped; before each later beat it waits for the next tick, which a stop cuts short. While the engine has its lease, the loop asks once a second of that wait which organisations have work, by the read that opens a beat, and begins the next beat once one has, but for those in which a beat since the last tick finished nothing; and it begins the one after a full beat at once. It asks nothing where the engine stands by or its beat failed. It counts the beats that failed, one after another, and each renewal of the lease writes how many there were. A stop ends the loop after the beat in flight, and before the next. Then, as its last act, the engine gives back the lease that its last beat left it, so that another engine claims one at once; one that has none, as where it stands by, gives none back. A give-back that fails is told, and not tried again: another engine then claims a lease once this one runs out.
-pub async fn run<E: Engine>(
+/// Beats for `engine` once each tick of `ticks`, and sooner where work waits, until `stop` ends, and tells `tell` what a person reads of each beat. It beats at the first tick whenever the stop comes, so that an engine beats once, however soon its program is stopped; before each later beat it waits for the next tick, which a stop cuts short. While the engine has its lease, the loop asks once a second of that wait which organisations have work, by the read that opens a beat, and begins the next beat once one has, but for those in which a beat since the last tick finished nothing; and it begins the one after a full beat at once. It asks nothing where the engine stands by or its beat failed. The calls that its beats handed out run on beside all of that, and it tells what became of each once it came back, as the loop waits between two beats. It counts the beats that failed, one after another, and each renewal of the lease writes how many there were. A stop ends the loop after the beat in flight, which hands out nothing from then on, and before the next; and the loop waits then for the calls in flight. The beat and the calls have [`STOP_SECONDS`] from the stop, together: a beat that runs longer is cut there, and told nothing of, and each call that is left is told, and ended. Then, as its last act, the engine gives back the lease that its last beat left it, so that another engine claims one at once; one that has none, as where it stands by, gives none back. A give-back that fails is told, and not tried again: another engine then claims a lease once this one runs out.
+pub async fn run<E: Engine<Within: 'static>>(
     engine: &E,
     ticks: &mut impl Ticks,
     stop: impl Future<Output = ()>,
@@ -133,56 +149,119 @@ pub async fn run<E: Engine>(
     let mut stop = pin!(stop);
     let mut mine = None;
     let mut failed_beats = 0;
-    let mut rest = None;
+    let mut looks = Looks::default();
+    let mut calls = Calls::default();
+    let stopped = calls.stopped();
     let mut rotation = Rotation::default();
     let mut standing_by = false;
     let mut quiet = BTreeSet::new();
     ticks.tick().await;
-    loop {
-        let beaten = beat_after(
+    'beats: loop {
+        let beating = Box::pin(beat_after(
             engine,
             &mut mine,
             &mut failed_beats,
-            &mut rest,
+            &mut looks,
+            &mut calls,
             &mut rotation,
-        )
-        .await;
+        ));
+        let Some(beaten) = heeding(stop.as_mut(), &stopped, beating).await else {
+            break;
+        };
         failed_beats = counted(failed_beats, &beaten);
         let next = Next::after(&beaten, &mut quiet);
-        match beaten {
-            Ok(Beat::StandsBy) => {
-                if !standing_by {
-                    standing_by = true;
-                    tell(Told::StandsBy);
-                }
-            }
-            Ok(Beat::Held {
-                lease: _,
-                worked,
-                unrenewed,
-            }) => {
-                standing_by = false;
-                for (organisation, did) in worked {
-                    tell_work(&organisation, did, &mut tell);
-                }
-                match unrenewed {
-                    Some(Unrenewed::Failed(failure)) => tell(Told::Failed(failure)),
-                    // The next beat claims a lease, or tells that the engine stands by.
-                    Some(Unrenewed::Gone) | None => {}
-                }
-            }
-            Err(failure) => tell(Told::Failed(failure)),
+        tell_beat(beaten, &mut standing_by, &mut tell);
+        if stopped.get().is_some() {
+            break;
         }
-        tokio::select! {
-            biased;
-            () = &mut stop => break,
-            () = next.comes(engine, ticks, rest, &mut quiet) => {}
+        // The beat that has just ended asked already.
+        let mut asks = Every::after(ASKS_EVERY);
+        loop {
+            let rest = calls.rest();
+            tokio::select! {
+                biased;
+                () = &mut stop => break 'beats,
+                Some(back) = calls.back() => {
+                    if back.quiets {
+                        quiet.insert(back.organisation.clone());
+                    }
+                    tell_back(back, &mut tell);
+                }
+                () = next.comes(engine, ticks, &mut asks, rest, &mut quiet) => break,
+            }
         }
     }
+    wind_down(calls, ends(&stopped), &mut tell).await;
     if let Some(number) = mine
         && let Err(failure) = engine.give_back(number).await
     {
         tell(Told::NotGivenBack(failure));
+    }
+}
+
+/// Returns when what still runs is ended, where the engine was told to stop when `stopped` says, or now, where it does not say so yet, which this then keeps there.
+fn ends(stopped: &OnceLock<Instant>) -> Instant {
+    *stopped.get_or_init(Instant::now) + Duration::from_secs(STOP_SECONDS.into())
+}
+
+/// Returns what `beating` answers, with `stop` heeded beside it: once that comes, this keeps in `stopped` when it did, and answers none where the beat has not ended [`STOP_SECONDS`] later, where it is cut.
+async fn heeding<T>(
+    stop: Pin<&mut impl Future<Output = ()>>,
+    stopped: &OnceLock<Instant>,
+    beating: impl Future<Output = T>,
+) -> Option<T> {
+    let mut beating = pin!(beating);
+    tokio::select! {
+        biased;
+        () = stop => timeout_at(ends(stopped), beating).await.ok(),
+        beaten = &mut beating => Some(beaten),
+    }
+}
+
+/// Waits for each of `calls` that is in flight until `ends`, and tells `tell` what became of it, and then each that is left, which it ends.
+async fn wind_down(mut calls: Calls, ends: Instant, tell: &mut impl FnMut(Told)) {
+    let heard = async {
+        while let Some(back) = calls.back().await {
+            tell_back(back, tell);
+        }
+    };
+    if timeout_at(ends, heard).await.is_ok() {
+        return;
+    }
+    for (organisation, effect) in calls.left() {
+        tell(Told::Left {
+            organisation,
+            effect: effect.id,
+            kind: effect.key.kind(),
+        });
+    }
+}
+
+/// Tells `tell` what a person reads of the beat that answered `beaten`: what [`tell_work`] says of each organisation, and then why the beat failed, or could not renew its lease; or that the engine stands by, where it did not as the beat began, as `standing_by` says, which this keeps.
+fn tell_beat(beaten: Result<Beat, Failure>, standing_by: &mut bool, tell: &mut impl FnMut(Told)) {
+    match beaten {
+        Ok(Beat::StandsBy) => {
+            if !*standing_by {
+                *standing_by = true;
+                tell(Told::StandsBy);
+            }
+        }
+        Ok(Beat::Held {
+            lease: _,
+            worked,
+            unrenewed,
+        }) => {
+            *standing_by = false;
+            for (organisation, did) in worked {
+                tell_work(&organisation, did, tell);
+            }
+            match unrenewed {
+                Some(Unrenewed::Failed(failure)) => tell(Told::Failed(failure)),
+                // The next beat claims a lease, or tells that the engine stands by.
+                Some(Unrenewed::Gone) | None => {}
+            }
+        }
+        Err(failure) => tell(Told::Failed(failure)),
     }
 }
 
@@ -206,7 +285,7 @@ fn counted(before: u32, beaten: &Result<Beat, Failure>) -> u32 {
     }
 }
 
-/// Tells `tell` what a person reads of what the engine did in `organisation` within a beat, `did`: how many deliveries it took that bring nothing forward, the arrival that was not taken, the one that was set aside, each unread line that the follow went past, each failed advance and each card passed over, in the order of the cards, and then of its effects what [`tell_performed`] says; or, after those arrivals and those lines, the failure that ended the organisation's portion.
+/// Tells `tell` what a person reads of what the engine did in `organisation` within a beat, `did`: how many deliveries it took that bring nothing forward, the arrival that was not taken, the one that was set aside, each unread line that the follow went past, each failed advance and each card passed over, in the order of the cards, and then the failure to read its effects due, where that failed; or, after those arrivals and those lines, the failure that ended the organisation's portion.
 fn tell_work(
     organisation: &OrganisationId,
     did: Result<Worked, NotWorked>,
@@ -255,35 +334,34 @@ fn tell_work(
             ) => {}
         }
     }
-    match worked.performed {
-        Ok(performed) => tell_performed(organisation, performed, tell),
-        Err(failure) => tell(Told::NotWorked {
+    match worked.handed {
+        HandedOut::NotRead(failure) => tell(Told::NotWorked {
             organisation: organisation.clone(),
             failure,
         }),
+        HandedOut::To(_) | HandedOut::NoRoom => {}
     }
 }
 
-/// Tells `tell` what a person reads of what became of the effects that the engine performed in `organisation`, `performed`: of each, first the failure of the forge that began its rest, where its try met one, and then that its try failed or was late, where it did.
-fn tell_performed(
-    organisation: &OrganisationId,
-    performed: Vec<Tried>,
-    tell: &mut impl FnMut(Told),
-) {
-    for Tried { card, became, rest } in performed {
-        let not_read = rest.map(|began| NotPerformed::NotRead(began.failed));
-        let failed = match became {
-            Err(why) => Some(NotPerformed::Failed(why)),
-            Ok(Performed::Late) => Some(NotPerformed::Late),
-            Ok(Performed::Settled | Performed::Again { at: _ } | Performed::Overtaken) => None,
-        };
-        for why in not_read.into_iter().chain(failed) {
-            tell(Told::NotPerformed {
-                organisation: organisation.clone(),
-                card,
-                why,
-            });
-        }
+/// Tells `tell` what a person reads of the call that came back, `back`: first the failure of the forge that began its rest, where its try met one, and then that its try failed or was late, where it did.
+fn tell_back(back: Back, tell: &mut impl FnMut(Told)) {
+    let Tried {
+        effect,
+        became,
+        rest,
+    } = back.tried;
+    let not_read = rest.map(|began| NotPerformed::NotRead(began.failed));
+    let failed = match became {
+        Err(why) => Some(NotPerformed::Failed(why)),
+        Ok(Performed::Late) => Some(NotPerformed::Late),
+        Ok(Performed::Settled | Performed::Again { at: _ } | Performed::Overtaken) => None,
+    };
+    for why in not_read.into_iter().chain(failed) {
+        tell(Told::NotPerformed {
+            organisation: back.organisation.clone(),
+            effect,
+            why,
+        });
     }
 }
 
@@ -336,7 +414,9 @@ fn tell_dropped(
         if let Ok(Taking::Dropped(dropped)) = took {
             match dropped {
                 Dropped::NoPull => no_pull += 1,
-                Dropped::Unreadable(event) => unreadable.push(event),
+                Dropped::Unreadable { event, field } => {
+                    unreadable.push((event.clone(), *field));
+                }
             }
         }
     }
@@ -350,7 +430,7 @@ fn tell_dropped(
         tell(Told::UnreadableDeliveries {
             organisation: organisation.clone(),
             count: unreadable.len(),
-            events: unreadable.into_iter().cloned().collect(),
+            deliveries: unreadable.into_iter().collect(),
         });
     }
 }

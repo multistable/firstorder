@@ -1,12 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's situation: what a step reads of its card besides its run. The program fills it from the board's own reading of the card, and from the flow's store whether the card's organisation is paused; where the flow restates a rule of the board's instead, the code that restates it says so.
+//! A card's situation: what a step reads of its card besides its run; and, below it, why the card waits, which is told from its judgement and from what the store (of the flow) alone knows. The program fills it from the board's own reading of the card, and from the flow's store whether the card's organisation is paused; where the flow restates a rule of the board's instead, the code that restates it says so.
 
+mod handed_on;
+mod marks;
 mod reason;
+mod state;
+mod unlogged;
+mod why;
 
 use wire::Open;
-use wire::board::{Holder, PlatformCommand, Role, Seq, TagId};
+use wire::board::{ConsultId, Holder, PlatformCommand, Role, Seq, TagId};
 
+pub use handed_on::HandedOnFor;
+pub use marks::Logged;
 pub use reason::Reason;
+pub use state::{AfterSignoff, AgentState, AskedOf, CardState};
+pub use unlogged::{Detail, PoolHeard, Unlogged};
+pub use why::{Known, Unsaid, Why, why};
 
 /// What a step reads of its card besides its run.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,7 +35,9 @@ pub struct Situation {
     pub decided: Decided,
     /// The card's word on the gate.
     pub gate: Gate,
-    /// The platform's moves that the board would make of the card now, each whole, its target and its code, as the board offers them: its table opens each from the card's role under its holder, and the card carries what each follows.
+    /// The consult that stands on the card, if one does: the board settles it with the card's close, so that none stands on a closed card.
+    pub consult: Option<ConsultId>,
+    /// The platform's moves that the board would make of the card now, each whole, its target and its code, as the board offers them: its table opens each from the card's role under its holder, the card carries what each follows, and none carries the card past a yes that it lacks, its acceptance or its sign-off.
     pub offered: Vec<PlatformCommand>,
 }
 
@@ -74,6 +86,22 @@ impl Situation {
     /// Returns that the card's organisation is paused, where it is.
     pub(crate) fn paused(&self) -> Option<Reason> {
         self.paused.map(|_| Reason::Paused)
+    }
+}
+
+/// Returns whether `role` is one of an open card's: each but done and dropped, and none that the program does not know. Flow restates from board's page the two roles that close a card, to read whether a move leaves a last merge to follow.
+pub(crate) const fn of_an_open_card(role: &Open<Role>) -> bool {
+    match role {
+        Open::Known(
+            Role::Intake
+            | Role::WaitingForYes
+            | Role::WaitingToStart
+            | Role::Working
+            | Role::NeedsPerson
+            | Role::AwaitingSignoff
+            | Role::Landing,
+        ) => true,
+        Open::Known(Role::Done | Role::Dropped) | Open::Unknown(_) => false,
     }
 }
 

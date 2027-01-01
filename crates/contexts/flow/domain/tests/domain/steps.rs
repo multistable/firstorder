@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The table of steps: each row gives its step where it is the first that holds, and the step is a function of the run, the situation and the time.
 
+mod causes;
 mod kept;
+mod paused;
 mod reasons;
+mod why;
 
 use std::collections::BTreeMap;
 
@@ -10,12 +13,12 @@ use firstorder_flow_domain::{Begin, Decided, Run, Session, Situation, Step, Wake
 use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
-use wire::board::{Holder, Role, Why};
+use wire::board::{ConsultId, Holder, Role, Via, Why};
 use wire::flow::{Ending, Occasion};
 
 use crate::fixtures::{
-    Log, at, attempt, begun, claimed, declined, ended, held, into, next_step, paused, person,
-    sample, seq, session, situation, started, stopping, turn,
+    Log, at, attempt, begun, claimed, declined, ended, held, into, next_step, person, sample, seq,
+    session, situation, started, stopping, turn,
 };
 
 /// One case of the table: its name, its log, its situation, and the step that it expects.
@@ -27,6 +30,7 @@ fn turns_run() -> Vec<Case> {
     let stop = Step::Stop {
         turn: turn(1),
         attempt: attempt(1),
+        cause: None,
     };
     let held = held(situation(Role::Working));
     let telling = Log::default()
@@ -78,7 +82,29 @@ fn turns_run() -> Vec<Case> {
     ]
 }
 
-/// Returns the cases where no turn runs: the fifth row and those below it.
+/// Returns the case where an answering turn has ended and its consult stands still, on a card that the board also offers a move: the fifth row, above the seventh.
+fn answering_turns_ended() -> Vec<Case> {
+    let consult = ConsultId::numbered(70);
+    let log = Log::default()
+        .program(started(1, 1, Kind::Build))
+        .by(Via::Turn, 0, sample("consult.asked"))
+        .program(ended(1, 1, Ending::Completed))
+        .program(begun(2, 2, Kind::Investigate, Occasion::Consulted))
+        .person(0, sample("card.declined"))
+        .program(ended(2, 1, Ending::Completed));
+    vec![(
+        "a declined card whose consult stands still, offered `declined`",
+        log,
+        Situation {
+            consult: Some(consult),
+            offered: vec![into(Role::Dropped, Why::Declined)],
+            ..declined(Role::Intake)
+        },
+        Step::Unanswered { consult },
+    )]
+}
+
+/// Returns the cases where no turn runs: the sixth row and those below it.
 fn turns_settled() -> Vec<Case> {
     let lost = Log::default()
         .program(started(1, 1, Kind::Build))
@@ -161,7 +187,7 @@ fn turns_settled() -> Vec<Case> {
     ]
 }
 
-/// Returns the cases where no turn runs and the card waits for a line (of the log), though it owes a turn or hears news: the seventh and the tenth rows.
+/// Returns the cases where no turn runs and the card waits for a line (of the log), though it owes a turn or hears news: the eighth and the eleventh rows.
 fn cards_wait() -> Vec<Case> {
     let investigated = Log::default()
         .program(started(1, 1, Kind::Investigate))
@@ -190,11 +216,12 @@ fn cards_wait() -> Vec<Case> {
 
 /// Each row of the table of steps gives its step where it is the first row that holds, over the rows below it that also hold.
 ///
-/// Scenario: a build's turn, which no pool claimed, goes on a card that a person took, on one that no one holds, on a closed card and on a held one; it stops on a taken card; an investigation's turn tells a decline on a dropped card; a build's turn ended lost on a card that a person took; an investigated card is accepted short of the gate while held; a held card waits to start; a person took a card in intake that no turn worked; an investigated card that waits to start, gated with no yes, hears a comment; a done card hears a comment; an investigated card waits to start with no turn running; an accepted card in working has no build session; an investigated card waits for a yes and hears nothing. Five investigated cards wait to start while their build's turn 2 runs: one whose turn no pool has claimed; three whose turn's first attempt a pool claimed at noon, offered `begun` into working, into needs a person, or not at all; and one so claimed whose turn is stopping. The board offers `accepted` and `withdrawn` on the accepted card short of the gate, and `begun` on each card that waits to start where the case does not say otherwise. Each is asked its step a minute after noon.
+/// Scenario: a build's turn, which no pool claimed, goes on a card that a person took, on one that no one holds, on a closed card and on a held one; it stops on a taken card; an investigation's turn tells a decline on a dropped card; the answering turn of a card in intake ended, its consult stands still, and a person declined the card while it ran; a build's turn ended lost on a card that a person took; an investigated card is accepted short of the gate while held; a held card waits to start; a person took a card in intake that no turn worked; an investigated card that waits to start, gated with no yes, hears a comment; a done card hears a comment; an investigated card waits to start with no turn running; an accepted card in working has no build session; an investigated card waits for a yes and hears nothing. Five investigated cards wait to start while their build's turn 2 runs: one whose turn no pool has claimed; three whose turn's first attempt a pool claimed at noon, offered `begun` into working, into needs a person, or not at all; and one so claimed whose turn is stopping. The board offers `declined` on the declined card in intake, `accepted` and `withdrawn` on the accepted card short of the gate, and `begun` on each card that waits to start where the case does not say otherwise. Each is asked its step a minute after noon.
 ///
 /// Expected behavior:
 /// - the four going turns are stopped, though a turn runs and the first three cards also stand where a lower row waits or retires the run;
 /// - the stopping turn and the decline's telling wait for their ends, for no time, since no pool claimed them;
+/// - the declined card says that its consult went unanswered, though it is offered a move into dropped;
 /// - the lost turn's card is handed on, though a person took it;
 /// - the accepted card is moved into waiting to start, for `accepted`, though it is held;
 /// - the held card that waits to start waits, though it is offered `begun`;
@@ -208,6 +235,7 @@ fn cards_wait() -> Vec<Case> {
 fn each_row_gives_its_step_where_it_is_the_first_that_holds() {
     for (name, log, situation, expected) in turns_run()
         .into_iter()
+        .chain(answering_turns_ended())
         .chain(turns_settled())
         .chain(begun_as_offered())
         .chain(cards_wait())
@@ -249,6 +277,7 @@ fn a_hold_of_turns_stops_a_closed_cards_telling_until_it_lifts() {
         Step::Stop {
             turn: turn(2),
             attempt: attempt(1),
+            cause: None,
         }
     );
     assert_eq!(
@@ -271,61 +300,6 @@ fn a_hold_of_turns_stops_a_closed_cards_telling_until_it_lifts() {
     assert_eq!(
         next_step(&investigated.run(), &held(situation(Role::Done)), at(60)),
         Step::Retire
-    );
-}
-
-/// An organisation's pause stops a turn that is going, a closed card's telling too, and changes no other step: what people did to a card is still taken, and a turn that is owed is decided as ever, since it is its offer that the pause keeps back.
-///
-/// Scenario: in a paused organisation, a minute after noon, an investigated card's build is going; an investigated card that was declined and dropped has its telling going; an investigated card's build is stopping; an investigated card short of the gate was accepted, and is offered `accepted`; a done card owes nothing; and a card in intake was worked by no turn.
-///
-/// Expected behavior:
-/// - the build and the telling are stopped, turn 2 at its first attempt;
-/// - the stopping turn waits for its end;
-/// - the accepted card is moved into waiting to start, and the done card retires its run;
-/// - the card in intake is to begin its first turn, an investigation.
-#[test]
-fn a_pause_stops_a_going_turn_and_changes_no_other_step() {
-    let investigated = Log::default()
-        .program(started(1, 1, Kind::Investigate))
-        .program(ended(1, 1, Ending::Completed));
-    let build = investigated.clone().program(started(2, 2, Kind::Build));
-    let telling = investigated
-        .clone()
-        .person(0, sample("card.declined"))
-        .program(begun(2, 1, Kind::Investigate, Occasion::Declined));
-    let accepted = Situation {
-        offered: vec![into(Role::WaitingToStart, Why::Accepted)],
-        ..situation(Role::WaitingForYes)
-    };
-    let decided = |log: Log, card| next_step(&log.run(), &paused(card), at(60));
-
-    let stop = Step::Stop {
-        turn: turn(2),
-        attempt: attempt(1),
-    };
-    assert_eq!(decided(build.clone(), situation(Role::Working)), stop);
-    assert_eq!(decided(telling, declined(Role::Dropped)), stop);
-    assert_eq!(
-        decided(build.program(stopping(2, 1)), situation(Role::Working)),
-        Step::Wait { until: None }
-    );
-    let heard_yes = investigated.clone().person(0, sample("card.accepted"));
-    assert_eq!(
-        decided(heard_yes, accepted),
-        Step::Move {
-            to: Role::WaitingToStart,
-            why: Why::Accepted,
-        }
-    );
-    assert_eq!(decided(investigated, situation(Role::Done)), Step::Retire);
-    assert_eq!(
-        decided(Log::default(), situation(Role::Intake)),
-        Step::Begin(Begin {
-            turn: turn(1),
-            session: session(1),
-            kind: Kind::Investigate,
-            occasion: Occasion::First,
-        })
     );
 }
 
@@ -372,7 +346,7 @@ fn built(order: [u32; 3], wakes: [(u64, u32); 3]) -> Run {
         let kept = Session {
             kind: Open::Known(kind),
             read_through: None,
-            last_start: seq(u64::from(n) * 2),
+            last_start: Some(seq(u64::from(n) * 2)),
         };
         (session(n), kept)
     };

@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# What each command that a turn sends to its own card is answered, by the turn's kind: `ok`, or the code of the refusal.
+#
+# Nothing at the endpoint says who may send what. `not_permitted` and `person_only` are access's: the kind's table does not hold the act, which is, of `person_only`, a person's own. `person_acceptance`, `not_yours` and `bad_ref` are the board's: a move into waiting to start accepts the card, which a person does; only a connector says that an ask was shown; only a build asks an investigation; and no file is stored that could be attached. An investigation's `bad_request` is the board's too: by the policy in force it may read private data, so its words are held, and these have no private form; and it then finds no tag to remove and no link to take away, since it made neither. A command that is added stands here once somebody says what a turn of each kind is answered to it.
+#
+# The tests `each_act_of_a_build_on_a_card_is_answered_as_the_golden_file_says` and `each_act_of_an_investigation_on_a_card_is_answered_as_the_golden_file_says` send those before `comment`, in this order but for the move, which comes last; `each_thing_that_a_build_writes_on_its_card_is_answered_as_the_golden_file_says` and `each_thing_that_an_investigation_writes_on_its_card_is_answered_as_the_golden_file_says` send `comment` and those after it. The file `commands.rs` says what each holds.
+
+# command | build | investigation
+create | not_permitted | bad_request
+edit | not_permitted | not_permitted
+move | ok | person_acceptance
+accept | person_only | person_only
+decline | person_only | person_only
+close | not_permitted | not_permitted
+reopen | not_permitted | not_permitted
+split | ok | not_permitted
+take | not_permitted | not_permitted
+hand-back | not_permitted | not_permitted
+assign | not_permitted | not_permitted
+set-owner | not_permitted | not_permitted
+comment | ok | ok
+edit-comment | ok | bad_request
+withdraw-comment | ok | ok
+note | ok | ok
+tag | ok | bad_request
+untag | ok | no_tag
+pause | not_permitted | not_permitted
+resume | not_permitted | not_permitted
+link | ok | bad_request
+unlink | ok | no_link
+attach | bad_ref | bad_ref
+ask | ok | ok
+answer | not_permitted | not_permitted
+withdraw-ask | ok | ok
+confirm-shown | not_yours | not_yours
+check | ok | not_permitted
+waive | person_only | person_only
+proof | ok | not_permitted
+consult | ok | not_yours

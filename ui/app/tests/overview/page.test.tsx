@@ -31,8 +31,9 @@ const STATES = [
 /**
  * Each state of Overview is drawn as its signed board draws it, at both widths.
  *
- * Scenario: each of the six states that were signed at a desk and on a phone is drawn from the data of
- * its board, at both widths. The projects are given in another order than their rows.
+ * Scenario: each of the six states that were signed at a desk and on a phone, and that the page draws whole,
+ * is drawn from the data of its board, at both widths. The projects are given in another order than their
+ * rows.
  *
  * Expected behavior:
  * - the page has every element and every text of the board, in its order, and no other.
@@ -55,27 +56,90 @@ test("the page that is being read is drawn as its signed board draws it", () => 
 });
 
 /**
- * A reader who may not connect a repository sees the first day without its press, and no word more.
+ * A reader who is given nowhere to connect a repository is not told to, and has no press for it.
  *
  * Scenario: the first day is drawn for a reader whose port gives no address to connect one at.
  *
  * Expected behavior:
- * - the page is the board's, but for the press and the line that holds it.
+ * - the page is the board's, but for the press and the line that holds it, and but that its sentence ends before
+ *   it says what to connect.
  */
-test("the first day has no press for one who may not connect a repository", () => {
-  const port: OverviewPort = {
-    ...firstDay,
-    stands: { kind: "first-day", project: "Platform", connect: undefined },
-  };
-  const press = ["p .row", "a .k-button", '"Connect a repository"'];
+test("the first day says no more than that nothing is at work where there is nowhere to connect", () => {
+  const port: OverviewPort = { ...firstDay, stands: { kind: "first-day" } };
+  const ends = [
+    '"Nothing is at work yet: connect a repository, and Platform can take its first piece."',
+    "p .row",
+    "a .k-button",
+    '"Connect a repository"',
+  ];
   const board = boardAt("overview-14-day-one", 1440);
 
-  expect(board.slice(-3)).toEqual(press);
-  expect(pageAs(framed(port, "desk"))).toEqual(board.slice(0, -3));
+  expect(board.slice(-4)).toEqual(ends);
+  expect(pageAs(framed(port, "desk"))).toEqual([
+    ...board.slice(0, -4),
+    '"Nothing is at work yet."',
+  ]);
 });
 
 /** The asks of the ordinary day. */
 const ASKS = today.stands.kind === "today" ? today.stands.asks : [];
+
+/** A calm day with no project that has an open piece, as a port gives it, but for what is given of it. */
+function dayOf(given: Partial<Today>): OverviewPort {
+  return { ...calm, stands: { kind: "today", asks: [], projects: [], ...given } };
+}
+
+/**
+ * The page says that nothing needs its reader only where that is so, and draws no table of nothing.
+ *
+ * Scenario: a day is drawn on which no project has an open piece: one with nothing that waits, and one where
+ * something waits that the reader has no words of.
+ *
+ * Expected behavior:
+ * - the first says that nothing needs the reader, and has no section Projects;
+ * - the second says nothing of it, and its ground is lit, as where an ask stands.
+ */
+test("a day on which something waits without words never says that nothing does", () => {
+  const [calmly, unsaid] = [dayOf({}), dayOf({ unsaid: true })].map((port) => framed(port, "desk"));
+
+  expect([calmly, unsaid].map((page) => partsAs(page, "sheet"))).toEqual([
+    [["main .sheet", "p .k-text-m .now", '"Nothing needs you."']],
+    [["main .sheet"]],
+  ]);
+  expect([calmly, unsaid].map((page) => partsAs(page, "k-board")[0]?.[0])).toEqual([
+    expect.stringContaining("data-lit=no"),
+    expect.stringContaining("data-lit=yes"),
+  ]);
+});
+
+/**
+ * Where the server answered nothing from the first, the page says that it is offline, and nothing of a day.
+ *
+ * Scenario: the page is drawn as it is read for the first time, out of reach of the server, for a reader who is
+ * not known yet.
+ *
+ * Expected behavior:
+ * - the line under the bar says Offline, with no instant, and has its press; the page holds nothing beneath;
+ * - the bar has no organisation's name and nobody's initials.
+ */
+test("a page that was never read says that it is offline, and no more", () => {
+  const port: OverviewPort = {
+    ...reading,
+    organisation: undefined,
+    reader: undefined,
+    inForce: { kind: "out-of-reach", read: undefined, tryAgain: vi.fn<() => void>() },
+  };
+  const page = framed(port, "desk");
+
+  expect(
+    partsAs(page, "cell")
+      .at(-1)
+      ?.filter((one) => one.startsWith('"')),
+  ).toEqual(['"·"', '"Offline"']);
+  expect(partsAs(page, "sheet")).toEqual([["main .sheet"]]);
+  expect(partsAs(page, "k-who")).toEqual([]);
+  expect(partsAs(page, "k-mono-title")).toEqual([["span .k-mono-title"]]);
+});
 
 /** Returns the page of a day with as many of the ordinary day's asks as are told. */
 function asked(many: number): string {
@@ -113,6 +177,7 @@ function project(name: string, waiting: number, person: number): Project {
 function askOf(name: string, at: number): Asked {
   return {
     ask: String(at),
+    card: `c-${String(at)}`,
     project: name.toLowerCase(),
     thing: { kind: "piece", key: "SRC-1", title: "Find an order by its buyer", href: "/SRC-1" },
     wants: { kind: "sign-off" },
@@ -185,38 +250,83 @@ test("the line under the bar says the day where it is not today", () => {
   expect(words[1]).toContain('"showing 9\u00A0Dec\u00A015:06"');
 });
 
+/** The words of an answer's mark as its signed board writes them, and as the page does: with a space that does not break before the dot, as on the design system's own board of that mark. */
+const ON_ITS_WAY = ['"sign-off · sending"', '"sign-off\u00A0· sending"'] as const;
+
 /**
- * A refusal stands under the ask whose answer was refused, and says what the server wrote and no word of the
- * page's.
+ * An answer on its way is drawn as its signed board draws it, but for a space that does not break.
+ *
+ * Scenario: the page is drawn at a desk while the sign-off, the first of its asks, is sending. No signed
+ * board draws that on a phone.
+ *
+ * Expected behavior:
+ * - the page has every element and every text of the board, in its order, and no other, but that the dot of
+ *   the mark's words never opens a line.
+ */
+test("an answer on its way is drawn as its signed board draws it, but for a space that does not break", () => {
+  const sending = still(undefined, { sending: { at: "limits-sign-off", act: "sign-off" } });
+  const [signed, built] = ON_ITS_WAY;
+  const board = boardAt("overview-40-sending", 1440);
+
+  expect(pageAs(framed(today, "desk", sending))).toEqual(board.with(board.indexOf(signed), built));
+});
+
+/** The board of an answer that came too late, and the one sentence of it that no page draws: what to do next, which the server writes for a program. */
+const TOO_LATE = ["overview-42-refused", '"Its question has changed."'] as const;
+
+/**
+ * An answer that came too late is drawn as its signed board draws it, but for one sentence.
+ *
+ * Scenario: the page is drawn at both widths where the sign-off, the first of its asks, was refused since the
+ * piece moved on, and where it can be read again.
+ *
+ * Expected behavior:
+ * - the page has every element and every text of the board, in its order, and no other, but for the sentence
+ *   of what to do next, which it leaves out, and but that the refusal is read out as it comes.
+ */
+test("an answer that came too late is drawn as its signed board draws it, but for what to do next", () => {
+  const refused = {
+    message: "The piece moved on before your answer arrived.",
+    code: "stale",
+    class: "conflict",
+  };
+  const port: OverviewPort = { ...today, readAgain: vi.fn<() => void>() };
+  const late = still(undefined, { refusal: { at: "limits-sign-off", refused } });
+  const [name, next] = TOO_LATE;
+  const boards = ([1440, 390] as const).map((width) => {
+    const board = boardAt(name, width);
+    const at = board.indexOf(next);
+    return board.toSpliced(at, 1).with(at - 3, "p .k-text-s .now role=alert");
+  });
+
+  expect([pageAs(framed(port, "desk", late)), pageAs(framed(port, "phone", late))]).toEqual(boards);
+});
+
+/**
+ * A refusal stands in the ask whose answer was refused, beneath its question where that may be answered
+ * still, and says what the server wrote and no word of the page's.
  *
  * Scenario: the page is drawn with a refusal of the acceptance, which is the second of its asks.
  *
  * Expected behavior:
- * - the page holds one alert more than the page without it, whose words are the refusal's own;
- * - it stands right under that ask, after its two answers and before the next ask.
+ * - the page is as it was without it, but for one line after that of the ask's own: the refusal's message in
+ *   bold and its code, which is read out. Its answers stand, and the other asks are as they were.
  */
-test("a refusal stands under the ask whose answer was refused", () => {
+test("a refusal stands in the ask whose answer was refused", () => {
   const refused = { message: "The plan was revised since.", code: "stale_revision" };
-  const alert = [
-    "li",
-    "div role=alert",
-    "div .k-problem",
-    "div .k-problem-head",
-    "span .k-problem-title",
-    '"The plan was revised since."',
-    "span .k-problem-meta",
-    '"stale_revision"',
-  ];
-  const page = pageAs(
-    framed(today, "desk", still(undefined, { at: "postgres-revision-4", refused })),
-  );
-  const stands = page.indexOf("div role=alert") - 1;
+  const refusal = { at: "postgres-revision-4", refused };
+  const without = pageAs(framed(today, "desk"));
+  const line = without.findIndex((one) => one.startsWith('"The suite ran clean on 17'));
 
-  expect(page.slice(stands, stands + alert.length)).toEqual(alert);
-  expect(page.toSpliced(stands, alert.length)).toEqual(pageAs(framed(today, "desk")));
-  expect(page.slice(0, stands).filter((line) => line === "li .k-item")).toHaveLength(2);
-  expect([page[stands - 1], page[stands + alert.length]]).toEqual([
-    '"Ask for changes"',
-    "li .k-item",
-  ]);
+  expect(pageAs(framed(today, "desk", still(undefined, { refusal })))).toEqual(
+    without.toSpliced(
+      line + 1,
+      0,
+      "p .k-text-s .now role=alert",
+      "b",
+      '"The plan was revised since."',
+      "span .k-mono-s .note",
+      '"stale_revision"',
+    ),
+  );
 });

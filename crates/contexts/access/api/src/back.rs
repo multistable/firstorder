@@ -60,8 +60,9 @@ where
     };
     let mut answer = sent_to(FIRST_PAGE)?;
     let headers = answer.headers_mut();
-    headers.append(SET_COOKIE, Cookie::SignIn.given(&held, SignIn::LASTS)?);
-    headers.append(SET_COOKIE, Cookie::Request.taken_back()?);
+    let sign_in = parts.signs_in.public.sign_in();
+    headers.append(SET_COOKIE, sign_in.given(&held, SignIn::LASTS)?);
+    headers.append(SET_COOKIE, Cookie::REQUEST.taken_back()?);
     Ok(answer)
 }
 
@@ -83,7 +84,7 @@ fn read(query: Option<&str>, brought: &mut Brought) -> Result<(), NotBack> {
 
 /// Returns the secret of the request to sign in that the browser of `headers` keeps; none where it shows none, or a text that is none.
 fn secret(headers: &HeaderMap) -> Option<Secret> {
-    Secret::read(Cookie::Request.shown(headers)?).ok()
+    Secret::read(Cookie::REQUEST.shown(headers)?).ok()
 }
 
 /// Signs in the person who comes back by `back`, which brings `code`, and returns what their browser is to hold of the sign-in, which is kept.

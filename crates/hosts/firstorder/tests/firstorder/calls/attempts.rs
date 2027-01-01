@@ -12,12 +12,14 @@ use ring::rand::SystemRandom;
 use ring::signature::KeyPair;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use wire::Sample as _;
+use wire::access::{KeyId, Signature};
 use wire::flow::WorkOrder;
+use wire::{AttemptText, Sample as _};
 
 use super::{CARD, by, http, pairs};
 use crate::by_hand;
 use crate::endpoints::runners;
+use crate::launched::signing::EnginesKey;
 use crate::serve::signing_key;
 
 /// An end that no test's token reaches.
@@ -41,11 +43,14 @@ pub(crate) async fn lease(test: &TestDatabase) -> LeaseNumber {
     hold_lease(&cell, None).await.unwrap().unwrap().number
 }
 
-/// Offers the attempt of [`order`] in the organisation `org` on `test`, for the lease numbered `lease`.
+/// Offers the attempt of [`order`] in the organisation `org` on `test`, for the lease numbered `lease`, its order signed by an engine's key drawn for it, which no front knows.
 pub(crate) async fn offered(test: &TestDatabase, lease: LeaseNumber, org: &str) {
     let bound = access_infrastructure::bound(test.database().clone(), &org.parse().unwrap());
     let attempts = PostgresAttempts::new(bound.clone());
-    assert!(by_hand::offered(&bound, &attempts, lease, &order(org)).await);
+    let key = EnginesKey::drawn();
+    let signs = async |text| key.signs(text);
+    let signed = by_hand::offered(&bound, &attempts, lease, &order(org), signs).await;
+    assert!(signed.is_some());
 }
 
 /// Registers a runner of the pool `main` of the organisation `org` at `listen`, by `pool`, that pool's token, has it claim the one attempt that is offered, and returns the claim as the answer hands it, with the attempt's `work_order` and its `attempt_token`.
@@ -70,8 +75,12 @@ pub(crate) fn signed(org: &str, card: &str, ends: &str) -> String {
     let named = format!(r#"{{"crv":"P-256","kty":"EC","x":"{x}","y":"{y}"}}"#);
     let id = URL_SAFE_NO_PAD.encode(Sha256::digest(named));
     let says = json!({ "card": card, "turn": 1, "attempt": 1, "kind": "build", "ends": ends });
-    let says = URL_SAFE_NO_PAD.encode(says.to_string());
-    let text = format!("fo_attempt_{org}_{id}.{says}");
-    let signature = key.sign(&SystemRandom::new(), text.as_bytes()).unwrap();
-    format!("{text}.{}", URL_SAFE_NO_PAD.encode(signature.as_ref()))
+    let text = AttemptText {
+        organisation: org.parse().unwrap(),
+        key: KeyId::read(&id).unwrap(),
+        says: says.to_string().into_bytes(),
+    };
+    let signature = key.sign(&SystemRandom::new(), text.covered().as_bytes());
+    let signature = signature.unwrap().as_ref().try_into().unwrap();
+    text.signed(&Signature::new(signature))
 }

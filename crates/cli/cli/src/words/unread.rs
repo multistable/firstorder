@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why a form does not take a line, as a value: its sentence and its facts, which a usage refusal says; and the flags that a line gives together or not at all, or never beside one value of another.
+//! Why a form does not take a line, as a value: its sentence and its facts, which a usage refusal says; the flags that a line gives together or not at all, or never beside one value of another; and the fields of a value of JSON that the program does not read.
+
+use std::collections::BTreeSet;
 
 use serde_json::{Map, Value};
 
@@ -30,7 +32,7 @@ pub(crate) enum Unread {
         /// Whether the flag stands alone, and takes no value.
         alone: bool,
     },
-    /// A flag is given twice.
+    /// A flag is given twice that a line gives once.
     Twice(&'static str),
     /// A flag that takes a value is the last word, with none after it.
     NoValue(&'static str),
@@ -144,7 +146,7 @@ impl Form {
     pub(super) fn held_apart(&self, given: &Given<'_>) -> Result<(), Unread> {
         let barred = |flag: &Flag| {
             let (other, value) = flag.barred?;
-            let both = given.value(flag.name).is_some() && given.value(other) == Some(value);
+            let both = given.gave(flag.name) && given.value(other) == Some(value);
             both.then_some(Unread::Barred {
                 flag: flag.name,
                 other,
@@ -200,7 +202,7 @@ impl Unread {
                 "This line gives `{flag}` a value in one word with it, and `{command}` takes it alone."
             ),
             Self::Twice(flag) => {
-                format!("This line gives `{flag}` twice, and `{command}` takes each flag once.")
+                format!("This line gives `{flag}` twice, and `{command}` takes it once.")
             }
             Self::NoValue(flag) => {
                 format!("This line gives `{flag}` no value, and `{command}` takes one after it.")
@@ -294,5 +296,29 @@ impl Unread {
             .into_iter()
             .map(|(key, value)| (key.to_owned(), value))
             .collect()
+    }
+}
+
+/// Returns the path of each field that `given`, a value of JSON that a line gives, holds and `read`, the same value as the program read it and wrote it again, lacks, as `said.ran.skipped`: what the program would drop in silence. A name that is not written as the published language writes one, in lower-case letters and `_`, is left out, since it may be a card's words; and so is a field that is null, which says nothing.
+pub(crate) fn fields_unread(given: &Value, read: &Value) -> BTreeSet<String> {
+    let named = |name: &str| name.chars().all(|mark| matches!(mark, 'a'..='z' | '_'));
+    match (given, read) {
+        (Value::Object(given), Value::Object(read)) => given
+            .iter()
+            .flat_map(|(name, value)| match read.get(name) {
+                Some(read) => fields_unread(value, read)
+                    .iter()
+                    .map(|under| format!("{name}.{under}"))
+                    .collect(),
+                None if named(name) && !value.is_null() => vec![name.clone()],
+                None => Vec::new(),
+            })
+            .collect(),
+        (Value::Array(given), Value::Array(read)) => given
+            .iter()
+            .zip(read)
+            .flat_map(|(given, read)| fields_unread(given, read))
+            .collect(),
+        (_, _) => BTreeSet::new(),
     }
 }

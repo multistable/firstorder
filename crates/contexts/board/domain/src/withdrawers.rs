@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who may withdraw a card: the one home of the answer, which the judgement of a move, that of a citation and the fold all ask.
+//! Who may withdraw a card: the one home of the answer, which the judgement of a move and the fold both ask.
 
 use wire::board::ActorId;
 

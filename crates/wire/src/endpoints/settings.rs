@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The endpoint of an organisation's settings: its path, where a router mounts it, and its row of the table.
 
-use super::table::{Address, Answers, Asks, Endpoint, Method, Shape, Takes};
+use super::table::{
+    Address, Answers, Asks, Endpoint, Method, PEOPLE_AND_AUTOMATIONS, Shape, Takes,
+};
 use crate::access::Permission;
 use crate::object::SettingsSpec;
 
@@ -19,7 +21,9 @@ pub(super) const ROWS: &[Endpoint] = &[Endpoint {
     collection: SettingsSpec::COLLECTION,
     act: "read",
     address: SETTINGS_AT,
-    asks: Asks::Permission(Permission::SettingsRead),
+    answers_as: "settings",
+    asks: Asks::one(Permission::SettingsRead),
+    opened_by: PEOPLE_AND_AUTOMATIONS,
     query: &[],
     takes: Takes::Nothing,
     answers: Answers::Envelope(Shape {
@@ -27,4 +31,5 @@ pub(super) const ROWS: &[Endpoint] = &[Endpoint {
         definition: "Answered",
     }),
     says: "Reads an organisation's settings: what the organisation wrote of them, and each value in force that it left out, with where that value comes from. The generation stays 1 while no write of the settings is taken, so the etag alone tells two states of them apart.",
+    sent_by: None,
 }];

@@ -13,32 +13,30 @@ use wire::endpoints::FEED_AT;
 
 use crate::Stores;
 use crate::answer::Stop;
-use crate::mounted::{entered, mounted};
+use crate::mounted::{Parts, entered, mounted};
 use crate::read::page;
 
-/// Returns the feed's endpoint alone, with no answer of its own to any other path. `stores` makes an organisation's stores, as [`endpoints`](crate::endpoints) says.
-pub(crate) fn endpoints<S, A, M>(stores: M) -> Router
+/// Returns the feed's endpoint alone, with no answer of its own to any other path. `parts` is what each of the board's endpoints answers on.
+pub(crate) fn endpoints<S, A, M>(parts: Parts<M>) -> Router
 where
     S: Store + Send + Sync + 'static,
-    A: access::Store<Unit = S::Unit> + Send + Sync + 'static,
+    A: access::SignIns<Unit = S::Unit> + Send + Sync + 'static,
     M: Fn(&OrganisationId) -> Stores<S, A> + Clone + Send + Sync + 'static,
 {
-    mounted(
-        FEED_AT,
-        |_| "feed",
-        move |asked, org, request| page_of(stores, asked, org, request),
-    )
+    mounted(FEED_AT, move |asked, org, request| {
+        page_of(parts, asked, org, request)
+    })
 }
 
 /// Reads the page of the feed of the organisation that `org` names that the query of `request` asks for, and returns the answer to what was `asked`, which is the page's lines and no envelope.
-async fn page_of<S: Store, A: access::Store<Unit = S::Unit>>(
-    stores: impl Fn(&OrganisationId) -> Stores<S, A>,
+async fn page_of<S: Store, A: access::SignIns<Unit = S::Unit>>(
+    parts: Parts<impl Fn(&OrganisationId) -> Stores<S, A>>,
     asked: Asked,
     org: String,
     request: Request,
 ) -> Result<Response, Stop> {
     let (head, _) = request.into_parts();
-    let entered = entered(stores, &asked, &org, &head.headers).await?;
+    let entered = entered(&parts, &asked, &org, &head.headers).await?;
     let (after, card) = page(head.uri.query())?;
     let by = entered.judged().await?;
     let (board, access) = (&by.board, &by.access);

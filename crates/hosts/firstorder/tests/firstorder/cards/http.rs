@@ -64,7 +64,7 @@ impl Canned {
 }
 
 /// Returns the request that `connection` sends, once it was answered `answer`.
-pub(super) fn answered(connection: &mut (impl Read + Write), answer: &[u8]) -> Vec<u8> {
+pub(crate) fn answered(connection: &mut (impl Read + Write), answer: &[u8]) -> Vec<u8> {
     let asked = request(connection);
     // A client that reads no further than its bound may close the connection before the whole answer is written.
     connection.write_all(answer).ok();
@@ -334,19 +334,26 @@ fn what_is_no_envelope_is_refused_by_its_status() {
     assert_eq!(called, Err(ErrorKind::WouldBlock));
 }
 
-/// A call that nothing answers is `away`: where nothing listens, and where the connection ends before any answer.
+/// A call that nothing answers is `away`: where nothing listens, where the name of the address is not found, and where the connection ends before any answer.
 ///
-/// Scenario: the client reads a card at an address where nothing listens, and from a listener that reads the request and closes the connection with no answer.
+/// Scenario: the client reads a card at an address where nothing listens; at one of a name under `.invalid`, which the internet's own rules give to nobody, so that no lookup finds it, whoever the machine asks; and from a listener that reads the request and closes the connection with no answer.
 ///
 /// Expected behavior:
-/// - each is `away`, naming the address, with the fix to read the card again.
+/// - each is `away`, naming the address, with the fix to read the card again;
+/// - the first two say by their reason, `no_connection`, that nothing took the call, and the third gives no reason.
 #[test]
 fn a_call_that_nothing_answers_is_away() {
     let listener = Canned::answering(b"");
     let ended = listener.address.clone();
 
-    for address in [nowhere(), ended] {
-        let stop = Client::new(&http(&address)).card("ABC-1").unwrap_err();
+    for (address, reason) in [
+        (nowhere(), Some("no_connection")),
+        ("https://board.invalid".to_owned(), Some("no_connection")),
+        (ended, None),
+    ] {
+        // No call gets as far as a certificate, so none is believed, and the machine's store is not read.
+        let http = Http::believing(server(&address), CALL, b"");
+        let stop = Client::new(&http).card("ABC-1").unwrap_err();
 
         let said = said(&stop);
         assert_eq!(said["error"]["code"], "away", "{said}");
@@ -356,6 +363,7 @@ fn a_call_that_nothing_answers_is_away() {
             "{said}"
         );
         assert_eq!(said["fix"], "Read the card again once the server answers.");
+        assert_eq!(stop.refusal.reason(), reason, "{said}");
     }
     listener.asked();
 }
@@ -460,7 +468,7 @@ fn what_answers_in_no_http_or_past_the_bound_is_no_envelope() {
 /// Scenario: the client, with a bound of 200 ms, reads a card from a listener that takes connections and never answers.
 ///
 /// Expected behavior:
-/// - the call is `away`, with the fix to read the card again;
+/// - the call is `away`, for the reason `late`, and says the seconds of its bound, with the fix to read the card again;
 /// - it ends, at a bound far under the runner's limit, which ends a call that no bound would end, and fails it.
 #[test]
 fn a_call_is_bounded_where_a_listener_never_answers() {
@@ -471,10 +479,18 @@ fn a_call_is_bounded_where_a_listener_never_answers() {
         .card("ABC-1")
         .unwrap_err();
 
-    assert_eq!(said(&stop)["error"]["code"], "away", "{}", said(&stop));
     assert_eq!(
-        stop.fix.as_deref(),
-        Some("Read the card again once the server answers.")
+        said(&stop),
+        json!({
+            "error": {
+                "code": "away",
+                "class": "transient",
+                "message": format!("The server at `{address}` did not answer in 0.2 seconds."),
+                "retryable": true,
+                "reason": "late",
+            },
+            "fix": "Read the card again once the server answers.",
+        })
     );
     drop(silent);
 }

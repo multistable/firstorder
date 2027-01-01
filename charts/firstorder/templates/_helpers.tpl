@@ -83,21 +83,32 @@ and the mount of the one volume, `secrets`, that holds them. */ -}}
   readOnly: true
 {{- end -}}
 
-{{- /* That volume, for a part that is given one secret, `.ref`, one key of a Secret that exists:
-its key alone, as the file `.name`. */ -}}
-{{- define "firstorder.secret.volume" -}}
+{{- /* That volume, made of the keys and the secrets that one part alone is given: a list, each with
+its value, `.ref`, one key of a Secret that exists, and the file that it is given as, `.name`; one
+whose value is not given is passed over. The program reads a key that it signs with from a file of
+root's only where root alone writes it, and one group alone may read it beside root. So each file's
+mode is 0440, written as the decimal 288, since readers of YAML differ on a number that opens with
+0; and the pod names its own group as `fsGroup`. */ -}}
+{{- define "firstorder.secrets.volume" -}}
 - name: secrets
-  secret:
-    secretName: {{ .ref.secret | quote }}
-    items:
-      - key: {{ .ref.key | quote }}
-        path: {{ .name }}
+  projected:
+    defaultMode: 288
+    sources:
+      {{- range $file := . }}
+      {{- with $file.ref }}
+      - secret:
+          name: {{ .secret | quote }}
+          items:
+            - key: {{ .key | quote }}
+              path: {{ $file.name }}
+      {{- end }}
+      {{- end }}
 {{- end -}}
 
-{{- /* Fails the render where a key or a secret of the front's, or the engine's secret, names the key
-of a Secret that another value names too, since one workload would then be given what another holds,
-or the front one key for two things. A value that is not given names none, and is passed over. Where
-two database roles share one, `firstorder.database.own-logins` says so. */ -}}
+{{- /* Fails the render where a key or a secret of a part's names the key of a Secret that another
+value names too, since one workload would then be given what another holds, or one key for two
+things. A value that is not given names none, and is passed over. Where two database roles share
+one, `firstorder.database.own-logins` says so. */ -}}
 {{- define "firstorder.secrets.own" -}}
 {{- $roles := .Values.database.roles -}}
 {{- $given := list
@@ -107,6 +118,7 @@ two database roles share one, `firstorder.database.own-logins` says so. */ -}}
   (list "front.signingKey" .Values.front.signingKey)
   (list "front.checkingKey" .Values.front.checkingKey)
   (list "front.deliverySecret" .Values.front.deliverySecret)
+  (list "engine.orderSigningKey" .Values.engine.orderSigningKey)
   (list "engine.clientSecret" .Values.engine.clientSecret) -}}
 {{- range $at, $later := $given -}}
 {{- $ref := index $later 1 -}}

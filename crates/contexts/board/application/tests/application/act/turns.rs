@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The lines of a card's turn, given to an act in a unit that its caller opened: each written as given, in order, by the platform's actor, through the store run as the platform's database role, and by no store run as the callers'.
 
-use board_infrastructure::PostgresStore;
-use board_infrastructure::testing::{DatabaseRole, Empty, bound_to};
+use std::collections::BTreeMap;
+
 use firstorder_board_application::{
     Act, Card, Failure, Store, TurnLine, act, begin, finish, lock, replay,
 };
 use wire::Open;
-use wire::access::Kind;
-use wire::board::{ActorId, Seq, Via};
+use wire::access::{Classification, Kind};
+use wire::board::{ActorId, ConsultId, ConsultUnanswered, Seq, UnansweredWhy, Via};
 use wire::flow::{
     AttemptClaimed, AttemptLost, AttemptNumber, AttemptStarted, CardHandedOn, Ending, Loss,
     Occasion, SessionNumber, Spend, TurnEnded, TurnNumber, TurnStarted, TurnStopping, UsdMicros,
@@ -16,7 +16,7 @@ use wire::flow::{
 use wire::log::Event;
 
 use super::folded;
-use crate::given::{card, create, head, judging, kept, sent};
+use crate::given::{card, create, head, judging, kept, platforms, sent};
 
 /// Returns the platform's actor.
 fn platform() -> ActorId {
@@ -30,8 +30,8 @@ fn spend(n: u64) -> Spend {
     }
 }
 
-/// Returns the lines of a whole turn, a line of each case, with the event that each is to write: it starts; a pool claims its first attempt, which is heard to run and crashes; the program asks its second to stop, led to it by the line `cause`; it ends, stopped; and the card is handed on.
-fn whole(cause: Option<Seq>) -> [(TurnLine, Event); 7] {
+/// Returns the lines of a whole turn, a line of each case, with the event that each is to write: it starts; a pool claims its first attempt, which is heard to run and crashes; the program asks its second to stop, led to it by the line `cause`; it ends, stopped; the card is handed on; and a consult, which no card here holds, goes unanswered.
+fn whole(cause: Option<Seq>) -> [(TurnLine, Event); 8] {
     let turn = TurnNumber::FIRST;
     let attempt = AttemptNumber::FIRST;
     let started = TurnStarted {
@@ -39,6 +39,7 @@ fn whole(cause: Option<Seq>) -> [(TurnLine, Event); 7] {
         session: SessionNumber::FIRST,
         kind: Open::Known(Kind::Build),
         occasion: Open::Known(Occasion::First),
+        may_read: Some(Open::Known(Classification::Internal)),
     };
     let claimed = AttemptClaimed {
         turn,
@@ -67,6 +68,10 @@ fn whole(cause: Option<Seq>) -> [(TurnLine, Event); 7] {
     let handed_on = CardHandedOn {
         reason: "The turn was lost.".to_owned(),
     };
+    let unanswered = ConsultUnanswered {
+        consult: ConsultId::numbered(0xc001),
+        why: UnansweredWhy::NoSlot.into(),
+    };
     [
         (
             TurnLine::Started(started.clone()),
@@ -90,6 +95,10 @@ fn whole(cause: Option<Seq>) -> [(TurnLine, Event); 7] {
             TurnLine::HandedOn(handed_on.clone()),
             Event::CardHandedOn(handed_on),
         ),
+        (
+            TurnLine::Unanswered(unanswered.clone()),
+            Event::ConsultUnanswered(unanswered),
+        ),
     ]
 }
 
@@ -102,23 +111,15 @@ fn turn<'a>(card: &'a Card, lines: &'a [TurnLine]) -> Act<'a> {
     }
 }
 
-/// Returns the store of `empty` run as the platform's database role.
-pub(super) fn platforms(empty: &Empty) -> PostgresStore {
-    PostgresStore::new(bound_to(
-        empty.as_role(DatabaseRole::Platform),
-        &"test".parse().unwrap(),
-    ))
-}
-
-/// A turn's lines are written as flow gives them, in the order given, by the platform's actor through the engine, and change nothing of the card but its revision.
+/// A turn's lines are written as flow gives them, in the order given, by the platform's actor through the engine, and change nothing of the card but its revision, the line that its turn began by and what that turn began under.
 ///
-/// Scenario: a person creates the card 1; through the store run as the platform's database role, a unit locks the card, and acts a line of each of the seven kinds of a turn, the stopping led to by the card's creation; then, on the card as that act handed it back, a second turn's start; the unit finishes.
+/// Scenario: a person creates the card 1; through the store run as the platform's database role, a unit locks the card, and acts a line of each of the eight kinds that flow gives, the stopping led to by the card's creation; then, on the card as that act handed it back, the turn's start once more; the unit finishes.
 ///
 /// Expected behavior:
-/// - the first act writes seven lines, `turn.started`, `attempt.claimed`, `attempt.started`, `attempt.lost`, `turn.stopping`, `turn.ended` and `card.handed_on`, each saying what it was given, in that order, at the card's next seven revisions, by the platform's actor through the engine;
+/// - the first act writes eight lines, `turn.started`, `attempt.claimed`, `attempt.started`, `attempt.lost`, `turn.stopping`, `turn.ended`, `card.handed_on` and `consult.unanswered`, each saying what it was given, in that order, at the card's next eight revisions, by the platform's actor through the engine;
 /// - the stopping's cause is the creation, and no other line has one;
 /// - the second act writes one line, at the revision after those;
-/// - the store reads the card that the second act handed back: the card as it was, eight revisions on; and a replay finds no card that differs from the fold of its lines.
+/// - the store reads the card that the second act handed back: the card as it was, nine revisions on, whose turn, a build's, began by the last of the nine lines and under internal data; and a replay finds no card that differs from the fold of its lines.
 #[tokio::test]
 async fn a_turns_lines_are_written_as_flow_gives_them() {
     let empty = kept(&["main"]).await;
@@ -159,8 +160,8 @@ async fn a_turns_lines_are_written_as_flow_gives_them() {
     let first = locked.revision.get() + 1;
     assert_eq!(wrote, events);
     assert!(created.is_some());
-    assert_eq!(causes, [None, None, None, None, created, None, None]);
-    assert_eq!(revisions, (first..first + 8).collect::<Vec<_>>());
+    assert_eq!(causes, [None, None, None, None, created, None, None, None]);
+    assert_eq!(revisions, (first..first + 9).collect::<Vec<_>>());
     for entry in &written.entries {
         assert_eq!(
             (entry.actor, &entry.via),
@@ -169,10 +170,14 @@ async fn a_turns_lines_are_written_as_flow_gives_them() {
         );
     }
     let last = again.card.unwrap();
-    assert_eq!(kept_card, last);
+    let began = BTreeMap::from([(TurnNumber::FIRST, again.entries[0].seq)]);
+    assert_eq!((&kept_card, &last.turns), (&last, &began));
+    assert_eq!(last.began_under.build, Classification::Internal);
     assert_eq!(
         Card {
             revision: locked.revision,
+            turns: locked.turns.clone(),
+            began_under: locked.began_under,
             ..last
         },
         locked
@@ -182,11 +187,11 @@ async fn a_turns_lines_are_written_as_flow_gives_them() {
 
 /// Only the platform's database role writes a line of a turn: the same act through the store run as the callers' fails, whichever kind it is, and keeps nothing.
 ///
-/// Scenario: a person creates the card 1; for each of the seven kinds of a turn's line, a unit of the store run as the callers' database role locks the card, and acts that one line; then a unit of the store run as the platform's does the same.
+/// Scenario: a person creates the card 1; for each of the eight kinds of line that flow gives, a unit of the store run as the callers' database role locks the card, and acts that one line; then a unit of the store run as the platform's does the same.
 ///
 /// Expected behavior:
 /// - each act as the callers' fails `Corrupt`, with the code of a right not held, `42501`;
-/// - after the seven, the log's head is where it was;
+/// - after the eight, the log's head is where it was;
 /// - each act as the platform's writes its line.
 #[tokio::test]
 async fn a_turns_lines_are_the_platforms_database_roles_alone_to_write() {
@@ -227,7 +232,7 @@ async fn a_turns_lines_are_the_platforms_database_roles_alone_to_write() {
     empty.remove().await.unwrap();
 
     let not_held = Failure::Corrupt("Postgres failed with `42501`.".to_owned());
-    assert_eq!(refused, vec![Some(not_held); 7]);
+    assert_eq!(refused, vec![Some(not_held); 8]);
     assert_eq!(after, before);
     assert_eq!(wrote, lines.map(|(_, event)| event));
 }

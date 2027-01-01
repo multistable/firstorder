@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a command writes, or why it is refused: creating, closing, the guards of a turn, ids already on the card, a card's owner, its comments, and a declared tag's group, cap and setters.
+//! What a command writes, or why it is refused: creating, closing, the guards of a turn, ids already on the card, a card's owner, its comments, its consults, its proof, and a declared tag's group, cap and setters.
 
+#[cfg(test)]
+mod consult;
 #[cfg(test)]
 mod guards;
 #[cfg(test)]
 mod ids;
 #[cfg(test)]
 mod owner;
+#[cfg(test)]
+mod pausing;
+mod proof;
 #[cfg(test)]
 mod words;
 
@@ -104,6 +109,7 @@ fn creating_a_card_writes_it_its_tags_and_a_creators_acceptance() {
             Event::TagAdded(TagAdded {
                 tag: "form".parse().unwrap(),
                 plain: false,
+                reason: None
             }),
             Event::CardAccepted(CardAccepted {
                 brief_revision: None,
@@ -150,6 +156,7 @@ fn a_tags_cap_and_its_group_refuse_what_would_pass_them() {
         TagAdded {
             tag: "p1".parse().unwrap(),
             plain: false,
+            reason: None,
         },
     );
     let tag = Command::Tag(Tag {
@@ -198,6 +205,7 @@ fn a_declared_tag_is_an_engineers_or_its_setters_and_never_a_laptops() {
         Ok(vec![Event::TagAdded(TagAdded {
             tag: id.parse().unwrap(),
             plain,
+            reason: None,
         })])
     };
     let card = bug().0;
@@ -207,6 +215,7 @@ fn a_declared_tag_is_an_engineers_or_its_setters_and_never_a_laptops() {
         TagAdded {
             tag: "urgent".parse().unwrap(),
             plain: false,
+            reason: None,
         },
     );
     let untag = Command::Untag(Untag {
@@ -461,10 +470,7 @@ fn a_reopen_takes_a_done_card_back_to_working_and_a_dropped_one_back_to_intake()
         how: Closing::Merged,
         words: None,
     });
-    let drop = Command::Move(Move {
-        to: Role::Dropped,
-        cites: None,
-    });
+    let drop = Command::Move(Move { to: Role::Dropped });
     let mut seq = 10;
 
     let working = in_role(&bug().0, Role::Working);

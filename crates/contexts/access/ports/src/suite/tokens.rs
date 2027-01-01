@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the tokens: read by their hash and the database's clock, and not kept once their organisation was removed, live by a unit's time until their type has lasted and for any owner asked, kept only under the tokens' lock, once, for an actor kept, of the kind that its type is for, or for a pool, and one unit after another.
+//! The clauses of the tokens: read by their hash and the database's clock, and not kept once their organisation was removed, live by a unit's time until their type has lasted and for any owner asked, kept only under the tokens' lock, once, for an actor kept, of the kind that its type is for, or for a pool, and one unit after another; and, in `ended`, ended by their id before their time.
+
+mod ended;
 
 use std::slice;
 
@@ -11,6 +13,13 @@ use crate::suite::given::{
     keep_persons_token, kept, kept_for_pool, long_ago, organisation, pool, sure, token,
 };
 use crate::{Failure, Found, Store};
+
+pub use ended::{
+    a_token_found_or_ended_without_the_tokens_lock_is_misused,
+    a_token_is_ended_by_its_id_and_no_other_is,
+    a_token_is_neither_found_nor_ended_by_another_organisation,
+    a_token_that_has_ended_is_not_ended_again,
+};
 
 /// Returns how many seconds a laptop's token lasts.
 fn laptop() -> i64 {
@@ -230,7 +239,7 @@ pub async fn of_two_units_that_ask_at_once_the_second_waits_and_finds_the_token_
     let (unit, first) = sure(store.live(unit, slice::from_ref(&grace)).await, "live");
     // By hand, under the lock that `live` took and no other, as a first token is kept.
     let (unit, owner) = sure(store.actor(unit, &grace, actor(1)).await, "actor");
-    let holding = sure(
+    let (holding, _) = sure(
         store
             .keep_token(unit, &token(1).hash(), &Bearer::Laptop(owner))
             .await,

@@ -21,7 +21,7 @@ use crate::moves::{awaits_yes, said};
 use crate::round_robin::{Entering, engineer_for};
 use crate::tags::in_effect;
 
-/// Decides a create: `card.created`, with the channel that the card comes through and the owner that the channel's rule gives it, a `tag.added` for each tag, and `card.accepted` where one of the tags lets its creator accept and names the caller, a person or an extension.
+/// Decides a create: `card.created`, with the channel that the card comes through and the owner that the channel's rule gives it, or for a turn's the reporter and the owner of the turn's own card, a `tag.added` for each tag, and `card.accepted` where one of the tags lets its creator accept and names the caller, a person or an extension.
 pub(super) fn create(
     command: &Create,
     caller: &Caller,
@@ -43,7 +43,11 @@ pub(super) fn create(
         mover: None,
     };
     let engineer = engineer_for(&entering, given.number, None, &given.engineers);
-    let reporter = given.from_reporter.unwrap_or_else(|| actor(caller));
+    let reporter = given
+        .turns_card
+        .map(|own| own.reporter)
+        .or(given.from_reporter)
+        .unwrap_or_else(|| actor(caller));
     let created = CardCreated {
         id: command.id,
         board: given.board.id.clone(),
@@ -166,6 +170,7 @@ fn tags(command: &Create, caller: &Caller, given: &Given) -> Result<Vec<TagAdded
         added.push(TagAdded {
             tag: id.clone(),
             plain: declared.is_none(),
+            reason: None,
         });
     }
     Ok(added)
@@ -179,7 +184,7 @@ fn priority(given: Option<Priority>) -> Result<Priority, Refused> {
     }
 }
 
-/// Decides a split's own event, `card.split`, of an open card past the gate alone: a card in a role that waits for a yes is refused, whatever was decided, by a sentence that names its role. Its pieces' events are [`pieces`].
+/// Decides a split's own event, `card.split`, of an open card past the gate alone, that no pause holds: a card in a role that waits for a yes is refused, whatever was decided, by a sentence that names its role; and a paused one is, since its pieces would be paused by whoever split it, who may then resume what somebody else paused. Its pieces' events are [`pieces`].
 pub(super) fn split(card: &Card, command: &Split, caller: &Caller) -> Result<Vec<Event>, Refused> {
     may(
         Who::of(caller),
@@ -199,6 +204,12 @@ pub(super) fn split(card: &Card, command: &Split, caller: &Caller) -> Result<Vec
                 "A card in {} is not split: only a card past the gate is.",
                 said(role)
             ),
+        ));
+    }
+    if !card.pauses.is_empty() {
+        return Err(refuse(
+            Code::Held,
+            "The card is paused, and a paused card is not split: it is split once it is resumed.",
         ));
     }
     if command.pieces.is_empty() {

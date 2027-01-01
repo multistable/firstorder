@@ -71,15 +71,15 @@ async fn a_pause_by_no_line_is_corrupt() {
 
 /// The migration that keeps what a pause stops and a resume wakes is refused, on a database that ran those before it, where its run is not told both of the flow's database roles' names; and it keeps nothing, so that a later run told them grants the callers' the stop of an attempt and the platform's the read of a pause's line, and leaves the row of an organisation that was never paused as it was.
 ///
-/// Scenario: an empty database runs the flow's migrations before the eighteenth, told both names, and `acme`'s row is kept by hand, with no pause; then every migration is run, told only the callers' name, and told only the platform's; then the versions that ran are read; then every migration is run, told both, after which, bound to `acme`, the callers' database role marks each attempt as stopped by hand, where there is none, and the platform's reads the line of `acme`'s pause.
+/// Scenario: an empty database runs the flow's migrations before the twenty-second, told both names, and `acme`'s row is kept by hand, with no pause; then every migration is run, told only the callers' name, and told only the platform's; then the versions that ran are read; then every migration is run, told both, after which, bound to `acme`, the callers' database role marks each attempt as stopped by hand, where there is none, and the platform's reads the line of `acme`'s pause.
 ///
 /// Expected behavior:
-/// - the second run and the third are refused, with the code of a raised exception, `P0001`, and the sentence that says what to tell it, and the history holds those before the eighteenth;
+/// - the second run and the third are refused, with the code of a raised exception, `P0001`, and the sentence that says what to tell it, and the history holds those before the twenty-second;
 /// - the fourth runs, the mark is let through, and the read finds `acme`'s row.
 #[tokio::test]
 async fn a_run_that_grants_what_a_pause_keeps_untold_is_refused_and_keeps_nothing() {
     let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
-    empty.migrated_below(18).await.unwrap();
+    empty.migrated_below(22).await.unwrap();
     empty
         .kept("INSERT INTO organisation_flow (org) VALUES ('acme')")
         .await

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How an endpoint is mounted, asked of the router that it makes, with no network: what its work is handed, what a path that is no text is answered, and how each of the two endings answers, and what becomes of its work once its caller goes.
+//! How an endpoint is mounted, asked of the router that it makes, with no network: what its work is handed, what a path that is no text is answered, which answers are never stored, and how each of the two endings answers, and what becomes of its work once its caller goes.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -11,16 +11,16 @@ use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::Request;
 use axum::handler::Handler as _;
-use axum::http::{Method, StatusCode, Uri};
+use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::any_service;
-use firstorder_http::{Asked, Stop, answered, ended, endpoint, whole};
+use firstorder_http::{Asked, Stop, address_as, answered, ended, endpoint, whole};
 use serde_json::{Value, json};
 use tokio::task::yield_now;
 use wire::Code;
-use wire::endpoints::{self, Address};
+use wire::endpoints::{self, Address, COMMAND_AT, REGISTER_AT};
 
-/// Where the endpoint of the tests is mounted.
+/// An address that no row of the table has.
 const THINGS: Address = Address {
     method: endpoints::Method::Post,
     path: "/v1/orgs/{org}/things/{act}",
@@ -47,36 +47,35 @@ fn asked() -> Asked {
     Asked::new("paint", THINGS, &uri)
 }
 
-/// An endpoint hands its work what was asked, by the word that its path gives here, the parts of its path, each as the text that its percent-encoding writes, and the request as it came; and what the work answers is its answer.
+/// An endpoint hands its work what was asked, the parts of its path, each as the text that its percent-encoding writes, and the request as it came; and what the work answers is its answer.
 ///
-/// Scenario: an endpoint whose word is the second of the two parts of its path is sent the body `red`, at an address whose first part writes a letter by its percent-encoding, with a query.
+/// Scenario: the endpoint that the commands to a card share is sent the body `red`, at an address whose first part and whose last each write a letter by its percent-encoding, with a query, for a command that the board has none of.
 ///
 /// Expected behavior:
-/// - the answer is 200, in the envelope of the command `paint`, and its result holds the endpoint's address, the parts `acme` and `paint`, the query and the body.
+/// - the answer is 200, in the envelope of the command `paint`, which its path names, and its result holds the endpoint's address, the parts `acme`, `7` and `paint`, the query and the body.
 #[tokio::test]
 async fn an_endpoint_hands_its_work_what_was_asked_what_its_path_names_and_the_request() {
     let router = endpoint(
-        THINGS,
-        |named: &(String, String)| &named.1,
+        COMMAND_AT,
         unread,
-        |asked, (org, act), request: Request| {
+        |asked, (org, card, act): (String, String, String), request: Request| {
             whole(asked.clone(), async move {
                 let (head, sent) = request.into_parts();
                 let sent = to_bytes(sent, usize::MAX).await.unwrap();
                 let sent = String::from_utf8(sent.into()).unwrap();
                 let at = asked.at().to_string();
-                let result = json!([at, org, act, head.uri.query(), sent]);
+                let result = json!([at, org, card, act, head.uri.query(), sent]);
                 answered(&asked, result)
             })
         },
     );
 
-    let (status, body) = posted(router, "/v1/orgs/%61cme/things/paint?twice=1", "red").await;
+    let (status, body) = posted(router, "/v1/orgs/%61cme/cards/7/p%61int?twice=1", "red").await;
 
     let answer = json!({
         "ok": true,
         "command": "paint",
-        "result": ["POST /v1/orgs/{org}/things/{act}", "acme", "paint", "twice=1", "red"],
+        "result": ["POST /v1/orgs/{org}/cards/{card}/{command}", "acme", "7", "paint", "twice=1", "red"],
         "next_actions": [],
     });
     assert_eq!(
@@ -85,25 +84,103 @@ async fn an_endpoint_hands_its_work_what_was_asked_what_its_path_names_and_the_r
     );
 }
 
+/// An endpoint names what was asked by the word of its row of the table, so that no mounting types it beside.
+///
+/// Scenario: the endpoint by which a pool's runner (of a pool) registers, whose row's word is not its act, is asked.
+///
+/// Expected behavior:
+/// - its answer is in the envelope of `register`, and its work is told that a pool's token alone opens it.
+#[tokio::test]
+async fn an_endpoint_answers_by_the_word_of_its_row() {
+    let router = endpoint(
+        REGISTER_AT,
+        unread,
+        |asked, _: (String, String), _| async move {
+            assert_eq!(asked.opened_by(), [endpoints::Credential::Pool]);
+            whole(asked.clone(), async move { answered(&asked, json!({})) }).await
+        },
+    );
+
+    let (status, body) = posted(router, "/v1/orgs/acme/pools/main/runner/register", "").await;
+
+    let answer: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!((status, &answer["command"]), (200, &json!("register")));
+}
+
+/// An address that the table has no row of is mounted nowhere, so that no endpoint is answered that nothing publishes, and none by an empty word, or by one that was typed beside the table.
+///
+/// Scenario: an endpoint whose work panics is given an address that has no row, beside an answer to every path that no endpoint holds, and is asked there.
+///
+/// Expected behavior:
+/// - the request is answered as one to any other path that no endpoint holds, by its method and its address as they were sent.
+#[tokio::test]
+async fn an_address_that_has_no_row_is_mounted_nowhere() {
+    let router = endpoint(THINGS, unread, |_, _: (String, String), _| async {
+        panic!("the work was begun")
+    });
+    let router = router.fallback(async |method: Method, uri: Uri| {
+        let said = format!("no endpoint holds {method} {uri}");
+        (StatusCode::NOT_FOUND, said)
+    });
+
+    let answer = posted(router, "/v1/orgs/acme/things/paint", "").await;
+
+    let said = "no endpoint holds POST /v1/orgs/acme/things/paint";
+    assert_eq!(answer, (404, said.to_owned()));
+}
+
 /// A path that has a part which is no text is answered by what the endpoint was given for it, and its work is never begun.
 ///
-/// Scenario: an endpoint whose work panics is asked at an address whose last part is a byte that is no text.
+/// Scenario: an address whose work panics is asked where its last part is a byte that is no text.
 ///
 /// Expected behavior:
 /// - the answer is the test's own, its status and its words, of the method and the address as they were sent.
 #[tokio::test]
 async fn a_path_that_is_no_text_is_answered_as_the_endpoints_context_says() {
-    let router = endpoint(
-        THINGS,
-        |_| "paint",
-        unread,
-        |_, _: (String, String), _| async { panic!("the work was begun") },
-    );
+    let router = address_as(THINGS, "paint", unread, |_, _: (String, String), _| async {
+        panic!("the work was begun")
+    });
 
     let answer = posted(router, "/v1/orgs/acme/things/%FF?twice=1", "").await;
 
     let said = "the test's own answer to POST /v1/orgs/acme/things/%FF?twice=1";
     assert_eq!(answer, (418, said.to_owned()));
+}
+
+/// The answer to a request that shows a cookie is never stored, whatever it is and whichever cookie it was, so that nobody who opens the browser later is shown it; and an answer to any other says nothing of it, as before a browser called.
+///
+/// Scenario: an address is asked for `paint`, and at one whose last part is a byte that is no text, each with the cookie of a sign-in, with one that is none of the program's, and with none.
+///
+/// Expected behavior:
+/// - each of the four that show a cookie is answered with `Cache-Control: no-store`, and with nothing else of it;
+/// - neither of the two others is answered with that header.
+#[tokio::test]
+async fn an_answer_to_a_request_that_shows_a_cookie_is_never_stored() {
+    let router = address_as(THINGS, "paint", unread, |asked, _: (String, String), _| {
+        let answer = answered(&asked, json!({}));
+        whole(asked, async move { answer })
+    });
+    let kept = async |act: &str, cookie: Option<&str>| -> (u16, Vec<HeaderValue>) {
+        let mut request = Request::post(format!("/v1/orgs/acme/things/{act}"));
+        if let Some(cookie) = cookie {
+            request = request.header(header::COOKIE, cookie);
+        }
+        let request = request.body(Body::empty()).unwrap();
+        let response = any_service(router.clone()).call(request, ()).await;
+        let said = response.headers().get_all(header::CACHE_CONTROL).iter();
+        (response.status().as_u16(), said.cloned().collect())
+    };
+
+    let unstored = HeaderValue::from_static("no-store");
+    for (act, status) in [("paint", 200), ("%FF", 418)] {
+        for (cookie, says) in [
+            (Some("__Host-firstorder=acme_one"), vec![unstored.clone()]),
+            (Some("last=1"), vec![unstored.clone()]),
+            (None, vec![]),
+        ] {
+            assert_eq!(kept(act, cookie).await, (status, says), "{act} {cookie:?}");
+        }
+    }
 }
 
 /// Returns the status of `response` and the code of the refusal that it holds, none where it holds none.

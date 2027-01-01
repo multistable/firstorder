@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Every endpoint of the table, asked by the live tokens of another organisation than the one that its address names, one of each type: a census of `wire::endpoints`, so that an endpoint is held from the change that declares it. What the refusal is for a token that has ended or was made up, and for an organisation that never was, is in `organisations`; and what each endpoint answers a request that it refuses for its form is in `form`.
+//! Every endpoint of the table, asked by the live tokens of another organisation than the one that its address names, one of each type: a census of `wire::endpoints`, so that an endpoint is held from the change that declares it. What the refusal is for a token that has ended or was made up, and for an organisation that never was, is in `organisations`; what each endpoint answers a request that it refuses for its form is in `form`; and what each answers a person who signed in from a browser is in `serve/sign_in/every.rs`.
 
 mod form;
 
@@ -9,7 +9,7 @@ use flow_application::LeaseNumber;
 use pg::TestDatabase;
 use serde_json::{Value, json};
 use wire::access::Permission;
-use wire::endpoints::{Asks, Endpoint, Shape, Takes, declared};
+use wire::endpoints::{Asks, Credential, Endpoint, Shape, Takes, declared};
 
 use super::runners;
 use crate::calls::table::{Asked, asked};
@@ -17,7 +17,7 @@ use crate::calls::{
     BETA, CARD, attempts, automations_token, beta, by, cards_of, http, pairs, parsed, read, served,
     settings_of,
 };
-use crate::policy::folder;
+use crate::policy::with_repositories;
 use crate::serve::{LOCAL, fresh};
 
 /// The body of the one refusal that a token of another organisation gets, with `WORD` for the word by which its endpoint names itself.
@@ -85,25 +85,30 @@ impl Tokens {
         }
     }
 
-    /// Returns them as an endpoint tells them apart that asks `asks` of its caller: the making of a pool, which alone asks `pool.manage`, takes a laptop's alone.
-    fn apart(&self, asks: Asks) -> Apart<'_> {
+    /// Returns them as an endpoint tells them apart that `opened_by` opens, as its row says: none of them, where a signature opens it.
+    fn apart(&self, opened_by: &[Credential]) -> Apart<'_> {
         let Self {
             laptop,
             pool,
             automation,
             attempt,
         } = self;
-        let (taken, untaken): (Vec<&str>, Vec<&str>) = match asks {
-            Asks::Permission(Permission::PoolManage) => {
-                (vec![laptop], vec![pool, automation, attempt])
-            }
-            Asks::Permission(_) | Asks::Connector => {
-                (vec![laptop, automation], vec![pool, attempt])
-            }
-            Asks::Pool => (vec![pool], vec![laptop, automation, attempt]),
-            Asks::Attempt => (vec![attempt], vec![laptop, pool, automation]),
+        let each = [
+            (Credential::Laptop, laptop.as_str()),
+            (Credential::Pool, pool),
+            (Credential::Automation, automation),
+            (Credential::Attempt, attempt),
+        ];
+        let of = |opens: bool| {
+            let each = each.iter();
+            each.filter(|(credential, _)| opened_by.contains(credential) == opens)
+                .map(|(_, token)| *token)
+                .collect()
         };
-        Apart { taken, untaken }
+        Apart {
+            taken: of(true),
+            untaken: of(false),
+        }
     }
 }
 
@@ -120,10 +125,10 @@ struct Answers {
 }
 
 /// Returns whether a request that takes `takes` was refused unread, as `code` says, the code of its refusal, or null where it was not refused: by one of [`UNREAD`]; or, where it writes an object, by `bad_ref`, which says that the address's id is none, where a command is answered so for what its arguments name.
-fn unread(takes: Takes, code: &Value) -> bool {
+pub(crate) fn unread(takes: Takes, code: &Value) -> bool {
     let of_its_id = match takes {
         Takes::Make(_) => code == "bad_ref",
-        Takes::Nothing | Takes::Command(_) | Takes::Call(_) => false,
+        Takes::Nothing | Takes::Command(_) | Takes::Call(_) | Takes::Delivery => false,
     };
     of_its_id || UNREAD.iter().any(|refused| code == refused)
 }
@@ -158,6 +163,34 @@ fn faults(name: &str, takes: Takes, answers: &Answers) -> Vec<String> {
     faults
 }
 
+/// Returns what is wrong with `answers`, those of the endpoint `name`, whose path names no organisation, so that no token is another organisation's there, each fault as a sentence: each token is answered for its own organisation, whatever the other shows, and `busy` once the database is gone.
+fn unheld(name: &str, answers: &Answers) -> Vec<String> {
+    let told = [
+        &answers.theirs,
+        &answers.own,
+        &answers.gone,
+        &answers.own_gone,
+    ];
+    let told = told.map(|answer| {
+        let (status, answer) = parsed(answer);
+        let (id, code) = (
+            &answer["result"]["organisation"]["id"],
+            &answer["error"]["code"],
+        );
+        json!([status, id, code])
+    });
+    let gone = json!([503, null, "busy"]);
+    let expected = [
+        json!([200, BETA, null]),
+        json!([200, LOCAL, null]),
+        gone.clone(),
+        gone,
+    ];
+    let wrong = told != expected;
+    let said = format!("`{name}`: a token is not answered for its own organisation: {told:?}");
+    wrong.then_some(said).into_iter().collect()
+}
+
 /// Returns what is wrong with `answers`, each beside the request that got it by another organisation's live token of a type that its endpoint does not take, each fault as a sentence: each is to be `not_signed_in`, whatever the token's organisation is.
 fn mistyped(answers: &[(&Asked, String)]) -> Vec<String> {
     let each = answers.iter();
@@ -174,6 +207,14 @@ fn mistyped(answers: &[(&Asked, String)]) -> Vec<String> {
     .collect()
 }
 
+/// Returns the name of each of `requests` whose endpoint takes none of `tokens`.
+fn tokenless<'a>(requests: &'a [Asked], tokens: &Tokens) -> Vec<&'a str> {
+    let each = requests.iter();
+    each.filter(|request| tokens.apart(request.opened_by).taken.is_empty())
+        .map(|request| request.name.as_str())
+        .collect()
+}
+
 /// Returns the lines of `answer`, its body the one among them that holds the envelope, in one order whatever theirs was.
 fn lines(answer: &str) -> Vec<&str> {
     let mut lines: Vec<&str> = answer.split("\r\n").collect();
@@ -181,20 +222,22 @@ fn lines(answer: &str) -> Vec<&str> {
     lines
 }
 
-/// A live token of another organisation is refused at every endpoint that the table declares, before the database is asked anything: one of each type that the endpoint takes in the same bytes at each, and one of any other type as no token is.
+/// A live token of another organisation is refused at every endpoint that the table declares, before the database is asked anything: one of each type that the endpoint takes in the same bytes at each, and one of any other type as no token is. At the one that takes a token and whose path names no organisation, no token is another organisation's, and each is answered for its own. One takes no token at all, the one that a forge sends its deliveries to, and is named here, so that another is seen.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the organisation `beta` is made, with a laptop's live token of its own, which reads `beta`'s settings; the card 1, a pool `main` and an automation are made in each of the two, each with a live token of its own, and an attempt is offered to each pool, whose claim is handed the attempt's token; in `beta` the pool's registers a runner, the automation's reads the settings and the attempt's its card; for each row of the table of the endpoints, one request that the endpoint reads is made from the row, at the address of `local` and of what it holds; `beta`'s token of each type that the endpoint takes, a laptop's and an automation's, a laptop's alone, a pool's or an attempt's, sends each, and then its token of each other type does, and the card 1 is read; then `local`'s of each type that the endpoint takes sends each; last, the test database is removed, and `beta`'s send each again, and then `local`'s.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the organisation `beta` is made, with a laptop's live token of its own, which reads `beta`'s settings; the card 1, a pool `main` and an automation are made in each of the two, each with a live token of its own, and an attempt is offered to each pool, whose claim is handed the attempt's token; in `beta` the pool's registers a runner, the automation's reads the settings and the attempt's its card; for each row of the table of the endpoints, one request that the endpoint reads is made from the row, at the address of `local` and of what it holds; `beta`'s token of each type that the endpoint takes, a laptop's and an automation's, a laptop's alone, a pool's, an attempt's or none, sends each, and then its token of each other type does, and the card 1 is read; then `local`'s of each type that the endpoint takes sends each; last, the test database is removed, and `beta`'s send each again, and then `local`'s.
 ///
 /// Expected behavior:
 /// - a request is made for every row of the table, and there is one row at least;
 /// - `beta`'s four tokens are live: the laptop's and the automation's read `beta`'s settings, the pool's registers its runner, and the attempt's reads its card, each 200;
 /// - each endpoint of `local` answers each that it takes, with the database and without it, by one refusal, 404 `no_organisation`, in every byte but the time and the word by which the endpoint names itself, and each other by 401 `not_signed_in`;
+/// - the one that takes a token and whose path names no organisation answers `beta`'s for `beta` and `local`'s for `local`, each 200, and 503 `busy` without the database, and each token that it does not take by 401 `not_signed_in` too;
+/// - `deliveries.receive` alone takes no token of any type, and so answers each of the four by 401 `not_signed_in`;
 /// - no request of `beta`'s tokens changed the card 1, which is at its revision 1;
 /// - `local`'s own tokens are refused by no endpoint for the form of the request, so each was refused to `beta`'s for its token alone.
 #[tokio::test]
 async fn a_live_token_of_another_organisation_is_refused_alike_at_every_endpoint() {
     let test = fresh().await;
-    let policy = folder("endpoints every", "OPS", "grace@example.com");
+    let policy = with_repositories("endpoints every");
     let server = served(&test, &policy, "every", &[]);
     let listen = server.listen;
     let at = (listen, attempts::lease(&test).await);
@@ -230,7 +273,7 @@ async fn a_live_token_of_another_organisation_is_refused_alike_at_every_endpoint
     let sent = |tokens: &Tokens, shown: fn(Apart<'_>) -> Vec<&str>| {
         let mut answers = Vec::new();
         for request in &requests {
-            for token in shown(tokens.apart(request.asks)) {
+            for token in shown(tokens.apart(request.opened_by)) {
                 answers.push((request, request.answered(listen, token)));
             }
         }
@@ -257,9 +300,14 @@ async fn a_live_token_of_another_organisation_is_refused_alike_at_every_endpoint
             own,
             own_gone,
         };
-        found.extend(faults(&request.name, request.takes, &answers));
+        found.extend(if request.names_its_organisation {
+            faults(&request.name, request.takes, &answers)
+        } else {
+            unheld(&request.name, &answers)
+        });
     }
     assert_ne!(requests, Vec::<Asked>::new());
+    assert_eq!(tokenless(&requests, &theirs), ["deliveries.receive"]);
     assert_eq!(
         live.each_ref().map(|(status, _)| *status),
         [200; 4],
@@ -296,7 +344,16 @@ fn a_row_that_no_request_is_made_from_is_said() {
         asked(&row),
         Ok(Asked {
             name: "cards.reopen".to_owned(),
-            asks: Asks::Permission(Permission::CardReopen),
+            asks: Asks::Permissions {
+                first: Permission::CardReopen,
+                also: &[],
+            },
+            opened_by: &[
+                Credential::Laptop,
+                Credential::Automation,
+                Credential::SignIn,
+            ],
+            names_its_organisation: true,
             method: "POST".to_owned(),
             path: "/v1/orgs/local/cards/00000000-0000-4000-8000-000000000001/reopen".to_owned(),
             takes: row.takes,
@@ -309,6 +366,8 @@ fn a_row_that_no_request_is_made_from_is_said() {
         Ok(Asked {
             name: "pools.runner-return".to_owned(),
             asks: Asks::Pool,
+            opened_by: &[Credential::Pool],
+            names_its_organisation: true,
             method: "POST".to_owned(),
             path: "/v1/orgs/local/pools/main/runner/return".to_owned(),
             takes: returning.takes,
@@ -373,10 +432,8 @@ fn an_endpoint_that_answers_anothers_token_otherwise_is_found() {
     };
     let head = "404 Not Found\r\ncontent-type: application/json\r\nconnection: close";
     let body = REFUSED.replace("WORD", "edit");
-    let (right, own) = (
-        of(head, &body),
-        of("200 OK", r#"{"ok":true,"command":"edit"}"#),
-    );
+    let right = of(head, &body);
+    let own = of("200 OK", r#"{"ok":true,"command":"edit"}"#);
     let lined = of(
         "200 OK\r\ncontent-type: application/x-ndjson",
         "{\"end\":{}}\n",

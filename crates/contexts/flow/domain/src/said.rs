@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a line (of the log) says to a card's run, besides whether it is news. Every kind of the log is named here, so that a kind added to it stops the build until the run says what that kind does.
+//! What a line (of the log) says to a card's run, besides whether it is news, and to its marks. Every kind of the log is named here, so that a kind added to it stops the build until the run and the marks say what that kind does.
 
 use wire::Open;
-use wire::board::{ActorId, CardMoved, Grounds, LinkId, LinkKind, Role};
+use wire::board::{ActorId, AskId, CardMoved, Grounds, LinkId, LinkKind, Role, TagId};
 use wire::landing::Commit;
 use wire::log::Event;
 
 use crate::situation::short_of_the_gate;
 use crate::turn::TurnEvent;
 
-/// What a line (of the log) says to a card's run.
+/// What a line (of the log) says to a card's run, or to its marks alone.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Said<'a> {
     /// A turn's event, which moves the turn as the turn's table says.
@@ -29,7 +29,7 @@ pub(crate) enum Said<'a> {
     Declined,
     /// A link of the kind `duplicate` was added: the platform's `duplicate` follows, while such a link stands on the card.
     Duplicate,
-    /// The card moved, so that nothing before it is left to follow; a move may say a no, as `declines` reads it.
+    /// The card moved, so that nothing before it is left to follow, but a last merge through a move on, from an open role into awaiting sign-off or landing; a move may say a no, as `declines` reads it.
     Moved(&'a CardMoved),
     /// The card closed, so that nothing before it is left to follow.
     Closed,
@@ -45,12 +45,26 @@ pub(crate) enum Said<'a> {
     PullClosed(&'a LinkId),
     /// This link was taken away, and with it any pull that it tied to the card.
     Unlinked(&'a LinkId),
-    /// Nothing of the run.
+    /// A person took the card: the marks alone keep it, since the board says who holds the card.
+    Taken,
+    /// The card was handed back to the program: the marks alone keep it, as they keep its taking.
+    HandedBack,
+    /// This tag was put on the card in effect, where it may stand so already, as a second person's pause puts it: a hold that it brings, now or by a later policy, is named by the first such line since the tag was last off the card. The marks keep that line too; the board says which tags are in effect.
+    Tagged(&'a TagId),
+    /// This tag was taken off the card: the marks keep it too, as they keep its adding.
+    Untagged(&'a TagId),
+    /// This ask was put on the card: the marks alone keep it, since the board says which asks are open.
+    Asked(&'a AskId),
+    /// A build of the card asked an investigation a question: the marks alone keep it, since the board says which consult stands.
+    Consulted,
+    /// A consult went unanswered: the card owes a build, which goes on without an answer.
+    Unanswered,
+    /// Nothing of the run, nor of the marks.
     Nothing,
 }
 
 impl<'a> Said<'a> {
-    /// Returns what `event` says to the run.
+    /// Returns what `event` says to the run, or to the marks alone.
     pub(crate) fn of(event: &'a Event) -> Self {
         match event {
             Event::TurnStarted(started) => Self::Turn(TurnEvent::Started(started)),
@@ -75,25 +89,29 @@ impl<'a> Said<'a> {
             Event::PullMerged(merged) => Self::PullMerged(&merged.link, &merged.commit),
             Event::PullClosed(closed) => Self::PullClosed(&closed.link),
             Event::LinkRemoved(removed) => Self::Unlinked(&removed.link),
+            Event::CardTaken(_) => Self::Taken,
+            Event::CardHandedBack(_) => Self::HandedBack,
+            Event::TagAdded(added) if !added.plain => Self::Tagged(&added.tag),
+            Event::TagRemoved(removed) => Self::Untagged(&removed.tag),
+            Event::AskPut(put) => Self::Asked(&put.ask),
+            Event::ConsultAsked(_) => Self::Consulted,
+            Event::ConsultUnanswered(_) => Self::Unanswered,
             Event::CardEdited(_)
             | Event::CardSplit(_)
-            | Event::CardTaken(_)
-            | Event::CardHandedBack(_)
             | Event::CardAssigned(_)
             | Event::CommentAdded(_)
             | Event::CommentEdited(_)
             | Event::CommentWithdrawn(_)
             | Event::NoteAdded(_)
             | Event::TagAdded(_)
-            | Event::TagRemoved(_)
             | Event::LinkAdded(_)
             | Event::FileAttached(_)
-            | Event::AskPut(_)
             | Event::AskShown(_)
             | Event::AskAnswered(_)
             | Event::AskWithdrawn(_)
             | Event::CheckSet(_)
             | Event::CheckWaived(_)
+            | Event::ProofGiven(_)
             | Event::EffectFailed(_)
             | Event::GrantGiven(_)
             | Event::GrantRevoked(_)
@@ -101,13 +119,32 @@ impl<'a> Said<'a> {
             | Event::PolicyChanged(_)
             | Event::IdentityBound(_)
             | Event::IdentityUnbound(_)
+            | Event::TokenEnded(_)
+            | Event::InstallationBound(_)
             | Event::OrgPaused(_)
             | Event::OrgResumed(_) => Self::Nothing,
         }
     }
 }
 
-/// Returns whether `moved`, by `actor`, says a no, as the table of yes and no of `docs/spec/board.md` reads a move: an engineer's move into dropped of a card that they neither reported nor own, out of a role short of the gate, by the mover's own right. The move into dropped of the card's `reporter` or of its `owner`, their own or a turn's that cites them, withdraws the card, and the platform's moves follow a no and say none. A card whose reporter and owner the run does not know says none. Flow restates this reading from the board's table.
+/// Returns whether a move into `to` closes its card: into done or dropped, as the board closes one. Flow restates this from the board's page for what a card owes no more once it was closed; whether the card is closed now, its situation says.
+pub(crate) const fn closes(to: &Open<Role>) -> bool {
+    match to {
+        Open::Known(Role::Done | Role::Dropped) => true,
+        Open::Known(
+            Role::Intake
+            | Role::WaitingForYes
+            | Role::WaitingToStart
+            | Role::Working
+            | Role::NeedsPerson
+            | Role::AwaitingSignoff
+            | Role::Landing,
+        )
+        | Open::Unknown(_) => false,
+    }
+}
+
+/// Returns whether `moved`, by `actor`, says a no, as the table of yes and no of `docs/spec/board.md` reads a move: an engineer's move into dropped of a card that they neither reported nor own, out of a role short of the gate, by the mover's own right. The move into dropped of the card's `reporter` or of its `owner` withdraws the card, and so does a turn's that cites them, which only an old log holds; and the platform's moves follow a no and say none. A card whose reporter and owner the run does not know says none. Flow restates this reading from the board's table.
 pub(crate) fn declines(
     moved: &CardMoved,
     actor: &ActorId,

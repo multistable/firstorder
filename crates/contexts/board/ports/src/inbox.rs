@@ -7,6 +7,7 @@ use std::num::NonZeroU64;
 
 use serde_json::json;
 use wire::Open;
+use wire::access::ConsentArrival;
 use wire::board::GREATEST_EXACT;
 use wire::flow::{Arrived, AttemptArrival, AttemptRef};
 use wire::landing::DeliveryArrival;
@@ -82,7 +83,7 @@ impl From<ArrivalNumber> for i64 {
     }
 }
 
-/// What an arrival tells, from a set that may grow: a reader keeps a kind that a newer program wrote as [`Open::Unknown`]. The words of what is told of an attempt are flow's, in the sense of flow's page, `docs/spec/flow.md`: a pool, its claim of an attempt, an attempt that was heard to run, one that has ended, one that is gone, and a return; and those of a delivery (of the forge) are landing's, in the sense of `docs/spec/landing.md`.
+/// What an arrival tells, from a set that may grow: a reader keeps a kind that a newer program wrote as [`Open::Unknown`]. The words of what is told of an attempt are flow's, in the sense of flow's page, `docs/spec/flow.md`: a pool, its claim of an attempt, an attempt that was heard to run, one that has ended, one that is gone, and a return; those of a delivery (of the forge) are landing's, in the sense of `docs/spec/landing.md`; and a consent is access's, in the sense of `docs/spec/access.md`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ArrivalKind {
     /// A pool claimed an attempt.
@@ -95,19 +96,22 @@ pub enum ArrivalKind {
     Gone,
     /// A pool gave an attempt back.
     Return,
-    /// The forge sent a delivery. An engine of a release before this kind takes no such arrival, and none that arrived after it, as it leaves each kind that it does not know. So nothing may keep one before every engine of the cell knows the kind.
+    /// The forge sent a delivery. An engine of a release before this kind takes no such arrival, and none that arrived after it, as it leaves each kind that it does not know. So whoever deploys a cell gives its front the secret of the forge's app, without which it keeps none, only once every engine of the cell knows the kind.
     Delivery,
+    /// A member brought a consent back. An engine of a release before this kind takes no such arrival either, nor any after it: no front keeps one before an endpoint takes a consent.
+    Consent,
 }
 
 impl ArrivalKind {
     /// Every kind that this program knows.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Claimed,
         Self::Started,
         Self::Ended,
         Self::Gone,
         Self::Return,
         Self::Delivery,
+        Self::Consent,
     ];
 
     /// Returns the kind of an arrival that tells `arrived`.
@@ -120,6 +124,7 @@ impl ArrivalKind {
             Arrived::Attempt(AttemptArrival::Gone(_)) => Self::Gone,
             Arrived::Attempt(AttemptArrival::Return(_)) => Self::Return,
             Arrived::Delivery(_) => Self::Delivery,
+            Arrived::Consent(_) => Self::Consent,
         }
     }
 
@@ -133,6 +138,7 @@ impl ArrivalKind {
             Self::Gone => "gone",
             Self::Return => "return",
             Self::Delivery => "delivery",
+            Self::Consent => "consent",
         }
     }
 
@@ -158,6 +164,7 @@ impl ArrivalKind {
             Self::Gone => Arrived::Attempt(AttemptArrival::Gone(serde_json::from_str(body)?)),
             Self::Return => Arrived::Attempt(AttemptArrival::Return(serde_json::from_str(body)?)),
             Self::Delivery => Arrived::Delivery(serde_json::from_str(body)?),
+            Self::Consent => Arrived::Consent(serde_json::from_str(body)?),
         })
     }
 }
@@ -250,6 +257,19 @@ impl Arrival {
             body: arrived.body(),
             trace,
         })
+    }
+
+    /// Returns what tells of the consent that `told` names, whose key is its kind and the consent's id: so one consent is told of once.
+    #[must_use]
+    pub fn of_consent(told: ConsentArrival, trace: Option<TraceContext>) -> Self {
+        let arrived = Arrived::Consent(told);
+        let kind = ArrivalKind::of(&arrived);
+        Self {
+            kind,
+            key: format!("{kind} {}", told.consent),
+            body: arrived.body(),
+            trace,
+        }
     }
 
     /// Returns what it tells.

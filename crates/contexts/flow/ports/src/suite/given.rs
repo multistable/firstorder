@@ -8,7 +8,7 @@ use flow_domain::{KeptAttempt, KeptPool, Lease, LeaseNumber, Pause, Pool, Proof,
 use jiff::Timestamp;
 use wire::access::OrganisationId;
 use wire::board::{ActorId, CardId, Seq};
-use wire::flow::{AttemptNumber, TurnNumber, WorkOrder};
+use wire::flow::{AttemptNumber, SignedOrder, TurnNumber, WorkOrder};
 use wire::object::Id;
 use wire::{Sample, Time};
 
@@ -272,6 +272,16 @@ pub(super) fn order(org: &str, card_number: u8, turn_number: u32, attempt: u32) 
         turn: turn(turn_number),
         attempt: AttemptNumber::new(above_zero(attempt)),
         ..sure(sample.ok_or("no sample"), "a work order")
+    }
+}
+
+/// Returns `order` as its engine signed it, in the text that a store keeps it in, by a key and with a signature that are none: a store asks neither what it says. A store's own tests take it too.
+#[must_use]
+pub fn signed(order: &WorkOrder) -> SignedOrder {
+    SignedOrder {
+        text: sure(serde_json::to_string(order), "a work order's text"),
+        key: "the-key-of-the-suites-engine".to_owned(),
+        signature: "a-signature-of-the-suites-engine".to_owned(),
     }
 }
 

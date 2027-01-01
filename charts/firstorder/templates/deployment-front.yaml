@@ -21,8 +21,8 @@ spec:
     spec:
       serviceAccountName: {{ include "firstorder.name" $front }}
       {{- include "firstorder.pod" . | nindent 6 }}
-        # One line more of that `securityContext`, for the front alone: the group that the files of
-        # its volumes are given to, which is its own, so that it may read its keys.
+        # One line more of that `securityContext`, for a part that holds a key: the group that the
+        # files of its volumes are given to, which is its own, so that it may read them.
         fsGroup: 65532
       {{- include "firstorder.spread" $front | nindent 6 }}
       containers:
@@ -48,6 +48,22 @@ spec:
             {{- if .Values.front.deliverySecret }}
             - --delivery-secret
             - {{ printf "%s/delivery-secret" (include "firstorder.secrets" .) }}
+            {{- end }}
+            {{- /* The cluster reads `args` before the program does: it takes `$(NAME)` for the
+            container's variable of that name, the database's password among them, and `$$` for `$`.
+            So each `$` of an issuer and of the client, the values here that may hold one, is
+            written twice, and the front is told each as the values give it. */}}
+            {{- with .Values.front.signIn }}
+            - --issuer
+            - {{ .issuer | replace "$" "$$" | quote }}
+            - --client
+            - {{ .client | replace "$" "$$" | quote }}
+            - --public-address
+            - {{ printf "https://%s" $.Values.host | quote }}
+            {{- end }}
+            {{- range .Values.front.poolIssuers }}
+            - --pool-issuer
+            - {{ . | replace "$" "$$" | quote }}
             {{- end }}
             {{- include "firstorder.database.args" (dict "root" . "role" .Values.database.roles.front) | nindent 12 }}
           ports:
@@ -92,30 +108,9 @@ spec:
             {{- include "firstorder.secret.mount" . | nindent 12 }}
       volumes:
         {{- include "firstorder.database.volume" . | nindent 8 }}
-        # The keys and the secret that the front alone is given, as one volume. The program reads its
-        # signing key from a file of root's only where root alone writes it, and one group alone may
-        # read it beside root. So each file's mode is 0440, written as the decimal 288, since
-        # readers of YAML differ on a number that opens with 0.
-        - name: secrets
-          projected:
-            defaultMode: 288
-            sources:
-              - secret:
-                  name: {{ .Values.front.signingKey.secret | quote }}
-                  items:
-                    - key: {{ .Values.front.signingKey.key | quote }}
-                      path: signing-key.pem
-              {{- with .Values.front.checkingKey }}
-              - secret:
-                  name: {{ .secret | quote }}
-                  items:
-                    - key: {{ .key | quote }}
-                      path: checking-key.pem
-              {{- end }}
-              {{- with .Values.front.deliverySecret }}
-              - secret:
-                  name: {{ .secret | quote }}
-                  items:
-                    - key: {{ .key | quote }}
-                      path: delivery-secret
-              {{- end }}
+        # The keys and the secret that the front alone is given, as one volume.
+        {{- include "firstorder.secrets.volume" (list
+          (dict "ref" .Values.front.signingKey "name" "signing-key.pem")
+          (dict "ref" .Values.front.checkingKey "name" "checking-key.pem")
+          (dict "ref" .Values.front.deliverySecret "name" "delivery-secret")
+        ) | nindent 8 }}

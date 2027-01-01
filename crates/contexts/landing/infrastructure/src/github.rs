@@ -1,64 +1,61 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The forge on GitHub: one question to its REST API for each pull asked, none a second time, and none after GitHub itself failed one. Each question is the program's one call outward to the forge, and a span of its own.
+//! The forge on GitHub: one question to its REST API for each pull asked, none a second time, and none after GitHub itself failed one. Each question is one call outward, and a span of its own.
 
 use std::fmt::{self, Display, Formatter};
 use std::time::Duration;
 
-use http::{HeaderName, HeaderValue, Uri};
-use http_body_util::BodyExt;
-use landing_domain::Said;
+use bytes::Bytes;
+use http::header::{AUTHORIZATION, USER_AGENT};
+use http::{HeaderMap, HeaderName, HeaderValue, Uri};
+use landing_domain::{OnPull, Said};
 use landing_ports::{Failed, Forge, Unreadable};
-use octocrab::Octocrab;
-use tracing::{Instrument as _, Span};
-use wire::landing::{EventName, ForgeFailure, PullFound, PullRef};
+use outward::{Outward, Question, Redirects, called, may_be_asked};
+use wire::landing::{
+    BranchName, EventName, ForgeFailure, Login, PullFound, PullRef, RepositoryName,
+};
 
 use crate::deliveries::said;
-use crate::failure::{Unanswered, failure};
+use crate::failure::{Unanswered, succeeded};
 use crate::pull::found;
 
 /// The address of GitHub's REST API.
 pub const ADDRESS: &str = "https://api.github.com";
 
+/// The header that says which version of its REST API GitHub is asked by.
+const VERSIONED: HeaderName = HeaderName::from_static("x-github-api-version");
+
 /// The version of GitHub's REST API that the adapter reads, which GitHub keeps for two years after a newer one.
-const VERSION: &str = "2022-11-28";
+const VERSION: HeaderValue = HeaderValue::from_static("2022-11-28");
 
-/// How long a connection may take to open.
-const CONNECT: Duration = Duration::from_secs(10);
+/// Who asks, which GitHub's REST API wants said, and refuses a question that does not say it.
+const ASKER: HeaderValue = HeaderValue::from_static("firstorder");
 
-/// How long GitHub may take to send each part of its answer, or to take each part of the question.
-const READ_AND_WRITE: Duration = Duration::from_secs(30);
+/// How long GitHub has for one question, a pull's and a token's among them, from the first look for its server to the last byte of its answer, a redirect among it. It is well short of what the engine gives one asking for all of a card's pulls, so that a GitHub that does not answer is said to be what failed.
+pub(crate) const LONGEST: Duration = Duration::from_secs(30);
 
-/// The path of a pull on GitHub's REST API, as GitHub's documentation writes it, with no value of the pull asked: written once, for `PULL` and `CALLED`.
-macro_rules! pull {
-    () => {
-        "/repos/{owner}/{repo}/pulls/{pull_number}"
-    };
-}
-
-/// The path of a pull on GitHub's REST API, with no value of the pull asked: what a call's span says that it asked.
-const PULL: &str = pull!();
-
-/// The name of a call's span: its method and the template of its path, as OpenTelemetry's semantic conventions name the span of a client of HTTP whose template is known.
-const CALLED: &str = concat!("GET ", pull!());
+/// How many bytes of an answer are read at the most: 1 MiB. A pull's answer is tens of thousands, with a text that GitHub keeps short; past this it is no pull's, nor what stands on one, which is asked for without a word that anybody wrote; and the program's memory is not its sender's to fill.
+pub(crate) const GREATEST: usize = 1024 * 1024;
 
 /// The forge, read on GitHub, as one account sees it.
+///
+/// Its `Debug` writes no token: the header that holds it is marked as one that is not written.
 #[derive(Clone, Debug)]
 pub struct GitHub {
-    /// GitHub's client, with no retry of its own.
-    client: Octocrab,
-    /// The name of the server that it asks, with no account or path of the address: what a call's span says that it asked.
-    host: String,
-    /// The port of the server that it asks, or its scheme's where the address names none.
-    port: u16,
+    /// What asks.
+    pub(crate) outward: Outward,
+    /// The address of the REST API, with no `/` at its end.
+    pub(crate) address: String,
+    /// The headers of each question, the account's token among them where there is one.
+    pub(crate) headers: HeaderMap,
 }
 
-/// Why GitHub's client could not be made.
+/// Why what asks GitHub could not be made: the forge, the tokens of the program's app, or the exchange (of a code).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unbuilt {
     /// The token holds a character that no header of HTTP may hold, as a control character, a line's end among them. The token is not kept, so that no error writes it.
     Token,
-    /// The client refused what it was given, as the sentence of its own error says: an address that is none, or no roots of trust on this machine.
-    Client(String),
+    /// The address may not be asked: it is none of `https`, nor of `http` at a loopback address written as an address, or it names a user. The address is not kept, so that no error writes it.
+    Address,
 }
 
 impl Display for Unbuilt {
@@ -67,93 +64,86 @@ impl Display for Unbuilt {
             Self::Token => formatter.write_str(
                 "The token holds a character that no header of HTTP may hold, as a control character or a line's end",
             ),
-            Self::Client(said) => write!(formatter, "GitHub's client could not be made: {said}"),
+            Self::Address => formatter.write_str(
+                "GitHub's client could not be made: its address is none of https, nor of http at a loopback address, written as an address, or it names a user",
+            ),
         }
     }
 }
 
 impl GitHub {
-    /// Returns the forge at `address`, [`ADDRESS`] for GitHub itself, asked as the account whose token is `token`, or by no account where it is none.
+    /// Returns the forge at `address`, [`ADDRESS`] for GitHub itself, asked by `outward`, as the account whose token is `token`, or by no account where it is none.
     ///
     /// # Errors
     ///
-    /// [`Unbuilt::Token`] where `token` holds a character that no header may hold, before the client sees it, since the client would panic on it; [`Unbuilt::Client`] where `address` is no address, or the client finds no roots of trust on this machine.
-    pub fn new(address: &str, token: Option<String>) -> Result<Self, Unbuilt> {
-        if token
-            .as_ref()
-            .is_some_and(|token| HeaderValue::from_str(&format!("Bearer {token}")).is_err())
-        {
-            return Err(Unbuilt::Token);
+    /// [`Unbuilt::Token`] where `token` holds a character that no header may hold; [`Unbuilt::Address`] where `address` is none of `https`, nor of `http` at a loopback address written as an address, so that a token could be read on the way, or where it names a user.
+    pub fn new(outward: Outward, address: &str, token: Option<String>) -> Result<Self, Unbuilt> {
+        let mut headers = headers();
+        if let Some(token) = token {
+            headers.insert(AUTHORIZATION, bearer(&token).ok_or(Unbuilt::Token)?);
         }
-        let unbuilt = |error: octocrab::Error| Unbuilt::Client(error.to_string());
-        let builder = Octocrab::builder()
-            .base_uri(address)
-            .map_err(unbuilt)?
-            .add_header(
-                HeaderName::from_static("x-github-api-version"),
-                VERSION.to_owned(),
-            )
-            .set_connect_timeout(Some(CONNECT))
-            .set_read_timeout(Some(READ_AND_WRITE))
-            .set_write_timeout(Some(READ_AND_WRITE));
-        let client = match token {
-            Some(token) => builder.personal_token(token).build(),
-            None => builder.build(),
-        }
-        .map_err(unbuilt)?;
-        // The client read the address already, so it is an address here.
-        let server = address.parse::<Uri>().unwrap_or_default();
-        let scheme = if server.scheme_str() == Some("http") {
-            80
-        } else {
-            443
-        };
         Ok(Self {
-            client,
-            host: server.host().unwrap_or_default().to_owned(),
-            port: server.port_u16().unwrap_or(scheme),
+            outward,
+            address: asked_at(address)?,
+            headers,
         })
     }
 
-    /// Returns what GitHub holds of `pull`, asked once, or why it gave none, a limit kept apart. Where GitHub is asked, the asking is in a span of its own.
+    /// Returns what GitHub holds of `pull`, asked once, or why it gave none, a limit kept apart. Where GitHub is asked, the asking is in a span of its own, named by its path's template, which names no pull and no account.
     async fn one(&self, pull: &PullRef) -> Result<PullFound, Unanswered> {
-        let Some(path) = path(pull) else {
+        let Some(address) = self.address(&pull.repository, &format!("pulls/{}", pull.number))
+        else {
             return Err(Unanswered::Failed(ForgeFailure::Missing));
         };
-        self.asked(pull, path).instrument(self.span()).await
+        let answer = self
+            .outward
+            .ask(Question {
+                called: called!(GET, "/repos/{owner}/{repo}/pulls/{pull_number}"),
+                address,
+                headers: self.headers.clone(),
+                body: Bytes::new(),
+                longest: LONGEST,
+                greatest: GREATEST,
+                // GitHub leads a renamed repository's pull on to its path today, on the same server.
+                redirects: Redirects::OnceOnTheSameServer,
+            })
+            .await;
+        found(pull, &succeeded(answer)?.body).map_err(Unanswered::Failed)
     }
 
-    /// Returns the span of one call to GitHub, the forge's one call outward: named, and its fields named, as OpenTelemetry's semantic conventions name those of a client of HTTP, so named by its method and its path's template, `CALLED`. It names no pull and no account: in place of the address that was asked, `url.full`, it holds the template of its path, `url.template`. The answer's status and the failure's type are recorded on it once known.
-    ///
-    /// It is opened at `debug`, since a call outward is detail that an operator asks for, and a log line at `info` or above names what happened by an `event`.
-    fn span(&self) -> Span {
-        tracing::debug_span!(
-            CALLED,
-            "http.request.method" = "GET",
-            "server.address" = self.host.as_str(),
-            "server.port" = self.port,
-            "url.template" = PULL,
-            "http.response.status_code" = tracing::field::Empty,
-            "error.type" = tracing::field::Empty,
-        )
+    /// Returns the address of `path` under `repository` on GitHub's REST API, or none where the repository's name holds a character that no name on GitHub holds, so that GitHub can hold no such repository.
+    pub(crate) fn address(&self, repository: &RepositoryName, path: &str) -> Option<Uri> {
+        let named = repository
+            .as_str()
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || "-._/".contains(character));
+        let address = format!("{}/repos/{repository}/{path}", self.address);
+        named.then_some(address)?.parse().ok()
     }
+}
 
-    /// Returns what GitHub holds of `pull` at `path`, asked once, or why it gave none, and records on the span that the asking is in the status where one came, and the type of the failure where the request failed, the two that it reports: the status where it is no success, and `unreachable` where no answer came or its body failed as it was received. A success whose body the adapter cannot read is no failure of the request, which completed successfully, so the span records no failure's type for it, as the conventions ask; the call answers that the forge's answer is unreadable.
-    async fn asked(&self, pull: &PullRef, path: String) -> Result<PullFound, Unanswered> {
-        let span = Span::current();
-        let unreachable = |_| {
-            span.record("error.type", "unreachable");
-            Unanswered::Failed(ForgeFailure::Unreachable)
-        };
-        let answer = self.client._get(path).await.map_err(unreachable)?;
-        let (parts, body) = answer.into_parts();
-        span.record("http.response.status_code", parts.status.as_u16());
-        let body = body.collect().await.map_err(unreachable)?.to_bytes();
-        if !parts.status.is_success() {
-            span.record("error.type", parts.status.as_str());
-            return Err(failure(parts.status, &parts.headers, &body));
-        }
-        found(pull, &body).map_err(Unanswered::Failed)
+/// Returns the headers of every question to GitHub: the version of its REST API, and who asks.
+pub(crate) fn headers() -> HeaderMap {
+    HeaderMap::from_iter([(VERSIONED, VERSION), (USER_AGENT, ASKER)])
+}
+
+/// Returns what a question's `authorization` holds whose bearer's token is `token`, marked as a header that nothing writes; or none where `token` holds a character that no header may hold.
+pub(crate) fn bearer(token: &str) -> Option<HeaderValue> {
+    let mut bearer = HeaderValue::try_from(format!("Bearer {token}")).ok()?;
+    bearer.set_sensitive(true);
+    Some(bearer)
+}
+
+/// Returns `address`, that of a REST API, with no `/` at its end.
+///
+/// # Errors
+///
+/// [`Unbuilt::Address`] where `address` may not be asked, as [`GitHub::new`] says.
+pub(crate) fn asked_at(address: &str) -> Result<String, Unbuilt> {
+    if address.parse().is_ok_and(|address| may_be_asked(&address)) {
+        Ok(address.trim_end_matches('/').to_owned())
+    } else {
+        Err(Unbuilt::Address)
     }
 }
 
@@ -180,17 +170,30 @@ impl Forge for GitHub {
         found
     }
 
+    async fn of_branch(
+        &self,
+        repository: &RepositoryName,
+        branch: &BranchName,
+    ) -> Result<Vec<PullFound>, ForgeFailure> {
+        let pulls = self.pulls_from(repository, branch).await;
+        pulls.map_err(|unanswered| unanswered.failure())
+    }
+
+    async fn on(&self, pull: &PullRef) -> Result<OnPull, ForgeFailure> {
+        let stands = self.stands_on(pull).await;
+        stands.map_err(|unanswered| unanswered.failure())
+    }
+
+    async fn may_write(
+        &self,
+        repository: &RepositoryName,
+        person: &Login,
+    ) -> Result<bool, ForgeFailure> {
+        let writes = self.writes(repository, person).await;
+        writes.map_err(|unanswered| unanswered.failure())
+    }
+
     fn told(&self, event: &EventName, body: &str) -> Result<Said, Unreadable> {
         said(event, body.as_bytes())
     }
-}
-
-/// Returns the path of `pull` on GitHub's REST API, or none where its repository's name holds a character that no name on GitHub holds, so that GitHub can hold no such pull.
-fn path(pull: &PullRef) -> Option<String> {
-    let named = pull
-        .repository
-        .as_str()
-        .chars()
-        .all(|character| character.is_ascii_alphanumeric() || "-._/".contains(character));
-    named.then(|| format!("/repos/{}/pulls/{}", pull.repository, pull.number))
 }

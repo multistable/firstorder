@@ -53,7 +53,7 @@ fn the_repositories_file_may_be_absent_and_then_names_no_repository() {
 
 /// A file that is missing and a name that is no file of the policy are each a problem of the file as a whole.
 ///
-/// Scenario: the sample policy is read with `tags.toml` left out, and with `README.md` and `kinds.toml` beside its files.
+/// Scenario: the sample policy is read with `tags.toml` left out, and with `README.md` and `notes.toml` beside its files.
 ///
 /// Expected behavior:
 /// - it is refused with `bad_policy`, of the class `invalid`;
@@ -61,10 +61,10 @@ fn the_repositories_file_may_be_absent_and_then_names_no_repository() {
 /// - the message counts the problems and says the first.
 #[test]
 fn a_missing_file_and_a_name_of_no_file_are_each_a_problem() {
-    let other = "No file of the policy has this name: its files are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml`, `limits.toml` and `settings.toml`.";
+    let other = "No file of the policy has this name: its files are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml`, `limits.toml`, `settings.toml` and `kinds.toml`.";
 
     let (message, problems) = refused(&files(
-        &[("README.md", "# Read me"), ("kinds.toml", "")],
+        &[("README.md", "# Read me"), ("notes.toml", "")],
         &["tags.toml"],
     ));
 
@@ -73,7 +73,7 @@ fn a_missing_file_and_a_name_of_no_file_are_each_a_problem() {
         json!([
             {"file": "tags.toml", "location": "whole", "message": "The file is missing, and the policy needs it."},
             {"file": "README.md", "location": "whole", "message": other},
-            {"file": "kinds.toml", "location": "whole", "message": other},
+            {"file": "notes.toml", "location": "whole", "message": other},
         ])
     );
     assert_eq!(
@@ -206,17 +206,17 @@ fn a_tag_whose_id_is_no_slug_is_refused_where_it_stands() {
 
 /// Each name that is no file of the policy is a problem beside three files that read, so that a file left in the folder is never passed over.
 ///
-/// Scenario: the three sample files are read with `README.md` and `kinds.toml` beside them.
+/// Scenario: the three sample files are read with `README.md` and `notes.toml` beside them.
 ///
 /// Expected behavior:
-/// - it is refused with `bad_policy`, whose problems are `README.md` and `kinds.toml`, each as a whole, in the byte order of the names;
+/// - it is refused with `bad_policy`, whose problems are `README.md` and `notes.toml`, each as a whole, in the byte order of the names;
 /// - the message counts the two problems and says the first.
 #[test]
 fn each_name_of_no_file_beside_three_that_read_is_a_problem() {
-    let other = "No file of the policy has this name: its files are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml`, `limits.toml` and `settings.toml`.";
+    let other = "No file of the policy has this name: its files are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml`, `limits.toml`, `settings.toml` and `kinds.toml`.";
 
     let (message, problems) = refused(&files(
-        &[("README.md", "# Read me"), ("kinds.toml", "")],
+        &[("README.md", "# Read me"), ("notes.toml", "")],
         &[],
     ));
 
@@ -224,7 +224,7 @@ fn each_name_of_no_file_beside_three_that_read_is_a_problem() {
         problems,
         json!([
             {"file": "README.md", "location": "whole", "message": other},
-            {"file": "kinds.toml", "location": "whole", "message": other},
+            {"file": "notes.toml", "location": "whole", "message": other},
         ])
     );
     assert_eq!(
@@ -262,10 +262,10 @@ fn each_wrong_file_is_said_whichever_file_reads() {
 
 /// The reading's problems come in the order of the policy files, and then each name that is no policy file, in the order of the names, whatever the names.
 ///
-/// Scenario: the board's prefix is written in small letters, the tags file's tag has a key that no tag has, the repositories file's `merge` is `rebase`, the limits file writes the least that a turn may start with as nothing, and the settings file gives no working day, with `a.toml` and `README.md` beside them, whose names come before the policy files'.
+/// Scenario: the board's prefix is written in small letters, the tags file's tag has a key that no tag has, the repositories file's `merge` is `rebase`, the limits file writes the least that a turn may start with as nothing, the settings file gives no working day, and the kinds file lets a build read restricted data, with `a.toml` and `README.md` beside them, whose names come before the policy files'.
 ///
 /// Expected behavior:
-/// - the problems are the board file's, the tags file's, the repositories file's, the limits file's, the settings file's, `README.md` and `a.toml`, in that order.
+/// - the problems are the board file's, the tags file's, the repositories file's, the limits file's, the settings file's, the kinds file's, `README.md` and `a.toml`, in that order.
 #[test]
 fn the_problems_come_in_the_order_of_the_files_and_then_of_the_other_names() {
     let boards = BOARDS.replace("prefix = \"FO\"", "prefix = \"fo\"");
@@ -279,6 +279,7 @@ fn the_problems_come_in_the_order_of_the_files_and_then_of_the_other_names() {
             ("repositories.toml", &repositories),
             ("limits.toml", "[turn]\nleast_dollars = 0\n"),
             ("settings.toml", "working_days = []\n"),
+            ("kinds.toml", "[kind.build]\nmay_read = \"restricted\"\n"),
             ("a.toml", ""),
             ("README.md", "# Read me"),
         ],
@@ -298,6 +299,7 @@ fn the_problems_come_in_the_order_of_the_files_and_then_of_the_other_names() {
             "repositories.toml",
             "limits.toml",
             "settings.toml",
+            "kinds.toml",
             "README.md",
             "a.toml"
         ]
@@ -435,7 +437,7 @@ fn of_two_entries_the_reading_judges_a_persons_address_alone() {
 /// Scenario: each file that the policy reads is asked its name, and is written.
 ///
 /// Expected behavior:
-/// - the files are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml`, `limits.toml` and `settings.toml`, in that order, and each is written as its name.
+/// - the files are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml`, `limits.toml`, `settings.toml` and `kinds.toml`, in that order, and each is written as its name.
 #[test]
 fn each_file_of_the_policy_is_read_under_its_name() {
     let named: Vec<(&str, Value)> = PolicyFile::ALL
@@ -449,6 +451,7 @@ fn each_file_of_the_policy_is_read_under_its_name() {
                 PolicyFile::Repositories => "repositories.toml",
                 PolicyFile::Limits => "limits.toml",
                 PolicyFile::Settings => "settings.toml",
+                PolicyFile::Kinds => "kinds.toml",
             };
             assert_eq!(file.name(), expected);
             (expected, serde_json::to_value(file).unwrap())
@@ -464,6 +467,7 @@ fn each_file_of_the_policy_is_read_under_its_name() {
             ("repositories.toml", json!("repositories.toml")),
             ("limits.toml", json!("limits.toml")),
             ("settings.toml", json!("settings.toml")),
+            ("kinds.toml", json!("kinds.toml")),
         ]
     );
 }

@@ -20,7 +20,7 @@ fn automation() -> CallerGrants {
 /// Scenario: an automation, with the one grant that it holds by being one, asks each permission of the published list, in its order, on the organisation, on its first pool, on a closed board and on a card there.
 ///
 /// Expected behavior:
-/// - on each of the four the answers are those of `automations.txt`, in its order: 73 lines, 29 of them `yes`;
+/// - on each of the four the answers are those of `automations.txt`, in its order, one line for each permission, 29 of them `yes`;
 /// - each `no` is a refusal at the ceiling;
 /// - each permission that is published as of the configuration is among the `yes`, and none that is personal is.
 #[test]
@@ -56,7 +56,7 @@ fn an_automation_holds_the_configuration_and_its_reads_alone() {
             .collect();
         assert_eq!(judged, golden, "{on:?}");
     }
-    assert_eq!(golden.len(), 73);
+    assert_eq!(golden.len(), Permission::ALL.len());
     let held = golden.iter().filter(|line| line.ends_with(" yes"));
     assert_eq!(held.count(), 29);
     for line in of_the_configuration.chain(personal) {

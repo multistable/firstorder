@@ -132,7 +132,7 @@ pub trait Store: Send + Sync {
         through: Seq,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
-    /// Returns when `card` is next due, to the microsecond. None where it is due at no time.
+    /// Returns when `card` is next due, to the microsecond. None where it is due at no time. The engine never asks it: the suite and the tests read by it what a unit kept.
     ///
     /// # Errors
     ///

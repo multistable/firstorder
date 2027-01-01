@@ -7,7 +7,7 @@ import type * as pools from "../contracts/pools.ts";
 import { type Credentials, send } from "../send.ts";
 import type * as parameters from "./parameters.ts";
 
-/** Makes a pool of the id that the path names, and the token by which its runner calls. This answer alone shows the token, which lasts 90 days: the program keeps its hash, and no endpoint gives it back. Where the organisation has a pool of that id already it is refused `already_exists`, and that pool and its token stay as they are. It reads no query, and is refused with one, so that no pool is made for whoever asks what a making would do. It takes a laptop's token alone: one of any other type, an automation's among them, is refused `not_signed_in`. It asks the permission `pool.manage`. */
+/** Makes a pool of the id that the path names, and the token by which its runner calls. This answer alone shows the token, which lasts 90 days: the program keeps its hash, and no endpoint gives it back. Where the organisation has a pool of that id already it is refused `already_exists`, and that pool and its token stay as they are. It reads no query, and is refused with one, so that no pool is made for whoever asks what a making would do. It asks the permission `pool.manage`. */
 export function make(
   credentials: Credentials,
   at: parameters.Org & parameters.Pool & parameters.IfNoneMatch,
@@ -22,7 +22,7 @@ export function make(
   });
 }
 
-/** Makes the runner that calls its pool's active one, in the place of the one before it. The pool's runner alone calls it, with the pool's token, and it asks no permission. */
+/** Makes the runner that calls its pool's active one, in the place of the one before it. The pool's runner alone calls it, and it asks no permission. */
 export function runnerRegister(
   credentials: Credentials,
   at: parameters.Org & parameters.Pool,
@@ -36,7 +36,7 @@ export function runnerRegister(
   });
 }
 
-/** Tells the program which attempts the pool holds, and hands the pool new ones to start and those to remove. It answers at once where there is something to hand, and else waits for as long as the call says, 30 seconds at most, and answers with nothing where nothing came, or where the program stops. The pool's runner alone calls it, with the pool's token, and it asks no permission. */
+/** Tells the program which attempts the pool holds, and hands the pool new ones to start and those to remove. It answers at once where there is something to hand, and else waits for as long as the call says, 30 seconds at most, and answers with nothing where nothing came, or where the program stops. The pool's runner alone calls it, and it asks no permission. */
 export function runnerClaim(
   credentials: Credentials,
   at: parameters.Org & parameters.Pool,
@@ -50,7 +50,7 @@ export function runnerClaim(
   });
 }
 
-/** Hands an attempt back that its runner lost, with what took it. The pool's runner alone calls it, with the pool's token, and it asks no permission. */
+/** Hands an attempt back that its runner lost, with what took it. The pool's runner alone calls it, and it asks no permission. */
 export function runnerReturn(
   credentials: Credentials,
   at: parameters.Org & parameters.Pool,
@@ -64,7 +64,7 @@ export function runnerReturn(
   });
 }
 
-/** Says that the runner that calls makes no more calls, so that its pool has no active one until another registers. The pool's runner alone calls it, with the pool's token, and it asks no permission. */
+/** Says that the runner that calls makes no more calls, so that its pool has no active one until another registers. The pool's runner alone calls it, and it asks no permission. */
 export function runnerRetire(
   credentials: Credentials,
   at: parameters.Org & parameters.Pool,

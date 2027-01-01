@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, what its router mounts in `mounted`, what its pages answer in `pages`, and what its metrics do in `metrics`. A claim that its calls answer and its keys sign is in `claimed`. How a front logs in to its database by a token is in `login`, how the program ends with its engine's loop in `looped`, an engine that runs alone in `alone`, which database role each part runs as in `roles`, and what the start check refuses in `unready`.
+//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, what its router mounts in `mounted`, what its pages answer in `pages`, and what its metrics do in `metrics`. A claim that its calls answer and its keys sign is in `claimed`. How a front logs in to its database by a token is in `login`, how the program ends with its engine's loop in `looped`, an engine that runs alone in `alone`, which database role each part runs as in `roles`, that what `serve` says of its settings is so in `settings`, and what the start check refuses in `unready`.
 
 mod alone;
 /// What a test puts on the program's database by hand, which these tests, the built program's and the engine's take: one file, which each reaches.
@@ -15,7 +15,9 @@ mod mounted;
 #[path = "../../tests/shared/mounts.rs"]
 mod mounts;
 mod pages;
+mod paths;
 mod roles;
+mod settings;
 mod unready;
 
 use std::cell::Cell;
@@ -29,13 +31,14 @@ use board_application::{Busy, Failure};
 use cli::{ListenFlag, Part, Refused, Serving};
 use landing_application::Landing;
 use landing_infrastructure::GitHub;
+use outward::TestServer;
 use pg::{Address, DatabaseRoles, TestDatabase, Timeouts};
 use serde_json::json;
 use tokio::sync::oneshot;
 use wire::{Code, Saying};
 
 use super::signing::tests::Folder;
-use super::{Ready, SETTINGS, Settings, bound, listening, run, served};
+use super::{Ready, Settings, SigningIn, bound, listening, run, served};
 use crate::database::tests::{by_password, opener};
 use crate::handed::address_as;
 use crate::refusals::{unopened, unstored};
@@ -50,13 +53,14 @@ const QUICK: Settings = Settings {
     stop: Duration::from_millis(300),
 };
 
-/// Returns landing over GitHub at an address where nothing listens, by no account: these tests' boards hold no pull, so the engine never asks it.
+/// Returns landing over a stand-in for GitHub that is not there, by no account: these tests' boards hold no pull, so the engine never asks it.
 fn nowhere() -> Landing {
-    Landing::new(GitHub::new("http://127.0.0.1:1", None).unwrap())
+    let (_, outward) = TestServer::start(Vec::new(), None).unwrap();
+    Landing::new(GitHub::new(outward, "http://127.0.0.1", None).unwrap())
 }
 
 /// Makes a test database of its own, brought to the program's tables, which holds no organisation, and which the tests' two database roles reach.
-async fn fresh() -> TestDatabase {
+pub(super) async fn fresh() -> TestDatabase {
     fresh_with(TestDatabase::TIMEOUTS).await
 }
 
@@ -85,16 +89,19 @@ fn front(test: &TestDatabase, folder: &Folder) -> Serving {
             metrics: None,
             signing_key,
             checking_key: None,
+            delivery_secret: None,
             issuer: None,
+            pool_issuers: Vec::new(),
         },
     }
 }
 
-/// Returns what `serve` is asked to serve: its engine on the test database, as the platform's database role.
-fn engine(test: &TestDatabase) -> Serving {
+/// Returns what `serve` is asked to serve: its engine on the test database, as the platform's database role, with a key drawn for the test, which `folder` holds.
+fn engine(test: &TestDatabase, folder: &Folder) -> Serving {
+    let [order_signing_key, _] = folder.key("engine");
     Serving {
         database: by_password(address_as(test, TestDatabase::ROLES.platform)),
-        part: Part::Engine,
+        part: Part::Engine { order_signing_key },
     }
 }
 
@@ -113,6 +120,8 @@ where
     let ready = Ready {
         socket,
         line: listening(&listened),
+        opens: None,
+        signing_in: SigningIn::Nobody,
         front: test.as_role(callers).unwrap(),
         engine: test.as_role(platform).unwrap(),
         landing: nowhere(),
@@ -135,8 +144,8 @@ fn heard(saying: &Saying) -> SocketAddr {
             assert_eq!(whom, &None, "{saying:?}");
             address.parse().unwrap()
         }
-        Saying::Beating | Saying::StandingBy => {
-            panic!("the server said what its engine does, not where it listens: {saying:?}")
+        Saying::Beating | Saying::StandingBy | Saying::Step(_) | Saying::Opens(_) => {
+            panic!("the server said another thing than where it listens: {saying:?}")
         }
     }
 }
@@ -298,52 +307,6 @@ async fn a_stop_ends_within_its_bound_whatever_a_client_holds_open() {
     assert_eq!(health, Some(200));
     let ended = ended.expect("the stop ends within its bound");
     assert!(ended.is_ok());
-}
-
-/// The program's own settings are those that `serve`'s description says, and the limit of a scrape's read is the one that flow's law 70 says, so that a change to one is a change to a test too.
-///
-/// Scenario: the settings that the composition gives `serve` are read, and the limit that it gives the metrics.
-///
-/// Expected behavior:
-/// - a stop waits 10 s at most, and not zero, which a stop would read as no bound at all;
-/// - the read of a scrape takes 5 s at most.
-#[test]
-fn the_programs_settings_are_its_own_numbers() {
-    let stop = Duration::from_secs(10);
-
-    assert_eq!(SETTINGS, Settings { stop });
-    assert_eq!(super::metrics::LIMIT, Duration::from_secs(5));
-}
-
-/// `serve`'s published sentence names the seconds that the program's stop waits, and what its second wait of as many is for, so that a change to the setting, or to what a stop waits for, cannot leave what `describe` lists false.
-///
-/// Scenario: the sentence of `serve` that the commands publish is read for each number of seconds that it says a wait takes at most, in the form `waiting <n> s at most`, and for the wait that it says after it is as long again.
-///
-/// Expected behavior:
-/// - it names one wait by its seconds, whole, which is the stop of the program's own settings;
-/// - it says one wait that is as long again: for the engine's beat in flight and the give-back of its lease.
-#[test]
-fn serves_sentence_names_the_seconds_that_its_stop_waits() {
-    let said: Vec<Duration> = cli::SERVE
-        .says
-        .split("waiting ")
-        .skip(1)
-        .filter_map(|after| after.split_once(" s at most")?.0.parse().ok())
-        .map(Duration::from_secs)
-        .collect();
-
-    let again: Vec<&str> = cli::SERVE
-        .says
-        .split("as long again for ")
-        .skip(1)
-        .filter_map(|after| Some(after.split_once(", ")?.0))
-        .collect();
-
-    assert_eq!(said, [SETTINGS.stop]);
-    assert_eq!(
-        again,
-        ["the engine's beat in flight and the give-back of its lease"]
-    );
 }
 
 /// A failure of the database or of its store reads as the case that it is, whichever command meets it: a database that `serve` cannot reach, or whose connections each wait out the pool, is `away`; a lock or a connection not given in time while `migrate` runs the board's migrations, or `org create` makes an organisation, is `busy`, and a connection lost meanwhile is `away`; none is `usage` or a `bug`.

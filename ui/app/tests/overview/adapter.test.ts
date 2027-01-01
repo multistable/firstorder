@@ -1,54 +1,54 @@
 // SPDX-License-Identifier: Apache-2.0
-// The adapter of Overview: how it stands by what the server says of a day, how it counts the open cards by
-// the server's own counts, and what it passes on as its caller gave it.
+// The adapter of Overview: who it says reads the page, how the page stands by what the server says of a day,
+// how it counts the open cards by the server's own counts, and where it says that the log stood.
 import type { ListedCard } from "firstorder/contracts/cards-page";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { overviewOf } from "../../src/pages/overview/adapter/adapter.ts";
-import type { Lacking } from "../../src/pages/overview/adapter/lacking.ts";
-import type { Asked, OverviewPort, Stands } from "../../src/pages/overview/port.ts";
-import { type Reading, sender } from "../../src/shell/calls.ts";
-import type { Answers } from "../helpers/card.ts";
+import { type Facts, overviewOf } from "../../src/pages/overview/adapter/adapter.ts";
+import type { Asked, Stands } from "../../src/pages/overview/port.ts";
+import type { Calls, Read } from "../../src/shell/again.ts";
+import { sender } from "../../src/shell/calls.ts";
+import { type Answers, CALLER } from "../helpers/card.ts";
 import { CREDENTIALS } from "../helpers/read.ts";
 import { serve } from "../helpers/serve.ts";
-import { askedCard, lacking, listed, waiting, type Work, working } from "../helpers/work.ts";
+import { askedCard, boardOf, LINES, listed, waiting, type Work, working } from "../helpers/work.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** The organisation whose work the tests read, and when. */
-const AT = { org: "quillmoor", now: "2026-12-10T14:20:00Z" };
-
-/** Where the server answers of that organisation. */
+/** Where the server answers of the reader's organisation. */
 const ORG = "GET /v1/orgs/quillmoor";
 
-/** Reads the work of a server that answers so, with what the adapter lacks, and returns what the reading gives and what was asked. */
-async function read(
-  answers: Answers,
-  given: Partial<Lacking> = {},
-): Promise<{ reading: Reading<OverviewPort>; asked: string[] }> {
+/** What a reading of a page gave, whose it said before that the page is, and what was asked for it. */
+interface Was {
+  readonly reading: Read<Facts>;
+  readonly who: Awaited<ReturnType<Calls<Facts>["who"]>>;
+  readonly asked: readonly string[];
+}
+
+/** Reads the whole page from a server that answers so: whose it is, and then all else where that was said. */
+async function read(answers: Answers): Promise<Was> {
   const asked = serve(answers);
-  const reading = await overviewOf(CREDENTIALS, AT, sender(), lacking(given));
-  return { reading, asked: asked.map(({ to }) => to) };
+  const { calls } = overviewOf(CREDENTIALS, sender(), vi.fn<() => void>());
+  const who = await calls.who();
+  const reading: Read<Facts> =
+    "message" in who ? { kind: "refused", refused: who } : await calls.whole();
+  return { reading, who, asked: asked.map(({ to }) => to) };
 }
 
 /** Returns how the page of a reading stands, or the kind of a reading that gives no page. */
-function standsOf(reading: Reading<OverviewPort>): Stands | string {
-  return reading.kind === "drawn" ? reading.port.stands : reading.kind;
+function standsOf(reading: Read<Facts>): Stands | string {
+  return reading.kind === "read" ? reading.facts.stands : reading.kind;
 }
 
 /** An ask that waits for the reader's sign-off, on the card of this number, as the page is to draw it. */
 function signOff(number: number, project: string): Asked {
   return {
     ask: String(number),
+    card: `c-${String(number)}`,
     project,
-    thing: {
-      kind: "piece",
-      key: `QUI-${String(number)}`,
-      title: "Move the billing store",
-      href: `#QUI-${String(number)}`,
-    },
+    thing: { kind: "piece", key: `QUI-${String(number)}`, title: "Move the billing store" },
     wants: { kind: "sign-off" },
     asked: "2026-12-10T12:15:00Z",
     says: "Its checks passed.",
@@ -67,48 +67,47 @@ const CARDS: readonly ListedCard[] = [
 ];
 
 /** The two projects of those cards, with how many stand where. */
-const COUNTED = [
-  {
-    project: "platform",
-    name: "Platform",
-    href: "#platform",
-    waiting: 2,
-    working: 0,
-    person: 1,
-    landing: 1,
-  },
-  {
-    project: "storefront",
-    name: "Storefront",
-    href: "#storefront",
-    waiting: 0,
-    working: 2,
-    person: 1,
-    landing: 0,
-  },
-];
+const PLATFORM = {
+  project: "platform",
+  name: "Platform",
+  waiting: 2,
+  working: 0,
+  person: 1,
+  landing: 1,
+};
+const STOREFRONT = {
+  project: "storefront",
+  name: "Storefront",
+  waiting: 0,
+  working: 2,
+  person: 1,
+  landing: 0,
+};
+const COUNTED = [PLATFORM, STOREFRONT];
 
 /**
  * The open cards are counted by the server, and none is read to be counted.
  *
- * Scenario: an organisation has seven open cards on two boards. The reader has a third project, on whose
- * board no card is open.
+ * Scenario: an organisation has seven open cards on two boards. The reader may read a third, on which no card
+ * is open. The server lists the boards two to a page.
  *
  * Expected behavior:
- * - beside the list of the asks one page of a single card is asked for over every board, and one of each
- *   project's board, and nothing else;
+ * - who reads is asked first, then what waits for them, then the boards, and then one page of a single card
+ *   for each board, and nothing else;
  * - each card is counted once, in its own project and its own column;
  * - the project with no open card is none of those that the page is given.
  */
 test("the open cards are counted by the server, by project and by column", async () => {
-  const { reading, asked } = await read(working({ cards: CARDS }));
+  const { reading, asked } = await read(working({ cards: CARDS, most: 2 }));
 
-  expect(asked.toSorted()).toEqual([
+  expect(asked).toEqual([
+    "GET /v1/caller",
     `${ORG}/asks`,
-    `${ORG}/cards?board=payroll&limit=1`,
+    `${ORG}/boards`,
+    `${ORG}/boards?after=storefront`,
     `${ORG}/cards?board=platform&limit=1`,
     `${ORG}/cards?board=storefront&limit=1`,
-    `${ORG}/cards?limit=1`,
+    `${ORG}/cards?board=payroll&limit=1`,
   ]);
   expect(standsOf(reading)).toEqual({ kind: "today", asks: [], projects: COUNTED });
 });
@@ -139,189 +138,146 @@ const COLUMNS = [
 test.for(COLUMNS)("a piece in the role %s is counted in its column", async ([role, counts]) => {
   const { reading } = await read(working({ cards: [listed(1, "platform", role)] }));
   const [waits, works, person, landing] = counts;
+  const row = { waiting: waits, working: works, person, landing };
 
   expect(standsOf(reading)).toEqual({
     kind: "today",
     asks: [],
-    projects: [
-      {
-        project: "platform",
-        name: "Platform",
-        href: "#platform",
-        waiting: waits,
-        working: works,
-        person,
-        landing,
-      },
-    ],
+    projects: [{ project: "platform", name: "Platform", ...row }],
   });
 });
 
-/**
- * No count of a board that the reader does not read reaches the page.
- *
- * Scenario: beside the seven cards three stand on Payroll, a board that is closed to the reader, so that
- * the server leaves them out of the list and of its counts. The caller names Payroll among the reader's
- * projects, as one would that had read them before it was closed.
- *
- * Expected behavior:
- * - Payroll has no row, with a count or with none;
- * - the counts of the two other projects are those that they have without it.
- */
-test("a board that is closed to the reader has no row and is in no count", async () => {
-  const payroll = [8, 9, 10].map((created) => listed(created, "payroll", "working"));
-  const { reading } = await read(working({ cards: [...CARDS, ...payroll], closed: "payroll" }));
-
-  expect(standsOf(reading)).toEqual({ kind: "today", asks: [], projects: COUNTED });
-});
-
-/** The seven cards, and one on a board that the caller names nowhere. */
-const UNNAMED: Work = { cards: [...CARDS, listed(8, "b-7", "working")] };
-
-/** How the page stands: what the server has, what the caller gives, and what the adapter is to say. */
-const STANDS: readonly (readonly [string, Work, Partial<Lacking>, unknown])[] = [
+/** How the page stands: what the server has, and what the adapter is to say. */
+const STANDS: readonly (readonly [string, Work, Stands])[] = [
+  ["nothing open and nothing that ever was", { lines: [LINES.made] }, { kind: "first-day" }],
   [
-    "nothing open and no repository connected",
-    {},
-    { connected: false, connect: "#settings" },
-    { kind: "first-day", project: "Platform", connect: "#settings" },
+    "nothing open and a piece once at work",
+    { lines: [LINES.made, LINES.work] },
+    { kind: "today", asks: [], projects: [] },
   ],
   [
-    "nothing open, for a reader who may not connect a repository",
-    {},
-    { connected: false },
-    { kind: "first-day", project: "Platform", connect: undefined },
-  ],
-  ["nothing open and a repository connected", {}, {}, "undrawn"],
-  ["nothing open and no project", {}, { connected: false, projects: [] }, "undrawn"],
-  [
-    "nothing open, no repository connected and a piece once at work",
-    {},
-    { connected: false, everAtWork: true },
-    "undrawn",
-  ],
-  [
-    "nothing open, no repository connected and an ask that waits",
+    "nothing open and an ask that waits",
     { asks: [waiting(1, "signoff")] },
-    { connected: false },
-    "undrawn",
+    { kind: "today", asks: [signOff(1, "platform")], projects: [] },
   ],
   [
-    "a piece open and no repository connected",
-    { cards: CARDS },
-    { connected: false },
-    { kind: "today", asks: [], projects: COUNTED },
-  ],
-  [
-    "an ask that waits",
+    "an ask that waits and pieces open",
     { cards: CARDS, asks: [waiting(6, "signoff", { card: askedCard(6, "storefront") })] },
-    {},
     { kind: "today", asks: [signOff(6, "storefront")], projects: COUNTED },
   ],
-  ["a piece open on a board that has no name", UNNAMED, {}, "undrawn"],
   [
-    "an ask on a hidden board that has no name",
+    "a piece open on a board that nobody gave a name",
+    { cards: [listed(8, "b-7", "working")], boards: [boardOf("b-7", {})] },
     {
-      ...UNNAMED,
-      hidden: "b-7",
-      asks: [waiting(8, "signoff", { card: askedCard(8, "b-7") })],
+      kind: "today",
+      asks: [],
+      projects: [{ project: "b-7", name: "b-7", waiting: 0, working: 1, person: 0, landing: 0 }],
     },
-    {},
-    { kind: "today", asks: [signOff(8, "b-7")], projects: COUNTED },
   ],
-  ["a project whose board the policy hides", { cards: CARDS, hidden: "storefront" }, {}, "undrawn"],
   [
-    "a project on a hidden board that has nothing open",
-    { cards: CARDS, hidden: "payroll" },
-    {},
+    "a board that is closed to the reader",
+    { cards: [...CARDS, listed(8, "payroll", "working")], closed: "payroll" },
     { kind: "today", asks: [], projects: COUNTED },
   ],
   [
-    "a project on a hidden board, and as many pieces in other roles on a board that has no name",
+    "a board that the policy hides, and an ask on it",
     {
-      cards: [...CARDS, ...[8, 9, 10].map((created) => listed(created, "b-7", "intake"))],
-      hidden: "storefront",
+      cards: CARDS,
+      boards: [boardOf("platform", { name: "Platform" }), boardOf("storefront", { hidden: true })],
+      asks: [waiting(6, "signoff", { card: askedCard(6, "storefront") })],
     },
-    {},
-    "undrawn",
+    { kind: "today", asks: [signOff(6, "storefront")], projects: [PLATFORM] },
   ],
   [
-    "a piece open on a hidden board alone and no repository connected",
-    { cards: [listed(1, "platform", "working")], hidden: "platform" },
-    { connected: false },
-    "undrawn",
+    "a board that the default board's word hides, and one that its own word shows",
+    {
+      cards: CARDS,
+      boards: [
+        boardOf("platform", { name: "Platform" }, true),
+        boardOf("storefront", { name: "Storefront", hidden: false }, true),
+      ],
+    },
+    { kind: "today", asks: [], projects: [STOREFRONT] },
+  ],
+  [
+    "a piece open on a hidden board alone",
+    {
+      cards: [listed(1, "platform", "working")],
+      boards: [boardOf("platform", { hidden: true })],
+      lines: [LINES.work],
+    },
+    { kind: "today", asks: [], projects: [] },
   ],
 ];
 
 /**
- * The page stands as a signed board draws it, or is said to be undrawn.
+ * The page stands by what the server says of the day.
  *
- * Scenario: the work is read with nothing open, before a repository is connected, for a reader who may
- * connect one and for one who may not; then so once one is connected, where the reader has no project,
- * where a piece was at work before the repository was taken away, and where an ask waits on a card of a
- * board that the policy hides. It is read with pieces open though no repository is connected; with an ask
- * that waits; with a piece on a board that the caller gives no name for; with an ask on such a board, which
- * the policy hides; and with a project of the caller's on a board that it hides: where pieces are open on
- * it, where none is, where as many are open in other roles on a board that the caller does not name, and
- * where the only open piece is on it and no repository is connected.
+ * Scenario: the day is read with nothing open, where no card ever was, where one was and where an ask waits;
+ * with pieces open and an ask that waits; with a piece on a board that has no name; and with pieces on a board
+ * that is closed to the reader, that the policy hides by the board's own word or by the default board's, and
+ * that alone holds what is open.
  *
  * Expected behavior:
- * - with nothing open, no repository, no piece ever at work and no ask it is the first day, which names the
- *   reader's first project and has the address to connect one at only where the caller gives it;
- * - with pieces open it is a day, with their counts, and each ask of the reader's with the project that it
- *   is of, whether the caller names that project or not;
- * - every other day with nothing open is said to be undrawn, so that no ask is left out in silence;
- * - so is a day with a piece on a board that has no name: no id stands in its place, and the piece is not
- *   left out in silence either;
- * - so is a day with a piece open on the hidden board of a project: the server counts it where it is named,
- *   and not over every board, so that the two do not agree in each role, and the day is never the first one;
- *   where nothing is open on that board they agree, and the day is drawn.
+ * - it is the first day only where nothing waits, nothing is open and no card ever was;
+ * - a board has its row by its name, or by its id where it has none;
+ * - a board that is closed to the reader, or hidden, has no row, and an ask that waits on it is told with its
+ *   project all the same;
+ * - a piece on a hidden board keeps the day from being the first.
  */
-test.for(STANDS)("a day with %s stands so", async ([, work, given, stands]) => {
-  const { reading } = await read(working(work), given);
+test.for(STANDS)("a day with %s stands so", async ([, work, stands]) => {
+  const { reading } = await read(working(work));
 
   expect(standsOf(reading)).toEqual(stands);
 });
 
+/** Who may read the page, and what its bar is to say of them. */
+const READERS = [
+  [
+    "a name, in an organisation that has one and a zone",
+    { ...CALLER, organisation: { id: "quillmoor", name: "Quillmoor", zone: "Europe/Lisbon" } },
+    { organisation: "Quillmoor", reader: "Jun Hale", zone: "Europe/Lisbon" },
+  ],
+  [
+    "no name, in an organisation that has none",
+    {
+      organisation: { id: "quillmoor", zone: "UTC" },
+      sort: CALLER.sort,
+      actor: CALLER.actor,
+      address: "jun@quillmoor.example",
+      ends: CALLER.ends,
+    },
+    { organisation: "quillmoor", reader: "jun@quillmoor.example", zone: "UTC" },
+  ],
+] as const;
+
 /**
- * What the server does not answer is what the caller gave, not a word of it the adapter's.
+ * The page says who reads it as the server knows them, before the day is read.
  *
- * Scenario: the work is read of an organisation that Mira Okafor paused, then of one that nobody did.
+ * Scenario: the page is read by somebody whom the policy gives a name, in an organisation that has a name and a
+ * zone; and by somebody who has an address alone, in one that goes by its id.
  *
  * Expected behavior:
- * - the frame's facts, the search and the two acts that no command is are the caller's, each in its own
- *   place, at the instant that was given, beside the four acts that the adapter sends;
- * - the first says the pause as it was given, and the second says nothing of one.
+ * - whose the page is is said by the ids of the two, and the facts that go with it have the organisation and the
+ *   person, each by its name, or else by its id and by their address, and the day as one that is being read;
+ * - the facts of the day have the same, with the place that the log had as the asks were read.
  */
-test("what the server does not answer is what the caller gave", async () => {
-  const paused = { kind: "paused", since: "2026-12-10T14:06:00Z", by: "Mira Okafor" } as const;
-  const given = lacking({ paused });
-  const { raise, passOn, search } = given;
-  const stopped = await read(working({ cards: CARDS }), given);
-  const running = await read(working({ cards: CARDS }));
+test.for(READERS)("a reader with %s is told so, and early", async ([, caller, frame]) => {
+  const { reading, who } = await read(working({ caller, cards: CARDS, place: 41 }));
 
-  expect(stopped.reading).toEqual({
-    kind: "drawn",
-    port: {
-      organisation: "Quillmoor",
-      reader: "Jun Hale",
-      zone: "Europe/Lisbon",
-      now: "2026-12-10T14:20:00Z",
-      search,
-      inForce: paused,
-      stands: { kind: "today", asks: [], projects: COUNTED },
-      acts: {
-        signOff: expect.any(Function) as unknown,
-        accept: expect.any(Function) as unknown,
-        takeOver: expect.any(Function) as unknown,
-        answer: expect.any(Function) as unknown,
-        raise,
-        passOn,
-      },
-    },
+  expect(who).toEqual({
+    whose: { organisation: "quillmoor", actor: CALLER.actor },
+    facts: { ...frame, stands: { kind: "reading" }, acts: expect.any(Object) as unknown },
   });
-  expect(running.reading).toMatchObject({ kind: "drawn" });
-  expect(running.reading).not.toHaveProperty("port.inForce");
+  expect(reading).toEqual({
+    kind: "read",
+    facts: {
+      ...frame,
+      stands: { kind: "today", asks: [], projects: COUNTED },
+      acts: expect.any(Object) as unknown,
+    },
+    place: 41,
+  });
 });
 
 /** The refusal of a list whose store went, as the server writes it. */
@@ -348,17 +304,29 @@ const FAILS = [
       code: "busy",
       class: "transient",
       retryable: true,
-      fix: "Ask again once the store answers.",
     },
   ],
   ["does not answer", "nothing", { message: "Nothing answered the call." }],
 ] as const;
 
-/** The calls that a reading makes, in the order in which it gives the refusal of one: the first page of the asks and the next, the counts over every board and of one after the other, and the card of an ask to accept its brief. */
+/** A day whose every call is one of those below. */
+const DAY: Work = {
+  cards: CARDS,
+  boards: [
+    boardOf("platform", { name: "Platform" }),
+    boardOf("storefront", { name: "Storefront" }),
+  ],
+  asks: [waiting(1, "signoff"), waiting(2, "acceptance")],
+  most: 1,
+};
+
+/** The calls that a reading of that day makes, in the order in which it gives the refusal of one: who reads; the first page of the asks and the next; the two pages of the boards, and their counts; and the card of an ask to accept its brief. */
 const CALLS = [
+  "GET /v1/caller",
   `${ORG}/asks`,
   `${ORG}/asks?after=1`,
-  `${ORG}/cards?limit=1`,
+  `${ORG}/boards`,
+  `${ORG}/boards?after=platform`,
   `${ORG}/cards?board=platform&limit=1`,
   `${ORG}/cards?board=storefront&limit=1`,
   `${ORG}/cards/c-2`,
@@ -374,27 +342,30 @@ function brokenAt(call: string, answer: ReturnType<Answers>, answers: Answers): 
  * given as the whole of it.
  *
  * Scenario: two asks wait, one to a page, and seven cards are open. The server refuses one call of the
- * reading, each in its turn, and answers every other; and so where nothing answers that one.
+ * reading, each in its turn, and answers every other; and so where nothing answers that one. A day with nothing
+ * open is read so too, where the list of every card is refused, and then the feed.
  *
  * Expected behavior:
  * - each reading is refused, with the server's words as it wrote them, or with the TypeScript client's
  *   where nothing answered;
  * - none gives the asks or the counts that were read.
  */
-test.for(FAILS)("a server that %s gives no counts", async ([, answer, refused]) => {
-  const answers = working({
-    cards: CARDS,
-    asks: [waiting(1, "signoff"), waiting(2, "acceptance")],
-    most: 1,
-  });
+test.for(FAILS)("a server that %s gives no day", async ([, answer, refused]) => {
   const readings: unknown[] = [];
   for (const call of CALLS) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- each reading has a server of its own
-    const { reading } = await read(brokenAt(call, answer, answers));
+    const { reading } = await read(brokenAt(call, answer, working(DAY)));
+    readings.push(reading);
+  }
+  for (const call of [`${ORG}/cards?limit=1`, `${ORG}/feed`]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- as above
+    const { reading } = await read(brokenAt(call, answer, working({})));
     readings.push(reading);
   }
 
-  expect(readings).toEqual(CALLS.map(() => ({ kind: "refused", refused })));
+  expect(readings).toEqual(
+    [...CALLS, "every card", "the feed"].map(() => ({ kind: "refused", refused })),
+  );
 });
 
 /** Returns what refuses each of these calls, with the call as the refusal's words, and answers every other as it did. */
@@ -412,23 +383,49 @@ function refusing(calls: readonly string[], answers: Answers): Answers {
  * reading, then every one but the first, then every one but the first two, and so on to the last alone.
  *
  * Expected behavior:
- * - each reading is refused with the words of the first call that was refused: a page of the asks before a
- *   count, the count over every board before a board's own, the boards in the caller's order, and a brief last.
+ * - each reading is refused with the words of the first call that was refused: who reads before what waits, a
+ *   page of the asks before the boards, the boards before a count, the counts in the boards' order, and a brief
+ *   last.
  */
 test("of several calls that are refused the first is the refusal", async () => {
-  const answers = working({
-    cards: CARDS,
-    asks: [waiting(1, "signoff"), waiting(2, "acceptance")],
-    most: 1,
-  });
   const readings: unknown[] = [];
   for (const from of CALLS.keys()) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- each reading has a server of its own
-    const { reading } = await read(refusing(CALLS.slice(from), answers));
+    const { reading } = await read(refusing(CALLS.slice(from), working(DAY)));
     readings.push(reading);
   }
 
   expect(readings).toMatchObject(
     CALLS.map((call) => ({ kind: "refused", refused: { message: call } })),
   );
+});
+
+/**
+ * Where the log stands is asked for by one call, in the organisation that the page was read of.
+ *
+ * Scenario: whose a page is is read, and its place is asked for three times: as the server answers, as it refuses
+ * and as nothing answers. Then the sign-in is over; and so for a page that was never read.
+ *
+ * Expected behavior:
+ * - the first is the number of the log's last line, by one call for a page of one ask, and the others the
+ *   refusal, in the server's words or the client's;
+ * - the reader of the page is brought to the sign-in of their organisation, and the other to the sign-in.
+ */
+test("where the log stands is asked for by one call, and the sign-in is that of the page's organisation", async () => {
+  const leave = vi.fn<(organisation: string | undefined) => void>();
+  const { calls } = overviewOf(CREDENTIALS, sender(), leave);
+  serve(working({ place: 41 }));
+  await calls.who();
+  const asked = serve(working({ place: 42, asks: [waiting(1, "signoff"), waiting(2, "signoff")] }));
+  const places = [await calls.place()];
+  serve(() => WENT);
+  places.push(await calls.place());
+  serve(() => "nothing");
+  places.push(await calls.place());
+  calls.signedOut();
+  overviewOf(CREDENTIALS, sender(), leave).calls.signedOut();
+
+  expect(places).toEqual([42, ...FAILS.map(([, , refused]) => refused)]);
+  expect(asked.map(({ to }) => to)).toEqual([`${ORG}/asks?limit=1`]);
+  expect(leave.mock.calls).toEqual([["quillmoor"], [undefined]]);
 });

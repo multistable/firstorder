@@ -1,0 +1,100 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, card, consent, kind, tries,\n                (extract(epoch FROM due_at) * 1000000)::bigint AS \"due!\",\n                (extract(epoch FROM try_ends_at) * 1000000)::bigint AS ends,\n                (extract(epoch FROM failing_since) * 1000000)::bigint AS failing_since\n            FROM effects\n            WHERE org = $1 AND (card = $2 OR consent = $3) AND kind = $4 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "effects",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "card",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "effects",
+            "name": "card"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "consent",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "effects",
+            "name": "consent"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "kind",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "effects",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "tries",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "effects",
+            "name": "tries"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "due!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "ends",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "failing_since",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Int2"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "0c288ae88ba1771f4e3907164cac17d7bbfe9b7d3af1db231f3ed6e6885a383a"
+}

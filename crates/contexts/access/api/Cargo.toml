@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-access-api"
-description = "Access's addresses over HTTP: where a person's browser begins to sign in, by the issuer that the program is given, where it comes back from that issuer, and where it signs out."
+description = "Access's addresses over HTTP: where a person's browser begins to sign in, by the issuer that the program is given, where it comes back from that issuer, and where it signs out; and where a caller asks who they are, by the one credential that they show."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -23,7 +23,10 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "toki
 firstorder-http.workspace = true
 # What a page sends to begin, and what it is answered.
 serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
-serde_json.workspace = true
 # The one log line of a person who was not signed in.
 tracing.workspace = true
 wire.workspace = true
+
+[dev-dependencies]
+# What a page that called reads in its answer, beside what its address says.
+serde_json.workspace = true

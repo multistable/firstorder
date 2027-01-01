@@ -155,12 +155,12 @@ fn no_two_arguments_of_a_command_are_printed_under_one_name() {
     assert_eq!(shared(&planted), ["card"]);
 }
 
-/// A command that opens a database prints and offers to run again all that its line gave, each word one of a shell, but the database's address and what names the file of a key, each of which has a placeholder in its place and is printed nowhere.
+/// A command that opens a database prints and offers to run again all that its line gave, each word one of a shell, but the database's address and what names the file of a key or of a secret, each of which has a placeholder in its place and is printed nowhere.
 ///
-/// Scenario: `serve` with each of its flags, the database's first and the part, `front`, last; `org create` with a first token's file `it's`, which a shell would part, and its database in the middle; and `dev replay` with its database; each read by its form.
+/// Scenario: `serve` with each of the flags that its front takes but those of the issuers, the database's first and the part, `front`, last, and then with its engine's key; `org create` with a first token's file `it's`, which a shell would part, and its database in the middle; and `dev replay` with its database; each read by its form.
 ///
 /// Expected behavior:
-/// - `serve` prints its part, its address to listen on and that of its metrics, and its line to run again gives the three as they were typed, and then `--signing-key <signing_key> --checking-key <checking_key> --database <database>`;
+/// - `serve` prints its part, its address to listen on and that of its metrics, and its line to run again gives the three as they were typed, and then `--signing-key <signing_key> --checking-key <checking_key> --delivery-secret <delivery_secret> --database <database>`; of its engine, it prints the part alone, and its line gives `--order-signing-key <order_signing_key> --database <database>` after it;
 /// - `org create` prints its id, its first admin's address, the first token's file and the server's address; its line to run again gives the four as they were typed, the file between quotes, and then `--database <database>`;
 /// - `dev replay` prints nothing, and its line gives `--database <database>`;
 /// - each line says what running it does, and that each placeholder is what was given before.
@@ -178,11 +178,18 @@ fn the_line_to_run_again_of_a_command_that_opens_a_database_holds_all_but_what_i
         (
             SERVE,
             format!(
-                "{address} --metrics 127.0.0.1:1 --listen 127.0.0.1:0 --checking-key last.pem --signing-key key.pem --part front"
+                "{address} --metrics 127.0.0.1:1 --listen 127.0.0.1:0 --delivery-secret shared.txt --checking-key last.pem --signing-key key.pem --part front"
             ),
             json!({"part": "front", "listen": "127.0.0.1:0", "metrics": "127.0.0.1:1"}),
-            "firstorder serve --part front --listen 127.0.0.1:0 --metrics 127.0.0.1:1 --signing-key <signing_key> --checking-key <checking_key> --database <database>",
-            placeholders(&["signing_key", "checking_key", "database"]),
+            "firstorder serve --part front --listen 127.0.0.1:0 --metrics 127.0.0.1:1 --signing-key <signing_key> --checking-key <checking_key> --delivery-secret <delivery_secret> --database <database>",
+            placeholders(&["signing_key", "checking_key", "delivery_secret", "database"]),
+        ),
+        (
+            SERVE,
+            format!("{address} --order-signing-key key.pem --part engine"),
+            json!({"part": "engine"}),
+            "firstorder serve --part engine --order-signing-key <order_signing_key> --database <database>",
+            placeholders(&["order_signing_key", "database"]),
         ),
         (
             ORG_CREATE,

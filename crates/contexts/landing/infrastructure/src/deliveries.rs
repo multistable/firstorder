@@ -3,18 +3,19 @@
 //!
 //! GitHub signs a delivery's body, and nothing beside it, with the secret that its app and the program share: the header `x-hub-signature-256` holds `sha256=` and the HMAC-SHA256 of the body in hexadecimal. So a delivery whose signature holds has a body that GitHub made, while its id and the name of its event, which stand in headers of their own, are as whoever sent it wrote them, and nothing signed says when it was sent.
 //!
-//! [`verify`] takes the body as the bytes that arrived. A body that was parsed and written again is another body. [`envelope`] and [`said`] each parse it for themselves, since whoever takes a delivery in needs its envelope before the body is kept, and whoever acts on it reads what it says from the body that was kept.
+//! [`verify`] takes the body as the bytes that arrived. A body that was parsed and written again is another body. [`envelope`] and [`said`] each parse it for themselves, since whoever takes a delivery in needs its envelope before the body is kept, and whoever acts on it reads what it says from the body that was kept. [`Secret`] meets the port `Deliveries` of `firstorder-landing-ports` by these three.
 
 mod events;
 mod fields;
-mod states;
+pub(crate) mod states;
 
 use std::fmt::{self, Debug, Display, Formatter};
 
 use http::{HeaderMap, HeaderName};
-use landing_domain::{DeliveryId, Envelope, Heading, InstallationId};
-use landing_ports::Unreadable;
+use landing_domain::{DeliveryId, Envelope, Heading, InstallationId, Said};
+use landing_ports::{Deliveries, Unreadable, Unverified};
 use octocrab::models::webhook_events::verify_signature;
+use wire::landing::EventName;
 
 pub use events::{ReadEvent, said};
 use fields::Fields;
@@ -77,27 +78,18 @@ impl Debug for Secret {
     }
 }
 
-/// Why a delivery was not taken for the forge's. No case holds anything of the delivery.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Unverified {
-    /// It carries no signature.
-    NoSignature,
-    /// Its signature is not the forge's of this body under this secret: another body's, another secret's, of the old digest, or of no form of a signature. Which of these it was is not said.
-    Mismatched,
-    /// Its signature holds, and it carries no id, or none that is plain text.
-    NoId,
-    /// Its signature holds, and it carries no name of an event, or none that is plain text.
-    NoEvent,
-}
+/// GitHub's deliveries, as whoever holds the secret takes them in.
+impl Deliveries for Secret {
+    fn proven(&self, headers: &HeaderMap, body: &[u8]) -> Result<Heading, Unverified> {
+        verify(headers, body, self)
+    }
 
-impl Display for Unverified {
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::NoSignature => "The delivery carries no signature.",
-            Self::Mismatched => "The delivery's signature is not the forge's.",
-            Self::NoId => "The delivery carries no id.",
-            Self::NoEvent => "The delivery carries no name of its event.",
-        })
+    fn envelope(&self, heading: Heading, body: &[u8]) -> Result<Envelope, Unreadable> {
+        envelope(heading, body)
+    }
+
+    fn told(&self, event: &EventName, body: &str) -> Result<Said, Unreadable> {
+        said(event, body.as_bytes())
     }
 }
 

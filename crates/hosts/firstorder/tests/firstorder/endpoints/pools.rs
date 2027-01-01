@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoint that makes a pool, as `serve` answers it: whose token opens it, what a body may say, and what its answer's token then opens. A person signed in as themselves, who alone makes a second pool, has no token yet that a request shows: what they are answered is in the test target `engine`, in `engine/pools/making.rs`.
+//! The endpoint that makes a pool, as `serve` answers it: whose token opens it, what a body may say, and what its answer's token then opens. A person signed in from a browser, who alone makes a second pool, makes it in `serve/sign_in/acts.rs`; what each sort of caller may make is in the test target `engine`, in `engine/pools/making.rs`.
 
 use std::net::SocketAddr;
 

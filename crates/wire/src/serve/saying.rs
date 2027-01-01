@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a command that serves, `serve` or `up`, says before its answer.
+//! What a command that goes on, `serve`, `up` or `smoke`, says before its answer.
+
+use std::fmt::{self, Debug, Formatter};
 
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::Sample;
 use crate::access::OrganisationId;
 use crate::policy::Email;
+use crate::{Sample, Time, Walked};
 
 /// Whom `up` serves: an organisation, and the admin of it who ran `up`. A line holds the two as fields of its own, present together or absent together.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -17,7 +19,26 @@ pub struct Whom {
     pub person: Email,
 }
 
-/// A line that a command that serves, `serve` or `up`, says before its answer, one whole JSON object on a line of its own, sorted by what it says, which is written under the key `said`, from a set that may grow.
+/// Where the person who runs `up` signs in from a browser, once. Whoever reads the address can sign in as them until it ends, so no other line or answer holds it.
+#[derive(Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct OpenAt {
+    /// The address, for that person to open in a browser of this machine: the program's own page of signing in, with the code that signs them in after its `#`. It works once. No browser sends what follows a `#` to a server, so no server's log holds the code. The browser's own history may keep the address, which signs nobody in once it was used or its minute is over.
+    pub address: String,
+    /// When it works no more, by the database's clock: a minute after `up` made it.
+    pub ends: Time,
+}
+
+impl Debug for OpenAt {
+    /// Writes when the address ends, and never the address.
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("OpenAt")
+            .field("ends", &self.ends)
+            .finish_non_exhaustive()
+    }
+}
+
+/// A line that a command that goes on, `serve`, `up` or `smoke`, says before its answer, one whole JSON object on a line of its own, sorted by what it says, which is written under the key `said`, from a set that may grow.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(tag = "said", rename_all = "snake_case")]
 pub enum Saying {
@@ -34,10 +55,14 @@ pub enum Saying {
     Beating,
     /// Another program's engine holds the lease, so this one's engine stands by, and takes up the work once that lease runs out. Said once each time the engine begins to stand by, and always after the program's first line, `listening` or `beating`. Taking the lease is not said: silence after this line does not mean that the engine still stands by.
     StandingBy,
+    /// `smoke` saw a step of its card's walk. Said once of each step, as its line comes, but for `closed` where the walk failed, whose answer says whether the card was closed.
+    Step(Walked),
+    /// `up` says where the person who runs it signs in from a browser. Said once, right after `listening`, and only where a terminal reads what it says: a pipe or a file is told nothing in its place, and a program that gives `up` a terminal of its own making is taken for the person who runs it.
+    Opens(OpenAt),
 }
 
 impl Sample for Saying {
-    /// Returns the line of each command that listens on a port of the loopback, `serve`'s and then `up`'s, which says whom it serves, the line that an engine which runs alone beats, and the line that an engine stands by.
+    /// Returns the line of each command that listens on a port of the loopback, `serve`'s and then `up`'s, which says whom it serves, the line that an engine which runs alone beats, the line that an engine stands by, the line of the first step of a walk, and the line that says where the person who runs `up` signs in.
     fn samples() -> Vec<Self> {
         vec![
             Self::Listening {
@@ -53,6 +78,11 @@ impl Sample for Saying {
             },
             Self::Beating,
             Self::StandingBy,
+            Self::Step(Walked::sample()),
+            Self::Opens(OpenAt {
+                address: "http://127.0.0.1:54321/sign-in?org=local#AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdE".to_owned(),
+                ends: Time::sample(),
+            }),
         ]
     }
 }

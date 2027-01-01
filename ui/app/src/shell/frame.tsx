@@ -1,30 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
-// What stands round every page: the ground that it is drawn on, in the reader's theme and at the
-// window's width, and the bar, with a quiet line under it where something is in force for everyone.
+// What stands round every page but sign-in: the ground that it is drawn on, in the reader's theme and at
+// the window's width, and the bar, with a quiet line under it where something is in force for everyone.
 import { Button } from "firstorder-kit/action";
-import { type Addresses, Bar, BarLine, BarWords, type Place } from "firstorder-kit/frame";
+import { type Addresses, Bar, BarLine, BarWords, Ground, type Place } from "firstorder-kit/frame";
 import { Fact, Facts, type Width } from "firstorder-kit/text";
 import type { ReactElement, ReactNode } from "react";
 
 import type { ADDRESSES } from "./addresses.ts";
 import { BUTTONS, type Fit } from "./fit.ts";
+import { addressOf } from "./link.ts";
 import type { FramePort } from "./port.ts";
 import { listed } from "./when.ts";
 
-/** Where the bar leads: addresses of the table, by its type, which the bar of every page has, built yet or not. */
-const BAR_LEADS: Readonly<Record<keyof Addresses, (typeof ADDRESSES)[number][0]>> = {
+/** Where the bar of a page leads: to each place whose page is built, and to no other, since that would be a white page. The change that builds one adds it here. */
+const LEADS: Addresses = { overview: addressOf("/", {}) };
+
+/** Where the bar of the signed boards leads, built yet or not: addresses of the table, by its type. */
+export const EVERY_PLACE = {
   overview: "/",
   projects: "/projects",
   settings: "/settings",
-};
+} as const satisfies Record<keyof Addresses, (typeof ADDRESSES)[number][0]>;
 
-/** Returns the initials of a person's name: the first letter of its first word, and of its last. */
+/** Returns the initials of a person's name, in capitals: the first letter of its first word, and of its last. */
 export function initials(name: string): string {
   const words = name.split(" ").filter((word) => word !== "");
-  return [words[0], words.slice(1).at(-1)].map((word) => word?.at(0) ?? "").join("");
+  const letters = [words[0], words.slice(1).at(-1)].map((word) => word?.at(0) ?? "");
+  return letters.join("").toUpperCase();
 }
 
-/** Opens nothing: no signed board draws what the bar's Search opens. */
+/** Opens nothing: no signed board draws what the bar's Search opens. It is drawn for a port alone that has a search. */
 function openSearch(): void {
   // the port's `search` is what it will ask
 }
@@ -51,7 +56,7 @@ function UnderBar({
           <BarWords>
             <Facts>
               <Fact>Offline</Fact>
-              <Fact>{`showing ${at(inForce.read)}`}</Fact>
+              {inForce.read === undefined ? null : <Fact>{`showing ${at(inForce.read)}`}</Fact>}
             </Facts>
           </BarWords>
           <Button look="quiet" size={BUTTONS[width]} onPress={inForce.tryAgain}>
@@ -78,19 +83,20 @@ export function Frame({
   readonly lit: boolean;
   readonly children: ReactNode;
 }): ReactElement {
+  const { organisation, reader, leads = LEADS, search } = port;
   return (
-    <div className="k-board" data-theme={theme} data-size={width} data-lit={lit ? "yes" : "no"}>
+    <Ground theme={theme} width={width} lit={lit}>
       <Bar
-        organisation={port.organisation}
-        initials={initials(port.reader)}
+        organisation={organisation}
+        initials={reader === undefined ? undefined : initials(reader)}
         width={width}
         at={at}
-        addresses={BAR_LEADS}
-        onSearch={openSearch}
+        addresses={leads}
+        onSearch={search === undefined ? undefined : openSearch}
       >
         <UnderBar port={port} width={width} />
       </Bar>
       <main className="sheet">{children}</main>
-    </div>
+    </Ground>
   );
 }

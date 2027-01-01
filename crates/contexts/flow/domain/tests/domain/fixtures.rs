@@ -4,7 +4,7 @@
 use std::num::NonZeroU32;
 
 use firstorder_flow_domain::{
-    Attempt, Decided, Gate, KeptAttempt, Run, Situation, Step, fold, judge,
+    Attempt, Decided, Gate, KeptAttempt, Logged, Run, Situation, Step, fold, judge,
 };
 use serde_json::json;
 use wire::Sample;
@@ -78,13 +78,14 @@ pub(crate) fn started(n: u32, s: u32, kind: Kind) -> Event {
     begun(n, s, kind, Occasion::First)
 }
 
-/// Returns the start of turn `n` in session `s` of `kind`, for `occasion`.
+/// Returns the start of turn `n` in session `s` of `kind`, for `occasion`, which says nothing of what the turn may read, since flow reads none of that.
 pub(crate) fn begun(n: u32, s: u32, kind: Kind, occasion: Occasion) -> Event {
     Event::TurnStarted(TurnStarted {
         turn: turn(n),
         session: session(s),
         kind: Open::Known(kind),
         occasion: Open::Known(occasion),
+        may_read: None,
     })
 }
 
@@ -300,6 +301,11 @@ impl Log {
     pub(crate) fn run(&self) -> Run {
         self.0.iter().fold(Run::default(), fold)
     }
+
+    /// Returns what the log says of the card, its run with its marks, or none where it has no line (of the log).
+    pub(crate) fn logged(&self) -> Option<Logged> {
+        Logged::of(&self.0)
+    }
 }
 
 /// Returns the platform's move into `to` for `why`, as the board offers it.
@@ -307,7 +313,7 @@ pub(crate) const fn into(to: Role, why: Why) -> PlatformCommand {
     PlatformCommand::Move { to, why }
 }
 
-/// Returns the situation of a card in `role`: the program holds it, it is closed where `role` is done or dropped, as the board closes a card, no hold stands and its organisation is not paused, it carries a yes, its type is gated, and the board offers no move of the platform's on it.
+/// Returns the situation of a card in `role`: the program holds it, it is closed where `role` is done or dropped, as the board closes a card, no hold stands and its organisation is not paused, it carries a yes, its type is gated, no consult stands, and the board offers no move of the platform's on it.
 pub(crate) fn situation(role: Role) -> Situation {
     let closed = match &role {
         Role::Done | Role::Dropped => true,
@@ -327,6 +333,7 @@ pub(crate) fn situation(role: Role) -> Situation {
         paused: None,
         decided: Decided::Yes,
         gate: Gate::Gated,
+        consult: None,
         offered: Vec::new(),
     }
 }

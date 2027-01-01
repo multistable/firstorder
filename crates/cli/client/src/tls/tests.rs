@@ -92,6 +92,28 @@ fn an_alert_of_another_kind_and_a_lost_connection_are_not() {
     }
 }
 
+/// The failure of a handshake is found however deep another library's client wraps it, one that stands inside the operating system's among them, which the source of that passes over.
+///
+/// Scenario: a certificate that no authority vouches for ends a handshake, and its failure comes inside a failure of the operating system's that stands inside another, as the client of a cluster hands it on; then why it was not believed comes so, read already; and then a connection that broke comes so.
+///
+/// Expected behavior:
+/// - the first two are unbelieved, for want of an authority;
+/// - the third is not.
+#[test]
+fn a_handshake_that_failed_is_found_inside_the_failures_that_wrap_it() {
+    let unknown = rustls::Error::InvalidCertificate(CertificateError::UnknownIssuer);
+    let wrapped = |within: Error| Error::other(Error::other(within));
+
+    let of_the_library = wrapped(Error::new(ErrorKind::InvalidData, unknown));
+    let read_already = wrapped(Error::other(Unbelieved::Authority));
+    let broken = wrapped(ErrorKind::ConnectionReset.into());
+
+    let authority = Some(Unbelieved::Authority);
+    assert_eq!(Unbelieved::within(&of_the_library), authority);
+    assert_eq!(Unbelieved::within(&read_already), authority);
+    assert_eq!(Unbelieved::within(&broken), None);
+}
+
 /// A certificate for another name is told with the names that count, its alternative ones, since a certificate that holds the name as its subject's alone looks right to whoever made it; and a server that says itself that it holds none is told with what it said.
 ///
 /// Scenario: at the address `https://board.example.com`, which `the pool's file` holds, a certificate was shown that has no alternative name; and then the server ended the handshake by the alert 112.

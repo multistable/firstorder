@@ -9,6 +9,12 @@ pub(crate) const DESCRIBE: &str = include_str!("../../../../contracts/describe.j
 /// The schema of what the bare program and a group (of commands) alone answer, as the repository holds it.
 pub(crate) const LISTING: &str = include_str!("../../../../contracts/listing.json");
 
+/// The schema of `skill show`, as the repository holds it.
+pub(crate) const SKILL_SHOW: &str = include_str!("../../../../contracts/skill-show.json");
+
+/// The schema of `skill install`, as the repository holds it.
+pub(crate) const SKILL_INSTALL: &str = include_str!("../../../../contracts/skill-install.json");
+
 /// The schema of `dev cases`, as the repository holds it.
 pub(crate) const DEV_CASES: &str = include_str!("../../../../contracts/dev-cases.json");
 
@@ -49,17 +55,26 @@ pub(crate) const RECEIPT: &str = include_str!("../../../../contracts/receipt.jso
 /// The schema of `serve`, as the repository holds it.
 pub(crate) const SERVE: &str = include_str!("../../../../contracts/serve.json");
 
-/// The schema of a line that `serve` or `up` says before its answer, as the repository holds it.
+/// The schema of a line that `serve`, `up` or `smoke` says before its answer, as the repository holds it.
 pub(crate) const SERVE_SAYINGS: &str = include_str!("../../../../contracts/serve-sayings.json");
 
 /// The schema of `up`, as the repository holds it.
 pub(crate) const UP: &str = include_str!("../../../../contracts/up.json");
+
+/// The schema of `smoke`, as the repository holds it.
+pub(crate) const SMOKE: &str = include_str!("../../../../contracts/smoke.json");
+
+/// The schema of `doctor`, as the repository holds it.
+pub(crate) const DOCTOR: &str = include_str!("../../../../contracts/doctor.json");
 
 /// The schema of what `/readyz` answers of the program, as the repository holds it.
 pub(crate) const READY: &str = include_str!("../../../../contracts/ready.json");
 
 /// The schema of what `GET /v1/orgs/{org}/cards/{card}` answers, as the repository holds it.
 pub(crate) const CARD_VIEW: &str = include_str!("../../../../contracts/card-view.json");
+
+/// The schema of what `GET /v1/orgs/{org}/cards/{card}/why` answers, as the repository holds it.
+pub(crate) const CARD_WHY: &str = include_str!("../../../../contracts/card-why.json");
 
 /// The schema of what `GET /v1/orgs/{org}/cards` answers, as the repository holds it.
 pub(crate) const CARDS_PAGE: &str = include_str!("../../../../contracts/cards-page.json");
@@ -82,6 +97,9 @@ pub(crate) const FEED_PAGE: &str = include_str!("../../../../contracts/feed-page
 /// The schema of an organisation's id, as the repository holds it.
 pub(crate) const ORGANISATION_ID: &str = include_str!("../../../../contracts/organisation-id.json");
 
+/// The schema of what `GET /v1/caller` answers, as the repository holds it.
+pub(crate) const CALLER: &str = include_str!("../../../../contracts/caller.json");
+
 /// The schema of a permission, with what each known one is, as the repository holds it.
 pub(crate) const PERMISSIONS: &str = include_str!("../../../../contracts/permissions.json");
 
@@ -99,6 +117,9 @@ pub(crate) const SETTINGS: &str = include_str!("../../../../contracts/settings.j
 
 /// The definitions of what the reads of the tags answer, as the repository holds them.
 pub(crate) const TAGS: &str = include_str!("../../../../contracts/tags.json");
+
+/// The definitions of what the reads of the repositories answer, as the repository holds them.
+pub(crate) const REPOSITORIES: &str = include_str!("../../../../contracts/repositories.json");
 
 /// The definitions of a pool as an object, as the repository holds them.
 pub(crate) const POOLS: &str = include_str!("../../../../contracts/pools.json");
@@ -119,9 +140,18 @@ pub(crate) const TURN_HOST: &str = include_str!("../../../../contracts/turn-host
 pub(crate) const ATTEMPT_ARRIVALS: &str =
     include_str!("../../../../contracts/attempt-arrivals.json");
 
+/// The schema of the values of a pool's sessions, as the repository holds it.
+pub(crate) const POOL_SESSIONS: &str = include_str!("../../../../contracts/pool-sessions.json");
+
 /// The body of an arrival that keeps a delivery (of the forge), as the repository holds its schema.
 pub(crate) const DELIVERY_ARRIVAL: &str =
     include_str!("../../../../contracts/delivery-arrival.json");
+
+/// The body of an arrival that tells of a consent, as the repository holds its schema.
+pub(crate) const CONSENT_ARRIVAL: &str = include_str!("../../../../contracts/consent-arrival.json");
+
+/// The definitions of what the forge is answered where it sends a delivery, as the repository holds them.
+pub(crate) const DELIVERIES: &str = include_str!("../../../../contracts/deliveries.json");
 
 /// The contract of the API, a document of `OpenAPI` and no schema, as the repository holds it.
 pub(crate) const API: &str = include_str!("../../../../contracts/api.json");

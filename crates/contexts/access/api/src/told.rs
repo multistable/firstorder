@@ -6,8 +6,8 @@ use axum::http::header::LOCATION;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::Response;
 use firstorder_http::{Stop, bug};
-use wire::Code;
 use wire::access::OrganisationId;
+use wire::{Code, Refusal};
 
 use crate::PAGE;
 use crate::why::{NotBegun, store};
@@ -66,26 +66,34 @@ impl Told {
 }
 
 impl NotBegun {
-    /// Returns the refusal of a page's request to sign in that did not begin, at `organisation`, where the request names one, and writes its log line; but for a `bug`, whose line is that of any request that the program failed.
+    /// Returns the refusal of a page's request to sign in that did not begin, at `organisation`, where the request names one, and writes its log line; but for a `bug`, whose line is that of any request that the program failed. An issuer that is away has the reason `no_issuer`, whether it passes or stays until somebody mends it: the log says which.
     pub(crate) fn stop(&self, organisation: Option<&OrganisationId>) -> Stop {
         let case = self.case();
-        let (message, fix) = match case.told {
+        let (reason, message, fix) = match case.told {
             Told::NotSignedIn => (
+                None,
                 "What the request gives as the organisation's id, or as the invitation's code, does not read as one, so nothing began.",
                 "Start again: see that the organisation's id is right, and give the code whole, as whoever invited you sent it. If it goes on, ask an admin of the organisation.",
             ),
             Told::Away | Told::AwayUntilMended => (
+                Some("no_issuer"),
                 "The issuer that people sign in at cannot be asked now, so nothing began.",
                 "Ask to sign in again later; while it stays so, whoever runs the program finds in its log which case it is.",
             ),
             Told::Busy => (
+                None,
                 "The store did not answer in time, or the connection to it went, so nothing began.",
                 "Ask to sign in again once the store answers.",
             ),
             Told::Bug => return bug(case.word),
         };
         logged(case, organisation);
-        Stop::new(case.told.code(), message, fix)
+        let refusal = Refusal::new(case.told.code(), message);
+        let refusal = match reason {
+            Some(reason) => refusal.with_reason(reason),
+            None => refusal,
+        };
+        Stop::of(refusal, fix)
     }
 }
 
@@ -133,7 +141,7 @@ pub(crate) fn sent_to(address: &str) -> Result<Response, Stop> {
 }
 
 /// Writes the one log line of a person who was not signed in: which case it was, and at which organisation, where the request named one that reads as an id. It says nothing else of who they are, and nothing that the browser or the issuer sent. It is an error where it stays so until somebody mends it.
-fn logged(case: Case, organisation: Option<&OrganisationId>) {
+pub(crate) fn logged(case: Case, organisation: Option<&OrganisationId>) {
     let Case { word, told } = case;
     let org = organisation.map(tracing::field::display);
     match told {

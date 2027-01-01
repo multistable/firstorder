@@ -5,10 +5,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use access_domain::check::{
-    self, CallerGrants, Cited, Denied, Grant, Missing, Permit, Resource, Step,
-};
-use access_domain::{DefaultRole, automations_grant, declares, role};
+use access_domain::check::{self, CallerGrants, Denied, Grant, Missing, Permit, Resource, Step};
+use access_domain::{DefaultRole, automations_grant, role};
 use access_ports::{Failure, Grants};
 use wire::access::{At, Caller, OrganisationId, Permission, Role, To, Turn};
 use wire::board::{ActorId, BoardId};
@@ -85,13 +83,11 @@ pub struct Asker<'a> {
     pub caller: &'a Caller,
     /// The role (of a person) of each person whom the policy's people file lists, as [`roles`](access_domain::roles) reads it, and of nobody else: whoever holds `admin` by a grant and is not listed is not among them. Whoever asks answers for that, since nothing here tells a role that a grant gave from one that the file gives.
     pub listed: &'a BTreeMap<ActorId, Role>,
-    /// The person whose words the command cites, where it cites a person's. It is read for a turn alone: every other caller acts by their own right, whomever they cite.
-    pub cites: Option<ActorId>,
     /// The board of a turn's own card.
     pub board: Option<BoardId>,
 }
 
-/// Returns whether `asker` may do every one of `permissions` on `resource`, or the check's refusal of the first that it may not: judged on the grants of the caller's person, and of the person whom a turn cites, that are not revoked as `unit` reads them, each beside the grant that the policy's people file implies: at the organisation, the default role of the name of their role there, and a guest's for whoever it does not list. The grants are read without their lock, so that no command waits for a grant's giving: one revoked by a unit that ends after this read still counts for the command. An automation is judged on the one grant that it holds by being one, and the store is asked for none of its own. A turn declares what its kind does, and an extension nothing, since none says yet what it declares.
+/// Returns whether `asker` may do every one of `permissions` on `resource`, or the check's refusal of the first that it may not: judged on the grants of the caller's person that are not revoked as `unit` reads them, beside the grant that the policy's people file implies: at the organisation, the default role of the name of their role there, and a guest's for whoever it does not list. The grants are read without their lock, so that no command waits for a grant's giving: one revoked by a unit that ends after this read still counts for the command. An automation is judged on the one grant that it holds by being one, and the store is asked for none of its own. A turn declares what its kind does, and an extension nothing, since none says yet what it declares.
 ///
 /// # Errors
 ///
@@ -113,7 +109,7 @@ pub async fn permitted<Unit, G: Grants<Unit>>(
             "The check of a command's caller was asked for no permission: a command asks one at the least.",
         ));
     }
-    let (person, declared, by_words_of) = match asker.caller {
+    let (person, declared) = match asker.caller {
         Caller::Person {
             actor,
             role: _,
@@ -124,29 +120,25 @@ pub async fn permitted<Unit, G: Grants<Unit>>(
             connector: _,
             actor,
             role: _,
-        } => (Some(*actor), BTreeSet::new(), None),
+        } => (Some(*actor), BTreeSet::new()),
         Caller::Turn(Turn {
             actor: _,
             kind,
             card: _,
+            number: _,
             live: _,
-        }) => (None, declares(*kind), asker.cites),
+        }) => (None, kind.declares()),
         Caller::Extension { actor: _ }
         | Caller::Automation { actor: _ }
-        | Caller::Platform { actor: _ } => (None, BTreeSet::new(), None),
+        | Caller::Platform { actor: _ } => (None, BTreeSet::new()),
     };
     let (unit, mut grants) = held(store, unit, asker.listed, person).await?;
     grants.extend(by_being_one(asker.caller));
-    let (unit, cited) = held(store, unit, asker.listed, by_words_of).await?;
     let asking = CallerGrants {
         caller: asker.caller.clone(),
         organisation: asker.organisation.clone(),
         grants,
         declared,
-        cited: by_words_of.map(|actor| Cited {
-            actor,
-            grants: cited,
-        }),
         board: asker.board.clone(),
     };
     let refused = permissions

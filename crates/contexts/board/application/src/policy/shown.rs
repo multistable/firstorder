@@ -4,7 +4,7 @@
 use access_application::Grants;
 use board_ports::{KeptPolicy, Store};
 use wire::Refusal;
-use wire::endpoints::POLICY_ASKS;
+use wire::endpoints::WHOLE_POLICY;
 use wire::policy::PolicyWhole;
 
 use super::none_kept;
@@ -13,7 +13,7 @@ use crate::failed::read_failed;
 use crate::judging::Judging;
 use crate::objects::permitted;
 
-/// Returns the policy that `store` kept last, of the organisation of `sender`: its number, and its files' texts as they were kept, none of them read or made again here, where `sender` holds each of [`POLICY_ASKS`] at the organisation under `judging`.
+/// Returns the policy that `store` kept last, of the organisation of `sender`: its number, and its files' texts as they were kept, none of them read or made again here, where `sender` holds at the organisation, under `judging`, each permission that the endpoint's row of the table asks, [`WHOLE_POLICY`].
 ///
 /// # Errors
 ///
@@ -24,7 +24,8 @@ pub async fn whole_policy<S: Store, A: Grants<S::Unit>>(
     judging: &Judging,
     sender: &Sender<'_>,
 ) -> Result<PolicyWhole, Box<Refusal>> {
-    let unit = permitted(store, access, judging, sender, &POLICY_ASKS).await?;
+    let asked = WHOLE_POLICY.asks.permissions();
+    let unit = permitted(store, access, judging, sender, &asked).await?;
     let (unit, kept) = store.policy(unit).await.map_err(read_failed)?;
     drop(unit);
     let KeptPolicy { number, files } = kept.ok_or_else(none_kept).map_err(read_failed)?;
@@ -40,9 +41,10 @@ mod tests {
     use std::num::NonZeroU32;
 
     use access_application::{Failure, Grants, Target};
+    use board_domain::MayRead;
     use wire::access::{Caller, GrantGiven, OrganisationId, Permission};
     use wire::board::{ActorId, PolicyNumber};
-    use wire::endpoints::POLICY_ASKS;
+    use wire::endpoints::WHOLE_POLICY;
     use wire::policy::People;
 
     use crate::act::permitted::asking::Asking;
@@ -86,6 +88,7 @@ mod tests {
             boards: Vec::new(),
             tags: BTreeMap::new(),
             engineers: Vec::new(),
+            may_read: MayRead::OF_THE_PROGRAM,
             listed: BTreeMap::new(),
             roles: BTreeMap::new(),
             first_owner: None,
@@ -99,11 +102,12 @@ mod tests {
             own: None,
         };
         let without = |lacked: usize| {
-            let mut asks = POLICY_ASKS;
+            let mut asks = WHOLE_POLICY.asks.permissions();
             asks[lacked] = Permission::AuditRead;
             asks
         };
-        let lists = [POLICY_ASKS, without(0), without(1), without(2), without(3)];
+        let all = WHOLE_POLICY.asks.permissions();
+        let lists = [all, without(0), without(1), without(2), without(3)];
 
         let mut missed = Vec::new();
         for permissions in &lists {

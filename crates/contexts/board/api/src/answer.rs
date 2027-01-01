@@ -2,7 +2,9 @@
 //! What an endpoint of the board's says to do about a refusal: what the step that refused the request says, or else what the refusal's code gives at that endpoint. How an answer is written is `firstorder_http`'s, alike at every endpoint.
 
 use board_application::Doing;
-use firstorder_http::{ELSEWHERE, REPORT, bug};
+use firstorder_http::{
+    BAD_KEY, BAD_REQUEST, ELSEWHERE, EMPTY_WORDS, NOT_SIGNED_IN, REPORT, TOKEN_ENDED, judged,
+};
 use wire::endpoints::Method;
 use wire::{Code, Open, Refusal};
 
@@ -34,30 +36,16 @@ impl Stop {
     pub(crate) fn fixed(self, method: Method) -> firstorder_http::Stop {
         match self {
             Self::Said(stop) => stop,
-            Self::Judged(refusal) => judged(*refusal, method),
+            Self::Judged(refusal) => judged(*refusal, |code| fix(code, method)),
         }
     }
-}
-
-/// Returns `refusal`, a use case's, with its fix at an endpoint of `method`. A failure of a store's, which is a `bug` that names the failure's code as its reason, is answered as [`bug`] says, as every endpoint answers one; a `bug` that names none is answered in its own sentence, which is the board's.
-fn judged(refusal: Refusal, method: Method) -> firstorder_http::Stop {
-    let code = refusal.code();
-    if code == Code::Bug
-        && let Some(failure) = refusal.reason()
-    {
-        return bug(failure);
-    }
-    firstorder_http::Stop::of(refusal, fix(&code, method))
 }
 
 /// The fix of a code that none of the board's endpoints refuses with today.
 const NO_ENDPOINT: &str = "No endpoint of the board's refuses with this code today: report the refusal, with the request that met it.";
 
-/// The fix of a request whose command's key is missing or is not a key.
-pub(crate) const BAD_KEY: &str = "Send the command with a key of its own, of 1 to 255 characters of visible ASCII, and the same key again only with the same command.";
-
-/// The fix of a refusal that only a person's own session may lift, which this door never serves.
-const A_PERSON: &str = "Leave it to a person, in a session of their own: no token that this door reads is one, and a laptop's, the owner's own among them, is an agent's session. Of the asks on a card, such a session answers a `question` alone, where its person may: an acceptance, a sign-off and a trial's verdict are each a person's own act.";
+/// The fix of a refusal that only a person's own session may lift, which a browser that they signed in from has and no token is.
+pub(crate) const A_PERSON: &str = "Leave it to a person, who does it signed in from a browser, by an address of their own, where the program knows its public address: no token that this door reads is such a session, and a laptop's, the owner's own among them, is an agent's.";
 
 /// The fix of `no_comment`.
 const NO_COMMENT: &str = "Name a comment that the card holds, by an id that its card view lists under `comments`, and send the command again under a new key.";
@@ -74,27 +62,48 @@ const NO_TAG: &str = "Send nothing, or name under a new key a tag that the card 
 /// The fix of `no_object`.
 const NO_OBJECT: &str = "Name an object that the list of its collection holds, by its id.";
 
+/// The fix of `no_brief`.
+const NO_BRIEF: &str = "Read the card again and answer the brief that it holds now, by that brief's own revision, under a new key.";
+
+/// The fix of `no_check`.
+const NO_CHECK: &str = "Name a check that the card holds, by its name and its subject, and send the command again under a new key.";
+
+/// The fix of `tag_conflict`.
+const TAG_CONFLICT: &str = "Under a new key, name one alone of the tags that disagree; or, where the card carries the other already, send `untag` for that one first.";
+
+/// The fix of `over_cap`.
+const OVER_CAP: &str = "Under a new key, create the card without the tag that the refusal names, or create it with the tag tomorrow.";
+
 /// The fix of `already_settled`.
 const ALREADY_SETTLED: &str =
     "Send nothing: the ask is settled, as its card view shows under `asks`.";
 
+/// The fix of `already_paused`, which a person meets whose own pause stands, or an agent of theirs.
+const ALREADY_PAUSED: &str = "Send nothing: the card stands paused in your name already, by you or by an agent of yours, whoever else paused it. Since when and why stand in the refusal's `details` and on the card itself.";
+
+/// The fix of `not_paused`.
+const NOT_PAUSED: &str = "Send nothing: the card stands as the command would leave it.";
+
+/// The fix of `held`, which a split of a paused card meets.
+const HELD: &str = "Read the card, whose card view says under `paused` who paused it, and once it is resumed, send the command again under a new key.";
+
+/// The fix of `reserved_tag`.
+const RESERVED_TAG: &str = "Leave the tag out. An engineer, or an agent on their laptop, sends `pause` to a card to put it there and `resume` to take it off.";
+
 /// The fix of `duplicate`.
 const DUPLICATE: &str = "Send nothing where the card holds what was asked already, as its card view shows; where the command makes a thing of an id that exists, make a new id of your own for it, and where it names one thing twice, name it once, and send it again under a new key.";
 
-/// The fix of `before_acceptance`.
-const BEFORE_ACCEPTANCE: &str = "Send what the card's role allows now, as its card view shows under `role`, under a new key, or wait until a person accepts the card.";
+/// The fix of `before_acceptance`, whose yes is a person's own act, as [`A_PERSON`] says of each.
+const BEFORE_ACCEPTANCE: &str = "Where the card is to go on, leave its yes to an engineer, who accepts it signed in from a browser, by an address of their own, where the program knows its public address: no token that this door reads is such a session, and a laptop's, the owner's own among them, is an agent's. A card that went on with no yes is moved back into waiting for a yes, where its page asks for one, and whoever takes the card works on it without one. Until then, and where the command was for something else, send only what the card takes as it stands, as its card view shows under `role`, under a new key.";
+
+/// The fix of `person_signoff`, whose sign-off is a person's own act, as [`A_PERSON`] says of each.
+const PERSON_SIGNOFF: &str = "Leave it to the card's engineer or an owner, who signs its work off signed in from a browser, by an address of their own, where the program knows its public address: no token that this door reads is such a session, and a laptop's, the owner's own among them, is an agent's. Once the card's check `signoff` has passed, send the command again under a new key.";
 
 /// The fix of `no_such_move`.
 const NO_SUCH_MOVE: &str = "Send a move or a command that the card's role allows, as its card view shows under `role`, under a new key.";
 
-/// The fix of `not_signed_in`.
-const NOT_SIGNED_IN: &str = "Call with a live token of a type that this endpoint takes, a laptop's or an automation's: on this machine's own server, for the organisation `local`, the laptop's that `up` writes to the credentials file of whoever runs it, with the server's address; for an organisation that was made with a first token, that one, its first admin's, in the file that it was written to as the organisation was made; any other is a person's to give: ask whoever runs the server for a token.";
-
-/// The fix of `token_ended`.
-const TOKEN_ENDED: &str = "Call with a token of ours that has not ended: on this machine's own server, for the organisation `local`, the one that `up`, run again, writes in place of its own that ended; the first token that an organisation was made with is its first admin's, and no command writes another in its place yet; any other is a person's to give: ask whoever runs the server for a token.";
-
 /// The fix of `not_yours`.
-const NOT_YOURS: &str = "Leave it to whom the refusal's sentence names: the same command from this token is refused again.";
+const NOT_YOURS: &str = "Leave it to whom the refusal's sentence names: the same command from this caller is refused again.";
 
 /// The fixes of `not_permitted`: where a command is sent, and where anything is read. A read of an object of the configuration is refused with `details`, and one of the feed with none, so the fix of a read says what to do in either case. The read of the whole policy asks several permissions, and answers with a fix of its own.
 const NOT_PERMITTED: (&str, &str) = (
@@ -106,17 +115,13 @@ const NOT_PERMITTED: (&str, &str) = (
 const NEVER_WAIVABLE: &str = "Send nothing: no one waives the check or says that it is not needed, and it settles as its own runs say.";
 
 /// The fix of `not_an_engineer`.
-const NOT_AN_ENGINEER: &str = "Name a person whom the policy in force lists as an `engineer`: assign the card to one, or cite words that one wrote, for which an `owner`'s serve too, and those of whoever holds `admin` at the organisation; and send the command again under a new key.";
+const NOT_AN_ENGINEER: &str = "Name a person whom the policy in force lists as an `engineer`, and send the command again under a new key.";
 
 /// The fix of `not_an_owner`.
 const NOT_AN_OWNER: &str = "Name a person whom the policy in force lists as an `owner`, an `engineer` or a `reporter`, or who holds `admin` at the organisation, and send the command again under a new key.";
 
-/// The fix of `not_on_card`.
-const NOT_ON_CARD: &str = "Cite a comment that stands on the card, by an id that its card view lists under `comments`, and send the command again under a new key.";
-
-/// The fix of `empty_words`.
-const EMPTY_WORDS: &str =
-    "Give the words that the refusal names, and send the command again under a new key.";
+/// The fix of `leak`, for a person who wrote the words and for a program that sends them.
+const LEAK: &str = "Write it again without it: say which credential it is and where it is kept, never its characters. An example is written as its beginning and `…`. If anybody else saw it, end the key where it was made. Then send the command again; the command's own key may be the same, unless the credential stands in that key.";
 
 /// The fix of `key_reused`.
 const KEY_REUSED: &str = "Send this command under a key that no other command was given.";
@@ -136,11 +141,8 @@ const BAD_REF: (&str, &str) = (
     "Read the card by its id or by its key, as its card view gives both.",
 );
 
-/// The fixes of `bad_request`: where a command is sent, and where anything is read.
-const BAD_REQUEST: (&str, &str) = (
-    "Send the command again as the refusal's sentence says, under a new key.",
-    "Ask again as the refusal's sentence says.",
-);
+/// The fix of `bad_request` where anything is read. Where a command is sent it is the one that whoever sends one is given.
+const ASK_AGAIN: &str = "Ask again as the refusal's sentence says.";
 
 /// The fixes of `busy`: where a command is sent, and where anything is read.
 const BUSY: (&str, &str) = (
@@ -151,9 +153,9 @@ const BUSY: (&str, &str) = (
 /// The fix of `newer_card`.
 const NEWER_CARD: &str = "Read and act on the card with a newer program.";
 
-/// Returns what to do about a refusal of `code` that an endpoint of `method` answers, but where the endpoint gives a fix of its own, as the read of the whole policy does for `not_permitted`: each code's own fix, true for every caller that can meet it over this door, where whoever is signed in is a laptop's session or an automation, and whoever is not may hold a pool's token. What it says differs by what a request of that method does alone, since a command takes a key and a read takes none. A code that this program does not know is a newer program's, and is reported.
+/// Returns what to do about a refusal of `code` that an endpoint of `method` answers, but where the endpoint gives a fix of its own, as the read of the whole policy does for `not_permitted` and a resume does for `person_only`: each code's own fix, true for every caller that can meet it over this door, where whoever is signed in is a laptop's session, an automation or a person at a page, and whoever is not may hold a pool's token. A request that shows a browser's sign-in which signs nobody in there, or that shows nothing, is refused as it is read, with a fix that says what a person at a page does, so `not_signed_in` and `no_organisation` have here what is true of a token. What it says differs by what a request of that method does alone, since a command takes a key and a read takes none. A code that this program does not know is a newer program's, and is reported.
 #[must_use]
-pub const fn fix(code: &Open<Code>, method: Method) -> &'static str {
+pub fn fix(code: &Open<Code>, method: Method) -> &'static str {
     match code {
         Open::Known(code) => known(*code, doing(method)),
         Open::Unknown(_) => REPORT,
@@ -168,6 +170,58 @@ pub(crate) const fn doing(method: Method) -> Doing {
     }
 }
 
+/// The codes that no request to an endpoint of the board's meets today, as one pattern; why each is met by none, the tests say. They stand apart so that the match of every other code with its fix is one that a reader takes in.
+macro_rules! unmet {
+    () => {
+        Code::Taken
+            | Code::ReopenWindow
+            | Code::PersonColumn
+            | Code::PlatformColumn
+            | Code::NotCitable
+            | Code::NotOnCard
+            | Code::NotAPerson
+            | Code::BeforeBrief
+            | Code::NotTheReporter
+            | Code::NoPool
+            | Code::NoTurn
+            | Code::HoldsNul
+            | Code::NoRoute
+            | Code::Away
+            | Code::NotLive
+            | Code::PersonAcceptance
+            | Code::TooLong
+            | Code::AddressTaken
+            | Code::DatabaseDown
+            | Code::NotACase
+            | Code::UnknownRule
+            | Code::BadPolicy
+            | Code::Drifted
+            | Code::SmokeFailed
+            | Code::NotWell
+            | Code::PlanShape
+            | Code::PlanWithoutAim
+            | Code::PlanWithoutProof
+            | Code::PlanWithoutBehind
+            | Code::CriterionUnknown
+            | Code::PieceWithoutProof
+            | Code::PieceNeedsUnknown
+            | Code::PieceCycle
+            | Code::MilestoneFollowsUnknown
+            | Code::SignerUnknown
+            | Code::PieceIdReused
+            | Code::CriterionNumberReused
+            | Code::TypeUnknown
+            | Code::DecisionUnknown
+            | Code::BudgetOverCeiling
+            | Code::PieceAlreadyCut
+            | Code::AlreadyExists
+            | Code::AnswerLost
+            | Code::ManagedElsewhere
+            | Code::Invalid
+            | Code::Usage
+    };
+}
+
 /// Returns what to do about a refusal of `code`, one that this program knows, to a request that does `doing`, as [`fix`] says.
 const fn known(code: Code, doing: Doing) -> &'static str {
     match code {
@@ -176,12 +230,21 @@ const fn known(code: Code, doing: Doing) -> &'static str {
         Code::NoAsk => NO_ASK,
         Code::NoLink => NO_LINK,
         Code::NoTag => NO_TAG,
+        Code::NoBrief => NO_BRIEF,
+        Code::NoCheck => NO_CHECK,
+        Code::TagConflict => TAG_CONFLICT,
+        Code::OverCap => OVER_CAP,
         Code::NoOrganisation => ELSEWHERE,
         Code::NoObject => NO_OBJECT,
         Code::AlreadySettled => ALREADY_SETTLED,
+        Code::AlreadyPaused => ALREADY_PAUSED,
+        Code::NotPaused => NOT_PAUSED,
+        Code::ReservedTag => RESERVED_TAG,
+        Code::Held => HELD,
         Code::Duplicate => DUPLICATE,
         Code::PersonOnly => A_PERSON,
         Code::BeforeAcceptance => BEFORE_ACCEPTANCE,
+        Code::PersonSignoff => PERSON_SIGNOFF,
         Code::NoSuchMove => NO_SUCH_MOVE,
         Code::Stale => STALE,
         Code::KeyReused => KEY_REUSED,
@@ -193,61 +256,14 @@ const fn known(code: Code, doing: Doing) -> &'static str {
         Code::NeverWaivable => NEVER_WAIVABLE,
         Code::NotAnEngineer => NOT_AN_ENGINEER,
         Code::NotAnOwner => NOT_AN_OWNER,
-        Code::NotOnCard => NOT_ON_CARD,
         Code::EmptyWords => EMPTY_WORDS,
+        Code::Leak => LEAK,
         Code::BadRef => of(doing, BAD_REF),
-        Code::BadRequest => of(doing, BAD_REQUEST),
+        Code::BadRequest => of(doing, (BAD_REQUEST, ASK_AGAIN)),
         Code::BadKey => BAD_KEY,
         Code::Busy => of(doing, BUSY),
         Code::Bug => REPORT,
-        Code::Taken
-        | Code::NoBrief
-        | Code::PersonSignoff
-        | Code::ReopenWindow
-        | Code::PersonColumn
-        | Code::PlatformColumn
-        | Code::NotCitable
-        | Code::NotAPerson
-        | Code::BeforeBrief
-        | Code::NotTheReporter
-        | Code::NoCheck
-        | Code::NoPool
-        | Code::NoTurn
-        | Code::HoldsNul
-        | Code::TagConflict
-        | Code::OverCap
-        | Code::Away
-        | Code::Held
-        | Code::NotLive
-        | Code::PersonAcceptance
-        | Code::TooLong
-        | Code::AddressTaken
-        | Code::DatabaseDown
-        | Code::NotACase
-        | Code::UnknownRule
-        | Code::BadPolicy
-        | Code::Drifted
-        | Code::PlanShape
-        | Code::PlanWithoutAim
-        | Code::PlanWithoutProof
-        | Code::PlanWithoutBehind
-        | Code::CriterionUnknown
-        | Code::PieceWithoutProof
-        | Code::PieceNeedsUnknown
-        | Code::PieceCycle
-        | Code::MilestoneFollowsUnknown
-        | Code::SignerUnknown
-        | Code::PieceIdReused
-        | Code::CriterionNumberReused
-        | Code::TypeUnknown
-        | Code::DecisionUnknown
-        | Code::BudgetOverCeiling
-        | Code::PieceAlreadyCut
-        | Code::AlreadyExists
-        | Code::AnswerLost
-        | Code::ManagedElsewhere
-        | Code::Invalid
-        | Code::Usage => NO_ENDPOINT,
+        unmet!() => NO_ENDPOINT,
     }
 }
 

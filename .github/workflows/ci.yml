@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # The workflow that judges a change: `plan` says what the run owes, `verify`
-# runs every check that runs no test, `tests` beside it the tests that a pull
-# request owes, which on every other run `verify` runs itself, `bundle` builds the
+# runs every check that runs no test, `tests` and `other-tests` beside it the tests
+# that a pull request owes, the program's on one machine and every other member's on
+# another, which on every other run `verify` runs itself, `bundle` builds the
 # app's pages, `program` tests them as they are embedded, builds the program with
 # them, as a release builds it, runs it and opens its pages in the pinned browser,
 # `render` draws the design
@@ -23,11 +24,11 @@
 # where every job that the run owes succeeded. There is no path filter: a run
 # always reports `ci-ok`. No job holds a secret, and none runs on
 # `pull_request_target`. It reads the repository, and publishes nothing.
-# `verify` and `tests` restore the build of the dependencies and the pinned tools, but for
-# the browser, that a run of `main` kept, and the one that runs the tests restores the image
-# of their Postgres and the archive of the Postgres that a person's machine runs too. Only a
-# run of `main` keeps any, in `verify`: what a pull request builds, pulls or fetches is never
-# restored by `main`, nor by any other workflow.
+# `verify`, `tests` and `other-tests` restore the build of the dependencies and the pinned
+# tools, but for the browser, that a run of `main` kept, and the one that runs the program's
+# tests restores the image of their Postgres and the archive of the Postgres that a person's
+# machine runs too. Only a run of `main` keeps any, in `verify`: what a pull request builds,
+# pulls or fetches is never restored by `main`, nor by any other workflow.
 
 name: ci
 
@@ -143,21 +144,23 @@ jobs:
 
   # The build that `main` kept, the pinned tools, then `verify`: on a pull request
   # the checks that run no test, the repository's and the scan for secrets among them,
-  # while `tests` runs the tests; on every other run every check, whole; then, on
-  # `main`, the build kept for later runs. A step that `tests` takes too is written
-  # here once, under an anchor, and `tests` takes it by that name.
+  # while `tests` and `other-tests` run the tests; on every other run every check, whole;
+  # then, on `main`, the build kept for later runs. A step that one of those two takes too
+  # is written here once, under an anchor, and taken there by that name.
   verify:
     needs: plan
     if: ${{ contains(format(' {0} ', needs.plan.outputs.due), ' verify ') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # It ends a run that hangs. A run of every check does its tests after the others: on a
+    # machine two and a half times slower than most, twelve minutes and then thirty-one.
+    timeout-minutes: 60
     permissions:
       contents: read
     env:
-      # Whether this job runs the tests: where the run owes a test and no job `tests`, as every
-      # run but a pull request's does. So a plan that lost the name of `tests` on its way runs
-      # every check here, and never fewer.
-      TESTS: ${{ !contains(format(' {0} ', needs.plan.outputs.due), ' tests ') && (needs.plan.outputs.whole == 'yes' || needs.plan.outputs.members != '') && 'yes' || 'no' }}
+      # Whether this job runs the tests: where the run owes a test and neither job of tests, as
+      # every run but a pull request's does. So a plan that lost the names of both on its way
+      # runs every check here, and never fewer; one that lost the name of one, `ci-ok` refuses.
+      TESTS: ${{ !contains(format(' {0} ', needs.plan.outputs.due), ' tests ') && !contains(format(' {0} ', needs.plan.outputs.due), ' other-tests ') && (needs.plan.outputs.whole == 'yes' || needs.plan.outputs.members != '') && 'yes' || 'no' }}
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -333,10 +336,10 @@ jobs:
           path: *archive
           key: ${{ steps.archive.outputs.cache-primary-key }}
 
-  # The tests that a pull request owes, beside `verify`, which waits for none of them, as
-  # this waits for none of its checks: every member's where the run owes everything, and
-  # else each owed member's, of the crates that the plan names. It takes the steps of
-  # `verify` as they stand there, the build that `main` kept among them, and keeps nothing.
+  # The tests of the program's crates that a pull request owes, the member `crates`'s: of
+  # every crate, or of those that the plan names. It waits for none of the checks of
+  # `verify`, nor for `other-tests`, as neither waits for it. It takes the steps of `verify`
+  # as they stand there, the build that `main` kept among them, and keeps nothing.
   tests:
     needs: plan
     if: ${{ contains(format(' {0} ', needs.plan.outputs.due), ' tests ') }}
@@ -358,32 +361,52 @@ jobs:
       - *postgres
       # Each run takes out the findings that the list of known findings names, and refuses
       # an entry that the change adds with no trailer, as `verify` does.
-      - name: The tests that the run owes
+      - name: The tests of the crates that the run owes
         env:
-          WHOLE: ${{ needs.plan.outputs.whole }}
           MEMBERS: ${{ needs.plan.outputs.members }}
           CRATES: ${{ needs.plan.outputs.crates }}
           # Asks for the tests that start the build above, which no machine runs unasked.
           FIRSTORDER_TEST_POSTGRES_SERVER: "yes"
         run: |
-          # A run that owes this job owes everything, or names a member: any other plan was
-          # lost on its way, by which the run would test less and pass.
-          case "$WHOLE $MEMBERS" in
-            "yes "*)
-              cargo xtask verify --tests --format github
-              ;;
-            "no "?*)
-              status=0
-              for member in $MEMBERS; do
-                cargo xtask verify --tests --member "$member" --crates "$CRATES" --format github || status=1
-              done
-              exit "$status"
-              ;;
-            *)
-              echo "::error title=tests::the plan owes this job, with \`whole\` as \`$WHOLE\` and \`members\` as \`$MEMBERS\`: it is \`yes\`, or \`no\` with a member named, so the plan was lost on its way, and nothing is tested"
-              exit 1
-              ;;
+          # A run that owes this job names the member: any other plan was lost on its way, by
+          # which the run would test less and pass. The tool refuses a list of no crate.
+          case " $MEMBERS " in
+            *" crates "*) ;;
+            *) echo "::error title=tests::the plan owes this job, with \`members\` as \`$MEMBERS\`, which does not name \`crates\`: the plan was lost on its way, and nothing is tested"; exit 1 ;;
           esac
+          cargo xtask verify --tests --member crates --crates "$CRATES" --format github
+
+  # The tests of every other member that a pull request owes, the tool's among them, on a
+  # machine of their own, so that the run waits for the longer of the two and not for both.
+  # The members' tests run at once, as in a run of every check. None of them asks for a
+  # Postgres, so this takes the steps of `verify` but for those that fetch one.
+  other-tests:
+    needs: plan
+    if: ${{ contains(format(' {0} ', needs.plan.outputs.due), ' other-tests ') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - *toolchain
+      - *kept-build
+      - *tools
+      # It takes out the known findings, and refuses an entry with no trailer, as `tests` does.
+      - name: The tests of the other members that the run owes
+        env:
+          MEMBERS: ${{ needs.plan.outputs.members }}
+        run: |
+          # Whatever the plan names but `crates` is this job's, so that no member is in neither.
+          others=""
+          for member in $MEMBERS; do
+            if [ "$member" != crates ]; then others="$others $member"; fi
+          done
+          if [ -z "$others" ]; then
+            echo "::error title=other-tests::the plan owes this job, with \`members\` as \`$MEMBERS\`, which names none but \`crates\`: the plan was lost on its way, and nothing is tested"
+            exit 1
+          fi
+          cargo xtask verify --tests --member "$others" --format github
 
   # The app, built into the files that the program embeds, with the pinned Node and
   # pnpm. It is built once, and handed to `program` as an artefact. `render` builds
@@ -602,7 +625,7 @@ jobs:
         run: '"$RUNNER_TEMP/judge" ci rules --live "$RUNNER_TEMP/rules.json"'
 
   ci-ok:
-    needs: [plan, verify, tests, bundle, program, render, advisories, rules]
+    needs: [plan, verify, tests, other-tests, bundle, program, render, advisories, rules]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -650,4 +673,5 @@ jobs:
       - name: Judge the run
         env:
           DUE: ${{ needs.plan.outputs.due }}
-        run: '"$RUNNER_TEMP/judge" ci verdict --due "$DUE" --jobs "$RUNNER_TEMP/jobs.json"'
+          MEMBERS: ${{ needs.plan.outputs.members }}
+        run: '"$RUNNER_TEMP/judge" ci verdict --due "$DUE" --members "$MEMBERS" --jobs "$RUNNER_TEMP/jobs.json"'

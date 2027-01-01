@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The work orders that the engine's tests offer; an attempt's offer and its stop, each in a unit of its own, as the engine makes one, and its claim by hand; and the organisation's pause.
+//! The work orders that the engine's tests offer, and the key that signs them; an attempt's offer and its stop, each in a unit of its own, as the engine makes one, and its claim by hand; and the organisation's pause.
+
+use std::future::{Future, ready};
 
 use board_application::read_judging;
 use board_ports::Store as _;
@@ -7,9 +9,11 @@ use flow_application::{
     AfterStop, Attempts, LeaseNumber, Pause, Pausing, Resuming, Store as _, pause, resume, stop,
 };
 use pg::Transaction;
-use wire::access::{Caller, Kind, Role, Surface};
+use wire::access::{
+    Caller, KeyId, Kind, KnownKeys, Role, Signature, Signatures, Surface, Unsigned,
+};
 use wire::board::ActorId;
-use wire::flow::WorkOrder;
+use wire::flow::{SignedOrder, WorkOrder};
 use wire::{Sample, Time};
 
 use super::{Both, card, micros};
@@ -24,6 +28,69 @@ pub(super) const LAPSES_AFTER: u32 = 900;
 /// Claims every attempt that is offered, as the runner (of a pool) `one`, at the time of its offer.
 const CLAIM: &str =
     "UPDATE attempts SET runner = 'one', heard_at = offered_at WHERE runner IS NULL";
+
+/// The key that signs the work orders of the tests' engine, or one that is away. Its signature folds each byte of the text that it is of into 64, so that a text of one other byte has another signature, and one text the same each time.
+pub(super) struct EngineKey {
+    /// Its id.
+    id: KeyId,
+    /// Whether it signs nothing.
+    is_away: bool,
+}
+
+impl EngineKey {
+    /// Returns the key.
+    pub(super) fn held() -> Self {
+        Self {
+            id: KeyId::read("key-of-the-engine-of-the-tests-0123456789_A").unwrap(),
+            is_away: false,
+        }
+    }
+
+    /// Returns the key where what holds it does not answer.
+    pub(super) fn away() -> Self {
+        Self {
+            is_away: true,
+            ..Self::held()
+        }
+    }
+
+    /// Returns the key's signature of `message`.
+    fn of(message: &[u8]) -> Signature {
+        let mut folded = [0_u8; 64];
+        for (n, byte) in message.iter().enumerate() {
+            folded[n % 64] = folded[n % 64].rotate_left(1) ^ byte;
+        }
+        Signature::new(folded)
+    }
+}
+
+impl Signatures for EngineKey {
+    fn signing_key(&self) -> &KeyId {
+        &self.id
+    }
+
+    fn sign(&self, message: &[u8]) -> impl Future<Output = Result<Signature, Unsigned>> + Send {
+        let signed = (!self.is_away).then(|| Self::of(message));
+        ready(signed.ok_or(Unsigned))
+    }
+}
+
+impl KnownKeys for EngineKey {
+    fn holds(&self, key: &KeyId, message: &[u8], signature: &Signature) -> bool {
+        *key == self.id && *signature == Self::of(message)
+    }
+}
+
+/// Returns `text`, a work order's, as the tests' engine signs it.
+fn signed(text: String) -> SignedOrder {
+    let signature = EngineKey::of(text.as_bytes());
+    SignedOrder::new(text, &EngineKey::held().id, &signature)
+}
+
+/// Returns `order` as the tests' engine signs it, in the text that the store keeps of it.
+pub(super) fn signed_order(order: &WorkOrder) -> SignedOrder {
+    signed(serde_json::to_string(order).unwrap())
+}
 
 impl Both {
     /// Claims by hand every attempt that is offered, as [`CLAIM`] says, and tells the inbox nothing.
@@ -129,7 +196,7 @@ pub(super) fn order(both: &Both, n: u32, a: u32) -> WorkOrder {
     order
 }
 
-/// Offers `order`'s attempt by the store `attempts`, in a unit at `seconds`, as the engine does, keeps the unit where it is offered, and returns whether it was. A refusal is returned once the refused unit has let go of the card and of its attempts.
+/// Offers `order`'s attempt by the store `attempts`, in a unit at `seconds`, as the engine does, and keeps in the same unit its signature by [`EngineKey`]; keeps the unit where the attempt is offered, and returns whether it was. A refusal is returned once the refused unit has let go of the card and of its attempts.
 pub(super) async fn offered(
     both: &Both,
     attempts: &impl Attempts<Unit = Transaction>,
@@ -138,12 +205,12 @@ pub(super) async fn offered(
     order: &WorkOrder,
 ) -> bool {
     let bound = both.bound().fixed(micros(seconds));
-    let offered = by_hand::offered(&bound, attempts, lease, order).await;
-    if !offered {
+    let offered = by_hand::offered(&bound, attempts, lease, order, async |text| signed(text)).await;
+    if offered.is_none() {
         // The refused unit was dropped, and may hold the attempt that the next claim is for.
         both.until_free().await;
     }
-    offered
+    offered.is_some()
 }
 
 /// Stops the one attempt of the card `n` as [`stopping`] does, keeps the unit, and returns since when the attempt is leaving, or none where it was withdrawn (of an offer).

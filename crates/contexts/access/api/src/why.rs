@@ -3,7 +3,6 @@
 
 use access_application::{
     Away, Failure, IssuerRefused, NotAdmitted, NotExchanged, NotProven, NotReturned, NotSignedIn,
-    Untrusted,
 };
 
 use crate::told::{Case, Told};
@@ -87,15 +86,7 @@ fn not_exchanged(why: NotExchanged) -> Case {
             return Case::new("program_refused", Told::AwayUntilMended);
         }
         NotExchanged::Away(away) => return issuer_away(away),
-        NotExchanged::Untrusted(why) => match why {
-            Untrusted::Unread => "token_unread",
-            Untrusted::Unsigned => "token_unsigned",
-            Untrusted::Method => "token_method",
-            Untrusted::UnknownKey => "token_unknown_key",
-            Untrusted::SeveralKeys => "token_several_keys",
-            Untrusted::Signature => "token_signature",
-            Untrusted::NotIdentity => "token_not_identity",
-        },
+        NotExchanged::Untrusted(why) => why.word(),
     };
     Case::new(word, Told::NotSignedIn)
 }
@@ -129,17 +120,17 @@ fn not_admitted(why: NotAdmitted) -> Case {
 /// Returns the case of an issuer that is away: one that may answer the next time, or one whose answer no person who signs in, and no waiting, can mend.
 fn issuer_away(away: Away) -> Case {
     match away {
-        Away::Unreachable => Case::new("issuer_unreachable", Told::Away),
-        Away::Unreadable => Case::new("issuer_unreadable", Told::AwayUntilMended),
+        Away::Unreachable => Case::new(away.word(), Told::Away),
+        Away::Unreadable => Case::new(away.word(), Told::AwayUntilMended),
     }
 }
 
-/// Returns the case of a store that failed: one that may pass, or a failure of the program's own, whose sentence is told to nobody, since it may hold what a person wrote.
+/// Returns the case of a store that failed, whose word is the failure's own code. One that was busy or lost has access's word, whichever store met it, since the two are in one database; any other word says whose store it was: access's, or the board's, which keeps the policy and the log. It is one that may pass, or a failure of the program's own, whose sentence is told to nobody, since it may hold what a person wrote.
 pub(crate) fn store(failure: &Failure) -> Case {
-    match failure {
-        Failure::Busy => Case::new("store_busy", Told::Busy),
-        Failure::Lost => Case::new("store_lost", Told::Busy),
-        Failure::Misused(_) => Case::new("store_misused", Told::Bug),
-        Failure::Corrupt(_) => Case::new("store_corrupt", Told::Bug),
-    }
+    let told = if failure.may_pass() {
+        Told::Busy
+    } else {
+        Told::Bug
+    };
+    Case::new(failure.code(), told)
 }

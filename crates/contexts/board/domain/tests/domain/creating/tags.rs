@@ -91,6 +91,7 @@ fn added(id: &str) -> Event {
     Event::TagAdded(TagAdded {
         tag: id.parse().unwrap(),
         plain: false,
+        reason: None,
     })
 }
 
@@ -125,7 +126,6 @@ fn a_tag_added_while_plain_gives_no_effect_when_it_is_declared_later() {
     let in_effect = carrying(&names.map(|name| (name, false)));
     let accept = Command::Accept(Accept {
         brief_revision: NonZeroU32::MIN,
-        cites: None,
     });
     let lint = Command::Check(Check {
         check: "lint".parse().unwrap(),
@@ -229,6 +229,7 @@ fn a_plain_tag_declared_later_gains_its_effect_by_being_added_again() {
         Some(&TagAdded {
             tag: "front".parse().unwrap(),
             plain: false,
+            reason: None
         })
     );
     assert_eq!(
@@ -287,6 +288,7 @@ fn a_create_writes_a_tag_plain_where_the_policy_does_not_declare_it() {
     let front = |plain| TagAdded {
         tag: "front".parse().unwrap(),
         plain,
+        reason: None,
     };
     assert_eq!(
         [plain_front, declared_front],
@@ -328,6 +330,7 @@ fn an_untag_is_judged_by_the_tag_that_the_card_carries() {
     let removed = |id: &str| {
         Ok(vec![Event::TagRemoved(TagRemoved {
             tag: id.parse().unwrap(),
+            reason: None,
         })])
     };
 

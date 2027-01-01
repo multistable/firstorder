@@ -14,8 +14,8 @@ use wire::object::Id;
 use wire::policy::Runner;
 use wire::{Open, Time};
 
-/// How long, in seconds, an attempt may be started from its work order once it is offered: a day.
-const STARTS_WITHIN_SECONDS: u32 = 86_400;
+/// How long, in seconds, an attempt may be started from its work order once the order is written: a day.
+pub(super) const STARTS_WITHIN_SECONDS: u32 = 86_400;
 
 /// An attempt to offer, as its work order says it.
 pub(super) struct Offered {
@@ -111,6 +111,13 @@ const fn opening(occasion: &Open<Occasion>) -> &'static str {
         }
         Open::Known(Occasion::Reopened) => "The card was opened again.",
         Open::Known(Occasion::News) => "News came on the card.",
+        // The question is a build's words: the card holds it as such, and no order does.
+        Open::Known(Occasion::Consulted) => {
+            "A build of the card asked an investigation a question, by a consult that stands on the card."
+        }
+        Open::Known(Occasion::Unanswered) => {
+            "The question that the card's last build asked went unanswered."
+        }
         Open::Unknown(_) => "The card's turn goes on.",
     }
 }

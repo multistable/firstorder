@@ -40,7 +40,7 @@ export interface Answered {
 }
 
 /**
- * A card as an endpoint answers it: its fields, and the comments, tags, links, files, asks and checks on it, each in the order of its id.
+ * A card as an endpoint answers it: its fields, and the comments, tags, links, files, asks, consults and checks on it, each in the order of its id.
  */
 export interface CardView {
   /**
@@ -128,6 +128,10 @@ export interface CardView {
    */
   tags: TagAdded[];
   /**
+   * Who paused it, and when, for as long as it stands paused. Absent where it does not, and from the answer of an earlier program, which did not say.
+   */
+  paused?: PausedView;
+  /**
    * Its links, in the order of their ids.
    */
   links: LinkAdded[];
@@ -144,9 +148,17 @@ export interface CardView {
    */
   asks: AskView[];
   /**
+   * Its consults, in the order of their ids, as every reader of the card is shown them. Absent where it has none, and from the answer of an earlier program, which said none.
+   */
+  consults?: ConsultView[];
+  /**
    * Its checks, each with its setter.
    */
   checks: CheckView[];
+  /**
+   * Its latest proof, whole. Absent until one is given, and from the answer of an earlier program, which said none.
+   */
+  proof?: ProofGiven;
   /**
    * Its latest brief. Absent until one is handed in.
    */
@@ -297,12 +309,85 @@ export interface TagAdded {
    * Whether the policy declared no tag of that id when it was added, so that it had no effect then, and keeps none.
    */
   plain: boolean;
+  /**
+   * Why, in words, as the `pause` that added it gave. Absent from the line of any other command, and of a pause that gave none.
+   */
+  reason?: string;
 }
 
 /**
  * A tag's id, by which the policy declares the tag and a card carries it: a slug, in the form of every object's id, that names one tag in the whole organisation. A tag that the policy does not declare has an id of the same form, since the policy may declare it later, and it is then the same tag.
  */
 export type TagId = string;
+
+/**
+ * Who paused a card first, and when, and who paused it as well. Why the first did, where they said it, is the `reason` of the card's tag `paused`.
+ */
+export interface PausedView {
+  /**
+   * Who paused it first: the person, where an agent on their laptop did. An agent on a laptop resumes the card where this is its own person and nobody paused it as well, and is refused otherwise; a person resumes it, whoever paused it.
+   */
+  by: ActorId;
+  /**
+   * The door that they came through: `engine` where the program paused the card by itself.
+   */
+  via: Via;
+  /**
+   * When.
+   */
+  at: Time;
+  /**
+   * Who paused it as well, while it stood paused, each once and in their order. One resume ends every pause of the card. Absent where nobody did.
+   */
+  also?: AlsoPausedView[];
+}
+
+/**
+ * The door through which an act came, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `page`: The web page. `cli`: A person's command line. `laptop`: An agent on a person's own machine. `turn`: An agent that the program started, in a pod of its own. `linear`: The connector to Linear, for the person it heard. `slack`: The connector to Slack, for the person it heard. `extension`: An extension. `automation`: An automation: a program of the organisation's own, such as its CI. `engine`: The program itself, on its own account.
+ */
+export type Via = string;
+
+/**
+ * Each value of `Via` that its contract knows.
+ */
+export const VIA_VALUES = [
+  "page",
+  "cli",
+  "laptop",
+  "turn",
+  "linear",
+  "slack",
+  "extension",
+  "automation",
+  "engine",
+] as const;
+
+/**
+ * A value of `Via` that its contract knows.
+ */
+export type KnownVia = (typeof VIA_VALUES)[number];
+
+/**
+ * Who paused a card that stood paused already, when and why.
+ */
+export interface AlsoPausedView {
+  /**
+   * Who paused it: the person, where an agent on their laptop did.
+   */
+  by: ActorId;
+  /**
+   * The door that they came through: `engine` where the program paused the card by itself.
+   */
+  via: Via;
+  /**
+   * When.
+   */
+  at: Time;
+  /**
+   * Why, in words, as their pause gave. Absent where it gave none.
+   */
+  reason?: string;
+}
 
 /**
  * The payload of `link.added`.
@@ -392,6 +477,10 @@ export interface CommentView {
    */
   private: boolean;
   /**
+   * Whom its words were meant for, where they are held for the card's engineer. Absent where they are not held, and where its words are left out.
+   */
+  held_for?: HeldFor;
+  /**
    * Its words, as last written. Absent where they are private, and the reader neither wrote them, nor is whom they are for, nor holds `private.read` on the card's board.
    */
   body?: string;
@@ -415,31 +504,6 @@ export interface CommentView {
 export type CommentId = string;
 
 /**
- * The door through which an act came, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `page`: The web page. `cli`: A person's command line. `laptop`: An agent on a person's own machine. `turn`: An agent that the program started, in a pod of its own. `linear`: The connector to Linear, for the person it heard. `slack`: The connector to Slack, for the person it heard. `extension`: An extension. `automation`: An automation: a program of the organisation's own, such as its CI. `engine`: The program itself, on its own account.
- */
-export type Via = string;
-
-/**
- * Each value of `Via` that its contract knows.
- */
-export const VIA_VALUES = [
-  "page",
-  "cli",
-  "laptop",
-  "turn",
-  "linear",
-  "slack",
-  "extension",
-  "automation",
-  "engine",
-] as const;
-
-/**
- * A value of `Via` that its contract knows.
- */
-export type KnownVia = (typeof VIA_VALUES)[number];
-
-/**
  * Whom words or an ask are for: who, never where, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `everyone`: Everyone on the card. `reporter`: The card's reporter. `engineer`: The card's engineer. `duplicate_reporters`: The reporters of the cards closed as duplicates of this one.
  */
 export type Addressee = string;
@@ -458,6 +522,20 @@ export const ADDRESSEE_VALUES = [
  * A value of `Addressee` that its contract knows.
  */
 export type KnownAddressee = (typeof ADDRESSEE_VALUES)[number];
+
+/**
+ * Whom an agent meant held words for. They are kept private, for the card's engineer, because the agent may have read private data as it wrote them; this is what the agent asked for.
+ */
+export interface HeldFor {
+  /**
+   * Whom the agent meant the words for.
+   */
+  to: Addressee;
+  /**
+   * Whether the agent sent them as private.
+   */
+  private: boolean;
+}
 
 /**
  * Whether a comment or an ask still stands, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `stands`: It stands. `withdrawn`: Its author withdrew it.
@@ -601,6 +679,10 @@ export interface AskPut {
    */
   private: boolean;
   /**
+   * Whom its words were meant for, where they are held: the words of an agent that may have read private data, kept private for the card's engineer. Absent where they are not held.
+   */
+  held_for?: HeldFor;
+  /**
    * The question, in words.
    */
   question: string;
@@ -631,7 +713,7 @@ export interface AskPut {
 }
 
 /**
- * What sort of question an ask is, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked.
+ * What sort of question an ask is, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked. `held`: Whether to pass on an agent's words, a comment that is held for the card's engineer: its question is that comment's words, and its id the comment's id. The board alone puts one, with the comment, and no answer settles it: the engineer who does not pass the words on withdraws it, with a reason.
  */
 export type AskKind = string;
 
@@ -643,6 +725,7 @@ export const ASK_KIND_VALUES = [
   "acceptance",
   "signoff",
   "trial",
+  "held",
 ] as const;
 
 /**
@@ -729,11 +812,90 @@ export const SETTLING_VALUES = [
 export type KnownSettling = (typeof SETTLING_VALUES)[number];
 
 /**
+ * A consult on a card: what was asked, who asked it and when, and, once it stands no more, how it was settled and when.
+ */
+export interface ConsultView {
+  /**
+   * Its id.
+   */
+  consult: ConsultId;
+  /**
+   * Who asked it: the actor of the organisation's builds. So its question is an agent's words, and never the program's.
+   */
+  asker: ActorId;
+  /**
+   * When it was asked.
+   */
+  at: Time;
+  /**
+   * Its question, in the words of the build that asked it.
+   */
+  question: string;
+  /**
+   * Whether its question holds hidden text. Absent where it holds none.
+   */
+  question_hides?: boolean;
+  /**
+   * How it was settled. Absent while it stands.
+   */
+  settled?: ConsultSettling;
+  /**
+   * When it was settled. Absent while it stands.
+   */
+  settled_at?: Time;
+  /**
+   * Why nothing answers it. Absent where it did not go unanswered.
+   */
+  why?: UnansweredWhy;
+}
+
+/**
+ * A consult's id.
+ */
+export type ConsultId = string;
+
+/**
+ * How a consult was settled, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `unanswered`: It went unanswered, as the program says, and why. `card_closed`: Its card was closed while it stood. Nothing asks it again, though the card is opened again.
+ */
+export type ConsultSettling = string;
+
+/**
+ * Each value of `ConsultSettling` that its contract knows.
+ */
+export const CONSULT_SETTLING_VALUES = [
+  "unanswered",
+  "card_closed",
+] as const;
+
+/**
+ * A value of `ConsultSettling` that its contract knows.
+ */
+export type KnownConsultSettling = (typeof CONSULT_SETTLING_VALUES)[number];
+
+/**
+ * Why no investigation answers a consult, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `turn_ended`: The investigation that was begun for it ended, and settled it by nothing that it wrote. `no_slot`: The pool that the card's turns go to has no slot for an investigation, so none was begun.
+ */
+export type UnansweredWhy = string;
+
+/**
+ * Each value of `UnansweredWhy` that its contract knows.
+ */
+export const UNANSWERED_WHY_VALUES = [
+  "turn_ended",
+  "no_slot",
+] as const;
+
+/**
+ * A value of `UnansweredWhy` that its contract knows.
+ */
+export type KnownUnansweredWhy = (typeof UNANSWERED_WHY_VALUES)[number];
+
+/**
  * A check on a card: its latest state, and its setter.
  */
 export interface CheckView {
   /**
-   * The actor that first set it on the card, who alone sets its state after.
+   * The actor that first set it on the card, who alone sets its state after, but for the check `signoff`, which the card's engineer or an owner sets, whoever set it first.
    */
   setter: ActorId;
   /**
@@ -836,6 +998,104 @@ export const CHECK_STATE_VALUES = [
  * A value of `CheckState` that its contract knows.
  */
 export type KnownCheckState = (typeof CHECK_STATE_VALUES)[number];
+
+/**
+ * The payload of `proof.given`: what whoever gave it says ran on the card's change, one entry for each repository that it names. It takes the place of the proof before it, whole.
+ */
+export interface ProofGiven {
+  /**
+   * One entry for each repository that it names, in the order given.
+   */
+  entries: EntryGiven[];
+}
+
+/**
+ * What a proof says of one repository.
+ */
+export interface EntryGiven {
+  /**
+   * The repository.
+   */
+  repository: RepositoryName;
+  /**
+   * What is said of it: that something ran, or that nothing did.
+   */
+  said: ProofSaid;
+}
+
+/**
+ * A repository, as `owner/name`: two parts, neither empty, with no space and no other `/`.
+ */
+export type RepositoryName = string;
+
+/**
+ * What a proof says of a repository, from a set that may grow, written as one field named for the case. A reader that meets a field that it does not know keeps the object as it came, and decides nothing on it until a newer release knows it.
+ */
+export interface ProofSaid {
+  /**
+   * Something ran, on one commit.
+   */
+  ran?: Ran;
+  /**
+   * Nothing ran, for a reason.
+   */
+  not_run?: NotRun;
+}
+
+/**
+ * A run, in one repository.
+ */
+export interface Ran {
+  /**
+   * The commit that it ran on.
+   */
+  commit: Commit;
+  /**
+   * The command that ran, as it was given.
+   */
+  command: string;
+  /**
+   * How it ended.
+   */
+  ended: Ended;
+}
+
+/**
+ * A commit, by its id: forty lowercase hexadecimal digits.
+ */
+export type Commit = string;
+
+/**
+ * How a run ended, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `passed`: It passed. `failed`: It failed.
+ */
+export type Ended = string;
+
+/**
+ * Each value of `Ended` that its contract knows.
+ */
+export const ENDED_VALUES = [
+  "passed",
+  "failed",
+] as const;
+
+/**
+ * A value of `Ended` that its contract knows.
+ */
+export type KnownEnded = (typeof ENDED_VALUES)[number];
+
+/**
+ * Why nothing ran, in one repository.
+ */
+export interface NotRun {
+  /**
+   * Why nothing ran, in words.
+   */
+  reason: string;
+  /**
+   * The commit on which nothing ran. Absent where there is none.
+   */
+  commit?: Commit;
+}
 
 /**
  * A card's brief.

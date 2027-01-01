@@ -35,10 +35,23 @@ mod policy;
 mod read;
 mod refused;
 mod replay;
+/// The commands that read the repositories, whose leaves' files stand in `src/repository/`: `repository list`, a page of them, and `repository get`, one.
+mod repository {
+    pub(crate) mod get;
+    pub(crate) mod list;
+}
 mod serve;
-/// The commands that serve, beside `serve`: `up`, whose leaf's file stands in `src/serving/`.
+/// The commands of a server that is up, beside `serve`: `up`, which brings one up and serves, `smoke`, which walks a card over one, and `doctor`, which asks one whether it is there and whom it takes its caller for; the leaf's file of each stands in `src/serving/`.
 mod serving {
+    pub(crate) mod doctor;
+    pub(crate) mod smoke;
     pub(crate) mod up;
+}
+/// The commands of the skill that the program carries, a page that teaches an agent to work by it: `skill show` and `skill install`, each a leaf's file in `src/skill/`, where the page stands too, and what says which version of the program wrote one.
+mod skill {
+    mod carried;
+    pub(crate) mod install;
+    pub(crate) mod show;
 }
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -63,5 +76,9 @@ pub use policy::Judgements;
 pub use read::{DevRead, FORGE_TOKEN_VARIABLE};
 pub use refused::Refused;
 pub use replay::DevReplay;
-pub use serve::{IssuerGiven, ListenFlag, MAKES_SIGNING_KEY, Part, Serve, Serving};
+pub use serve::{
+    IssuerGiven, ListenFlag, MAKES_ORDER_SIGNING_KEY, MAKES_SIGNING_KEY, POOL_ISSUER_NAME, Part,
+    Serve, Serving,
+};
+pub use serving::smoke::{Pace, Rested, Timer};
 pub use serving::up::{Start, UP};

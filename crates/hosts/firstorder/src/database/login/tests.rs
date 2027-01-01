@@ -18,7 +18,7 @@ use wire::Code;
 use super::super::tests::{by_token, certified, handing, made_up, signing, token};
 use super::super::{Identity, Opener};
 use super::{Given, unasked};
-use crate::refused::parts;
+use crate::refused::{parts, reason};
 
 /// Where a database's server would stand that a test holds to be asked nothing.
 struct Unasked {
@@ -240,7 +240,7 @@ impl Identity for Silent {
 /// Scenario: a login by a token is asked for where the workload's identity never answers, on a clock that jumps.
 ///
 /// Expected behavior:
-/// - it is refused `away`, as credentials that were asked for and not given;
+/// - it is refused `away`, for the reason `no_credentials`, as credentials that were asked for and not given;
 /// - ten seconds passed by the clock.
 #[tokio::test(start_paused = true)]
 async fn an_identity_that_does_not_answer_is_given_up_after_ten_seconds() {
@@ -255,6 +255,7 @@ async fn an_identity_that_does_not_answer_is_given_up_after_ten_seconds() {
 
     let (code, message, _, _) = parts(&refused);
     assert_eq!(code, Code::Away);
+    assert_eq!(reason(&refused), "no_credentials");
     let why = NoCredentials::Failed.to_string();
     assert!(message.ends_with(&why), "{message}");
     let ten_seconds = Duration::from_secs(10)..Duration::from_secs(11);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a store's tests hand the suite: the store of an organisation over a fresh database, that of its pools, that of its attempts, that of its turn hosts, that of its effects, the cell's side over it, the units that the board's store of that organisation would begin, one bound to none, a claim of the lease that is not kept yet, a place kept by another writer, a pool and a pause made, an attempt offered and one claimed, and the few things that only they can do.
+//! What a store's tests hand the suite: the store of an organisation over a fresh database, that of its pools, that of its attempts, that of its turn hosts, that of its readers, that of its effects, the cell's side over it, the units that the board's store of that organisation would begin, one bound to none, a claim of the lease that is not kept yet, a place kept by another writer, a pool and a pause made, an attempt offered and one claimed, and the few things that only they can do.
 
 use std::future::Future;
 
@@ -10,9 +10,9 @@ use wire::board::{CardId, Seq};
 use wire::flow::{TurnNumber, WorkOrder};
 
 use crate::suite::given::{ORGANISATION, organisation};
-use crate::{Attempts, Cell, Effects, Pools, Store, TurnHosts};
+use crate::{Attempts, Cell, Effects, Pools, Readers, Store, TurnHosts};
 
-/// What a store's tests hand each clause: a fresh database with the flow's shape, in which no lease was claimed, the store of each organisation, that of its pools, that of its attempts, that of its turn hosts and that of its effects over it, the cell's side over it, and units of the board's store of each. A clause takes the suite's organisation, `acme`, unless it names another.
+/// What a store's tests hand each clause: a fresh database with the flow's shape, in which no lease was claimed, the store of each organisation, that of its pools, that of its attempts, that of its turn hosts, that of its readers and that of its effects over it, the cell's side over it, and units of the board's store of each. A clause takes the suite's organisation, `acme`, unless it names another.
 pub trait Stores {
     /// The store under test, over the fresh database.
     type Store: Store;
@@ -28,6 +28,9 @@ pub trait Stores {
 
     /// The turn hosts' side of the store under test, over the same database, in the same units.
     type TurnHosts: TurnHosts<Unit = <Self::Store as Store>::Unit>;
+
+    /// The readers' side of the store under test, over the same database, in the same units.
+    type Readers: Readers<Unit = <Self::Store as Store>::Unit>;
 
     /// The effects' side of the store under test, over the same database, in the same units.
     type Effects: Effects<Unit = <Self::Store as Store>::Unit>;
@@ -57,7 +60,10 @@ pub trait Stores {
     /// Returns a handle on the store of the turn hosts of the organisation `id`, over the same database.
     fn hosts_of(&self, id: &OrganisationId) -> Self::TurnHosts;
 
-    /// Begins a unit bound to the organisation `id` as what answers a turn host begins one, whose database role is not the engine's.
+    /// Returns a handle on the store of the readers of the organisation `id`, over the same database.
+    fn readers_of(&self, id: &OrganisationId) -> Self::Readers;
+
+    /// Begins a unit bound to the organisation `id` as what answers a turn host, or a reader, begins one, whose database role is not the engine's.
     fn begin_for_a_host(
         &self,
         id: &OrganisationId,
@@ -101,7 +107,7 @@ pub trait Stores {
     /// Keeps `pause` as the pause that stands in the organisation `id`, or none, in a unit of the pools' side of its own, since the database role that offers an attempt may pause nothing, and returns once it is kept. It fails the clause where it is not kept.
     fn make_pause(&self, id: &OrganisationId, pause: Option<&Pause>) -> impl Future<Output = ()>;
 
-    /// Keeps `order`'s attempt as offered at `at` in the organisation that it names, by a transaction of the test's own outside every unit of the store, since the database role that claims an attempt may offer none, and returns once it is kept. It fails the clause where it is not kept.
+    /// Keeps `order`'s attempt as offered at `at` in the organisation that it names, and as [`signed`](crate::suite::signed) signs it, by a transaction of the test's own outside every unit of the store, since the database role that claims an attempt may offer none, and returns once it is kept. It fails the clause where it is not kept.
     fn make_offer(&self, order: &WorkOrder, at: Time) -> impl Future<Output = ()>;
 
     /// Claims the attempt of `turn` of `card` that the organisation `id` keeps as offered, for a runner (of a pool) of its pool's, by a transaction of the test's own outside every unit of the store, since the database role that offers an attempt may claim none, and returns once it is kept. It fails the clause where there is none, or where it is not kept.

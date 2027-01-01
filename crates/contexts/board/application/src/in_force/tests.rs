@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the policy in force gives: a declared tag's hold, as the policy writes it, each person's role with an owner's for each admin, and as the policy alone gives it, their name, the first owner, and the round robin's engineers. Held here since a caller reads the policy in force through `judging`, which needs access's store beside the board's, and this crate's tests can make no store of access's.
+//! What the policy in force gives: a declared tag's hold, as the policy writes it, each person's role with an owner's for each admin, and as the policy alone gives it, their name, the first owner, the round robin's engineers and so whom a card may be assigned to, and what each kind of a turn may read. Held here since a caller reads the policy in force through `judging`, which needs access's store beside the board's, and this crate's tests can make no store of access's.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use access_application::Email;
-use board_domain::{Engineer, Presence};
-use wire::Sample;
-use wire::access::Role;
-use wire::board::{ActorId, PolicyNumber};
-use wire::policy::{Hold, People, Person, Policy, Stops, Tag};
+use board_domain::{Engineer, MayRead, Presence, decide, evolve};
+use board_ports::Facts;
+use wire::access::{Caller, Classification, Role, Surface};
+use wire::board::{ActorId, Assign, Command, PolicyNumber};
+use wire::log::Entry;
+use wire::policy::{Hold, Kinds, People, Person, Policy, Stops, Tag};
+use wire::{Code, Open, Sample};
 
 use super::{first_owner, judging_of, one};
 use crate::judging::Judging;
@@ -231,9 +233,130 @@ fn the_round_robins_engineers_come_in_the_policys_order() {
 
     let judging = judged_by(people, &actors, &[]);
 
-    let present = |n| Engineer {
+    assert_eq!(judging.engineers, [present(3), present(1)]);
+}
+
+/// Returns the engineer who is the actor numbered `n`, present.
+fn present(n: u128) -> Engineer {
+    Engineer {
         actor: ActorId::numbered(n),
         presence: Presence::Present,
+    }
+}
+
+/// Where no engineer of the policy has an actor, the owner of `direct`, an admin of the organisation, stands in the round robin alone, so that a card which waits on its engineer has somebody to wait for; and an engineer who has an actor takes the place from them.
+///
+/// Scenario: the policy lists an engineer and an owner, and the admins are the actors 5 and 4, in that order. Neither person has an actor; then the owner has the actor 6; and then the engineer has the actor 7 too. Last, neither has one, and nobody is an admin.
+///
+/// Expected behavior:
+/// - of the first, the one engineer is the actor 5, present;
+/// - of the second, the actor 6, present;
+/// - of the third, the actor 7, present;
+/// - of the last, there is none.
+#[test]
+fn an_admin_stands_in_the_round_robin_where_no_engineer_has_an_actor() {
+    let people = people(vec![
+        person("engineer@example.com", Role::Engineer),
+        person("owner@example.com", Role::Owner),
+    ]);
+    let owner = actor("owner@example.com", 6);
+    let both = BTreeMap::from([actor("engineer@example.com", 7), owner.clone()]);
+    let given = [
+        (BTreeMap::new(), &[5, 4][..]),
+        (BTreeMap::from([owner]), &[5, 4]),
+        (both, &[5, 4]),
+        (BTreeMap::new(), &[]),
+    ];
+
+    let engineers =
+        given.map(|(actors, admins)| judged_by(people.clone(), &actors, admins).engineers);
+
+    assert_eq!(
+        engineers,
+        [
+            vec![present(5)],
+            vec![present(6)],
+            vec![present(7)],
+            Vec::new()
+        ]
+    );
+}
+
+/// Returns the code that an admin, the actor numbered 5, is refused with who assigns a card to the actor numbered `n` under `judging`, or none where it is written.
+fn assigned_to(judging: &Judging, n: u128) -> Option<Open<Code>> {
+    let created = Entry::samples()
+        .into_iter()
+        .find(|entry| entry.event.kind() == "card.created")
+        .unwrap();
+    let card = evolve(None, &created).unwrap();
+    let facts = Facts {
+        today: BTreeMap::new(),
+        from_reporter: None,
     };
-    assert_eq!(judging.engineers, [present(3), present(1)]);
+    let given = judging.given(&judging.boards[0], NonZeroU32::MIN, facts);
+    let admin = Caller::Person {
+        actor: ActorId::numbered(5),
+        role: Role::Owner,
+        surface: Surface::Page,
+    };
+    let command = Command::Assign(Assign {
+        engineer: ActorId::numbered(n),
+    });
+    let assigned = decide(Some(&card), &command, &admin, &given, created.at);
+    assigned.err().map(|refusal| refusal.code())
+}
+
+/// A card is assigned to whoever stands in the round robin, and to nobody else: to the first owner while no engineer has an actor, and, once one has, to them and no longer to the first owner.
+///
+/// Scenario: the policy lists an engineer, and the one admin is the actor 5. They assign a card to themselves and to the actor 7, while the engineer has no actor; and to both again once the engineer has the actor 7.
+///
+/// Expected behavior:
+/// - first the card is assigned to the actor 5, and the actor 7 is refused `not_an_engineer`;
+/// - then the actor 5 is refused it, and the card is assigned to the actor 7.
+#[test]
+fn a_card_is_assigned_to_whoever_stands_in_the_round_robin_alone() {
+    let people = people(vec![person("engineer@example.com", Role::Engineer)]);
+    let given = [
+        BTreeMap::new(),
+        BTreeMap::from([actor("engineer@example.com", 7)]),
+    ];
+
+    let met = given.map(|actors| {
+        let judging = judged_by(people.clone(), &actors, &[5]);
+        [5, 7].map(|n| assigned_to(&judging, n))
+    });
+
+    let refused = Some(Open::Known(Code::NotAnEngineer));
+    assert_eq!(met, [[None, refused.clone()], [refused, None]]);
+}
+
+/// What each kind of a turn may read is what the policy in force says, and the program's own where that says nothing of it: internal data for a build and restricted data for an investigation, so that a team that says nothing has an investigation's words held.
+///
+/// Scenario: a policy that says nothing of a kind is taken in force, and then one that lets an investigation read internal data.
+///
+/// Expected behavior:
+/// - under the first a build may read internal data, and an investigation restricted data;
+/// - under the second each may read internal data.
+#[test]
+fn what_each_kind_may_read_is_what_the_policy_says() {
+    let under = |kinds| {
+        let policy = Policy {
+            kinds,
+            ..Policy::samples().remove(0)
+        };
+        let number = PolicyNumber::new(NonZeroU32::MIN);
+        judging_of(number, &policy, &BTreeMap::new(), &[]).may_read
+    };
+
+    let [unsaid, lowered] = Kinds::samples().try_into().unwrap();
+
+    let may_read = |build, investigate| MayRead { build, investigate };
+    assert_eq!(
+        under(unsaid),
+        may_read(Classification::Internal, Classification::Restricted)
+    );
+    assert_eq!(
+        under(lowered),
+        may_read(Classification::Internal, Classification::Internal)
+    );
 }

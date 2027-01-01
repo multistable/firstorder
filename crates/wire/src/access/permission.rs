@@ -26,22 +26,22 @@ pub enum Permission {
     /// Edit a card's title, type or priority.
     #[serde(rename = "card.edit")]
     CardEdit,
-    /// Move a card from one column to another. A move that means another act, by anyone but a turn, asks that act's permission in place of this one: the move of a card into dropped by its reporter or its owner, from any role, withdraws it and asks `card.withdraw`; any other move into dropped out of a role that waits for a yes declines it and asks `card.decline`; any other move into done or dropped closes it and asks `card.close`; a move into waiting to start out of a role that waits for a yes accepts it and asks `card.accept`. A turn's own move asks this one whatever its target, also into done, where it closes the card; one that cites a person's words asks `card.withdraw` into dropped, `card.accept` into waiting to start out of a role that waits for a yes, and this one for any other move.
+    /// Move a card from one column to another. A move that means another act, by anyone but a turn, asks that act's permission in place of this one: the move of a card into dropped by its reporter or its owner, from any role, withdraws it and asks `card.withdraw`; any other move into dropped out of a role that waits for a yes declines it and asks `card.decline`; any other move into done or dropped closes it and asks `card.close`; a move into waiting to start out of a role that waits for a yes accepts it and asks `card.accept`. A turn's move asks this one whatever its target, also into done, where it closes the card.
     #[serde(rename = "card.move")]
     CardMove,
-    /// Take a card from the program, and hand it back.
+    /// Take a card from the program, and hand it back. Whoever holds it from a laptop hands back what that laptop's own person took, and nothing else.
     #[serde(rename = "card.take")]
     CardTake,
     /// Name a card's engineer or its owner.
     #[serde(rename = "card.assign")]
     CardAssign,
-    /// Add or remove a tag that the policy does not declare, or remove one that the card carries and that is not in effect; and, from anywhere but a laptop, add or remove any other whose `set_by` names whoever does it.
+    /// Add or remove a tag that the policy does not declare, or remove one that the card carries and that is not in effect; and, from anywhere but a laptop, add or remove any other whose `set_by` names whoever does it; but for `paused`, which `card.pause` alone moves.
     #[serde(rename = "card.tag")]
     CardTag,
     /// Close a card, done or dropped with its reason.
     #[serde(rename = "card.close")]
     CardClose,
-    /// Reopen a closed card.
+    /// Reopen a closed card. Whoever holds it from a laptop reopens what that laptop's own person closed, and nothing else.
     #[serde(rename = "card.reopen")]
     CardReopen,
     /// Be named a card's owner.
@@ -68,9 +68,9 @@ pub enum Permission {
     /// Set a check on a card. The check `signoff` asks `card.signoff` in place of this one.
     #[serde(rename = "card.check")]
     CardCheck,
-    /// Begin a card's next turn fresh, from its brief.
-    #[serde(rename = "card.restart")]
-    CardRestart,
+    /// Give a card's proof, one's word on what ran on its change.
+    #[serde(rename = "card.proof")]
+    CardProof,
     /// Accept a card's brief, so that its work may begin.
     #[serde(rename = "card.accept")]
     CardAccept,
@@ -83,27 +83,18 @@ pub enum Permission {
     /// Raise the spending limit of a card or a project.
     #[serde(rename = "card.raise")]
     CardRaise,
-    /// Stop a card's running turn.
-    #[serde(rename = "card.stop")]
-    CardStop,
-    /// Pause a card or a project, and resume it.
+    /// Pause a card or a project, and resume it. Whoever holds it from a laptop resumes what that laptop's own person alone paused, and nothing else.
     #[serde(rename = "card.pause")]
     CardPause,
     /// Blank a text everywhere it was copied.
     #[serde(rename = "card.redact")]
     CardRedact,
-    /// Add or remove a tag that the policy declares, where its `set_by` does not name whoever does it, or from a laptop; but to remove one that the card carries and that is not in effect asks `card.tag`.
+    /// Add or remove a tag that the policy declares, but for `paused`, which `card.pause` alone moves, where its `set_by` does not name whoever does it, or from a laptop; but to remove one that the card carries and that is not in effect asks `card.tag`.
     #[serde(rename = "card.tag_guarded")]
     CardTagGuarded,
     /// Give a trial's verdict.
     #[serde(rename = "card.verdict")]
     CardVerdict,
-    /// Quarantine a card.
-    #[serde(rename = "card.quarantine")]
-    CardQuarantine,
-    /// Clear a card's quarantine.
-    #[serde(rename = "card.clear")]
-    CardClear,
     /// Send on an agent's words that were held for a member.
     #[serde(rename = "card.pass")]
     CardPass,
@@ -265,18 +256,15 @@ impl Permission {
         Self::CardAttach,
         Self::CardAsk,
         Self::CardCheck,
-        Self::CardRestart,
+        Self::CardProof,
         Self::CardAccept,
         Self::CardDecline,
         Self::CardWaive,
         Self::CardRaise,
-        Self::CardStop,
         Self::CardPause,
         Self::CardRedact,
         Self::CardTagGuarded,
         Self::CardVerdict,
-        Self::CardQuarantine,
-        Self::CardClear,
         Self::CardPass,
         Self::CardSignoff,
         Self::CardWithdraw,
@@ -322,7 +310,7 @@ impl Permission {
         Self::AuditRead,
     ];
 
-    /// Returns whether only a person's own act may do it: taken on a page, at a desk, under the person's own token, or by an agent that cites the words in which the person gave it. A laptop's token never holds one.
+    /// Returns whether only a person's own act may do it: taken on a page, at a desk, or under the person's own token. No agent ever does: a laptop's token never holds one, and nor does a turn's kind.
     #[must_use]
     pub const fn personal(self) -> bool {
         match self.sort() {
@@ -360,12 +348,8 @@ impl Permission {
             | Self::CardDecline
             | Self::CardWaive
             | Self::CardRaise
-            | Self::CardStop
-            | Self::CardPause
             | Self::CardRedact
             | Self::CardTagGuarded
-            | Self::CardQuarantine
-            | Self::CardClear
             | Self::CardPass
             | Self::PlanAccept
             | Self::OrgPause
@@ -403,7 +387,8 @@ impl Permission {
             | Self::CardAttach
             | Self::CardAsk
             | Self::CardCheck
-            | Self::CardRestart
+            | Self::CardProof
+            | Self::CardPause
             | Self::PlanBrief
             | Self::PrivateRead
             | Self::TranscriptRead

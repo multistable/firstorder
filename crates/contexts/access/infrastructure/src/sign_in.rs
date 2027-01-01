@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What signing in needs of the store, on Postgres, in a unit that is its organisation's: the unit's time; whom an identity and an address are, and one member by their actor, each with where their binding stands; and an invitation or a binding, kept in the one row that a member has of either. The statements of a request to sign in, and those of a browser's sign-in, are in files of their own.
+//! What signing in needs of the store, on Postgres, in a unit that is its organisation's: the unit's time; whether the organisation is there; whom an identity and an address are, and one member by their actor, each with where their binding stands; and an invitation or a binding, kept in the one row that a member has of either. The statements of a request to sign in, and those of a browser's sign-in, are in files of their own.
+
+mod requests;
 
 use access_domain::Email;
 use access_domain::sign_in::{
@@ -13,7 +15,8 @@ use wire::board::ActorId;
 use wire::policy;
 
 use crate::failures::{of, read};
-use crate::{PostgresStore, browsers, requests, tokens};
+use crate::store::was_removed;
+use crate::{PostgresStore, browsers, tokens};
 
 impl SignIns for PostgresStore {
     async fn now(&self, mut unit: Transaction) -> Result<(Transaction, Time), Failure> {
@@ -23,6 +26,15 @@ impl SignIns for PostgresStore {
             Failure::Corrupt("The unit's clock reads past what a time holds.".to_owned())
         })?;
         Ok((unit, now.into()))
+    }
+
+    async fn organisation_is_there(
+        &self,
+        mut unit: Transaction,
+    ) -> Result<(Transaction, bool), Failure> {
+        let key = self.ours(&unit)?;
+        let is_there = was_removed(&mut unit, &key).await? == Some(false);
+        Ok((unit, is_there))
     }
 
     async fn signing_in(

@@ -11,7 +11,7 @@ use jiff::Timestamp;
 use pg::{Address, NoPassword, Password, PasswordSource, Unopened};
 use serde_json::Value;
 use tokio::time::timeout;
-use wire::Code;
+use wire::{Code, Refusal};
 
 use super::Opener;
 use crate::refusals::unopened;
@@ -151,7 +151,7 @@ impl Opener {
     }
 }
 
-/// Reads why the database at `address` was not opened for `command` by a token: an address that checks no server, a workload with no identity, and a login that cannot be signed, `usage`, each with what mends it; credentials that were not given, `away`, since the same line may pass later; a server that refused the login with a code of Postgres's, `usage`, with what such a server asks of a login by a token; and any other failure as [`unopened`] reads it, for a login by a password.
+/// Reads why the database at `address` was not opened for `command` by a token: an address that checks no server, a workload with no identity, and a login that cannot be signed, `usage`, each with what mends it; credentials that were not given, `away`, for the reason `no_credentials`, since the same line may pass later; a server that refused the login with a code of Postgres's, `usage`, with what such a server asks of a login by a token; and any other failure as [`unopened`] reads it, for a login by a password.
 pub(super) fn unasked(why: Unopened, address: &Address, command: &str) -> Box<Refused> {
     let refused = |why: &str, fix: &str| refused(why, fix, address, command);
     match why {
@@ -168,12 +168,15 @@ pub(super) fn unasked(why: Unopened, address: &Address, command: &str) -> Box<Re
             "See that the address's user is the name of a role of the database, and that this machine's clock is right.",
         ),
         // Every other code is of credentials that were asked for and did not come, the crate's own for an ask that took too long among them.
-        Unopened::NoPassword(NoPassword { code: _ }) => Refused::new(
-            Code::Away,
-            &format!(
-                "The database at `{address}` was not opened. {}",
-                NoCredentials::Failed
-            ),
+        Unopened::NoPassword(NoPassword { code: _ }) => Refused::of(
+            Refusal::new(
+                Code::Away,
+                &format!(
+                    "The database at `{address}` was not opened. {}",
+                    NoCredentials::Failed
+                ),
+            )
+            .with_reason("no_credentials"),
             &format!(
                 "Run `{command}` again. Where it is refused so again, see that what gives the workload its credentials answers where the command runs, and that the workload may take the role that it is given."
             ),

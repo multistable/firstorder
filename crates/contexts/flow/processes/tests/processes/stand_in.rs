@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use flow_application::{
-    Advanced, ArrivalNumber, Engine, Failing, Failure, KeptEffect, Lease, LeaseNumber, Performed,
-    Rest, Taking,
+    Advanced, ArrivalNumber, Engine, Failing, Failure, KeptEffect, Lease, LeaseNumber, Looking,
+    Performed, Rest, Taking,
 };
 use tokio::time;
 use wire::Time;
@@ -17,8 +17,8 @@ use wire::board::CardId;
 
 pub(crate) use self::call::Call;
 pub(crate) use self::values::{
-    acme, advanced, at, card, each, effect, held, lease, not_advanced, organisation, performed,
-    settled, worked,
+    acme, advanced, at, back, card, each, effect, handed, held, lease, not_advanced, organisation,
+    owes, settled, worked,
 };
 use self::within::Within;
 
@@ -31,6 +31,8 @@ mod within;
 pub(crate) enum Step {
     /// `hold`.
     Hold,
+    /// `organisations_followed`.
+    Places,
     /// `organisations_with_work`.
     Working,
     /// `in_organisation`.
@@ -50,6 +52,8 @@ pub(crate) enum Part {
     Advance,
     /// `perform`, of the card's effect.
     Perform,
+    /// `keep_untried`, of the card's effect.
+    Untried,
 }
 
 /// An effect that a script has an organisation owe, due from the start and again after each try.
@@ -84,6 +88,10 @@ struct Script {
     asking: Option<Duration>,
     /// How long each `follow` takes, by that clock, or none where it takes no time.
     following: Option<Duration>,
+    /// The organisations where an engine has a place, in which the engine looks once under each lease.
+    places: Vec<OrganisationId>,
+    /// What each look answers, in order, each with how long it takes by that clock; one past them has looked, at once.
+    looking: Mutex<VecDeque<(Result<Looking, Failure>, Duration)>>,
     /// What each taking answers, in order, each with how long it takes by that clock; one past them finds nothing left.
     arrivals: Mutex<VecDeque<(Result<Taking, Failure>, Duration)>>,
     /// What keeping that a taking failed answers: the arrival set aside, or none.
@@ -114,10 +122,10 @@ struct Script {
     panicking: Option<(Part, CardId)>,
     /// The effects owed, in the order that they are due.
     owing: Vec<Owing>,
-    /// The card whose effect's every try begins a rest of the forge, if one does, and the rest.
-    resting: Option<(CardId, Rest)>,
-    /// What keeping that an effect failed answers.
-    untried: Result<(), Failure>,
+    /// The cards whose effects' every try begins a rest of the forge, each with the rest.
+    resting: Vec<(CardId, Rest)>,
+    /// What keeping that an effect failed answers, or none where it never comes back.
+    untried: Option<Result<(), Failure>>,
     /// The store's time, by which the forge rests or does not.
     at: Mutex<Time>,
 }
@@ -132,6 +140,8 @@ impl StandIn {
             taking: BTreeMap::new(),
             asking: None,
             following: None,
+            places: Vec::new(),
+            looking: Mutex::default(),
             arrivals: Mutex::default(),
             untaken: Ok(None),
             takings_panic: false,
@@ -147,8 +157,8 @@ impl StandIn {
             failed_beats: Mutex::default(),
             panicking: None,
             owing: Vec::new(),
-            resting: None,
-            untried: Ok(()),
+            resting: Vec::new(),
+            untried: Some(Ok(())),
             at: Mutex::new(at(0)),
         };
         Self {
@@ -257,12 +267,12 @@ impl StandIn {
 
     /// Returns the stand-in in which every try of card `n`'s effect begins `rest`, before it ends, fails, panics or is cut.
     pub(crate) fn resting(self, n: u32, rest: Rest) -> Self {
-        self.scripted(|script| script.resting = Some((card(n), rest)))
+        self.scripted(|script| script.resting.push((card(n), rest)))
     }
 
     /// Returns the stand-in that answers `kept` where it is to keep that an effect failed.
     pub(crate) fn untried(self, kept: Result<(), Failure>) -> Self {
-        self.scripted(|script| script.untried = kept)
+        self.scripted(|script| script.untried = Some(kept))
     }
 
     /// Sets the store's time to `seconds` after the tests' first instant.
@@ -425,6 +435,21 @@ impl Engine for StandIn {
     fn give_back(&self, lease: LeaseNumber) -> impl Future<Output = Result<(), Failure>> + Send {
         self.script.called(None, Call::GiveBack(lease));
         ready(self.script.giving_back.clone())
+    }
+
+    /// The call is kept where a test scripts a place, or that the call fails, and not where no engine has one.
+    fn organisations_followed(
+        &self,
+    ) -> impl Future<Output = Result<Vec<OrganisationId>, Failure>> + Send {
+        let fails = self.script.fails(Step::Places);
+        if fails || !self.script.places.is_empty() {
+            self.script.called(None, Call::Places);
+        }
+        ready(if fails {
+            Err(BUSY)
+        } else {
+            Ok(self.script.places.clone())
+        })
     }
 
     /// Each organisation that a script gives has work, but, while the forge rests, by the script's time, one that has no card due and owes an effect.

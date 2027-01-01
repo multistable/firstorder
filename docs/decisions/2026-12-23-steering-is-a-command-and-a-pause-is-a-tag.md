@@ -1,6 +1,6 @@
 # Every act of steering is a command with an actor, a pause is a tag, and an organisation's pause stops what runs
 
-Status: accepted
+Status: narrowed by 2026-12-31-an-agent-lets-go-on-what-its-person-stopped.md
 
 ## Context
 

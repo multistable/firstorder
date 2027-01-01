@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Whose token a request shows: the token held to the types that its endpoint takes and to the organisation that its address names, then the actor of a live laptop's or of a live automation's, or the pool of a live pool's, why an ended one has none, and none for any other text, nor for a token of another type or of another organisation, which is never looked up; and the refusal of a request that has no bearer.
+//! Whose token a request shows: the token held to the types that its endpoint takes and to the organisation that its address names, then the actor of a live laptop's or of a live automation's, or the pool of a live pool's, why an ended one has none, and none for any other text, nor for a token of another type or of another organisation, which is never looked up; and the refusal of a request that has no bearer. And, in `tokens`, a token ended by its id, and, in `workload`, whether whoever shows no token of ours is a workload that is expected.
+
+#[cfg(test)]
+mod tokens;
+#[cfg(test)]
+mod workload;
 
 use access_infrastructure::testing::Empty;
 use access_ports::suite::{
@@ -10,6 +15,7 @@ use firstorder_access_application::{
     no_organisation, owners, pool_of, token_at,
 };
 use wire::board::ActorId;
+use wire::endpoints::Credential;
 use wire::object::Id;
 use wire::policy::People;
 use wire::{Code, Refusal, Sample};
@@ -21,7 +27,7 @@ async fn asked<S: Store>(
     store: &S,
     shown: Option<&str>,
 ) -> Result<Result<ActorId, NoBearer>, Failure> {
-    match token_at("test", shown, &[TokenType::Laptop]) {
+    match token_at("test", shown, &[Credential::Laptop]) {
         Ok(token) => actor_of(store, &token).await,
         Err(why) => Ok(Err(why)),
     }
@@ -248,7 +254,7 @@ fn an_address_is_held_to_the_organisation_that_the_token_names_alone() {
     for org in ["test", "beta", "Test", "te", "t", "", "test/x"] {
         for shown in [None, Some("not a token"), Some(summed.as_str())] {
             assert_eq!(
-                token_at(org, shown, &[TokenType::Laptop]),
+                token_at(org, shown, &[Credential::Laptop]),
                 Err(NoBearer::Unknown),
                 "{org:?} {shown:?}"
             );
@@ -258,38 +264,53 @@ fn an_address_is_held_to_the_organisation_that_the_token_names_alone() {
         } else {
             Err(NoBearer::Elsewhere)
         };
-        let read = token_at(org, Some(ours.written()), &[TokenType::Laptop]);
+        let read = token_at(org, Some(ours.written()), &[Credential::Laptop]);
         assert_eq!(read, expected, "{org:?}");
     }
 }
 
-/// An endpoint takes the types of token that it names and no other, whatever the organisation: a token of another type is answered as none of ours is.
+/// An endpoint takes the types of token that its row says and no other, whatever the organisation: a token of another type is answered as none of ours is.
 ///
-/// Scenario: a token of each type, of `test`, is read at the addresses of `test` and of `beta`, by an endpoint that takes a laptop's alone, by one that takes a pool's alone, and by one that takes a laptop's and an automation's.
+/// Scenario: a token of each type, of `test`, is read at the addresses of `test` and of `beta`, by an endpoint that a laptop's token alone opens, by one that a pool's alone does, by one that a laptop's, an automation's and a browser's sign-in open, and by one that an attempt's token alone opens, which is no token of these.
 ///
 /// Expected behavior:
-/// - each endpoint takes each type that it names at `test`, and says `Elsewhere` of it at `beta`;
+/// - each endpoint takes each type that opens it at `test`, and says `Elsewhere` of it at `beta`;
 /// - each says `Unknown` of any other type's at both.
 #[test]
 fn an_endpoint_takes_the_types_of_token_that_it_names_and_no_other() {
     let (laptop, pool, automation) = (TokenType::Laptop, TokenType::Pool, TokenType::Automation);
 
-    for (takes, others) in [
-        (vec![laptop], vec![pool, automation]),
-        (vec![pool], vec![laptop, automation]),
-        (vec![laptop, automation], vec![pool]),
+    let people = &[
+        Credential::Laptop,
+        Credential::Automation,
+        Credential::SignIn,
+    ];
+
+    for (opened_by, taken, others) in [
+        (
+            &[Credential::Laptop][..],
+            vec![laptop],
+            vec![pool, automation],
+        ),
+        (&[Credential::Pool], vec![pool], vec![laptop, automation]),
+        (people, vec![laptop, automation], vec![pool]),
+        (
+            &[Credential::Attempt],
+            vec![],
+            vec![laptop, pool, automation],
+        ),
     ] {
         let shown = |r#type| Token::made(r#type, &ours(), &[7; 32]);
-        let at = |org, r#type| token_at(org, Some(shown(r#type).written()), &takes);
+        let at = |org, r#type| token_at(org, Some(shown(r#type).written()), opened_by);
 
-        for &taken in &takes {
-            assert_eq!(at("test", taken), Ok(shown(taken)), "{takes:?}");
-            assert_eq!(at("beta", taken), Err(NoBearer::Elsewhere), "{takes:?}");
+        for one in taken {
+            assert_eq!(at("test", one), Ok(shown(one)), "{opened_by:?}");
+            assert_eq!(at("beta", one), Err(NoBearer::Elsewhere), "{opened_by:?}");
         }
         for other in others {
             for org in ["test", "beta"] {
                 let met = at(org, other);
-                assert_eq!(met, Err(NoBearer::Unknown), "{takes:?} {other:?} {org}");
+                assert_eq!(met, Err(NoBearer::Unknown), "{opened_by:?} {other:?} {org}");
             }
         }
     }

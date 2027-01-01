@@ -1,13 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Which failures of a use case may pass, held here since no test makes each store fail in each way.
+//! Which failures of a use case may pass, and by whose code one of access's store is told, held here since no test makes each store fail in each way.
 
 use access_application::Failure as Access;
-use board_application::Failure as Board;
+use board_application::{Failure as Board, access_failed};
 use flow_ports::Failure as Flow;
 use wire::board::CardId;
 use wire::{Code, Refusal};
 
 use super::Failure;
+
+/// What access's store holds and cannot read is told by one code, whether a pool's call asked that store itself or the board did, in the unit in which the engine works.
+///
+/// Scenario: a failure of access's store that does not read is asked for its code as the flow's own, and as the board hands it on.
+///
+/// Expected behavior:
+/// - both are `access_corrupt`, and neither may pass.
+#[test]
+fn what_accesss_store_cannot_read_has_one_code_whoever_asked_for_it() {
+    let corrupt = || Access::Corrupt("does not read".to_owned());
+    for failure in [
+        Failure::Access(corrupt()),
+        Failure::Board(access_failed(corrupt())),
+    ] {
+        assert_eq!(
+            (failure.code(), failure.may_pass()),
+            ("access_corrupt", false)
+        );
+    }
+}
 
 /// The caller of a use case makes its call again after a failure that may pass, and after no other.
 ///
@@ -15,7 +35,7 @@ use super::Failure;
 ///
 /// Expected behavior:
 /// - a store that was busy or lost may pass, and so may a busy head of the log;
-/// - no other may: a call out of order, what does not read, a race or a claim superseded, a disagreement, an actor or a token not to be had, and a panic.
+/// - no other may: a call out of order, what does not read, a race or a claim superseded, a disagreement, an actor, a token or a signature not to be had, and a panic.
 #[test]
 fn a_store_that_was_busy_or_lost_alone_may_pass() {
     let refusal = Refusal::new(Code::Stale, "The card has moved on.");
@@ -34,6 +54,10 @@ fn a_store_that_was_busy_or_lost_alone_may_pass() {
             sentence: "does not read".to_owned(),
         })),
         Failure::Board(Board::Corrupt("does not read".to_owned())),
+        Failure::Board(Board::AnotherStore {
+            code: "access_corrupt",
+            sentence: "does not read".to_owned(),
+        }),
         Failure::Flow(Flow::Superseded),
         Failure::Flow(Flow::Misused("out of order")),
         Failure::Flow(Flow::Corrupt("does not read".to_owned())),
@@ -43,6 +67,7 @@ fn a_store_that_was_busy_or_lost_alone_may_pass() {
         Failure::Refused(Box::new(refusal)),
         Failure::NoActor,
         Failure::NoToken,
+        Failure::NoSignature,
         Failure::Panicked,
     ];
 

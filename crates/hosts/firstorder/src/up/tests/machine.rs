@@ -13,6 +13,7 @@ use cli::{Refused, Start as _};
 use flow_application::{LeaseNumber, hold_lease};
 use flow_infrastructure::PostgresCell;
 use nix::sys::signal::{Signal, raise};
+use outward::Outward;
 use pg::TestDatabase;
 use postgres_server::{Folders, NotStarted, TestFolders};
 use serde_json::{Value, json};
@@ -20,8 +21,9 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::spawn_blocking;
 use wire::{Code, Open, Saying, Up};
 
+use super::super::opened::tests::opens;
 use super::super::own::{self, Postgres, Starts};
-use super::super::{Homes, Machine, ROLES};
+use super::super::{Homes, Machine, Output, ROLES};
 use crate::database::tests::opener;
 use crate::handed::address;
 use crate::read::OnGitHub;
@@ -78,6 +80,7 @@ impl Place {
             forge: OnGitHub {
                 address: "http://127.0.0.1:1",
                 token: None,
+                outward: &Outward::new,
             },
             opener: opener(),
             settings: SETTINGS,
@@ -89,6 +92,7 @@ impl Place {
             credentials: Some(self.0.join("settings/credentials.toml")),
             homes: self.homes(),
             starts,
+            output: Output::Elsewhere,
         })
     }
 }
@@ -249,7 +253,7 @@ async fn a_hangup_stops_it_and_ends_its_postgres() {
 ///
 /// Expected behavior:
 /// - it says no line, and its Postgres ends;
-/// - it is refused `away`, exit 7, with no finer cause and no details, and with the stop's own fix, which says to run `up` again and that it goes on from what this run made.
+/// - it is refused `away`, exit 7, for the reason `stopped` and with no details, and with the stop's own fix, which says to run `up` again and that it goes on from what this run made.
 #[tokio::test]
 async fn a_stop_while_the_tables_are_made_ends_its_postgres() {
     let test = empty().await;
@@ -272,7 +276,10 @@ async fn a_stop_while_the_tables_are_made_ends_its_postgres() {
         fix,
         "Run `up` again, which goes on from what this run made."
     );
-    assert_eq!((details, reason(&refused)), (Value::Null, Value::Null));
+    assert_eq!(
+        (details, reason(&refused)),
+        (Value::Null, Value::from("stopped"))
+    );
     assert_eq!(run.said.recv().await, None);
 }
 
@@ -312,6 +319,55 @@ async fn data_that_holds_anothers_organisation_is_named_in_the_fix() {
     assert!(fix.ends_with("set `USER` to that name."), "{fix}");
 }
 
+/// An `up` whose address to sign in at did not go out ends at once, before it serves, as one does whose first line did not: its code is lost, and whoever ran it could not sign in.
+///
+/// Scenario: `ada` runs `up` at a terminal, on a database that is named, under a stop that never comes; the line that says where it listens goes out, and the next does not.
+///
+/// Expected behavior:
+/// - it says two lines, where it listens and then where she signs in;
+/// - it is refused `bug`, and nothing is served at the address that it said.
+#[tokio::test]
+async fn an_up_whose_address_did_not_go_out_ends_before_it_serves() {
+    let test = empty().await;
+    let place = Place::new("unsaid");
+    let named = address(&test);
+
+    let (said, code) = spawn_blocking(move || {
+        let starts = |_: &Folders| -> Result<Box<dyn Postgres>, NotStarted> {
+            panic!("a database is named")
+        };
+        let mut said = Vec::new();
+        let mut saying = |line: &Saying| {
+            said.push(line.clone());
+            said.len() == 1
+        };
+        let answer = place.machine("ada", &starts, |machine| {
+            let machine = Machine {
+                output: Output::Terminal,
+                ..machine
+            };
+            machine.brought_up(Some(&named), || Ok(pending()), &mut saying)
+        });
+        (said, answer.err().unwrap().refusal.code())
+    })
+    .await
+    .unwrap();
+    test.remove().await.unwrap();
+
+    let [first, second] = said.as_slice() else {
+        panic!("it says where it listens, and where she signs in: {said:?}");
+    };
+    let listened: SocketAddr = match first {
+        Saying::Listening { address, whom: _ } => address.parse().unwrap(),
+        Saying::Beating | Saying::StandingBy | Saying::Step(_) | Saying::Opens(_) => {
+            panic!("it says another thing than where it listens: {first:?}")
+        }
+    };
+    opens(second);
+    assert_eq!(code, Code::Bug);
+    assert!(TcpListener::bind(listened).is_ok(), "{listened} is held");
+}
+
 /// `up` starts no Postgres where a database is named, and none where the machine alone gives reason to refuse it.
 ///
 /// Scenario: `up` is run on a named database that no server answers; then with none named: outside a repository, by a user with no name, with no place for the credentials file, with a token of the forge that is no text, and with no home.
@@ -342,6 +398,7 @@ fn no_postgres_starts_where_one_is_named_or_the_run_is_refused_first() {
         forge: OnGitHub {
             address: "http://127.0.0.1:1",
             token: Some(OsString::from_vec(vec![0xff])),
+            outward: &Outward::new,
         },
         opener: opener(),
         settings: SETTINGS,

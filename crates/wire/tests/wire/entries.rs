@@ -2,9 +2,13 @@
 //! The log's entries and their events against `contracts/events.json`.
 
 #[cfg(test)]
+mod consults;
+#[cfg(test)]
 mod feed;
 #[cfg(test)]
 mod identity;
+#[cfg(test)]
+mod installation;
 #[cfg(test)]
 mod kinds;
 #[cfg(test)]
@@ -15,6 +19,10 @@ mod moves;
 mod older;
 #[cfg(test)]
 mod policy_changed;
+#[cfg(test)]
+mod proofs;
+#[cfg(test)]
+mod token_ended;
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
@@ -73,6 +81,11 @@ const KINDS: &[&str] = &[
     "identity.bound",
     "identity.unbound",
     "effect.failed",
+    "proof.given",
+    "token.ended",
+    "consult.asked",
+    "consult.unanswered",
+    "installation.bound",
     "org.paused",
     "org.resumed",
 ];
@@ -283,7 +296,7 @@ fn a_line_has_a_whole_spot_or_none() {
 /// Expected behavior:
 /// - the schema, or the definition of its kind for a value in a payload, admits each `newer`, and the type reads each and writes it back as it came;
 /// - the schema, or that definition, and the type each refuse each 5, which is no text;
-/// - the samples hold 105 such values: the 67 lines' `via`, and 38 in their payloads.
+/// - the samples hold 133 such values: the 83 lines' `via`, and 50 in their payloads.
 #[test]
 fn a_reader_keeps_each_value_that_it_does_not_know() {
     let root = schema(EVENTS);
@@ -331,7 +344,7 @@ fn a_reader_keeps_each_value_that_it_does_not_know() {
             planted += 1;
         }
     }
-    assert_eq!(planted, 105);
+    assert_eq!(planted, 133);
 }
 
 /// A link's target is a card, by its id, or a thing outside the board, by its address; a reader keeps a target of another form, and refuses a malformed one.

@@ -69,6 +69,19 @@ spec:
       ports:
         - port: 80
           protocol: TCP
+    # The issuer that people sign in at, over HTTPS, which the front itself asks as they do, and
+    # those that vouch for pools. The schema refuses a range that holds the node's metadata
+    # address, 169.254.169.254, and does not leave it out.
+    - to:
+        - ipBlock:
+            cidr: "203.0.113.0/28"
+        - ipBlock:
+            cidr: "198.51.100.0/24"
+            except:
+              - "198.51.100.128/25"
+      ports:
+        - port: 443
+          protocol: TCP
 
 ---
 # Source: firstorder/templates/networkpolicy.yaml
@@ -282,6 +295,9 @@ spec:
         runAsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
+        # One line more of that `securityContext`, for a part that holds a key: the group that the
+        # files of its volumes are given to, which is its own, so that it may read them.
+        fsGroup: 65532
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -301,6 +317,8 @@ spec:
             - serve
             - --part
             - engine
+            - --order-signing-key
+            - /etc/firstorder/secrets/order-signing-key.pem
             - --database
             - "postgresql://cell_one_engine@cell.database.example:6432/cell_one?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
             - --database-login
@@ -324,6 +342,9 @@ spec:
             - name: database-authority
               mountPath: /etc/firstorder/database
               readOnly: true
+            - name: secrets
+              mountPath: /etc/firstorder/secrets
+              readOnly: true
       volumes:
         - name: database-authority
           configMap:
@@ -331,6 +352,16 @@ spec:
             items:
               - key: "authority.crt"
                 path: authority.pem
+        # The key and the secret that the engine alone is given, as one volume.
+        - name: secrets
+          projected:
+            defaultMode: 288
+            sources:
+              - secret:
+                  name: "cell-one-engine"
+                  items:
+                    - key: "orders.pem"
+                      path: order-signing-key.pem
 
 ---
 # Source: firstorder/templates/deployment-front.yaml
@@ -368,8 +399,8 @@ spec:
         runAsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
-        # One line more of that `securityContext`, for the front alone: the group that the files of
-        # its volumes are given to, which is its own, so that it may read its keys.
+        # One line more of that `securityContext`, for a part that holds a key: the group that the
+        # files of its volumes are given to, which is its own, so that it may read them.
         fsGroup: 65532
       topologySpreadConstraints:
         - maxSkew: 1
@@ -399,6 +430,16 @@ spec:
             - "0.0.0.0:7172"
             - --signing-key
             - /etc/firstorder/secrets/signing-key.pem
+            - --issuer
+            - "https://id.example/cell-one"
+            - --client
+            - "cell-one$$front$$(AWS_REGION)"
+            - --public-address
+            - "https://cell-one.example"
+            - --pool-issuer
+            - "https://cluster.example/id/one"
+            - --pool-issuer
+            - "https://cluster.example/id/$$(AWS_REGION)"
             - --database
             - "postgresql://cell_one_front@cell.database.example:6432/cell_one?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
             - --database-login
@@ -464,10 +505,7 @@ spec:
             items:
               - key: "authority.crt"
                 path: authority.pem
-        # The keys and the secret that the front alone is given, as one volume. The program reads its
-        # signing key from a file of root's only where root alone writes it, and one group alone may
-        # read it beside root. So each file's mode is 0440, written as the decimal 288, since
-        # readers of YAML differ on a number that opens with 0.
+        # The keys and the secret that the front alone is given, as one volume.
         - name: secrets
           projected:
             defaultMode: 288

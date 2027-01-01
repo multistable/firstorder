@@ -34,6 +34,8 @@ fn making() -> Making {
         ids: Founders {
             platform: ActorId::numbered(0xa0),
             first: ActorId::numbered(0xa1),
+            build: ActorId::numbered(0xa3),
+            investigate: ActorId::numbered(0xa4),
         },
         grant: GrantId::numbered(0xa2),
         policy: None,

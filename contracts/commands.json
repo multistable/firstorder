@@ -68,11 +68,6 @@
         "dropped": "Where a card ends that no one will work on."
       }
     },
-    "CommentId": {
-      "type": "string",
-      "format": "uuid",
-      "description": "A comment's id."
-    },
     "Closing": {
       "description": "How a card was closed, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `merged`: Its work merged. `data`: Its work was done to data, outside any repository. `answer`: It was answered, in words. `duplicate`: It asks what another card asks, and that one goes on. `not_planned`: It ended with nothing done, since no one plans its work.",
       "type": "string",
@@ -113,6 +108,11 @@
       "type": "string",
       "format": "uuid",
       "description": "An actor's id: a person's, an agent's, an automation's or the platform's."
+    },
+    "CommentId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "A comment's id."
     },
     "Addressee": {
       "description": "Whom words or an ask are for: who, never where, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `everyone`: Everyone on the card. `reporter`: The card's reporter. `engineer`: The card's engineer. `duplicate_reporters`: The reporters of the cards closed as duplicates of this one.",
@@ -184,19 +184,21 @@
       "description": "An ask's id."
     },
     "AskKind": {
-      "description": "What sort of question an ask is, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked.",
+      "description": "What sort of question an ask is, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked. `held`: Whether to pass on an agent's words, a comment that is held for the card's engineer: its question is that comment's words, and its id the comment's id. The board alone puts one, with the comment, and no answer settles it: the engineer who does not pass the words on withdraws it, with a reason.",
       "type": "string",
       "examples": [
         "question",
         "acceptance",
         "signoff",
-        "trial"
+        "trial",
+        "held"
       ],
       "x-known-values": {
         "question": "A plain question, which words answer.",
         "acceptance": "Whether to accept a card's brief.",
         "signoff": "Whether to sign a card's work off.",
-        "trial": "Whether what a person tried out does what they asked."
+        "trial": "Whether what a person tried out does what they asked.",
+        "held": "Whether to pass on an agent's words, a comment that is held for the card's engineer: its question is that comment's words, and its id the comment's id. The board alone puts one, with the comment, and no answer settles it: the engineer who does not pass the words on withdraws it, with a reason."
       }
     },
     "AskOption": {
@@ -328,6 +330,107 @@
         "not_needed": "The card does not need it."
       }
     },
+    "ProofEntry": {
+      "type": "object",
+      "properties": {
+        "repository": {
+          "$ref": "#/$defs/RepositoryName",
+          "description": "The repository."
+        },
+        "said": {
+          "$ref": "#/$defs/ProofSaid",
+          "description": "What is said of it: that something ran, or that nothing did."
+        }
+      },
+      "required": [
+        "repository",
+        "said"
+      ],
+      "description": "What a proof says of one repository, as `proof` takes it."
+    },
+    "RepositoryName": {
+      "type": "string",
+      "description": "A repository, as `owner/name`: two parts, neither empty, with no space and no other `/`.",
+      "pattern": "^[^/\\u0009\\u000a\\u000b\\u000c\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+/[^/\\u0009\\u000a\\u000b\\u000c\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+$"
+    },
+    "ProofSaid": {
+      "description": "What a proof says of a repository, from a set that may grow, written as one field named for the case. A command that holds a value that the program does not know is refused as invalid.",
+      "type": "object",
+      "properties": {
+        "ran": {
+          "$ref": "#/$defs/Ran",
+          "description": "Something ran, on one commit."
+        },
+        "not_run": {
+          "$ref": "#/$defs/NotRun",
+          "description": "Nothing ran, for a reason."
+        }
+      },
+      "minProperties": 1,
+      "maxProperties": 1
+    },
+    "Ran": {
+      "type": "object",
+      "properties": {
+        "commit": {
+          "$ref": "#/$defs/Commit",
+          "description": "The commit that it ran on."
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that ran, as it was given."
+        },
+        "ended": {
+          "$ref": "#/$defs/Ended",
+          "description": "How it ended."
+        }
+      },
+      "required": [
+        "commit",
+        "command",
+        "ended"
+      ],
+      "description": "A run, in one repository."
+    },
+    "Commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "A commit, by its id: forty lowercase hexadecimal digits."
+    },
+    "Ended": {
+      "description": "How a run ended, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `passed`: It passed. `failed`: It failed.",
+      "type": "string",
+      "examples": [
+        "passed",
+        "failed"
+      ],
+      "x-known-values": {
+        "passed": "It passed.",
+        "failed": "It failed."
+      }
+    },
+    "NotRun": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "description": "Why nothing ran, in words."
+        },
+        "commit": {
+          "$ref": "#/$defs/Commit",
+          "description": "The commit on which nothing ran. Absent where there is none."
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "description": "Why nothing ran, in one repository."
+    },
+    "ConsultId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "A consult's id."
+    },
     "create": {
       "type": "object",
       "properties": {
@@ -364,7 +467,7 @@
         },
         "from": {
           "$ref": "#/$defs/CardId",
-          "description": "The card that it grows out of, which passes its reporter and its place to it where its caller may read that card, and else nothing, as a card that is not there. Absent where it grows out of none."
+          "description": "The card that it grows out of, which passes its reporter and its place to it where its caller may read that card, and else nothing, as a card that is not there. Absent where it grows out of none. A card that a turn creates takes its reporter and its owner from the turn's own card, whatever this names."
         },
         "take": {
           "type": "boolean",
@@ -406,23 +509,21 @@
     },
     "move": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "to": {
           "$ref": "#/$defs/Role",
           "description": "The role to move the card to."
-        },
-        "cites": {
-          "$ref": "#/$defs/CommentId",
-          "description": "A person's words that allow the move, which the mover cites. Absent where the mover moves the card by its own right."
         }
       },
       "required": [
         "to"
       ],
-      "description": "What `move` takes."
+      "description": "What `move` takes. A field that it does not hold is refused."
     },
     "accept": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "brief_revision": {
           "type": "integer",
@@ -430,19 +531,16 @@
           "minimum": 1,
           "maximum": 4294967295,
           "description": "The revision of the brief that is accepted."
-        },
-        "cites": {
-          "$ref": "#/$defs/CommentId",
-          "description": "A person's words that accept the card, which an agent cites. Absent where a person accepts it."
         }
       },
       "required": [
         "brief_revision"
       ],
-      "description": "What `accept` takes."
+      "description": "What `accept` takes. A field that it does not hold is refused."
     },
     "decline": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "brief_revision": {
           "type": "integer",
@@ -450,10 +548,6 @@
           "minimum": 1,
           "maximum": 4294967295,
           "description": "The revision of the brief that is declined."
-        },
-        "cites": {
-          "$ref": "#/$defs/CommentId",
-          "description": "A person's words that decline the card, which an agent cites. Absent where a person declines it."
         },
         "reason": {
           "type": "string",
@@ -464,7 +558,7 @@
         "brief_revision",
         "reason"
       ],
-      "description": "What `decline` takes."
+      "description": "What `decline` takes. A field that it does not hold is refused."
     },
     "close": {
       "type": "object",
@@ -645,6 +739,26 @@
         "tag"
       ],
       "description": "What `untag` takes."
+    },
+    "pause": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "description": "Why the card is paused. Absent where the person says nothing of it."
+        }
+      },
+      "description": "What `pause` takes."
+    },
+    "resume": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "description": "Why the card is resumed. Absent where the person says nothing of it."
+        }
+      },
+      "description": "What `resume` takes."
     },
     "link": {
       "type": "object",
@@ -851,6 +965,7 @@
     },
     "waive": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
         "check": {
           "$ref": "#/$defs/CheckName",
@@ -863,10 +978,6 @@
         "reason": {
           "type": "string",
           "description": "Why it is waived."
-        },
-        "cites": {
-          "$ref": "#/$defs/CommentId",
-          "description": "A person's words that waive it, which an agent cites. Absent where a person waives it."
         }
       },
       "required": [
@@ -874,7 +985,41 @@
         "subject",
         "reason"
       ],
-      "description": "What `waive` takes: the check, named by its subject and its name, as `check` names it."
+      "description": "What `waive` takes: the check, named by its subject and its name, as `check` names it. A field that it does not hold is refused."
+    },
+    "proof": {
+      "type": "object",
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProofEntry"
+          },
+          "description": "One entry for each repository, and one at the least."
+        }
+      },
+      "required": [
+        "entries"
+      ],
+      "description": "What `proof` takes: what whoever gives it says ran on the card's change, one entry for each repository that it names."
+    },
+    "consult": {
+      "type": "object",
+      "properties": {
+        "consult": {
+          "$ref": "#/$defs/ConsultId",
+          "description": "The consult's id, which the caller makes."
+        },
+        "question": {
+          "type": "string",
+          "description": "What the turn asks, in words. It is refused empty."
+        }
+      },
+      "required": [
+        "consult",
+        "question"
+      ],
+      "description": "What `consult` takes: the consult's id, which the caller makes, and the question."
     },
     "Target.card": {
       "$ref": "#/$defs/CardId"

@@ -10,11 +10,12 @@ use std::time::Duration;
 use cli::Asked;
 use landing_application::Landing;
 use landing_infrastructure::GitHub;
+use outward::TestServer;
 use pg::{Address, DatabaseRoles, Failure, TestDatabase, Timeouts};
 use serde_json::json;
 use wire::Code;
 
-use super::{ROLES, Steps, TIMEOUTS, prepared};
+use super::{Output, ROLES, Steps, TIMEOUTS, prepared};
 use crate::handed::address;
 use crate::refusals::{unlet, unmade, unopened};
 use crate::refused::parts;
@@ -103,17 +104,19 @@ const WORDLESS: DatabaseRoles<'static> = DatabaseRoles {
     platform: "firstorder_test_wordless_platform",
 };
 
-/// Returns `up`'s steps for the person `ada`, whose credentials file is `file`, with the two roles `roles`, and a forge that nothing listens for.
+/// Returns `up`'s steps for the person `ada`, whose credentials file is `file`, with the two roles `roles`, and a forge that is not there.
 fn steps<'a>(file: &'a Path, roles: DatabaseRoles<'a>) -> Steps<'a> {
+    let (_, outward) = TestServer::start(Vec::new(), None).unwrap();
     Steps {
         asked: Asked {
             id: crate::database::local_id().ok().unwrap(),
             admin: "ada@localhost".parse().unwrap(),
         },
         file,
-        landing: Landing::new(GitHub::new("http://127.0.0.1:1", None).unwrap()),
+        landing: Landing::new(GitHub::new(outward, "http://127.0.0.1", None).unwrap()),
         settings: SETTINGS,
         roles,
+        output: Output::Elsewhere,
     }
 }
 

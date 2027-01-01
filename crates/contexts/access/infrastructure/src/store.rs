@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres, of one organisation: the unit in which it is made, and its members; the tokens' lock, the actors, each a person, an automation or the platform, the tokens and the grants, each kept and read in its organisation.
+//! The store on Postgres, of one organisation: the unit in which it is made, and its members; the tokens' lock, the actors, each a person, an automation, an agent or the platform, the tokens and the grants, each kept and read in its organisation.
 
 use std::collections::BTreeMap;
 
@@ -7,7 +7,7 @@ use access_domain::{Bearer, Email, Hash};
 use access_ports::{Failure, Found, FoundGrant, NOT_ITS_ORGANISATIONS, Organisation, Store};
 use pg::{Bound, Database, Key, Transaction};
 use uuid::Uuid;
-use wire::access::{GrantGiven, GrantId, OrganisationId};
+use wire::access::{GrantGiven, GrantId, Kind, OrganisationId, TokenId};
 use wire::board::ActorId;
 
 use crate::failures::{of, read};
@@ -251,15 +251,50 @@ impl Store for PostgresStore {
         }
     }
 
+    async fn agent(
+        &self,
+        mut unit: Transaction,
+        kind: Kind,
+        id: ActorId,
+    ) -> Result<(Transaction, ActorId), Failure> {
+        let key = self.ours(&unit)?;
+        let kind = named(kind);
+        sqlx::query!(
+            "INSERT INTO actors (org, id, kind, session_kind) VALUES ($1::text, $2, 'agent', $3)
+            ON CONFLICT (org, session_kind) WHERE kind = 'agent' DO NOTHING",
+            key,
+            id.as_uuid(),
+            kind
+        )
+        .execute(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        // A second statement, as for the platform's.
+        let kept = sqlx::query_scalar!(
+            "SELECT id FROM actors WHERE org = $1::text AND kind = 'agent' AND session_kind = $2",
+            key,
+            kind
+        )
+        .fetch_optional(unit.connection())
+        .await
+        .map_err(|error| of(&error))?
+        .ok_or_else(|| {
+            Failure::Corrupt(
+                "The store keeps no agent's actor, which it was just given.".to_owned(),
+            )
+        })?;
+        Ok((unit, ActorId::from_uuid(kept)))
+    }
+
     async fn keep_token(
         &self,
         mut unit: Transaction,
         hash: &Hash,
         bearer: &Bearer,
-    ) -> Result<Transaction, Failure> {
+    ) -> Result<(Transaction, TokenId), Failure> {
         let key = self.ours(&unit)?;
-        tokens::keep(&mut unit, &key, hash, bearer).await?;
-        Ok(unit)
+        let id = tokens::keep(&mut unit, &key, hash, bearer).await?;
+        Ok((unit, id))
     }
 
     async fn lock_grants(&self, mut unit: Transaction) -> Result<Transaction, Failure> {
@@ -380,7 +415,15 @@ pub(crate) async fn was_removed(unit: &mut Transaction, id: &str) -> Result<Opti
     .map_err(|error| of(&error))
 }
 
-/// An actor's row, as the store reads it by an address or as the platform's: a person, who has an address, or the platform, which has none. An actor may be an automation too, which has none either, and neither read finds one.
+/// Returns the word by which an agent's row says the kind (of session) that it is for: the one that the log writes for it.
+const fn named(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Build => "build",
+        Kind::Investigate => "investigate",
+    }
+}
+
+/// An actor's row, as the store reads it by an address or as the platform's: a person, who has an address, or the platform, which has none. An actor may be an automation or an agent too, which have none either, and neither read finds one.
 enum Row {
     /// A person, by this id, of this address.
     Person {
@@ -407,7 +450,7 @@ fn row(id: Uuid, person_or_platform: &str, address: Option<&str>) -> Result<Row,
         }),
         ("platform", None) => Ok(Row::Platform(id)),
         (said, address) => Err(Failure::Corrupt(format!(
-            "The actor {id} reads as `{said}` with the address {address:?}: a person has an address, and neither the platform nor an automation has one."
+            "The actor {id} reads as `{said}` with the address {address:?}: a person has an address, and no other actor has one."
         ))),
     }
 }

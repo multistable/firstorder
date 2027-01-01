@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use firstorder_wire::access::{
-    AutomationMade, Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations, Permission,
-    PublishedPermission,
+    AutomationMade, CallerView, ConsentArrival, Migrated, OrgCreated, OrgInvited, OrganisationId,
+    Organisations, Permission, PublishedPermission,
 };
 use firstorder_wire::board::plan::Plan;
 use firstorder_wire::board::{
@@ -13,17 +13,20 @@ use firstorder_wire::board::{
     TurnCard,
 };
 use firstorder_wire::flow::{
-    Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndCall, EndedArrival, GoneArrival,
-    RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer, ReturnArrival, ReturnCall,
-    StartedArrival, WorkOrder,
+    Acknowledged, CardWhy, ClaimAnswer, ClaimCall, ClaimedArrival, EndCall, EndedArrival,
+    GoneArrival, PoolSessions, RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer,
+    ReturnArrival, ReturnCall, StartedArrival, WorkOrder,
 };
-use firstorder_wire::landing::{DeliveryArrival, ForgeAnswers};
+use firstorder_wire::landing::{DeliveryAnswer, DeliveryArrival, ForgeAnswers};
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
-use firstorder_wire::object::{BoardSpec, Object, PoolSpec, SettingsSpec, Write, Written};
+use firstorder_wire::object::{
+    BoardSpec, Object, PoolSpec, RepositorySpec, SettingsSpec, Write, Written,
+};
 use firstorder_wire::policy::{self, Checked, PolicyWhole, Tag};
 use firstorder_wire::{
-    CaseAnswer, CaseAnswers, Code, Description, Envelope, Listing, NextAction, Outcome, Page,
-    Param, Problems, Raised, Readiness, Refusal, Sample, Saying, Scalar, Served, Up, generated,
+    CaseAnswer, CaseAnswers, Code, Description, Doctor, Envelope, Listing, NextAction, Outcome,
+    Page, Param, Problems, Raised, Readiness, Refusal, Sample, Saying, Scalar, Served,
+    SkillInstalled, SkillShown, Smoke, Unfinished, Up, generated,
 };
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -203,6 +206,25 @@ fn served() -> Vec<Served> {
         .to_vec()
 }
 
+/// Returns what `smoke` answers: each sample of a whole walk, and the refusal of each that failed.
+fn smoked() -> Vec<Value> {
+    let failed = Unfinished::samples();
+    let failed = failed
+        .iter()
+        .map(|walk| Refusal::new(Code::SmokeFailed, "It is not whole.").with_shape(walk));
+    envelopes(Smoke::samples(), failed.collect())
+}
+
+/// Returns what `doctor` answers: each sample of what it found, as its result and as the details of its refusal.
+fn looked() -> Vec<Value> {
+    let found = Doctor::samples();
+    let refused = found
+        .iter()
+        .map(|found| Refusal::new(Code::NotWell, "A fault was found.").with_shape(found))
+        .collect();
+    envelopes(found, refused)
+}
+
 /// Returns each sample line of the feed, beside a refusal.
 fn feed() -> Vec<Value> {
     [
@@ -276,43 +298,48 @@ fn arrivals() -> Vec<Value> {
     .concat()
 }
 
-/// Returns, for each file that the crate generates but the API's document, by its path, what the program writes of the file's root: each sample of the root, or of the result of its envelope, in an answer beside a refusal that holds the details that the contract states.
-fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
-    let bad_policy = Problems::samples()
+/// Returns each sample of what the check of a policy answers, beside each refusal of one.
+fn checked() -> Vec<Value> {
+    let refusals = Problems::samples()
         .iter()
         .filter_map(|problems| policy::refusal(&problems.problems))
         .collect();
+    envelopes(Checked::samples(), refusals)
+}
+
+/// Returns, for each file that the crate generates but the API's document, by its path, what the program writes of the file's root: each sample of the root, or of the result of its envelope, in an answer beside a refusal that holds the details that the contract states.
+fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
     let found = ReplayFound::samples()
         .iter()
         .filter_map(ReplayFound::refusal)
         .collect();
     let details = Map::from_iter([("closest".to_owned(), json!(["describe"]))]);
+    let organisation: OrganisationId = "organisation".parse().unwrap();
     vec![
         (
             "contracts/describe.json",
             envelopes(Description::samples(), vec![usage()]),
         ),
         plain::<Listing>("contracts/listing.json"),
+        plain::<SkillShown>("contracts/skill-show.json"),
+        plain::<SkillInstalled>("contracts/skill-install.json"),
         (
             "contracts/dev-cases.json",
             envelopes(vec![case_answers()], vec![usage()]),
         ),
-        (
-            "contracts/dev-read.json",
-            envelopes(ForgeAnswers::samples(), vec![usage()]),
-        ),
+        plain::<ForgeAnswers>("contracts/dev-read.json"),
         ("contracts/events.json", json_of(Entry::samples())),
         ("contracts/commands.json", json_of(Command::samples())),
-        (
-            "contracts/policy-check.json",
-            envelopes(Checked::samples(), bad_policy),
-        ),
+        ("contracts/policy-check.json", checked()),
         ("contracts/receipt.json", json_of(Receipt::samples())),
         ("contracts/serve.json", envelopes(served(), vec![usage()])),
         ("contracts/serve-sayings.json", json_of(Saying::samples())),
         plain::<Up>("contracts/up.json"),
+        ("contracts/smoke.json", smoked()),
+        ("contracts/doctor.json", looked()),
         ("contracts/ready.json", json_of(Readiness::samples())),
         plain::<CardView>("contracts/card-view.json"),
+        plain::<CardWhy>("contracts/card-why.json"),
         plain::<CardsPage>("contracts/cards-page.json"),
         plain::<AsksPage>("contracts/asks-page.json"),
         plain::<AskView>("contracts/ask-view.json"),
@@ -328,16 +355,15 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         plain::<OrgInvited>("contracts/org-invite.json"),
         plain::<Organisations>("contracts/org-list.json"),
         plain::<AutomationMade>("contracts/automation-create.json"),
-        (
-            "contracts/organisation-id.json",
-            json_of(["organisation".parse::<OrganisationId>().unwrap()]),
-        ),
+        ("contracts/organisation-id.json", json_of([organisation])),
+        plain::<CallerView>("contracts/caller.json"),
         ("contracts/permissions.json", json_of(Permission::ALL)),
         plain::<Page<PublishedPermission>>("contracts/permission-list.json"),
         plain::<PolicyWhole>("contracts/policy.json"),
         ("contracts/boards.json", listed::<BoardSpec>()),
         plain::<Object<SettingsSpec>>("contracts/settings.json"),
         ("contracts/tags.json", listed::<Tag>()),
+        ("contracts/repositories.json", listed::<RepositorySpec>()),
         ("contracts/pools.json", pools()),
         ("contracts/plan.json", json_of(Plan::samples())),
         ("contracts/work-order.json", json_of(WorkOrder::samples())),
@@ -345,9 +371,18 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/turn-host.json", turn_hosts()),
         ("contracts/attempt-arrivals.json", arrivals()),
         (
+            "contracts/pool-sessions.json",
+            json_of(PoolSessions::samples()),
+        ),
+        (
             "contracts/delivery-arrival.json",
             json_of(DeliveryArrival::samples()),
         ),
+        (
+            "contracts/consent-arrival.json",
+            json_of(ConsentArrival::samples()),
+        ),
+        plain::<DeliveryAnswer>("contracts/deliveries.json"),
         (
             "contracts/refusal.json",
             json_of([usage(), usage().with_details(details)]),

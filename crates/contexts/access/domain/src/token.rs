@@ -5,12 +5,13 @@ use std::fmt::{self, Debug, Formatter};
 
 use wire::access::OrganisationId;
 use wire::board::ActorId;
+use wire::endpoints::Credential;
 use wire::object::Id;
 
 use crate::drawn::{CHARACTERS, Digest, Drawn, url_safe};
 
-/// What every token opens with.
-const OPENING: &str = "fo_";
+/// What every token opens with, an attempt's among them, which another context writes. No token that an issuer signs opens so, since its first part writes a JSON object, whose first character these three do not write.
+pub(crate) const OPENING: &str = "fo_";
 
 /// The type (of a token): whom a token is given to, which says how long it lasts, and which endpoints take it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -41,6 +42,16 @@ impl TokenType {
     #[must_use]
     pub fn read(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|each| each.word() == word)
+    }
+
+    /// Returns the credential that a token of the type is, as a row of the table of the endpoints names it.
+    #[must_use]
+    pub const fn credential(self) -> Credential {
+        match self {
+            Self::Laptop => Credential::Laptop,
+            Self::Pool => Credential::Pool,
+            Self::Automation => Credential::Automation,
+        }
     }
 
     /// Returns how many seconds a token of the type lasts from when it is made: a laptop's, 30 days, and a pool's and an automation's, 90.

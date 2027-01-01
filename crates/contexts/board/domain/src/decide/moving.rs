@@ -3,19 +3,17 @@
 
 use wire::access::Caller;
 use wire::board::{
-    CardAssigned, CardMoved, CardType, Grounds, Move, PlatformCommand, Role, SIGNOFF, Subject,
-    TagAdded, Why,
+    CardAssigned, CardMoved, CardType, Grounds, Move, PlatformCommand, Role, TagAdded, Why,
 };
 use wire::log::Event;
 use wire::{Code, Open, Time};
 
-use super::citing::{cite, on_card};
-use super::decision::{Yes, judge_yes};
-use super::who::{Refused, Who, actor, may, refuse};
+use super::decision::{AWAITS_SIGNOFF, accepted, judge_yes, past_a_yes, signoff};
+use super::who::{Refused, Who, actor, lets_go_on, may, refuse};
 use crate::card::{Card, Decision};
 use crate::given::Given;
 use crate::moves::{
-    AgentFacts, Attempt, Citing, Gate, Held, awaits_yes, judge_agent_move, judge_person_move,
+    AgentFacts, Attempt, Gate, Held, awaits_yes, judge_agent_move, judge_person_move,
     judge_platform_move, platform_moves, said,
 };
 use crate::round_robin::{Entering, engineer_for};
@@ -75,35 +73,28 @@ pub(super) fn move_card(
         ],
         "move a card",
     )?;
-    let (grounds, yes) = if let Some(turn) = super::who::turn(caller) {
-        let cited = match command.cites {
-            Some(comment) => Some(cite(card, comment, to, given)?),
-            None => None,
-        };
+    if let Some(turn) = super::who::turn(caller) {
         let attempt = if turn.live {
             Attempt::Live
         } else {
             Attempt::Ended
         };
-        let facts = facts(card, given, attempt, cited);
-        let grounds =
-            judge_agent_move(from, to, &facts, now).map_err(|code| move_refusal(code, from, to))?;
-        (grounds, Yes::TurnsMove)
+        judge_agent_move(from, to, &facts(card, given, attempt), now)
+            .map_err(|code| move_refusal(code, from, to))?;
     } else {
-        (person_move(card, command, caller, from)?, Yes::Persons)
-    };
-    judge_yes(card, from, to, yes, given)?;
-    Ok(moved(card, from, to, grounds, mover(caller), given))
+        person_move(card, to, caller, from)?;
+    }
+    // An agent's move that would accept the card is refused by now: this one is a person's, and is itself the yes.
+    if awaits_yes(from) && to == Role::WaitingToStart {
+        judge_yes(card, given)?;
+    } else {
+        past_a_yes(card, to, gate(card, given))?;
+    }
+    Ok(moved(card, from, to, Grounds::Own, mover(caller), given))
 }
 
-/// Judges a person's move, or their laptop's, with the act that it means: a laptop never accepts, declines or withdraws the card, which its person does. A person moves by their own right, so the grounds are their own, and a comment that they cite must stand on the card.
-fn person_move(
-    card: &Card,
-    command: &Move,
-    caller: &Caller,
-    from: Role,
-) -> Result<Grounds, Refused> {
-    let to = command.to;
+/// Judges a person's move into `to`, or their laptop's, with the act that it means: a laptop never accepts, declines or withdraws the card, which its person does, and moves a closed one only where it may reopen it, as [`lets_go_on`] says.
+fn person_move(card: &Card, to: Role, caller: &Caller, from: Role) -> Result<(), Refused> {
     let who = Who::of(caller);
     if who.agent() {
         let withdraws = to == Role::Dropped && card.withdrawers().include(&actor(caller));
@@ -139,8 +130,9 @@ fn person_move(
     };
     judge_person_move(from, to, role, &actor(caller), &card.withdrawers())
         .map_err(|code| move_refusal(code, from, to))?;
-    on_card(card, command.cites)?;
-    Ok(Grounds::Own)
+    // A closed card that moves is opened again, or closed anew as its mover's.
+    let closes = card.closed.iter().map(|closed| &closed.stop);
+    lets_go_on(closes, caller, "close")
 }
 
 /// Decides the platform's own move.
@@ -171,7 +163,7 @@ pub(super) fn platform_move(
             move_refusal(code, from, to)
         }
     })?;
-    follows(card, why)?;
+    follows(card, to, why, gate(card, given))?;
     Ok(moved(
         card,
         from,
@@ -182,9 +174,9 @@ pub(super) fn platform_move(
     ))
 }
 
-/// Returns the platform's moves that the board would make of `card` now, each whole, its target and its code, in the table's order: those that its table opens from the card's role under its holder, and whose decision or link the card carries, as [`decide_platform`](crate::decide_platform) judges them. None for a card in a role that the program does not know.
+/// Returns the platform's moves that the board would make of `card`, whose gate is `gate`, now, each whole, its target and its code, in the table's order: those that its table opens from the card's role under its holder, whose decision, sign-off or link the card carries, and that carry it past no yes that it lacks, as [`decide_platform`](crate::decide_platform) judges them. None for a card in a role that the program does not know.
 #[must_use]
-pub fn platform_moves_open(card: &Card) -> Vec<PlatformCommand> {
+pub fn platform_moves_open(card: &Card, gate: Gate) -> Vec<PlatformCommand> {
     let Some(from) = card.known_role() else {
         return Vec::new();
     };
@@ -196,21 +188,17 @@ pub fn platform_moves_open(card: &Card) -> Vec<PlatformCommand> {
     platform_moves(from, held)
         .into_iter()
         .filter(|command| match command {
-            PlatformCommand::Move { to: _, why } => follows(card, *why).is_ok(),
+            PlatformCommand::Move { to, why } => follows(card, *to, *why, gate).is_ok(),
         })
         .collect()
 }
 
-/// Holds the platform's move to the decision that it follows, since the platform's moves make none: `accepted` follows a person's yes, and `declined` an engineer's no, already on the card; and `duplicate`, which decides nothing, to the card's link of that kind.
-fn follows(card: &Card, why: Why) -> Result<(), Refused> {
-    let accepted = match card.decision {
-        Decision::Accepted { brief_revision: _ } => true,
-        Decision::Awaited | Decision::Declined => false,
-    };
-    if why == Why::Accepted && !accepted {
+/// Holds the platform's move into `to` to the decision that it follows, since the platform's moves make none: `accepted` follows a person's yes, `declined` an engineer's no and `signed_off` a sign-off, already on the card; and `duplicate`, which decides nothing, to the card's link of that kind. Whatever it follows, it carries the card past no yes that the card lacks, as no move does.
+fn follows(card: &Card, to: Role, why: Why, gate: Gate) -> Result<(), Refused> {
+    if why == Why::Accepted && !accepted(card) {
         return Err(refuse(
             Code::BeforeAcceptance,
-            "The card carries no yes for the platform to follow into waiting to start: a person accepts it, or a turn that cites an engineer's words, unless an engineer declined the card: then a person alone accepts it.",
+            "The card carries no yes for the platform to follow into waiting to start: a person accepts it.",
         ));
     }
     if why == Why::Declined && card.decision != Decision::Declined {
@@ -222,23 +210,24 @@ fn follows(card: &Card, why: Why) -> Result<(), Refused> {
     if why == Why::Duplicate {
         super::card::duplicate_link(card)?;
     }
-    Ok(())
+    if why == Why::SignedOff && signoff(card).is_none() {
+        return Err(refuse(
+            Code::PersonSignoff,
+            "The card carries no sign-off for the platform to follow into landing: a person signs its work off.",
+        ));
+    }
+    past_a_yes(card, to, gate)
 }
 
-/// Returns what the agent's table reads of the card: its sign-off as the card's check [`SIGNOFF`] stands, which is that sign-off's one home.
-fn facts(card: &Card, given: &Given, attempt: Attempt, cited: Option<Citing>) -> AgentFacts {
-    let signoff = card.checks.iter().find(|on| {
-        on.set.check.as_str() == SIGNOFF && on.set.subject == Open::Known(Subject::Card)
-    });
+/// Returns what the agent's table reads of the card.
+fn facts(card: &Card, given: &Given, attempt: Attempt) -> AgentFacts {
     AgentFacts {
         gate: gate(card, given),
         attempt,
         holder: card.holder.clone(),
         brief: card.brief.map(|brief| brief.revision),
-        signoff: signoff.map(|on| on.set.state.clone()),
-        closed_at: card.closed.as_ref().map(|closed| closed.at),
-        cited,
-        withdrawers: card.withdrawers(),
+        signoff: signoff(card).cloned(),
+        closed_at: card.closed.as_ref().map(|closed| closed.stop.at),
         reopen_within_days: given.board.reopen_within_days,
     }
 }
@@ -316,10 +305,7 @@ const MOVE_SENTENCES: &[(Code, &str)] = &[
         Code::NoBrief,
         "A move from {from} into {to} needs a brief, and the card has none.",
     ),
-    (
-        Code::PersonSignoff,
-        "The card's work waits for a person's sign-off, which no agent gives: a move into {to} needs it.",
-    ),
+    (Code::PersonSignoff, AWAITS_SIGNOFF),
     (
         Code::ReopenWindow,
         "The card closed longer ago than the board's reopen window, so no agent takes it back into {to}.",
@@ -330,7 +316,7 @@ const MOVE_SENTENCES: &[(Code, &str)] = &[
     ),
     (
         Code::PersonAcceptance,
-        "A move into {to} accepts the card, which only a person does, or an agent that cites an engineer's words, unless an engineer declined the card: then a person alone accepts it.",
+        "A person moves a card into {to}, never an agent: out of a role that waits for a yes, that move accepts it.",
     ),
     (
         Code::PlatformColumn,

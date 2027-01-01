@@ -8,12 +8,16 @@ use std::num::NonZeroU16;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::access::{GrantGiven, GrantRevoked, IdentityBound, IdentityUnbound, OrgCreated};
+use crate::access::{
+    GrantGiven, GrantRevoked, IdentityBound, IdentityUnbound, InstallationBound, OrgCreated,
+    TokenEnded,
+};
 use crate::board::{
     AskAnswered, AskPut, AskShown, AskWithdrawn, CardAccepted, CardAssigned, CardClosed,
     CardCreated, CardDeclined, CardEdited, CardHandedBack, CardMoved, CardOwnerSet, CardReopened,
     CardSplit, CardTaken, CheckSet, CheckWaived, CommentAdded, CommentEdited, CommentWithdrawn,
-    FileAttached, LinkAdded, LinkRemoved, NoteAdded, TagAdded, TagRemoved,
+    ConsultAsked, ConsultUnanswered, FileAttached, LinkAdded, LinkRemoved, NoteAdded, ProofGiven,
+    TagAdded, TagRemoved,
 };
 use crate::flow::{
     AttemptClaimed, AttemptLost, AttemptStarted, CardHandedOn, EffectFailed, OrgPaused, OrgResumed,
@@ -158,6 +162,21 @@ pub enum Event {
     /// An act that the program owes outside for a card has failed for an hour, and the program goes on trying.
     #[serde(rename = "effect.failed")]
     EffectFailed(EffectFailed),
+    /// A card's proof was given: what whoever gave it says ran on the card's change, one entry for each repository that it names.
+    #[serde(rename = "proof.given")]
+    ProofGiven(ProofGiven),
+    /// A token was ended before its time, by its id.
+    #[serde(rename = "token.ended")]
+    TokenEnded(TokenEnded),
+    /// A build's turn put a question to an investigation of its own card.
+    #[serde(rename = "consult.asked")]
+    ConsultAsked(ConsultAsked),
+    /// The program said that no investigation answers a consult, and why.
+    #[serde(rename = "consult.unanswered")]
+    ConsultUnanswered(ConsultUnanswered),
+    /// An installation of the program's app was bound to the organisation, by a member's consent.
+    #[serde(rename = "installation.bound")]
+    InstallationBound(InstallationBound),
     /// A person paused the organisation: no turn of it begins, and each that runs is stopped, until it is resumed.
     #[serde(rename = "org.paused")]
     OrgPaused(OrgPaused),
@@ -213,6 +232,11 @@ impl Event {
         ("identity.bound", NonZeroU16::MIN),
         ("identity.unbound", NonZeroU16::MIN),
         ("effect.failed", NonZeroU16::MIN),
+        ("proof.given", NonZeroU16::MIN),
+        ("token.ended", NonZeroU16::MIN),
+        ("consult.asked", NonZeroU16::MIN),
+        ("consult.unanswered", NonZeroU16::MIN),
+        ("installation.bound", NonZeroU16::MIN),
         ("org.paused", NonZeroU16::MIN),
         ("org.resumed", NonZeroU16::MIN),
     ];
@@ -276,8 +300,13 @@ impl Event {
             Self::IdentityBound(_) => Self::at::<41>(),
             Self::IdentityUnbound(_) => Self::at::<42>(),
             Self::EffectFailed(_) => Self::at::<43>(),
-            Self::OrgPaused(_) => Self::at::<44>(),
-            Self::OrgResumed(_) => Self::at::<45>(),
+            Self::ProofGiven(_) => Self::at::<44>(),
+            Self::TokenEnded(_) => Self::at::<45>(),
+            Self::ConsultAsked(_) => Self::at::<46>(),
+            Self::ConsultUnanswered(_) => Self::at::<47>(),
+            Self::InstallationBound(_) => Self::at::<48>(),
+            Self::OrgPaused(_) => Self::at::<49>(),
+            Self::OrgResumed(_) => Self::at::<50>(),
         }
     }
 
@@ -290,11 +319,9 @@ impl Event {
             *listed
         }
     }
-}
 
-impl Sample for Event {
-    /// Returns the samples of each kind's payload, in the order of the kinds.
-    fn samples() -> Vec<Self> {
+    /// Returns the samples of the payload of each kind before `turn.started`, which are of a card and of what stands on it, in the order of the kinds.
+    fn samples_of_a_card() -> Vec<Self> {
         let mut all = Vec::new();
         all.extend(CardCreated::samples().into_iter().map(Self::CardCreated));
         all.extend(CardEdited::samples().into_iter().map(Self::CardEdited));
@@ -334,6 +361,14 @@ impl Sample for Event {
         all.extend(AskWithdrawn::samples().into_iter().map(Self::AskWithdrawn));
         all.extend(CheckSet::samples().into_iter().map(Self::CheckSet));
         all.extend(CheckWaived::samples().into_iter().map(Self::CheckWaived));
+        all
+    }
+}
+
+impl Sample for Event {
+    /// Returns the samples of each kind's payload, in the order of the kinds.
+    fn samples() -> Vec<Self> {
+        let mut all = Self::samples_of_a_card();
         all.extend(TurnStarted::samples().into_iter().map(Self::TurnStarted));
         all.extend(AttemptLost::samples().into_iter().map(Self::AttemptLost));
         all.extend(TurnStopping::samples().into_iter().map(Self::TurnStopping));
@@ -372,8 +407,26 @@ impl Sample for Event {
                 .map(Self::IdentityUnbound),
         );
         all.extend(EffectFailed::samples().into_iter().map(Self::EffectFailed));
-        all.extend(OrgPaused::samples().into_iter().map(Self::OrgPaused));
-        all.extend(OrgResumed::samples().into_iter().map(Self::OrgResumed));
+        all.extend(ProofGiven::samples().into_iter().map(Self::ProofGiven));
+        all.extend(TokenEnded::samples().into_iter().map(Self::TokenEnded));
+        all.extend(ConsultAsked::samples().into_iter().map(Self::ConsultAsked));
+        all.extend(
+            ConsultUnanswered::samples()
+                .into_iter()
+                .map(Self::ConsultUnanswered),
+        );
+        all.extend(
+            InstallationBound::samples()
+                .into_iter()
+                .map(Self::InstallationBound),
+        );
+        all.extend(samples_of_a_pause());
         all
     }
+}
+
+/// Returns the samples of the two kinds that pause an organisation and resume it, in the order of the kinds.
+fn samples_of_a_pause() -> impl Iterator<Item = Event> {
+    let paused = OrgPaused::samples().into_iter().map(Event::OrgPaused);
+    paused.chain(OrgResumed::samples().into_iter().map(Event::OrgResumed))
 }

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// What the piece's page draws or does and the server answers in no way that the TypeScript client
-// has. While this holds anything the page is not built for a reader and no link leads to it: the app
-// has no value of this type to give the adapter. A field goes with the change that answers it.
+// What the piece's page draws or does and its adapter does not get from the server yet: most of it the
+// server answers in no way that the TypeScript client has, and where it does, the field says which call
+// gives it. While this holds anything the page is not built for a reader and no link leads to it: the app
+// has no value of this type to give the adapter. A field goes with the change by which the adapter asks for it.
 //
 // Restart and the trace are not among them, since the page stands without either: the adapter gives no
 // `restart`, and says that the work is not traced, so that the page draws neither.
@@ -21,23 +22,26 @@
 //   `doing_at` looks like the instant and is not: it is when a report last said the words, moved by each
 //   that says them again, and never since when the agent does it.
 // - how much of its checklist is done: no report says it, and nothing keeps it.
+import type { KnownPermission } from "firstorder/contracts/permissions";
 import type { Within } from "firstorder-kit/frame";
 
-import type { Done, FramePort } from "../../../shell/port.ts";
+import type { FramePort } from "../../../shell/port.ts";
 
-/** What the adapter cannot read, nor ask for. */
+/** What the adapter is given, since it does not get it from the server yet. */
 export interface Lacking {
-  /** The actor that reads the page: no endpoint says who its caller is. */
-  readonly reader: string;
   /** A person's name, by their actor's id: no endpoint reads the organisation's people. */
   readonly name: (actor: string) => string;
-  /** What holds the piece: a card names its board by id, no endpoint reads a board's name, and no field of a card names its plan. */
+  /** What the reader may do on this card: the name of their role, each permission that they hold on it, and the ids of its open asks that they may answer. A card's view says none of it, and no other endpoint does. */
+  readonly may: {
+    readonly role: string;
+    readonly holds: readonly KnownPermission[];
+    readonly answers: readonly string[];
+  };
+  /** What holds the piece: a card names its board by id, whose name `GET /v1/orgs/{org}/boards/{board}` says, and the adapter does not ask it yet; and no field of a card names its plan. */
   readonly within: readonly Within[];
   /** The money, in whole dollars, which no card's view holds. */
   readonly spend: number;
   readonly limit: number;
-  /** Why the platform stopped it: the tag that says it is stopped holds no words. */
-  readonly stopped: string;
   /** Where the last work of the agent is saved, once a person took the piece over. */
   readonly saved: string;
   /** What an answer rests on: how a card closed is said in words alone. */
@@ -46,9 +50,4 @@ export interface Lacking {
   readonly reached: (words: string) => string | undefined;
   /** Finds pieces: no endpoint finds one by its words. */
   readonly search: FramePort["search"];
-  /** No command pauses a card. A pause is no tag, though the tag `paused` says that one was made. */
-  readonly pause: () => Done;
-  readonly resume: () => Done;
-  /** No command clears a quarantine. */
-  readonly clear: () => Done;
 }

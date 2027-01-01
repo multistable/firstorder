@@ -4,7 +4,7 @@
 use std::num::NonZeroU32;
 
 use firstorder_runner::testing::{Call, ProgramOfAPool};
-use firstorder_runner::{Runner, suite};
+use firstorder_runner::{Orders, PoolName, Runner, suite};
 use serde_json::Value;
 use wire::board::Seconds;
 use wire::flow::{AttemptRef, HandedClaim, ReturnedLoss, WorkOrder};
@@ -13,15 +13,18 @@ use wire::{Sample, Time};
 /// The first attempt of the first turn of a card, as the suite's clauses name it.
 pub(crate) use firstorder_runner::suite::attempt;
 
-/// Returns the runner `runner-1`, of the release 1.2.3 and its build `1a2b3c4`, of the pool `default` of `acme`, whose calls wait for 30 seconds.
+/// Returns the runner `runner-1`, of the release 1.2.3 and its build `1a2b3c4`, of the pool `default` of `acme`, whose calls wait for 30 seconds, and which was given no key to check its work orders by.
 pub(crate) fn runner() -> Runner {
     Runner {
         id: "runner-1".parse().unwrap(),
         version: "1.2.3".parse().unwrap(),
         build: "1a2b3c4".parse().unwrap(),
-        org: "acme".parse().unwrap(),
-        pool: "default".to_owned().try_into().unwrap(),
+        pool: PoolName {
+            organisation: "acme".parse().unwrap(),
+            id: "default".parse().unwrap(),
+        },
         waits: Seconds::new(NonZeroU32::new(30).unwrap()),
+        orders: Orders::Unchecked,
     }
 }
 

@@ -4,7 +4,7 @@
 use flow_ports::Failure;
 use pg::Transaction;
 
-/// The lock of an effect (an act owed outside), whose key is its card's id and then its kind's number.
+/// The lock of an effect (an act owed outside), whose key is the id of who owes it, a card or a consent, and then its kind's number.
 pub(crate) const EFFECTS: u16 = 710;
 
 /// The lock of a pool's row, whose key is the pool's id.
@@ -22,7 +22,7 @@ pub(crate) const ORGANISATION: u16 = 760;
 /// The fleet's lock, taken by a claim, a renewal, a give-back and a fence. It has no key.
 pub(crate) const FLEET: u16 = 800;
 
-/// The fence: the check that the lease is the caller's, which `fence` passes right after the fleet's lock, and which every other call of a unit needs, but `make_place`, `taken`, `lock_attempts`, `offer_to`, `pause_line`, the pools' side's, the turn hosts' side's and the effects' side's. It has no key.
+/// The fence: the check that the lease is the caller's, which `fence` passes right after the fleet's lock, and which every other call of a unit needs, but `make_place`, `taken`, `lock_attempts`, `offer_to`, `offer_of`, `unsigned`, `pause_line`, the pools' side's, the turn hosts' side's and the effects' side's. It has no key.
 pub(crate) const FENCED: u16 = 801;
 
 /// Answers whether `unit` is fenced, and [`Failure::Misused`] with `misused` where it is not.

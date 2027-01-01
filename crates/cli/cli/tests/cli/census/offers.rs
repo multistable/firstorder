@@ -1,22 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The census of what each command offers to run next: each line that it offers, its placeholders filled, is one that the program takes, its command and its flags, so that no command is offered that the list does not name.
 
-use client::testing::response;
-use client::{Call, Response, Stop, Transport};
-use firstorder_cli::{COMMANDS, Program, takes};
-use serde_json::{Value, json};
-use wire::board::{AsksPage, CardView, CardsPage, Committed};
-use wire::log::FeedLine;
-use wire::policy::PolicyWhole;
-use wire::{Code, Envelope, Refusal, Sample};
+use std::sync::LazyLock;
 
-use firstorder_cli::testing::{answered_json, program, shell_words};
+use client::testing::response;
+use client::{Call, Filed, NO_CONNECTION, Response, Stop, Transport, found};
+use firstorder_cli::{COMMANDS, Program, takes};
+use serde::Serialize;
+use serde_json::{Value, json};
+use wire::access::CallerView;
+use wire::board::{AsksPage, CardView, CardsPage, Committed};
+use wire::flow::CardWhy;
+use wire::log::FeedLine;
+use wire::object::{Object, RepositorySpec};
+use wire::policy::PolicyWhole;
+use wire::{Code, Credentials, CredentialsFile, Envelope, Page, Readiness, Refusal, Sample};
+
+use firstorder_cli::testing::{answered_json, next_lines, program, shell_words};
 
 /// What fills a placeholder that says no closed set of what it takes: a text that each such placeholder of the commands takes.
 const FILLED: &str = "example/widgets#12";
 
-/// The server that answers every call: a read with a card, a list of the cards or of the asks with a page that more follow, a read of the feed with lines of it, the read of the policy with one, and any other with what a command committed, where it holds no code; else each with a refusal of its code.
+/// Returns the body of an answer to `command` that holds `result`.
+fn told(command: &str, result: impl Serialize) -> serde_json::Result<Vec<u8>> {
+    serde_json::to_vec(&Envelope::answered(command, result, Vec::new()))
+}
+
+/// The server that answers every call: a read with a card, one of why a card waits with why one does, a list of the cards or of the asks with a page that more follow, a read of the feed with lines of it, the read of the policy with one, a list of the repositories with a page that more follow, the read of one with a repository, that of its readiness with its build, that of who the caller is with a caller, and any other with what a command committed, where it holds no code; else each with a refusal of its code, but that of its readiness, which no server refuses and which then fails with that code, as where nothing answers.
 struct Server(Option<Code>);
+
+/// The server of these tests, as a credentials file holds the one that `up` brings up.
+static CALLED: LazyLock<client::Server> = LazyLock::new(|| {
+    let first = Credentials {
+        url: "http://127.0.0.1:7171".to_owned(),
+        token: "fo_laptop_local_xxxx".to_owned(),
+    };
+    let credentials = CredentialsFile {
+        first,
+        others: Vec::new(),
+    };
+    let path = "/home/ada/credentials.toml".to_owned();
+    found(None, None, || Filed::Read { path, credentials }).unwrap()
+});
 
 impl Server {
     /// Returns the body that it answers `call` with.
@@ -27,10 +52,8 @@ impl Server {
             return serde_json::to_vec(&refused).unwrap();
         }
         let answered = match *call {
-            Call::Read { card: _ } => {
-                let card = CardView::samples().remove(0);
-                serde_json::to_vec(&Envelope::answered("card", card, Vec::new()))
-            }
+            Call::Read { card: _ } => told("card", CardView::samples().remove(0)),
+            Call::Why { card: _ } => told("why", CardWhy::samples().remove(0)),
             Call::List {
                 filter: _,
                 after: _,
@@ -38,7 +61,7 @@ impl Server {
             } => {
                 let mut page = serde_json::to_value(CardsPage::samples().remove(0)).unwrap();
                 page["after"] = json!("118");
-                serde_json::to_vec(&Envelope::answered("cards", page, Vec::new()))
+                told("cards", page)
             }
             Call::Asks {
                 card: _,
@@ -47,7 +70,7 @@ impl Server {
             } => {
                 let mut page = serde_json::to_value(AsksPage::samples().remove(0)).unwrap();
                 page["after"] = json!("118");
-                serde_json::to_vec(&Envelope::answered("asks", page, Vec::new()))
+                told("asks", page)
             }
             Call::Feed { after: _, card: _ } => {
                 let lines = FeedLine::samples();
@@ -55,9 +78,17 @@ impl Server {
                     lines.iter().map(serde_json::to_string).collect();
                 lines.map(|lines| lines.join("\n").into_bytes())
             }
-            Call::Policy => {
-                let policy = PolicyWhole::sample();
-                serde_json::to_vec(&Envelope::answered("policy", policy, Vec::new()))
+            Call::Policy => told("policy", PolicyWhole::sample()),
+            Call::Ready => serde_json::to_vec(&Readiness::sample()),
+            Call::Caller => told("caller", CallerView::sample()),
+            Call::Repositories { after: _, limit: _ } => {
+                let page = Page::<Object<RepositorySpec>>::samples().remove(0);
+                let mut page = serde_json::to_value(page).unwrap();
+                page["after"] = json!("core");
+                told("repositories", page)
+            }
+            Call::Repository { repository: _ } => {
+                told("repository", Object::<RepositorySpec>::samples().remove(0))
             }
             Call::Create { create: _, key: _ }
             | Call::Send {
@@ -65,10 +96,7 @@ impl Server {
                 command: _,
                 key: _,
                 expect: _,
-            } => {
-                let committed = Committed::samples().remove(0);
-                serde_json::to_vec(&Envelope::answered("card", committed, Vec::new()))
-            }
+            } => told("card", Committed::samples().remove(0)),
             Call::Register { pool: _, call: _ }
             | Call::Claim { pool: _, call: _ }
             | Call::Return { pool: _, call: _ }
@@ -90,7 +118,15 @@ impl Server {
 
 impl Transport for Server {
     fn call(&self, call: &Call<'_>) -> Result<Response, Box<Stop>> {
+        if let (Call::Ready, Some(code)) = (call, self.0) {
+            let refusal = Refusal::new(code, "Nothing answers.").with_reason(NO_CONNECTION);
+            return Err(Box::new(Stop::of(refusal, "Ask again.")));
+        }
         Ok(response(self.body(call)))
+    }
+
+    fn server(&self) -> Result<&client::Server, Box<Stop>> {
+        Ok(&CALLED)
     }
 }
 
@@ -132,7 +168,8 @@ fn untaken(said: &Value) -> Vec<&'static str> {
 ///
 /// Expected behavior:
 /// - no answer offers a line that the program does not take, or a placeholder of which it says nothing;
-/// - the card commands' answers are among those read: `card show ABC-1` offers two lines.
+/// - the card commands' answers are among those read: `card show ABC-1` offers two lines;
+/// - so is that of a line that one command alone offers: `doctor` offers `up` where nothing answers at the address that a credentials file holds as `up` leaves it.
 #[test]
 fn each_command_offers_lines_that_the_program_takes() {
     for command in COMMANDS {
@@ -146,6 +183,11 @@ fn each_command_offers_lines_that_the_program_takes() {
     }
     let shown = answered("card show ABC-1", &Server(None));
     assert_eq!(shown["next_actions"].as_array().map(Vec::len), Some(2));
+    let silent = answered("doctor", &Server(Some(Code::Away)));
+    assert_eq!(
+        next_lines(&silent),
+        ["firstorder up", "firstorder describe"]
+    );
 }
 
 /// The census refuses what is offered and that the program does not take.

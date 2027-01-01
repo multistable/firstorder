@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The attempts' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the platform's database role, as which the engine offers an attempt, stops one and keeps that a claim lapsed; and to what only Postgres shows: the row that an offer makes, the rows that the table refuses, those that do not read, how often a lock reads them at most, and what it answers where two locks wait for each other. The turn hosts' side is held in `turn_hosts`.
+//! The attempts' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the platform's database role, as which the engine offers an attempt, stops one and keeps that a claim lapsed; and to what only Postgres shows: the row that an offer makes, the rows that the table refuses, those that do not read, how often a lock reads them at most, and what it answers where two locks wait for each other. The signature that stands beside an attempt's work order is in `signed`, the turn hosts' side in `turn_hosts`, and the readers' in `readers`.
+
+mod readers;
+
+mod signed;
 
 mod turn_hosts;
 
@@ -146,7 +150,7 @@ async fn a_unit_that_is_not_the_attempts_organisations_is_misused_as_the_migrati
 ///
 /// Expected behavior:
 /// - the row holds the organisation, the card, the turn, the attempt, the kind, the pool and the time;
-/// - it names no runner (of a pool) and no time but that one, and is not listed;
+/// - it names no runner (of a pool), no time but that one, no key and no signature, and is not listed;
 /// - its work order is the text of the order, byte for byte;
 /// - no row is left after the offer is removed.
 #[tokio::test]
@@ -170,7 +174,7 @@ async fn an_offers_row_is_its_work_order_and_its_time_and_goes_whole() {
         &empty,
         "SELECT concat_ws(' ', org, card, turn, attempt, kind, pool,
             to_char(offered_at AT TIME ZONE 'UTC', 'HH24:MI:SS.US'),
-            num_nonnulls(runner, heard_at, stopped_at, lapsed_at), listed)
+            num_nonnulls(runner, heard_at, stopped_at, lapsed_at, signed_by, signature), listed)
         FROM attempts",
     )
     .await;

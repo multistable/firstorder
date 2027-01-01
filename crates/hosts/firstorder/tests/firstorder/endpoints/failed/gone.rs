@@ -16,6 +16,7 @@ use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::task::yield_now;
 use tokio::time::timeout;
+use wire::access::OrganisationId;
 
 use super::line;
 use crate::calls::{CARD, by, cards_of, made_up, pairs, request};
@@ -55,20 +56,21 @@ async fn logged_of_one_gone(endpoints: Router) -> Vec<Value> {
 /// Scenario: the board's endpoints are served over the stores of an empty test database, which has no table, so that Postgres refuses to look any token up; a card is asked for on a connection that is shut before the server takes it.
 ///
 /// Expected behavior:
-/// - there is one line, at `error`, with the organisation, the endpoint and the failure's code, `board_corrupt`.
+/// - there is one line, at `error`, with the organisation, the endpoint and the failure's code, `access_corrupt`, since access's table is the first that is asked for.
 #[tokio::test]
 async fn a_request_that_the_store_fails_once_its_caller_is_gone_is_one_log_line() {
     let test = fresh().await;
     let bound = local(&test);
-    let endpoints = board_api::endpoints(move |_| Stores {
+    let stores = move |_: &OrganisationId| Stores {
         board: BoardStore::new(bound.clone()),
         access: AccessStore::new(bound.clone()),
-    });
+    };
+    let endpoints = board_api::endpoints(stores, None);
 
     let lines = logged_of_one_gone(endpoints).await;
     test.remove().await.unwrap();
 
-    assert_eq!(lines, [line(CARD_READ, "board_corrupt")]);
+    assert_eq!(lines, [line(CARD_READ, "access_corrupt")]);
 }
 
 /// Lets a request go once its work is begun, and before that work runs, as the server lets one go whose caller it finds gone. The server finds that only while the work waits for something, and work that panics at once waits for nothing.

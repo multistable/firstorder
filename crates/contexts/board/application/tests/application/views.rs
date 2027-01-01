@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's view, as each caller reads it: private words for their writer, whom they are for, the card's engineer among them, and whoever holds `private.read` on its board; and the card's channel and its owner, for everyone. Who may read a card of a board that the policy closes, and one that a newer program wrote, is in `closed`. Which of its texts hide something is in `hidden`, the feed's pages, as each caller reads them, in `feed`, the list of the open cards in `listed`, and that of the asks that wait in `asked`. What it tells of an ask that is settled is in `settled`, and what a turn is told of its own card in `turn`.
+//! A card's view, as each caller reads it: private words for their writer, whom they are for, the card's engineer among them, and whoever holds `private.read` on its board; and the card's channel, its owner, its proof and who paused it, for everyone. Who may read a card of a board that the policy closes, and one that a newer program wrote, is in `closed`. Who is told an agent's words that are held, whichever way they read the card, is in `held`. Which of its texts hide something is in `hidden`, the feed's pages, as each caller reads them, in `feed`, the list of the open cards in `listed`, and that of the asks that wait in `asked`. What it tells of a consult is in `consults`, of an ask that is settled in `settled`, and what a turn is told of its own card in `turn`.
 
 mod asked;
 mod closed;
+mod consults;
 mod feed;
+mod held;
 mod hidden;
 mod listed;
 mod settled;
 mod turn;
 
 use firstorder_board_application::{Engineer, Judging, Presence, Store};
+use serde_json::json;
 use wire::Sample;
 use wire::access::{Caller, Role, Surface};
-use wire::board::{ActorId, Addressee, Ask, Assign, CardView, Command, Comment};
+use wire::board::{
+    ActorId, Addressee, Ask, Assign, CardView, Command, Comment, Pause, Proof, ProofGiven, Resume,
+    Via,
+};
 
 use crate::given::{self, Granted, comment_id, commit, create, judging, kept, sent};
 
@@ -241,6 +247,177 @@ async fn a_card_shows_its_channel_and_its_owner() {
         assert_eq!(view.owner, Some(given::first_owner()));
         assert_eq!(view.reporter, *guest.actor());
     }
+}
+
+/// A card's view shows the last proof that was given, whole, to whoever reads the card, and nothing of the one before it; and of a card with none, that there is none.
+///
+/// Scenario: the person of the tests creates the card 1, which their laptop gives a proof of two repositories, and then one of a single repository, whose run failed. The card is viewed before the first, after it and after the second by its engineer, and at last by a reporter who is nobody to it, each through their laptop.
+///
+/// Expected behavior:
+/// - before the first, the view holds no proof;
+/// - after each, it holds the entries of that one and no other;
+/// - the reporter is shown what the engineer is.
+#[tokio::test]
+async fn a_card_shows_its_last_proof_to_whoever_reads_it() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    sent(&store, given::card(1), &create(1, None), "create-1")
+        .await
+        .unwrap();
+    let third = ActorId::numbered(0xe003);
+    let reading = reading(&[third]);
+    let laptop = Caller::Laptop {
+        actor: given::person(),
+        role: Role::Engineer,
+    };
+
+    let mut shown = vec![viewed(&store, &reading, given::person()).await.proof];
+    for (at, proof) in Proof::samples().into_iter().take(2).enumerate() {
+        let (command, key) = (Command::Proof(proof), given::key(&format!("proof-{at}")));
+        let card = given::card(1);
+        commit(&store, &reading, card, &command, &laptop, &key, None)
+            .await
+            .unwrap();
+        shown.push(viewed(&store, &reading, given::person()).await.proof);
+    }
+    shown.push(viewed(&store, &reading, third).await.proof);
+    empty.remove().await.unwrap();
+
+    let [two, one, _] = ProofGiven::samples().try_into().unwrap();
+    assert_eq!(shown, [None, Some(two), Some(one.clone()), Some(one)]);
+}
+
+/// A card's view says who paused the card, through which door and when, to whoever reads it, for as long as it stands paused.
+///
+/// Scenario: the person of the tests creates the card 1; their laptop pauses it for a reason, and pauses it again; and they resume it. The card is viewed by a reporter who is nobody to it before the pause, after it and after the resume.
+///
+/// Expected behavior:
+/// - before the pause and after the resume, the view says that nobody paused it;
+/// - between them, it says that the laptop's person did, through a laptop, at the time that the second pause is told; and its tag `paused` holds the reason.
+#[tokio::test]
+async fn a_card_says_who_paused_it_for_as_long_as_it_stands_paused() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    sent(&store, given::card(1), &create(1, None), "create-1")
+        .await
+        .unwrap();
+    let third = ActorId::numbered(0xe003);
+    let mut reading = reading(&[third]);
+    reading.tags = [given::paused_tag()].into();
+    let laptop = Caller::Laptop {
+        actor: given::person(),
+        role: Role::Engineer,
+    };
+    let reason = Some("The brief is wrong.".to_owned());
+    let pause = Command::Pause(Pause {
+        reason: reason.clone(),
+    });
+    let resume = Command::Resume(Resume { reason: None });
+    let sends = async |caller: &Caller, command: &Command, key: &str| {
+        let key = given::key(key);
+        commit(
+            &store,
+            &reading,
+            given::card(1),
+            command,
+            caller,
+            &key,
+            None,
+        )
+        .await
+    };
+
+    let before = viewed(&store, &reading, third).await.paused;
+    sends(&laptop, &pause, "pause").await.unwrap();
+    let stands = viewed(&store, &reading, third).await;
+    let again = sends(&laptop, &pause, "again").await.unwrap_err();
+    sends(&given::caller(), &resume, "resume").await.unwrap();
+    let after = viewed(&store, &reading, third).await.paused;
+    empty.remove().await.unwrap();
+
+    assert_eq!((before, after), (None, None));
+    let paused = stands.paused.unwrap();
+    assert_eq!(
+        (paused.by, paused.via),
+        (given::person(), Via::Laptop.into())
+    );
+    assert_eq!(
+        json!(again)["details"]["since"],
+        json!(paused.at),
+        "{again:?}"
+    );
+    assert_eq!(stands.tags[0].reason, reason);
+}
+
+/// A card's view says who paused the card first, and beside it who paused it as well, through which door, when and why, until a resume ends each pause; and it says nothing of anybody else where nobody did.
+///
+/// Scenario: the person of the tests creates the card 1, and their laptop pauses it for a reason; an engineer pauses it from a page, for another; and the person resumes it. The card is viewed by a reporter after each.
+///
+/// Expected behavior:
+/// - after the first pause, the view says that the person paused it, and its JSON names nobody else under `paused`;
+/// - after the second, it says so still, with the reason of the first as its tag's, and lists the engineer's under `also`, through the page, for their reason and no earlier than the first;
+/// - after the resume, it says that nobody paused it.
+#[tokio::test]
+async fn a_card_says_who_paused_it_as_well_until_a_resume_ends_each_pause() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let third = ActorId::numbered(0xe003);
+    let mut reading = reading(&[third]);
+    reading.tags = [given::paused_tag()].into();
+    let laptop = Caller::Laptop {
+        actor: given::person(),
+        role: Role::Engineer,
+    };
+    let holder = Caller::Person {
+        actor: HOLDER,
+        role: Role::Engineer,
+        surface: Surface::Page,
+    };
+    let pause = |reason: &str| {
+        Command::Pause(Pause {
+            reason: Some(reason.to_owned()),
+        })
+    };
+    let steps = [
+        (given::caller(), create(1, None)),
+        (laptop, pause("The brief is wrong.")),
+        (holder, pause("It writes to my table.")),
+        (given::caller(), Command::Resume(Resume { reason: None })),
+    ];
+    let mut told = Vec::new();
+    for (at, (caller, command)) in steps.iter().enumerate() {
+        let (one, key) = (given::card(1), given::key(&format!("step-{at}")));
+        commit(&store, &reading, one, command, caller, &key, None)
+            .await
+            .unwrap();
+        told.push(viewed(&store, &reading, third).await);
+    }
+    empty.remove().await.unwrap();
+
+    let [_, first, second, resumed] = told.as_slice() else {
+        panic!("a view after each of the four steps: {told:?}")
+    };
+    let (alone, beside) = (
+        first.paused.clone().unwrap(),
+        second.paused.clone().unwrap(),
+    );
+    assert_eq!(
+        (alone.by, alone.via.clone()),
+        (given::person(), Via::Laptop.into())
+    );
+    assert_eq!(json!(alone).get("also"), None);
+    assert_eq!((beside.by, beside.at), (alone.by, alone.at));
+    assert_eq!(second.tags, first.tags);
+    let [also] = beside.also.as_slice() else {
+        panic!("one pause beside the first: {beside:?}")
+    };
+    let why = Some("It writes to my table.".to_owned());
+    assert_eq!(
+        (also.by, also.via.clone(), also.reason.clone()),
+        (HOLDER, Via::Page.into(), why)
+    );
+    assert!(also.at >= beside.at, "{beside:?}");
+    assert_eq!(resumed.paused, None);
 }
 
 /// Returns the card 1 as the laptop of `reader` views it under `reading`, where nobody holds a grant but the one that the policy implies.

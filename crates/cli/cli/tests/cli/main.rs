@@ -18,6 +18,15 @@ mod census;
 mod database {
     mod login;
 }
+/// The command that asks whether the server is there and whom it takes its caller for, by what each of its checks finds and by what they find together; its leaf's file stands in `src/serving/`.
+#[cfg(test)]
+mod doctor {
+    mod asked;
+    mod credential;
+    mod server;
+    mod together;
+    mod turns;
+}
 /// The command that reads the feed, whose leaf's file stands in `src/feed/`.
 #[cfg(test)]
 mod feed {
@@ -39,8 +48,22 @@ mod read;
 mod refused;
 #[cfg(test)]
 mod replay;
+/// The commands that read the repositories, whose leaves' files stand in `src/repository/`.
+#[cfg(test)]
+mod repository {
+    mod get;
+    mod list;
+}
 #[cfg(test)]
 mod serve;
+/// The skill that the program carries: its page, held to the program that it teaches, and `skill show`. What `skill install` writes is held by the built program's tests, which may read the disk.
+#[cfg(test)]
+mod skill {
+    mod page;
+    mod show;
+}
+#[cfg(test)]
+mod smoke;
 #[cfg(test)]
 mod up;
 #[cfg(test)]

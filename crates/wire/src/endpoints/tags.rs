@@ -2,7 +2,9 @@
 //! The endpoints of an organisation's tags: where a router mounts each, and their rows of the table.
 
 use super::pages::LISTED;
-use super::table::{Address, Answers, Asks, Endpoint, Method, Shape, Takes};
+use super::table::{
+    Address, Answers, Asks, Endpoint, Method, PEOPLE_AND_AUTOMATIONS, Shape, Takes,
+};
 use crate::access::Permission;
 use crate::policy::Tag;
 
@@ -24,7 +26,9 @@ pub(super) const ROWS: &[Endpoint] = &[
         collection: Tag::COLLECTION,
         act: "list",
         address: TAGS_AT,
-        asks: Asks::Permission(Permission::PolicyRead),
+        answers_as: "tags",
+        asks: Asks::one(Permission::PolicyRead),
+        opened_by: PEOPLE_AND_AUTOMATIONS,
         query: LISTED,
         takes: Takes::Nothing,
         answers: Answers::Envelope(Shape {
@@ -32,12 +36,15 @@ pub(super) const ROWS: &[Endpoint] = &[
             definition: "ListAnswered",
         }),
         says: "Lists a page of the tags that an organisation's policy declares, in the order of their ids, each as the read of it answers it. Where more follow, the page's `after` says after which tag the next begins.",
+        sent_by: None,
     },
     Endpoint {
         collection: Tag::COLLECTION,
         act: "read",
         address: TAG_AT,
-        asks: Asks::Permission(Permission::PolicyRead),
+        answers_as: "tag",
+        asks: Asks::one(Permission::PolicyRead),
+        opened_by: PEOPLE_AND_AUTOMATIONS,
         query: &[],
         takes: Takes::Nothing,
         answers: Answers::Envelope(Shape {
@@ -45,5 +52,6 @@ pub(super) const ROWS: &[Endpoint] = &[
             definition: "ReadAnswered",
         }),
         says: "Reads a tag that an organisation's policy declares: its meaning and its effects, and each value in force that it left out, with where that value comes from.",
+        sent_by: None,
     },
 ];

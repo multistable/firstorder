@@ -6,7 +6,7 @@ use std::num::{NonZeroU16, NonZeroU64};
 use access_infrastructure::PostgresStore as AccessStore;
 use board_infrastructure::PostgresStore as BoardStore;
 use flow_application::{
-    EffectId, EffectKind, EngineParts, Failure, KeptEffect, Lease, LeaseNumber, Organisations,
+    EffectId, EffectKey, EngineParts, Failure, KeptEffect, Lease, LeaseNumber, Organisations,
     Place, Taken,
 };
 use flow_infrastructure::{PostgresAttempts, PostgresEffects, PostgresStore as FlowStore};
@@ -17,6 +17,7 @@ use wire::board::{CardId, Seq};
 
 use super::super::Within;
 use super::Stalled;
+use crate::engine::offers::EngineKey;
 
 impl<S: flow_ports::Store> flow_ports::Store for Stalled<S> {
     type Unit = S::Unit;
@@ -150,21 +151,14 @@ impl<S: flow_ports::Effects> flow_ports::Effects for Stalled<S> {
     async fn lock_effect(
         &self,
         unit: S::Unit,
-        card: CardId,
-        kind: EffectKind,
+        key: EffectKey,
     ) -> Result<(S::Unit, Option<KeptEffect>), Flow> {
-        let acting = self.store.lock_effect(unit, card, kind);
+        let acting = self.store.lock_effect(unit, key);
         self.stall.through("lock_effect", acting).await
     }
 
-    async fn owe(
-        &self,
-        unit: S::Unit,
-        card: CardId,
-        kind: EffectKind,
-        at: Time,
-    ) -> Result<S::Unit, Flow> {
-        let acting = self.store.owe(unit, card, kind, at);
+    async fn owe(&self, unit: S::Unit, key: EffectKey, at: Time) -> Result<S::Unit, Flow> {
+        let acting = self.store.owe(unit, key, at);
         self.stall.through("owe", acting).await
     }
 
@@ -178,8 +172,13 @@ impl<S: flow_ports::Effects> flow_ports::Effects for Stalled<S> {
         self.stall.through("remove_effect", acting).await
     }
 
-    async fn due_effects(&self, at: Time, limit: NonZeroU16) -> Result<Vec<KeptEffect>, Flow> {
-        let acting = self.store.due_effects(at, limit);
+    async fn due_effects(
+        &self,
+        at: Time,
+        rest: Option<Time>,
+        limit: NonZeroU16,
+    ) -> Result<Vec<KeptEffect>, Flow> {
+        let acting = self.store.due_effects(at, rest, limit);
         self.stall.through("due_effects", acting).await
     }
 }
@@ -216,6 +215,7 @@ impl Organisations for Stalled<Within<'_>> {
         Stalled<PostgresAttempts>,
         Stalled<PostgresEffects>,
         AccessStore,
+        EngineKey,
     >;
 
     /// The parts are given by one call of the stall, `parts`, whatever they read and keep of the platform's actor; the board's store, the flow's and those of the attempts and of the effects among them are wrapped.
@@ -229,6 +229,8 @@ impl Organisations for Stalled<Within<'_>> {
             effects: self.stall.over(parts.effects),
             access: parts.access,
             landing: parts.landing,
+            exchange: parts.exchange,
+            signatures: parts.signatures,
             organisation: parts.organisation,
             actor: parts.actor,
         })

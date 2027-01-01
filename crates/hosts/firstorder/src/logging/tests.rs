@@ -11,7 +11,7 @@ use std::process::Command;
 use std::str::FromStr;
 
 use board_application::Failure;
-use flow_application::{ArrivalNumber, Failing};
+use flow_application::{ArrivalNumber, EffectKey, Failing};
 use flow_processes::{NotAdvanced, NotPerformed, NotTaken, Told};
 use landing_application::Failed;
 use serde_json::{Value, json};
@@ -349,7 +349,7 @@ fn a_failed_readings_line_names_the_card_and_the_code_alone() {
 
     let (answered, lines) = written(&failed.map(|failed| Told::NotPerformed {
         organisation: ORG.parse().unwrap(),
-        card,
+        effect: EffectKey::ReadPulls(card),
         why: NotPerformed::NotRead(failed),
     }));
 

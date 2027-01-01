@@ -35,7 +35,7 @@ fn <what_holds_and_when>() {
 - **The list and the body agree:** every outcome that is listed is asserted, and every assertion stands under an outcome that is listed.
 - **No test is exempt:** not a short one, and not a test of the tool. An example in a doc comment is no test in this sense: its words are the comment that it stands in.
 
-Held by TEST-005, for the three parts, their order and a list of at least one item. Whether the words are true, and whether the list and the body agree, is held by review.
+Held by TEST-005, for the three parts, their order and a list of at least one item. Whether the words are true, and whether the list and the body agree, is held by review; TEST-028 asks a model the same, as advice.
 
 ## It asserts
 

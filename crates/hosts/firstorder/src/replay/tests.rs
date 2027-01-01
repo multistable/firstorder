@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The replay that `dev replay` runs, on a test database of its own, in the test's own process: a log that folds as kept, those of several organisations and those of none, in `unlisted` that of an organisation that access does not list, and a head that does not read, a line that does not read, an organisation that cannot be read, in `lost` one whose read lost its connection, a card changed by hand or whose row is gone, a database whose every transaction only reads, a newer program's history and lines, a database that keeps no history of the board's or one behind it or access's, and one that cannot be reached.
+//! The replay that `dev replay` runs, on a test database of its own, in the test's own process: a log that folds as kept, those of several organisations and those of none, in `unlisted` that of an organisation that access does not list, and a head that does not read, a line that does not read, an organisation that cannot be read, in `lost` one whose read lost its connection and a database that cannot be reached, in `broken` a log whose chain is broken, a card changed by hand or whose row is gone, a database whose every transaction only reads, a newer program's history and lines, and a database that keeps no history of the board's or one behind it or access's.
 
+mod broken;
 mod lost;
 mod unlisted;
 
@@ -14,14 +15,15 @@ use pg::TestDatabase;
 use serde_json::json;
 use wire::Code;
 use wire::access::OrganisationId;
-use wire::board::{CardId, DriftedCard, NoteAdded, ReplayFound, Replayed, Seq, UnreadLine};
+use wire::board::{
+    CardId, DriftedCard, HowBroken, NoteAdded, ReplayFound, Replayed, Seq, UnreadLine,
+};
 use wire::log::Event;
 
 use crate::database::local_id;
 use crate::database::tests::{by_password, opener};
 use crate::handed::{address, address_as};
 use crate::refused::parts;
-use crate::unreached::NOWHERE;
 
 /// Replays the database at `database`, logged in to by the password that its address holds.
 async fn replayed(database: &str) -> Result<ReplayFound, Box<Refused>> {
@@ -57,6 +59,7 @@ async fn cards_of(empty: &Empty, organisation: &OrganisationId, cards: &[(u8, us
     keep_main(&store).await.unwrap();
     let noted = Event::NoteAdded(NoteAdded {
         text: "noted".to_owned(),
+        private: false,
     });
     for (number, (id, notes)) in (1..).zip(cards) {
         let after = vec![noted.clone(); *notes];
@@ -80,7 +83,7 @@ fn organisation(id: &str) -> OrganisationId {
     id.parse().unwrap()
 }
 
-/// Returns what a replay finds that counts `counts`, organisations, cards, lines and newer ones, and names each card of `drifted`, by its organisation, and no line.
+/// Returns what a replay finds that counts `counts`, organisations, cards, lines and newer ones, and names each card of `drifted`, by its organisation, and no log and no line.
 fn found(
     [organisations, cards, lines, newer]: [u64; 4],
     drifted: &[(&str, CardId)],
@@ -92,6 +95,7 @@ fn found(
     ReplayFound {
         replayed: Replayed::new(organisations, cards, lines, newer).unwrap(),
         drifted: drifted.collect(),
+        broken: Vec::new(),
         unread: Vec::new(),
     }
 }
@@ -178,7 +182,8 @@ async fn a_database_that_shows_no_organisation_is_refused() {
 /// Expected behavior:
 /// - it answers 3 organisations, the 2 cards whose every line reads, and all 8 lines, none newer;
 /// - it names the four lines, `acme`'s 2, 3 and 5, the last with no card, and then `beta`'s 3;
-/// - it names the card 1 of `beta` as drifted, and no card whose line does not read.
+/// - it names the card 1 of `beta` as drifted, and no card whose line does not read;
+/// - it names each log at its first spoilt line, `acme`'s 2 and `beta`'s 3, by the line's digest.
 #[tokio::test]
 async fn a_replay_names_each_line_that_does_not_read() {
     let empty = three_organisations().await;
@@ -211,6 +216,10 @@ async fn a_replay_names_each_line_that_does_not_read() {
         kind: "note.added".to_owned(),
     };
     let expected = ReplayFound {
+        broken: vec![
+            broken::broken("acme", 2, HowBroken::Digest),
+            broken::broken("beta", 3, HowBroken::Digest),
+        ],
         unread: vec![
             unread(&acme, 2, Some(card(1))),
             unread(&acme, 3, Some(card(1))),
@@ -476,24 +485,5 @@ async fn a_database_that_lacks_accesss_tables_is_behind_and_refused() {
     assert!(
         fix.starts_with("This program's `migrate` brings the database to the program's tables"),
         "{fix}"
-    );
-}
-
-/// A database that cannot be reached is `away`, and its fix says to run `dev replay` again.
-///
-/// Scenario: a database whose socket's folder does not exist is replayed.
-///
-/// Expected behavior:
-/// - the refusal is `away`, whose fix names `dev replay`, and whose details name the database by its socket's folder and its name.
-#[tokio::test]
-async fn a_replay_whose_database_cannot_be_reached_is_away_and_offered_again() {
-    let refused = replayed(NOWHERE).await.err().unwrap();
-
-    let (code, _, fix, details) = parts(&refused);
-    assert_eq!(code, Code::Away);
-    assert!(fix.contains("run `dev replay` again"), "{fix}");
-    assert_eq!(
-        details,
-        json!({"database": "/firstorder-no-such-folder/firstorder"})
     );
 }

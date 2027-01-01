@@ -8,21 +8,22 @@ use firstorder_board_domain::{Attempt, Card, Given, decide, evolve, replay};
 use proptest::prelude::*;
 use proptest::strategy::ValueTree;
 use proptest::test_runner::TestRunner;
+use wire::Sample;
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Addressee, Answer, Ask, AskKind, AskOption, Assign, Attach, Check, CheckState, Close,
-    Closing, Command, Comment, ConfirmShown, Create, Decline, Edit, EditComment, HandBack, Link,
-    LinkKind, Move, Need, Note, Piece, Priority, Reopen, SetOwner, Split, Subject, Tag, Take,
-    Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
+    Closing, Command, Comment, ConfirmShown, Consult, Create, Decline, Edit, EditComment, HandBack,
+    Link, LinkKind, Move, Need, Note, Pause, Piece, Priority, Proof, Reopen, Resume, SetOwner,
+    Split, Subject, Tag, Take, Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
 };
 use wire::log::Entry;
 
 use crate::fixtures::{
-    a_bug, a_file, ada, card_id, engineer, entry, given, grace, id, now, person, reporter, turn,
+    a_bug, a_file, ada, card_id, engineer, entry, grace, id, now, pausable, person, reporter, turn,
 };
 
-/// The board's 27 kinds of entry, as the published language writes them.
-const KINDS: [&str; 27] = [
+/// The board's 29 kinds of entry, as the published language writes them.
+const KINDS: [&str; 29] = [
     "card.created",
     "card.edited",
     "card.moved",
@@ -50,13 +51,15 @@ const KINDS: [&str; 27] = [
     "ask.withdrawn",
     "check.set",
     "check.waived",
+    "proof.given",
+    "consult.asked",
 ];
 
 /// Returns the given facts of the logs: the tests' board, with file 500 in the store.
 fn stored() -> Given {
     Given {
         file: Some(a_file()),
-        ..given()
+        ..pausable()
     }
 }
 
@@ -102,14 +105,12 @@ fn card_commands() -> impl Strategy<Value = Command> {
             r#type: Some("question".parse().unwrap()),
             priority: None,
         })),
-        role.prop_map(|to| Command::Move(Move { to, cites: None })),
+        role.prop_map(|to| Command::Move(Move { to })),
         Just(Command::Accept(Accept {
-            brief_revision: first,
-            cites: None
+            brief_revision: first
         })),
         Just(Command::Decline(Decline {
             brief_revision: first,
-            cites: None,
             reason: "Not ours to fix.".to_owned()
         })),
         how.prop_map(|how| Command::Close(Close { how, words: None })),
@@ -133,7 +134,7 @@ fn card_commands() -> impl Strategy<Value = Command> {
     ]
 }
 
-/// Returns the commands of words on a card: comment, edit or withdraw a comment, note, ask, confirm that an ask was shown, answer and withdraw an ask.
+/// Returns the commands of words on a card: comment, edit or withdraw a comment, note, ask, confirm that an ask was shown, answer and withdraw an ask, and consult.
 fn word_commands() -> impl Strategy<Value = Command> {
     let comment = 0_u128..4;
     let ask = 0_u128..3;
@@ -191,14 +192,18 @@ fn word_commands() -> impl Strategy<Value = Command> {
             option: Some("no".parse().unwrap()),
             words: None,
         })),
-        ask.prop_map(|n| Command::WithdrawAsk(WithdrawAsk {
+        ask.clone().prop_map(|n| Command::WithdrawAsk(WithdrawAsk {
             ask: id(700 + n),
             reason: "Answered in a comment.".to_owned(),
+        })),
+        ask.prop_map(|n| Command::Consult(Consult {
+            consult: id(800 + n),
+            question: "Does any export hold a policy with no end date?".to_owned(),
         })),
     ]
 }
 
-/// Returns the commands that mark a card: tag, untag, link, unlink, attach, check and waive.
+/// Returns the commands that mark a card: tag, untag, pause, resume, link, unlink, attach, check, waive and give a proof.
 fn mark_commands() -> impl Strategy<Value = Command> {
     let tag = proptest::sample::select(vec!["flaky", "ui"]);
     let check = proptest::sample::select(vec!["ci", "lint"]);
@@ -210,12 +215,17 @@ fn mark_commands() -> impl Strategy<Value = Command> {
         CheckState::NotNeeded,
     ]);
     prop_oneof![
+        proptest::sample::select(Proof::samples()).prop_map(Command::Proof),
         tag.clone().prop_map(|id| Command::Tag(Tag {
             tag: id.parse().unwrap()
         })),
         tag.prop_map(|id| Command::Untag(Untag {
             tag: id.parse().unwrap()
         })),
+        Just(Command::Pause(Pause {
+            reason: Some("The brief is wrong.".to_owned())
+        })),
+        Just(Command::Resume(Resume { reason: None })),
         (0_u128..2).prop_map(|n| Command::Link(Link {
             link: id(300 + n),
             kind: LinkKind::duplicate(),
@@ -237,7 +247,6 @@ fn mark_commands() -> impl Strategy<Value = Command> {
             check: name.parse().unwrap(),
             subject: Subject::Card,
             reason: "It runs in the nightly job.".to_owned(),
-            cites: None,
         })),
     ]
 }
@@ -304,12 +313,12 @@ proptest! {
     }
 }
 
-/// The property's logs write every one of the board's 27 kinds of entry, so that each kind is written to the store, read back and replayed.
+/// The property's logs write every one of the board's 29 kinds of entry, so that each kind is written to the store, read back and replayed.
 ///
 /// Scenario: 300 logs are drawn by the property's generator with a fixed seed, and decided as the property decides them.
 ///
 /// Expected behavior:
-/// - the kinds of the lines that they write about their card are, between them, the board's 27.
+/// - the kinds of the lines that they write about their card are, between them, the board's 29.
 #[test]
 fn the_propertys_logs_write_every_kind_of_entry() {
     let mut runner = TestRunner::deterministic();

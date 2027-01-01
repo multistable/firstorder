@@ -25,6 +25,7 @@ fn comment(body: &str, revision_of: u32, standing: Standing) -> Comment {
         reply_to: Some(id(29)),
         to: Open::Known(Addressee::Everyone),
         private: false,
+        held_for: None,
         body: body.to_owned(),
         revision: revision(revision_of),
         standing,
@@ -46,6 +47,7 @@ fn put() -> AskPut {
         kind: Open::Known(AskKind::Question),
         to: Open::Known(Addressee::Reporter),
         private: false,
+        held_for: None,
         question: "Does the export keep the header?".to_owned(),
         options: vec![
             AskOption {
@@ -96,6 +98,7 @@ fn comment_added_puts_the_comment_on_the_card_by_the_lines_actor() {
         reply_to: Some(id(29)),
         to: Open::Known(Addressee::Everyone),
         private: false,
+        held_for: None,
         body: "It drops the last line.".to_owned(),
     });
 
@@ -165,6 +168,7 @@ fn comment_withdrawn_marks_the_comment_withdrawn() {
 fn note_added_counts_a_revision_alone() {
     let noted = Event::NoteAdded(NoteAdded {
         text: "Ran the export on the sample file.".to_owned(),
+        private: false,
     });
 
     assert_eq!(

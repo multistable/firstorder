@@ -6,16 +6,17 @@ use std::num::NonZeroU32;
 use std::str::FromStr;
 
 use firstorder_board_domain::{
-    Attempt, Author, Card, Channel, Declared, Engineer, Given, Presence, Stored, Written, decide,
-    decide_platform, evolve,
+    Attempt, Card, Channel, Decision, Declared, Engineer, Given, MayRead, Presence, Stop, Stored,
+    Written, decide, decide_platform, evolve,
 };
 use serde_json::json;
-use wire::access::{Caller, Kind, Role as PersonRole, Surface, Turn};
+use wire::access::{Caller, Classification, Kind, Role as PersonRole, Surface, Turn};
 use wire::board::{
-    Accept, ActorId, Bytes, CardId, Command, Create, Move, PlatformCommand, PolicyNumber, Reopen,
-    Seq, Why,
+    Accept, ActorId, Bytes, CardId, Command, Create, Move, Pause, PlatformCommand, PolicyNumber,
+    Reopen, Seq, Why,
 };
 use wire::log::{Entry, Event};
+use wire::policy::{Hold, Stops};
 use wire::{Code, Open, Refusal, Time};
 
 /// Returns the id of sort `T` whose UUID is the number `n`.
@@ -51,6 +52,12 @@ pub(crate) fn reporter() -> ActorId {
     id(3)
 }
 
+/// What the turns of a team may read whose policy lets an investigation read internal data alone, as a build does: none of its words is held. The facts that [`given`] gives say so.
+pub(crate) const INTERNAL_ALONE: MayRead = MayRead {
+    build: Classification::Internal,
+    investigate: Classification::Internal,
+};
+
 /// The owner of the board's channel `direct`, who is no engineer.
 pub(crate) fn steward() -> ActorId {
     id(40)
@@ -61,7 +68,7 @@ pub(crate) fn card_id() -> CardId {
     id(100)
 }
 
-/// Returns the given facts: a board whose bugs wait for a yes and whose questions do not, with a reopen window of 14 days; its channel `direct`, the steward's, whose rule gives a card to its reporter; both engineers, the reporter and the steward as those who may own a card; two engineers, the first present; the number 7.
+/// Returns the given facts: a board whose bugs wait for a yes and whose questions do not, with a reopen window of 14 days; its channel `direct`, the steward's, whose rule gives a card to its reporter; both engineers, the reporter and the steward as those who may own a card; two engineers, the first present; every turn one that reads internal data alone; the number 7.
 pub(crate) fn given() -> Given {
     let board = serde_json::from_value(json!({
         "id": "fo",
@@ -77,6 +84,7 @@ pub(crate) fn given() -> Given {
         may_own: BTreeSet::from([ada(), grace(), reporter(), steward()]),
         tags: BTreeMap::new(),
         from_reporter: None,
+        turns_card: None,
         number: NonZeroU32::new(7).unwrap(),
         today: BTreeMap::new(),
         engineers: vec![
@@ -89,7 +97,7 @@ pub(crate) fn given() -> Given {
                 presence: Presence::Absent,
             },
         ],
-        cited: None,
+        may_read: INTERNAL_ALONE,
         file: None,
     }
 }
@@ -114,6 +122,7 @@ pub(crate) fn turn(kind: Kind, attempt: Attempt) -> Caller {
         actor: id(50),
         kind,
         card: card_id(),
+        number: wire::flow::TurnNumber::FIRST,
         live: attempt == Attempt::Live,
     })
 }
@@ -129,6 +138,16 @@ pub(crate) fn entry(seq: u64, caller: &Caller, time: Time, event: &Event) -> Ent
         event: event.clone(),
         policy: PolicyNumber::new(NonZeroU32::MIN),
         cause: None,
+    }
+}
+
+/// Returns the stop of a card's work that a line of `caller`'s makes at `time`, for `reason`, where it gives one.
+pub(crate) fn stop(caller: &Caller, time: Time, reason: Option<&str>) -> Stop {
+    Stop {
+        by: *caller.actor(),
+        via: Open::Known(caller.via()),
+        at: time,
+        reason: reason.map(str::to_owned),
     }
 }
 
@@ -171,14 +190,8 @@ pub(crate) fn short_of_the_gate() -> [Card; 3] {
     let mut seq = 10;
     let accept = Command::Accept(Accept {
         brief_revision: NonZeroU32::MIN,
-        cites: None,
     });
-    let to = |role| {
-        Command::Move(Move {
-            to: role,
-            cites: None,
-        })
-    };
+    let to = |role| Command::Move(Move { to: role });
     let reopen = Command::Reopen(Reopen {
         reason: "It came back.".to_owned(),
     });
@@ -242,6 +255,16 @@ pub(crate) fn in_role(card: &Card, role: wire::board::Role) -> Card {
     }
 }
 
+/// Returns `card` with an engineer's yes, as `accept` leaves a card that has no brief.
+pub(crate) fn accepted(card: Card) -> Card {
+    Card {
+        decision: Decision::Accepted {
+            brief_revision: None,
+        },
+        ..card
+    }
+}
+
 /// Returns the code of `refusal`, which the domain made, so that it is a code that this program knows.
 pub(crate) fn code_of(refusal: &Refusal) -> Code {
     match refusal.code() {
@@ -277,24 +300,40 @@ pub(crate) fn declared() -> Declared {
     }
 }
 
-/// Returns what `command` by `caller` writes on `card`, with the cited words' author of the sort `by`, and the card that it folds into; or the code of its refusal.
+/// Returns the given facts under a policy that declares the tag `paused` with a hold of turns, as every policy does that the board takes.
+pub(crate) fn pausable() -> Given {
+    let paused = Declared {
+        hold: Some(Hold { what: Stops::Turns }),
+        ..declared()
+    };
+    Given {
+        tags: [("paused".parse().unwrap(), paused)].into(),
+        ..given()
+    }
+}
+
+/// Returns `card` once the engineer paused it, now, for no reason.
+pub(crate) fn paused(card: Card) -> Card {
+    let pause = Command::Pause(Pause { reason: None });
+    let written = decide(Some(&card), &pause, &engineer(), &pausable(), now()).unwrap();
+    written.iter().fold(card, |card, line| {
+        evolve(Some(card), &entry(99, &engineer(), now(), &line.event)).unwrap()
+    })
+}
+
+/// Returns what `command` by `caller` writes on `card`, and the card that it folds into; or the code of its refusal.
 pub(crate) fn decided(
     card: &Card,
     command: &Command,
     caller: &Caller,
-    by: Author,
 ) -> Result<(Vec<Event>, Card), Code> {
-    let given = Given {
-        cited: Some(by),
-        ..given()
-    };
-    let lines =
-        decide(Some(card), command, caller, &given, now()).map_err(|refusal| code_of(&refusal))?;
+    let lines = decide(Some(card), command, caller, &given(), now())
+        .map_err(|refusal| code_of(&refusal))?;
     Ok(folded(card, caller, lines))
 }
 
 /// Returns the events of `lines`, which `caller` wrote about `card`, and the card that they fold into, their entries numbered from 20.
-fn folded(card: &Card, caller: &Caller, lines: Vec<Written>) -> (Vec<Event>, Card) {
+pub(crate) fn folded(card: &Card, caller: &Caller, lines: Vec<Written>) -> (Vec<Event>, Card) {
     let events: Vec<Event> = lines.into_iter().map(|line| line.event).collect();
     let card = events
         .iter()
