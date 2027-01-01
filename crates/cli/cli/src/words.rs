@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The one reader of the words that follow a command's own: its words by place, and its flags, each once, from the command's closed list and in any order, before its places or after them. A flag takes a value or stands alone, a line may have to give it, or to give it together with another, or never beside one value of another, and a form may take one of two flags and never both. A word by place or a flag's value may be held to a declared choice, or to the way that it is written. A line that the form does not take is read as why not, with the closest flags or the valid values as data.
+//! The one reader of the words that follow a command's own: its words by place, and its flags, each once but one that the form says a line may give again, from the command's closed list and in any order, before its places or after them. A flag takes a value or stands alone, a line may have to give it, or to give it together with another, or never beside one value of another, and a form may take one of two flags and never both. A word by place or a flag's value may be held to a declared choice, or to the way that it is written. A line that the form does not take is read as why not, with the closest flags or the valid values as data.
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 
+mod given;
 mod limit;
 mod unread;
 
+pub(crate) use given::{Chosen, Given};
 pub(crate) use limit::{AFTER, LIMIT, after_of, limit_of};
 pub(crate) use unread::Unread;
 
@@ -148,7 +149,7 @@ pub(crate) enum Takes {
     Value(Values),
 }
 
-/// A flag: a word that opens with `--`, which a command takes once, with a value or alone, before its words by place or after them. It is made by a constructor alone: a field of it is this module's own, so that no other writes one out, and leaves out how its value is written.
+/// A flag: a word that opens with `--`, which a command takes once, or, where the flag says so, once for each value that it is given, with a value or alone, before its words by place or after them. It is made by a constructor alone: a field of it is this module's own, so that no other writes one out, and leaves out how its value is written.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Flag {
     /// The flag as a caller writes it: `--policy`.
@@ -157,6 +158,8 @@ pub(crate) struct Flag {
     pub(crate) takes: Takes,
     /// Whether a line must give it.
     required: bool,
+    /// Whether a line may give it again, each time with one more value.
+    repeated: bool,
     /// What the refusal of a line that leaves it out offers to run instead, as its fix says it; none where it offers nothing.
     instead: Option<&'static str>,
     /// The flag that a line gives wherever it gives this one: of two that go together each names the other, and of three each names the next, round.
@@ -172,6 +175,7 @@ impl Flag {
             name,
             takes: Takes::Value(Values::Any),
             required: false,
+            repeated: false,
             instead: None,
             together: None,
             barred: None,
@@ -218,6 +222,19 @@ impl Flag {
         }
     }
 
+    /// Returns this flag as one that a line may give again and again, each time with one more value, of any text, which the program never says back: so no command prints such values.
+    pub(crate) const fn repeated(self) -> Self {
+        Self {
+            repeated: true,
+            ..self.withheld()
+        }
+    }
+
+    /// Returns whether a line may give this flag more than once.
+    pub(crate) const fn is_repeated(&self) -> bool {
+        self.repeated
+    }
+
     /// Returns whether a line that leaves this flag out is refused.
     pub(crate) const fn is_required(&self) -> bool {
         self.required
@@ -240,7 +257,7 @@ pub(crate) struct Either {
     pub(crate) other: &'static str,
 }
 
-/// What a command takes after its own words: its words by place, the flags that it takes, each once, and the two of them of which it takes one.
+/// What a command takes after its own words: its words by place, the flags that it takes, each once but one that says that a line may give it again, and the two of them of which it takes one.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Form {
     /// The words that it takes by place.
@@ -269,46 +286,6 @@ impl Form {
     }
 }
 
-/// What a line gives after a command's own words, as its form reads them: its words by place, in their order, each flag given with its value, and each flag given alone.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Given<'a> {
-    /// The words by place, in their order.
-    pub(crate) places: Vec<&'a str>,
-    /// Each flag given with its value.
-    pub(crate) named: BTreeMap<&'a str, &'a str>,
-    /// Each flag given that takes no value.
-    pub(crate) alone: BTreeSet<&'a str>,
-}
-
-impl<'a> Given<'a> {
-    /// Returns the value that the line gave `flag`; none where it gave it none. The reader refused a line that left out a flag that its form requires, so a leaf that finds none of such a flag refuses through the one refusal of a line that its form does not take, [`Flag::left_out`]'s.
-    pub(crate) fn value(&self, flag: &str) -> Option<&'a str> {
-        self.named.get(flag).copied()
-    }
-
-    /// Returns which flag of `either` the line gave, with its value; none where it gave neither, which the reader refused, as it refused a line that gave both.
-    pub(crate) fn either(&self, either: Either) -> Option<Chosen<'a>> {
-        self.value(either.one)
-            .map(Chosen::One)
-            .or_else(|| self.value(either.other).map(Chosen::Other))
-    }
-
-    /// Returns what the line gave with `value` given to `flag` too, in the place of any that it gave it.
-    pub(crate) fn with(mut self, flag: &'a str, value: &'a str) -> Self {
-        self.named.insert(flag, value);
-        self
-    }
-}
-
-/// Which flag of a form's either a line gave, with its value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Chosen<'a> {
-    /// The first of the two.
-    One(&'a str),
-    /// The other.
-    Other(&'a str),
-}
-
 /// Returns what `words`, those after a command's own, give as `form` reads them; or, where it does not take them, why not.
 ///
 /// A flag is read wherever it stands, and the word after a flag that takes a value is its value, whatever it opens with. Every other word that opens with `--` is a flag that the form does not take, a flag of the form in one word with a value among them, and the rest are words by place: one that opens with `--` is given as its [`Place::dashed`] says. A form that takes a command's words takes no flag, and each word is by place. `--help` is passed over: a command's line that gives it is told before it is read, as [`asks_help`] says, and a listing's answers the listing where this refuses it.
@@ -317,7 +294,7 @@ pub(crate) enum Chosen<'a> {
 ///
 /// # Errors
 ///
-/// Why `form` does not take `words`: words that are no command's where the form takes one's, a word that is no UTF-8 text, a flag that it does not take, a flag in one word with its value, a flag twice, a flag with no value, a value outside its choice or not written as it must be, a flag that it requires left out, one of those that go together given without the others, one that another's value bars, neither or both of its either, or fewer or more words by place than it takes.
+/// Why `form` does not take `words`: words that are no command's where the form takes one's, a word that is no UTF-8 text, a flag that it does not take, a flag in one word with its value, a flag twice that a line gives once, a flag with no value, a value outside its choice or not written as it must be, a flag that it requires left out, one of those that go together given without the others, one that another's value bars, neither or both of its either, or fewer or more words by place than it takes.
 pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a>, Unread> {
     let words: Vec<&str> = words
         .iter()
@@ -344,7 +321,7 @@ pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a
             given.places.push(word);
             continue;
         };
-        if given.named.contains_key(flag.name) || given.alone.contains(flag.name) {
+        if given.gave(flag.name) && !flag.repeated {
             return Err(Unread::Twice(flag.name));
         }
         match flag.takes {
@@ -354,7 +331,7 @@ pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a
             Takes::Value(values) => {
                 let value = rest.next().ok_or(Unread::NoValue(flag.name))?;
                 held(flag.name, values, value)?;
-                given.named.insert(flag.name, value);
+                given.take(flag, value);
             }
         }
     }
@@ -374,7 +351,7 @@ pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a
             return Err(Unread::Places(count));
         }
     }
-    let given_at_all = |flag: &str| given.named.contains_key(flag) || given.alone.contains(flag);
+    let given_at_all = |flag: &str| given.gave(flag);
     if let Some(flag) = form
         .flags
         .iter()

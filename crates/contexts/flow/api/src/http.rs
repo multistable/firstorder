@@ -28,7 +28,7 @@ pub(crate) fn unread(method: &Method, uri: &Uri) -> Response {
 pub(crate) fn unproven(none: NoBearer) -> Stop {
     let fix = match none {
         NoBearer::Unknown => {
-            "Make the call with the token of the pool that the address names, whose text begins with `fo_pool_`."
+            "Make the call with what proves the pool that the address names: its token, whose text begins with `fo_pool_`; or, where the pool is kept with an issuer and a subject, a token that the issuer signs for that subject and for the audience `firstorder:<organisation>/pool/<pool>`."
         }
         NoBearer::Elsewhere => ELSEWHERE,
         NoBearer::Ended => {
@@ -156,6 +156,15 @@ pub(crate) fn unlooked(failure: &Failure, unsaid: &str) -> Stop {
     } else {
         bug(failure.code())
     }
+}
+
+/// The refusal of a call of a pool whose issuer is away, so that nothing says yet whose the call is. It may be made again, and ends nothing.
+pub(crate) fn away() -> Stop {
+    Stop::new(
+        Code::Away,
+        "The issuer that vouches for the pool's runner cannot be asked now, so nothing that the request asks was done.",
+        "Make the same call again later; while it stays so, whoever runs the program finds in its log which case it is.",
+    )
 }
 
 /// The refusal of a call whose address names no pool of its organisation's, or none that its token is of. It is the same whether the organisation has the pool, another has it, none has it, or the text is no id.

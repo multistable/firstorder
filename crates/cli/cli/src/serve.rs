@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `serve`: one of the program's two parts, the front, which serves the API, or the engine, run on a database until a signal stops it. A line names one address, which logs in as one database role, and each part runs as its own, so a line names one part; `up` runs both.
 //!
-//! This crate reads which part to run, the address to listen on, that of the front's metrics, the files of each part's keys, the issuer that people sign in at, the database's address and the login there, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It opens no key's file, so it says none of their names back: the host that opens one says it where the file is refused. It reads nothing of an issuer either, since what one is belongs to who asks it: it hands the host the three texts, and says none of them back. And it knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
+//! This crate reads which part to run, the address to listen on, that of the front's metrics, the files of each part's keys, the issuer that people sign in at, the issuers of pools, the database's address and the login there, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It opens no key's file, so it says none of their names back: the host that opens one says it where the file is refused. It reads nothing of an issuer either, since what one is belongs to who asks it: it hands the host the three texts of the one, and the text of each of the others, and says none of them back. And it knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -104,6 +104,14 @@ pub(crate) const PUBLIC_ADDRESS: Flag = Flag::valued(IssuerGiven::PUBLIC_ADDRESS
     .withheld()
     .together_with(IssuerGiven::NAME);
 
+/// The flag that names an issuer of pools, given once for each: whose word the front takes for which program calls it as a pool's runner (of a pool), where the pool is kept with that issuer. It stands beside the issuer that people sign in at and needs none, since nobody signs in by it.
+pub(crate) const POOL_ISSUER: Flag = Flag::valued(POOL_ISSUER_NAME)
+    .repeated()
+    .not_with("--part", ENGINE);
+
+/// The flag that names an issuer of pools, as a caller writes it, so that the host, which reads its values, names it as the line's own reader does.
+pub const POOL_ISSUER_NAME: &str = "--pool-issuer";
+
 /// Writes the command that makes a private key in the new file `$file`: the one text of [`MAKES_SIGNING_KEY`] and [`MAKES_ORDER_SIGNING_KEY`], which each name a file of their own.
 macro_rules! makes {
     ($file:literal) => {
@@ -158,6 +166,8 @@ pub enum Part {
         checking_key: Option<PathBuf>,
         /// The issuer that people sign in at from a browser, where the line names one: a front that is told none signs nobody in.
         issuer: Option<IssuerGiven>,
+        /// Each issuer of pools that the line names, in their order, as texts that nothing here read and that no refusal says back: a front that is told none takes a pool's own token alone.
+        pool_issuers: Vec<String>,
     },
     /// The engine, which listens nowhere.
     Engine {
@@ -229,6 +239,11 @@ pub(crate) fn answer(
                 signing_key,
                 checking_key: given.value(CHECKING_KEY.name).map(PathBuf::from),
                 issuer,
+                pool_issuers: given
+                    .values(POOL_ISSUER.name)
+                    .iter()
+                    .map(|name| (*name).to_owned())
+                    .collect(),
             }
         }
         Some(ENGINE) => {

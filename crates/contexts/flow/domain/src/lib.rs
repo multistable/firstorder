@@ -29,7 +29,7 @@ pub use loss::{AfterLoss, counts, judge_loss};
 pub use news::{GATHERS_AT_MOST_SECONDS, GATHERS_FOR_SECONDS, News, Wake, news};
 pub use pool::{
     ClaimedAttempt, GoneAttempt, JudgedClaim, KeptPool, LAPSES_AFTER_MINUTES, Listing, Pause, Pool,
-    Proof, Runner, Slots, free_slots, judge_claim, lapses_at,
+    Proof, Runner, Slots, free_slots, judge_claim, lapses_at, pool_audience,
 };
 pub use run::{Follow, Follows, Owed, Run, fold};
 pub use session::Session;

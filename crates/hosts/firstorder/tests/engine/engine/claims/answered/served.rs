@@ -4,7 +4,7 @@
 use std::future::ready;
 
 use access_domain::TokenType;
-use access_infrastructure::PostgresStore as AccessStore;
+use access_infrastructure::{ClusterIssuers, PostgresStore as AccessStore};
 use access_ports::suite::keep_pools_token;
 use board_infrastructure::PostgresStore as BoardStore;
 use board_infrastructure::testing::bound_to;
@@ -88,6 +88,7 @@ async fn a_pools_runner_is_served_from_its_register_to_its_retire() {
             pools: PostgresPools::new(bound),
             means: Same(key()),
             signatures: Same(key()),
+            issuers: ClusterIssuers::new([]).unwrap(),
         }
     };
     let endpoints = flow_api::endpoints(calls, None);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The four calls of a pool answered whole: what each answers, and what the organisation's inbox holds after. How long a `claim` waits is in `waiting`, what the token of one says and costs in `signed`, what the program says of a `return` that says why in `why`, that a call and what it tells the inbox are kept together in `together`, and the calls made over HTTP in `served`.
+//! The four calls of a pool answered whole: what each answers, and what the organisation's inbox holds after. How long a `claim` waits is in `waiting`, what the token of one says and costs in `signed`, what the program says of a `return` that says why in `why`, whether a call that shows no token of ours is its pool's own in `proven`, that a call and what it tells the inbox are kept together in `together`, and the calls made over HTTP in `served`.
 
+mod proven;
 mod served;
 mod signed;
 mod together;
@@ -12,7 +13,7 @@ use std::num::NonZeroU32;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
-use access_infrastructure::PostgresStore as AccessStore;
+use access_infrastructure::{ClusterIssuers, PostgresStore as AccessStore};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use board_infrastructure::PostgresStore as BoardStore;
@@ -154,12 +155,13 @@ pub(in crate::engine) fn claiming(id: &str, names: Option<&[AttemptRef]>, wait: 
     }
 }
 
-/// Returns the calls of the organisation's pools, in units at `seconds`, with what `given` gives.
+/// Returns the calls of the organisation's pools, in units at `seconds`, with what `given` gives, in a cell that names no issuer of pools.
 pub(in crate::engine) fn calls<'a>(
     both: &Both,
     seconds: u32,
     given: &'a Given<'a>,
-) -> PoolParts<AccessStore, BoardStore, PostgresPools, &'a Given<'a>, &'a Given<'a>> {
+) -> PoolParts<AccessStore, BoardStore, PostgresPools, &'a Given<'a>, &'a Given<'a>, ClusterIssuers>
+{
     PoolParts {
         organisation: both.organisation.clone(),
         access: both.access(),
@@ -167,6 +169,7 @@ pub(in crate::engine) fn calls<'a>(
         pools: both.pools(),
         means: given,
         signatures: given,
+        issuers: ClusterIssuers::new([]).unwrap(),
     }
 }
 

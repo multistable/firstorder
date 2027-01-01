@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The flow's endpoints over HTTP: the making of a pool, by [`making`], the four calls that a pool's runner (of a pool) makes, by [`endpoints`], and the three of a turn host, which reads its card, reports how its turn goes and says how its attempt ended, by [`turn_endpoints`], mounted where `wire::endpoints` gives their addresses.
 //!
-//! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on calls made for that organisation and for that request alone. A request is read in the one order that `firstorder_http` states for every endpoint, and answered as it says. What a making reads in that order is in the file `make`, and what a turn host's request does in the file `turns`. A call takes a pool's token and no other; its path's pool must read as an id, and be the one that the token is of; and then its body is read, and the call is made. So nothing of the body is read of a caller that is not the pool's own, and a pool that is another's is answered as one that is not there. Each refusal has a fix for whoever runs the pool's runner (of a pool).
+//! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on calls made for that organisation and for that request alone. A request is read in the one order that `firstorder_http` states for every endpoint, and answered as it says. What a making reads in that order is in the file `make`, and what a turn host's request does in the file `turns`. A call takes a pool's token, or, of a pool that is kept with an issuer and a subject, a token that this issuer signed for it, and no other; its path's pool must read as an id, and be the one that the token is of; and then its body is read, and the call is made. So nothing of the body is read of a caller that is not the pool's own, and a pool that is another's is answered as one that is not there. Each refusal has a fix for whoever runs the pool's runner (of a pool).
 //!
 //! A request's work ends with its caller: a pool whose maker has gone before it is kept is not made. So a `claim` that waits is judged no more once its runner (of a pool) gave it up; and a call that is cut as it is kept is kept whole or not at all, as one whose answer was lost; and so is what a turn host tells.
 //!
@@ -15,13 +15,13 @@ use axum::Router;
 use axum::extract::Request;
 use axum::response::Response;
 use firstorder_http::{Asked, PublicAddress, Stop, body, ended, endpoint, shown};
-use flow_application::{PoolCalls, pool_token_at};
+use flow_application::{NoBearer, PoolCalls, Proving, has_signed_form, pool_token_at};
 use wire::access::OrganisationId;
 use wire::endpoints::{Address, CLAIM_AT, LIMIT, REGISTER_AT, RETIRE_AT, RETURN_AT};
 use wire::flow::{ClaimCall, RegisterCall, RetireCall, ReturnCall};
 use wire::object::Id;
 
-use crate::http::{WHOSE_TOKEN, bounded, no_pool, read, said, unlooked, unproven, unread};
+use crate::http::{WHOSE_TOKEN, away, bounded, no_pool, read, said, unlooked, unproven, unread};
 
 pub use make::making;
 pub use turns::turn_endpoints;
@@ -125,17 +125,22 @@ async fn taken<C: PoolCalls>(
     }
 }
 
-/// Returns the calls that `calls` gives for the organisation that a path names, by the first of `named`, and the pool of its that the path names, by the second, once the token that the request shows, as `shown`, is that pool's own.
+/// Returns the calls that `calls` gives for the organisation that a path names, by the first of `named`, and the pool of its that the path names, by the second, once the token that the request shows, as `shown`, is that pool's own. A text that is no pool's token is one that the pool's issuer signed, or none, as [`vouched`] says.
 ///
 /// # Errors
 ///
-/// What [`unproven`] refuses, where it is no live token of a pool of that organisation; `no_pool` where the path's pool is no id, or is not the token's; and what [`unlooked`] refuses, where the token could not be looked up.
+/// What [`unproven`] refuses, where it is no live token of a pool of that organisation, nor one that proves the pool; `no_pool` where the path's pool is no id, or is not the token's; [`away`] where the pool's issuer is; and what [`unlooked`] refuses, where the token could not be looked up.
 async fn entered<C: PoolCalls>(
-    (organisation, pool): &Named,
+    named: &Named,
     shown: Option<&str>,
     calls: impl Fn(&OrganisationId) -> C,
 ) -> Result<(C, Id), Stop> {
-    let token = pool_token_at(organisation, shown).map_err(unproven)?;
+    let (organisation, pool) = named;
+    let token = match pool_token_at(organisation, shown) {
+        Ok(token) => token,
+        Err(NoBearer::Unknown) => return vouched(named, shown, calls).await,
+        Err(why @ (NoBearer::Elsewhere | NoBearer::Ended)) => return Err(unproven(why)),
+    };
     let pool: Id = pool.parse().map_err(|_| no_pool())?;
     let calls = calls(token.organisation());
     let own = calls
@@ -146,4 +151,31 @@ async fn entered<C: PoolCalls>(
         return Err(no_pool());
     }
     Ok((calls, pool))
+}
+
+/// Returns the calls and the pool that `named` names, as [`entered`] does, once the text that the request shows, as `shown`, which is no token of ours, is one by which that pool's issuer vouches for its runner (of a pool). Only a text of the form of such a token is judged, and only where the path names an organisation and a pool each by an id, so that no other asks the store.
+///
+/// # Errors
+///
+/// What [`unproven`] refuses of a text that is no token of ours, whichever of all of that fails, so that nobody learns from it which pools there are; [`away`] where the pool's issuer is; and what [`unlooked`] refuses, where the pool could not be read.
+async fn vouched<C: PoolCalls>(
+    (organisation, pool): &Named,
+    shown: Option<&str>,
+    calls: impl Fn(&OrganisationId) -> C,
+) -> Result<(C, Id), Stop> {
+    let unknown = || unproven(NoBearer::Unknown);
+    let shown = shown.filter(|shown| has_signed_form(shown));
+    let shown = shown.ok_or_else(unknown)?;
+    let organisation: OrganisationId = organisation.parse().map_err(|_| unknown())?;
+    let pool: Id = pool.parse().map_err(|_| unknown())?;
+    let calls = calls(&organisation);
+    let proving = calls
+        .proven(&pool, shown)
+        .await
+        .map_err(|failure| unlooked(&failure, WHOSE_TOKEN))?;
+    match proving {
+        Proving::Proven => Ok((calls, pool)),
+        Proving::Refused => Err(unknown()),
+        Proving::Away => Err(away()),
+    }
 }

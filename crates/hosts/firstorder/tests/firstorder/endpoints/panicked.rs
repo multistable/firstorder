@@ -6,7 +6,7 @@ use std::future::{Future, ready};
 use std::net::SocketAddr;
 
 use access_application::TokenType;
-use access_infrastructure::PostgresStore as AccessStore;
+use access_infrastructure::{ClusterIssuers, PostgresStore as AccessStore};
 use axum::Router;
 use board_api::Stores;
 use board_infrastructure::PostgresStore as BoardStore;
@@ -139,6 +139,7 @@ pub(super) fn endpoints_over(made: impl Fn() -> ! + Clone + Send + Sync + 'stati
         PostgresPools,
         Unmade,
         Unmade,
+        ClusterIssuers,
     > { made() };
     board_api::endpoints(stores, None)
         .merge(flow_api::making(parts.clone(), None))

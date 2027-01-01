@@ -86,6 +86,7 @@ fn front(test: &TestDatabase, folder: &Folder) -> Serving {
             signing_key,
             checking_key: None,
             issuer: None,
+            pool_issuers: Vec::new(),
         },
     }
 }

@@ -11,12 +11,15 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use access_application::{
-    Bearer, Founders, Made, NewOrganisation, Store, Token, TokenType, make_organisation,
+    Bearer, Founders, Made, NewOrganisation, SignIns as _, Store, Token, TokenType,
+    make_organisation,
 };
 use access_domain::Email;
 use access_ports::Found;
 use access_ports::suite::{LONG_AGO, keep_automations_token, keep_persons_token, keep_pools_token};
+use board_ports::Store as _;
 use firstorder_http::testing::of_http_alone;
+use jiff::Timestamp;
 use pg::{Bound, TestDatabase};
 use serde_json::{Value, json};
 use wire::access::OrganisationId;
@@ -182,6 +185,14 @@ pub(crate) async fn automations_token(test: &TestDatabase, org: &str, byte: u8) 
     let kept = keep_automations_token(&store, unit, ActorId::numbered(0xa7), &token).await;
     kept.unwrap().finish().await.unwrap();
     token.written().to_owned()
+}
+
+/// Returns the time of the store that `bound` reaches, by which the program judges what an issuer signed, as a token writes it.
+pub(crate) async fn now(bound: &Bound) -> i64 {
+    let board = board_infrastructure::PostgresStore::new(bound.clone());
+    let access = access_infrastructure::PostgresStore::new(bound.clone());
+    let (_, now) = access.now(board.begin().await.unwrap()).await.unwrap();
+    Timestamp::from(now).as_second()
 }
 
 /// Returns an empty folder of its own for the files of the test `name`.

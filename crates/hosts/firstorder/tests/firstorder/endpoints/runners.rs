@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoints of a pool's runner (of a pool), as `serve` answers them: whose token opens them and what that token opens besides; a `claim` that waits as the program stops; and the one answer to a path near them that no endpoint holds. A pool and its token are made over HTTP in `pools`; here each test keeps its own on the program's database, as a laptop makes the first pool alone. What each endpoint reads and refuses, step by step, is in the test target `engine`, in `endpoints.rs`.
+//! The endpoints of a pool's runner (of a pool), as `serve` answers them: whose token opens them and what that token opens besides; a `claim` that waits as the program stops; and the one answer to a path near them that no endpoint holds. A pool and its token are made over HTTP in `pools`; here each test keeps its own on the program's database, as a laptop makes the first pool alone. What each endpoint reads and refuses, step by step, is in the test target `engine`, in `endpoints.rs`; and a pool that its own cluster's issuer vouches for, in `workloads`.
+
+mod workloads;
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};

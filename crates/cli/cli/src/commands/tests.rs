@@ -157,7 +157,7 @@ fn no_two_arguments_of_a_command_are_printed_under_one_name() {
 
 /// A command that opens a database prints and offers to run again all that its line gave, each word one of a shell, but the database's address and what names the file of a key, each of which has a placeholder in its place and is printed nowhere.
 ///
-/// Scenario: `serve` with each of the flags that its front takes but the issuer's three, the database's first and the part, `front`, last, and then with its engine's key; `org create` with a first token's file `it's`, which a shell would part, and its database in the middle; and `dev replay` with its database; each read by its form.
+/// Scenario: `serve` with each of the flags that its front takes but those of the issuers, the database's first and the part, `front`, last, and then with its engine's key; `org create` with a first token's file `it's`, which a shell would part, and its database in the middle; and `dev replay` with its database; each read by its form.
 ///
 /// Expected behavior:
 /// - `serve` prints its part, its address to listen on and that of its metrics, and its line to run again gives the three as they were typed, and then `--signing-key <signing_key> --checking-key <checking_key> --database <database>`; of its engine, it prints the part alone, and its line gives `--order-signing-key <order_signing_key> --database <database>` after it;

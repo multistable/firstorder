@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The issuer that people sign in at from a browser, in the program that serves them: what a line of `serve` says of it by its three flags, read before the program listens or connects; and the addresses of signing in, by that issuer, over the two stores of the organisation that a request names, or as those of a program that is told of none.
+//! The issuer that people sign in at from a browser, in the program that serves them: what a line of `serve` says of it by its three flags, read before the program listens or connects; the refusal of any flag that names an issuer; and the addresses of signing in, by that issuer, over the two stores of the organisation that a request names, or as those of a program that is told of none.
 
 use access_api::{BACK, SignsIn};
 use access_application::{Client, Expected, IssuerName};
@@ -41,32 +41,41 @@ pub(super) fn read(given: &IssuerGiven) -> Result<People, Box<Refused>> {
             "Give `--client` the id by which the issuer knows this program, as a client with no secret.",
         )
     })?;
-    let no_issuer = || {
-        misgiven(
-            IssuerGiven::NAME,
-            "an issuer's name, which is an address of `https`, or of `http` at a loopback address, with no query and no fragment",
-            "Give `--issuer` the name that the issuer gives itself, character by character, as the document at its `/.well-known/openid-configuration` says it under `issuer`, written `https://<host>[:<port>][/<path>]`.",
-        )
-    };
     let expected = Expected {
-        issuer: IssuerName::read(&given.name).map_err(|_| no_issuer())?,
+        issuer: IssuerName::read(&given.name).map_err(|_| no_issuer(IssuerGiven::NAME))?,
         client,
         required: Vec::new(),
     };
-    let issuer =
-        OpenIdIssuer::new(&expected, public.of(BACK)).map_err(|unbuilt| match unbuilt {
-            Unbuilt::Address => no_issuer(),
-            Unbuilt::Roots(_) => Refused::new(
-                Code::Bug,
-                &format!("{unbuilt}."),
-                "Give the machine the roots of trust that its system keeps, and run it again.",
-            ),
-        })?;
+    let issuer = OpenIdIssuer::new(&expected, public.of(BACK))
+        .map_err(|why| unbuilt(IssuerGiven::NAME, &why))?;
     Ok(SignsIn {
         issuer,
         expected,
         public,
     })
+}
+
+/// Refuses what `flag` gives, which names no issuer that could be asked.
+pub(super) fn no_issuer(flag: &'static str) -> Box<Refused> {
+    misgiven(
+        flag,
+        "an issuer's name, which is an address of `https`, or of `http` at a loopback address, with no query and no fragment",
+        &format!(
+            "Give `{flag}` the name that the issuer gives itself, character by character, as the document at its `/.well-known/openid-configuration` says it under `issuer`, written `https://<host>[:<port>][/<path>]`."
+        ),
+    )
+}
+
+/// Refuses what `flag` gives, which names an issuer that nothing was made to ask, as `why` says: `usage`, by the flag, where its name is no address to ask, and `bug` where the machine has no roots of trust to ask one by.
+pub(super) fn unbuilt(flag: &'static str, why: &Unbuilt) -> Box<Refused> {
+    match why {
+        Unbuilt::Address => no_issuer(flag),
+        Unbuilt::Roots(_) => Refused::new(
+            Code::Bug,
+            &format!("{why}."),
+            "Give the machine the roots of trust that its system keeps, and run it again.",
+        ),
+    }
 }
 
 /// Refuses what `flag` gives, which is not `what`, with `fix`. It never says what was given back, since that may be a database's address with its password, given to the wrong flag.
