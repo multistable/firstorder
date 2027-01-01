@@ -18,7 +18,7 @@ export function OverviewPage({
   readonly holds?: Held;
 }): ReactElement {
   const fit = useFit();
-  const holding = useHolding<Held, ActPlace>(port, holds);
+  const holding = useHolding<Held, ActPlace>(holds);
   return (
     <Frame port={port} fit={fit} at="overview" lit={waits(port)}>
       <Body port={port} width={fit.width} holding={holding} />

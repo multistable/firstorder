@@ -24,7 +24,7 @@ export interface Holding<Held, ActPlace extends string> {
   readonly held: Held;
   /** The act that is sending, and where it was taken: from its press until its answer. */
   readonly sending: { readonly at: ActPlace; readonly act: string } | undefined;
-  /** The refusal of the last act, where it was refused, and where that act was taken. It is of the port that the page has, and goes as the page is given the next. */
+  /** The refusal of the last act, where it was refused, and where that act was taken. It stands until its reader takes another, or what stood there is gone, whatever port the page is given meanwhile. */
   readonly refusal: { readonly at: ActPlace; readonly refused: RefusalDrawn } | undefined;
   /**
    * Changes part of what the page holds. One that opens or shuts a step says at which place the step
@@ -51,22 +51,16 @@ function used<Held extends object>(now: Held, sent: Held, spent: Partial<Held>):
 }
 
 /**
- * Holds what a page starts with, and takes its acts. While one is sending another is not taken. A refusal
- * is of the reading that its reader pressed on, so it goes as the page is given its next `port`. An act that
- * is on its way then stays where it was taken, and so does the refusal that it may end as.
+ * Holds what a page starts with, and takes its acts. While one is sending another is not taken. The port that
+ * the page is given next changes nothing of it: a page that is read again by itself would else take a refusal
+ * away while it is read.
  */
 export function useHolding<Held extends object, ActPlace extends string>(
-  port: object,
   start: Held,
 ): Holding<Held, ActPlace> {
   const [held, setHeld] = useState(start);
   const [sending, setSending] = useState<Holding<Held, ActPlace>["sending"]>();
   const [refusal, setRefusal] = useState<Holding<Held, ActPlace>["refusal"]>();
-  const [last, setLast] = useState(port);
-  if (last !== port) {
-    setLast(port);
-    setRefusal(undefined);
-  }
   /** The place of the act that is sending, which a second press reads before the page is drawn again. */
   const busy = useRef<ActPlace>(undefined);
   const change = (part: Partial<Held>, step?: ActPlace): void => {

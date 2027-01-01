@@ -18,17 +18,22 @@ export type Stands =
   /** It is being read for the first time. */
   | { readonly kind: "reading" }
   /**
-   * No repository is connected and no piece was ever at work: once one is, `project` can take the first.
-   * `connect` is where a repository is connected, for a reader who may connect one.
+   * No piece was ever at work. `connect` says what to do about it where no repository is connected and the
+   * reader may connect one: `at` is where that is done, and `project` can take its first piece then.
    */
-  | { readonly kind: "first-day"; readonly project: string; readonly connect: string | undefined }
+  | {
+      readonly kind: "first-day";
+      readonly connect?: { readonly project: string; readonly at: string };
+    }
   | Today;
 
 /** How the work stands today. */
 export interface Today {
   readonly kind: "today";
-  /** Every ask that waits for the reader, the oldest first. */
+  /** Every ask that waits for the reader and that the page has the words of, the oldest first. */
   readonly asks: readonly Asked[];
+  /** That something else waits for the reader, whose words they are not shown or the server does not read. No signed board says it, so the page does not; but neither does it say that nothing needs them. */
+  readonly unsaid?: true;
   /** Each project of the reader's that has an open piece, in any order. */
   readonly projects: readonly Project[];
 }
@@ -46,7 +51,7 @@ export interface Asked {
   readonly says: string;
 }
 
-/** What an ask wants of the reader. Each has a signed board. */
+/** What an ask wants of the reader. Each has a signed board, which draws its presses; one that the page has no act for is drawn by its words, with no press. */
 export type Wants =
   /** Their sign-off of what a piece made. */
   | { readonly kind: "sign-off" }
@@ -54,15 +59,16 @@ export type Wants =
   | { readonly kind: "acceptance" }
   /** Their word on a piece that spent its budget, which they may raise to a sum in whole dollars. */
   | { readonly kind: "budget"; readonly to: number }
+  /** Their answer, one of those that it offers. It offers none where words of their own would answer it, or something that the page does not know. */
   | { readonly kind: "question"; readonly options: readonly Option[] }
   /** Their word on what an agent wrote, which is held until they pass it on. */
   | { readonly kind: "held" };
 
-/** A project, and how many of its open pieces stand where. */
+/** A project, and how many of its open pieces stand where. It has the address of its page where that is built. */
 export interface Project {
   readonly project: string;
   readonly name: string;
-  readonly href: string;
+  readonly href?: string;
   readonly waiting: number;
   readonly working: number;
   /** How many need a person, the reader or another. */
@@ -70,16 +76,18 @@ export interface Project {
   readonly landing: number;
 }
 
-/** What the page may do about an ask, by the page's name for it: each is one call, and gives the server's refusal where there is one. */
+/** What the page may do about an ask, by the page's name for it: each is one call, and gives the server's refusal where there is one. An act that is absent has no press. */
 export interface Acts {
   /** Signs off the piece as the page draws it. It is refused where anything was written about the piece since. */
   readonly signOff: (ask: string) => Done;
   readonly accept: (ask: string) => Done;
-  /** Raises the budget to the sum that the ask names. */
-  readonly raise: (ask: string) => Done;
+  /** Raises the budget to the sum that the ask names. No command does yet. */
+  readonly raise?: (ask: string) => Done;
   /** Takes over the piece that the ask is about. */
   readonly takeOver: (ask: string) => Done;
   readonly answer: (ask: string, option: string) => Done;
-  /** Passes on what an agent wrote, as it was written. */
-  readonly passOn: (ask: string) => Done;
+  /** Passes on what an agent wrote, as it was written. No command does yet. */
+  readonly passOn?: (ask: string) => Done;
+  /** Opens where the reader writes what is to change, or how a held text is to read. The signed boards draw the press, and none draws what it opens, so the boards' own data alone give it. */
+  readonly write?: (ask: string) => void;
 }

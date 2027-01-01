@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The data that the signed boards of Overview draw, as the page's port gives it: a port for each state.
 // It is invented, and stands behind the page for the check alone.
+import { EVERY_PLACE } from "../../shell/frame.tsx";
 import type { Done } from "../../shell/port.ts";
 import type { Held } from "./drawn.ts";
 import type { Asked, OverviewPort, Project, Stands } from "./port.ts";
@@ -10,6 +11,11 @@ function done(): Done {
   return Promise.resolve("done");
 }
 
+/** Opens nothing: no signed board draws what Ask for changes and Edit open. */
+function nothing(): void {
+  // the boards draw the presses alone
+}
+
 /** Returns the port of Overview as a person reads it at an instant. */
 function port(reader: string, now: string, stands: Stands): OverviewPort {
   return {
@@ -17,9 +23,18 @@ function port(reader: string, now: string, stands: Stands): OverviewPort {
     reader,
     zone: "UTC",
     now,
+    leads: EVERY_PLACE,
     search: () => Promise.resolve([]),
     stands,
-    acts: { signOff: done, accept: done, raise: done, takeOver: done, answer: done, passOn: done },
+    acts: {
+      signOff: done,
+      accept: done,
+      raise: done,
+      takeOver: done,
+      answer: done,
+      passOn: done,
+      write: nothing,
+    },
   };
 }
 
@@ -147,8 +162,7 @@ export const calm: OverviewPort = port("Tomás Reyes", "2026-12-10T14:20:00Z", {
 /** The first day, before any work. */
 export const firstDay: OverviewPort = port("Mira Okafor", "2026-12-10T14:20:00Z", {
   kind: "first-day",
-  project: "Platform",
-  connect: "#page-settings",
+  connect: { project: "Platform", at: "#page-settings" },
 });
 
 /** The organisation is paused, and nothing needs the reader. */

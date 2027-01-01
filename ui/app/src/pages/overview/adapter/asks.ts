@@ -9,27 +9,26 @@ import type { Credentials } from "firstorder/send";
 import { actsOn, type CardActs, optionsOf, type Send, type To } from "../../../shell/calls.ts";
 import type { Done } from "../../../shell/port.ts";
 import type { Acts, Asked, Wants } from "../port.ts";
-import type { Lacking } from "./lacking.ts";
-import type { DayRead } from "./read.ts";
+import type { WaitingRead } from "./read.ts";
 
 /**
- * Returns what an ask wants of the reader, or nothing where no signed board of the page draws it: a trial;
- * a kind that the contract does not know; an ask whose words are left out, and its kind with them; and a
- * question that offers no answer, which words of the reader's own would answer. An agent's words that
- * are held want nothing either, though a board draws them, since no command passes them on.
+ * Returns what an ask wants of the reader. A trial, and a kind that the contract does not know, have no
+ * signed board and no act here: each is drawn as a question that offers no answer, so that it is not passed
+ * over in silence.
  */
-function wantsOf(ask: ListedAsk): Wants | undefined {
+function wantsOf(ask: ListedAsk): Wants {
   switch (ASK_KIND_VALUES.find((known) => known === ask.kind)) {
     case "question":
-      return ask.options.length === 0 ? undefined : { kind: "question", options: optionsOf(ask) };
+      return { kind: "question", options: optionsOf(ask) };
     case "acceptance":
       return { kind: "acceptance" };
     case "signoff":
       return { kind: "sign-off" };
-    case "trial":
     case "held":
+      return { kind: "held" };
+    case "trial":
     case undefined:
-      return undefined;
+      return { kind: "question", options: [] };
   }
 }
 
@@ -38,18 +37,17 @@ function nameOf({ line }: ListedAsk): string {
   return String(line);
 }
 
-/** Returns what waits for the reader as the page draws it, or nothing where no signed board does. An ask that the server says it cannot read, and whatever else a newer one may say waits, is none that a board draws. */
-export function askedOf({ ask }: Waiting, pieceAt: Lacking["pieceAt"]): Asked | undefined {
-  const wants = ask === undefined ? undefined : wantsOf(ask);
-  if (ask?.question === undefined || wants === undefined) {
+/** Returns what waits for the reader as the page draws it, or nothing where there are no words of it to draw: a private ask that is told without them, one that the server says it cannot read, and whatever else a newer one may say waits. The page of a piece is not built, so its thing has no address. */
+export function askedOf({ ask }: Waiting): Asked | undefined {
+  if (ask?.question === undefined) {
     return undefined;
   }
   const { key, title, board } = ask.card;
   return {
     ask: nameOf(ask),
     project: board,
-    thing: { kind: "piece", key, title, href: pieceAt(key) },
-    wants,
+    thing: { kind: "piece", key, title },
+    wants: wantsOf(ask),
     asked: ask.asked,
     says: ask.question,
   };
@@ -78,13 +76,12 @@ function untaken(): Done {
   return Promise.resolve({ message: "No ask of this page takes that act, so nothing was sent." });
 }
 
-/** Returns the acts on the asks of a day as it was read, each sent by the page's one sender to the card of its ask, which is found by the page's name for the ask. */
+/** Returns the acts on what waits as it was read, each sent by the page's one sender to the card of its ask, which is found by the page's name for the ask. No command raises a budget or passes on an agent's words, so there is no act that does. */
 export function actsOf(
   credentials: Credentials,
   org: string,
-  { waiting }: DayRead,
+  waiting: readonly WaitingRead[],
   send: Send,
-  { raise, passOn }: Lacking,
 ): Acts {
   const asks = new Map<string, Named>();
   for (const { ask, brief } of waiting) {
@@ -112,7 +109,5 @@ export function actsOf(
       by(name, ({ brief, on }) => (brief === undefined ? untaken() : on.accept(brief))),
     takeOver: (name) => by(name, ({ on }) => on.takeOver()),
     answer: (name, option) => by(name, ({ ask: { ask }, on }) => on.answer(ask, option)),
-    raise,
-    passOn,
   };
 }

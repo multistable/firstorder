@@ -5,7 +5,7 @@
 import * as cards from "firstorder/api/cards";
 import * as feed from "firstorder/api/feed";
 import type { AskPut, CardView } from "firstorder/contracts/card-view";
-import type { Answered, Refused } from "firstorder/contracts/committed";
+import type { Answered, Committed, Refused } from "firstorder/contracts/committed";
 import type { FeedItem } from "firstorder/contracts/feed";
 import type { Refusal } from "firstorder/contracts/refusal";
 import { type Credentials, Unanswered } from "firstorder/send";
@@ -48,21 +48,17 @@ export function written({ error }: { readonly error: Refusal }): RefusalDrawn {
   };
 }
 
-/** Reads every line about a card, a page of the feed at a time, or gives the refusal of the page that was refused. */
-export async function linesOf(
+/** Reads the feed a page at a time, every line of it or those about one card, to the first line that is `enough`, with it, or to the last; or gives the refusal of the page that was refused. */
+async function linesUntil(
+  enough: (line: FeedItem) => boolean,
   credentials: Credentials,
-  org: string,
-  card: string,
+  at: { readonly org: string; readonly ofCard?: string },
 ): Promise<FeedItem[] | RefusalDrawn> {
   const lines: FeedItem[] = [];
   let after: number | undefined;
   for (;;) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- a page says where the next one begins
-    const page = await feed.read(credentials, {
-      org,
-      ofCard: card,
-      ...(after === undefined ? {} : { after }),
-    });
+    const page = await feed.read(credentials, { ...at, ...(after === undefined ? {} : { after }) });
     if ("ok" in page) {
       return written(page);
     }
@@ -71,6 +67,9 @@ export async function linesOf(
     for await (const { item, end } of page) {
       if (item !== undefined) {
         lines.push(item);
+        if (enough(item)) {
+          return lines;
+        }
       }
       why = end?.why ?? why;
       after = end?.after ?? after;
@@ -79,6 +78,29 @@ export async function linesOf(
       return lines;
     }
   }
+}
+
+/** Reads every line about a card, or gives the refusal of the page that was refused. */
+export function linesOf(
+  credentials: Credentials,
+  org: string,
+  card: string,
+): Promise<FeedItem[] | RefusalDrawn> {
+  return linesUntil(() => false, credentials, { org, ofCard: card });
+}
+
+/** Returns whether a line of the feed is about a card. The others are the organisation's own, as that of its making. */
+function isWork({ card }: FeedItem): boolean {
+  return card !== undefined;
+}
+
+/** Reads the feed to its first line about a card, and returns whether it has one that its reader may read; or gives the refusal of the page that was refused. */
+export async function anyWork(
+  credentials: Credentials,
+  org: string,
+): Promise<boolean | RefusalDrawn> {
+  const lines = await linesUntil(isWork, credentials, { org });
+  return Array.isArray(lines) ? lines.some((line) => isWork(line)) : lines;
 }
 
 /**
@@ -139,6 +161,11 @@ export function unanswered(error: unknown): RefusalDrawn {
   throw error;
 }
 
+/** Returns the last line that a command wrote. */
+function lastOf({ seqs }: Committed): number {
+  return Math.max(0, ...seqs);
+}
+
 /**
  * Returns what sends the commands of one page. Whoever mounts the page makes it once, and hands it to each
  * reading: a command that no answer came to, or whose refusal says that it is worth trying again, may have
@@ -148,8 +175,11 @@ export function unanswered(error: unknown): RefusalDrawn {
  * Whatever goes wrong ends as a refusal, and nothing is thrown: the reader pressed, and is told only by what
  * the act ends as, so that a fault thrown there would reach nobody. A reading does otherwise, as
  * `unanswered` says.
+ *
+ * A page that is kept right gives what it does once an act is written, `shows`, with the act's last line: it reads
+ * again, and the act is done as that ends, so that its mark stands until the page shows what it wrote.
  */
-export function sender(): Send {
+export function sender(shows?: (line: number) => Promise<void>): Send {
   const kept = new Map<string, string>();
   return async (command, to, sent, call) => {
     try {
@@ -161,7 +191,11 @@ export function sender(): Send {
       if (answer.ok || !answer.error.retryable) {
         kept.delete(says);
       }
-      return answer.ok ? "done" : written(answer);
+      if (!answer.ok) {
+        return written(answer);
+      }
+      await shows?.(lastOf(answer.result));
+      return "done";
     } catch (error) {
       return { message: error instanceof Error ? error.message : String(error) };
     }

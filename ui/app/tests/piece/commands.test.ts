@@ -23,13 +23,7 @@ import {
 } from "../helpers/card.ts";
 import { AT, CREDENTIALS, read } from "../helpers/read.ts";
 import { serve } from "../helpers/serve.ts";
-import {
-  askedCard,
-  lacking as lackingOfOverview,
-  listed,
-  waiting,
-  working,
-} from "../helpers/work.ts";
+import { askedCard, listed, waiting, working } from "../helpers/work.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -314,7 +308,10 @@ const OF_A_PIECE: Readonly<
 
 /** Every act of Overview that is a command, each on an ask that waits there. */
 const OF_OVERVIEW: Readonly<
-  Record<Exclude<keyof OverviewActs, "raise" | "passOn">, (acts: OverviewActs) => Promise<unknown>>
+  Record<
+    Exclude<keyof OverviewActs, "raise" | "passOn" | "write">,
+    (acts: OverviewActs) => Promise<unknown>
+  >
 > = {
   answer: (acts) => acts.answer("1", "night"),
   accept: (acts) => acts.accept("2"),
@@ -351,8 +348,9 @@ async function onOverview(revision: number, send: Send) {
     }),
   );
   serve(working({ cards: [listed(1, "platform", "working")], asks }));
-  const day = await overviewOf(CREDENTIALS, AT, send, lackingOfOverview());
-  return day.kind === "drawn" ? unanswered(OF_OVERVIEW, day.port.acts) : [];
+  const nothing = vi.fn<() => void>();
+  const day = await overviewOf(CREDENTIALS, send, nothing).calls.whole(nothing);
+  return day.kind === "read" ? unanswered(OF_OVERVIEW, day.facts.acts) : [];
 }
 
 /**

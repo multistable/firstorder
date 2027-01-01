@@ -14,6 +14,8 @@ export interface Held {
   readonly all: boolean;
   /** The first ask that a press of the reader's brought in, which takes the focus. */
   readonly brought: Asked["ask"] | undefined;
+  /** The asks that stood round the one that the reader answered last, the nearest first, those after it before those ahead of it: once it is gone, the first of them that is still there takes the focus that it had. */
+  readonly next?: readonly Asked["ask"][];
 }
 
 /** What the page holds at first. */
@@ -29,7 +31,12 @@ export interface Drawn {
   readonly holding: Holding<Held, ActPlace>;
 }
 
-/** Returns whether something waits for the reader. */
+/** Returns whether something waits for the reader, whether the page has its words or not. */
 export function waits({ stands }: OverviewPort): boolean {
-  return stands.kind === "today" && stands.asks.length > 0;
+  return stands.kind === "today" && (stands.asks.length > 0 || stands.unsaid === true);
+}
+
+/** Returns whether the server is out of reach. */
+export function isAway({ inForce }: OverviewPort): boolean {
+  return inForce?.kind === "out-of-reach";
 }

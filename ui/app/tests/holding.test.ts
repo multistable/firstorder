@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// What a page holds between two ports, and how it takes an act: `useHolding`, as React runs it; and the acts
-// that stand together as buttons, in their places.
+// What a page holds whatever port it is given, and how it takes an act: `useHolding`, as React runs it; and the
+// acts that stand together as buttons, in their places.
 import { afterEach, expect, test, vi } from "vitest";
 
 import { Buttons, type Holding, useHolding } from "../src/shell/holding.tsx";
@@ -31,7 +31,7 @@ interface Page {
 /** Opens the page, with nothing written and the step shut. */
 async function opened(): Promise<Page> {
   const { now } = await running(
-    (port: object) => useHolding<Held, ActPlace>(port, { words: "", step: false, why: "" }),
+    () => useHolding<Held, ActPlace>({ words: "", step: false, why: "" }),
     {},
   );
   return {

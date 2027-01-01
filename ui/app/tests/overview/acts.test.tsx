@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // What each press of Overview does: one call of its port, or something that opens on the page.
+import type { ReactNode } from "react";
 import { expect, test, vi } from "vitest";
 
 import { Body } from "../../src/pages/overview/body.tsx";
-import { type ActPlace, AT_FIRST, type Held } from "../../src/pages/overview/drawn.ts";
+import { type ActPlace, AT_FIRST, type Drawn, type Held } from "../../src/pages/overview/drawn.ts";
 import { offline, today, unfolded } from "../../src/pages/overview/invented.ts";
 import { partsAs } from "../helpers/markup.ts";
 import { framed, still } from "../helpers/overview.tsx";
@@ -130,17 +131,65 @@ test("the press under the asks brings in the rest, and puts them back", () => {
 });
 
 /**
- * A press whose next step no signed board of Overview draws does nothing: Ask for changes, and Edit.
+ * A press that opens where the reader writes is one call of the port, and no act: Ask for changes, and Edit.
  *
  * Scenario: each is taken once, Edit once every ask is drawn.
  *
  * Expected behavior:
- * - neither calls anything of the port, nor changes what the page holds.
+ * - each calls what the port gives for it, with its own ask; nothing is taken, and the page holds what it did.
  */
-test("Ask for changes and Edit do nothing yet", () => {
-  const nothing = { calls: [], taken: [], changes: [] };
+test("Ask for changes and Edit open what the port gives for them", () => {
+  expect([take("Ask for changes"), take("Edit", unfolded)]).toEqual([
+    { calls: [["write", "postgres-revision-4"]], taken: [], changes: [] },
+    { calls: [["write", "currency-reply"]], taken: [], changes: [] },
+  ]);
+});
 
-  expect([take("Ask for changes"), take("Edit", unfolded)]).toEqual([nothing, nothing]);
+/** Returns the page with the asks of the ordinary day that are left once some are gone, as the answer to one leaves it. */
+function after(answered: string, gone: readonly string[]): ReactNode {
+  const { holding, taken } = told<Held, ActPlace>(AT_FIRST);
+  press(Body({ port: today, width: "desk", holding }), answered);
+  const [, , spent] = taken[0] ?? [];
+  const { stands } = today;
+  const asks = stands.kind === "today" ? stands.asks.filter(({ ask }) => !gone.includes(ask)) : [];
+  const port: Drawn["port"] = { ...today, stands: { kind: "today", asks, projects: [] } };
+  return Body({ port, width: "desk", holding: still({ ...AT_FIRST, ...spent }) });
+}
+
+/**
+ * Once the reader's own answer took its ask away, the next one has the focus.
+ *
+ * Scenario: the first ask of the ordinary day is answered and gone; the third, the last that is drawn; the second,
+ * as somebody else answered the third meanwhile; and the last of all. Then the only ask of the day is answered.
+ *
+ * Expected behavior:
+ * - the ask that takes the place of the one that is gone has the focus: the next after it that is still there,
+ *   and else the nearest before it;
+ * - where none is left the words that nothing needs the reader have it.
+ */
+test("the ask after one that was answered has the focus once it is gone", () => {
+  const all = ["limits-sign-off", "postgres-revision-4", "workers-budget", "refunds-day"];
+  const last = ["currency-reply", "limits-pull-request"];
+  const focus = [
+    after("Sign off", all.slice(0, 1)),
+    after("Raise to $250", all.slice(2, 3)),
+    after("Accept", all.slice(1, 3)),
+    after("Raise to $250", [...all.slice(2), ...last]),
+  ].map((page) => focusedIn(page, "k-item-body"));
+  const none = after("Sign off", [...all, ...last]);
+
+  expect(focus).toEqual([
+    [true, false, false],
+    [false, false, true],
+    [false, true, false],
+    [false, true],
+  ]);
+  expect(focusedIn(none, "k-text-m now")).toEqual([true]);
+  expect(focusedIn(Body({ port: today, width: "desk", holding: still() }), "k-item-body")).toEqual([
+    false,
+    false,
+    false,
+  ]);
 });
 
 /**

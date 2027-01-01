@@ -2,22 +2,26 @@
 // What the ports of the pages share: the facts of the frame round each, an answer that a question offers,
 // with the press that a page draws an answer as, and how an act ends.
 import type { ButtonLook } from "firstorder-kit/action";
+import type { Addresses } from "firstorder-kit/frame";
 import type { RefusalDrawn } from "firstorder-kit/refusal";
 
 /** What every page's port gives its frame. */
 export interface FramePort {
-  readonly organisation: string;
-  /** The name of the person who reads the page. */
-  readonly reader: string;
+  /** The organisation's name, or nothing until the server said whose page it is. */
+  readonly organisation: string | undefined;
+  /** The name of the person who reads the page, or their address where they have none; nothing until the server said who they are. */
+  readonly reader: string | undefined;
   /** The zone that instants are said in. */
   readonly zone: string;
   /**
-   * The instant by which a day is today and a wait has its length: when the port's facts were read, or a
-   * later one while the server is out of reach.
+   * The instant by which a day is today and a wait has its length: when the port's facts were last known to be
+   * right, or a later one while the server is out of reach.
    */
   readonly now: string;
-  /** Finds pieces by their key and their title. */
-  readonly search: (words: string) => Promise<readonly Found[] | RefusalDrawn>;
+  /** Where the bar leads, of a page whose bar leads elsewhere than to the pages that are built: the signed boards' leads to each. */
+  readonly leads?: Addresses;
+  /** Finds pieces by their key and their title. Absent where nothing finds one: the bar has no Search then. */
+  readonly search?: ((words: string) => Promise<readonly Found[] | RefusalDrawn>) | undefined;
   /** What is in force for everyone, where something is. */
   readonly inForce?: InForce;
   /** Reads what the page shows once more, which is a new port. Given where the page can be read again while it stands open. */
@@ -28,8 +32,12 @@ export interface FramePort {
 export type InForce =
   /** The organisation is paused, by the person named. */
   | { readonly kind: "paused"; readonly since: string; readonly by: string }
-  /** The server cannot be reached, and the page keeps what it last read (DS-COND-001). What `tryAgain` reads is a new port. */
-  | { readonly kind: "out-of-reach"; readonly read: string; readonly tryAgain: () => void };
+  /** The server cannot be reached, and the page keeps what it `read` last, at that instant, or has nothing to keep (DS-COND-001). What `tryAgain` reads is a new port. */
+  | {
+      readonly kind: "out-of-reach";
+      readonly read: string | undefined;
+      readonly tryAgain: () => void;
+    };
 
 /** A piece that a search found. */
 export interface Found {

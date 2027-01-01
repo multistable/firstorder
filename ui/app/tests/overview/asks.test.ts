@@ -4,24 +4,21 @@
 import type { Waiting } from "firstorder/contracts/asks-page";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { overviewOf } from "../../src/pages/overview/adapter/adapter.ts";
-import type { Lacking } from "../../src/pages/overview/adapter/lacking.ts";
-import type { Acts, Asked, OverviewPort } from "../../src/pages/overview/port.ts";
-import { type Reading, type Send, sender } from "../../src/shell/calls.ts";
+import { type Facts, overviewOf } from "../../src/pages/overview/adapter/adapter.ts";
+import type { Acts, Asked } from "../../src/pages/overview/port.ts";
+import type { Read } from "../../src/shell/again.ts";
+import { type Send, sender } from "../../src/shell/calls.ts";
 import type { Asked as Request } from "../helpers/card.ts";
 import { CREDENTIALS } from "../helpers/read.ts";
 import { serve } from "../helpers/serve.ts";
-import { askedCard, lacking, listed, waiting, working } from "../helpers/work.ts";
+import { askedCard, listed, waiting, working } from "../helpers/work.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** When the tests read the asks, and of which organisation. */
-const AT = { org: "quillmoor", now: "2026-12-10T14:20:00Z" };
-
-/** What a test gives a reading beside the asks: how many a page of their list holds, the card that has no brief, the page's sender, and what the adapter lacks. */
-interface Given extends Partial<Lacking> {
+/** What a test gives a reading beside the asks: how many a page of their list holds, the card that has no brief, and the page's sender. */
+interface Given {
   readonly most?: number;
   readonly unbriefed?: string;
   readonly send?: Send;
@@ -30,28 +27,29 @@ interface Given extends Partial<Lacking> {
 /** Reads a day on which one card is open and these asks wait, and returns what the reading gives and what was asked. */
 async function read(
   asks: readonly Waiting[],
-  { most = 100, unbriefed = "", send = sender(), ...given }: Given = {},
-): Promise<{ reading: Reading<OverviewPort>; asked: Request[] }> {
+  { most = 100, unbriefed = "", send = sender() }: Given = {},
+): Promise<{ reading: Read<Facts>; asked: Request[] }> {
   const cards = [listed(1, "platform", "working")];
   const asked = serve(working({ cards, asks, most, unbriefed }));
-  const reading = await overviewOf(CREDENTIALS, AT, send, lacking(given));
+  const nothing = vi.fn<() => void>();
+  const reading = await overviewOf(CREDENTIALS, send, nothing).calls.whole(nothing);
   return { reading, asked };
 }
 
-/** The day was not drawn, where the test reads its port. */
-class NotDrawn extends Error {}
+/** The day was not read, where the test asks for its facts. */
+class NotRead extends Error {}
 
-/** Returns the port of a reading. */
-function portOf(reading: Reading<OverviewPort>): OverviewPort {
-  if (reading.kind !== "drawn") {
-    throw new NotDrawn(reading.kind);
+/** Returns the facts of a reading. */
+function factsOf(reading: Read<Facts>): Facts {
+  if (reading.kind !== "read") {
+    throw new NotRead(reading.kind);
   }
-  return reading.port;
+  return reading.facts;
 }
 
 /** Returns the asks that a reading gives the page. */
-function asksOf(reading: Reading<OverviewPort>): readonly Asked[] {
-  const { stands } = portOf(reading);
+function asksOf(reading: Read<Facts>): readonly Asked[] {
+  const { stands } = factsOf(reading);
   return stands.kind === "today" ? stands.asks : [];
 }
 
@@ -98,8 +96,8 @@ const WANTS = [
  * Expected behavior:
  * - the question has its answers in their order, with the one that is recommended said so;
  * - the acceptance and the sign-off are each said to be what they are;
- * - each has the piece's key and title, its page's address, its project's id, when it was put and its
- *   words, and is named by the number of its line.
+ * - each has the piece's key and title, its project's id, when it was put and its words, and is named by the
+ *   number of its line. Its page is not built, so there is no address of it.
  */
 test.for(WANTS)("an ask that is %s is given with what it wants", async ([, asked, wants]) => {
   const { reading } = await read([asked]);
@@ -108,7 +106,7 @@ test.for(WANTS)("an ask that is %s is given with what it wants", async ([, asked
     {
       ask: "1",
       project: "platform",
-      thing: { kind: "piece", key: "QUI-1", title: "Move the billing store", href: "#QUI-1" },
+      thing: { kind: "piece", key: "QUI-1", title: "Move the billing store" },
       wants,
       asked: "2026-12-10T12:15:00Z",
       says: "Its checks passed.",
@@ -144,13 +142,42 @@ function wordless(): Waiting {
   return { ask: { ...rest, private: true } as NonNullable<Waiting["ask"]> };
 }
 
-/** What may wait that no signed board draws, or that the adapter does not give it. */
-const UNDRAWN: readonly (readonly [string, Waiting])[] = [
-  ["a trial", waiting(2, "trial")],
-  ["whether to pass on an agent's words", waiting(2, "held")],
-  ["an ask of a kind that the page does not know", waiting(2, "budget", { options: OPTIONS })],
+/** What may wait that the page has no press for, and what it is given of it. */
+const PRESSLESS = [
+  ["a question that offers no answer", waiting(2, "question"), { kind: "question", options: [] }],
+  ["a trial", waiting(2, "trial", { options: OPTIONS }), { kind: "question", options: [] }],
+  [
+    "an ask of a kind that the page does not know",
+    waiting(2, "budget", { options: OPTIONS }),
+    { kind: "question", options: [] },
+  ],
+  ["whether to pass on an agent's words", waiting(2, "held"), { kind: "held" }],
+] as const;
+
+/**
+ * An ask whose words can be read is never passed over, whatever it asks for.
+ *
+ * Scenario: a sign-off waits, and beside it one thing that the page has no press for: a question that words of
+ * the reader's own would answer; a trial, which says what may be answered; an ask of a kind that a newer server
+ * may know; and an agent's words that are held, which no command passes on.
+ *
+ * Expected behavior:
+ * - the page is given both, the second with its words, and with nothing to choose from;
+ * - it is not told that something waits whose words it does not have.
+ */
+test.for(PRESSLESS)("%s is given with its words, and no answer", async ([, asked, wants]) => {
+  const { reading } = await read([waiting(1, "signoff"), asked]);
+
+  expect(asksOf(reading)).toMatchObject([
+    { ask: "1", wants: { kind: "sign-off" } },
+    { ask: "2", says: "Its checks passed.", wants },
+  ]);
+  expect(factsOf(reading).stands).not.toHaveProperty("unsaid");
+});
+
+/** What may wait that the reader gets no words of. */
+const UNSAID: readonly (readonly [string, Waiting])[] = [
   ["an ask whose words are left out", wordless()],
-  ["a question that offers no answer", waiting(2, "question")],
   [
     "an ask that the server cannot read",
     { unreadable: { line: 2, why: "newer", card: askedCard(2) } },
@@ -159,20 +186,20 @@ const UNDRAWN: readonly (readonly [string, Waiting])[] = [
 ];
 
 /**
- * What waits and no signed board draws is said to be undrawn: it is never left out, and never made up.
+ * What waits and has no words for the reader has no row, and the day says that there is more than it draws.
  *
- * Scenario: a sign-off waits, and beside it one thing that no board of the page draws: a trial; an
- * agent's words that are held, which a board draws and no command passes on; an ask of a kind that a newer
- * server may know; a private one whose words are left out; a question with no answers to
- * choose from; one whose line the server does not read; and something of a sort that is not known at all.
+ * Scenario: a sign-off waits, and beside it one thing that the server gives no words of: a private ask whose words
+ * are left out; one whose line the server does not read; and something of a sort that is not known at all. Then
+ * that thing waits alone.
  *
  * Expected behavior:
- * - the day is said to be undrawn, and the sign-off is not given as all that waits.
+ * - the sign-off is given, and the other is not made up, but the page is told of it each time.
  */
-test.for(UNDRAWN)("a day on which %s waits is undrawn", async ([, asked]) => {
-  const { reading } = await read([waiting(1, "signoff"), asked]);
+test.for(UNSAID)("a day on which %s waits says that it is not all said", async ([, asked]) => {
+  const [both, alone] = [await read([waiting(1, "signoff"), asked]), await read([asked])];
 
-  expect(reading).toEqual({ kind: "undrawn" });
+  expect(factsOf(both.reading).stands).toMatchObject({ asks: [{ ask: "1" }], unsaid: true });
+  expect(factsOf(alone.reading).stands).toMatchObject({ asks: [], unsaid: true });
 });
 
 /**
@@ -213,33 +240,26 @@ const FOUR = [
  * Each act on an ask is one command, to the card that the ask stands on.
  *
  * Scenario: four asks wait, each on another card. The reader answers the first, accepts the second, signs
- * off the third and takes over the piece of the fourth; then the two acts are taken that no command is.
+ * off the third and takes over the piece of the fourth.
  *
  * Expected behavior:
  * - each of the four sends its own command to its own ask's card, under a key of its own, and is done;
  * - the acceptance names the revision of the card's brief, and not how many lines are about the card;
  * - the sign-off sets the check that a landing reads, and names the card's revision as it was read;
- * - the last two send nothing: they are what the caller gave, each with the ask that it is about.
+ * - the page is given no other act, so that it has no press for one that no command is.
  */
 test("each act is one command to the card of its ask", async () => {
-  const called: string[] = [];
-  const act = (name: string) => (ask: string) => {
-    called.push(`${name} ${ask}`);
-    return Promise.resolve("done" as const);
-  };
-  const { reading, asked } = await read(FOUR, { raise: act("raise"), passOn: act("pass on") });
-  const { acts } = portOf(reading);
+  const { reading, asked } = await read(FOUR);
+  const { acts } = factsOf(reading);
   asked.length = 0;
   const ended = await Promise.all([
     acts.answer("1", "night"),
     acts.accept("2"),
     acts.signOff("3"),
     acts.takeOver("4"),
-    acts.raise("3"),
-    acts.passOn("4"),
   ]);
 
-  expect(ended).toEqual(["done", "done", "done", "done", "done", "done"]);
+  expect(ended).toEqual(["done", "done", "done", "done"]);
   expect(asked.map(({ to, body }) => [to, body])).toEqual([
     [`${CARD(1)}/answer`, { ask: "k-1", option: "night" }],
     [`${CARD(2)}/accept`, { brief_revision: 3 }],
@@ -247,7 +267,7 @@ test("each act is one command to the card of its ask", async () => {
     [`${CARD(4)}/take`, {}],
   ]);
   expect(new Set(asked.map(({ key }) => key)).size).toBe(4);
-  expect(called).toEqual(["raise 3", "pass on 4"]);
+  expect(Object.keys(acts).toSorted()).toEqual(["accept", "answer", "signOff", "takeOver"]);
 });
 
 /** Each act on an ask by the ask's name, on an ask of a kind that a page may offer it at; and what it sends to the cards `c-1` and `c-9`, whose briefs stand at their second and their tenth revision. */
@@ -311,7 +331,7 @@ test.for(ACTS)(
   async ([, kind, act, sent]) => {
     const two = [1, 9].map((line) => waiting(line, kind, { ask: "k-1", options: OPTIONS }));
     const { reading, asked } = await read(two);
-    const { acts } = portOf(reading);
+    const { acts } = factsOf(reading);
     asked.length = 0;
     const ended = [await act(acts, "1"), await act(acts, "9")];
 
@@ -333,7 +353,7 @@ test.for(ACTS)(
  */
 test("an act that no ask of the page takes sends nothing", async () => {
   const { reading, asked } = await read([waiting(1, "signoff")]);
-  const { acts } = portOf(reading);
+  const { acts } = factsOf(reading);
   asked.length = 0;
   const ended = [await acts.signOff("k-1"), await acts.accept("1")];
 
@@ -352,7 +372,7 @@ test("an act that no ask of the page takes sends nothing", async () => {
  */
 test("an acceptance on a card with no brief names the first revision", async () => {
   const { reading, asked } = await read([waiting(2, "acceptance")], { unbriefed: "c-2" });
-  const { acts } = portOf(reading);
+  const { acts } = factsOf(reading);
   asked.length = 0;
   await acts.accept("2");
 
@@ -374,13 +394,13 @@ test("an acceptance on a card with no brief names the first revision", async () 
  */
 test("a sign-off is refused where the card moved on since the page was read", async () => {
   const send = sender();
-  const before = portOf((await read([waiting(3, "signoff")], { send })).reading);
+  const before = factsOf((await read([waiting(3, "signoff")], { send })).reading);
   const moved = [waiting(3, "signoff", { card: { ...askedCard(3), revision: 44 } })];
   const first = serve(working({ asks: moved }));
   const refused = await before.acts.signOff("3");
   const { reading, asked } = await read(moved, { send });
   asked.length = 0;
-  const done = await portOf(reading).acts.signOff("3");
+  const done = await factsOf(reading).acts.signOff("3");
 
   expect(refused).toEqual({
     message:
@@ -410,12 +430,12 @@ test("a sign-off is refused where the card moved on since the page was read", as
  */
 test("an act that nothing answered keeps its key when the day is read again", async () => {
   const send = sender();
-  const before = portOf((await read(FOUR, { send })).reading);
+  const before = factsOf((await read(FOUR, { send })).reading);
   const lost = serve(() => "nothing");
   const silent = [await before.acts.signOff("3"), await before.acts.signOff("4")];
   const { reading, asked } = await read(FOUR, { send });
   asked.length = 0;
-  const { acts } = portOf(reading);
+  const { acts } = factsOf(reading);
   const done = [await acts.signOff("3"), await acts.signOff("4")];
 
   const refused = { message: "Nothing answered the call." };
