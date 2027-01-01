@@ -2,6 +2,7 @@
 //! How a server is called over TLS: whose word on its certificate is taken, and why what answered was not believed to be the server.
 
 use std::fmt::{self, Display, Formatter};
+use std::io;
 use std::sync::Arc;
 
 use rustls::crypto::CryptoProvider;
@@ -134,10 +135,10 @@ pub(crate) fn uncertified(url: &str, whence: &str) -> Stop {
 
 /// Why what answered over TLS is not believed to be the server, so that no call was sent to it. The same call meets each of these again, until a person mends the server, its address or the machine, so each is `usage`, and ends a pool's runner.
 ///
-/// Whatever else fails over TLS says nothing of who answered, and the same call may find the server a moment later, so it is no case of these and stays `away`: a connection that ends within the handshake, a handshake that takes longer than the call may, and every alert but the three of [`Unspoken`](Self::Unspoken) and the one of [`Name`](Self::Name), by one of which a server that is not well, or that is starting, may answer. One more, which is no case of these either, is told by [`asks_for_ours`].
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Unbelieved {
-    /// No authority that this machine trusts vouches for the certificate.
+/// Whatever else fails over TLS says nothing of who answered, and the same call may find the server a moment later, so it is no case of these and stays `away`: a connection that ends within the handshake, a handshake that takes longer than the call may, and every alert but the three of [`Unspoken`](Self::Unspoken) and the one of [`Name`](Self::Name), by one of which a server that is not well, or that is starting, may answer. One more is no case of these either: that a server asks its caller for a certificate of its own, which says nothing of whether the server is believed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unbelieved {
+    /// No authority whose word is taken vouches for the certificate.
     Authority,
     /// The certificate is for other names than the one that was called, or the server said itself, by the alert 112, that it holds none for that one: why, in the library's words, which say the names that the certificate holds, its alternative names alone.
     Name(String),
@@ -152,7 +153,33 @@ pub(crate) enum Unbelieved {
 impl Unbelieved {
     /// Returns why the call that `error` ended was sent to nobody, where that is why; none where it ended otherwise.
     pub(crate) fn read(error: &ureq::Error) -> Option<Self> {
-        let failed = under(error)?;
+        Self::of(under(error)?)
+    }
+
+    /// Returns why what answered was not believed, where `error`, by which another library's client ended, holds a failure of TLS that says so, or one of these; none where it holds neither. It is looked for under each failure in turn, and in what an [`io::Error`] holds, which the source of that passes over.
+    ///
+    /// It is to be asked of a handshake alone. A connection that stands may break by the same failures, once the server has heard a call, and nothing in them tells the two apart.
+    #[must_use]
+    pub fn within(error: &(dyn std::error::Error + 'static)) -> Option<Self> {
+        let mut next = Some(error);
+        while let Some(error) = next {
+            if let Some(failed) = error.downcast_ref() {
+                return Self::of(failed);
+            }
+            if let Some(why) = error.downcast_ref::<Self>() {
+                return Some(why.clone());
+            }
+            let held = error.downcast_ref().and_then(io::Error::get_ref);
+            next = match held {
+                Some(held) => Some(held),
+                None => error.source(),
+            };
+        }
+        None
+    }
+
+    /// Returns why what answered was not believed, where `failed` says so; none where it says nothing of who answered.
+    fn of(failed: &rustls::Error) -> Option<Self> {
         match failed {
             rustls::Error::InvalidCertificate(why) => Some(Self::shown(why, failed)),
             rustls::Error::NoCertificatesPresented => Some(Self::Certificate(failed.to_string())),
@@ -274,7 +301,7 @@ impl Unbelieved {
 }
 
 impl Display for Unbelieved {
-    /// Writes that what answered was not believed, and not why, which a caller is told by [`stop`](Self::stop).
+    /// Writes that what answered was not believed, and not why, which each case says and a caller words for where it called.
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         formatter.write_str("what answered over TLS is not believed to be the server")
     }

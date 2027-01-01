@@ -22,9 +22,6 @@ use crate::turn::{Running, Turn};
 /// The id of the tag that pauses a card, by which its state (of a card) is told apart from that of another tag that holds turns.
 const PAUSED: &str = "paused";
 
-/// The id of the tag that sets a card apart for a person to look at, told apart as [`PAUSED`] is.
-const QUARANTINED: &str = "quarantined";
-
 /// What is known of a card at one moment, from which it is told why the card waits.
 #[derive(Clone, Copy, Debug)]
 pub struct Known<'a> {
@@ -203,7 +200,6 @@ impl<'a> Known<'a> {
                 });
             }
             Reason::TurnsHeld => match self.hold() {
-                Some(tag) if tag.as_str() == QUARANTINED => CardState::Quarantined,
                 Some(tag) if tag.as_str() == PAUSED => CardState::Paused,
                 Some(tag) => CardState::HeldByTag(tag.clone()),
                 None => return Err(Unsaid::AtOdds),
@@ -222,12 +218,11 @@ impl<'a> Known<'a> {
         Ok((state, since))
     }
 
-    /// Returns the tag that is told of those that hold the card's turns: `quarantined` first, then `paused`, whose sentences say until when no agent works on the card and stay true while another tag holds it too; and else the first by its id, whose sentence says that one can work on it again once that tag is off.
+    /// Returns the tag that is told of those that hold the card's turns: `paused` first, whose sentence says until when no agent works on the card and stays true while another tag holds it too; and else the first by its id, whose sentence says that one can work on it again once that tag is off.
     fn hold(&self) -> Option<&'a TagId> {
         let holds = &self.situation.turns_held_by;
-        [QUARANTINED, PAUSED]
-            .into_iter()
-            .find_map(|id| holds.iter().find(|tag| tag.as_str() == id))
+        let mut ids = holds.iter();
+        ids.find(|tag| tag.as_str() == PAUSED)
             .or_else(|| holds.first())
     }
 
@@ -439,7 +434,6 @@ impl<'a> Known<'a> {
     fn rule(&self, state: &CardState) -> Option<String> {
         match state {
             CardState::Paused => Some(PAUSED.to_owned()),
-            CardState::Quarantined => Some(QUARANTINED.to_owned()),
             CardState::HeldByTag(tag) | CardState::NobodyAccepts(tag) => Some(tag.to_string()),
             CardState::AwaitsYes => match self.situation.gate {
                 Gate::Gated => self.detail.card_type.as_ref().map(ToString::to_string),

@@ -102,6 +102,57 @@ async fn a_persons_own_act_is_done_from_a_page_and_refused_to_their_laptop() {
     );
 }
 
+/// An admin pauses a card and resumes it from a page that they signed in from, and both stand in the log as theirs, through the page.
+///
+/// Scenario: Grace, the first admin of `acme`, is signed in from a browser. From a page she creates the card 1, pauses it, reads it, resumes it, and reads it again.
+///
+/// Expected behavior:
+/// - each is 200, and the card tells first that she paused it, through the page, and then no pause;
+/// - the log's last two lines are the tag `paused` put on and taken off, each through the page, by her actor.
+#[tokio::test]
+async fn an_admin_pauses_a_card_and_resumes_it_from_a_page() {
+    let cell = Cell::of("paused at a page").await;
+    let mut browser = Browser::default();
+    browser.signs_grace_in(&cell).await;
+    let read = format!("{}/{CARD}", cards_of("acme"));
+    let none = json!({});
+
+    let one = card(CARD, "main", &[]);
+    let created = sends(&mut browser, &cell, "1", &cards_of("acme"), &one);
+    let pause = sends(&mut browser, &cell, "2", &to("pause"), &none);
+    let paused = browser.sends(&cell, "GET", &read, &[OURS], "");
+    let resume = sends(&mut browser, &cell, "3", &to("resume"), &none);
+    let resumed = browser.sends(&cell, "GET", &read, &[OURS], "");
+    let lines = log(cell.test.as_ref().unwrap(), &acme()).await;
+    let admin = cell.admin;
+    cell.told().await;
+
+    for done in [&created, &pause, &paused, &resume, &resumed] {
+        assert_eq!(done.status(), 200, "{}", done.0);
+    }
+    let [hers, gone] = [paused, resumed].map(|read| read.json().1["result"]["paused"].clone());
+    assert_eq!(
+        [&hers["by"], &hers["via"], &gone],
+        [&json!(admin), &json!("page"), &Value::Null]
+    );
+    let [.., put_on, taken_off] = lines.as_slice() else {
+        panic!("a pause's line and a resume's: {lines:?}")
+    };
+    let wrote = [put_on, taken_off].map(|line| {
+        let line = json!(line);
+        json!([
+            line["kind"],
+            line["payload"]["tag"],
+            line["via"],
+            line["actor"]
+        ])
+    });
+    assert_eq!(
+        wrote,
+        ["tag.added", "tag.removed"].map(|kind| json!([kind, "paused", "page", admin]))
+    );
+}
+
 /// An engineer beside the people of the folder's own.
 const ADA: &str = r#"
 [[person]]

@@ -160,7 +160,7 @@ fn on_card(
         Command::Comment(comment) => words::comment(card, comment, caller, given),
         Command::EditComment(edit) => words::edit(card, edit, caller),
         Command::WithdrawComment(withdraw) => words::withdraw(card, withdraw, caller),
-        Command::Note(note) => words::note(note, caller, given),
+        Command::Note(note) => words::note(card, note, caller, given),
         Command::Tag(tag) => marks::tag(card, tag, caller, given),
         Command::Untag(untag) => marks::untag(card, untag, caller, given),
         Command::Pause(pause) => pausing::pause(card, pause, caller, given),

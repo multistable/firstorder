@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What each call of a cluster comes to where the cluster refuses it, and where no whole answer comes: the first is known to have done nothing, and of the second nothing is known.
+//! What each call of a cluster comes to where the cluster refuses it, where what answers is not believed to be the cluster, and where no whole answer comes: the first two are known to have done nothing, and of the third nothing is known. And what a start, a removal and a whole runner make of each.
 
 use std::time::Duration;
 
-use firstorder_runner::ClusterFailure;
-use firstorder_runner::testing::{ClusterInMemory, ClusterPlay};
+use client::{Stop, Unbelieved};
+use firstorder_runner::suite::PoolUnderTest as _;
+use firstorder_runner::testing::{Call, ClusterInMemory, ClusterPlay, ProgramOfAPool};
+use firstorder_runner::{ClusterFailure, Finished, Held, Launcher as _, Removed, Standing, Word};
+use serde_json::json;
 use tokio::time::Instant;
 use tracing::Level;
+use wire::Code;
 
+use super::suite::OverACluster;
 use super::{files, made, pool, session};
-use crate::logged::Kept;
-use crate::made::attempt;
+use crate::logged::{Kept, written};
+use crate::made::{attempt, claim, last_time, runner};
 
 /// Every call of a cluster, by the word that a failure of these tests names it with.
 const CALLS: [&str; 5] = [
@@ -201,9 +206,176 @@ async fn a_refusal_is_told_with_its_reason() {
     }
 }
 
+/// A call for which no connection was made to a cluster that is believed is told as one that was sent to nobody, and not as one that may have taken effect.
+///
+/// Scenario: what answers each call of a cluster shows a certificate that no authority vouches for.
+///
+/// Expected behavior:
+/// - each call fails as unbelieved, for want of an authority;
+/// - it was made once.
+#[tokio::test]
+async fn a_cluster_that_is_not_believed_is_told_from_one_that_is_away() {
+    for (call, failure, _) in failures(&ClusterPlay::Disbelieve).await {
+        let unbelieved = ClusterFailure::Unbelieved(Unbelieved::Authority);
+        assert_eq!(failure, unbelieved, "{call}");
+    }
+}
+
+/// A start that nothing was sent for fails, and is asked for no second time, since nothing of it can be there.
+///
+/// Scenario: card 1's claim is started, and what answers the call for its Job is not believed to be the cluster, which would take every call after that one.
+///
+/// Expected behavior:
+/// - the start fails, and the cluster was asked once;
+/// - it has nothing of the attempt.
+#[test]
+fn a_start_in_a_cluster_that_is_not_believed_fails_and_is_asked_for_once() {
+    let pool = OverACluster::default();
+    pool.cluster.play(vec![ClusterPlay::Disbelieve]);
+
+    let start = pool.launcher.start(&claim(1));
+
+    assert!(start.is_err(), "nothing was started");
+    assert_eq!(pool.cluster.asked().len(), 1);
+    assert_eq!(pool.cluster.paths(), Vec::<String>::new());
+}
+
+/// A cluster that is not believed ends a runner at its list, before it calls `claim`, since it could start nothing, and each of its calls would have its pool look alive; and a person is told what to look at.
+///
+/// Scenario: a runner registers and goes round, where card 1's attempt is offered, and what answers its first call of the cluster is not believed to be it. Its caller has it retire after that round.
+///
+/// Expected behavior:
+/// - the runner ended by itself with a refusal, `usage`, which says why the cluster is not believed and that nothing was sent, with the fix to see its address, its authority, whether its certificate has ended and the machine's clock;
+/// - the program was called to register it, and for nothing more;
+/// - after the line of a runner that checks no order, one line was written, at `warn`: the list failed, `unbelieved`.
+#[test]
+fn a_cluster_that_is_not_believed_ends_a_runner_before_its_claim() {
+    let pool = OverACluster::default();
+    pool.cluster.play(vec![ClusterPlay::Disbelieve]);
+    let program = ProgramOfAPool::new(runner().id);
+    program.offer(claim(1));
+    let mut words = [Word::GoOn, Word::Retire].into_iter();
+    let mut ended = None;
+
+    let lines = written(|| {
+        let rest = |_| words.next().unwrap();
+        ended = Some(runner().run(&program, &pool.launcher, last_time, rest));
+    });
+
+    let stop = Stop::new(
+        Code::Usage,
+        "What answered is not believed to be the cluster, and nothing was sent to it: no authority that the cluster gives its pods vouches for its certificate.",
+        "See that `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT` in the runner's pod are the address of the cluster's own API, with nothing before it that shows a certificate of its own; that `/var/run/secrets/kubernetes.io/serviceaccount/ca.crt` there holds the authority that signed that API's certificate; that this certificate has not ended, and have it renewed if it has; and that the clock of the pod's machine is right. Then start the runner again.",
+    );
+    assert_eq!(ended, Some(Finished::Refused(Box::new(stop))));
+    let calls = program.calls();
+    assert!(matches!(calls[..], [Call::Register(_)]), "{calls:?}");
+    let list = json!({
+        "level": "WARN", "event": "launcher.call", "outcome": "failed",
+        "call": "list", "code": "unbelieved", "message": "A call of the cluster failed.",
+    });
+    assert_eq!(lines[1..], [list]);
+}
+
+/// A list that failed otherwise ends no runner: where the cluster is away, or refused the call, the next list may go well, and the pool's claims are started then.
+///
+/// Scenario: card 1's attempt is offered to a runner whose first list is answered 503, as by a cluster that is busy; and to another, whose first is answered 403, as where its role is not there yet. Every call after it is answered. Its caller has each retire after two rounds.
+///
+/// Expected behavior:
+/// - each went on until its caller had it retire;
+/// - each started card 1's attempt, once.
+#[test]
+fn a_cluster_that_is_away_or_refuses_a_list_ends_no_runner() {
+    for (status, reason) in [(503, "ServiceUnavailable"), (403, "Forbidden")] {
+        let pool = OverACluster::default();
+        pool.cluster.play(vec![ClusterPlay::Refuse(status, reason)]);
+        let program = ProgramOfAPool::new(runner().id);
+        program.offer(claim(1));
+        let mut words = [Word::GoOn, Word::GoOn, Word::Retire].into_iter();
+        let rest = |_| words.next().unwrap();
+
+        let ended = runner().run(&program, &pool.launcher, last_time, rest);
+
+        assert_eq!(ended, Finished::Retired, "{status}");
+        assert_eq!(pool.started(attempt(1)), 1, "{status}");
+    }
+}
+
+/// A making that is refused once an earlier one was heard and its answer lost is no failed start: the Job is there, so it is read before anything is said, and the attempt is never handed back while it may begin.
+///
+/// Scenario: card 1's claim is started, where the cluster makes its Job and the answer is lost, and the same making, asked again, is refused, as where a role was taken away between the two.
+///
+/// Expected behavior:
+/// - the start succeeds;
+/// - the pool holds the attempt, which runs, and one session of it began.
+#[test]
+fn a_making_refused_after_a_lost_answer_is_no_failed_start() {
+    let pool = OverACluster::default();
+    pool.cluster.play(vec![
+        ClusterPlay::LoseTheAnswer,
+        ClusterPlay::Refuse(403, "Forbidden"),
+    ]);
+
+    let start = pool.launcher.start(&claim(1));
+
+    assert_eq!(start, Ok(()));
+    let first = Held {
+        attempt: attempt(1),
+        standing: Standing::Runs,
+    };
+    assert_eq!(pool.launcher.held(), Ok(vec![first]));
+    assert_eq!(pool.started(attempt(1)), 1);
+}
+
+/// Of removals that are asked for together, each that the cluster refused failed alone, one whose answer never came is waited for, and none is gone where what the pool holds could not be read.
+///
+/// Scenario: a pool holds the attempts of cards 1 to 3, which are removed together: where the list fails; and then where the removal of card 1's Job is refused, and the answer to card 2's is lost.
+///
+/// Expected behavior:
+/// - the first time, none is gone, each of the three failed, and the cluster was asked for one list and no removal;
+/// - the second time, card 1's failed, since the cluster refused it, and the other two are gone; and the pool holds card 1's alone.
+#[test]
+fn a_removal_that_is_refused_holds_back_no_other_that_was_asked_for_with_it() {
+    let pool = OverACluster::default();
+    let three = [1, 2, 3].map(attempt);
+    for card in 1..=3 {
+        pool.launcher.start(&claim(card)).unwrap();
+    }
+    let failed = |removed: &Removed| -> Vec<_> {
+        let failed = removed.unremoved.iter();
+        failed.map(|one| one.attempt).collect()
+    };
+    let before = pool.cluster.asked().len();
+
+    pool.cluster
+        .play(vec![ClusterPlay::Refuse(500, "InternalError")]);
+    let unread = pool.launcher.remove_all(&three, || true);
+    let asked = pool.cluster.asked().len() - before;
+    pool.cluster.play(vec![
+        ClusterPlay::Answer,
+        ClusterPlay::Answer,
+        ClusterPlay::Refuse(403, "Forbidden"),
+        ClusterPlay::LoseTheAnswer,
+    ]);
+    let refused = pool.launcher.remove_all(&three, || true);
+
+    assert_eq!(unread.gone, []);
+    assert_eq!(failed(&unread), three);
+    assert_eq!(asked, 1);
+    assert_eq!(refused.gone, [2, 3].map(attempt));
+    assert_eq!(failed(&refused), [attempt(1)]);
+    assert_eq!(
+        refused.unremoved[0].why.to_string(),
+        "The cluster refused the call with 403, `Forbidden`: The test says so."
+    );
+    let held = pool.launcher.held().unwrap();
+    let held: Vec<_> = held.iter().map(|one| one.attempt).collect();
+    assert_eq!(held, [attempt(1)]);
+}
+
 /// Each failure is a sentence for a person, who is told what to look at.
 ///
-/// Scenario: one failure of each kind is written, and a refusal both with the cluster's sentence and without it.
+/// Scenario: one failure of each kind is written, a refusal both with the cluster's sentence and without it, and one of a cluster that is not believed for each of three reasons: for want of an authority, for its days, and for what the library says.
 ///
 /// Expected behavior:
 /// - each is the sentence beside it.
@@ -226,6 +398,18 @@ fn each_failure_is_a_sentence_for_a_person() {
         (
             ClusterFailure::Away("it answered 503".to_owned()),
             "The cluster gave no answer to go by, and the call may have taken effect: it answered 503.",
+        ),
+        (
+            ClusterFailure::Unbelieved(Unbelieved::Authority),
+            "What answered is not believed to be the cluster, and nothing was sent to it: no authority that the cluster gives its pods vouches for its certificate.",
+        ),
+        (
+            ClusterFailure::Unbelieved(Unbelieved::Date),
+            "What answered is not believed to be the cluster, and nothing was sent to it: its certificate has ended, or has not begun, by this machine's clock.",
+        ),
+        (
+            ClusterFailure::Unbelieved(Unbelieved::Unspoken("no version is shared".to_owned())),
+            "What answered is not believed to be the cluster, and nothing was sent to it: no version is shared.",
         ),
         (
             ClusterFailure::NotWhole,

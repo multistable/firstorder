@@ -5,7 +5,7 @@ use firstorder_runner::testing::{ClusterInMemory, sessions};
 use firstorder_runner::{Making, Sessions};
 use serde_json::{Value, json};
 use wire::access::Kind;
-use wire::flow::WorkOrder;
+use wire::flow::{PoolSessions, WorkOrder};
 use wire::{Open, Sample};
 
 use super::{JOBS, NAME, held, labels, made, pool, session, session_of};
@@ -31,6 +31,7 @@ fn pod_of_the_job() -> Value {
         "nodeSelector": {"example.com/nodes": "sessions"},
         "tolerations": [
             {"key": "example.com/sessions", "operator": "Exists", "effect": "NoSchedule"},
+            {"key": "example.com/kept", "value": "yes"},
         ],
         "securityContext": {
             "runAsNonRoot": true,
@@ -38,7 +39,7 @@ fn pod_of_the_job() -> Value {
         },
         "containers": [{
             "name": "session",
-            "image": "registry.example/sessions/build",
+            "image": "registry.example/firstorder",
             "args": ["scripted-turn"],
             "workingDir": "/run/order",
             "env": [
@@ -70,10 +71,10 @@ fn pod_of_the_job() -> Value {
 
 /// An attempt's Job runs its session once, with no right in the cluster, and is never started again; it is named for its attempt, says which that is and of which kind by its labels, is given what the chart gives its kind, and waits for the attempt's Secret.
 ///
-/// Scenario: a runner of the pool `main` of `acme` makes the Job of card 1's attempt, a build that its order gives an hour, in a cluster that has nothing.
+/// Scenario: a runner of the pool `main` of `acme` makes the Job of card 1's attempt, a build that its order gives an hour, in a cluster that has nothing; and the chart gave a build no image of its own.
 ///
 /// Expected behavior:
-/// - the cluster was asked once, to make a Job in the pool's namespace, and the Job is this one, whole;
+/// - the cluster was asked once, to make a Job in the pool's namespace, and the Job is this one, whole: it runs the program's own image, as a scripted turn, and cannot write its root;
 /// - the runner is told that it was made.
 #[tokio::test]
 async fn an_attempts_job_runs_its_session_once() {
@@ -124,19 +125,16 @@ async fn an_attempts_job_runs_its_session_once() {
 
 /// What a session is given is its own kind's, an order of a kind that this release does not know has no session, and no session may run for longer than a turn may.
 ///
-/// Scenario: the Job of card 1's attempt is made for an order that investigates, where the chart was given nothing for every kind but what each must have; for one of a kind that is not known here; and for one that gives five hours.
+/// Scenario: the Job of card 1's attempt is made for an order that investigates, where the chart was given nothing for every kind but what each must have, and for an investigation an image of its own and a root that it may write; for one of a kind that is not known here; and for one that gives five hours.
 ///
 /// Expected behavior:
-/// - the first runs as the account and the image of an investigation, its label says so, and it has no Secret but its own, and no annotation, runtime class, node or taint of the chart's;
+/// - the first runs as the account and the image of an investigation, with no word to start it, so that the image's own command runs, and may write its root; its label says its kind, and it has no Secret but its own, and no annotation, runtime class, node or taint of the chart's;
 /// - the second has no session;
 /// - the third ends after four hours, on the Job and on its pod.
 #[tokio::test]
 async fn a_session_is_given_what_its_kind_is() {
     let bare = Sessions {
-        runtime_class: None,
-        node_selector: [].into(),
-        tolerations: Vec::new(),
-        annotations: [].into(),
+        values: PoolSessions::samples().remove(1),
         ..sessions()
     };
     let mut order = WorkOrder::samples().remove(0);
@@ -158,9 +156,12 @@ async fn a_session_is_given_what_its_kind_is() {
         .unwrap();
     let pod = &investigates["spec"]["template"]["spec"];
     assert_eq!(pod["serviceAccountName"], "the-investigate-account");
+    let container = &pod["containers"][0];
+    assert_eq!(container["image"], "registry.example/sessions/investigate");
+    assert_eq!(container.get("args"), None);
     assert_eq!(
-        pod["containers"][0]["image"],
-        "registry.example/sessions/investigate"
+        container["securityContext"]["readOnlyRootFilesystem"],
+        false
     );
     let labels = &investigates["metadata"]["labels"];
     assert_eq!(labels["firstorder-kind"], "investigate");

@@ -29,8 +29,6 @@ card.pause admin,maintainer,engineer - -
 card.redact admin,maintainer,engineer - personal
 card.tag_guarded admin,maintainer,engineer - personal
 card.verdict admin,maintainer,engineer owner personal,by_relation
-card.quarantine admin,maintainer,engineer - personal
-card.clear admin,maintainer,engineer - personal
 card.pass admin,maintainer,engineer - personal
 card.signoff admin addressee personal,by_relation
 card.withdraw admin owner,reporter personal,by_relation

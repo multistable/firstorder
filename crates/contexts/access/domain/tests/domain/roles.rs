@@ -37,8 +37,6 @@ const MAINTAINER: &[Permission] = &[
     Permission::CardRedact,
     Permission::CardTagGuarded,
     Permission::CardVerdict,
-    Permission::CardQuarantine,
-    Permission::CardClear,
     Permission::CardPass,
     Permission::PlanBrief,
     Permission::PlanAccept,
@@ -90,7 +88,7 @@ fn listed(words: &[&str]) -> String {
 /// Scenario: for each permission of the published list, in its order, the default roles that hold it, the relations that give it, and whether it is personal, of the configuration and given by a relation are written as the file writes a line.
 ///
 /// Expected behavior:
-/// - the lines are those of `roles.txt`, in its order: 74 of them, one for each permission.
+/// - the lines are those of `roles.txt`, in its order: 72 of them, one for each permission.
 #[test]
 fn every_permission_is_held_given_and_published_as_the_golden_file_says() {
     let golden: Vec<&str> = include_str!("roles.txt")
@@ -128,18 +126,18 @@ fn every_permission_is_held_given_and_published_as_the_golden_file_says() {
         })
         .collect();
 
-    assert_eq!(golden.len(), 74);
+    assert_eq!(golden.len(), 72);
     assert_eq!(judged, golden);
 }
 
 /// A board's role holds no permission that its board's maintainer lacks, so that a maintainer may give each one on their own board; and `admin` holds every permission.
 ///
-/// Scenario: the maintainer's set is compared with the 46 permissions that the published list gives a maintainer, written here, none of which a relation alone gives; each other board's role is compared with that list; then `admin`'s with the whole list.
+/// Scenario: the maintainer's set is compared with the 44 permissions that the published list gives a maintainer, written here, none of which a relation alone gives; each other board's role is compared with that list; then `admin`'s with the whole list.
 ///
 /// Expected behavior:
-/// - the maintainer holds those 46 and no other;
+/// - the maintainer holds those 44 and no other;
 /// - the engineer's, the reporter's, the viewer's and the guest's are each within them;
-/// - `admin` holds each of the 74 permissions.
+/// - `admin` holds each of the 72 permissions.
 #[test]
 fn a_maintainer_holds_what_each_board_role_holds_and_admin_holds_all() {
     let maintainer: BTreeSet<Permission> = MAINTAINER.iter().copied().collect();
@@ -154,7 +152,7 @@ fn a_maintainer_holds_what_each_board_role_holds_and_admin_holds_all() {
     ] {
         assert!(role.permissions().is_subset(&maintainer), "{role:?}");
     }
-    assert_eq!(DefaultRole::Admin.permissions().len(), 74);
+    assert_eq!(DefaultRole::Admin.permissions().len(), 72);
 }
 
 /// Each default role is listed once with its own id, as a grant names it, and each relation once, so that the golden file reads them all, a relation that gives nothing among them.

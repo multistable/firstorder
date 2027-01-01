@@ -143,6 +143,21 @@ fn a_removal_that_failed_leaves_the_attempt_held() {
     ));
 }
 
+/// Attempts that are removed together are each told as gone only where nothing of it runs.
+///
+/// Scenario: the suite's clause of that name, on the launcher for a machine.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[test]
+fn attempts_removed_together_are_gone_only_where_nothing_of_them_runs() {
+    suite::attempts_removed_together_are_gone_only_where_nothing_of_them_runs(
+        &OnThisMachine::staying(
+            "attempts_removed_together_are_gone_only_where_nothing_of_them_runs",
+        ),
+    );
+}
+
 /// Once a removal returned, nothing of its attempt runs.
 ///
 /// Scenario: the suite's clause of that name, on the launcher for a machine.

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A turn's lines, each as flow says it, written by the board in a unit of the platform's, and read by the engine as it advances the card. Here the test does by hand what a unit of the engine's does: it locks the card, folds its run, asks flow for the line of what happened, and hands the line to the board. In units of its own the engine writes the claim, that an attempt was heard to run, and the line of one that is gone, its loss or its turn's end, as it takes what arrived; and a turn's start, its stopping, its end where it is stopped or at its limit, and the card's hand-on, as it takes the card's step. Those units are in the files beside: a whole turn in `whole`, the ends that the engine decides in `stopping`, what follows the word of what ran an attempt that it has ended in `ended`, the lapse of a claim, which writes no line, in `lapsing`, what a card's pause does to its turn, asked over HTTP, in `paused`, the signature of each attempt's work order in `signed`, every order of a pool's calls, a lapse and a stop in `orders`, and what whoever asks why the card waits is told before each step in `why`.
+//! A turn's lines, each as flow says it, written by the board in a unit of the platform's, and read by the engine as it advances the card. Here the test does by hand what a unit of the engine's does: it locks the card, folds its run, asks flow for the line of what happened, and hands the line to the board. In units of its own the engine writes the claim, that an attempt was heard to run, and the line of one that is gone, its loss or its turn's end, as it takes what arrived; and a turn's start, its stopping, its end where it is stopped or at its limit, and the card's hand-on, as it takes the card's step. Those units are in the files beside: a whole turn in `whole`, the ends that the engine decides in `stopping`, what follows the word of what ran an attempt that it has ended in `ended`, the lapse of a claim, which writes no line, in `lapsing`, what a card's pause does to its turn, asked over HTTP, in `paused`, the signature of each attempt's work order in `signed`, what a turn's start says that its kind may read in `may_read`, every order of a pool's calls, a lapse and a stop in `orders`, and what whoever asks why the card waits is told before each step in `why`.
 
 mod ended;
 mod lapsing;
+mod may_read;
 mod orders;
 mod paused;
 mod signed;
@@ -17,7 +18,7 @@ use flow_domain::{
     gone_line, limit_line, start_line, stop_line,
 };
 use wire::Time;
-use wire::access::Kind;
+use wire::access::{Classification, Kind};
 use wire::board::CardId;
 use wire::flow::{
     AttemptClaimed, AttemptNumber, AttemptRef, Loss, Occasion, SessionNumber, Spend, TurnNumber,
@@ -57,12 +58,15 @@ fn line_of(run: &Run, happens: &Happens) -> Option<TurnLine> {
         Turn::Settled(ended) => panic!("no turn runs: {ended:?}"),
     };
     match happens {
-        Happens::Begins => Some(TurnLine::Started(start_line(&Begin {
-            turn,
-            session: SessionNumber::FIRST,
-            kind: Kind::Investigate,
-            occasion: Occasion::First,
-        }))),
+        Happens::Begins => Some(TurnLine::Started(start_line(
+            &Begin {
+                turn,
+                session: SessionNumber::FIRST,
+                kind: Kind::Investigate,
+                occasion: Occasion::First,
+            },
+            Classification::Restricted,
+        ))),
         Happens::Claimed(attempt) => claim_line(
             &run.turn,
             AttemptClaimed {

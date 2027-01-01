@@ -5,4 +5,4 @@ sessions:
   kinds:
     investigate:
       image:
-        digest: null
+        repository: registry.example/sessions/investigate

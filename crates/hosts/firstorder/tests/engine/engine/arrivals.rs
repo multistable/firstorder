@@ -156,6 +156,7 @@ fn started() -> Event {
         session: SessionNumber::FIRST,
         kind: Kind::Build.into(),
         occasion: Occasion::First.into(),
+        may_read: None,
     })
 }
 

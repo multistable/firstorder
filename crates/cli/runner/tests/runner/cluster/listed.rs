@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the list of a pool tells beside how each attempt stands: the Jobs that are no attempt's, and the pods whose session has not begun.
+//! What the list of a pool tells beside how each attempt stands: the Jobs that are no attempt's, the pods whose session has not begun, and the Jobs that have no pod.
 
 use firstorder_runner::testing::ClusterInMemory;
 use firstorder_runner::{AttemptSeen, Unbegun};
@@ -47,13 +47,14 @@ async fn a_job_that_is_no_attempts_is_passed_over_and_named() {
     assert_eq!(seen.passed_over, [NAME, "nightly", "self-test"]);
 }
 
-/// The list tells each pod whose session has not begun, by its name: that a machine took it, or that none did; and then whether its Job is there, which ends it, or is gone, so that a person must.
+/// The list tells each pod whose session has not begun, by its name: that a machine took it, or that none did; and then whether its Job is there, which ends it, or is gone, so that a person must. And it tells a Job that has no pod.
 ///
-/// Scenario: a pool has six attempts, each with its Job. Card 1's pod has said nothing; card 2's is said to have no machine; card 3's has one, and waits for its image; card 4's runs; card 5's has one, and the pod of its Job before, which is gone, has none; and card 6's has one, and was over before its session began. And beside them two pods whose Jobs are gone: card 7's, which has no machine, and card 8's, which has one.
+/// Scenario: a pool has six attempts, each with its Job. Card 1's pod has said nothing; card 2's is said to have no machine; card 3's has one, and waits for its image; card 4's runs; card 5's has one, and the pod of its Job before, which is gone, has none; and card 6's has one, and was over before its session began. And beside them two pods whose Jobs are gone: card 7's, which has no machine, and card 8's, which has one. And card 9's attempt has its Job, and no pod.
 ///
 /// Expected behavior:
 /// - the pods of cards 1 and 2 wait, and the older one of card 5's and that of card 7's are left;
 /// - those of cards 3 and 8 were taken;
+/// - the Job of card 9's is podless;
 /// - no other attempt has such a pod.
 #[tokio::test]
 async fn a_pod_whose_session_has_not_begun_is_told_with_its_attempt() {
@@ -80,12 +81,14 @@ async fn a_pod_whose_session_has_not_begun_is_told_with_its_attempt() {
         });
         cluster.put(&format!("{PODS}/left-{card}"), pod);
     }
+    made(&asked_by, 9).await;
 
     let mut seen = asked_by.held().await.unwrap().attempts;
 
     seen.sort_by_key(|one| one.held.attempt.card);
     let told = |one: &AttemptSeen| {
         let (how, pod) = match one.unbegun.clone()? {
+            Unbegun::Podless(job) => ("podless", job),
             Unbegun::Waits(pod) => ("waits", pod),
             Unbegun::Left(pod) => ("left", pod),
             Unbegun::Taken(pod) => ("taken", pod),
@@ -95,9 +98,19 @@ async fn a_pod_whose_session_has_not_begun_is_told_with_its_attempt() {
     let told: Vec<_> = seen.iter().map(told).collect();
     let waits = Some(("waits", false));
     let (left, taken) = (Some(("left", true)), Some(("taken", false)));
-    let without_its_job = Some(("taken", true));
+    let (without_its_job, podless) = (Some(("taken", true)), Some(("podless", false)));
     assert_eq!(
         told,
-        [waits, waits, taken, None, left, None, left, without_its_job]
+        [
+            waits,
+            waits,
+            taken,
+            None,
+            left,
+            None,
+            left,
+            without_its_job,
+            podless
+        ]
     );
 }
