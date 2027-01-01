@@ -5,18 +5,15 @@
 
 pub(crate) mod asking;
 
-use std::collections::BTreeMap;
-use std::num::NonZeroU32;
-
 use access_application::{
     Asker, Board, Card as Checked, Failure, Grants, Missing, Refused, Relation, Resource, Target,
 };
-use board_domain::{Asked, Author, Card, Standing, TurnsCard, asked, decide, guard};
-use board_ports::{Facts, Read};
+use board_domain::{Asked, Card, TurnsCard, asked, guard};
+use board_ports::Read;
 use serde_json::Value;
 use wire::access::{Caller, OrganisationId, Permission};
 use wire::board::{ActorId, BoardId, CardId, Command, Holder, SIGNOFF, Seq};
-use wire::{Code, Open, Refusal, Time};
+use wire::{Code, Open, Refusal};
 
 use crate::commit::Sender;
 use crate::judging::Judging;
@@ -49,7 +46,7 @@ impl<'a> Permitted<'a> {
         self.from
     }
 
-    /// Returns the line (of the log) that the turn which sent the command began by, as its own card holds it, which caused what the command writes where it cites no words: none of any other caller.
+    /// Returns the line (of the log) that the turn which sent the command began by, as its own card holds it, which caused what the command writes: none of any other caller.
     pub(crate) fn began(self) -> Option<Seq> {
         let mut cards = [self.card, self.own].into_iter().flatten();
         cards.find_map(|card| card.began(self.caller))
@@ -61,22 +58,6 @@ impl<'a> Permitted<'a> {
             reporter: own.reporter,
             owner: own.owner,
         })
-    }
-
-    /// Returns the sort of the author of the words that the command cites, where the card holds them.
-    pub(crate) fn cited(self, judging: &Judging) -> Option<Author> {
-        let comment = self.card?.comments.get(&named::cites(self.command)?)?;
-        Some(judging.author(&comment.author, &comment.via))
-    }
-
-    /// Returns the person whose words a turn cites: none for any other caller, who acts by their own right, and none where the words are no person's, or do not stand on the card.
-    fn cited_person(self, judging: &Judging) -> Option<ActorId> {
-        let by_a_turn = match self.cited(judging)? {
-            Author::Person(_) => door(self.caller) == Door::Turn,
-            Author::Agent | Author::Extension | Author::Platform => false,
-        };
-        let comment = self.card?.comments.get(&named::cites(self.command)?)?;
-        (by_a_turn && comment.standing == Standing::Stands).then_some(comment.author)
     }
 }
 
@@ -98,8 +79,6 @@ pub(crate) struct Checking<'a> {
     pub(crate) own: Option<&'a Read>,
     /// What was read of the card that a create says it grows out of, absent where the store holds no such card.
     pub(crate) from: Option<&'a Read>,
-    /// The unit's time.
-    pub(crate) now: Time,
 }
 
 /// The door that a caller comes by, as far as the check of a command asks.
@@ -107,7 +86,7 @@ pub(crate) struct Checking<'a> {
 enum Door {
     /// A connector's, which alone says that an ask reached its addressee.
     Connector,
-    /// A turn's, which may act by a person's words.
+    /// A turn's, which does no act that is a person's own.
     Turn,
     /// A laptop's, which does no act that is a person's own.
     Laptop,
@@ -136,7 +115,6 @@ pub(crate) async fn permitted<'a, Unit, G: Grants<Unit>>(
         read,
         own,
         from,
-        now: _,
     } = checking;
     let asking = Asking {
         judging,
@@ -183,7 +161,6 @@ pub(crate) async fn permitted<'a, Unit, G: Grants<Unit>>(
         organisation,
         caller,
         listed: &judging.listed,
-        cites: sent.cited_person(judging),
         board: asking.own.clone(),
     };
     let (unit, judged) =
@@ -191,7 +168,7 @@ pub(crate) async fn permitted<'a, Unit, G: Grants<Unit>>(
     let answer = match (judged, instead) {
         (Err(refused), _) if refused.missing == Missing::Resource => Err(hidden(&resource)),
         (Ok(()) | Err(_), Some((code, sentence))) => Err(Box::new(Refusal::new(code, sentence))),
-        (Err(refused), None) => Err(refusal(checking, sent, &refused)),
+        (Err(refused), None) => Err(refusal(caller, &refused)),
         (Ok(()), None) => newer.map_or(Ok(sent), Err),
     };
     let on = match &resource.target {
@@ -395,39 +372,33 @@ fn hidden(resource: &Resource) -> Box<Refusal> {
     }
 }
 
-/// Returns what the check's refusal `refused` answers whoever sent `sent`: `person_only` where the act is a person's own, which a laptop never does and a turn only by citing them; and `not_permitted` for anything else that no grant or relation gives whoever was judged, the caller or the person whose words a turn cites, or that the caller's credential does not hold. A turn whose cited words are no person's, or do not stand on the card, is refused as the board refuses the citation.
-fn refusal(checking: &Checking<'_>, sent: Permitted<'_>, refused: &Refused) -> Box<Refusal> {
+/// Returns what the check's refusal `refused` answers `caller`, who sent a command: `person_only` where the act is a person's own, which neither a laptop nor a turn ever does; and else what [`unpermitted`] says, where no grant or relation gives it them, or their credential does not hold it.
+fn refusal(caller: &Caller, refused: &Refused) -> Box<Refusal> {
     let permission = refused.permission;
-    let (own_act, why) = match refused.missing {
-        Missing::OwnAct => (true, String::new()),
-        Missing::Ceiling => (
-            door(sent.caller) == Door::Laptop && permission.personal(),
-            unheld(permission),
-        ),
+    let an_agents = match door(caller) {
+        Door::Laptop | Door::Turn => permission.personal(),
+        Door::Connector | Door::Other => false,
+    };
+    let own_act = match refused.missing {
+        Missing::OwnAct => true,
+        Missing::Ceiling => an_agents,
         Missing::Resource
         | Missing::OwnCard
         | Missing::NotLive
         | Missing::Grant
         | Missing::Exceeds
-        | Missing::Place => {
-            let cited = sent.cited_person(checking.judging);
-            let whose = cited.map_or("theirs", |_| "the person whose words they cite");
-            (false, ungranted(whose, permission))
-        }
+        | Missing::Place => false,
     };
-    if own_act {
-        return citation(checking, sent).unwrap_or_else(|| {
-            let sentence = format!(
-                "Only a person may do this, never an agent: `{permission}` is a person's own act."
-            );
-            let refusal = Refusal::new(Code::PersonOnly, &sentence);
-            Box::new(refusal.with_details(facts(refused).into_iter().collect()))
-        });
+    if !own_act {
+        return unpermitted(refused);
     }
-    not_permitted(refused, &why)
+    let sentence =
+        format!("Only a person may do this, never an agent: `{permission}` is a person's own act.");
+    let refusal = Refusal::new(Code::PersonOnly, &sentence);
+    Box::new(refusal.with_details(facts(refused).into_iter().collect()))
 }
 
-/// Returns what the check's refusal `refused` answers a caller who acts by their own right on what is no card, as the organisation's settings, a pool of its and a board as it is configured are, and from whom nothing that they named is hidden, since whoever asks says first that a board is: `not_permitted`, one refusal for each such act, those of a context above among them.
+/// Returns what the check's refusal `refused` answers a caller from whom nothing that they named is hidden, which whoever asks says first: `not_permitted`, one refusal for an act on a card that is no person's own, and for each on what is no card, as the organisation's settings, a pool of its and a board as it is configured are, those of a context above among them.
 #[must_use]
 pub fn unpermitted(refused: &Refused) -> Box<Refusal> {
     let why = match refused.missing {
@@ -438,7 +409,7 @@ pub fn unpermitted(refused: &Refused) -> Box<Refusal> {
         | Missing::OwnAct
         | Missing::Grant
         | Missing::Exceeds
-        | Missing::Place => ungranted("theirs", refused.permission),
+        | Missing::Place => ungranted(refused.permission),
     };
     not_permitted(refused, &why)
 }
@@ -448,9 +419,9 @@ fn unheld(permission: Permission) -> String {
     format!("their credential does not hold `{permission}`, whatever they are granted.")
 }
 
-/// Returns why a caller may not act where nothing of `whose` gives `permission`.
-fn ungranted(whose: &str, permission: Permission) -> String {
-    format!("no grant or relation of {whose} gives `{permission}` here.")
+/// Returns why a caller may not act where nothing of theirs gives `permission`.
+fn ungranted(permission: Permission) -> String {
+    format!("no grant or relation of theirs gives `{permission}` here.")
 }
 
 /// Returns what every refusal of the check tells a program: the step that refused, and the permission.
@@ -476,18 +447,4 @@ fn not_permitted(refused: &Refused, why: &str) -> Box<Refusal> {
         &format!("This caller may not do this: {why}"),
     );
     Box::new(refusal.with_details(facts(refused).into_iter().chain(more).collect()))
-}
-
-/// Returns the board's own refusal of the words that `sent` cites, where it cites some: the command decided as it stands, on given facts that no citation reads.
-fn citation(checking: &Checking<'_>, sent: Permitted<'_>) -> Option<Box<Refusal>> {
-    named::cites(sent.command)?;
-    let board = checking.judging.board(&sent.card?.board)?;
-    let facts = Facts {
-        today: BTreeMap::new(),
-        from_reporter: None,
-        cause: None,
-    };
-    let cited = sent.cited(checking.judging);
-    let given = checking.judging.given(board, NonZeroU32::MIN, facts, cited);
-    decide(sent.card, sent.command, sent.caller, &given, checking.now).err()
 }

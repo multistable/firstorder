@@ -77,7 +77,7 @@ fn the_card_is_offered_exactly_where_the_servers_fix_names_its_view() {
 ///
 /// Expected behavior:
 /// - the codes whose fix has the turn read its card are those for which the program offers `card show` of it, but for `no_turn`, which is offered it, and whose fix the endpoint words where it reads the address;
-/// - `no_such_move` and `not_an_owner` are among the first.
+/// - `no_such_move` and `no_card` are among the first.
 #[test]
 fn the_turns_card_is_offered_exactly_where_the_servers_fix_has_the_turn_read_it() {
     let attempt = json!({ "card": CARD, "turn": 1, "attempt": 1 });
@@ -94,7 +94,7 @@ fn the_turns_card_is_offered_exactly_where_the_servers_fix_has_the_turn_read_it(
         .collect();
 
     assert_eq!(apart, [(Code::NoTurn, false)]);
-    assert!(read(Code::NoSuchMove) && read(Code::NotAnOwner));
+    assert!(read(Code::NoSuchMove) && read(Code::NoCard));
 }
 
 /// Returns the words of each command of level 0 that `fix` quotes between backticks, and then of each of a higher level.

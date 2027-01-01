@@ -59,16 +59,18 @@ async fn a_token_is_asked_for_with_its_repositories_and_its_rights() {
     }
 }
 
-/// Each right that a token is asked with is one that the app asks for, at that level or above it, since the forge gives no token a right that the app was not given.
+/// Each right that a token is asked with is one that the app asks for, at that level or above it, since the forge gives no token a right that the app was not given; and none is the right to read an organisation's members, which the app asks for so that the forge says whose an installation is, and for nothing else.
 ///
 /// Scenario: a token is asked for with the rights to write, and with those to read alone; each right of the question is held to the manifest of the program's app, from which whoever runs the program registers one.
 ///
 /// Expected behavior:
+/// - the manifest asks to read the members, and no token does;
 /// - each right is asked for by the manifest, at the same level, or to write where the token only reads.
 #[tokio::test]
 async fn each_right_that_a_token_is_asked_with_is_one_that_the_app_asks_for() {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
     let app = manifest["default_permissions"].as_object().unwrap();
+    assert_eq!(app["members"], "read");
 
     for rights in [ForgeRights::Writing, ForgeRights::Reading] {
         let failed = answers("503 Service Unavailable", "", "");
@@ -76,6 +78,7 @@ async fn each_right_that_a_token_is_asked_with_is_one_that_the_app_asks_for() {
         assert!(mint(&tokens, rights).await.is_err(), "{rights:?}");
 
         let asked: Value = serde_json::from_str(&the_one_heard(&mut server).body).unwrap();
+        assert_eq!(asked["permissions"].get("members"), None, "{rights:?}");
         for (right, level) in asked["permissions"].as_object().unwrap() {
             let given = app.get(right).and_then(Value::as_str);
             assert!(
@@ -88,7 +91,7 @@ async fn each_right_that_a_token_is_asked_with_is_one_that_the_app_asks_for() {
 
 /// A token is taken only where the forge says that it opens the repositories that were asked for with the rights that were asked for, and nothing more and nothing less; any other is dropped, and whoever asked is told.
 ///
-/// Scenario: a token that only reads the repositories 11 and 42 is asked for, and the forge answers with a made-up token in place of each of these: with one right more; with one right to write where reading was asked; with one right less; with no word of its rights; with one repository more; with another in place of one; with one less; with none; with no word of its repositories; and with those that were asked for and the forge's word that it opens all of them. Last it answers twice with what was asked: with its word that the token opens those selected, and with no such word.
+/// Scenario: a token that only reads the repositories 11 and 42 is asked for, and the forge answers with a made-up token in place of each of these: with one right more; with the right to read an organisation's members, which the app has and no token is asked with; with one right to write where reading was asked; with one right less; with no word of its rights; with one repository more; with another in place of one; with one less; with none; with no word of its repositories; and with those that were asked for and the forge's word that it opens all of them. Last it answers twice with what was asked: with its word that the token opens those selected, and with no such word.
 ///
 /// Expected behavior:
 /// - each but the last two is not as asked;
@@ -112,6 +115,7 @@ async fn a_token_that_opens_anything_but_what_was_asked_is_dropped() {
     };
     let planted = [
         rights(&|rights| rights["issues"] = json!("read")),
+        rights(&|rights| rights["members"] = json!("read")),
         rights(&|rights| rights["contents"] = json!("write")),
         rights(&|rights| {
             rights.as_object_mut().unwrap().remove("checks");

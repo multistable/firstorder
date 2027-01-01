@@ -12,15 +12,12 @@ use super::{
     recording,
 };
 
-/// The id of a comment on the card.
-const COMMENT: &str = "0190f7a0-1d2b-7c3d-8e4f-5a6b7c8d9e0f";
-
 /// The commit that a proof's runs were on.
 const COMMIT: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 /// Each command of a card's evidence sends, by one call, the board's command that its line says, with each argument that the line gives, and prints the line but for a card's words.
 ///
-/// Scenario: a note under the key `k2` and at the revision 3; a check that failed, with every flag, at the revision 4, and one that passed, with its name and its state alone; and a waiver that cites a comment, under the key `k3`, and one that cites none, each of the card `ABC-1`, run against a server that answers each with what a command committed. Each note's text, check's detail and waiver's reason holds `Secret`. A line that gives no key makes `k1`.
+/// Scenario: a note under the key `k2` and at the revision 3; a check that failed, with every flag, at the revision 4, and one that passed, with its name and its state alone; and a waiver under the key `k3`, and one at the revision 5, each of the card `ABC-1`, run against a server that answers each with what a command committed. Each note's text, check's detail and waiver's reason holds `Secret`. A line that gives no key makes `k1`.
 ///
 /// Expected behavior:
 /// - each makes one call: its card, the board's command with the arguments of its line and no other, its key, and the revision expected, or none; a check and a waiver are said of the card itself;
@@ -51,12 +48,10 @@ fn a_command_of_a_cards_evidence_sends_what_its_line_says() {
             json!({"card": "ABC-1", "check": "acceptance/1", "state": "passed", "key": "k1"}),
         ),
         (
-            format!(
-                "card waive ABC-1 --check acceptance/2 --reason Secret3 --cites {COMMENT} --key k3"
-            ),
-            json!({"command": "waive", "args": {"check": "acceptance/2", "subject": "card", "reason": "Secret3", "cites": COMMENT}}),
+            "card waive ABC-1 --check acceptance/2 --reason Secret3 --key k3".to_owned(),
+            json!({"command": "waive", "args": {"check": "acceptance/2", "subject": "card", "reason": "Secret3"}}),
             ("k3", Value::Null),
-            json!({"card": "ABC-1", "check": "acceptance/2", "cites": COMMENT, "key": "k3"}),
+            json!({"card": "ABC-1", "check": "acceptance/2", "key": "k3"}),
         ),
         (
             "card waive ABC-1 --check acceptance/2 --reason Secret4 --expect 5".to_owned(),
@@ -103,7 +98,7 @@ fn card_proof_sends_what_ran_in_each_repository() {
 
 /// A command of a card's evidence that nothing answered is offered again as it was typed, under the key that the run made, but for a card's words, whose places placeholders hold; and the program takes the line that it offers.
 ///
-/// Scenario: `card note`, `card check` with a detail and an address, `card waive` with a citation, and `card proof` of one repository where nothing ran, each of the card `ABC-1` and with no key, run against a server that nothing answered; the run makes the key `k1`.
+/// Scenario: `card note`, `card check` with a detail and an address, `card waive`, and `card proof` of one repository where nothing ran, each of the card `ABC-1` and with no key, run against a server that nothing answered; the run makes the key `k1`.
 ///
 /// Expected behavior:
 /// - each is `away`, exit 7, and its first next action is the same line with a placeholder for each of the text, the detail, the reason and the entries, and with `--key k1`;
@@ -121,8 +116,8 @@ fn a_command_of_a_cards_evidence_is_offered_again_without_its_words() {
             "card check ABC-1 --check acceptance/1 --state failed --detail <detail> --url https://example.com/checks/1 --key k1".to_owned(),
         ),
         (
-            format!("card waive ABC-1 --check acceptance/2 --reason Secret --cites {COMMENT}"),
-            format!("card waive ABC-1 --check acceptance/2 --reason <reason> --cites {COMMENT} --key k1"),
+            "card waive ABC-1 --check acceptance/2 --reason Secret".to_owned(),
+            "card waive ABC-1 --check acceptance/2 --reason <reason> --key k1".to_owned(),
         ),
         (
             r#"card proof ABC-1 --entries [{"repository":"example/site","said":{"not_run":{"reason":"Secret"}}}]"#.to_owned(),
@@ -143,14 +138,13 @@ fn a_command_of_a_cards_evidence_is_offered_again_without_its_words() {
     }
 }
 
-/// A check that a line names by an empty name, and a comment that it cites by no id, are refused before any call, with what to give in their place.
+/// A check that a line names by an empty name is refused before any call, with what to give in its place.
 ///
-/// Scenario: `card check` and `card waive` of the card `ABC-1`, each with an empty name for its check and a card's words that hold `Secret`; and `card waive` that cites `s3cret`, which is no id, each run against a server that answers nothing.
+/// Scenario: `card check` and `card waive` of the card `ABC-1`, each with an empty name for its check and a card's words that hold `Secret`, each run against a server that answers nothing.
 ///
 /// Expected behavior:
 /// - each empty name is refused `bad_ref`, exit 6, with a fix that names `--check`, and prints its arguments but a card's words;
-/// - the comment is a wrong line, `usage`, exit 2, with its flag and `a UUID` under `argument` and `written`, by a sentence that names the flag alone and a fix that says where the card's view gives such an id, and prints no argument;
-/// - each offers `describe` alone, and holds neither `s3cret` nor `Secret`;
+/// - each offers `describe` alone, and holds no `Secret`;
 /// - no call is made.
 #[test]
 fn a_check_that_a_line_does_not_name_is_refused_before_any_call() {
@@ -169,15 +163,6 @@ fn a_check_that_a_line_does_not_name_is_refused_before_any_call() {
         (
             "card waive ABC-1 --check '' --reason Secret",
             unnamed.printing(json!({"card": "ABC-1", "check": ""})),
-        ),
-        (
-            "card waive ABC-1 --check acceptance/2 --reason Secret --cites s3cret",
-            RefusedLine::unwritten(
-                "card waive",
-                "--cites",
-                "a UUID",
-                ", as `card show` of the card gives it under `comments`",
-            ),
         ),
     ]);
 }

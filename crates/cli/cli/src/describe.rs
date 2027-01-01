@@ -73,6 +73,7 @@ fn whole(command: &Command) -> CommandWhole {
             name: flag.name.to_owned(),
             takes_value,
             required: flag.is_required(),
+            repeated: flag.is_repeated(),
             valid,
             written,
         }

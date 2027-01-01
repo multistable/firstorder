@@ -129,6 +129,17 @@ pub enum Away {
     Unreadable,
 }
 
+impl Away {
+    /// Returns its word, which a log line says and no caller is told.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Unreachable => "issuer_unreachable",
+            Self::Unreadable => "issuer_unreadable",
+        }
+    }
+}
+
 /// Why an identity token is not believed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Untrusted {
@@ -146,4 +157,20 @@ pub enum Untrusted {
     Signature,
     /// It says itself that it is a token of another use than to say who a person is.
     NotIdentity,
+}
+
+impl Untrusted {
+    /// Returns its word, which a log line says and no caller is told.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Unread => "token_unread",
+            Self::Unsigned => "token_unsigned",
+            Self::Method => "token_method",
+            Self::UnknownKey => "token_unknown_key",
+            Self::SeveralKeys => "token_several_keys",
+            Self::Signature => "token_signature",
+            Self::NotIdentity => "token_not_identity",
+        }
+    }
 }

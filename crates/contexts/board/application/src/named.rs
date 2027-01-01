@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use wire::access::Caller;
-use wire::board::{BoardId, CardId, Command, CommentId, Create, Split};
+use wire::board::{BoardId, CardId, Command, Create, Split};
 use wire::policy::Board;
 use wire::{Code, Refusal};
 
@@ -102,42 +102,6 @@ pub(crate) fn cards(caller: &Caller, card: CardId, command: &Command) -> BTreeSe
         cards.extend(split.pieces.iter().map(|piece| piece.card));
     }
     cards
-}
-
-/// Returns the comment that `command` cites, by the name that its arguments give it: a move's, an acceptance's, a decline's or a waiver's.
-pub(crate) const fn cites(command: &Command) -> Option<CommentId> {
-    match command {
-        Command::Move(moved) => moved.cites,
-        Command::Accept(accept) => accept.cites,
-        Command::Decline(decline) => decline.cites,
-        Command::Waive(waive) => waive.cites,
-        Command::Create(_)
-        | Command::Edit(_)
-        | Command::Close(_)
-        | Command::Reopen(_)
-        | Command::Split(_)
-        | Command::Take(_)
-        | Command::HandBack(_)
-        | Command::Assign(_)
-        | Command::SetOwner(_)
-        | Command::Comment(_)
-        | Command::EditComment(_)
-        | Command::WithdrawComment(_)
-        | Command::Note(_)
-        | Command::Tag(_)
-        | Command::Untag(_)
-        | Command::Pause(_)
-        | Command::Resume(_)
-        | Command::Link(_)
-        | Command::Unlink(_)
-        | Command::Attach(_)
-        | Command::Ask(_)
-        | Command::Answer(_)
-        | Command::WithdrawAsk(_)
-        | Command::ConfirmShown(_)
-        | Command::Check(_)
-        | Command::Proof(_) => None,
-    }
 }
 
 /// Returns the card that `command` says its card grows out of, where it is a create that says one.

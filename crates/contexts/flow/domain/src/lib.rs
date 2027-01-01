@@ -21,16 +21,16 @@ mod turn;
 pub use attempt::{Afterwards, Attempt, ClaimLine, KeptAttempt, LoggedAttempt, NotLive, live};
 pub use begin::Begin;
 pub use due::{
-    AGAIN_AT_LEAST_SECONDS, AGAIN_AT_MOST_SECONDS, DELIVERIES_GATHER_SECONDS, EffectId, EffectKind,
-    KeptEffect, Looked, READ_EVERY_MINUTES, Standing, TOLD_AFTER_SECONDS, TRY_SECONDS, again_at,
-    due_a_read, next_read,
+    AGAIN_AT_LEAST_SECONDS, AGAIN_AT_MOST_SECONDS, DELIVERIES_GATHER_SECONDS, EffectId, EffectKey,
+    EffectKind, KeptEffect, Looked, READ_EVERY_MINUTES, Standing, TOLD_AFTER_SECONDS, TRY_SECONDS,
+    again_at, due_a_read, next_read,
 };
 pub use lease::{LEASE_SECONDS, Lease, LeaseNumber, RENEW_SECONDS};
 pub use loss::{AfterLoss, counts, judge_loss};
 pub use news::{GATHERS_AT_MOST_SECONDS, GATHERS_FOR_SECONDS, News, Wake, news};
 pub use pool::{
     ClaimedAttempt, GoneAttempt, JudgedClaim, KeptPool, LAPSES_AFTER_MINUTES, Listing, Pause, Pool,
-    Proof, Runner, SILENT_AFTER_MINUTES, Slots, free_slots, judge_claim, lapses_at,
+    Proof, Runner, SILENT_AFTER_MINUTES, Slots, free_slots, judge_claim, lapses_at, pool_audience,
 };
 pub use run::{Follow, Follows, Owed, Run, fold};
 pub use session::Session;

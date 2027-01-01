@@ -41,8 +41,9 @@ mod repository {
     pub(crate) mod list;
 }
 mod serve;
-/// The commands that go on, beside `serve`: `up`, which serves, and `smoke`, which walks a card over a server that is up; the leaf's file of each stands in `src/serving/`.
+/// The commands of a server that is up, beside `serve`: `up`, which brings one up and serves, `smoke`, which walks a card over one, and `doctor`, which asks one whether it is there and whom it takes its caller for; the leaf's file of each stands in `src/serving/`.
 mod serving {
+    pub(crate) mod doctor;
     pub(crate) mod smoke;
     pub(crate) mod up;
 }
@@ -76,7 +77,8 @@ pub use read::{DevRead, FORGE_TOKEN_VARIABLE};
 pub use refused::Refused;
 pub use replay::DevReplay;
 pub use serve::{
-    IssuerGiven, ListenFlag, MAKES_ORDER_SIGNING_KEY, MAKES_SIGNING_KEY, Part, Serve, Serving,
+    IssuerGiven, ListenFlag, MAKES_ORDER_SIGNING_KEY, MAKES_SIGNING_KEY, POOL_ISSUER_NAME, Part,
+    Serve, Serving,
 };
 pub use serving::smoke::{Pace, Rested, Timer};
 pub use serving::up::{Start, UP};

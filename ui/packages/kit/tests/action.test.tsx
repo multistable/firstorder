@@ -39,6 +39,7 @@ const QUIET_AT_A_DESK = [
   "Link it",
   "Not this piece",
   "Try again",
+  "Read it again",
 ];
 
 /** The words of the quiet buttons that they draw on a phone. */
@@ -55,6 +56,7 @@ const QUIET_ON_A_PHONE = [
   "Link it",
   "Not this piece",
   "Try again",
+  "Read it again",
 ];
 
 /** The words of the filled buttons that the boards draw at both widths. */

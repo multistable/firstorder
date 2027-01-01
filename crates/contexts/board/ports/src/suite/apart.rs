@@ -245,7 +245,6 @@ pub async fn a_unit_of_another_organisation_is_misused<S: Stores>(stores: &S) {
     let nothing = Wanted {
         capped: None,
         from: None,
-        cites: None,
     };
 
     let mut refused = Vec::new();

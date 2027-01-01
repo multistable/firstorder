@@ -119,7 +119,6 @@ async fn boards_read(access: &Granted, judging: &Judging, caller: &Caller) -> Ve
         organisation: &organisation,
         caller,
         listed: &judging.listed,
-        cites: None,
         board: None,
     };
     let mut read = Vec::new();

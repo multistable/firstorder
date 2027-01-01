@@ -10,6 +10,7 @@
     "contents": "write",
     "deployments": "read",
     "issues": "read",
+    "members": "read",
     "metadata": "read",
     "pull_requests": "write",
     "statuses": "write"

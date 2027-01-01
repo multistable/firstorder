@@ -71,9 +71,8 @@
           "required": ["issuer", "client", "outside"],
           "properties": {
             "issuer": {
-              "description": "The issuer, by the name that it gives itself, character by character, as the document at its `/.well-known/openid-configuration` says it under `issuer`: an address of `https`, with no user, no query and no fragment. It is at port 443 and at no other: the front's network policy lets it out to `outside` at that port alone, since each port more would be one more way out for a front that was taken over.",
-              "type": "string",
-              "pattern": "^https://[A-Za-z0-9._-]+(:443)?(/[^?#\\s]*)?$"
+              "description": "The issuer that people sign in at.",
+              "$ref": "#/definitions/issuer"
             },
             "client": {
               "description": "The id by which the issuer knows the front, as a client with no secret. It is no secret itself.",
@@ -81,7 +80,7 @@
               "minLength": 1
             },
             "outside": {
-              "description": "The ranges that the front reaches over HTTPS, at port 443 alone, to ask the issuer: those of its host, and of each host that it names for its tokens and its keys. It has no default, since it is also what a front that was taken over reaches. None holds the node's metadata address.",
+              "description": "The ranges that the front reaches over HTTPS, at port 443 alone, to ask the issuer: those of its host, and of each host that it names for its tokens and its keys; and those of each issuer of `poolIssuers`, and of the host that it names for its keys. It has no default, since it is also what a front that was taken over reaches. None holds the node's metadata address.",
               "type": "array",
               "minItems": 1,
               "items": {
@@ -89,7 +88,18 @@
               }
             }
           }
+        },
+        "poolIssuers": {
+          "description": "The issuers whose word the front takes for which program calls it as a pool's runner, each once: of a pool that is kept with an issuer that is not among them, the front asks nobody, and takes no call. It is given only with `signIn`, whose `outside` holds their ranges too, since the front has no other way out. Where it is not given, each pool calls by its pool token.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/issuer"
+          }
         }
+      },
+      "dependencies": {
+        "poolIssuers": ["signIn"]
       }
     },
     "engine": {
@@ -343,6 +353,11 @@
         { "required": ["password"] },
         { "required": ["token"] }
       ]
+    },
+    "issuer": {
+      "description": "An issuer that the front asks, by the name that it gives itself, character by character, as the document at its `/.well-known/openid-configuration` says it under `issuer`: an address of `https`, with no user, no query and no fragment. It is at port 443 and at no other: the front's network policy lets it out to `front.signIn.outside` at that port alone, since each port more would be one more way out for a front that was taken over.",
+      "type": "string",
+      "pattern": "^https://[A-Za-z0-9._-]+(:443)?(/[^?#\\s]*)?$"
     },
     "secretKey": {
       "description": "One key of a Secret that exists, in the release's namespace, which the chart gives to the one workload that holds it, and to no other.",

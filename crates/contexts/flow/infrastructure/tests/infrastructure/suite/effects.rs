@@ -4,7 +4,7 @@
 use std::num::NonZeroU16;
 
 use firstorder_flow_infrastructure::{HISTORY, migrate};
-use flow_domain::{EffectId, EffectKind};
+use flow_domain::{EffectId, EffectKey};
 use flow_ports::suite::{self, ORGANISATION, Stores, at, card};
 use flow_ports::{Cell, Effects, Failure};
 use pg::{Failure as Postgres, TestDatabase, Unmigrated};
@@ -173,7 +173,7 @@ async fn an_effect_of_a_newer_kind_is_left_alone_and_one_that_does_not_read_is_c
         .await
         .unwrap();
     let unit = empty.begin(at(1, 0)).await;
-    let locked = effects.lock_effect(unit, card(1), EffectKind::ReadPulls);
+    let locked = effects.lock_effect(unit, EffectKey::ReadPulls(card(1)));
     let locked = locked.await.map(|(_, kept)| kept);
     let unread = effects.due_effects(at(1, 0), NonZeroU16::MIN).await;
     empty.remove().await.unwrap();

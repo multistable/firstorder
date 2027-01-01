@@ -97,7 +97,8 @@ impl Program {
             readers: self.both.attempts(),
         };
         let grace = SignedIn::Laptop(ActorId::numbered(GRACE));
-        parts.why(grace, &card.to_string()).await.unwrap()
+        let why = parts.why(grace, &card.to_string()).await;
+        why.unwrap().unwrap()
     }
 
     /// Returns the code of why `card` waits.
@@ -113,7 +114,7 @@ impl Program {
     }
 
     /// Creates a card in intake, and writes `lines` on it.
-    async fn card_of(&mut self, lines: fn(CardId) -> Vec<Line>) -> CardId {
+    async fn card_of(&mut self, lines: impl FnOnce(CardId) -> Vec<Line>) -> CardId {
         let card = self.created().await;
         self.seconds += 1;
         self.both.written(self.seconds, &lines(card)).await;

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The given facts that a unit reads for a decision, under the locks that it holds: a capped tag's count for the day, the reporter of the card that a new card grows out of, and the line that wrote the cited words.
+//! The given facts that a unit reads for a decision, under the locks that it holds: a capped tag's count for the day, and the reporter of the card that a new card grows out of.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use board_ports::{Facts, Failure, Wanted};
 use pg::Transaction;
 use uuid::Uuid;
-use wire::board::{ActorId, BoardId, CardId, CommentId, Seq, TagId};
+use wire::board::{ActorId, BoardId, CardId, TagId};
 use wire::log::Event;
 
 use crate::failures::{of, read};
-use crate::lines::{Readable, Row, creation, of_card, of_cards, parsed, readable};
-use crate::steps::{self, BOARD, CARD, TIME};
+use crate::lines::{Readable, Row, creation, of_cards, parsed, readable};
+use crate::steps::{self, BOARD, TIME};
 
 /// A UTC day in microseconds. Unix time counts no leap second, so each day is as long.
 const DAY: i64 = 86_400_000_000;
@@ -20,7 +20,7 @@ const DAY: i64 = 86_400_000_000;
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] before the time was read, for a count of a board that the unit has not locked, or for a comment on a card that it has not locked; [`Failure::Unread`] where a line of a kind and a shape that this program knows, which the reporter or the cause is read from, does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] before the time was read, or for a count of a board that the unit has not locked; [`Failure::Unread`] where a line of a kind and a shape that this program knows, which the reporter is read from, does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn facts(
     mut unit: Transaction,
     org: &str,
@@ -44,21 +44,9 @@ pub(crate) async fn facts(
         Some(card) => reporter(&mut unit, org, card).await?,
         None => None,
     };
-    let cause = match &wanted.cites {
-        Some((card, comment)) => {
-            if !unit.taken(CARD, &steps::card(*card)) {
-                return Err(Failure::Misused(
-                    "`facts` read a comment on a card that the unit has not locked.",
-                ));
-            }
-            cited(&mut unit, org, *card, comment).await?
-        }
-        None => None,
-    };
     let facts = Facts {
         today,
         from_reporter,
-        cause,
     };
     Ok((unit, facts))
 }
@@ -190,33 +178,4 @@ async fn reporter(
             }),
         Readable::Newer { kind: _, v: _ } => Ok(None),
     }
-}
-
-/// Returns the `seq` of the line of `card` that last wrote the words of `comment`: its comment, or its last edit. None where no line of the card writes them.
-async fn cited(
-    unit: &mut Transaction,
-    org: &str,
-    card: CardId,
-    comment: &CommentId,
-) -> Result<Option<Seq>, Failure> {
-    let mut cause = None;
-    for row in of_card(unit, org, card.as_uuid()).await? {
-        if let Readable::Entry(entry) = readable(row)?
-            && words(&entry.event) == Some(comment)
-        {
-            cause = Some(entry.seq);
-        }
-    }
-    Ok(cause)
-}
-
-/// Returns the comment whose words `event` writes, where it writes some: a comment, or its edit.
-const fn words(event: &Event) -> Option<&CommentId> {
-    if let Event::CommentAdded(added) = event {
-        return Some(&added.comment);
-    }
-    if let Event::CommentEdited(edited) = event {
-        return Some(&edited.comment);
-    }
-    None
 }

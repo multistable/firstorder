@@ -17,7 +17,7 @@ use crate::serve::{LOCAL, fresh};
 const STALE: &str = "Read the card again and decide on it as it stands; send what is still wanted under a new key, expecting the revision that its card view now shows.";
 
 /// Returns the built program with `words` against `server`, as the laptop of its organisation's first admin: the address where it listens and that admin's token, in `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, with no folder of settings of the machine's.
-pub(super) fn commanding(server: &Served, words: &[&str]) -> Command {
+pub(crate) fn commanding(server: &Served, words: &[&str]) -> Command {
     let mut command = program(words);
     command
         .env("FIRSTORDER_URL", format!("http://{}", server.listen))
@@ -33,14 +33,14 @@ pub(crate) fn commanded(server: &Served, words: &[&str]) -> (Option<i32>, Value)
 
 /// The card commands of the built program act on a served card: a create sent again under its key writes once, and a move or a link that expects the card's revision commits, while one that expects an older revision is refused `stale`, writing nothing.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; `card create` runs twice under the key `create-1`; `card show` reads the card by its id; `card move` moves it to `waiting_for_yes`, by its key, expecting the revision 1; `card link` links it to a pull, expecting the revision 1, then the revision 2; `card show` reads it again.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; `card create` runs twice under the key `create-1`; `card show` reads the card by its id; `card move` moves it to `waiting_for_yes`, by its key, expecting the revision 1; `card link` links it to a pull, expecting the revision 1, then the revision 3; `card show` reads it again. The policy lists an owner and no engineer.
 ///
 /// Expected behavior:
 /// - both creates exit 0 with one answer, and the card stands at the revision 1;
-/// - the move exits 0, at the revision 2, with `expect` 1 among its arguments;
+/// - the move exits 0, at the revision 3, with `expect` 1 among its arguments: it moves the card and gives it its engineer;
 /// - the first link is refused `stale`, exit 4, with the endpoint's fix, and `expect` 1 among its arguments;
-/// - the second link exits 0, at the revision 3;
-/// - the card is at the revision 3, in `waiting_for_yes`, with one link.
+/// - the second link exits 0, at the revision 4;
+/// - the card is at the revision 4, in `waiting_for_yes`, with one link.
 #[tokio::test]
 async fn the_card_commands_act_on_a_served_card_as_far_as_it_expects() {
     let test = fresh().await;
@@ -86,7 +86,7 @@ async fn the_card_commands_act_on_a_served_card_as_far_as_it_expects() {
         commanded(&server, &words)
     };
     let stale = link("1");
-    let linked = link("2");
+    let linked = link("3");
     let last = commanded(&server, &["card", "show", &card]);
     drop(server);
     test.remove().await.unwrap();
@@ -95,18 +95,18 @@ async fn the_card_commands_act_on_a_served_card_as_far_as_it_expects() {
     assert_eq!(created.1, again.1);
     assert_eq!(shown.1["result"]["revision"], 1, "{}", shown.1);
     assert_eq!(moved.0, Some(0), "{}", moved.1);
-    assert_eq!(moved.1["result"]["revision"], 2, "{}", moved.1);
+    assert_eq!(moved.1["result"]["revision"], 3, "{}", moved.1);
     assert_eq!(moved.1["args"]["expect"], 1, "{}", moved.1);
     assert_eq!(stale.0, Some(4), "{}", stale.1);
     assert_eq!(stale.1["error"]["code"], "stale", "{}", stale.1);
     assert_eq!(stale.1["fix"], STALE, "{}", stale.1);
     assert_eq!(stale.1["args"]["expect"], 1, "{}", stale.1);
     assert_eq!(linked.0, Some(0), "{}", linked.1);
-    assert_eq!(linked.1["result"]["revision"], 3, "{}", linked.1);
+    assert_eq!(linked.1["result"]["revision"], 4, "{}", linked.1);
     let view = &last.1["result"];
     assert_eq!(
         (&view["revision"], &view["role"]),
-        (&json!(3), &json!("waiting_for_yes")),
+        (&json!(4), &json!("waiting_for_yes")),
         "{view}"
     );
     assert_eq!(view["links"].as_array().map(Vec::len), Some(1), "{view}");
@@ -118,8 +118,8 @@ async fn the_card_commands_act_on_a_served_card_as_far_as_it_expects() {
 ///
 /// Expected behavior:
 /// - both moves under `move-1` are refused `stale`, exit 4, with one error;
-/// - both moves under `move-2` exit 0 with one result, at the revision 2;
-/// - the card is at the revision 2.
+/// - both moves under `move-2` exit 0 with one result, at the revision 3, since the move gives the card its engineer too;
+/// - the card is at the revision 3.
 #[tokio::test]
 async fn a_key_sent_again_with_another_expect_is_answered_from_its_receipt() {
     let test = fresh().await;
@@ -160,10 +160,10 @@ async fn a_key_sent_again_with_another_expect_is_answered_from_its_receipt() {
     assert_eq!(stale[0].1["error"], stale[1].1["error"]);
     for (exit, said) in &committed {
         assert_eq!(*exit, Some(0), "{said}");
-        assert_eq!(said["result"]["revision"], 2, "{said}");
+        assert_eq!(said["result"]["revision"], 3, "{said}");
     }
     assert_eq!(committed[0].1["result"], committed[1].1["result"]);
-    assert_eq!(shown.1["result"]["revision"], 2, "{}", shown.1);
+    assert_eq!(shown.1["result"]["revision"], 3, "{}", shown.1);
 }
 
 /// A command's query holds `expect` alone, at most once, with a whole number from 1: any other query is refused `bad_request` and writes nothing, while a create's query is not read.

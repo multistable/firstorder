@@ -153,7 +153,7 @@ fn ended(data: &Path) -> bool {
 /// Expected behavior:
 /// - each line is answered, and none asks her anything;
 /// - the card is shown, under her words;
-/// - the nouns of the program that the answers of the first run say are the six listed;
+/// - the nouns of the program that the answers of the first run say are the five listed;
 /// - the first stop ends the Postgres before it answers;
 /// - the second `up` listens at the same address, leaves the credentials file as it was, and the card is there.
 #[test]
@@ -185,7 +185,7 @@ fn a_newcomer_gets_from_an_empty_home_to_a_card() {
     let nouns: Vec<_> = met(&[said.clone(), created, shown, answer])
         .into_iter()
         .collect();
-    assert_eq!(nouns, ["card", "comment", "kind", "link", "owner", "role"]);
+    assert_eq!(nouns, ["card", "kind", "link", "owner", "role"]);
     assert!(gone, "the first stop ends the Postgres");
     assert_eq!(again["address"], said["address"]);
     assert!(

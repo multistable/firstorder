@@ -10,6 +10,7 @@ use firstorder_access_infrastructure::OpenIdIssuer;
 use firstorder_access_infrastructure::testing::issuer::StandIn;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, copy, copy_bidirectional};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::time::Instant;
 
 /// A gate before the stand-in: an address of its own, where each question waits until the test lets it through.
 pub(crate) struct Gate {
@@ -88,8 +89,13 @@ impl Question {
 
 /// Moves this test's clock on by `seconds`, and lets it run again: an answer of the stand-in takes real time.
 pub(crate) async fn later(seconds: u64) {
+    until(Instant::now() + Duration::from_secs(seconds)).await;
+}
+
+/// Moves this test's clock on to `instant`, which is to come, and lets it run again, as [`later`] does.
+pub(crate) async fn until(instant: Instant) {
     tokio::time::pause();
-    tokio::time::advance(Duration::from_secs(seconds)).await;
+    tokio::time::advance(instant - Instant::now()).await;
     tokio::time::resume();
 }
 

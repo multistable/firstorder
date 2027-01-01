@@ -11,11 +11,12 @@ use board_infrastructure::PostgresStore;
 use landing_application::ReceivingParts;
 use landing_infrastructure::deliveries::Secret;
 use pg::Database;
+use wire::Readiness;
 use wire::access::OrganisationId;
 
 use super::mounts::{addresses, mounted, unasked};
 use crate::serve::signing::{Keys, Signer};
-use crate::serve::{HEALTH, READY, SigningIn, router, sign_in};
+use crate::serve::{HEALTH, SigningIn, router, sign_in};
 
 /// The app's own table of its addresses, whose rows each open with a pattern.
 const TABLE: &str = include_str!("../../../../../../ui/app/src/shell/addresses.ts");
@@ -24,7 +25,7 @@ const TABLE: &str = include_str!("../../../../../../ui/app/src/shell/addresses.t
 type Deliveries = ReceivingParts<Secret, PostgresRoutes, fn(&OrganisationId) -> PostgresStore>;
 
 /// Returns the router that `serve` serves where its line names no secret of the forge's app and no issuer, whose stores and calls panic where they are asked for, since nothing here sends a request.
-fn whole() -> Router<Database> {
+pub(super) fn whole() -> Router<Database> {
     router(
         unasked,
         |_| panic!("a router is made without its calls"),
@@ -67,7 +68,7 @@ fn app(table: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// Returns what the program owes to mount: the address of each row of the table of the endpoints, those of signing in, its two paths of health, and its pages, which are the address of each row of `table` and the path of each embedded file but the index.
+/// Returns what the program owes to mount: the address of each row of the table of the endpoints, those of signing in, its two paths of health, its readiness at the one where its client asks it, and its pages, which are the address of each row of `table` and the path of each embedded file but the index.
 fn owed(table: &str) -> BTreeSet<String> {
     let files = FILES
         .iter()
@@ -75,7 +76,7 @@ fn owed(table: &str) -> BTreeSet<String> {
         .map(|file| format!("/{}", file.path));
     let mut owed = addresses();
     owed.extend(signing_in());
-    owed.extend([HEALTH, READY].map(|path| format!("get {path}")));
+    owed.extend([HEALTH, Readiness::PATH].map(|path| format!("get {path}")));
     owed.extend(
         app(table)
             .into_iter()

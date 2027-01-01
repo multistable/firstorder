@@ -2,7 +2,7 @@
 // The table of the app's addresses: which page stands at an address, and what the address holds.
 import { expect, test } from "vitest";
 
-import { ADDRESSES, addressed, pageAt } from "../src/shell/addresses.ts";
+import { ADDRESSES, addressed, askAt, askIn, pageAt } from "../src/shell/addresses.ts";
 
 /**
  * Every page of the app stands in the table at its address.
@@ -65,4 +65,45 @@ test("an address that no page has draws nothing", () => {
  */
 test("a key that is no escaped text is held as it stands", () => {
   expect(addressed("/pieces/50%")?.held).toEqual({ piece: "50%" });
+});
+
+/**
+ * The address of an ask is that of its piece's page, with the ask in the fragment.
+ *
+ * Scenario: the address of an ask is made, and that of one whose piece and id hold what an address escapes.
+ * Each is then read as a browser gives it, its path apart from its fragment.
+ *
+ * Expected behavior:
+ * - the first is the piece's own address, then `#` and the ask's id;
+ * - the path of each finds the page of its piece, and the fragment says the ask, both as they were given.
+ */
+test("the address of an ask is its piece's page, with the ask in the fragment", () => {
+  const asks = [
+    ["PLT-28", "k-2"],
+    ["PLT 28/a", "k#2 ?"],
+  ] as const;
+  const read = asks.map(([piece, ask]) => {
+    const { pathname, hash } = new URL(askAt(piece, ask), "http://127.0.0.1:1");
+    return [addressed(pathname)?.pattern, addressed(pathname)?.held, askIn(hash)];
+  });
+
+  expect(askAt("PLT-28", "k-2")).toBe("/pieces/PLT-28#k-2");
+  expect(read).toEqual(asks.map(([piece, ask]) => ["/pieces/:piece", { piece }, ask]));
+});
+
+/**
+ * A fragment that names no ask says none, and one that is no escaped text is held as it stands.
+ *
+ * Scenario: the fragment of an address is read that has none, one that is empty, and one that is cut short
+ * in an escape.
+ *
+ * Expected behavior:
+ * - the first two name no ask, and the third the text that it holds.
+ */
+test("a fragment that names no ask says none", () => {
+  expect(["", "#", "#50%"].map((fragment) => askIn(fragment))).toEqual([
+    undefined,
+    undefined,
+    "50%",
+  ]);
 });

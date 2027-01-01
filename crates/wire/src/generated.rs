@@ -21,8 +21,8 @@ use crate::log::{Entry, FeedAnswer, FeedPage};
 use crate::open::{FIELD_KEPT, KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::{Checked, PolicyWhole};
 use crate::{
-    CaseAnswers, Description, Envelope, Listing, Page, Problems, Readiness, Refused, Saying,
-    Served, SkillInstalled, SkillShown, Smoke, Unfinished, Up,
+    CaseAnswers, Description, Doctor, Envelope, Listing, Page, Problems, Readiness, Refused,
+    Saying, Served, SkillInstalled, SkillShown, Smoke, Unfinished, Up,
 };
 
 mod api;
@@ -95,6 +95,7 @@ pub fn generated() -> Vec<Generated> {
         Generated::of("contracts/serve-sayings.json", sayings()),
         Generated::of("contracts/up.json", answered::<Up>()),
         Generated::of("contracts/smoke.json", smoked()),
+        Generated::of("contracts/doctor.json", looked()),
         Generated::of("contracts/ready.json", schema::<Readiness>()),
         Generated::of("contracts/card-view.json", answered::<CardView>()),
         Generated::of("contracts/card-why.json", answered::<CardWhy>()),
@@ -243,6 +244,17 @@ fn smoked() -> Map<String, Value> {
     let mut root = schema::<Envelope<Smoke>>();
     let failed = coded("smoke_failed");
     detailed(&mut root, &failed, "Unfinished", schema::<Unfinished>());
+    own_bounded(&mut root);
+    said(root, KEPT)
+}
+
+/// Returns the schema of what `doctor` answers, with the `details` of its refusal `not_well`, and of the one, whatever its code, that says that a whole check read nothing, stated as `Doctor`, as its result is, and every definition bounded but the envelope's scalar, as [`own_bounded`] says. Any other refusal of the command's names no check, and its `details` are not stated.
+fn looked() -> Map<String, Value> {
+    let mut root = schema::<Envelope<Doctor>>();
+    let unread =
+        json!({"properties": {"details": {"required": ["checks"]}}, "required": ["details"]});
+    let found = json!({"anyOf": [coded("not_well"), unread]});
+    detailed(&mut root, &found, "Doctor", schema::<Doctor>());
     own_bounded(&mut root);
     said(root, KEPT)
 }

@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Words of a piece's page for its port's facts, each as the signed boards write it: who wrote, what a line
 // says, the money. The page's other words stand in the parts that draw them.
+import type { Off } from "../../shell/port.ts";
 import { clock, joined } from "../../shell/when.ts";
-import type { Author, Entry, Person, PiecePort, Standing, Turn } from "./port.ts";
+import type { Acts, Author, Entry, Person, PiecePort, Standing, Turn } from "./port.ts";
 
 /** Returns who a person is to the reader: `you`, or their name. */
 export function named({ name, you }: Person): string {
   return you ? "you" : name;
+}
+
+/** Returns why the reader may not take an act, which the page calls by a word, or nothing where they may: their role, and the act that it does not hold (DS-KIT-002). */
+export function unheld({ may }: PiecePort, act: keyof Acts, word: string): Off | undefined {
+  return may.holds[act] ? undefined : { cause: `Your role, ${may.role}, does not hold`, act: word };
 }
 
 /** Returns what a piece has spent of what it may, as `$6 of $30`. */
@@ -92,7 +98,7 @@ export function line(entry: Line): {
     case "saved":
       return { kind: "act", says: `The agent's last work is saved on the branch ${entry.branch}.` };
     case "quarantined":
-      return { kind: "act", says: "The platform stopped it" };
+      return { kind: "act", says: `${entry.by} put it aside` };
   }
 }
 

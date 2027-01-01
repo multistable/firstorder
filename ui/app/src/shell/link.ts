@@ -18,7 +18,7 @@ type Name<Pattern extends string> = Pattern extends `${string}:${infer First}/${
 export type WordsOf<Pattern extends string> = Readonly<Record<Name<Pattern>, string>>;
 
 /** Fills a pattern with the words that its address holds, each by its name there. */
-function filled(pattern: string, held: AddressWords): string {
+export function filled(pattern: string, held: AddressWords): string {
   return pattern
     .split("/")
     .map((name) => (name.startsWith(":") ? encodeURIComponent(held[name.slice(1)] ?? "") : name))

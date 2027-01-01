@@ -8,7 +8,7 @@ use std::io::Write;
 use std::process::Stdio;
 
 use serde_json::{Value, json};
-use wire::board::{ActorId, CommentId};
+use wire::board::ActorId;
 
 use landing::{AN_HOUR_IN, judged, open_pull, table};
 
@@ -144,41 +144,22 @@ fn actor(n: u8) -> ActorId {
     ActorId::numbered(n.into())
 }
 
-/// Returns the comment's id numbered `n`.
-fn comment(n: u8) -> CommentId {
-    CommentId::numbered(n.into())
-}
-
-/// Returns what the agent's table reads of a gated card that the program holds, in a live turn, with its brief at `brief`, no sign-off, no close and no citation, reported by actor 3.
+/// Returns what the agent's table reads of a gated card that the program holds, in a live turn, with its brief at `brief`, no sign-off and no close.
 fn facts(brief: Option<u32>) -> Value {
     json!({
         "gate": "gated", "attempt": "live", "holder": {"who": "program"}, "brief": brief,
-        "signoff": null, "closed_at": null, "cited": null, "reporter": actor(3),
-        "reopen_within_days": 14,
+        "signoff": null, "closed_at": null, "reopen_within_days": 14,
     })
 }
 
-/// Returns hand-made cases of the agent's table, each with its answer: a move that a row opens, a move that an owner's cited words allow, a move into dropped that the words of the card's owner allow, and every move out of intake of a gated card with no brief.
-fn move_cases() -> [(Value, Value); 4] {
+/// Returns hand-made cases of the agent's table, each with its answer: a move that a row opens, and every move out of intake of a gated card with no brief.
+fn move_cases() -> [(Value, Value); 2] {
     let now = "2026-12-19T12:00:00Z";
-    let mut cited = facts(Some(1));
-    cited["cited"] = json!({"comment": comment(30), "author": actor(5), "by": "owner"});
-    let mut owned = facts(Some(1));
-    owned["owner"] = json!(actor(6));
-    owned["cited"] = json!({"comment": comment(31), "author": actor(6), "by": "reporter"});
     let refused = |code: &str| json!({"refused": code});
     [
         (
             json!({"from": "waiting_to_start", "to": "working", "now": now, "facts": facts(Some(1))}),
             json!({"allowed": {}}),
-        ),
-        (
-            json!({"from": "waiting_for_yes", "to": "waiting_to_start", "now": now, "facts": cited}),
-            json!({"allowed": {"cites": comment(30)}}),
-        ),
-        (
-            json!({"from": "waiting_for_yes", "to": "dropped", "now": now, "facts": owned}),
-            json!({"allowed": {"cites": comment(31)}}),
         ),
         (
             json!({"from": "intake", "now": now, "facts": facts(None)}),
@@ -196,25 +177,10 @@ fn move_cases() -> [(Value, Value); 4] {
     ]
 }
 
-/// Returns hand-made cases of citations and of the round robin, each with its answer: a move into dropped takes a citation; the reporter's words accept nothing; the words of the card's owner drop it; a gated card entering waiting for a yes goes to the one engineer present; card 6, reassigned from the first of three, goes to the second, the first of the two others.
-fn people_cases() -> [(Value, Value); 5] {
+/// Returns hand-made cases of the round robin, each with its answer: a gated card entering waiting for a yes goes to the one engineer present; card 6, reassigned from the first of three, goes to the second, the first of the two others.
+fn people_cases() -> [(Value, Value); 2] {
     let present = |n| json!({"actor": actor(n), "presence": "present"});
     [
-        (json!({"to": "dropped"}), json!(true)),
-        (
-            json!({
-                "to": "waiting_to_start", "reporter": actor(3), "brief_at": "2026-12-19T10:00:00Z",
-                "cited": {"author": actor(3), "by": "reporter", "at": "2026-12-19T11:00:00Z"},
-            }),
-            json!({"refused": "not_an_engineer"}),
-        ),
-        (
-            json!({
-                "to": "dropped", "reporter": actor(3), "owner": actor(6), "brief_at": null,
-                "cited": {"author": actor(6), "by": "reporter", "at": "2026-12-19T11:00:00Z"},
-            }),
-            json!({"allowed": {}}),
-        ),
         (
             json!({
                 "entering": {"from": "intake", "to": "waiting_for_yes", "gate": "gated", "mover": null},
@@ -230,9 +196,9 @@ fn people_cases() -> [(Value, Value); 5] {
     ]
 }
 
-/// Each of the board's six rules answers a case made by hand, in the program's own words, as the board's page says.
+/// Each of the board's four rules answers a case made by hand, in the program's own words, as the board's page says.
 ///
-/// Scenario: nine cases go in on one input: `board.agent_move` three times, then `board.agent_moves`, `board.citable`, `board.citation` twice, `board.engineer_for` and `board.reassignee`, each as [`move_cases`] and [`people_cases`] write them.
+/// Scenario: four cases go in on one input: `board.agent_move`, `board.agent_moves`, `board.engineer_for` and `board.reassignee`, each as [`move_cases`] and [`people_cases`] write them.
 ///
 /// Expected behavior:
 /// - the exit is 0, and each case is answered, in its order, with the answer written beside it;
@@ -241,12 +207,7 @@ fn people_cases() -> [(Value, Value); 5] {
 fn each_board_rule_answers_a_case_made_by_hand() {
     let rules = [
         "board.agent_move",
-        "board.agent_move",
-        "board.agent_move",
         "board.agent_moves",
-        "board.citable",
-        "board.citation",
-        "board.citation",
         "board.engineer_for",
         "board.reassignee",
     ];
@@ -281,7 +242,7 @@ fn not_a_case(case: &Value) -> String {
 
 /// A case of either context whose arguments its rule cannot read is refused, and so is a case of landing's whose pull is not open, whose repository does not say what it requires, or that names one pull twice; each refusal names the line and what is wrong.
 ///
-/// Scenario: `board.citable` with a key that it does not know; `landing.flaws` with a review that says `commented`; `landing.statuses` with a run whose time is written as `finished_at`; `landing.verdict` of an open pull with no latest commit; `landing.statuses` of a merged pull; `landing.statuses` of an open one whose repository's entry gives its name alone; `landing.flaws` with pull 3 read twice; `landing.flaws` with pull 3 read and unread; and `landing.verdict` with pull 3 read twice.
+/// Scenario: `board.reassignee` with a key that it does not know; `landing.flaws` with a review that says `commented`; `landing.statuses` with a run whose time is written as `finished_at`; `landing.verdict` of an open pull with no latest commit; `landing.statuses` of a merged pull; `landing.statuses` of an open one whose repository's entry gives its name alone; `landing.flaws` with pull 3 read twice; `landing.flaws` with pull 3 read and unread; and `landing.verdict` with pull 3 read twice.
 ///
 /// Expected behavior:
 /// - each is the refusal `not_a_case`, and the exit is 6;
@@ -301,7 +262,7 @@ fn a_case_that_a_rule_cannot_read_is_refused() {
         "Line 1 names the pull multistable/site#3 twice, and a change's pulls are distinct.";
     let refused = [
         (
-            json!({"rule": "board.citable", "args": {"to": "dropped", "planted": true}}),
+            json!({"rule": "board.reassignee", "args": {"engineers": [], "number": 1, "current": null, "planted": true}}),
             "`planted`",
         ),
         (

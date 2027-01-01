@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use flow_application::{
-    Advanced, ArrivalNumber, EffectId, Failing, Failure, Following, InOrganisation, KeptEffect,
-    LeaseNumber, Looking, Performed, Rest, Taking,
+    Advanced, ArrivalNumber, EffectId, EffectKey, Failing, Failure, Following, InOrganisation,
+    KeptEffect, LeaseNumber, Looking, Performed, Rest, Taking,
 };
 use tokio::time;
 use wire::Time;
@@ -156,15 +156,14 @@ impl InOrganisation for Within {
     ) -> impl Future<Output = Result<Performed, Failure>> + Send {
         let mut owing = self.script.owing.iter();
         let owing = owing.find(|owing| owing.effect.id == effect).unwrap();
-        self.script.called(
-            Some(&self.organisation),
-            Call::Perform(effect, owing.effect.card),
-        );
+        let EffectKey::ReadPulls(card) = owing.effect.key;
+        self.script
+            .called(Some(&self.organisation), Call::Perform(effect, card));
         let resting = self.script.resting.iter();
-        let mut began = resting.filter(|(card, _)| *card == owing.effect.card);
+        let mut began = resting.filter(move |(rested, _)| *rested == card);
         async move {
             *rest = began.next().map(|(_, rest)| *rest);
-            self.script.panics(Part::Perform, owing.effect.card);
+            self.script.panics(Part::Perform, card);
             if !owing.takes.is_zero() {
                 time::sleep(owing.takes).await;
             }

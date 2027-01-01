@@ -6,13 +6,13 @@ import type { ReactElement } from "react";
 
 import { turns } from "../../shell/holding.tsx";
 import { withKeys } from "../../shell/keys.ts";
-import type { Drawn } from "./drawn.ts";
+import { askOf, type Drawn } from "./drawn.ts";
 
 /** The brief: whole, a paragraph each, while it waits to be accepted or once it is unfolded; and otherwise how it opens, with the press that unfolds it. */
 export function Brief({ port, holding }: Drawn): ReactElement {
-  const { brief, standing } = port.piece;
+  const { brief } = port.piece;
   const { brief: unfolded } = holding.held;
-  if (brief.rest.length === 0 || standing.kind === "brief" || unfolded) {
+  if (brief.rest.length === 0 || askOf(port.piece)?.kind === "brief" || unfolded) {
     return (
       <>
         <Paragraph id="brief">{brief.opens}</Paragraph>

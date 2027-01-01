@@ -15,6 +15,7 @@ use wire::log::Event;
 pub(crate) fn noted() -> Event {
     Event::NoteAdded(NoteAdded {
         text: "noted".to_owned(),
+        private: false,
     })
 }
 

@@ -8,7 +8,17 @@ import { afterEach, expect, test, vi } from "vitest";
 import { pieceOf } from "../../src/pages/piece/adapter/adapter.ts";
 import type { Standing } from "../../src/pages/piece/port.ts";
 import { sender } from "../../src/shell/calls.ts";
-import { ask, CARD, comment, CREATED, lacking, line, PEOPLE, reading } from "../helpers/card.ts";
+import {
+  ask,
+  CALLER,
+  CARD,
+  comment,
+  CREATED,
+  lacking,
+  line,
+  PEOPLE,
+  reading,
+} from "../helpers/card.ts";
 import { AT, CREDENTIALS, read } from "../helpers/read.ts";
 import { serve } from "../helpers/serve.ts";
 
@@ -23,12 +33,12 @@ afterEach(() => {
  * note, a comment, one that was withdrawn, a check, and a brief of two paragraphs.
  *
  * Expected behavior:
- * - the card is read by its key, and its lines and the settings after it;
+ * - the card is read by its key, and after it its lines, and who reads it;
  * - the port holds what they say of the piece;
  * - what happened is told in its order, without the brief, the withdrawn comment and the question that
  *   stands at the head of the page.
  */
-test("a piece is read from its card, its lines and the settings", async () => {
+test("a piece is read from its card, its lines and its reader", async () => {
   const comments = [
     ...CARD.comments,
     comment("m-1", PEOPLE.jun, "Keep the last number."),
@@ -59,7 +69,7 @@ test("a piece is read from its card, its lines and the settings", async () => {
 
   expect(asked.map(({ to }) => to)).toEqual([
     "GET /v1/orgs/quillmoor/cards/PLT-28",
-    "GET /v1/orgs/quillmoor/settings",
+    "GET /v1/caller",
     "GET /v1/orgs/quillmoor/feed?card=c-28",
   ]);
   const jun = { kind: "person", name: "Jun Hale" };
@@ -77,6 +87,7 @@ test("a piece is read from its card, its lines and the settings", async () => {
     limit: 120,
     standing: {
       kind: "question",
+      ask: "k-2",
       asked: "2026-12-10T09:08:00Z",
       question: "When?",
       options: [
@@ -110,10 +121,10 @@ test("a piece is read from its card, its lines and the settings", async () => {
 });
 
 /**
- * The frame's facts are the organisation's, as its settings say them.
+ * The frame's facts are the organisation's, as the server says them to whoever reads the page.
  *
  * Scenario: a card is read in an organisation that gave its name and its zone, then in one that gave
- * neither.
+ * neither, whose zone is the program's own.
  *
  * Expected behavior:
  * - the first is called by its name, and its instants are said in its zone;
@@ -122,15 +133,56 @@ test("a piece is read from its card, its lines and the settings", async () => {
  */
 test("the frame says the organisation's name and zone, or its id and UTC", async () => {
   const given = [];
-  for (const spec of [{ name: "Quillmoor", zone: "Europe/Lisbon" }, {}]) {
+  for (const organisation of [
+    { id: "quillmoor", name: "Quillmoor", zone: "Europe/Lisbon" },
+    { id: "quillmoor", zone: "UTC" },
+  ]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- each organisation has a server of its own
-    const { port } = await read(CARD, [CREATED], { spec });
+    const { port } = await read(CARD, [CREATED], { caller: { ...CALLER, organisation } });
     given.push([port.organisation, port.zone, port.reader, port.now]);
   }
 
   expect(given).toEqual([
     ["Quillmoor", "Europe/Lisbon", "Jun Hale", "2026-12-10T14:20:00Z"],
     ["quillmoor", "UTC", "Jun Hale", "2026-12-10T14:20:00Z"],
+  ]);
+});
+
+/** Returns where a piece stands that a Jun Hale paused, who is the page's reader or is not. */
+function paused(you: boolean): Standing {
+  return { kind: "paused", by: { name: "Jun Hale", you }, at: "2026-12-10T09:03:00Z" };
+}
+
+/**
+ * The page is its reader's, whom the server alone names: by their actor, and by the name that the policy gives.
+ *
+ * Scenario: a piece that Jun Hale paused is read by them, by another person of their name, and by Mira
+ * Okafor, whom the server gives no name, as of a person whom the policy in force does not list.
+ *
+ * Expected behavior:
+ * - the first is told that they paused it, and the others that Jun Hale did;
+ * - the page names its reader as the server does, or else as it names any other actor.
+ */
+test("the page is drawn for whoever the server says that reads it", async () => {
+  const tag = { tag: "paused", plain: false };
+  const { name: _name, ...unlisted } = CALLER;
+  const given = [];
+  for (const caller of [
+    CALLER,
+    { ...CALLER, actor: PEOPLE.namesake },
+    { ...unlisted, actor: PEOPLE.mira },
+  ]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- each reader has a server of their own
+    const { port } = await read({ ...CARD, tags: [tag] }, [line(3, PEOPLE.jun, "tag.added", tag)], {
+      caller,
+    });
+    given.push([port.reader, port.piece.standing]);
+  }
+
+  expect(given).toEqual([
+    ["Jun Hale", paused(true)],
+    ["Jun Hale", paused(false)],
+    ["Mira Okafor", paused(false)],
   ]);
 });
 
@@ -144,6 +196,7 @@ const ASKED = line(2, PEOPLE.agent, "ask.put", { ask: "k-1" });
 /** How the page says that a question waits which was put with `ASKED`. */
 const ASKS: Standing = {
   kind: "question",
+  ask: "k-1",
   asked: "2026-12-10T09:02:00Z",
   question: "When?",
   options: [
@@ -164,7 +217,7 @@ const STANDS: readonly (readonly [string, Held, Standing])[] = [
   [
     "waits for its brief to be accepted",
     [{ role: "waiting_for_yes", asks: ACCEPTANCE }, [ASKED]],
-    { kind: "brief", asked: "2026-12-10T09:02:00Z", why: "It is small." },
+    { kind: "brief", ask: "k-1", asked: "2026-12-10T09:02:00Z", why: "It is small." },
   ],
   [
     "waits for its brief to be accepted anew, after a yes",
@@ -172,7 +225,7 @@ const STANDS: readonly (readonly [string, Held, Standing])[] = [
       { role: "waiting_for_yes", asks: ACCEPTANCE },
       [line(2, PEOPLE.jun, "card.accepted"), line(3, PEOPLE.agent, "ask.put", { ask: "k-1" })],
     ],
-    { kind: "brief", asked: "2026-12-10T09:03:00Z", why: "It is small." },
+    { kind: "brief", ask: "k-1", asked: "2026-12-10T09:03:00Z", why: "It is small." },
   ],
   [
     "was accepted, and waits to start",
@@ -202,30 +255,18 @@ const STANDS: readonly (readonly [string, Held, Standing])[] = [
     pausedBy(PEOPLE.mira),
     { kind: "paused", by: { name: "Mira Okafor", you: false }, at: "2026-12-10T09:03:00Z" },
   ],
+  ["is paused by its reader", pausedBy(PEOPLE.jun), paused(true)],
+  ["is paused by another of its reader's name", pausedBy(PEOPLE.namesake), paused(false)],
   [
-    "is paused by its reader",
-    pausedBy(PEOPLE.jun),
-    { kind: "paused", by: { name: "Jun Hale", you: true }, at: "2026-12-10T09:03:00Z" },
-  ],
-  [
-    "is paused by another of its reader's name",
-    pausedBy(PEOPLE.namesake),
-    { kind: "paused", by: { name: "Jun Hale", you: false }, at: "2026-12-10T09:03:00Z" },
-  ],
-  [
-    "is stopped, and paused too",
+    "is put aside by its reader, and paused by another too",
     [
       { tags: ["paused", "quarantined"].map((tag) => ({ tag, plain: false })) },
       [
         line(3, PEOPLE.mira, "tag.added", { tag: "paused", plain: false }),
-        line(4, PEOPLE.agent, "tag.added", { tag: "quarantined", plain: false }),
+        line(4, PEOPLE.jun, "tag.added", { tag: "quarantined", plain: false }),
       ],
     ],
-    {
-      kind: "quarantined",
-      at: "2026-12-10T09:04:00Z",
-      why: "It opened a connection that its brief does not name.",
-    },
+    { kind: "quarantined", by: { name: "Jun Hale", you: true }, at: "2026-12-10T09:04:00Z" },
   ],
   [
     "was taken over by the reader",

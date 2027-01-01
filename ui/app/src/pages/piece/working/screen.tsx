@@ -4,7 +4,7 @@
 import type { Width } from "firstorder-kit/text";
 import type { CSSProperties, ReactElement } from "react";
 
-import { Closing } from "../ask.tsx";
+import { Closing, Waits } from "../ask.tsx";
 import { Brief } from "../brief.tsx";
 import type { Drawn } from "../drawn.ts";
 import { PieceFacts } from "../facts.tsx";
@@ -44,6 +44,7 @@ export function OneScreen(drawn: Drawn): ReactElement {
       <div className="grid" style={REST}>
         <div className="col" style={WIDE}>
           <div className="col" style={WHOLE}>
+            <Waits {...parts} />
             <Closing {...parts} />
             <Brief {...parts} />
           </div>
@@ -58,6 +59,7 @@ export function OneScreen(drawn: Drawn): ReactElement {
     <div className="col" style={SCREEN.phone}>
       <div className="col" style={WHOLE}>
         <Head {...parts} />
+        <Waits {...parts} />
         <Closing {...parts} />
         <Brief {...parts} />
         <PieceFacts {...parts} />
