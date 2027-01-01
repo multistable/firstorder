@@ -7,12 +7,12 @@ Status: accepted
 - **A turn of an agent could say yes.** It accepted a card, dropped one or waived a check by naming a comment of a person's. The program judged who had written the comment, and nobody judged what it said, so that an agent could take "looks fine, but wait for Monday" for a yes.
 - **An agent can be talked round** by the words that it reads, and the comment that it names is among them.
 - **That an agent works and a person says yes is decided,** in [`2026-12-31-an-agent-lets-go-on-what-its-person-stopped.md`](2026-12-31-an-agent-lets-go-on-what-its-person-stopped.md). A yes that an agent reads out of somebody's words is given by the agent.
-- **An ask holds what a yes needs already:** what is asked, of whom, and the one act of theirs that settles it.
+- **An ask says already what a person has to judge:** what is asked, and of whom.
 
 ## Decision
 
-- **A yes is an act of a person's own:** the answer to an ask, or the command itself. No command takes what somebody wrote as leave for an agent's act, and no kind of session holds a permission that is a person's own.
-- **A turn that needs a yes puts an ask on the card,** once, and goes on with what does not wait for it.
+- **A yes is an act of a person's own:** the command that does the thing, and it is theirs to send. No command takes what somebody wrote as leave for an agent's act, and no kind of session holds a permission that is a person's own.
+- **An agent gets a yes by an ask,** put on the card once, to whoever may give it, and goes on with what does not wait for it. The person's act settles the ask. An answer in words settles a question, and gives no agent leave for an act that is a person's.
 - **A command that names somebody's words as its leave is refused whole,** by the name of that field. It is never taken as one that names nobody.
 - **A log keeps what was written in it.** A line that holds such words reads as it did, and no new line holds any.
 
@@ -24,6 +24,6 @@ Status: accepted
 
 ## Consequences
 
-- A person who wrote their yes in a comment gives it once more, by an act.
+- A person who wrote their yes in a comment, or in the answer to a question, gives it once more, by the act.
 - A card whose engineer answers nobody waits. What waits on a person stands in that person's list: [`2026-12-20-a-wait-on-a-person-is-a-fact-and-no-timer.md`](2026-12-20-a-wait-on-a-person-is-a-fact-and-no-timer.md).
 - Its home is the board's page, [`docs/spec/board.md`](../spec/board.md#laws), and, for what each kind of session holds, access's page, [`docs/spec/access.md`](../spec/access.md#laws).
