@@ -14,7 +14,7 @@ use wire::board::{ConsultId, Holder, PlatformCommand, Role, TagId};
 pub use handed_on::HandedOnFor;
 pub use marks::Logged;
 pub use reason::Reason;
-pub use state::{AgentState, AskedOf, CardState};
+pub use state::{AfterSignoff, AgentState, AskedOf, CardState};
 pub use unlogged::{Detail, PoolHeard, Unlogged};
 pub use why::{Known, Unsaid, Why, why};
 
@@ -35,7 +35,7 @@ pub struct Situation {
     pub gate: Gate,
     /// The consult that stands on the card, if one does: the board settles it with the card's close, so that none stands on a closed card.
     pub consult: Option<ConsultId>,
-    /// The platform's moves that the board would make of the card now, each whole, its target and its code, as the board offers them: its table opens each from the card's role under its holder, and the card carries what each follows.
+    /// The platform's moves that the board would make of the card now, each whole, its target and its code, as the board offers them: its table opens each from the card's role under its holder, the card carries what each follows, and none carries the card past a yes that it lacks, its acceptance or its sign-off.
     pub offered: Vec<PlatformCommand>,
 }
 
@@ -79,6 +79,22 @@ impl Situation {
     /// Returns that a hold of turns stands on the card, where one does.
     pub(crate) fn turns_held(&self) -> Option<Reason> {
         (!self.turns_held_by.is_empty()).then_some(Reason::TurnsHeld)
+    }
+}
+
+/// Returns whether `role` is one of an open card's: each but done and dropped, and none that the program does not know. Flow restates from board's page the two roles that close a card, to read whether a move leaves a last merge to follow.
+pub(crate) const fn of_an_open_card(role: &Open<Role>) -> bool {
+    match role {
+        Open::Known(
+            Role::Intake
+            | Role::WaitingForYes
+            | Role::WaitingToStart
+            | Role::Working
+            | Role::NeedsPerson
+            | Role::AwaitingSignoff
+            | Role::Landing,
+        ) => true,
+        Open::Known(Role::Done | Role::Dropped) | Open::Unknown(_) => false,
     }
 }
 

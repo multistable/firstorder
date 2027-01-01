@@ -4,7 +4,8 @@
 # the private ranges, another resolver, a cluster's API at two ranges and another port, and more of
 # the processor and the memory, on nodes kept for it; and whose sessions have a namespace of another
 # name, more room, two ranges alone outside, nodes and a runtime class of their own, and an image, a
-# share and a Secret for each kind. Every name is an example.
+# share and a Secret for each kind, one of which may write its root: the other, whose Job a trial
+# makes, may not. Every name is an example.
 image:
   repository: registry.example/firstorder
   digest: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -72,6 +73,7 @@ sessions:
         scratch: 5Gi
       secrets:
         - model-example
+      writableRoot: true
 network:
   resolver:
     namespace:

@@ -1,170 +1,61 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Each question to GitHub for a pull, a call outward, is one span, named and with its fields named as OpenTelemetry's semantic conventions name those of a client of HTTP, and the question is asked inside it; a pull that is not asked opens none.
+//! What landing gives the span of each of its questions to GitHub: the template of the question's path, and none of the names that the path holds. What the span of every call outward records, and that the question is asked inside it, is held by the tests of the crate `outward`.
 
-use std::collections::BTreeMap;
 use std::fmt::Debug;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use firstorder_landing_infrastructure::GitHub;
 use landing_ports::Forge;
 use serde_json::json;
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
 use tracing::subscriber::DefaultGuard;
-use tracing::{Level, Subscriber, subscriber};
+use tracing::{Subscriber, subscriber};
 use tracing_subscriber::Layer;
 use tracing_subscriber::layer::{Context, SubscriberExt as _};
 use tracing_subscriber::registry::LookupSpan;
 use wire::landing::PullRef;
-use wiremock::{Request, Respond, ResponseTemplate};
 
-use crate::stand_in::{answer, answering, path_of, pull, recorded};
+use crate::stand_in::{answers, in_memory, pull};
 
 /// The crate's own target: its spans, and no dependency's.
 const OURS: &str = "firstorder_landing_infrastructure";
 
-/// How many questions the stand-in had answered when a span was opened, first entered, last left and closed: a question asked inside its span is answered after the span was first entered, and before it was last left.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Asked {
-    /// When the span was opened.
-    opened: usize,
-    /// When it was first entered, if it was.
-    entered: Option<usize>,
-    /// When it was last left, if it was.
-    left: Option<usize>,
-    /// When it was closed, if it was.
-    closed: Option<usize>,
-}
+/// One span: its name, and each value that it recorded, by its field's name and as text.
+type Kept = (&'static str, Vec<(String, String)>);
 
-impl Asked {
-    /// The counts of a span inside which the stand-in answered one question, after `before` others.
-    fn one(before: usize) -> Self {
-        Self {
-            opened: before,
-            entered: Some(before),
-            left: Some(before + 1),
-            closed: Some(before + 1),
-        }
-    }
-
-    /// The counts of a span inside which the stand-in answered nothing, after `before` questions.
-    fn none(before: usize) -> Self {
-        Self {
-            opened: before,
-            entered: Some(before),
-            left: Some(before),
-            closed: Some(before),
-        }
-    }
-}
-
-/// One span as it was opened, given its fields and closed: its name; each field that holds a value, by its name, as text; the questions answered at each of its steps; and its level, at which the program's logger writes it.
-type Kept = (String, BTreeMap<String, String>, Asked, Level);
-
-/// A layer that keeps each span of the crate's own target, in the order opened, with the count of the questions that the stand-in answered at each of its steps.
+/// A layer that keeps each span of the crate's own target, in the order opened. A test opens one at a time.
 #[derive(Clone, Default)]
-struct Spans {
-    /// The spans kept.
-    kept: Arc<Mutex<Vec<Kept>>>,
-    /// The questions that the stand-in answered so far.
-    asked: Arc<AtomicUsize>,
-}
+struct Spans(Arc<Mutex<Vec<Kept>>>);
 
-/// The place of a span among those kept, in its extensions.
-struct Place(usize);
-
-/// Writes each field that is given a value into the fields kept, as text.
-struct Fields<'a>(&'a mut BTreeMap<String, String>);
+/// Writes each field that is given a value to what a span recorded.
+struct Fields<'a>(&'a mut Vec<(String, String)>);
 
 impl Visit for Fields<'_> {
     fn record_str(&mut self, field: &Field, value: &str) {
-        self.0.insert(field.name().to_owned(), value.to_owned());
+        self.0.push((field.name().to_owned(), value.to_owned()));
     }
 
     fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
-        self.0.insert(field.name().to_owned(), format!("{value:?}"));
-    }
-}
-
-impl Spans {
-    /// Gives the counts kept of the span `id`, where it is one of those kept, to `step`, with the count of the questions answered now.
-    fn step<S: Subscriber + for<'a> LookupSpan<'a>>(
-        &self,
-        id: &Id,
-        context: &Context<'_, S>,
-        step: impl FnOnce(&mut Asked, usize),
-    ) {
-        let span = context.span(id).unwrap();
-        if let Some(Place(place)) = span.extensions().get::<Place>() {
-            let now = self.asked.load(Ordering::SeqCst);
-            step(&mut self.kept.lock().unwrap()[*place].2, now);
-        }
+        self.0.push((field.name().to_owned(), format!("{value:?}")));
     }
 }
 
 impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Spans {
-    fn on_new_span(&self, attributes: &Attributes<'_>, id: &Id, context: Context<'_, S>) {
-        if !attributes.metadata().target().starts_with(OURS) {
-            return;
-        }
-        let mut fields = BTreeMap::new();
-        attributes.record(&mut Fields(&mut fields));
-        let opened = Asked {
-            opened: self.asked.load(Ordering::SeqCst),
-            entered: None,
-            left: None,
-            closed: None,
-        };
-        let mut kept = self.kept.lock().unwrap();
+    fn on_new_span(&self, attributes: &Attributes<'_>, _: &Id, _: Context<'_, S>) {
         let metadata = attributes.metadata();
-        kept.push((
-            metadata.name().to_owned(),
-            fields,
-            opened,
-            *metadata.level(),
-        ));
-        context
-            .span(id)
-            .unwrap()
-            .extensions_mut()
-            .insert(Place(kept.len() - 1));
+        if metadata.target().starts_with(OURS) {
+            let mut recorded = Vec::new();
+            attributes.record(&mut Fields(&mut recorded));
+            self.0.lock().unwrap().push((metadata.name(), recorded));
+        }
     }
 
     fn on_record(&self, id: &Id, values: &Record<'_>, context: Context<'_, S>) {
         let span = context.span(id).unwrap();
-        if let Some(Place(place)) = span.extensions().get::<Place>() {
-            values.record(&mut Fields(&mut self.kept.lock().unwrap()[*place].1));
+        if span.metadata().target().starts_with(OURS) {
+            let mut kept = self.0.lock().unwrap();
+            values.record(&mut Fields(&mut kept.last_mut().unwrap().1));
         }
-    }
-
-    fn on_enter(&self, id: &Id, context: Context<'_, S>) {
-        self.step(id, &context, |kept, now| {
-            kept.entered.get_or_insert(now);
-        });
-    }
-
-    fn on_exit(&self, id: &Id, context: Context<'_, S>) {
-        self.step(id, &context, |kept, now| kept.left = Some(now));
-    }
-
-    fn on_close(&self, id: Id, context: Context<'_, S>) {
-        self.step(&id, &context, |kept, now| kept.closed = Some(now));
-    }
-}
-
-/// An answer of the stand-in that counts each question that it answers.
-struct Counted {
-    /// What it answers.
-    answer: ResponseTemplate,
-    /// The questions answered so far, shared with the spans kept.
-    asked: Arc<AtomicUsize>,
-}
-
-impl Respond for Counted {
-    fn respond(&self, _: &Request) -> ResponseTemplate {
-        self.asked.fetch_add(1, Ordering::SeqCst);
-        self.answer.clone()
     }
 }
 
@@ -175,114 +66,73 @@ fn kept() -> (Spans, DefaultGuard) {
     (spans, guard)
 }
 
-/// Returns `answers`, each counted among the questions that `spans` keeps.
-fn counted(spans: &Spans, answers: Vec<(String, ResponseTemplate)>) -> Vec<(String, Counted)> {
-    answers
-        .into_iter()
-        .map(|(at, answer)| {
-            let asked = Arc::clone(&spans.asked);
-            (at, Counted { answer, asked })
-        })
-        .collect()
-}
-
-/// Returns the span that one call to the forge at port `port` of the local machine is expected to open: its fields, those that the call knew before it asked, with `more`; the questions answered at each of its steps; and its level, `debug`, since a call outward is detail that an operator asks for, and a log line at `info` or above names what happened by an `event`, which a closed span's line does not carry.
-fn called(port: u16, more: &[(&str, &str)], asked: Asked) -> Kept {
-    let mut fields: BTreeMap<String, String> = [
-        ("http.request.method", "GET"),
-        ("server.address", "127.0.0.1"),
-        ("url.template", "/repos/{owner}/{repo}/pulls/{pull_number}"),
-    ]
-    .into_iter()
-    .chain(more.iter().copied())
-    .map(|(name, value)| (name.to_owned(), value.to_owned()))
-    .collect();
-    fields.insert("server.port".to_owned(), port.to_string());
-    (
-        "GET /repos/{owner}/{repo}/pulls/{pull_number}".to_owned(),
-        fields,
-        asked,
-        Level::DEBUG,
-    )
-}
-
-/// Each pull asked is one span, inside which GitHub is asked and answers, which records the status that GitHub answered, and the failure's type where the status is no success.
+/// Each question to GitHub is one span, named by its method and the template of its path, and no span holds a name that the question asks of.
 ///
-/// Scenario: the stand-in answers the recorded open pull 18 and a 404 for the pull 2, counting each question; the forge is asked both in one call, while the test keeps the crate's spans.
+/// Scenario: a forge asks a stand-in for the pull 18 of `multistable/firstorder`, for the pulls of that repository's branch `reminder`, for what stands on the pull 18, and whether `ada` may write there, each answered 404, while the test keeps the crate's spans.
 ///
 /// Expected behavior:
-/// - two spans, each at `debug`, named by its method and the template of the pull's path, `GET /repos/{owner}/{repo}/pulls/{pull_number}`, with the method, the stand-in's name and port, and that template;
-/// - each is opened and first entered before its question is answered, and last left and closed after it;
-/// - the first records the status 200 and no failure; the second the status 404, and `404` as the failure's type.
+/// - four spans, in the order asked, each named by its question's method and its path's template, which it records;
+/// - none of them records anything that holds the repository's owner or its name, the pull's number, the branch or the person.
 #[tokio::test]
-async fn each_pull_asked_is_one_span_named_by_the_conventions() {
+async fn each_question_is_one_span_named_by_its_template_and_by_no_name() {
+    let (_server, forge) = in_memory(vec![answers("404 Not Found", "", "{}"); 4]);
     let (spans, _guard) = kept();
-    let server = answering(counted(
-        &spans,
-        vec![
-            (path_of(18), recorded("pull-18.json")),
-            (path_of(2), answer(404, &json!({"message": "Not Found"}))),
-        ],
-    ))
-    .await;
-    let port = server.address().port();
-    let forge = GitHub::new(&server.uri(), None).unwrap();
+    let repository = pull(18).repository;
 
-    let answers = forge.read(&[pull(18), pull(2)]).await;
+    forge.read(&[pull(18)]).await;
+    let _ = forge
+        .of_branch(&repository, &"reminder".parse().unwrap())
+        .await;
+    let _ = forge.on(&pull(18)).await;
+    let _ = forge.may_write(&repository, &"ada".parse().unwrap()).await;
 
-    assert!(answers[0].is_ok(), "{answers:?}");
+    let kept = spans.0.lock().unwrap();
+    let names: Vec<&str> = kept.iter().map(|(name, _)| *name).collect();
     assert_eq!(
-        *spans.kept.lock().unwrap(),
-        vec![
-            called(port, &[("http.response.status_code", "200")], Asked::one(0)),
-            called(
-                port,
-                &[("http.response.status_code", "404"), ("error.type", "404")],
-                Asked::one(1)
-            ),
+        names,
+        [
+            "GET /repos/{owner}/{repo}/pulls/{pull_number}",
+            "GET /repos/{owner}/{repo}/pulls",
+            "POST /graphql",
+            "GET /repos/{owner}/{repo}/collaborators/{username}/permission",
         ]
     );
+    for (name, recorded) in kept.iter() {
+        let (_, template) = name.split_once(' ').unwrap();
+        let recorded_template = ("url.template".to_owned(), template.to_owned());
+        assert!(recorded.contains(&recorded_template), "{recorded:?}");
+        for asked_of in ["multistable", "firstorder", "18", "reminder", "ada"] {
+            assert!(
+                !recorded.iter().any(|(_, value)| value.contains(asked_of)),
+                "{asked_of} in {recorded:?}"
+            );
+        }
+    }
 }
 
-/// A pull that GitHub cannot hold, and a pull after GitHub failed, are not asked, and open no span; a forge where nothing listens records the call as unreachable.
+/// A pull that GitHub cannot hold, and a pull after GitHub failed, are not asked, and open no span.
 ///
-/// Scenario: the stand-in refuses the pull 1 with 401, counting each question; the forge is asked a pull whose repository's name holds a `?`, then the pull 1, then the pull 2, in one call, while the test keeps the crate's spans; then a forge at a port where nothing listens is asked the pull 3.
+/// Scenario: a stand-in refuses a question with 401, and would answer two more; the forge is asked a pull whose repository's name holds a `?`, then the pull 1, then the pull 2, in one call, while the test keeps the crate's spans.
 ///
 /// Expected behavior:
-/// - the first call opens one span, the pull 1's, inside which the stand-in answers its one question, with the status 401 and `401` as the failure's type;
-/// - the second opens one span, inside which the stand-in answers nothing, with no status and `unreachable` as the failure's type.
+/// - one span is opened, the pull 1's, and the stand-in heard one question, for that pull.
 #[tokio::test]
-async fn a_pull_not_asked_opens_no_span_and_one_unanswered_is_unreachable() {
+async fn a_pull_that_is_not_asked_opens_no_span() {
+    let (mut server, forge) = in_memory(vec![answers("401 Unauthorized", "", "{}"); 3]);
     let (spans, _guard) = kept();
-    let server = answering(counted(
-        &spans,
-        vec![(
-            path_of(1),
-            answer(401, &json!({"message": "Bad credentials"})),
-        )],
-    ))
-    .await;
-    let port = server.address().port();
     let odd: PullRef =
         serde_json::from_value(json!({"repository": "multistable/first?order", "number": 1}))
             .unwrap();
-    let forge = GitHub::new(&server.uri(), None).unwrap();
-    let nowhere = GitHub::new("http://127.0.0.1:1", None).unwrap();
 
     forge.read(&[odd, pull(1), pull(2)]).await;
-    let asked = spans.kept.lock().unwrap().split_off(0);
-    nowhere.read(&[pull(3)]).await;
 
-    assert_eq!(
-        asked,
-        vec![called(
-            port,
-            &[("http.response.status_code", "401"), ("error.type", "401")],
-            Asked::one(0)
-        )]
-    );
-    assert_eq!(
-        *spans.kept.lock().unwrap(),
-        vec![called(1, &[("error.type", "unreachable")], Asked::none(1))]
+    let kept = spans.0.lock().unwrap();
+    let names: Vec<&str> = kept.iter().map(|(name, _)| *name).collect();
+    assert_eq!(names, ["GET /repos/{owner}/{repo}/pulls/{pull_number}"]);
+    let heard = server.heard();
+    assert_eq!(heard.len(), 1);
+    assert!(
+        heard[0].starts_with("GET /repos/multistable/firstorder/pulls/1 "),
+        "{heard:?}"
     );
 }

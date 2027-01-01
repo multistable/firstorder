@@ -25,7 +25,7 @@ const seen = { content: { "application/json": { schema: { $ref: "seen.json" } } 
 const EDIT = {
   operationId: "deals.hand-back",
   description: "Hands a deal back.",
-  security: [{ token: ["deal.hand-back"] }],
+  security: [{ laptop: ["deal.hand-back"] }, { "sign-in": ["deal.hand-back"] }],
   parameters: [
     { $ref: "#/components/parameters/deal" },
     { $ref: "#/components/parameters/dry-run" },
@@ -313,6 +313,29 @@ export function handBack(credentials: Credentials): Promise<seen.Seen> {
 });
 
 /**
+ * A call of an endpoint that asks several permissions says each, in the order in which the endpoint asks them, once, whichever credential opens it.
+ *
+ * Scenario: the calls of a document of one endpoint are written, which three credentials open, and which asks the same three permissions of each.
+ *
+ * Expected behavior:
+ * - the call's comment is the endpoint's own sentence, and then the three permissions, in the document's order.
+ */
+test("a call says each permission that its endpoint asks", async () => {
+  const asks = ["deal.read", "deal.hand-back", "book.read"];
+  const security = [{ laptop: asks }, { automation: asks }, { "sign-in": asks }];
+  const place = await placed({
+    "seen.json": SIGHTING,
+    "api.json": document({ ...EDIT, security }),
+  });
+
+  const [, deals] = await called(place);
+
+  expect(deals?.[1]).toContain(
+    "\n/** Hands a deal back. It asks the permissions `deal.read`, `deal.hand-back` and `book.read`, in this order. */\nexport function handBack(",
+  );
+});
+
+/**
  * The call of an endpoint that a pool's token opens says what the document says of it, and no permission, since it asks none.
  *
  * Scenario: the calls of a document of one endpoint are written, which names the scheme of a pool's token, with an empty list.
@@ -374,7 +397,7 @@ test("an endpoint that takes no token has no call", async () => {
 /**
  * What the document says in a form that the generator does not read fails, and is never left out of a call.
  *
- * Scenario: the calls are written of an endpoint with, in turn, a parameter of its own that no component holds, one that the document does not define, a body that is no JSON, an answer whose shape is written in place, no name, no word on what it asks, a scheme that the generator does not know, two schemes at once, and a permission asked of a pool's token, and of an attempt's.
+ * Scenario: the calls are written of an endpoint with, in turn, a parameter of its own that no component holds, one that the document does not define, a body that is no JSON, an answer whose shape is written in place, no name, no word on what it asks, a scheme that the generator does not know, two schemes at once, a permission asked of a pool's token, and of an attempt's, and a permission asked of one credential and not of another.
  *
  * Expected behavior:
  * - each fails, and says the endpoint and what of it was not read.
@@ -393,9 +416,10 @@ test.each([
   ["the name of `POST /deals/{deal}`", { operationId: undefined }],
   ["does not say what `POST /deals/{deal}` asks", { security: undefined }],
   ["does not say what `POST /deals/{deal}` asks of", { security: [{ other: [] }] }],
-  ["not say what `POST /deals/{deal}` asks of its", { security: [{ token: [], pool: [] }] }],
+  ["not say what `POST /deals/{deal}` asks of its", { security: [{ laptop: [], pool: [] }] }],
   ["what `POST /deals/{deal}` asks of its caller", { security: [{ pool: ["deal.hand-back"] }] }],
   ["`POST /deals/{deal}` asks of its caller", { security: [{ attempt: ["deal.hand-back"] }] }],
+  ["asks of its caller", { security: [{ laptop: ["deal.hand-back"] }, { automation: [] }] }],
 ])("a form that is not read is refused: %s", async (words, changed) => {
   const place = await placed({
     "seen.json": SIGHTING,

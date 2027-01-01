@@ -21,9 +21,9 @@ mod turn;
 pub use attempt::{Afterwards, Attempt, ClaimLine, KeptAttempt, LoggedAttempt, NotLive, live};
 pub use begin::Begin;
 pub use due::{
-    AGAIN_AT_LEAST_SECONDS, AGAIN_AT_MOST_SECONDS, DELIVERIES_GATHER_SECONDS, EffectId, EffectKind,
-    KeptEffect, Looked, READ_EVERY_MINUTES, Standing, TOLD_AFTER_SECONDS, TRY_SECONDS, again_at,
-    due_a_read, next_read,
+    AGAIN_AT_LEAST_SECONDS, AGAIN_AT_MOST_SECONDS, DELIVERIES_GATHER_SECONDS, EffectId, EffectKey,
+    EffectKind, KeptEffect, Looked, READ_EVERY_MINUTES, Standing, TOLD_AFTER_SECONDS, TRY_SECONDS,
+    again_at, due_a_read, next_read,
 };
 pub use lease::{LEASE_SECONDS, Lease, LeaseNumber, RENEW_SECONDS};
 pub use loss::{AfterLoss, counts, judge_loss};
@@ -36,8 +36,8 @@ pub use run::{Follow, Follows, Owed, Run, fold};
 pub use session::Session;
 pub use share::{Balance, Balances, Level, Share, allowance, share};
 pub use situation::{
-    AgentState, AskedOf, CardState, Decided, Detail, Gate, HandedOnFor, Known, Logged, PoolHeard,
-    Reason, Situation, Unlogged, Unsaid, Why, why,
+    AfterSignoff, AgentState, AskedOf, CardState, Decided, Detail, Gate, HandedOnFor, Known,
+    Logged, PoolHeard, Reason, Situation, Unlogged, Unsaid, Why, why,
 };
 pub use step::{JudgedStep, Judgement, Step, judge, judge_step};
 pub use turn::{

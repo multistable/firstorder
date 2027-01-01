@@ -1,22 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! GitHub's answers that hold no pull, each read as the failure (of the forge) that says why, as GitHub's documentation of its statuses and its rate limits states them.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
-
-use firstorder_landing_infrastructure::GitHub;
 use jiff::Timestamp;
 use landing_ports::Forge;
+use outward::Does;
 use serde_json::json;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
-use tokio::time::{Instant, pause, sleep};
+use tokio::time::Instant;
 use wire::Time;
-use wire::landing::{ForgeFailure, PullFound};
+use wire::landing::ForgeFailure;
 use wiremock::ResponseTemplate;
 
-use crate::stand_in::{answer, answering, open_body, path_of, pull, read, recorded};
+use crate::stand_in::{
+    answer, answering, forge_at, in_memory, open_body, path_of, pull, read, recorded,
+};
 
 /// The time of the planted answers, as their `date` header writes it: 21 December 2026, 15:09:42 UTC.
 const DATE: &str = "Mon, 21 Dec 2026 15:09:42 GMT";
@@ -77,7 +73,7 @@ async fn each_status_that_holds_no_pull_is_its_failure() {
     )
     .await;
     let date = 1_797_865_782;
-    let forge = GitHub::new(&server.uri(), None).unwrap();
+    let forge = forge_at(&server);
 
     let mut answers = Vec::new();
     for n in &numbers {
@@ -111,15 +107,15 @@ async fn each_status_that_holds_no_pull_is_its_failure() {
 
 /// A failure is asked no second time by the adapter itself, and a forge that cannot be reached is unreachable.
 ///
-/// Scenario: the stand-in answers 503 for one pull and 200 for nothing else; the pull is asked once, and then a forge at an address where nothing listens is asked.
+/// Scenario: the stand-in answers 503 for one pull and 200 for nothing else; the pull is asked once, and then a forge that is not there is asked.
 ///
 /// Expected behavior:
 /// - the pull is unreachable, and the stand-in was asked once;
-/// - the forge where nothing listens is unreachable.
+/// - the forge that is not there is unreachable.
 #[tokio::test]
 async fn a_failure_is_asked_no_second_time_and_a_silent_forge_is_unreachable() {
     let server = answering(vec![(path_of(1), answer(503, &json!({})))]).await;
-    let nowhere = GitHub::new("http://127.0.0.1:1", None).unwrap();
+    let (_nobody, nowhere) = in_memory(Vec::new());
 
     assert_eq!(
         read(&server, &[pull(1)]).await,
@@ -132,70 +128,34 @@ async fn a_failure_is_asked_no_second_time_and_a_silent_forge_is_unreachable() {
     );
 }
 
-/// Returns what a forge that gives the raw answer `answer` to one question, and then closes the connection, answers of one pull.
-async fn raw(answer: &'static str) -> Vec<Result<PullFound, ForgeFailure>> {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let server = tokio::spawn(async move {
-        let (mut connection, _) = listener.accept().await.unwrap();
-        let mut question = [0_u8; 4096];
-        let _ = connection.read(&mut question).await.unwrap();
-        connection.write_all(answer.as_bytes()).await.unwrap();
-    });
-    let forge = GitHub::new(&format!("http://{address}"), None).unwrap();
-
-    let answers = forge.read(&[pull(1)]).await;
-
-    server.await.unwrap();
-    answers
-}
-
 /// An answer cut short, a body shorter than its length says, is a forge that failed as it answered; and a limit that says no time, not even the answer's own, is one that may answer later.
 ///
-/// Scenario: a server takes the question, answers 200 with a length of 1000 bytes, sends 10 of them and closes the connection; then another answers 429 with no `date` and no other header.
+/// Scenario: a stand-in takes the question, answers 200 with a length of 1000 bytes, sends 9 of them and ends the connection; asked again, it answers 429 with no `date` and no other header.
 ///
 /// Expected behavior:
-/// - each is unreachable.
+/// - each is unreachable, and the stand-in heard both questions.
 #[tokio::test]
 async fn an_answer_cut_short_or_a_limit_with_no_time_is_unreachable() {
     let cut = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 1000\r\n\r\n{\"state\":";
     let timeless = "HTTP/1.1 429 Too Many Requests\r\ncontent-length: 0\r\n\r\n";
 
-    assert_eq!(raw(cut).await, [Err(ForgeFailure::Unreachable)]);
-    assert_eq!(raw(timeless).await, [Err(ForgeFailure::Unreachable)]);
-}
+    let does = [cut, timeless].map(|answer| Does::Answers(answer.into()));
+    let (mut server, forge) = in_memory(does.into());
 
-/// Returns what a forge that gives the raw answer `answer` to every question, each on a connection that it then closes, answers of three pulls asked in one call, and how many questions it was asked.
-async fn raw_three(answer: &'static str) -> (Vec<Result<PullFound, ForgeFailure>>, usize) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let asked = Arc::new(AtomicUsize::new(0));
-    let counted = Arc::clone(&asked);
-    let server = tokio::spawn(async move {
-        loop {
-            let (mut connection, _) = listener.accept().await.unwrap();
-            let mut question = [0_u8; 4096];
-            if connection.read(&mut question).await.unwrap() > 0 {
-                counted.fetch_add(1, Ordering::SeqCst);
-                connection.write_all(answer.as_bytes()).await.unwrap();
-            }
-        }
-    });
-    let forge = GitHub::new(&format!("http://{address}"), None).unwrap();
-
-    let answers = forge.read(&[pull(1), pull(2), pull(3)]).await;
-
-    server.abort();
-    (answers, asked.load(Ordering::SeqCst))
+    for answer in [cut, timeless] {
+        let answers = forge.read(&[pull(1)]).await;
+        assert_eq!(answers, [Err(ForgeFailure::Unreachable)], "{answer}");
+    }
+    assert_eq!(server.heard().len(), 2);
 }
 
 /// Once GitHub says that it is limited, the call asks no further, whether or not the limit says until when: each pull after it is answered as that pull was, with no question.
 ///
-/// Scenario: the stand-in answers the first of three pulls 429 with `retry-after: 30` and a date, and would give the other two; the three are asked in one call. Then a raw server answers every question 429 with no `date` and no other header; then another answers every question 403 whose message names a rate limit, with no time and no `date`; three pulls are asked of each in one call.
+/// Scenario: the stand-in answers the first of three pulls 429 with `retry-after: 30` and a date, and would give the other two; the three are asked in one call. Then a stand-in in memory answers every question 429 with no `date` and no other header; then another answers every question 403 whose message names a rate limit, with no time and no `date`; three pulls are asked of each in one call.
 ///
 /// Expected behavior:
 /// - the three of the first are limited until 30 s after the date, and the stand-in was asked one question;
-/// - the three of each raw server are unreachable, since the limit says no time, and each server was asked one question.
+/// - the three of each of the others are unreachable, since the limit says no time, and each was asked one question.
 #[tokio::test]
 async fn a_limit_ends_the_asking_of_its_call() {
     let server = answering(vec![
@@ -217,16 +177,17 @@ async fn a_limit_ends_the_asking_of_its_call() {
 
     assert_eq!(answers, [limited.clone(), limited.clone(), limited]);
     assert_eq!(server.received_requests().await.unwrap().len(), 1);
-    let unreachable = vec![Err(ForgeFailure::Unreachable); 3];
     for timeless in [
-        "HTTP/1.1 429 Too Many Requests\r\nconnection: close\r\ncontent-length: 0\r\n\r\n",
-        "HTTP/1.1 403 Forbidden\r\nconnection: close\r\ncontent-type: application/json\r\ncontent-length: 56\r\n\r\n{\"message\": \"You have exceeded a secondary rate limit.\"}",
+        "HTTP/1.1 429 Too Many Requests\r\ncontent-length: 0\r\n\r\n",
+        "HTTP/1.1 403 Forbidden\r\ncontent-type: application/json\r\ncontent-length: 56\r\n\r\n{\"message\": \"You have exceeded a secondary rate limit.\"}",
     ] {
-        assert_eq!(
-            raw_three(timeless).await,
-            (unreachable.clone(), 1),
-            "{timeless}"
-        );
+        let (mut server, forge) = in_memory(vec![Does::Answers(timeless.into()); 3]);
+
+        let answers = forge.read(&[pull(1), pull(2), pull(3)]).await;
+
+        let unreachable = vec![Err(ForgeFailure::Unreachable); 3];
+        assert_eq!(answers, unreachable, "{timeless}");
+        assert_eq!(server.heard().len(), 1, "{timeless}");
     }
 }
 
@@ -321,33 +282,19 @@ async fn an_answer_is_read_up_to_a_mebibyte_and_no_byte_further() {
 
 /// GitHub has 30 seconds for the whole of its answer of one pull, however steadily the answer comes: past them it is a forge that did not answer.
 ///
-/// Scenario: a server takes the question, answers 200 with a length of 1000 bytes at once, and sends one of them each 20 seconds, so that no part is waited for as long as 30; from the question on, the test's clock moves by itself where every task waits.
+/// Scenario: a stand-in takes the question, answers 200 with a length of 1000 bytes at once, and sends one of them each second, so that no part is waited for as long as 30; the test's clock moves by itself where every task waits.
 ///
 /// Expected behavior:
 /// - the pull is unreachable;
 /// - it was given up 30 seconds after it was asked.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn an_answer_that_is_not_whole_within_30_seconds_is_unreachable() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let server = tokio::spawn(async move {
-        let (mut connection, _) = listener.accept().await.unwrap();
-        let mut question = [0_u8; 4096];
-        let _ = connection.read(&mut question).await.unwrap();
-        pause();
-        let head =
-            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 1000\r\n\r\n";
-        connection.write_all(head.as_bytes()).await.unwrap();
-        while connection.write_all(b" ").await.is_ok() {
-            sleep(Duration::from_secs(20)).await;
-        }
-    });
-    let forge = GitHub::new(&format!("http://{address}"), None).unwrap();
+    let head = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 1000\r\n\r\n";
+    let (_server, forge) = in_memory(vec![Does::Trickles(head.into(), vec![b' '; 1000])]);
     let asked = Instant::now();
 
     let answers = forge.read(&[pull(1)]).await;
 
-    server.abort();
     assert_eq!(answers, [Err(ForgeFailure::Unreachable)]);
     assert_eq!(asked.elapsed().as_secs(), 30);
 }

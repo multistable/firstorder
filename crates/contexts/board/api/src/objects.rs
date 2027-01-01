@@ -30,37 +30,23 @@ where
 {
     let (settings, boards, tags) = (parts.clone(), parts.clone(), parts.clone());
     Router::new()
-        .merge(mounted(
-            SETTINGS_AT,
-            |_| "settings",
-            move |asked, org, request| {
-                let id = SettingsSpec::id().to_string();
-                one::<SettingsSpec, _, _>(settings, asked, (org, id), request)
-            },
-        ))
+        .merge(mounted(SETTINGS_AT, move |asked, org, request| {
+            let id = SettingsSpec::id().to_string();
+            one::<SettingsSpec, _, _>(settings, asked, (org, id), request)
+        }))
         .merge(collection::<BoardSpec, _, _, _>(
             boards,
-            (BOARDS_AT, "boards"),
-            (BOARD_AT, "board"),
+            [BOARDS_AT, BOARD_AT],
         ))
-        .merge(collection::<Tag, _, _, _>(
-            tags,
-            (TAGS_AT, "tags"),
-            (TAG_AT, "tag"),
-        ))
+        .merge(collection::<Tag, _, _, _>(tags, [TAGS_AT, TAG_AT]))
         .merge(collection::<RepositorySpec, _, _, _>(
             parts,
-            (REPOSITORIES_AT, "repositories"),
-            (REPOSITORY_AT, "repository"),
+            [REPOSITORIES_AT, REPOSITORY_AT],
         ))
 }
 
-/// Returns the two reads of the collection `C`: the list of it, and the read of one of its objects, each at its address with the name of the command that its answer says.
-fn collection<C, S, A, M>(
-    parts: Parts<M>,
-    list: (Address, &'static str),
-    read: (Address, &'static str),
-) -> Router
+/// Returns the two reads of the collection `C`, each at its address: the list of it, and the read of one of its objects.
+fn collection<C, S, A, M>(parts: Parts<M>, [list, read]: [Address; 2]) -> Router
 where
     C: Collected + 'static,
     S: Store + Send + Sync + 'static,
@@ -68,16 +54,12 @@ where
     M: Fn(&OrganisationId) -> Stores<S, A> + Clone + Send + Sync + 'static,
 {
     let reading = parts.clone();
-    mounted(
-        list.0,
-        move |_| list.1,
-        move |asked, org, request| page::<C, _, _>(parts, asked, org, request),
-    )
-    .merge(mounted(
-        read.0,
-        move |_| read.1,
-        move |asked, named, request| one::<C, _, _>(reading, asked, named, request),
-    ))
+    mounted(list, move |asked, org, request| {
+        page::<C, _, _>(parts, asked, org, request)
+    })
+    .merge(mounted(read, move |asked, named, request| {
+        one::<C, _, _>(reading, asked, named, request)
+    }))
 }
 
 /// Reads the object of the collection `C` that `id` names, of the organisation that `org` names, and returns the answer to what was `asked`.

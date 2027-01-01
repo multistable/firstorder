@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An agent's words that are held: what a turn writes, while its kind may read private data, is kept private for the card's engineer, and refused where it has no private form to be kept in. The card's own rules judge a command first, as they judge any other turn's.
 
-use wire::access::Caller;
+use wire::access::{Caller, Classification};
 use wire::board::{
     Addressee, AskId, AskKind, AskPut, AskWithdrawn, Assignment, CardAssigned, Command,
     CommentAdded, CommentId, HeldFor, LinkKind, Need, Role,
@@ -11,7 +11,7 @@ use wire::{Code, Open};
 
 use super::who::{Refused, refuse, turn};
 use crate::card::{self, Card};
-use crate::given::{Data, Given};
+use crate::given::{Given, MayRead};
 use crate::round_robin::pick;
 
 /// How the words of a command are kept.
@@ -24,11 +24,19 @@ pub(super) enum Keeping {
 }
 
 impl Keeping {
-    /// Returns how the words of `caller` are kept: held, where they are a turn whose kind may read private data.
-    pub(super) fn of(caller: &Caller, given: &Given) -> Self {
-        match turn(caller).map(|turn| given.may_read.of(turn.kind)) {
-            Some(Data::Private) => Self::Held,
-            Some(Data::Internal) | None => Self::AsSent,
+    /// Returns how the words of `caller` are kept, who sends a command to `card`, or to none where it creates one: held, where they are a turn whose kind may read private data. It may where the policy in force lets it, and where the policy let any turn of its kind on its own card as that one began: so a policy that is lowered opens nothing on a card where a turn of the kind began while it might read private data.
+    pub(super) fn of(card: Option<&Card>, caller: &Caller, given: &Given) -> Self {
+        let Some(turn) = turn(caller) else {
+            return Self::AsSent;
+        };
+        let began_under = card
+            .map(|card| card.began_under)
+            .or_else(|| given.turns_card.map(|own| own.began_under))
+            .unwrap_or(MayRead::OF_NO_TURN);
+        let may_read = given.may_read.of(turn.kind);
+        match may_read.max(began_under.of(turn.kind)) {
+            Classification::Public | Classification::Internal => Self::AsSent,
+            Classification::Confidential | Classification::Restricted => Self::Held,
         }
     }
 }
@@ -155,7 +163,7 @@ pub(super) fn formed(
     caller: &Caller,
     given: &Given,
 ) -> Result<(), Refused> {
-    match Keeping::of(caller, given) {
+    match Keeping::of(card, caller, given) {
         Keeping::AsSent => return Ok(()),
         Keeping::Held => {}
     }

@@ -4,26 +4,29 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::net::TcpListener;
+use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::process::Output;
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
+use client::{Stop, Unbelieved};
 use runner::suite::attempt;
-use runner::testing::{ClusterInMemory, sessions};
+use runner::testing::{ClusterInMemory, ProgramOfAPool, sessions};
 use runner::{
-    Cluster, ClusterFailure, ClusterLauncher, ClusterPool, JobSeen, JobUid, Launcher as _, Making,
-    PoolName, Sessions,
+    Cluster, ClusterFailure, ClusterLauncher, ClusterPool, Finished, JobSeen, JobUid,
+    Launcher as _, Making, Orders, PoolName, Runner, Sessions, Word,
 };
 use serde_json::json;
 use tokio::runtime::{Builder, Runtime};
-use wire::Sample as _;
+use wire::board::Seconds;
 use wire::flow::{HandedClaim, WorkOrder};
+use wire::{Code, Sample as _};
 
 use super::scripted::{at, claimed, fronted, goes_on, how, paths};
 use crate::cards::http::{Canned, answer, answered};
-use crate::cards::tls::vouched_for;
+use crate::cards::tls::{breaking, vouched_for};
 use crate::running::{Running, program};
 
 /// Returns the runtime that a test's calls are made on.
@@ -60,11 +63,11 @@ fn mounted(files: BTreeMap<String, Vec<u8>>) -> PathBuf {
     folder
 }
 
-/// Has a runner make the Job of card 1's attempt in the cluster at `address`, and returns what that came to.
-fn making(address: &str) -> Result<Making<JobUid>, ClusterFailure> {
+/// Has a runner make the Job of card 1's attempt in the cluster that `cluster` gives, and returns what that came to.
+fn making(cluster: impl FnOnce() -> Cluster) -> Result<Making<JobUid>, ClusterFailure> {
     let sessions = sessions();
     let session = sessions.session(&WorkOrder::samples()[0]).unwrap();
-    runtime().block_on(async { cluster(address).make_job(attempt(1), &session).await })
+    runtime().block_on(async { cluster().make_job(attempt(1), &session).await })
 }
 
 /// A call that makes a Job is sent once, though the cluster is busy: the library would send it again by itself, and where the first one made the Job after all, the answer to the second would say that its name is taken.
@@ -94,7 +97,7 @@ fn a_call_that_a_busy_cluster_turns_away_is_sent_once() {
             }
         });
 
-        let made = making(&address);
+        let made = making(|| cluster(&address));
 
         let first = calls.recv_timeout(Duration::from_secs(10)).unwrap();
         let first = String::from_utf8(first).unwrap();
@@ -109,21 +112,87 @@ fn a_call_that_a_busy_cluster_turns_away_is_sent_once() {
     }
 }
 
-/// A cluster whose certificate no authority vouches for that the runner believes is sent nothing.
+/// A cluster whose certificate no authority vouches for that the runner believes is sent nothing, and the call is told as one that was sent to nobody.
 ///
 /// Scenario: a runner makes a Job in a cluster over TLS, whose certificate names its host and is signed by an authority of the test's own, which is none of the machine's.
 ///
 /// Expected behavior:
-/// - the call fails as away;
+/// - the call fails as unbelieved, for want of an authority;
 /// - the cluster hears nothing of it.
 #[test]
 fn a_cluster_that_is_not_believed_is_sent_nothing() {
-    let (cluster, _) = vouched_for(answer("201 Created", "{}"));
+    let (answering, _) = vouched_for(answer("201 Created", "{}"));
 
-    let made = making(&cluster.address);
+    let made = making(|| cluster(&answering.address));
 
+    let unbelieved = ClusterFailure::Unbelieved(Unbelieved::Authority);
+    assert_eq!(made, Err(unbelieved));
+    assert_eq!(answering.heard(), "");
+}
+
+/// A call whose connection breaks after its handshake is away, by whatever it breaks, since the cluster was believed and may have heard it: a making is never told as one that nobody heard, or the attempt of a Job that is there would be handed back.
+///
+/// Scenario: a runner makes a Job in a cluster that is believed, which reads the call whole over TLS and then writes a page of plain HTTP on the same connection, which is no TLS.
+///
+/// Expected behavior:
+/// - the cluster heard the call, which makes a Job;
+/// - the call fails as away.
+#[test]
+fn a_call_that_breaks_after_its_handshake_leaves_the_cluster_away() {
+    let (breaking, root) = breaking();
+
+    let made = making(|| Cluster::believing(&breaking.address, &root, pool()).unwrap());
+
+    let asked = breaking.asked();
+    assert!(
+        asked.starts_with("post /apis/batch/v1/namespaces/sessions/jobs"),
+        "{asked}"
+    );
     assert!(matches!(made, Err(ClusterFailure::Away(_))), "{made:?}");
-    assert_eq!(cluster.heard(), "");
+}
+
+/// A cluster that is not believed ends its pool's runner, which is told what a person is to look at, and is sent nothing.
+///
+/// Scenario: a runner registers, and lists what its pool holds in a cluster over TLS, whose certificate is signed by an authority of the test's own, which is none of the machine's. Its caller has it retire after one round.
+///
+/// Expected behavior:
+/// - the runner ended by itself with a refusal, `usage`, which says that no authority vouches for the certificate and that nothing was sent, with the fix to see the cluster's address, its authority, whether its certificate has ended and the machine's clock;
+/// - the cluster hears nothing.
+#[test]
+fn a_cluster_that_is_not_believed_ends_a_runner_with_what_to_look_at() {
+    let (answering, _) = vouched_for(answer("200 OK", "{}"));
+    let runtime = runtime();
+    let asked_by = {
+        let _within = runtime.enter();
+        cluster(&answering.address)
+    };
+    let launcher = ClusterLauncher::over(runtime, asked_by, sessions());
+    let order = WorkOrder::samples().remove(0);
+    let runner = Runner {
+        id: "runner-1".parse().unwrap(),
+        version: "1.2.3".parse().unwrap(),
+        build: "1a2b3c4".parse().unwrap(),
+        pool: pool().pool,
+        waits: Seconds::new(NonZeroU32::MIN),
+        orders: Orders::Unchecked,
+    };
+    let program = ProgramOfAPool::new(runner.id.clone());
+    let mut words = [Word::GoOn, Word::Retire].into_iter();
+
+    let ended = runner.run(
+        &program,
+        &launcher,
+        || order.not_after,
+        |_| words.next().unwrap(),
+    );
+
+    let stop = Stop::new(
+        Code::Usage,
+        "What answered is not believed to be the cluster, and nothing was sent to it: no authority that the cluster gives its pods vouches for its certificate.",
+        "See that `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT` in the runner's pod are the address of the cluster's own API, with nothing before it that shows a certificate of its own; that `/var/run/secrets/kubernetes.io/serviceaccount/ca.crt` there holds the authority that signed that API's certificate; that this certificate has not ended, and have it renewed if it has; and that the clock of the pod's machine is right. Then start the runner again.",
+    );
+    assert_eq!(ended, Finished::Refused(Box::new(stop)));
+    assert_eq!(answering.heard(), "");
 }
 
 /// One Job is read over a connection as it is from a cluster in memory: where a cluster says that there is none, there is none.

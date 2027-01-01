@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A consult: a build's turn puts one question at a time to an investigation of its own card, on a card that is open. Who else is refused it is the command table's, and its columns are `table`'s to hold.
 
-use firstorder_board_domain::{Attempt, Card, Data, Given, MayRead, decide, evolve};
-use wire::access::{Caller, Kind};
+use firstorder_board_domain::{Attempt, Card, Given, MayRead, decide, evolve};
+use wire::access::{Caller, Classification, Kind};
 use wire::board::{
     Close, Closing, Command, Consult, ConsultAsked, ConsultUnanswered, Reopen, Role, UnansweredWhy,
 };
@@ -148,12 +148,12 @@ fn a_build_whose_words_are_held_is_refused_a_consult() {
     let reading = |build| Given {
         may_read: MayRead {
             build,
-            investigate: Data::Private,
+            investigate: Classification::Restricted,
         },
         ..given()
     };
 
-    let [open, held] = [Data::Internal, Data::Private]
+    let [open, held] = [Classification::Internal, Classification::Restricted]
         .map(|data| met_under(&working, &consult(70, QUESTION), &reading(data)));
 
     assert_eq!(open, Ok(vec![asked(70)]));

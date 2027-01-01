@@ -27,7 +27,7 @@ mod words;
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use firstorder_board_domain::{Card, Decision, evolve};
+use firstorder_board_domain::{Card, Decision, MayRead, evolve};
 use wire::access::Caller;
 use wire::board::{Holder, Priority, Role};
 use wire::log::Event;
@@ -79,6 +79,7 @@ pub(crate) fn card() -> Card {
         proof: None,
         brief: None,
         turns: BTreeMap::new(),
+        began_under: MayRead::OF_NO_TURN,
     }
 }
 

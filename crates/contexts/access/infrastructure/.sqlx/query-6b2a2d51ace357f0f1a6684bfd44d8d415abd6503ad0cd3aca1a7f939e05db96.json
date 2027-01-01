@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT routes.organisation = $1::text AS \"ours!\" FROM consents\n        JOIN routes USING (app, installation)\n        WHERE consents.org = $1::text AND consents.id = $2 AND consents.outcome IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ours!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6b2a2d51ace357f0f1a6684bfd44d8d415abd6503ad0cd3aca1a7f939e05db96"
+}

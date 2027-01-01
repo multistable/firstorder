@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! When the reading is due that a delivery (of the forge) brings forward: once the deliveries that come together have gathered, counted from the first of them, so that however many come a card costs one reading; no later than it was due without them; and not at all by a delivery that comes while a try of it runs.
 
-use flow_application::Performed;
-use flow_processes::{Rotation, Tried, beat};
+use flow_application::{EffectKey, Performed};
+use flow_processes::{Calls, Rotation, Tried, beat};
 use landing_application::testing::{found, pull};
 use wire::landing::PullState;
 
 use super::delivered::{LATEST, commented, over};
 use super::taken;
 use crate::engine::effects::{Held, again, link, scripted};
-use crate::engine::{Both, at, card, each};
+use crate::engine::{Both, at, back, card, each};
 
 /// Deliveries that come together cost one reading of each card: the first makes it due a minute on, those that are taken in that minute change nothing, and the next one after the reading begins another minute.
 ///
@@ -102,16 +102,16 @@ async fn a_delivery_that_comes_while_a_reading_runs_changes_nothing_of_it() {
     assert_eq!((second, after), (Ok(taken(2)), due(980)));
 }
 
-/// A beat takes a delivery, and the first beat once the deliveries have gathered performs the reading that it brought forward, so that the card's log says what became of the pull about a minute after the delivery; and the reading, and not the delivery, says what the pull is.
+/// A beat takes a delivery, and the first beat once the deliveries have gathered hands out the reading that it brought forward, so that the card's log says what became of the pull about a minute after the delivery; and the reading, and not the delivery, says what the pull is.
 ///
 /// Scenario: a card is linked to pull 1, which was read at 10 s, open. A delivery that says that pull 1 was commented on is kept, and the forge now holds the pull merged. The engine beats at 20 s, at 79 s and at 80 s.
 ///
 /// Expected behavior:
-/// - the first beat takes the arrival 1, and performs nothing; nor does the second;
-/// - the third asks the forge for pull 1, and settles the reading, of which nothing more is owed;
+/// - the first beat takes the arrival 1, and hands out nothing; nor does the second;
+/// - the call of the third asks the forge for pull 1, and settles the reading, of which nothing more is owed;
 /// - the card's log holds `pull.opened` and then `pull.merged` of its link.
 #[tokio::test]
-async fn a_beat_performs_the_reading_that_a_delivery_brought_forward() {
+async fn a_beat_hands_out_the_reading_that_a_delivery_brought_forward() {
     let mut both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
     let made = both.reading(lease, &[1]).await[0];
@@ -121,30 +121,28 @@ async fn a_beat_performs_the_reading_that_a_delivery_brought_forward() {
     let mut forge = commented();
     forge.script(pull(1), Ok(found(1, merged.clone())));
 
-    let (mut mine, mut rest, mut rotation) = (Some(lease), None, Rotation::default());
+    let (mut mine, mut calls, mut rotation) = (Some(lease), Calls::default(), Rotation::default());
     let mut beats = Vec::new();
     for seconds in [20, 79, 80] {
         let engine = both.engine(seconds, &forge);
-        let beaten = beat(&engine, &mut mine, &mut rest, &mut rotation).await;
-        let did = each(beaten)
-            .pop()
-            .map(|(_, did)| (did.taken, did.performed));
-        beats.push(did.unwrap_or_else(|| (vec![], Ok(vec![]))));
+        let beaten = beat(&engine, &mut mine, &mut calls, &mut rotation).await;
+        let took = each(beaten).pop().map(|(_, did)| did.taken);
+        beats.push((took.unwrap_or_default(), back(&mut calls).await));
     }
     let lines = both.pull_lines(made).await;
     both.remove().await;
 
     let settled = Tried {
-        card: made,
+        effect: EffectKey::ReadPulls(made),
         became: Ok(Performed::Settled),
         rest: None,
     };
     assert_eq!(
         beats,
         [
-            (vec![Ok(taken(1))], Ok(vec![])),
-            (vec![], Ok(vec![])),
-            (vec![], Ok(vec![settled])),
+            (vec![Ok(taken(1))], vec![]),
+            (vec![], vec![]),
+            (vec![], vec![settled]),
         ]
     );
     assert_eq!(forge.asked(), [vec![pull(1)]]);

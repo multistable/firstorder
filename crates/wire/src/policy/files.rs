@@ -11,7 +11,7 @@ use serde::de::DeserializeOwned;
 
 use crate::object::SettingsSpec;
 use crate::policy::problems::bad_policy;
-use crate::policy::{Boards, Limits, People, Repositories, Tags};
+use crate::policy::{Boards, Kinds, Limits, People, Repositories, Tags};
 use crate::sample::Sample;
 use crate::{Location, Problem, Refusal};
 
@@ -37,6 +37,9 @@ pub enum PolicyFile {
     /// The organisation's settings, which no program obeys yet. It may be absent, and so may each setting, and then the program's own value holds.
     #[serde(rename = "settings.toml")]
     Settings,
+    /// What each kind of session may read. It may be absent, and so may each kind, and then the program's own value holds.
+    #[serde(rename = "kinds.toml")]
+    Kinds,
 }
 
 impl PolicyFile {
@@ -48,6 +51,7 @@ impl PolicyFile {
         Self::Repositories,
         Self::Limits,
         Self::Settings,
+        Self::Kinds,
     ];
 
     /// Returns the file's name.
@@ -60,6 +64,7 @@ impl PolicyFile {
             Self::Repositories => "repositories.toml",
             Self::Limits => "limits.toml",
             Self::Settings => "settings.toml",
+            Self::Kinds => "kinds.toml",
         }
     }
 }
@@ -79,6 +84,8 @@ pub struct Policy {
     pub limits: Limits,
     /// What `settings.toml` says, and none of what it leaves out: nothing where the file is absent.
     pub settings: SettingsSpec,
+    /// What `kinds.toml` says; of each kind, the program's own where the file is absent.
+    pub kinds: Kinds,
 }
 
 /// What is wrong with the files: one problem at least, the first and the rest.
@@ -98,6 +105,7 @@ impl Policy {
         let read = and(read, maybe(files, PolicyFile::Repositories));
         let read = and(read, maybe(files, PolicyFile::Limits));
         let read = and(read, maybe(files, PolicyFile::Settings));
+        let read = and(read, maybe(files, PolicyFile::Kinds));
         let names: Vec<String> = PolicyFile::ALL
             .iter()
             .map(|file| format!("`{}`", file.name()))
@@ -117,7 +125,7 @@ impl Policy {
             })
             .collect();
         match read {
-            Ok((((((boards, people), tags), repositories), limits), settings)) => {
+            Ok(((((((boards, people), tags), repositories), limits), settings), kinds)) => {
                 match unknown.split_first() {
                     None => Ok(Self {
                         boards,
@@ -126,6 +134,7 @@ impl Policy {
                         repositories,
                         limits,
                         settings,
+                        kinds,
                     }),
                     Some((first, rest)) => Err(Box::new(bad_policy(first, rest))),
                 }
@@ -189,14 +198,16 @@ impl Sample for Policy {
             .zip(Repositories::samples())
             .zip(Limits::samples())
             .zip(SettingsSpec::samples())
+            .zip(Kinds::samples())
             .map(
-                |(((((boards, people), tags), repositories), limits), settings)| Self {
+                |((((((boards, people), tags), repositories), limits), settings), kinds)| Self {
                     boards,
                     people,
                     tags,
                     repositories,
                     limits,
                     settings,
+                    kinds,
                 },
             )
             .collect()

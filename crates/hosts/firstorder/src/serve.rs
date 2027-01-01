@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`standing`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints, the one that makes a pool, those of a pool's runner (of a pool), those of a turn host and the one that says why a card waits, which answer for each organisation of the database, the one that the forge sends its deliveries to, as [`deliveries`] says, the addresses at which a person signs in from a browser, as [`sign_in`] says, its pages, as [`pages`] says, its one answer to any other path, the front's metrics at an address of their own, as [`metrics`] says, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
+//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`standing`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints, the one that makes a pool, those of a pool's runner (of a pool), those of a turn host and the one that says why a card waits, which answer for each organisation of the database, the one that the forge sends its deliveries to, as [`deliveries`] says, the addresses at which a person signs in from a browser, as [`sign_in`] says, its pages, as [`pages`] says, its one answer to any other path, the front's metrics at an address of their own, as [`metrics`] says, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat and calls in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
 
 mod cards;
 mod deliveries;
@@ -56,6 +56,9 @@ const HEALTH: &str = "/healthz";
 /// The path at which the server answers whether it can serve, and which build the program is, as [`ready`] says, which the chart's probe of readiness asks, as a test of the charts' checks holds.
 const READY: &str = "/readyz";
 
+/// The longest that [`READY`] waits for its database, past which the server does not reach it: a connection that is refused is tried again for far longer, as [`Database::begin`] says. The chart's probe gives up before it, and a client, which waits for [`client::CALL`], is still there to be told.
+const READY_WAITS: Duration = Duration::from_secs(5);
+
 /// The front, as a refusal names the part.
 pub(crate) const FRONT: &str = "front";
 
@@ -65,7 +68,7 @@ pub(crate) const ENGINE: &str = "engine";
 /// What the program sets of `serve`, which its composition gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Settings {
-    /// How long a stop waits, at most, for the requests that the server is answering, whatever a client holds open; a request that is still being answered then goes on until the program ends. From then, or from when the requests are answered, where that comes first, it waits as long again, at most, for the engine's beat in flight and the give-back of its lease, together, and the program answers.
+    /// How long a stop waits, at most, for the requests that the server is answering, whatever a client holds open; a request that is still being answered then goes on until the program ends. From then, or from when the requests are answered, where that comes first, it waits as long again, at most, for the engine's beat and calls in flight and the give-back of its lease, together, and the program answers.
     pub(crate) stop: Duration,
 }
 
@@ -445,12 +448,12 @@ async fn readyz(State(database): State<Database>) -> Response {
     ready::said(status(&database).await, ready::BUILD)
 }
 
-/// Returns 200 where a transaction of `database` begins and ends, else 503. A failure is read as a store reads one, so that a connection that was refused is the same log line here: a front that is asked nothing else, since it is not ready, still says why.
+/// Returns 200 where a transaction of `database` begins and ends within [`READY_WAITS`], else 503. A failure is read as a store reads one, so that a connection that was refused is the same log line here: a front that is asked nothing else, since it is not ready, still says why.
 async fn status(database: &Database) -> StatusCode {
-    let ended = match database.begin().await {
-        Ok(transaction) => transaction.finish().await,
-        Err(failure) => Err(failure),
-    };
+    let ended = tokio::time::timeout(READY_WAITS, async {
+        database.begin().await?.finish().await
+    });
+    let ended = ended.await.unwrap_or(Err(pg::Failure::Busy));
     match ended.map_err(Reading::from) {
         Ok(()) => StatusCode::OK,
         Err(_) => StatusCode::SERVICE_UNAVAILABLE,

@@ -243,6 +243,33 @@ fn what_there_was_no_time_to_remove_holds_back_its_card() {
     assert_eq!(launcher.acts()[2..], []);
 }
 
+/// A removal that was not asked for in time is not one that went well, so the claim of its card waits even where the clock is set back then and there is time to start others.
+///
+/// Scenario: a pool holds card 1's attempt, which is stopped, and card 2's; the attempts of card 1's next turn and of card 3 are offered; and the runner's clock is a minute ahead every other time that it is asked, as when it is to remove.
+///
+/// Expected behavior:
+/// - nothing is removed, and card 3's attempt is started alone;
+/// - nothing went wrong.
+#[test]
+fn what_was_not_asked_to_go_holds_back_its_card_where_the_clock_is_set_back() {
+    let (program, launcher) = holding_two();
+    program.offer(claim_of_the_next(1));
+    program.offer(claim(3));
+    program.stop(attempt(1));
+    let asked = Cell::new(0);
+    let now = || {
+        asked.set(asked.get() + 1);
+        last_time()
+            .minus_seconds(3600)
+            .plus_seconds(60 * (asked.get() % 2))
+    };
+
+    let outcome = runner().round(&program, &launcher, now);
+
+    assert_eq!(launcher.acts()[2..], [Act::Started(claim(3))]);
+    assert_eq!(outcome, Outcome::default());
+}
+
 /// A runner that is not its pool's active one is told to retire, and starts and removes nothing: what runs is left to the pool's next active runner.
 ///
 /// Scenario: the program's active runner is `runner-2`; card 2's attempt is offered to the pool, which holds card 1's; `runner-1` goes round.

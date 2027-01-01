@@ -14,8 +14,8 @@ use firstorder_wire::board::{
 };
 use firstorder_wire::flow::{
     Acknowledged, CardWhy, ClaimAnswer, ClaimCall, ClaimedArrival, EndCall, EndedArrival,
-    GoneArrival, RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer, ReturnArrival,
-    ReturnCall, StartedArrival, WorkOrder,
+    GoneArrival, PoolSessions, RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer,
+    ReturnArrival, ReturnCall, StartedArrival, WorkOrder,
 };
 use firstorder_wire::landing::{DeliveryAnswer, DeliveryArrival, ForgeAnswers};
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
@@ -24,9 +24,9 @@ use firstorder_wire::object::{
 };
 use firstorder_wire::policy::{self, Checked, PolicyWhole, Tag};
 use firstorder_wire::{
-    CaseAnswer, CaseAnswers, Code, Description, Envelope, Listing, NextAction, Outcome, Page,
-    Param, Problems, Raised, Readiness, Refusal, Sample, Saying, Scalar, Served, SkillInstalled,
-    SkillShown, Smoke, Unfinished, Up, generated,
+    CaseAnswer, CaseAnswers, Code, Description, Doctor, Envelope, Listing, NextAction, Outcome,
+    Page, Param, Problems, Raised, Readiness, Refusal, Sample, Saying, Scalar, Served,
+    SkillInstalled, SkillShown, Smoke, Unfinished, Up, generated,
 };
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -215,6 +215,16 @@ fn smoked() -> Vec<Value> {
     envelopes(Smoke::samples(), failed.collect())
 }
 
+/// Returns what `doctor` answers: each sample of what it found, as its result and as the details of its refusal.
+fn looked() -> Vec<Value> {
+    let found = Doctor::samples();
+    let refused = found
+        .iter()
+        .map(|found| Refusal::new(Code::NotWell, "A fault was found.").with_shape(found))
+        .collect();
+    envelopes(found, refused)
+}
+
 /// Returns each sample line of the feed, beside a refusal.
 fn feed() -> Vec<Value> {
     [
@@ -316,10 +326,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             "contracts/dev-cases.json",
             envelopes(vec![case_answers()], vec![usage()]),
         ),
-        (
-            "contracts/dev-read.json",
-            envelopes(ForgeAnswers::samples(), vec![usage()]),
-        ),
+        plain::<ForgeAnswers>("contracts/dev-read.json"),
         ("contracts/events.json", json_of(Entry::samples())),
         ("contracts/commands.json", json_of(Command::samples())),
         ("contracts/policy-check.json", checked()),
@@ -328,6 +335,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/serve-sayings.json", json_of(Saying::samples())),
         plain::<Up>("contracts/up.json"),
         ("contracts/smoke.json", smoked()),
+        ("contracts/doctor.json", looked()),
         ("contracts/ready.json", json_of(Readiness::samples())),
         plain::<CardView>("contracts/card-view.json"),
         plain::<CardWhy>("contracts/card-why.json"),
@@ -364,6 +372,10 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/pool-runner.json", pool_calls()),
         ("contracts/turn-host.json", turn_hosts()),
         ("contracts/attempt-arrivals.json", arrivals()),
+        (
+            "contracts/pool-sessions.json",
+            json_of(PoolSessions::samples()),
+        ),
         (
             "contracts/delivery-arrival.json",
             json_of(DeliveryArrival::samples()),

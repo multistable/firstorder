@@ -16,6 +16,7 @@ use wire::flow::TurnNumber;
 use wire::{Open, Time};
 
 use crate::decide::turn;
+use crate::given::MayRead;
 use crate::withdrawers::Withdrawers;
 
 /// A card, as the log folds it.
@@ -83,6 +84,8 @@ pub struct Card {
     pub brief: Option<Brief>,
     /// The line (of the log) that each of its turns began by, its `turn.started`, by the turn's number.
     pub turns: BTreeMap<TurnNumber, Seq>,
+    /// For each kind of session, the most restricted data that the policy let it read as any of the card's turns of that kind began.
+    pub began_under: MayRead,
 }
 
 /// What a person, or a rule a person set, decided of a card.
@@ -269,7 +272,7 @@ pub enum ConsultSettling {
 /// A check on a card: its latest state, and its setter.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Check {
-    /// The actor that first set it on the card, who runs it: its setter, who alone sets its state after.
+    /// The actor that first set it on the card, who runs it: its setter, who alone sets its state after, but for the check `signoff`, which whoever may sign off sets.
     pub setter: ActorId,
     /// Its latest state, with its stages, as the last `check.set` or `check.waived` left it.
     pub set: CheckSet,

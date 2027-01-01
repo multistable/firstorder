@@ -228,7 +228,7 @@ impl Grows for Settling {}
 /// A check on a card: its latest state, and its setter.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CheckView {
-    /// The actor that first set it on the card, who alone sets its state after.
+    /// The actor that first set it on the card, who alone sets its state after, but for the check `signoff`, which the card's engineer or an owner sets, whoever set it first.
     pub setter: ActorId,
     /// Its latest state, with its stages, as the last line that set it or waived it left it.
     pub set: CheckSet,

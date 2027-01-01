@@ -98,7 +98,7 @@ impl GitHubExchange {
     ///
     /// # Errors
     ///
-    /// [`Unbuilt::Client`] where either address may not be asked, as [`GitHub::new`](crate::GitHub::new) says.
+    /// [`Unbuilt::Address`] where either address may not be asked, as [`GitHub::new`](crate::GitHub::new) says.
     pub fn new(
         outward: Outward,
         site: &str,

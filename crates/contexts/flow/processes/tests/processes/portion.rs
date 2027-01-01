@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How a beat is divided among the organisations that have work: each one's portion of its lines, cards and effects, the order in which they take them, and what of one organisation's portion reaches the others'.
+//! How a beat is divided among the organisations that have work: each one's portion of its lines, its cards and the calls that there is room for, the order in which they take them, and what of one organisation's portion reaches the others'.
 
 use std::num::NonZeroU16;
 
-use firstorder_flow_processes::{Beat, NotWorked, Rotation, Tried, beat};
+use firstorder_flow_processes::{Beat, Calls, NotWorked, Rotation, Tried, beat};
 use flow_application::{Advanced, Failed, Failure, Following, Performed, Rest};
 use wire::access::OrganisationId;
 use wire::board::CardId;
 
 use crate::stand_in::{
-    BUSY, Call, StandIn, at, card, each, lease, organisation, performed, settled,
+    BUSY, Call, StandIn, at, back, card, each, effect, handed, lease, organisation, settled,
 };
 
 /// Returns the id of the organisation numbered `n`, so that the ids of a greater number come later.
@@ -22,9 +22,9 @@ fn each_with_a_card(many: u32) -> impl Iterator<Item = (OrganisationId, Vec<Card
     (1..=many).map(|n| (numbered(n), vec![card(n)]))
 }
 
-/// Beats once for `engine`, with no lease and no rest before, and the organisations taking their portions in the order of `rotation`.
+/// Beats once for `engine`, with no lease and no call in flight before, and the organisations taking their portions in the order of `rotation`.
 async fn once(engine: &StandIn, rotation: &mut Rotation) -> Result<Beat, Failure> {
-    beat(engine, &mut None, &mut None, rotation).await
+    beat(engine, &mut None, &mut Calls::default(), rotation).await
 }
 
 /// Each organisation that has work has an equal part of the beat's lines and of its cards, rounded down and at least one, and 50 organisations at most have one.
@@ -202,15 +202,15 @@ async fn a_follow_that_finds_the_lease_anothers_ends_the_beat_for_every_organisa
     );
 }
 
-/// A beat's effects are divided as its cards are, and where more organisations have a portion than it has effects, those that had none come first in the next beat.
+/// The calls that there is room for are divided as a beat's cards are, and where more organisations have a portion than there is room for calls, those that had none come first in the next beat.
 ///
-/// Scenario: two organisations each owe six effects, and an engine beats once; then twelve organisations each owe one, and another engine beats twice.
+/// Scenario: two organisations each owe six effects, and an engine beats once; then twelve organisations each owe one, and another engine beats twice, the calls of its first beat having come back before its second.
 ///
 /// Expected behavior:
-/// - of the two, the first five effects of each are performed, and the sixth of each is not;
-/// - of the twelve, the first beat performs the effects of organisations 1 to 10, and the second those of 1 to 8, 11 and 12.
+/// - of the two, the first four effects of each are handed out, and the others of each are not;
+/// - of the twelve, the first beat hands out the effects of organisations 1 to 8, and the second those of 1 to 4 and 9 to 12.
 #[tokio::test]
-async fn a_beats_effects_are_divided_and_those_that_had_none_come_first_in_the_next() {
+async fn a_beats_calls_are_divided_and_those_that_had_none_come_first_in_the_next() {
     let two = [1, 2].map(|n| (numbered(n), Vec::new()));
     let two = (1..=12).fold(StandIn::among(two), |engine, n: u32| {
         engine.owing(&numbered(n.div_ceil(6)), n, Ok(Performed::Settled), 0)
@@ -218,32 +218,26 @@ async fn a_beats_effects_are_divided_and_those_that_had_none_come_first_in_the_n
     let twelve = (1..=12).fold(StandIn::among(each_with_a_card(12)), |engine, n| {
         engine.owing(&numbered(n), n, Ok(Performed::Settled), 0)
     });
-    let mut rotation = Rotation::default();
+    let (mut calls, mut rotation) = (Calls::default(), Rotation::default());
 
-    let _ = once(&two, &mut Rotation::default()).await;
-    let _ = once(&twelve, &mut rotation).await;
-    let first = twelve.tried();
-    let _ = once(&twelve, &mut rotation).await;
+    let of_two = handed(once(&two, &mut Rotation::default()).await);
+    let first = handed(beat(&twelve, &mut None, &mut calls, &mut rotation).await);
+    let came = back(&mut calls).await;
+    let second = handed(beat(&twelve, &mut None, &mut calls, &mut rotation).await);
 
-    assert_eq!(
-        two.tried(),
-        [1, 2, 3, 4, 5, 7, 8, 9, 10, 11].map(card),
-        "of two"
-    );
-    assert_eq!(first, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(card));
-    assert_eq!(
-        twelve.tried()[10..],
-        [1, 2, 3, 4, 5, 6, 7, 8, 11, 12].map(card)
-    );
+    assert_eq!(of_two, [1, 2, 3, 4, 7, 8, 9, 10].map(card));
+    assert_eq!(first, [1, 2, 3, 4, 5, 6, 7, 8].map(card));
+    assert_eq!(came, [1, 2, 3, 4, 5, 6, 7, 8].map(settled));
+    assert_eq!(second, [1, 2, 3, 4, 9, 10, 11, 12].map(card));
 }
 
-/// The forge's rest is the cell's: an effect of one organisation's that the forge fails leaves every other's due until the rest ends.
+/// The forge's rest is the cell's: a beat hands out no effect of any organisation's from when a call that came back while it works began a rest, until that ends.
 ///
-/// Scenario: organisations 1 and 2 have work, each a card due and an effect; the forge fails the first's, unreachable, and rests until 60 s after the tests' first instant; an engine beats once.
+/// Scenario: organisations 1 and 2 have work, each a card due and an effect; the forge fails the first's, unreachable, and rests until 60 s after the tests' first instant; an engine beats once, and that call comes back as the card of organisation 2 is advanced, which takes a second.
 ///
 /// Expected behavior:
-/// - the first's effect alone is performed, and answered with the rest that it began; both cards are advanced.
-#[tokio::test]
+/// - the first's effect alone is handed out, and comes back with the rest that it began; both cards are advanced.
+#[tokio::test(start_paused = true)]
 async fn a_forge_that_fails_one_organisations_effect_rests_for_every_other() {
     let rest = Rest {
         failed: Failed::Unreachable,
@@ -253,52 +247,63 @@ async fn a_forge_that_fails_one_organisations_effect_rests_for_every_other() {
     let engine = StandIn::among(each_with_a_card(2))
         .owing(&numbered(1), 1, Ok(again), 0)
         .owing(&numbered(2), 2, Ok(Performed::Settled), 0)
+        .taking(card(2), 1)
         .resting(1, rest);
+    let mut calls = Calls::default();
 
-    let beaten = once(&engine, &mut Rotation::default()).await;
+    let beaten = beat(&engine, &mut None, &mut calls, &mut Rotation::default()).await;
 
-    assert_eq!(engine.tried(), [card(1)]);
+    assert_eq!(handed(beaten), [card(1)]);
     let tried = Tried {
-        card: card(1),
+        effect: effect(1).key,
         became: Ok(again),
         rest: Some(rest),
     };
-    assert_eq!(performed(beaten), [tried]);
+    assert_eq!(back(&mut calls).await, [tried]);
     let advances = engine.calls().into_iter().filter(|call| call.is_advance());
     assert_eq!(advances.count(), 2);
 }
 
 /// While the forge rests, an organisation that owes effects alone has no work, and takes no part of a beat from those that have: its effects would wait in it for the rest's end.
 ///
-/// Scenario: organisation 1 has 60 cards due, and organisation 2 owes an effect and has no card due; the forge rests until 60 s after the tests' first instant. An engine beats at that instant, and again 60 s after it.
+/// Scenario: organisation 1 has 60 cards due, and organisation 2 owes an effect and has no card due; the forge fails that effect's try, and rests until 60 s after the tests' first instant. An engine beats at that instant, then a second after it, and then 60 s after it, and each call comes back before the next.
 ///
 /// Expected behavior:
-/// - the first beat works in organisation 1 alone, and advances 50 of its cards, as many as a beat has;
-/// - the second works in both, first in organisation 2, which has had no portion yet: it performs the effect, and advances 25 cards of organisation 1.
+/// - the first beat works in both, hands out the effect, and advances 25 cards of organisation 1;
+/// - the second works in organisation 1 alone, and advances 50 of its cards, as many as a beat has;
+/// - the third works in both, first in organisation 2, which had a portion longer ago, hands out the effect again, and advances 25 cards of organisation 1.
 #[tokio::test]
 async fn an_organisation_that_owes_effects_alone_has_no_work_while_the_forge_rests() {
+    let rest = Rest {
+        failed: Failed::Unreachable,
+        until: at(60),
+    };
     let cards = (1..=60).map(card).collect();
-    let engine = StandIn::among([(numbered(1), cards), (numbered(2), Vec::new())]);
-    let engine = engine.owing(&numbered(2), 61, Ok(Performed::Settled), 0);
-    let (mut rest, mut rotation) = (Some(at(60)), Rotation::default());
+    let engine = StandIn::among([(numbered(1), cards), (numbered(2), Vec::new())])
+        .owing(&numbered(2), 61, Ok(Performed::Again { at: at(60) }), 0)
+        .resting(61, rest);
+    let (mut calls, mut rotation) = (Calls::default(), Rotation::default());
 
     let mut worked = Vec::new();
-    for seconds in [0, 60] {
+    for seconds in [0, 1, 60] {
         engine.at(seconds);
-        let beaten = beat(&engine, &mut None, &mut rest, &mut rotation).await;
-        let did = each(beaten).into_iter().map(|(organisation, did)| {
-            let did = did.unwrap();
-            (organisation, did.advanced.len(), did.performed.unwrap())
-        });
-        worked.push(did.collect::<Vec<_>>());
+        let beaten = beat(&engine, &mut None, &mut calls, &mut rotation).await;
+        let _ = back(&mut calls).await;
+        let did = each(beaten.clone())
+            .into_iter()
+            .map(|(organisation, did)| (organisation, did.unwrap().advanced.len()));
+        worked.push((did.collect::<Vec<_>>(), handed(beaten)));
     }
 
-    let first = vec![(numbered(1), 50, vec![])];
-    let second = vec![
-        (numbered(2), 0, vec![settled(61)]),
-        (numbered(1), 25, vec![]),
-    ];
-    assert_eq!(worked, [first, second]);
+    let (one, two) = (numbered(1), numbered(2));
+    assert_eq!(
+        worked,
+        [
+            (vec![(one.clone(), 25), (two.clone(), 0)], vec![card(61)]),
+            (vec![(one.clone(), 50)], vec![]),
+            (vec![(two, 0), (one, 25)], vec![card(61)]),
+        ]
+    );
 }
 
 /// A failure that ends one organisation's portion stops no other's, and is answered with its organisation.

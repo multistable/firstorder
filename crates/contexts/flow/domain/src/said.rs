@@ -29,7 +29,7 @@ pub(crate) enum Said<'a> {
     Declined,
     /// A link of the kind `duplicate` was added: the platform's `duplicate` follows, while such a link stands on the card.
     Duplicate,
-    /// The card moved, so that nothing before it is left to follow; a move may say a no, as `declines` reads it.
+    /// The card moved, so that nothing before it is left to follow, but a last merge through a move on, from an open role into awaiting sign-off or landing; a move may say a no, as `declines` reads it.
     Moved(&'a CardMoved),
     /// The card closed, so that nothing before it is left to follow.
     Closed,
@@ -120,6 +120,23 @@ impl<'a> Said<'a> {
             | Event::IdentityBound(_)
             | Event::IdentityUnbound(_) => Self::Nothing,
         }
+    }
+}
+
+/// Returns whether a move into `to` closes its card: into done or dropped, as the board closes one. Flow restates this from the board's page for what a card owes no more once it was closed; whether the card is closed now, its situation says.
+pub(crate) const fn closes(to: &Open<Role>) -> bool {
+    match to {
+        Open::Known(Role::Done | Role::Dropped) => true,
+        Open::Known(
+            Role::Intake
+            | Role::WaitingForYes
+            | Role::WaitingToStart
+            | Role::Working
+            | Role::NeedsPerson
+            | Role::AwaitingSignoff
+            | Role::Landing,
+        )
+        | Open::Unknown(_) => false,
     }
 }
 

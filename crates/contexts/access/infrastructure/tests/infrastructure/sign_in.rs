@@ -185,6 +185,19 @@ async fn a_unit_says_its_one_time() {
     empty.remove().await.unwrap();
 }
 
+/// An organisation is there once the store keeps it and until it is removed.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn an_organisation_is_there_until_it_is_removed() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    suite::an_organisation_is_there_until_it_is_removed(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// Returns, for `bytes`, how Postgres writes them in the JSON of a row that holds them.
 pub(crate) async fn in_json(empty: &Empty, bytes: &[u8]) -> String {
     let mut reading = empty.database().begin().await.unwrap();

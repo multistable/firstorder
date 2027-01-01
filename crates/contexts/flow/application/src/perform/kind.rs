@@ -23,7 +23,7 @@ pub(super) type Locked<K> = (<K as Kind>::Unit, <K as Kind>::Held);
 /// What is owed still once a try was recorded: what a look of the kind (of an effect) then finds, with the effect as the try leaves it.
 pub(super) type Owed<K> = (<K as Kind>::Look, KeptEffect);
 
-/// A kind (of an effect), as [`perform`](super::perform) performs an effect of it: one value over what the kind runs on in one organisation. All else is the same for every kind, and that function's alone: the effect's row, the policy in force, the try's number and its end, and the two units with the call in neither.
+/// A kind (of an effect), as [`perform`](super::perform) performs an effect of it: one value, of whoever owes the effect, as its key names them, over what the kind runs on in their organisation. All else is the same for every kind, and that function's alone: the effect's row, the policy in force, the try's number and its end, and the two units with the call in neither.
 ///
 /// Each that is handed a unit gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished.
 pub(super) trait Kind: Sync {
@@ -36,7 +36,7 @@ pub(super) trait Kind: Sync {
     /// What its call brings back.
     type Answer: Send + Sync;
 
-    /// Locks in `unit` whoever owes `effect`, where no other unit holds that lock, and returns what the lock read. None, the unit dropped, where another unit holds it. The unit that begins a try takes this one, before the effect's own lock.
+    /// Locks in `unit` whoever owes the effect, where no other unit holds that lock, and returns what the lock read. None, the unit dropped, where another unit holds it. The unit that begins a try takes this one, before the effect's own lock.
     ///
     /// # Errors
     ///
@@ -44,21 +44,16 @@ pub(super) trait Kind: Sync {
     fn hold_if_free(
         &self,
         unit: Self::Unit,
-        effect: &KeptEffect,
     ) -> impl Future<Output = Result<Option<Locked<Self>>, Failure>> + Send;
 
-    /// Locks in `unit` whoever owes `effect`, waiting for another unit that holds that lock, and returns what the lock read. The unit that settles a try takes this one, before the effect's own lock.
+    /// Locks in `unit` whoever owes the effect, waiting for another unit that holds that lock, and returns what the lock read. The unit that settles a try takes this one, before the effect's own lock.
     ///
     /// # Errors
     ///
     /// The store's failure.
-    fn hold(
-        &self,
-        unit: Self::Unit,
-        effect: &KeptEffect,
-    ) -> impl Future<Output = Result<Locked<Self>, Failure>> + Send;
+    fn hold(&self, unit: Self::Unit) -> impl Future<Output = Result<Locked<Self>, Failure>> + Send;
 
-    /// Judges by `judging`, the policy in force, whether the act is owed, given `held`, what the unit's lock read, and returns what it finds: none where the act is owed no more. The unit that begins a try asks this before the outside is called, and [`Kind::record`] judges by the same, so that the two units never judge apart.
+    /// Judges by `judging`, the policy in force, whether the act is owed, given `held`, what the unit's lock read, and returns what it finds: none where the act is owed no more. Each of the two units asks this once it has locked the effect, the one that begins a try before the outside is called, and the one that settles it before [`Kind::record`], which is handed what that one found: so the two never judge apart.
     ///
     /// # Errors
     ///
@@ -76,7 +71,7 @@ pub(super) trait Kind: Sync {
     /// Returns the rest (of the forge) that the call which brought back `answer` by `at` begins, or none where it begins none.
     fn rest(answer: &Self::Answer, at: Time) -> Option<Rest>;
 
-    /// Records in `unit`, at its time `at`, what `tried`, the try that still stands, brought back, `answer`, given `held`, what the unit's lock read; and returns what a look finds once that is written, with the effect as the try leaves it. None where the act is owed no more, before or after.
+    /// Records in `unit`, at its time `at`, what `tried`, the try that still stands, brought back, `answer`, given `look`, what the unit's own look found; and returns what a look finds once that is written, with the effect as the try leaves it. None where the act is then owed no more.
     ///
     /// # Errors
     ///
@@ -85,7 +80,7 @@ pub(super) trait Kind: Sync {
         &self,
         unit: Self::Unit,
         judging: &Judging,
-        held: Self::Held,
+        look: Self::Look,
         tried: &KeptEffect,
         answer: &Self::Answer,
         at: Time,

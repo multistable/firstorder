@@ -895,7 +895,7 @@ export type KnownUnansweredWhy = (typeof UNANSWERED_WHY_VALUES)[number];
  */
 export interface CheckView {
   /**
-   * The actor that first set it on the card, who alone sets its state after.
+   * The actor that first set it on the card, who alone sets its state after, but for the check `signoff`, which the card's engineer or an owner sets, whoever set it first.
    */
   setter: ActorId;
   /**

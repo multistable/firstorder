@@ -147,7 +147,9 @@ async fn the_typescript_client_calls_each_endpoint_of_the_table() {
     let pools = runners::token(&bound, LOCAL, "main", 1).await;
     let attempts = signed(LOCAL, OTHER, FAR);
     let shown = |endpoint: &Endpoint| match endpoint.asks {
-        Asks::Permission(_) | Asks::Connector | Asks::Themselves => server.token.as_str(),
+        Asks::Permissions { first: _, also: _ } | Asks::Connector | Asks::Themselves => {
+            server.token.as_str()
+        }
         Asks::Pool => pools.as_str(),
         Asks::Attempt => attempts.as_str(),
         Asks::Signature => panic!("`{}` takes no token", endpoint.name()),
@@ -163,7 +165,7 @@ async fn the_typescript_client_calls_each_endpoint_of_the_table() {
                     json!({
                         "collection": endpoint.collection,
                         "act": endpoint.act,
-                        "at": { "org": LOCAL, "card": OTHER, "pool": "main", "board": "fo", "tag": "paused", "repository": "core", "turn": "1", "key": key, "ifNoneMatch": "*" },
+                        "at": { "org": LOCAL, "card": OTHER, "turnsCard": OTHER, "pool": "main", "board": "fo", "tag": "paused", "repository": "core", "turn": "1", "key": key, "ifNoneMatch": "*" },
                         "body": body,
                     })
                 })

@@ -23,7 +23,7 @@ pub struct PolicyWhole {
 }
 
 impl Sample for PolicyWhole {
-    /// Returns the first policy of an organisation that was given none: the default one, whose files hold comments, and which leaves out three.
+    /// Returns the first policy of an organisation that was given none: the default one, whose files hold comments, and which leaves out four.
     fn samples() -> Vec<Self> {
         vec![Self {
             number: PolicyNumber::new(NonZeroU32::MIN),

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The part of the store's port that signing in needs: the unit's time, whom an identity and an address are, one member by their actor, and where the binding of a member stands, read and kept under the tokens' lock; a request to sign in, kept, and taken once by its return; and a browser's sign-in, kept, found outside any unit, and ended.
+//! The part of the store's port that signing in needs: the unit's time, whether the organisation is there, whom an identity and an address are, one member by their actor, and where the binding of a member stands, read and kept under the tokens' lock; a request to sign in, kept, and taken once by its return; and a browser's sign-in, kept, found outside any unit, and ended.
 
 use std::future::Future;
 
@@ -26,6 +26,16 @@ pub trait SignIns: Store {
         &self,
         unit: Self::Unit,
     ) -> impl Future<Output = Result<(Self::Unit, Time), Failure>> + Send;
+
+    /// Returns whether the store's organisation is there: the database keeps it, and it was not removed. It does not say which of the two fails, as no answer does.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another; [`Failure::Corrupt`], [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn organisation_is_there(
+        &self,
+        unit: Self::Unit,
+    ) -> impl Future<Output = Result<(Self::Unit, bool), Failure>> + Send;
 
     /// Returns the members among whom whoever signs in is looked for: the one who is bound to `identity`, and the one whose address is `address`, where one is given, each once, in the order of their ids; so two at the most. There is none where the organisation was removed.
     ///

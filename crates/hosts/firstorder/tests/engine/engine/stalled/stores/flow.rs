@@ -6,7 +6,7 @@ use std::num::{NonZeroU16, NonZeroU64};
 use access_infrastructure::PostgresStore as AccessStore;
 use board_infrastructure::PostgresStore as BoardStore;
 use flow_application::{
-    EffectId, EffectKind, EngineParts, Failure, KeptEffect, Lease, LeaseNumber, Organisations,
+    EffectId, EffectKey, EngineParts, Failure, KeptEffect, Lease, LeaseNumber, Organisations,
     Place, Taken,
 };
 use flow_infrastructure::{PostgresAttempts, PostgresEffects, PostgresStore as FlowStore};
@@ -136,21 +136,14 @@ impl<S: flow_ports::Effects> flow_ports::Effects for Stalled<S> {
     async fn lock_effect(
         &self,
         unit: S::Unit,
-        card: CardId,
-        kind: EffectKind,
+        key: EffectKey,
     ) -> Result<(S::Unit, Option<KeptEffect>), Flow> {
-        let acting = self.store.lock_effect(unit, card, kind);
+        let acting = self.store.lock_effect(unit, key);
         self.stall.through("lock_effect", acting).await
     }
 
-    async fn owe(
-        &self,
-        unit: S::Unit,
-        card: CardId,
-        kind: EffectKind,
-        at: Time,
-    ) -> Result<S::Unit, Flow> {
-        let acting = self.store.owe(unit, card, kind, at);
+    async fn owe(&self, unit: S::Unit, key: EffectKey, at: Time) -> Result<S::Unit, Flow> {
+        let acting = self.store.owe(unit, key, at);
         self.stall.through("owe", acting).await
     }
 

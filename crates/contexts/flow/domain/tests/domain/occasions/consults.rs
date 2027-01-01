@@ -3,15 +3,15 @@
 
 use firstorder_flow_domain::{Begin, Situation, Slots, Step, Turn, start_line};
 use wire::Open;
-use wire::access::Kind;
-use wire::board::{ConsultId, Role, Via};
+use wire::access::{Classification, Kind};
+use wire::board::{ConsultId, Grounds, Role, Via, Why};
 use wire::flow::{Ending, Occasion};
 use wire::log::Event;
 
 use super::{begin, declined_by_the_platform};
 use crate::fixtures::{
-    Log, at, begun, declined, ended, held, newer_end, next_step, person, sample, session,
-    situation, started, stopping, turn,
+    Log, at, begun, declined, ended, held, moved, newer_end, next_step, person, platform, sample,
+    session, situation, started, stopping, turn,
 };
 
 /// Returns the situation of a card in `role` on which the consult of the samples stands.
@@ -124,6 +124,77 @@ fn an_answering_turn_is_not_the_one_that_acted_last() {
     assert_eq!(
         next_step(&no.run(), &declined(Role::Dropped), at(60)),
         begin(4, 2, Kind::Build, Occasion::Declined)
+    );
+}
+
+/// The build that a consult owes once it went unanswered stands apart from a decline to tell and from an opening again: none of the three takes another's place, whichever line (of the log) comes first.
+///
+/// Scenario: a card was looked at in session 1 and built in session 2, and its answering turn, turn 3, ended. A person declines one such card before its consult goes unanswered, and another after, and the program then moves each into dropped. Two more are opened again, one before the consult goes unanswered and one after. Each is asked its step a minute after noon, in dropped or in working, and once more when the turn that it begins has ended.
+///
+/// Expected behavior:
+/// - each declined card begins turn 4 in session 2, to tell its decline, and then retires its run: it is told once, and no build goes on;
+/// - each card that was opened again begins turn 4 in session 2, a build, for the opening, and then waits for a line: that one build pays the consult too.
+#[test]
+fn a_decline_an_opening_again_and_a_consults_build_take_no_place_of_each_other() {
+    let unanswered = || sample("consult.unanswered");
+    let both_ways = |line: Event| {
+        let over = answered(Ending::Completed);
+        [
+            over.clone().person(0, line.clone()).program(unanswered()),
+            over.program(unanswered()).person(0, line),
+        ]
+    };
+    let dropped = (Occasion::Declined, declined(Role::Dropped), Step::Retire);
+    let working = (
+        Occasion::Reopened,
+        situation(Role::Working),
+        Step::Wait { until: None },
+    );
+    let declines = both_ways(sample("card.declined"))
+        .map(|log| (log.program(declined_by_the_platform()), &dropped));
+    let openings = both_ways(sample("card.reopened")).map(|log| (log, &working));
+
+    for (log, (occasion, card, after)) in declines.into_iter().chain(openings) {
+        let paid = log
+            .clone()
+            .program(begun(4, 2, Kind::Build, *occasion))
+            .program(ended(4, 1, Ending::Completed));
+
+        assert_eq!(
+            next_step(&log.run(), card, at(60)),
+            begin(4, 2, Kind::Build, *occasion),
+            "{log:?}"
+        );
+        assert_eq!(next_step(&paid.run(), card, at(60)), *after, "{log:?}");
+    }
+}
+
+/// A card that was closed owes its consult's build no more, though it is opened by a move.
+///
+/// Scenario: a built card's answering turn ended and its consult went unanswered. A person moves one such card into dropped, the program moves another into done once its last pull is merged, and a person closes a third; and a fourth goes on. A person then moves the first back into working, and it is asked its step a minute after noon.
+///
+/// Expected behavior:
+/// - the card that goes on owes the build, and none of the closed ones does;
+/// - the card that was moved back begins a build for the news of its move, as turn 4 in session 2, and not for the consult.
+#[test]
+fn a_card_that_was_closed_owes_its_consults_build_no_more() {
+    let open = answered(Ending::Completed).program(sample("consult.unanswered"));
+    let withdrawn = open
+        .clone()
+        .person(0, moved(Role::Working, Role::Dropped, Grounds::Own));
+    let closed = [
+        withdrawn.clone(),
+        open.clone()
+            .program(platform(Role::Landing, Role::Done, Why::LastMerged)),
+        open.clone().person(0, sample("card.closed")),
+    ];
+    let back = withdrawn.person(0, moved(Role::Dropped, Role::Working, Grounds::Own));
+
+    assert!(open.run().unanswered);
+    assert_eq!(closed.map(|log| log.run().unanswered), [false; 3]);
+    assert_eq!(
+        next_step(&back.run(), &situation(Role::Working), at(60)),
+        begin(4, 2, Kind::Build, Occasion::News)
     );
 }
 
@@ -284,7 +355,7 @@ fn begun_with(mut log: Log, n: usize, act: fn(Log) -> Log) -> Vec<(Kind, Occasio
         let line = match next_step(&run, &card, at(60)) {
             Step::Begin(begin) => {
                 turns.push((begin.kind, begin.occasion));
-                Event::TurnStarted(start_line(&begin))
+                Event::TurnStarted(start_line(&begin, Classification::Public))
             }
             Step::Unanswered { consult: _ } => {
                 card.consult = None;

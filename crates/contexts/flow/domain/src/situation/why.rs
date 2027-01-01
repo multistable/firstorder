@@ -10,20 +10,18 @@ use wire::{Open, Time};
 
 use super::marks::Marked;
 use super::{
-    AgentState, AskedOf, CardState, Decided, Detail, Gate, HandedOnFor, Logged, PoolHeard, Reason,
-    Situation, Unlogged,
+    AfterSignoff, AgentState, AskedOf, CardState, Decided, Detail, Gate, HandedOnFor, Logged,
+    PoolHeard, Reason, Situation, Unlogged, of_an_open_card,
 };
 use crate::attempt::{Attempt, KeptAttempt};
 use crate::begin::untold;
 use crate::pool::lapses_at;
+use crate::run::Follow;
 use crate::step::{JudgedStep, Judgement, Step, judge, judge_step};
 use crate::turn::{Running, Turn};
 
 /// The id of the tag that pauses a card, by which its state (of a card) is told apart from that of another tag that holds turns.
 const PAUSED: &str = "paused";
-
-/// The id of the tag that sets a card apart for a person to look at, told apart as [`PAUSED`] is.
-const QUARANTINED: &str = "quarantined";
 
 /// What is known of a card at one moment, from which it is told why the card waits.
 #[derive(Clone, Copy, Debug)]
@@ -196,7 +194,7 @@ impl<'a> Known<'a> {
             Reason::NothingNew => return self.settled(since),
             Reason::TurnStopping => return Ok(self.stopping(since)),
             Reason::NewsGathers => CardState::Agent(AgentState::Gathering),
-            Reason::HeldByAPerson => CardState::Taken,
+            Reason::HeldByAPerson => return Ok(self.in_a_persons_hands(since)),
             Reason::HeldByNobody => {
                 return Err(match &self.situation.holder {
                     Open::Known(_) => Unsaid::NoOneHolds,
@@ -210,14 +208,13 @@ impl<'a> Known<'a> {
                 });
             }
             Reason::TurnsHeld => match self.hold() {
-                Some(tag) if tag.as_str() == QUARANTINED => CardState::Quarantined,
                 Some(tag) if tag.as_str() == PAUSED => CardState::Paused,
                 Some(tag) => CardState::HeldByTag(tag.clone()),
                 None => return Err(Unsaid::AtOdds),
             },
             Reason::NoYes => CardState::NoYes,
             Reason::NeedsAPerson => CardState::PutToAPerson,
-            Reason::AwaitsSignoff => CardState::AwaitsSignoff,
+            Reason::AwaitsSignoff => CardState::AwaitsSignoff(AfterSignoff::Move),
             // Each of these comes with a step of its own, which is no wait.
             Reason::LimitReached
             | Reason::Closed
@@ -230,12 +227,24 @@ impl<'a> Known<'a> {
         Ok((state, since))
     }
 
-    /// Returns the tag that is told of those that hold the card's turns: `quarantined` first, then `paused`, whose sentences say until when no agent works on the card and stay true while another tag holds it too; and else the first by its id, whose sentence says that one can work on it again once that tag is off.
+    /// Returns the state (of a card) of one that a person holds: that they took it over, and `since`; or that it awaits its sign-off, where it is open and a last merge still owes it its end, since that merge, or its taking where that came later. Such a card is told here only where the board does not offer the move that the merge owes, and nothing but an open sign-off keeps that move back from a card that a person holds, which needs no yes: flow restates this from board's laws 4 and 5.
+    fn in_a_persons_hands(&self, since: Since) -> (CardState, Since) {
+        let merged = self.logged.run.follows.pulled() == Some(Follow::LastMerged);
+        let open = !self.situation.closed && of_an_open_card(&self.situation.role);
+        if merged && open {
+            let marks = &self.logged.marks;
+            let merge = marks.since(&[Marked::Pulled, Marked::Taken]);
+            (CardState::AwaitsSignoff(AfterSignoff::Done), merge.into())
+        } else {
+            (CardState::Taken, since)
+        }
+    }
+
+    /// Returns the tag that is told of those that hold the card's turns: `paused` first, whose sentence says until when no agent works on the card and stays true while another tag holds it too; and else the first by its id, whose sentence says that one can work on it again once that tag is off.
     fn hold(&self) -> Option<&'a TagId> {
         let holds = &self.situation.turns_held_by;
-        [QUARANTINED, PAUSED]
-            .into_iter()
-            .find_map(|id| holds.iter().find(|tag| tag.as_str() == id))
+        let mut ids = holds.iter();
+        ids.find(|tag| tag.as_str() == PAUSED)
             .or_else(|| holds.first())
     }
 
@@ -447,7 +456,6 @@ impl<'a> Known<'a> {
     fn rule(&self, state: &CardState) -> Option<String> {
         match state {
             CardState::Paused => Some(PAUSED.to_owned()),
-            CardState::Quarantined => Some(QUARANTINED.to_owned()),
             CardState::HeldByTag(tag) | CardState::NobodyAccepts(tag) => Some(tag.to_string()),
             CardState::AwaitsYes => match self.situation.gate {
                 Gate::Gated => self.detail.card_type.as_ref().map(ToString::to_string),
@@ -461,7 +469,7 @@ impl<'a> Known<'a> {
             | CardState::Asked(_)
             | CardState::HandedOn(_)
             | CardState::NothingNew
-            | CardState::AwaitsSignoff
+            | CardState::AwaitsSignoff(_)
             | CardState::Landing
             | CardState::Late
             | CardState::StoodStill

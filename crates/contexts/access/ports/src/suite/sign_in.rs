@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of signing in: a member is found by the identity that they are bound to and by their address, in an organisation that stands, and in the store's own alone; what is kept of them is an invitation or a binding, the last one in place of the one before; an identity is one member's; and each is read and kept under the tokens' lock.
+//! The clauses of signing in: an organisation is there until it is removed; a member is found by the identity that they are bound to and by their address, in an organisation that is there, and in the store's own alone; what is kept of them is an invitation or a binding, the last one in place of the one before; an identity is one member's; and each is read and kept under the tokens' lock. The clauses of who may have either are in a file of their own.
+
+mod persons;
 
 use access_domain::Email;
 use access_domain::sign_in::{Binding, Identity, Invitation, Issuer, Member, Subject};
@@ -11,6 +13,10 @@ use crate::suite::given::{
     ORGANISATION, OTHER, actor, address_of, at, case, email, members, organisation, sure,
 };
 use crate::{Failure, SignIns, Store};
+
+pub use persons::{
+    a_binding_of_whoever_is_no_member_is_corrupt, whoever_is_no_person_is_neither_invited_nor_bound,
+};
 
 /// Returns the identity of the subject `subject` at the suite's issuer, `https://issuer.example`. A store's own tests take it too, and those of the layers above.
 #[must_use]
@@ -420,35 +426,6 @@ pub async fn a_removed_organisations_members_are_not_found<S: Stores>(stores: &S
     );
 }
 
-/// An invitation or a binding is a member's: one kept for an actor who is no member is `Corrupt`, and keeps nothing.
-///
-/// Scenario: the actor 1 is a member of `acme`, and no unit kept the actor 9; the actor 9 is kept as invited, and then as bound to an identity; then whoever signs in is looked for by that identity.
-///
-/// Expected behavior:
-/// - each keeping is `Corrupt`;
-/// - nobody is found.
-///
-/// # Panics
-///
-/// Where the store does not do what the clause states, as an assertion does.
-pub async fn a_binding_of_whoever_is_no_member_is_corrupt<S: Stores>(stores: &S) {
-    let acme = organisation(ORGANISATION);
-    members(stores, &acme, &[actor(1)]).await;
-
-    let mut met = Vec::new();
-    for binding in [
-        Binding::Invited(invitation(1)),
-        Binding::Bound(identity("nobody")),
-    ] {
-        met.push(kept(stores, &acme, actor(9), &binding).await);
-    }
-    let by_identity = found(stores, &acme, &identity("nobody"), None).await;
-
-    let cases: Vec<_> = met.iter().map(|failure| case(failure.as_ref())).collect();
-    assert_eq!(cases, [Some("Corrupt"); 2], "{met:?}");
-    assert_eq!(by_identity, Ok(vec![]));
-}
-
 /// What is kept of a member is replaced and never taken away: to keep them as uninvited is misused, and leaves them as they were.
 ///
 /// Scenario: Grace, a member, is bound to an identity; a unit that has locked the tokens keeps her as uninvited; she is read.
@@ -494,4 +471,30 @@ pub async fn a_unit_says_its_one_time<S: Stores>(stores: &S) {
     let (_, after) = sure(store.now(unit).await, "now");
 
     assert_eq!([before, after], [at(3, 5); 2]);
+}
+
+/// An organisation is there once the store keeps it and until it is removed, as a unit that has locked nothing reads it.
+///
+/// Scenario: `acme` is asked for, each time in a unit of its own, before the store keeps it, once it is kept, and once it is marked removed.
+///
+/// Expected behavior:
+/// - it is there the second time alone.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn an_organisation_is_there_until_it_is_removed<S: Stores>(stores: &S) {
+    let (acme, store) = (organisation(ORGANISATION), stores.store());
+    let asked = async || {
+        let unit = stores.begin(at(0, 0)).await;
+        sure(store.organisation_is_there(unit).await, "is there").1
+    };
+
+    let before = asked().await;
+    stores.members_in(&acme, &[]).await;
+    let kept = asked().await;
+    stores.removed(&acme).await;
+    let removed = asked().await;
+
+    assert_eq!([before, kept, removed], [false, true, false]);
 }

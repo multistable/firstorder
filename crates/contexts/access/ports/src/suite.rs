@@ -10,9 +10,9 @@ mod browsers;
 mod callers;
 mod given;
 mod grants;
+mod installations;
 mod issuer;
 mod organisations;
-mod persons;
 mod platform;
 mod requests;
 mod sign_in;
@@ -65,6 +65,16 @@ pub use grants::{
     of_two_units_that_lock_the_grants_at_once_the_second_waits,
     the_live_grants_are_every_members_that_are_not_revoked,
 };
+pub use installations::{
+    a_binding_whose_unit_is_dropped_leaves_nothing, a_code_goes_with_the_outcome,
+    a_consent_is_bound_or_ended_under_its_own_lock_alone,
+    a_consent_is_kept_once_and_for_a_member_alone,
+    a_consent_is_not_found_under_another_organisation, a_consent_that_has_ended_binds_nothing,
+    a_removed_organisations_installation_is_refused_alike,
+    a_route_that_stands_is_ours_or_anothers_and_never_whose, bound_by, consent, installed,
+    of_two_organisations_that_bind_one_installation_at_once_one_has_it,
+    of_two_units_that_lock_one_consent_at_once_the_second_finds_its_outcome,
+};
 pub use issuer::workload::{
     Vouches, Vouching, an_issuer_away_and_a_workloads_token_not_believed_are_told_apart,
     an_issuers_token_says_which_workload_shows_it, claimed,
@@ -81,7 +91,6 @@ pub use organisations::{
     an_organisation_is_made_once_in_a_unit_bound_to_it,
     of_two_units_that_make_one_organisation_at_once_the_second_finds_it_kept,
 };
-pub use persons::whoever_is_no_person_is_neither_invited_nor_bound;
 pub use platform::{
     a_token_kept_for_an_actor_of_the_programs_own_is_corrupt,
     each_kind_of_agent_keeps_the_first_id_given_for_it,
@@ -104,8 +113,9 @@ pub use sign_in::{
     a_later_invitation_takes_the_place_of_the_one_before,
     a_member_is_found_by_their_identity_and_by_their_address,
     a_member_kept_as_uninvited_is_misused, a_removed_organisations_members_are_not_found,
-    a_unit_says_its_one_time, an_identity_is_bound_to_one_member_alone, bound, identity,
-    invitation, invited,
+    a_unit_says_its_one_time, an_identity_is_bound_to_one_member_alone,
+    an_organisation_is_there_until_it_is_removed, bound, identity, invitation, invited,
+    whoever_is_no_person_is_neither_invited_nor_bound,
 };
 pub use stores::Stores;
 pub use tokens::{

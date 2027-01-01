@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A person's browser, as the program meets it over HTTP: the one address at which it reaches the program, the two cookies that the program gives it, and whether what it sends comes from the program's own pages. This is the one place that names a cookie, that reads one and that writes one, and the judgement of where a request comes from stands beside it, since a browser sends a cookie with what a page of another host of the same site asks of it too.
+//! A person's browser, as the program meets it over HTTP: the one address at which it reaches the program, the two cookies that the program gives it, and whether what it sends comes from the program's own pages. This is the one place that reads a cookie and that writes one, and that of a request to sign in is named nowhere else; that of a sign-in has its name from `wire::endpoints`, since the contract of the API says it; and the judgement of where a request comes from stands beside it, since a browser sends a cookie with what a page of another host of the same site asks of it too.
 
 use std::borrow::Cow;
 use std::net::{Ipv6Addr, SocketAddr};
@@ -8,6 +8,7 @@ use axum::http::header::{COOKIE, ORIGIN};
 use axum::http::uri::Scheme;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Uri};
 use wire::Code;
+use wire::endpoints::{SIGN_IN_COOKIE, SIGN_IN_COOKIE_HERE};
 
 use crate::answer::{Stop, bug};
 
@@ -69,7 +70,7 @@ impl PublicAddress {
         let address = Self::read(&format!("http://{listened}").parse().ok()?)?;
         Some(Self {
             sign_in: Cookie {
-                name: format!("firstorder-{}", listened.port()).into(),
+                name: format!("{SIGN_IN_COOKIE_HERE}{}", listened.port()).into(),
                 kept: "HttpOnly; SameSite=Lax; Path=/",
             },
             ..address
@@ -117,7 +118,7 @@ impl Cookie {
     pub const REQUEST: Self = Self::of_its_host("__Host-firstorder-request");
 
     /// The one by which a browser is known as signed in, at every public address but one machine's own.
-    const SIGN_IN: Self = Self::of_its_host("__Host-firstorder");
+    const SIGN_IN: Self = Self::of_its_host(SIGN_IN_COOKIE);
 
     /// Returns the cookie `name`, which opens with `__Host-`, as a browser is to keep one.
     const fn of_its_host(name: &'static str) -> Self {

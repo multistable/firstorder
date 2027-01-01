@@ -4,12 +4,13 @@
 use std::num::NonZeroU32;
 
 use firstorder_board_domain::{
-    Card, Decision, Held, PLATFORM_MOVES, ROLES, decide_platform, judge_platform_move,
+    Card, Decision, Held, PLATFORM_MOVES, ROLES, decide_platform, gate, judge_platform_move,
     platform_moves, platform_moves_open,
 };
 use wire::board::{Holder, LinkAdded, LinkKind, PlatformCommand, Role, Why};
 use wire::{Open, Sample};
 
+use super::signoff::by_signoff;
 use crate::fixtures::{ada, bug, given, in_role};
 
 /// Returns every move that the platform might send: into each role, for each code of its table.
@@ -56,9 +57,9 @@ fn the_moves_read_from_the_table_are_those_its_judge_allows() {
     assert_eq!(disagreeing, []);
 }
 
-/// The board offers a move on a card exactly where that move, sent through the board's own decision as the platform's, is accepted, for every role, holder, decision and duplicate link that a card may carry, and every target and code.
+/// The board offers a move on a card exactly where that move, sent through the board's own decision as the platform's, is accepted, for every role, gate, holder, decision, sign-off and duplicate link that a card may carry, and every target and code: so it offers none that would carry a card past a yes that it lacks.
 ///
-/// Scenario: the bug, put in each role, held by the program, by no one and by a person, carrying nothing decided, a yes or a no, and with a link of the kind `duplicate` or none; on each such card, each move into any role for any code is decided as the platform's, and compared with the moves offered on the card. Then the same bug in a role that the program does not know.
+/// Scenario: the bug, of its type, which waits for a yes, and of none, put in each role, held by the program, by no one and by a person, carrying nothing decided, a yes or a no, with no sign-off, one that is open and one that passed, and with a link of the kind `duplicate` or none; on each such card, each move into any role for any code is decided as the platform's, and compared with the moves offered on the card. Then the same bug in a role that the program does not know.
 ///
 /// Expected behavior:
 /// - a move is offered exactly where it is accepted, its target with its code;
@@ -78,19 +79,27 @@ fn the_moves_offered_on_a_card_are_those_that_the_board_accepts() {
         },
         Decision::Declined,
     ];
+    let given = given();
+    let untyped = by_signoff().map(|card| Card {
+        card_type: None,
+        ..card
+    });
+    let signed = by_signoff().into_iter().chain(untyped);
+    let bugs: Vec<Card> = signed
+        .flat_map(|card| ROLES.map(|role| in_role(&card, role)))
+        .collect();
     let mut disagreeing = Vec::new();
 
-    for role in ROLES {
-        for holder in &holders {
+    for bug in &bugs {
+        for holder in holders {
             for decision in decisions {
                 for links in [Vec::new(), vec![duplicate()]] {
-                    let linked = !links.is_empty();
-                    let card = carrying(in_role(&bug().0, role), *holder, decision, &links);
-                    let offered = platform_moves_open(&card);
+                    let card = carrying(bug.clone(), holder, decision, &links);
+                    let offered = platform_moves_open(&card, gate(&card, &given));
                     for command in every_move() {
-                        let accepted = decide_platform(&card, &command, &given()).is_ok();
+                        let accepted = decide_platform(&card, &command, &given).is_ok();
                         if offered.contains(&command) != accepted {
-                            disagreeing.push((role, *holder, decision, linked, command));
+                            disagreeing.push((card.clone(), command));
                         }
                     }
                 }
@@ -110,14 +119,14 @@ fn the_moves_offered_on_a_card_are_those_that_the_board_accepts() {
 
     assert_eq!(disagreeing, []);
     assert_eq!(
-        platform_moves_open(&intake),
+        platform_moves_open(&intake, gate(&intake, &given)),
         [
             into(Role::WaitingToStart, Why::Accepted),
             into(Role::Dropped, Why::Duplicate),
             into(Role::Dropped, Why::Withdrawn),
         ]
     );
-    assert_eq!(platform_moves_open(&unread), []);
+    assert_eq!(platform_moves_open(&unread, gate(&unread, &given)), []);
 }
 
 /// Returns a link of the kind `duplicate`.

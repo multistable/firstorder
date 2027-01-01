@@ -1,0 +1,303 @@
+{
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Answered",
+      "description": "The command did what was asked."
+    },
+    {
+      "$ref": "#/$defs/Refused",
+      "description": "The command did not."
+    }
+  ],
+  "description": "What a command answers.",
+  "title": "Envelope",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Answered": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always true: the command did what was asked.",
+          "const": true
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that ran."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it took none."
+        },
+        "result": {
+          "$ref": "#/$defs/Doctor",
+          "description": "What it answers."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "result",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did what was asked.",
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "Doctor": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Time",
+          "description": "When it looked, by the clock of the machine that ran it."
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DoctorCheck"
+          },
+          "description": "Each check that it made, in the order in which they are told. One that finds a fault keeps no other from being made, nor from being told."
+        }
+      },
+      "required": [
+        "at",
+        "checks"
+      ],
+      "description": "What `doctor` found: its result where nothing is at fault, and the `details` of its refusal where something is, or where a whole check read nothing."
+    },
+    "Time": {
+      "type": "string",
+      "description": "An instant, written in RFC 3339 and in UTC.",
+      "format": "date-time"
+    },
+    "DoctorCheck": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Its name, which `--check` takes, from a set that may grow."
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DoctorLine"
+          },
+          "description": "What it found, a line for each thing."
+        }
+      },
+      "required": [
+        "name",
+        "lines"
+      ],
+      "description": "One check that `doctor` made."
+    },
+    "DoctorLine": {
+      "type": "object",
+      "properties": {
+        "level": {
+          "$ref": "#/$defs/LineLevel",
+          "description": "How it stands."
+        },
+        "about": {
+          "type": "string",
+          "description": "What the line is about, by its address or its id; the check's own name where neither is known."
+        },
+        "says": {
+          "type": "string",
+          "description": "What was found, in words."
+        },
+        "next": {
+          "$ref": "#/$defs/NextAction",
+          "description": "The command that mends it. Absent where the program has none that does."
+        }
+      },
+      "required": [
+        "level",
+        "about",
+        "says"
+      ],
+      "description": "One thing that a check found."
+    },
+    "LineLevel": {
+      "description": "How a thing that `doctor` looked at stands, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `ok`: It is as it should be. `warn`: It works, and somebody should look at it. `fail`: It is at fault. `not_known`: It could not be read, which is no sign that all is well.",
+      "type": "string",
+      "examples": [
+        "ok",
+        "warn",
+        "fail",
+        "not_known"
+      ],
+      "x-known-values": {
+        "ok": "It is as it should be.",
+        "warn": "It works, and somebody should look at it.",
+        "fail": "It is at fault.",
+        "not_known": "It could not be read, which is no sign that all is well."
+      }
+    },
+    "NextAction": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "The command line. It runs as written or, with `params`, once each placeholder is filled."
+        },
+        "description": {
+          "type": "string",
+          "description": "What running it does, in one sentence."
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Param"
+          },
+          "description": "What each placeholder of the command takes, by its name."
+        }
+      },
+      "required": [
+        "command",
+        "description"
+      ],
+      "description": "A command that can be run next."
+    },
+    "Param": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/Scalar",
+          "description": "The value to give, known from this answer."
+        },
+        "default": {
+          "$ref": "#/$defs/Scalar",
+          "description": "What leaving it out means."
+        },
+        "enum": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The only values that it takes."
+        },
+        "description": {
+          "type": "string",
+          "description": "What it means in the command."
+        }
+      },
+      "description": "What one placeholder of a command takes."
+    },
+    "Scalar": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "int64",
+          "description": "A whole number."
+        },
+        {
+          "type": "string",
+          "description": "A text."
+        }
+      ],
+      "description": "A value that is written as one word of a command line."
+    },
+    "Refused": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always false: the command did not do what was asked.",
+          "const": false
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that was asked for, as far as it was understood."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it never ran."
+        },
+        "error": {
+          "$ref": "#/$defs/Refusal"
+        },
+        "fix": {
+          "type": "string",
+          "description": "What to do about it. It never says the message again."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "error",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did not do what was asked.",
+      "not": {
+        "required": [
+          "result"
+        ]
+      }
+    },
+    "Refusal": {
+      "$ref": "refusal.json",
+      "if": {
+        "anyOf": [
+          {
+            "properties": {
+              "code": {
+                "const": "not_well"
+              }
+            },
+            "required": [
+              "code"
+            ]
+          },
+          {
+            "properties": {
+              "details": {
+                "required": [
+                  "checks"
+                ]
+              }
+            },
+            "required": [
+              "details"
+            ]
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "details": {
+            "$ref": "#/$defs/Doctor"
+          }
+        },
+        "required": [
+          "details"
+        ]
+      }
+    },
+    "Code": {
+      "$ref": "refusal.json#/$defs/Code"
+    },
+    "Class": {
+      "$ref": "refusal.json#/$defs/Class"
+    }
+  }
+}

@@ -7,12 +7,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::Poll;
 use std::time::Duration;
 
-use firstorder_flow_processes::{Every, Ticks, run};
+use firstorder_flow_processes::{Every, Ticks, Told, run};
 use flow_application::{
     ArrivalNumber, Dropped, Engine, Failed, Failure, Lease, LeaseNumber, Performed, RENEW_SECONDS,
     Rest, Taking,
 };
-use tokio::time::Instant;
+use tokio::time::{Instant, sleep};
 use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::CardId;
@@ -81,8 +81,8 @@ impl Ticks for Ticking {
     }
 }
 
-/// An engine that answers as the stand-in that it holds does, but whose second asking which organisations have work, the first between two beats, never comes back.
-struct Hanging(StandIn);
+/// An engine that answers as the stand-in that it holds does, but whose second asking which organisations have work never comes back: the first between two beats, or the second beat's own where its tick has come already.
+pub(crate) struct Hanging(pub(crate) StandIn);
 
 impl Engine for Hanging {
     type Within = <StandIn as Engine>::Within;
@@ -120,12 +120,12 @@ impl Engine for Hanging {
 }
 
 /// Loops `engine` on the ticks that `serve` hands the loop, until it has begun `most` beats, and returns how many seconds after its start it had ended each.
-async fn begun(engine: &StandIn, most: usize) -> Vec<u64> {
+pub(crate) async fn begun(engine: &StandIn, most: usize) -> Vec<u64> {
     begun_by(engine, engine, most, |_| {}).await
 }
 
 /// Loops `engine`, whose calls `stand_in` keeps, as [`begun`] does. Each time that the loop wakes, and before it asks anything, `woken` is told how many seconds have gone.
-async fn begun_by<E: Engine>(
+async fn begun_by<E: Engine<Within: 'static>>(
     engine: &E,
     stand_in: &StandIn,
     most: usize,
@@ -148,6 +148,15 @@ async fn begun_by<E: Engine>(
     let mut ticks = Every::new(Duration::from_secs(RENEW_SECONDS.into()));
     run(engine, &mut ticks, stop, |_| {}).await;
     came
+}
+
+/// Loops `engine` on the ticks that `serve` hands the loop, by the runtime's paused clock, until it is stopped after `seconds`, and returns what the loop told.
+pub(crate) async fn told_over(engine: &StandIn, seconds: u64) -> Vec<Told> {
+    let mut ticks = Every::new(Duration::from_secs(RENEW_SECONDS.into()));
+    let stop = sleep(Duration::from_secs(seconds));
+    let mut told = Vec::new();
+    run(engine, &mut ticks, stop, |said| told.push(said)).await;
+    told
 }
 
 /// Returns how many times the loop asked `engine` which organisations have work, as a beat opened and between two.
@@ -210,7 +219,7 @@ async fn an_asking_that_never_comes_back_is_cut_by_the_tick() {
 
 /// An organisation in which a beat finished nothing begins no other beat before the tick: a beat would only meet the same again, and the loop would beat without rest. It holds back no other organisation, and what a beat put off is finished.
 ///
-/// Scenario: engines each loop until they have begun three beats, each of which finishes nothing in `acme`: it finds nothing there, or nothing beside a look that fails; it fails there; it leaves a card that another unit holds, fifty behind a busy head of the log, or one whose failure is not kept; an arrival of an unknown kind; or an effect that is due again before ten seconds, that met a busy head, or whose failure is not kept. In others, a card's failure is kept, an effect is due again in ten seconds, a card is advanced after a look that fails, and `beta` has a card due beside the one that is held in `acme`.
+/// Scenario: engines each loop until they have begun three beats, each of which finishes nothing in `acme`: it finds nothing there, or nothing beside a look that fails; it fails there; it leaves a card that another unit holds, fifty behind a busy head of the log, or one whose failure is not kept; an arrival of an unknown kind; an effect whose call comes back with that it is due again before ten seconds, that it met a busy head, or that its failure is not kept; or two such effects. In others, a card's failure is kept, an effect is due again in ten seconds, of two effects one is settled and one is due again before that, whichever comes back first, a card is advanced after a look that fails, and `beta` has a card due beside the one that is held in `acme`.
 ///
 /// Expected behavior:
 /// - each engine that finished nothing beats at 0, 10 and 20 seconds, and no sooner;
@@ -232,11 +241,15 @@ async fn an_organisation_in_which_a_beat_finished_nothing_waits_for_the_tick() {
         owing(1, &again(9)),
         owing(1, &Err(Failure::HeadBusy)),
         owing(1, &Err(BUSY)).untried(Err(BUSY)),
+        owing(2, &again(9)),
     ];
+    let settled = Ok(Performed::Settled);
     let two = [(acme(), 1), (organisation("beta"), 2)].map(|(of, n)| (of, vec![card(n)]));
     let something = [
         holding(1).failing_at(card(1)),
         owing(1, &again(10)),
+        owing(1, &again(9)).owing(&acme(), 2, settled.clone(), 0),
+        owing(1, &settled).owing(&acme(), 2, again(9), 0),
         unlooked(holding(1)),
         StandIn::among(two).passing_over(card(1)),
     ];
@@ -291,13 +304,13 @@ async fn an_engine_that_stands_by_asks_nothing_until_the_tick() {
     }
 }
 
-/// A beat that was full, which took as many arrivals, cards or effects as one beat takes, in every organisation together, is followed at once by the next; one that took one fewer is not.
+/// A beat that was full, which took as many arrivals or cards as one beat takes, in every organisation together, is followed at once by the next; one that took one fewer is not, and nor is one that handed out as many effects as there is room for, which leaves the next room for none.
 ///
-/// Scenario: engines each loop until they have begun two beats, the first of which takes 50 cards, of two organisations, and of one with a card passed over among them; 10 effects; and 50 arrivals. Others each take one fewer. The work that is due never ends, by the stand-in.
+/// Scenario: engines each loop until they have begun two beats, the first of which takes 50 cards, of two organisations, and of one with a card passed over among them; and 50 arrivals. Others each take one fewer, and one hands out 8 effects of nine. The work that is due never ends, by the stand-in.
 ///
 /// Expected behavior:
 /// - after a full beat, the second begins at once, at 0 seconds;
-/// - after one that took one fewer, it begins a second later, once the loop asked.
+/// - after one that took one fewer, and after the one that handed out effects, it begins a second later, once the loop asked.
 #[tokio::test(start_paused = true)]
 async fn a_full_beat_is_followed_at_once_by_the_next() {
     let two = |second: u32| {
@@ -307,14 +320,14 @@ async fn a_full_beat_is_followed_at_once_by_the_next() {
     let settled = Ok(Performed::Settled);
     let arrivals = |most| holding(0).arrived(&vec![Ok(Taking::Dropped(Dropped::NoPull)); most], 0);
     let held = holding(50).passing_over(card(1));
-    let full = [two(25), held, owing(10, &settled), arrivals(50)];
-    let one_fewer = [two(24), holding(49), owing(9, &settled), arrivals(49)];
+    let full = [two(25), held, arrivals(50)];
+    let not_full = [two(24), holding(49), owing(9, &settled), arrivals(49)];
 
     for engine in full {
         let came = begun(&engine, 2).await;
         assert_eq!(came, [0, 0], "{:?}", engine.calls());
     }
-    for engine in one_fewer {
+    for engine in not_full {
         let came = begun(&engine, 2).await;
         assert_eq!(came, [0, 1], "{:?}", engine.calls());
     }

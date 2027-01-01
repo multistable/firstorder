@@ -24,6 +24,7 @@ const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/serve.json", &["Envelope"]),
     ("contracts/up.json", &["Envelope"]),
     ("contracts/smoke.json", &["Envelope"]),
+    ("contracts/doctor.json", &["Envelope"]),
     ("contracts/card-view.json", &["Envelope"]),
     ("contracts/card-why.json", &["Envelope"]),
     ("contracts/cards-page.json", &["Envelope"]),
@@ -105,14 +106,14 @@ fn own(said: &str) -> &str {
 }
 
 /// How many sets that may grow each contract tells, in the order in which the crate writes them.
-const OPEN: [(&str, usize); 48] = [
+const OPEN: [(&str, usize); 50] = [
     ("contracts/describe.json", 4),
     ("contracts/listing.json", 0),
     ("contracts/skill-show.json", 0),
     ("contracts/skill-install.json", 0),
     ("contracts/dev-cases.json", 0),
     ("contracts/dev-read.json", 1),
-    ("contracts/events.json", 24),
+    ("contracts/events.json", 25),
     ("contracts/commands.json", 11),
     ("contracts/policy-check.json", 3),
     ("contracts/receipt.json", 0),
@@ -120,6 +121,7 @@ const OPEN: [(&str, usize); 48] = [
     ("contracts/serve-sayings.json", 2),
     ("contracts/up.json", 0),
     ("contracts/smoke.json", 1),
+    ("contracts/doctor.json", 1),
     ("contracts/ready.json", 0),
     ("contracts/card-view.json", 18),
     ("contracts/card-why.json", 3),
@@ -150,6 +152,7 @@ const OPEN: [(&str, usize); 48] = [
     ("contracts/pool-runner.json", 1),
     ("contracts/turn-host.json", 1),
     ("contracts/attempt-arrivals.json", 2),
+    ("contracts/pool-sessions.json", 0),
     ("contracts/delivery-arrival.json", 0),
     ("contracts/deliveries.json", 1),
     ("contracts/api.json", 0),

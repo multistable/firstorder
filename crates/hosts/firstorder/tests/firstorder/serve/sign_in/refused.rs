@@ -5,7 +5,7 @@ use access_api::{BACK, LOGIN, LOGOUT};
 use access_infrastructure::testing::issuer::{DESCRIPTION, EXCHANGE, Signer, answer};
 use serde_json::{Value, json};
 
-use super::browsers::{Answered, Browser, Cell, REQUEST, SUBJECT};
+use super::browsers::{Answered, Browser, Cell, REQUEST, SIGN_IN, SUBJECT, Sent};
 use crate::calls::{ENDPOINTS, http, serving};
 use crate::organisations::created;
 
@@ -183,6 +183,44 @@ async fn an_issuer_or_a_store_that_is_away_is_told_as_that() {
         assert_eq!((status, &answer["error"]["code"]), (503, &json!(owed)));
         assert!(answered.header("set-cookie").is_empty(), "{}", answered.0);
     }
+}
+
+/// A sign-in that a store failed is told to its person alike, whichever store it was, and the program's log says whose, by that store's own code, so that whoever runs the program looks at the rows that are amiss.
+///
+/// Scenario: a page of the program's begins for Grace by the code of her invitation; the board's table of policies is given another name by hand, so that the line of her first sign-in has no policy to name, and her browser comes back from the issuer. The board's table has its name again, access's table of the requests to sign in is given another, and her browser goes to begin once more.
+///
+/// Expected behavior:
+/// - each time the browser is sent to the page of signing in, which is told `bug`, and it holds no sign-in;
+/// - the log holds one line for each, at `error`: of the case `board_corrupt`, and then of the case `access_corrupt`.
+#[tokio::test]
+async fn a_sign_in_that_a_store_failed_is_told_in_the_log_by_whose_store_it_was() {
+    let cell = Cell::of("whose store").await;
+    let mut browser = Browser::default();
+    let code = json!({"organisation": "acme", "code": cell.code}).to_string();
+    let (_, begun) = browser.calls(&cell, LOGIN, &code).json();
+    let sent = Sent::read(begun["result"]["address"].as_str().unwrap());
+    cell.gives(&cell.says_of_grace(&sent).await);
+    let test = cell.test.as_ref().unwrap();
+
+    let boards = "ALTER TABLE policies RENAME TO quokkas";
+    test.kept(boards).await.unwrap();
+    let back = browser.goes(&cell, &sent.back("one"));
+    let accesss =
+        "ALTER TABLE quokkas RENAME TO policies; ALTER TABLE sign_in_requests RENAME TO numbats";
+    test.kept(accesss).await.unwrap();
+    let again = browser.goes(&cell, &format!("{LOGIN}?org=acme"));
+    let (printed, refused) = cell.told().await;
+
+    for told in [back, again] {
+        assert_eq!(told.location(), "/sign-in?org=acme&refused=bug");
+    }
+    assert_eq!(browser.cookie(SIGN_IN), None);
+    let acme = Some("acme");
+    let cases = [
+        ("ERROR", acme, "board_corrupt"),
+        ("ERROR", acme, "access_corrupt"),
+    ];
+    assert_eq!(refused, lines(&cases), "{printed}");
 }
 
 /// What a person wrote that is no organisation's id or no invitation's code is told as one that is not right, and what no person could have written is refused as a request that is not of the form; and nothing that was sent is said back.

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The stand-in for the engine's use cases in one organisation, on the script that the cell's shares.
 
-use std::future::{Future, ready};
+use std::future::{Future, pending, ready};
 use std::num::NonZeroU16;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use flow_application::{
-    Advanced, ArrivalNumber, EffectId, Failing, Failure, Following, InOrganisation, KeptEffect,
-    LeaseNumber, Looking, Performed, Rest, Taking,
+    Advanced, ArrivalNumber, EffectId, EffectKey, Failing, Failure, Following, InOrganisation,
+    KeptEffect, LeaseNumber, Looking, Performed, Rest, Taking,
 };
 use tokio::time;
 use wire::Time;
@@ -39,6 +39,11 @@ impl StandIn {
             script.places = places.to_vec();
             script.looking = Mutex::new(looking.collect());
         })
+    }
+
+    /// Returns the stand-in in which keeping that an effect failed never comes back.
+    pub(crate) fn never_untried(self) -> Self {
+        self.scripted(|script| script.untried = None)
     }
 }
 
@@ -156,15 +161,14 @@ impl InOrganisation for Within {
     ) -> impl Future<Output = Result<Performed, Failure>> + Send {
         let mut owing = self.script.owing.iter();
         let owing = owing.find(|owing| owing.effect.id == effect).unwrap();
-        self.script.called(
-            Some(&self.organisation),
-            Call::Perform(effect, owing.effect.card),
-        );
+        let EffectKey::ReadPulls(card) = owing.effect.key;
+        self.script
+            .called(Some(&self.organisation), Call::Perform(effect, card));
         let resting = self.script.resting.iter();
-        let mut began = resting.filter(|(card, _)| *card == owing.effect.card);
+        let mut began = resting.filter(move |(rested, _)| *rested == card);
         async move {
             *rest = began.next().map(|(_, rest)| *rest);
-            self.script.panics(Part::Perform, owing.effect.card);
+            self.script.panics(Part::Perform, card);
             if !owing.takes.is_zero() {
                 time::sleep(owing.takes).await;
             }
@@ -175,7 +179,16 @@ impl InOrganisation for Within {
     fn keep_untried(&self, effect: EffectId) -> impl Future<Output = Result<(), Failure>> + Send {
         self.script
             .called(Some(&self.organisation), Call::Untried(effect));
-        ready(self.script.untried.clone())
+        let mut owing = self.script.owing.iter();
+        let owing = owing.find(|owing| owing.effect.id == effect).unwrap();
+        let EffectKey::ReadPulls(card) = owing.effect.key;
+        async move {
+            self.script.panics(Part::Untried, card);
+            match self.script.untried.clone() {
+                Some(kept) => kept,
+                None => pending().await,
+            }
+        }
     }
 
     fn keep_failure(

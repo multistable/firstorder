@@ -15,11 +15,9 @@ pub enum CardState {
     Agent(AgentState),
     /// A person holds it: an open one, or a closed one whose reporter is still to be told of its decline.
     Taken,
-    /// The tag `paused` holds its turns, and `quarantined` does not.
+    /// The tag `paused` holds its turns.
     Paused,
-    /// The tag `quarantined` holds its turns.
-    Quarantined,
-    /// This tag, another of the policy's, holds its turns, and neither of those two does.
+    /// This tag, another of the policy's, holds its turns, and `paused` does not.
     HeldByTag(TagId),
     /// It is closed, was declined, and owes its reporter the telling.
     DeclineUntold,
@@ -37,8 +35,8 @@ pub enum CardState {
     HandedOn(HandedOnFor),
     /// Its last turn did its work, and nothing new was said since, though it may stand short of the gate with its yes.
     NothingNew,
-    /// It awaits a person's sign-off.
-    AwaitsSignoff,
+    /// It awaits a person's sign-off, and this comes after.
+    AwaitsSignoff(AfterSignoff),
     /// It is landing, and owes no turn.
     Landing,
     /// The program's step of it fails, whatever the step is.
@@ -78,6 +76,15 @@ pub enum AgentState {
     Stopping,
 }
 
+/// What comes after the sign-off that a card awaits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AfterSignoff {
+    /// A person's move: the card stands in the column that awaits a sign-off.
+    Move,
+    /// Its end, which a last merge still owes it: a person holds it.
+    Done,
+}
+
 /// Whom an open ask waits for, as the card's readers are told it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AskedOf {
@@ -97,7 +104,6 @@ impl CardState {
             Self::Agent(state) => state.code(),
             Self::Taken => StateCode::Taken,
             Self::Paused => StateCode::Paused,
-            Self::Quarantined => StateCode::Quarantined,
             Self::HeldByTag(_) => StateCode::HeldByTag,
             Self::DeclineUntold => StateCode::DeclineUntold,
             Self::AwaitsYes => StateCode::AwaitsYes,
@@ -107,7 +113,7 @@ impl CardState {
             Self::Asked(_) => StateCode::Asked,
             Self::HandedOn(_) => StateCode::HandedOn,
             Self::NothingNew => StateCode::NothingNew,
-            Self::AwaitsSignoff => StateCode::AwaitsSignoff,
+            Self::AwaitsSignoff(_) => StateCode::AwaitsSignoff,
             Self::Landing => StateCode::Landing,
             Self::Late => StateCode::Late,
             Self::StoodStill => StateCode::StoodStill,
@@ -126,13 +132,12 @@ impl CardState {
             }
             Self::Taken
             | Self::Paused
-            | Self::Quarantined
             | Self::HeldByTag(_)
             | Self::AwaitsYes
             | Self::NobodyAccepts(_)
             | Self::NoYes
             | Self::PutToAPerson
-            | Self::AwaitsSignoff
+            | Self::AwaitsSignoff(_)
             | Self::Landing => Some(WaitsOn::Engineer),
             Self::Asked(whom) => Some(whom.waits_on()),
             Self::HandedOn(_) | Self::NothingNew => Some(WaitsOn::Anyone),
@@ -171,9 +176,6 @@ impl CardState {
             Self::Paused => {
                 "The card is paused. No agent works on it until an engineer lets it go on."
             }
-            Self::Quarantined => {
-                "The card is set apart for a person to look at. No agent works on it until an engineer clears it."
-            }
             Self::DeclineUntold => {
                 "The card was declined. An agent is still to tell whoever asked for it."
             }
@@ -184,14 +186,12 @@ impl CardState {
                 "The card has no yes, so no agent builds it. An engineer moves it back to waiting for a yes, and accepts it."
             }
             Self::PutToAPerson => {
-                "The card waits for a person, and no comment brings an agent. An engineer moves it on."
+                "The card waits for a person, and no comment brings an agent. An engineer moves it on once it has its yes, where it needs one."
             }
             Self::NothingNew => {
                 "The agent has done what it could, and nothing new has come since. A comment calls an agent again."
             }
-            Self::AwaitsSignoff => {
-                "The card waits for a person's sign-off, and no comment brings an agent. An engineer moves it on."
-            }
+            Self::AwaitsSignoff(after) => after.says(),
             Self::Landing => {
                 "The card waits to land. A person merges its work and closes the card: the program does neither yet."
             }
@@ -276,6 +276,20 @@ impl AgentState {
             }
             Self::Stopping => {
                 "The agent has to stop, and has not stopped yet. No other starts on the card until it has."
+            }
+        }
+    }
+}
+
+impl AfterSignoff {
+    /// Returns the sentence of a card that awaits a sign-off.
+    const fn says(self) -> &'static str {
+        match self {
+            Self::Move => {
+                "The card waits for a person's sign-off, and no comment brings an agent. An engineer signs it off, and then moves it on."
+            }
+            Self::Done => {
+                "The card's work has merged, and the card waits for a person's sign-off. An engineer signs it off, and the program then closes it."
             }
         }
     }

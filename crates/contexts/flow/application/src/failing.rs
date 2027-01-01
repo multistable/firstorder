@@ -76,7 +76,7 @@ where
     let Some(owed) = owed else {
         return Ok(());
     };
-    let locked = effects.lock_effect(unit, owed.card, owed.kind).await;
+    let locked = effects.lock_effect(unit, owed.key).await;
     let (unit, kept) = locked.map_err(Failure::Flow)?;
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
     let kept = kept.filter(|kept| kept.id == id);

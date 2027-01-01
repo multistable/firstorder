@@ -7,7 +7,7 @@ import type * as committed from "../contracts/committed.ts";
 import { type Credentials, send } from "../send.ts";
 import type * as parameters from "./parameters.ts";
 
-/** Puts a build's question to an investigation of its own card. A build's turn sends it, once its question before is settled, and an investigation begins once that turn has ended. It asks the permission `card.ask`. */
+/** Puts a build's question to an investigation of its own card. The investigation begins once the build's turn has ended. A build's turn sends it, of its own card and once its question before is settled, and nobody else. It asks the permission `card.ask`. */
 export function consult(
   credentials: Credentials,
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
