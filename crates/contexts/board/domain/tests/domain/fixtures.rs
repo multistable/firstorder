@@ -322,7 +322,7 @@ pub(crate) fn paused(card: Card) -> Card {
 }
 
 /// Returns `card` once an investigation that may read private data commented on it for the reporter, as comment 25: it is held for the card's engineer, and an ask waits on it.
-pub(crate) fn holding(card: Card) -> Card {
+pub(crate) fn holding(card: &Card) -> Card {
     let comment = Command::Comment(Comment {
         comment: id(25),
         body: "The customer has no policy.".to_owned(),
@@ -338,8 +338,8 @@ pub(crate) fn holding(card: Card) -> Card {
         ..given()
     };
     let by = turn(Kind::Investigate, Attempt::Live);
-    let written = decide(Some(&card), &comment, &by, &private_too, now()).unwrap();
-    folded(&card, &by, written).1
+    let written = decide(Some(card), &comment, &by, &private_too, now()).unwrap();
+    folded(card, &by, written).1
 }
 
 /// Returns what `command` by `caller` writes on `card`, and the card that it folds into; or the code of its refusal.

@@ -44,8 +44,9 @@ fn pass(passes: u128, to: Option<Addressee>, private: Option<bool>) -> Pass {
     }
 }
 
-/// Returns the line that passes the comment `passes` on, as [`pass`] sends it, for `to` and private as `private` says.
-fn passed(passes: u128, to: Addressee, private: bool) -> Event {
+/// Returns the line that passes the comment `passes` on, as [`pass`] sends it, for whom `meant` names and private as it says.
+fn passed(passes: u128, meant: (Addressee, bool)) -> Event {
+    let (to, private) = meant;
     Event::CommentAdded(CommentAdded {
         comment: id(90),
         reply_to: None,
@@ -61,11 +62,11 @@ fn passed(passes: u128, to: Addressee, private: bool) -> Event {
 fn then(card: &Card, command: Pass, caller: &Caller, seq: u64) -> Card {
     let command = Command::Pass(command);
     let written = met(Some(card), &command, caller, &team(PRIVATE_TOO)).unwrap();
-    let lines = written.iter().zip(seq..);
-    let card = lines.fold(Some(card.clone()), |card, (event, seq)| {
-        evolve(card, &entry(seq, caller, now(), event))
-    });
-    card.unwrap()
+    let mut after = Some(card.clone());
+    for (event, seq) in written.iter().zip(seq..) {
+        after = evolve(after, &entry(seq, caller, now(), event));
+    }
+    after.unwrap()
 }
 
 /// Returns how the ask of the held comment `n` is settled on `card`; none where it waits.
@@ -74,12 +75,12 @@ fn settled(card: &Card, n: u128) -> Option<Settled> {
 }
 
 /// Returns how an ask is settled that an act of `by` settled.
-fn by_act(by: ActorId) -> Option<Settled> {
+fn by_act(by: ActorId) -> Settled {
     let how = Settling::Answered {
         option: None,
         words: None,
     };
-    Some(Settled { by, at: now(), how })
+    Settled { by, at: now(), how }
 }
 
 /// Words that are passed on are for whom the agent meant them, and private where it sent them so, unless the engineer says whom they are for: then they are for those, and private where the engineer says so alone.
@@ -102,12 +103,12 @@ fn words_are_passed_on_to_whom_the_agent_meant_them_unless_the_engineer_says() {
     );
 
     for (command, line) in [
-        (pass(63, None, None), passed(63, all, false)),
-        (pass(65, None, None), passed(65, theirs, true)),
-        (pass(63, Some(theirs), None), passed(63, theirs, false)),
-        (pass(65, Some(theirs), None), passed(65, theirs, false)),
-        (pass(65, Some(ours), Some(true)), passed(65, ours, true)),
-        (pass(65, None, Some(false)), passed(65, theirs, false)),
+        (pass(63, None, None), passed(63, (all, false))),
+        (pass(65, None, None), passed(65, (theirs, true))),
+        (pass(63, Some(theirs), None), passed(63, (theirs, false))),
+        (pass(65, Some(theirs), None), passed(65, (theirs, false))),
+        (pass(65, Some(ours), Some(true)), passed(65, (ours, true))),
+        (pass(65, None, Some(false)), passed(65, (theirs, false))),
     ] {
         let command = Command::Pass(command);
         let written = met(Some(&card), &command, &engineer(), &team);
@@ -144,7 +145,7 @@ fn the_first_comment_that_passes_a_held_one_on_settles_its_ask_alone() {
     };
     let twice = then(&once, other, &engineer(), 82);
 
-    assert_eq!(settled(&once, 63), by_act(ada()));
+    assert_eq!(settled(&once, 63), Some(by_act(ada())));
     assert_eq!((settled(&once, 65), settled(&once, 64)), (None, None));
     let held = id::<CommentId>(63);
     assert_eq!(once.comments[&held], card.comments[&held]);
@@ -186,7 +187,7 @@ fn a_comment_passed_on_again_is_one_more_comment_and_its_ask_tells_the_first() {
     let naming = third.comments.values();
     let naming = naming.filter(|comment| comment.passes == Some(id(63)));
     assert_eq!(naming.count(), 3);
-    assert_eq!(settled(&first, 63), by_act(ada()));
+    assert_eq!(settled(&first, 63), Some(by_act(ada())));
     assert_eq!(settled(&third, 63), settled(&first, 63));
     assert_ne!(settled(&withdrawn, 63), None);
     assert_eq!(settled(&after, 63), settled(&withdrawn, 63));

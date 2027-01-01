@@ -388,7 +388,7 @@ fn card_for(name: &str) -> Option<Card> {
         "hand_back" => stopped_by_grace(card, "take"),
         "split" => Some(in_role(&card, wire::board::Role::Working)),
         "resume" => Some(paused(card)),
-        "pass" => Some(holding(card)),
+        "pass" => Some(holding(&card)),
         _ => Some(card),
     }
 }

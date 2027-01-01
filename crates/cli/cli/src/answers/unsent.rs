@@ -4,8 +4,8 @@
 use client::Stop;
 use wire::Envelope;
 
+use super::{Program, misread};
 use crate::Refused;
-use crate::answers::{Program, misread};
 use crate::card::called;
 use crate::commands::Command;
 use crate::words::{Given, Unread};

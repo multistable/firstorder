@@ -44,7 +44,7 @@ fn split(pieces: &[u128]) -> Command {
 fn each_id_that_a_command_makes_is_written_once() {
     let attach = Command::Attach(Attach { file: id(500) });
     let stored = given_for("attach");
-    let working = in_role(&holding(marked()), Role::Working);
+    let working = in_role(&holding(&marked()), Role::Working);
     let card = after(after(working, &attach, &stored), &split(&[101]), &given());
     let comment = Command::Comment(Comment {
         comment: id(30),

@@ -40,7 +40,6 @@ pub(crate) mod turns {
 pub(crate) mod waiting {
     pub(crate) mod why;
 }
-mod unsent;
 pub(crate) mod withdraw_comment;
 
 use std::collections::BTreeMap;
@@ -64,7 +63,7 @@ use crate::commands::Command;
 use crate::describe::{describe, offered};
 use crate::words::{Choice, Flag, Given, Unread, Written, fields_unread};
 
-pub(crate) use unsent::Unsent;
+pub(crate) use crate::answers::Unsent;
 
 /// The keys that the card commands make, which the host fills from the system's randomness and hands to [`run`](crate::run), as it hands its server.
 pub trait Keys {

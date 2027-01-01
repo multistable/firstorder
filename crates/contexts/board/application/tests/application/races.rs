@@ -358,8 +358,8 @@ async fn two_engineers_who_pass_a_comment_on_at_one_moment_are_both_taken() {
     };
     let (holding, _) = store.append(unit, &[passed]).await.unwrap();
 
-    let passes = pass(3, 1, "One customer has none.");
-    let (second, finished) = tokio::join!(sends(&themselves, &passes, "second"), async {
+    let again = pass(3, 1, "One customer has none.");
+    let (second, finished) = tokio::join!(sends(&themselves, &again, "second"), async {
         empty.waiter().await.unwrap();
         store.finish(holding).await
     });
@@ -370,8 +370,8 @@ async fn two_engineers_who_pass_a_comment_on_at_one_moment_are_both_taken() {
     finished.unwrap();
     assert!(second.is_ok(), "{second:?}");
     let view = view.unwrap();
-    let passes: Vec<_> = view.comments.iter().map(|said| said.passes).collect();
-    assert_eq!(passes, [None, Some(comment_id(1)), Some(comment_id(1))]);
+    let named: Vec<_> = view.comments.iter().map(|said| said.passes).collect();
+    assert_eq!(named, [None, Some(comment_id(1)), Some(comment_id(1))]);
     let settled: Vec<_> = view.asks.iter().map(|ask| ask.settled_by).collect();
     assert_eq!(settled, [Some(other)]);
 }

@@ -423,11 +423,7 @@ fn committed(card: CardId, read: Option<&Card>, entries: &[Entry]) -> Committed 
 
 /// Returns what the answer says of the asks on `read`, the card as its lock read it, once `entries`, the lines of a command to it, passed held words on: whether another still waits, whomever it waits for, or that the card is closed. None where they passed none on.
 fn passed(read: Option<&Card>, entries: &[Entry]) -> Option<&'static str> {
-    let passes = entries.iter().any(|entry| match &entry.event {
-        Event::CommentAdded(added) => added.passes.is_some(),
-        _ => false,
-    });
-    if !passes {
+    if !entries.iter().any(passes) {
         return None;
     }
     let card = entries.iter().fold(read.cloned(), evolve)?;
@@ -437,6 +433,14 @@ fn passed(read: Option<&Card>, entries: &[Entry]) -> Option<&'static str> {
         (false, true) => Committed::PASSED_BESIDE_ANOTHER,
         (false, false) => Committed::PASSED,
     })
+}
+
+/// Returns whether the line `entry` is a comment that passes held words on.
+fn passes(entry: &Entry) -> bool {
+    if let Event::CommentAdded(added) = &entry.event {
+        return added.passes.is_some();
+    }
+    false
 }
 
 /// Returns whether the line `entry` holds words that are held, and that wait for the card's engineer: every one that is held is an ask, or is put as one beside its comment.
