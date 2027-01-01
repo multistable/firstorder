@@ -6,6 +6,8 @@
 //! A 429 is always a limit. A 403 is one only where a header above says so, or where its message says so: this is the one place where the adapter reads what GitHub wrote for a person. It reads the `message` of the answer's JSON, and takes the 403 for a limit where that message holds the words `rate limit`, as GitHub writes both its primary limit's (`API rate limit exceeded for …`) and its secondary one's (`You have exceeded a secondary rate limit …`). Any other 403 is GitHub forbidding the account the pull, which is missing.
 //!
 //! A limit is known here, where the status is read, and kept apart from every other failure as an [`Unanswered::Limit`], since it ends the asking of its call, whether or not it says until when. One that says no time, as a 429 with no `date`, is unreachable, since GitHub may answer later and the adapter keeps no clock to count from.
+//!
+//! An answer that holds no token, or that did not end one, is read by the same statuses and headers.
 
 use http::header::{DATE, HeaderMap, RETRY_AFTER};
 use http::{HeaderName, StatusCode};

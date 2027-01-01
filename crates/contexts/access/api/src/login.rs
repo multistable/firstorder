@@ -8,7 +8,9 @@ use access_domain::sign_in;
 use axum::extract::Request;
 use axum::http::header::SET_COOKIE;
 use axum::response::Response;
-use firstorder_http::{Asked, Cookie, Named, Stop, answered, body, from_our_page, query};
+use firstorder_http::{
+    Asked, Cookie, Named, PublicAddress, Stop, answered, body, from_our_page, query,
+};
 use serde::{Deserialize, Serialize};
 use wire::Code;
 use wire::access::OrganisationId;
@@ -20,14 +22,27 @@ use crate::{Draw, Parts};
 /// The most bytes that a page's request to begin holds: an organisation's id and a code are far fewer.
 const LIMIT: usize = 1_024;
 
-/// What a page sends to begin for a person who shows the code of their invitation. It has no `Debug`, since the code is a secret.
+/// What a page sends for a person who shows a code: that of their invitation, or, at `up`, that of its opening. It has no `Debug`, since the code is a secret.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Shown {
+pub(crate) struct Shown {
     /// The organisation's id, as the person wrote it.
-    organisation: String,
+    pub(crate) organisation: String,
     /// The code, as the person wrote it.
-    code: String,
+    pub(crate) code: String,
+}
+
+/// Returns what `request` sends for a person who shows a code, where it comes from a page of the program's own, at `public`.
+///
+/// # Errors
+///
+/// `bad_request` where it does not come from such a page, or its body is not what a page sends.
+pub(crate) async fn shown(public: &PublicAddress, request: Request) -> Result<Shown, Stop> {
+    let (head, sent) = request.into_parts();
+    from_our_page(&head.headers, public)?;
+    let sent = body(&head.headers, sent, LIMIT).await?;
+    // What the reader of JSON says of a body may hold a word of it, and so the code: it is told to nobody.
+    serde_json::from_slice(&sent).map_err(|_| misread())
 }
 
 /// What a page is answered.
@@ -63,7 +78,7 @@ where
     };
     match begun {
         Ok((address, secret)) => {
-            let cookie = Cookie::Request.given(secret.written(), sign_in::Request::LASTS)?;
+            let cookie = Cookie::REQUEST.given(secret.written(), sign_in::Request::LASTS)?;
             let mut answer = sent_to(address.written())?;
             answer.headers_mut().append(SET_COOKIE, cookie);
             Ok(answer)
@@ -87,19 +102,15 @@ where
     B: Browsers,
     M: Fn(&OrganisationId) -> B + Send + Sync,
 {
-    let (head, sent) = request.into_parts();
-    from_our_page(&head.headers, &parts.signs_in.public)?;
-    let sent = body(&head.headers, sent, LIMIT).await?;
-    // What the reader of JSON says of a body may hold a word of it, and so the code: it is told to nobody.
-    let shown: Shown = serde_json::from_slice(&sent).map_err(|_| misread())?;
-    let organisation: Option<OrganisationId> = shown.organisation.parse().ok();
-    let begun = match (&organisation, InvitationCode::read(&shown.code)) {
+    let Shown { organisation, code } = shown(&parts.signs_in.public, request).await?;
+    let organisation: Option<OrganisationId> = organisation.parse().ok();
+    let begun = match (&organisation, InvitationCode::read(&code)) {
         (None, _) => Err(NotBegun::NoId),
         (Some(_), Err(_)) => Err(NotBegun::NoCode),
         (Some(organisation), Ok(code)) => begins(&parts, organisation, Some(&code)).await,
     };
     let (address, secret) = begun.map_err(|why| why.stop(organisation.as_ref()))?;
-    let cookie = Cookie::Request.given(secret.written(), sign_in::Request::LASTS)?;
+    let cookie = Cookie::REQUEST.given(secret.written(), sign_in::Request::LASTS)?;
     let address = address.written();
     let mut answer = answered(&asked, Begun { address })?;
     answer.headers_mut().append(SET_COOKIE, cookie);
@@ -153,6 +164,6 @@ fn misread() -> Stop {
     Stop::new(
         Code::BadRequest,
         "The body is not what this endpoint takes.",
-        "Send one object of JSON, with the organisation's id as `organisation`, the invitation's code as `code`, each a text, and nothing beside them.",
+        "Send one object of JSON, with the organisation's id as `organisation`, the code that the person shows as `code`, each a text, and nothing beside them.",
     )
 }

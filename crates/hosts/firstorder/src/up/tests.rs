@@ -14,7 +14,7 @@ use pg::{Address, DatabaseRoles, Failure, TestDatabase, Timeouts};
 use serde_json::json;
 use wire::Code;
 
-use super::{ROLES, Steps, TIMEOUTS, prepared};
+use super::{Output, ROLES, Steps, TIMEOUTS, prepared};
 use crate::handed::address;
 use crate::refusals::{unlet, unmade, unopened};
 use crate::refused::parts;
@@ -114,6 +114,7 @@ fn steps<'a>(file: &'a Path, roles: DatabaseRoles<'a>) -> Steps<'a> {
         landing: Landing::new(GitHub::new("http://127.0.0.1:1", None).unwrap()),
         settings: SETTINGS,
         roles,
+        output: Output::Elsewhere,
     }
 }
 

@@ -8,10 +8,10 @@ use board_application::read_card;
 use board_ports::Line;
 use flow_application::Turned;
 use serde_json::{Value, json};
-use wire::Open;
 use wire::board::{ActorId, CardId, CardTaken, Command, Holder, Via};
 use wire::flow::HandedClaim;
 use wire::log::Event;
+use wire::{AttemptText, Open};
 
 use super::super::offers::stopped;
 use super::super::turns::Program;
@@ -96,11 +96,9 @@ async fn of_each_kind() -> (Program, [HandedClaim; 2]) {
     claims.sort_unstable_by_key(|claim| claim.attempt_ref().card);
     let claims = <[HandedClaim; 2]>::try_from(claims).ok();
     let mut claims = claims.expect("the pool claimed both");
-    let first = token_of(&claims[0]);
-    let (_, signature) = first.rsplit_once('.').unwrap();
-    let second = token_of(&claims[1]);
-    let (said, _) = second.rsplit_once('.').unwrap();
-    claims[1].attempt_token = format!("{said}.{signature}").try_into().unwrap();
+    let [(_, signature), (said, _)] =
+        [0, 1].map(|n| AttemptText::read(&token_of(&claims[n])).unwrap());
+    claims[1].attempt_token = said.signed(&signature).try_into().unwrap();
     (program, claims)
 }
 

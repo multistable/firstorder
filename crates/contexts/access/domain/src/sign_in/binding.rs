@@ -36,7 +36,7 @@ pub struct Member {
 
 /// Who is signed in, and what is to be kept of it.
 ///
-/// Only [`admit`] makes one: no code outside it can build it, so nobody is taken for signed in who was not judged. Of these two, the first compiles, since it gives back the one that it is given, and the second, which forges another from it by filling in its fields, is refused, since every field is private:
+/// Only the two judgements of who signs in make one, [`admit`], of whoever proved an identity, and [`Opening::taken`](super::Opening::taken), of whoever shows the code of an opening: no code outside them can build it, so nobody is taken for signed in who was not judged. Of these two, the first compiles, since it gives back the one that it is given, and the second, which forges another from it by filling in its fields, is refused, since every field is private:
 ///
 /// ```
 /// use firstorder_access_domain::sign_in::Admitted;
@@ -62,13 +62,21 @@ pub struct Admitted {
 }
 
 impl Admitted {
+    /// Returns `member` as signed in by an opening that was judged to be taken. Nothing is to be kept of their binding, since an opening asks no issuer who they are.
+    pub(super) const fn by_opening(member: ActorId) -> Self {
+        Self {
+            member,
+            first: None,
+        }
+    }
+
     /// Returns the member who is signed in.
     #[must_use]
     pub const fn member(&self) -> ActorId {
         self.member
     }
 
-    /// Returns, for a member who signs in for the first time, their binding from now on, to keep in place of the one that they had, and the payload of the line that is owed; none for a member who was bound already, of whom nothing changes.
+    /// Returns, for a member who signs in for the first time, their binding from now on, to keep in place of the one that they had, and the payload of the line that is owed; none for a member who was bound already, or whom an opening signs in, of whom nothing changes.
     #[must_use]
     pub const fn first(&self) -> Option<&(Binding, IdentityBound)> {
         self.first.as_ref()

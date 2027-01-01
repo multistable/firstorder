@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Each question to GitHub, the forge's one call outward, is one span, named and with its fields named as OpenTelemetry's semantic conventions name those of a client of HTTP, and the question is asked inside it; a pull that is not asked opens none.
+//! Each question to GitHub for a pull, a call outward, is one span, named and with its fields named as OpenTelemetry's semantic conventions name those of a client of HTTP, and the question is asked inside it; a pull that is not asked opens none.
 
 use std::collections::BTreeMap;
 use std::fmt::Debug;

@@ -196,12 +196,12 @@ pub struct Return {
     pub secret: Option<Secret>,
 }
 
-/// Whether a return already used a request, which the store that keeps it says.
+/// Whether what signs somebody in once already did: a request, by a return, which the store that keeps it says; or an opening (of `up`'s pages), by its code, which the `up` that keeps it says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Use {
-    /// None did.
+    /// It did not.
     Unused,
-    /// One did.
+    /// It did.
     Used,
 }
 

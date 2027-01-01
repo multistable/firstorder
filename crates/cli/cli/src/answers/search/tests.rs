@@ -3,12 +3,12 @@
 
 use wire::{Level, Listing};
 
-use super::{found, nearest};
+use super::{ASKING, OURS, Said, found, nearest};
 use crate::commands::{COMMANDS, Command, DEV_CASES};
 
 /// Returns the words of the commands of the program's list that fit `intent`, the best first.
 fn fitting(intent: &str) -> Vec<String> {
-    let listing = found(COMMANDS, intent);
+    let listing = found(&OURS, intent);
     listing
         .listed
         .into_iter()
@@ -59,9 +59,36 @@ fn a_search_gives_first_what_the_caller_wants() {
         );
     }
     for intent in ["xyzzyxyzzy", ""] {
-        let listing = found(COMMANDS, intent);
+        let listing = found(&OURS, intent);
         assert_eq!((listing.listed.len(), listing.more), (0, 0), "{intent}");
     }
+}
+
+/// A word by which a caller asks, as `want`, weighs nothing, and is no word that a caller may mean a command by: no command of the program has it, or one close to it, among its own words.
+///
+/// Scenario: the program's list is searched for each word of the short list alone, and for `I want to close a card` and `to close a card`; and each word is weighed against the list as any other would be.
+///
+/// Expected behavior:
+/// - none of them alone finds a command, though the sentence of `search` says `want`;
+/// - the two intents find the same commands, in one order;
+/// - none is close to a command's own word.
+#[test]
+fn a_word_by_which_a_caller_asks_weighs_nothing() {
+    for word in ASKING {
+        let named: Vec<&str> = OURS
+            .weighed(word)
+            .into_iter()
+            .filter(|(_, (named, _))| *named)
+            .map(|(place, _)| COMMANDS[place].words)
+            .collect();
+        assert_eq!(fitting(word), [""; 0], "{word}");
+        assert_eq!(named, [""; 0], "{word}");
+    }
+    assert!(ASKING.contains(&"want") && !OURS.weighed("want").is_empty());
+    assert_eq!(
+        fitting("I want to close a card"),
+        fitting("to close a card")
+    );
 }
 
 /// A search lists twelve commands at most, whatever their levels, and counts the others that fit.
@@ -82,7 +109,7 @@ fn a_search_lists_twelve_at_most_and_counts_the_rest() {
     list.extend((0..13).map(|_| of("planted", "Gather nothing.", Level::Three)));
     list.push(of("gather", "Answer nothing.", Level::Zero));
 
-    let listing = found(&list, "gather");
+    let listing = found(&Said::by(&list), "gather");
 
     assert_eq!(listing.listed.len(), Listing::MOST);
     assert_eq!(listing.listed[0].words, "gather");
@@ -109,7 +136,7 @@ fn a_word_that_every_command_says_tells_them_apart_by_little() {
         of("three", "Say what is common and rare."),
     ];
 
-    let listing = found(&list, "common rare");
+    let listing = found(&Said::by(&list), "common rare");
 
     let first: Vec<&str> = listing
         .listed
