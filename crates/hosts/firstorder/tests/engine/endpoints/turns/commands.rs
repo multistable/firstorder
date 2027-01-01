@@ -106,7 +106,7 @@ const FIXES: [(Code, u16, &str); 21] = [
     (
         Code::BeforeAcceptance,
         409,
-        "Read the turn's card. Where nobody has said yes to it, put one ask of the kind `acceptance` on it, once",
+        "Read the turn's card. Where its `gate` is `gated` and nobody has said yes to it, put one ask of the kind `acceptance` on it, once",
     ),
     (
         Code::NoSuchMove,
