@@ -305,6 +305,47 @@ pub async fn a_binding_whose_unit_is_dropped_leaves_nothing<S: Stores>(stores: &
     assert_eq!(theirs, Ok(Route::New));
 }
 
+/// A consent that has ended binds nothing: the store refuses it, whether or not its installation is bound, and keeps no route by it.
+///
+/// Scenario: the actor 1 is a member of `acme` and of `beta`; `acme` keeps the consent 1, of the installation 42, which ends as lost, and binds the installation 43 by the consent 2; a unit of its own then locks each of the two and binds by it, and is kept where the store gives it back; last, `beta` binds 42.
+///
+/// Expected behavior:
+/// - each of the two is `Corrupt`;
+/// - `beta`'s binds 42, which no route stands for.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_consent_that_has_ended_binds_nothing<S: Stores>(stores: &S) {
+    let (acme, beta) = (organisation(ORGANISATION), organisation(OTHER));
+    for id in [&acme, &beta] {
+        members(stores, id, &[actor(1)]).await;
+    }
+    let (lost, bound) = (consent(1, 42), consent(2, 43).id);
+    stores.consent_in(&acme, &lost, at(0, 0)).await;
+    let unended = ended(stores, lost.id, ConsentOutcome::Lost, at(1, 0)).await;
+    let first = bound_by(stores, &acme, 2, 43).await;
+    let (store, said) = (stores.store(), installed());
+
+    let mut met = Vec::new();
+    for id in [lost.id, bound] {
+        let unit = stores.begin(at(2, 0)).await;
+        let (unit, _) = sure(store.lock_consent(unit, id).await, "lock_consent");
+        met.push(match store.bind_installation(unit, id, &said).await {
+            Ok((unit, route)) => {
+                stores.finish(unit).await;
+                Ok(route)
+            }
+            Err(failure) => Err(case(Some(&failure))),
+        });
+    }
+    let theirs = bound_by(stores, &beta, 1, 42).await;
+
+    assert_eq!((unended, first), (None, Ok(Route::New)));
+    assert_eq!(met, [Err(Some("Corrupt")), Err(Some("Corrupt"))]);
+    assert_eq!(theirs, Ok(Route::New));
+}
+
 /// Of two organisations that bind one installation at once, one has it: the second waits for the first's unit, and finds it another's.
 ///
 /// Scenario: the actor 1 is a member of `acme` and of `beta`, and each keeps a consent of the installation 42; a unit of `acme` binds it, and holds it while one of `beta` binds it too; `acme`'s is kept once the other waits.

@@ -73,6 +73,19 @@ async fn a_binding_whose_unit_is_dropped_leaves_nothing() {
     empty.remove().await.unwrap();
 }
 
+/// A consent that has ended binds nothing, and no route is kept by it.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the platform's database role, which binds.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_consent_that_has_ended_binds_nothing() {
+    let empty = Empty::create_as(DatabaseRole::Platform).await.unwrap();
+    suite::a_consent_that_has_ended_binds_nothing(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// Of two organisations that bind one installation at once, one has it, and the other waits and finds it another's.
 ///
 /// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the platform's database role, which binds.

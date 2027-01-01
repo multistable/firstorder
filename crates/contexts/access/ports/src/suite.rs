@@ -69,7 +69,7 @@ pub use installations::{
     a_binding_whose_unit_is_dropped_leaves_nothing, a_code_goes_with_the_outcome,
     a_consent_is_bound_or_ended_under_its_own_lock_alone,
     a_consent_is_kept_once_and_for_a_member_alone,
-    a_consent_is_not_found_under_another_organisation,
+    a_consent_is_not_found_under_another_organisation, a_consent_that_has_ended_binds_nothing,
     a_removed_organisations_installation_is_refused_alike,
     a_route_that_stands_is_ours_or_anothers_and_never_whose, bound_by, consent, installed,
     of_two_organisations_that_bind_one_installation_at_once_one_has_it,
