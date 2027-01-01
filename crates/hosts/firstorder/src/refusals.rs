@@ -328,7 +328,8 @@ pub(crate) fn unstored(
             "{doing} on the database at `{address}` did not run: {sentence}"
         )),
         Failure::Unread(board_application::Unread { board: _, sentence })
-        | Failure::Corrupt(sentence) => Refused::bug(&format!(
+        | Failure::Corrupt(sentence)
+        | Failure::AnotherStore { code: _, sentence } => Refused::bug(&format!(
             "{doing} on the database at `{address}` did not run: {sentence}"
         )),
     };

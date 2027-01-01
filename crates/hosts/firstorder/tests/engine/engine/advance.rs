@@ -136,6 +136,7 @@ pub(super) fn investigation(card: CardId, how: impl Into<Open<Ending>>) -> [Line
                 session: SessionNumber::FIRST,
                 kind: Open::Known(Kind::Investigate),
                 occasion: Open::Known(Occasion::First),
+                may_read: None,
             }),
         ),
         engine_line(
@@ -297,6 +298,7 @@ async fn a_turn_is_due_at_its_limit_and_is_ended_there() {
             session: SessionNumber::FIRST,
             kind: Open::Known(Kind::Investigate),
             occasion: Open::Known(Occasion::First),
+            may_read: None,
         }),
     );
     both.written(6, &[started]).await;

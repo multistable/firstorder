@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The engine takes the step that the flow decides of a card: it moves the card, or offers its turn's attempt, stops the turn, ends it at its limit and hands the card on, each with the line that it is, or marks that a claim lapsed, in the unit that locked the card and its attempts and is fenced.
 
-use board_application::{Act, Card, Judging, Store, TurnLine, act, platform_moves_open};
+use board_application::{Act, Card, Judging, Store, TurnLine, act, gate, platform_moves_open};
 use flow_domain::{
     Attempt, Begin, HandedOnFor, JudgedStep, KeptAttempt, Run, Running, Step, StopLine, Turn,
     judge_step, limit_line, start_line, stop_line,
@@ -139,7 +139,8 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A, S> Stepping<'_, B, F, T, E,
                 return Ok((unit, due, Advanced::Left { step, why }));
             }
         };
-        let line = TurnLine::Started(start_line(&begin));
+        let may_read = self.judging.may_read.of(begin.kind);
+        let line = TurnLine::Started(start_line(&begin, may_read));
         let (unit, _) = self.told(unit, line).await?;
         let turned = Advanced::Turned(Turned::Began(attempt));
         Ok((unit, Due::At(None), turned))
@@ -278,10 +279,13 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A, S> Stepping<'_, B, F, T, E,
         let Some(card) = card else {
             return Ok((unit, handed_on));
         };
-        let handing = platform_moves_open(&card).into_iter().find(|command| {
-            let PlatformCommand::Move { to: _, why } = command;
-            *why == Why::HandedOn
-        });
+        let handing = gate(&card, self.judging)
+            .into_iter()
+            .flat_map(|gate| platform_moves_open(&card, gate))
+            .find(|command| {
+                let PlatformCommand::Move { to: _, why } = command;
+                *why == Why::HandedOn
+            });
         let unit = match handing {
             Some(command) => self.moved(unit, &card, command).await?,
             None => unit,

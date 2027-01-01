@@ -27,17 +27,12 @@ where
     M: Fn(&OrganisationId) -> C + Clone + Send + Sync + 'static,
     S: Signatures + Clone + 'static,
 {
-    endpoint(
-        TURN_COMMAND_AT,
-        |named: &OfCommand| &named.3,
-        unread,
-        move |asked, named, request| {
-            whole(
-                asked.clone(),
-                sent(asked, named, request, signatures, hosts, public),
-            )
-        },
-    )
+    endpoint(TURN_COMMAND_AT, unread, move |asked, named, request| {
+        whole(
+            asked.clone(),
+            sent(asked, named, request, signatures, hosts, public),
+        )
+    })
 }
 
 /// Sends the command that was `asked`, with the arguments that are the body of `request`, for an attempt of the turn that the path names, on what `hosts` gives for the organisation of its token, which `signatures` knows, and returns the answer. `public` is as [`turn_endpoints`](super::turn_endpoints) says.

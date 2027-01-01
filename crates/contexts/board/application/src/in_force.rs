@@ -9,7 +9,7 @@ use board_domain::{
     Acceptance, Declared, Engineer, MayRead, Presence, Required, Route, Setter, TagType,
 };
 use board_ports::{Busy, Failure, Store};
-use wire::access::Role as PersonRole;
+use wire::access::{Kind, Role as PersonRole};
 use wire::board::{ActorId, PolicyNumber, TagId};
 use wire::policy::{self, People, Policy, Requirement, Tag, default_board};
 
@@ -40,7 +40,7 @@ pub async fn judging<S: Store, A: access_application::Store>(
 ///
 /// # Errors
 ///
-/// The store's failure, or access's as the board's store words the same case; [`Failure::Corrupt`] where the store keeps no policy, which the making of an organisation keeps, or one that does not read, and where the row of an actor or of a grant does not read.
+/// The store's failure, or access's as [`access_failed`] reads it, where the row of an actor or of a grant does not read among them; [`Failure::Corrupt`] where the store keeps no policy, which the making of an organisation keeps, or one that does not read.
 pub async fn read_judging<S: Store, A: access_application::Store>(
     store: &S,
     access: &A,
@@ -72,8 +72,10 @@ fn judging_of(
         boards: policy.boards.in_force(default_board()),
         tags: declared(policy, actors),
         engineers: engineers(&policy.people, actors, first_owner),
-        // No key of the policy says what a kind may read yet: one that does is read here, and nowhere else.
-        may_read: MayRead::OF_THE_PROGRAM,
+        may_read: MayRead {
+            build: policy.kinds.may_read(Kind::Build),
+            investigate: policy.kinds.may_read(Kind::Investigate),
+        },
         listed: roles(&policy.people, actors),
         roles: roles_with(&policy.people, actors, admins),
         first_owner,
@@ -94,14 +96,21 @@ pub async fn still_in_force<S: Store>(
     Ok((unit, kept.is_some_and(|kept| kept.number == judging.policy)))
 }
 
-/// Returns access's failure as the board's store words the same case: busy, lost, misused and corrupt, each with its own sentence. The one reading of it for every caller, the host's among them; a `From` would be neither crate's to write, since both failures are their ports' own.
+/// Returns access's failure as one of the board's store's, whose unit it was met in: busy and lost are the one database's, whichever store met them, and any other goes on by access's own code, with its sentence, so that whoever runs the program is told whose rows to look at. The one reading of it for every caller, the host's among them; a `From` would be neither crate's to write, since both failures are their ports' own.
 #[must_use]
 pub fn access_failed(failure: access_application::Failure) -> Failure {
+    let code = failure.code();
     match failure {
         access_application::Failure::Busy => Failure::Busy(Busy::NotGiven),
         access_application::Failure::Lost => Failure::Lost,
-        access_application::Failure::Misused(sentence) => Failure::Misused(sentence),
-        access_application::Failure::Corrupt(sentence) => Failure::Corrupt(sentence),
+        access_application::Failure::Misused(sentence) => Failure::AnotherStore {
+            code,
+            sentence: sentence.to_owned(),
+        },
+        access_application::Failure::Corrupt(sentence)
+        | access_application::Failure::AnotherStore { code: _, sentence } => {
+            Failure::AnotherStore { code, sentence }
+        }
     }
 }
 

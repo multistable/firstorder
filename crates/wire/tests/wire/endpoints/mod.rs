@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The table of the endpoints: each row's name, address and permission, the credentials that open it, what the one that asks several permissions is published to ask, and the commands that it holds.
+//! The table of the endpoints: each row's name, address and permissions, the credentials that open it, what the one that asks several permissions is published to ask, and the commands that it holds.
 
 mod api;
 mod asked;
@@ -7,6 +7,8 @@ mod boards;
 mod caller;
 mod deliveries;
 mod listed;
+mod opened;
+mod parameters;
 mod repositories;
 mod turns;
 mod why;
@@ -15,144 +17,136 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use firstorder_wire::board::Command;
 use firstorder_wire::endpoints::{
-    Asks, Credential, Endpoint, Method, POLICY_ASKS, Query, Shape, Takes, declared,
+    Asks, Credential, Endpoint, Method, Query, Shape, Takes, WHOLE_POLICY, declared,
 };
 use serde_json::{Value, json};
 
 use crate::contracts::{API, schema};
 
-/// Each endpoint but those of a turn's commands and the forge's, by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, but for `caller.read`, whose path names no organisation; and the permission that it holds, or none.
-const ROWS: [(&str, &str, &str, Option<&str>); 52] = [
-    ("caller.read", "GET", "", None),
-    ("cards.list", "GET", "", Some("card.read")),
-    ("cards.create", "POST", "", Some("card.create")),
-    ("cards.edit", "POST", "/{card}/edit", Some("card.edit")),
-    ("cards.move", "POST", "/{card}/move", Some("card.move")),
-    (
-        "cards.accept",
-        "POST",
-        "/{card}/accept",
-        Some("card.accept"),
-    ),
+/// Each endpoint but those of a turn's commands and the forge's, by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, but for `caller.read`, whose path names no organisation; and each permission that it asks, in the order in which it asks them.
+///
+/// It repeats by hand what the rows say, on purpose: whoever opens an endpoint and whoever publishes it read the row, so that this list, and the credentials of each in the test that holds them, are what a wrong row is caught by.
+const ROWS: [(&str, &str, &str, &[&str]); 52] = [
+    ("caller.read", "GET", "", &[]),
+    ("cards.list", "GET", "", &["card.read"]),
+    ("cards.create", "POST", "", &["card.create"]),
+    ("cards.edit", "POST", "/{card}/edit", &["card.edit"]),
+    ("cards.move", "POST", "/{card}/move", &["card.move"]),
+    ("cards.accept", "POST", "/{card}/accept", &["card.accept"]),
     (
         "cards.decline",
         "POST",
         "/{card}/decline",
-        Some("card.decline"),
+        &["card.decline"],
     ),
-    ("cards.close", "POST", "/{card}/close", Some("card.close")),
-    (
-        "cards.reopen",
-        "POST",
-        "/{card}/reopen",
-        Some("card.reopen"),
-    ),
-    ("cards.split", "POST", "/{card}/split", Some("card.split")),
-    ("cards.take", "POST", "/{card}/take", Some("card.take")),
+    ("cards.close", "POST", "/{card}/close", &["card.close"]),
+    ("cards.reopen", "POST", "/{card}/reopen", &["card.reopen"]),
+    ("cards.split", "POST", "/{card}/split", &["card.split"]),
+    ("cards.take", "POST", "/{card}/take", &["card.take"]),
     (
         "cards.hand-back",
         "POST",
         "/{card}/hand-back",
-        Some("card.take"),
+        &["card.take"],
     ),
-    (
-        "cards.assign",
-        "POST",
-        "/{card}/assign",
-        Some("card.assign"),
-    ),
+    ("cards.assign", "POST", "/{card}/assign", &["card.assign"]),
     (
         "cards.set-owner",
         "POST",
         "/{card}/set-owner",
-        Some("card.assign"),
+        &["card.assign"],
     ),
     (
         "cards.comment",
         "POST",
         "/{card}/comment",
-        Some("card.comment"),
+        &["card.comment"],
     ),
     (
         "cards.edit-comment",
         "POST",
         "/{card}/edit-comment",
-        Some("card.comment"),
+        &["card.comment"],
     ),
     (
         "cards.withdraw-comment",
         "POST",
         "/{card}/withdraw-comment",
-        Some("card.comment"),
+        &["card.comment"],
     ),
-    ("cards.note", "POST", "/{card}/note", Some("card.note")),
-    ("cards.tag", "POST", "/{card}/tag", Some("card.tag")),
-    ("cards.untag", "POST", "/{card}/untag", Some("card.tag")),
-    ("cards.pause", "POST", "/{card}/pause", Some("card.pause")),
-    ("cards.resume", "POST", "/{card}/resume", Some("card.pause")),
-    ("cards.link", "POST", "/{card}/link", Some("card.link")),
-    ("cards.unlink", "POST", "/{card}/unlink", Some("card.link")),
-    (
-        "cards.attach",
-        "POST",
-        "/{card}/attach",
-        Some("card.attach"),
-    ),
-    ("cards.ask", "POST", "/{card}/ask", Some("card.ask")),
-    (
-        "cards.answer",
-        "POST",
-        "/{card}/answer",
-        Some("card.answer"),
-    ),
+    ("cards.note", "POST", "/{card}/note", &["card.note"]),
+    ("cards.tag", "POST", "/{card}/tag", &["card.tag"]),
+    ("cards.untag", "POST", "/{card}/untag", &["card.tag"]),
+    ("cards.pause", "POST", "/{card}/pause", &["card.pause"]),
+    ("cards.resume", "POST", "/{card}/resume", &["card.pause"]),
+    ("cards.link", "POST", "/{card}/link", &["card.link"]),
+    ("cards.unlink", "POST", "/{card}/unlink", &["card.link"]),
+    ("cards.attach", "POST", "/{card}/attach", &["card.attach"]),
+    ("cards.ask", "POST", "/{card}/ask", &["card.ask"]),
+    ("cards.answer", "POST", "/{card}/answer", &["card.answer"]),
     (
         "cards.withdraw-ask",
         "POST",
         "/{card}/withdraw-ask",
-        Some("card.ask"),
+        &["card.ask"],
     ),
-    ("cards.confirm-shown", "POST", "/{card}/confirm-shown", None),
-    ("cards.check", "POST", "/{card}/check", Some("card.check")),
-    ("cards.waive", "POST", "/{card}/waive", Some("card.waive")),
-    ("cards.proof", "POST", "/{card}/proof", Some("card.proof")),
-    ("cards.read", "GET", "/{card}", Some("card.read")),
-    ("cards.why", "GET", "/{card}/why", Some("card.read")),
-    ("asks.list", "GET", "", Some("card.read")),
-    ("feed.read", "GET", "", Some("board.read")),
-    ("settings.read", "GET", "", Some("settings.read")),
-    ("boards.list", "GET", "", Some("board.read")),
-    ("boards.read", "GET", "/{board}", Some("board.read")),
-    ("tags.list", "GET", "", Some("policy.read")),
-    ("tags.read", "GET", "/{tag}", Some("policy.read")),
-    ("repositories.list", "GET", "", Some("repository.read")),
+    ("cards.confirm-shown", "POST", "/{card}/confirm-shown", &[]),
+    ("cards.check", "POST", "/{card}/check", &["card.check"]),
+    ("cards.waive", "POST", "/{card}/waive", &["card.waive"]),
+    ("cards.proof", "POST", "/{card}/proof", &["card.proof"]),
+    ("cards.read", "GET", "/{card}", &["card.read"]),
+    ("cards.why", "GET", "/{card}/why", &["card.read"]),
+    ("asks.list", "GET", "", &["card.read"]),
+    ("feed.read", "GET", "", &["board.read"]),
+    ("settings.read", "GET", "", &["settings.read"]),
+    ("boards.list", "GET", "", &["board.read"]),
+    ("boards.read", "GET", "/{board}", &["board.read"]),
+    ("tags.list", "GET", "", &["policy.read"]),
+    ("tags.read", "GET", "/{tag}", &["policy.read"]),
+    ("repositories.list", "GET", "", &["repository.read"]),
     (
         "repositories.read",
         "GET",
         "/{repository}",
-        Some("repository.read"),
+        &["repository.read"],
     ),
-    ("policy.read", "GET", "", Some("policy.read")),
-    ("pools.make", "PUT", "/{pool}", Some("pool.manage")),
+    (
+        "policy.read",
+        "GET",
+        "",
+        &[
+            "policy.read",
+            "member.read",
+            "repository.read",
+            "settings.read",
+        ],
+    ),
+    ("pools.make", "PUT", "/{pool}", &["pool.manage"]),
     (
         "pools.runner-register",
         "POST",
         "/{pool}/runner/register",
-        None,
+        &[],
     ),
-    ("pools.runner-claim", "POST", "/{pool}/runner/claim", None),
-    ("pools.runner-return", "POST", "/{pool}/runner/return", None),
-    ("pools.runner-retire", "POST", "/{pool}/runner/retire", None),
-    ("turns.card", "GET", "/{card}/{turn}/card", None),
-    ("turns.report", "POST", "/{card}/{turn}/report", None),
-    ("turns.end", "POST", "/{card}/{turn}/end", None),
+    ("pools.runner-claim", "POST", "/{pool}/runner/claim", &[]),
+    ("pools.runner-return", "POST", "/{pool}/runner/return", &[]),
+    ("pools.runner-retire", "POST", "/{pool}/runner/retire", &[]),
+    ("turns.card", "GET", "/{card}/{turn}/card", &[]),
+    ("turns.report", "POST", "/{card}/{turn}/report", &[]),
+    ("turns.end", "POST", "/{card}/{turn}/end", &[]),
 ];
 
-/// The table declares each endpoint with its address and the permission that a caller needs to call it, the first of them where it asks several.
+/// Returns what the contract says opens an endpoint that a laptop's token opens, an automation's and a browser's sign-in, each of which is asked `permissions`.
+fn by_people_and_automations(permissions: &[&str]) -> Value {
+    json!([{"laptop": permissions}, {"automation": permissions}, {"sign-in": permissions}])
+}
+
+/// The table declares each endpoint with its address and each permission that a caller needs to call it.
 ///
 /// Scenario: each row of the table is read beside the list of this file, and the one endpoint that is no organisation's after it.
 ///
 /// Expected behavior:
-/// - the rows are those of the list, in its order, each with its name, its method, its path and its permission;
+/// - the rows are those of the list, in its order, each with its name, its method, its path and its permissions, in the order in which they are asked;
 /// - after them comes `deliveries.receive`, whose path names no organisation, and which holds no permission;
 /// - and then one for each command that the board has, in the commands' order, by which a turn sends it, and which holds no permission.
 #[test]
@@ -164,18 +158,11 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
                 Method::Post => "POST",
                 Method::Put => "PUT",
             };
-            let asks = match endpoint.asks {
-                Asks::Permission(permission) => Some(json!(permission)),
-                Asks::Connector
-                | Asks::Pool
-                | Asks::Attempt
-                | Asks::Themselves
-                | Asks::Signature => None,
-            };
+            let asks = json!(endpoint.asks.permissions());
             (endpoint.name(), method, endpoint.path(), asks)
         })
         .collect();
-    let listed = ROWS.map(|(name, method, path, permission)| {
+    let listed = ROWS.map(|(name, method, path, permissions)| {
         let (collection, _) = name.split_once('.').unwrap();
         let below = if collection == "caller" {
             "/v1"
@@ -186,7 +173,7 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
             name.to_owned(),
             method,
             format!("{below}/{collection}{path}"),
-            permission.map(|permission| json!(permission)),
+            json!(permissions),
         )
     });
     let mut listed = listed.to_vec();
@@ -194,11 +181,11 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
         "deliveries.receive".to_owned(),
         "POST",
         "/v1/deliveries/{app}".to_owned(),
-        None,
+        json!([]),
     ));
     let of_a_turn = Command::NAMES.iter().map(|name| {
         let path = format!("/v1/orgs/{{org}}/turns/{{card}}/{{turn}}/commands/{name}");
-        (format!("turns.{name}"), "POST", path, None)
+        (format!("turns.{name}"), "POST", path, json!([]))
     });
 
     assert_eq!(
@@ -240,7 +227,7 @@ fn every_path_but_two_names_its_organisation() {
 fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
     let none: Vec<(String, &str)> = declared()
         .filter_map(|endpoint| match endpoint.asks {
-            Asks::Permission(_) => None,
+            Asks::Permissions { first: _, also: _ } => None,
             Asks::Connector => Some((endpoint.name(), "connector")),
             Asks::Pool => Some((endpoint.name(), "runner")),
             Asks::Attempt => Some((endpoint.name(), "turn host")),
@@ -301,55 +288,48 @@ fn each_endpoint_says_which_credentials_open_it() {
     }
 }
 
-/// The read of the whole policy is published as one that asks more than the permission that is listed of it: its description names each, and the document says so of it alone.
+/// The read of the whole policy is published as one that asks four permissions, each of which its list names, so that no sentence names one beside it.
 ///
-/// Scenario: the endpoint `GET /v1/orgs/{org}/policy` of the committed contract is read, with the document's own description and that of the scheme of a caller's token, beside the permissions that the program asks there.
+/// Scenario: the endpoint `GET /v1/orgs/{org}/policy` of the committed contract is read, with the document's own description, beside the permissions that the program asks there.
 ///
 /// Expected behavior:
-/// - it names its organisation and nothing else, lists `policy.read`, takes no body, and answers what the policy's contract states;
-/// - its description names `policy.read`, `member.read`, `repository.read` and `settings.read`, in this order, and no other, and the program asks these, in this order;
-/// - the document says that one endpoint asks more than the one that is listed of it, the read of the whole policy; and the scheme, that the list names the first alone of what that read asks.
+/// - it names its organisation and nothing else, takes no body, and answers what the policy's contract states;
+/// - under each credential that opens it, it lists `policy.read`, `member.read`, `repository.read` and `settings.read`, in this order, and the program asks these, in this order;
+/// - its description names no permission, and says that the first that its caller lacks refuses it, while the document says that a list holds each that is asked, and that an endpoint's own description says where a person who lacks one is not refused.
 #[test]
 fn the_read_of_the_whole_policy_names_each_permission_that_it_asks() {
     let api = schema(API);
     let policy = &api["paths"]["/v1/orgs/{org}/policy"]["get"];
     let said = policy["description"].as_str().unwrap();
-    let named: Vec<&str> = said.split('`').skip(1).step_by(2).collect();
     let document = api["info"]["description"].as_str().unwrap();
-    let scheme = &api["components"]["securitySchemes"]["token"]["description"];
-    let scheme = scheme.as_str().unwrap();
+    let asked = [
+        "policy.read",
+        "member.read",
+        "repository.read",
+        "settings.read",
+    ];
 
     assert_eq!(
         policy["parameters"],
         json!([{"$ref": "#/components/parameters/org"}])
     );
-    assert_eq!(policy["security"], json!([{"token": ["policy.read"]}]));
+    assert_eq!(policy["security"], by_people_and_automations(&asked));
     assert_eq!(policy.get("requestBody"), None);
     assert_eq!(
         policy["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
         "policy.json#/$defs/Answered"
     );
-    assert_eq!(
-        named,
-        [
-            "policy.read",
-            "member.read",
-            "repository.read",
-            "settings.read"
-        ]
+    assert_eq!(json!(WHOLE_POLICY.asks.permissions()), json!(asked));
+    assert!(!said.contains('`'), "{said}");
+    assert!(
+        said.contains("is refused by the first that its caller lacks"),
+        "{said}"
     );
-    assert_eq!(json!(POLICY_ASKS), json!(named));
     assert!(
         document.contains(
-            "One asks more than the one that is listed of it, whatever its caller sends: the read of the whole policy,"
+            "the permissions that the endpoint asks, as `permissions.json` publishes them, in the order in which it asks them. An endpoint's own description says where another permission is asked in the place of one of these, and where a person who lacks one is answered with what they may read and is not refused."
         ),
         "{document}"
-    );
-    assert!(
-        scheme.contains(
-            "names the one permission that the endpoint asks, as `permissions.json` publishes it, or, of the read of the whole policy, the first of those that its description names."
-        ),
-        "{scheme}"
     );
 }
 

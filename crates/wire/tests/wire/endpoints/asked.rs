@@ -5,6 +5,7 @@ use firstorder_wire::board::{AsksPage, Waiting};
 use firstorder_wire::{Open, Sample};
 use serde_json::{Value, json};
 
+use super::by_people_and_automations;
 use crate::contracts::{API, ASKS_PAGE, admits, definition, schema};
 
 /// The list of the asks is published as a read of what waits for its caller, with the three names that its query may hold, none of which is a person's.
@@ -28,7 +29,7 @@ fn the_contract_holds_the_list_of_the_asks() {
 
     assert_eq!(asks.as_object().map(serde_json::Map::len), Some(1));
     assert_eq!(list["operationId"], "asks.list");
-    assert_eq!(list["security"], json!([{"token": ["card.read"]}]));
+    assert_eq!(list["security"], by_people_and_automations(&["card.read"]));
     let taken: Vec<Value> = ["org"]
         .into_iter()
         .chain(parameters.map(|(key, ..)| key))

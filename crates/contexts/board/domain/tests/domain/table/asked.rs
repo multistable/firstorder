@@ -18,7 +18,7 @@ mod cases;
 use cases::{Case, carrying, guarded, in_effect, moving, untag};
 
 /// The callers' names in the golden file, in the order of [`senders`].
-const NAMES: [&str; 13] = [
+pub(crate) const NAMES: [&str; 13] = [
     "engineer",
     "owner",
     "reporter",
@@ -41,7 +41,7 @@ const LIKE: [(&str, &str); 2] = [
 ];
 
 /// Returns the callers of the golden file: those of [`callers`], with each person of them at their command line; the engineer again, at a page; and an automation.
-fn senders() -> Vec<Caller> {
+pub(crate) fn senders() -> Vec<Caller> {
     let people = [
         (ada(), PersonRole::Engineer),
         (id(5), PersonRole::Owner),
@@ -203,12 +203,10 @@ fn a_command_that_means_no_other_act_asks_its_endpoints_permission_first() {
         let asks = asked(&command, card.as_ref(), &engineer(), &BTreeMap::new());
 
         match endpoint.asks {
-            Asks::Permission(permission) => {
+            Asks::Permissions { first, also } => {
                 permissions += 1;
-                let expected = Asked::Permissions {
-                    first: permission,
-                    also: BTreeSet::new(),
-                };
+                let also = also.iter().copied().collect();
+                let expected = Asked::Permissions { first, also };
                 assert_eq!(asks, expected, "{name}");
             }
             Asks::Connector => assert_eq!((*name, asks), ("confirm_shown", Asked::Connector)),

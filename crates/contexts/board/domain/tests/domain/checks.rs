@@ -5,7 +5,7 @@ use firstorder_board_domain::{Attempt, Card, Given, decide, evolve};
 use serde_json::json;
 use wire::access::{Caller, Connector, Kind, Role as PersonRole};
 use wire::board::{
-    Check, CheckSet, CheckState, CheckWaived, Command, Proof, Role, Split, Subject, Waive,
+    Assign, Check, CheckSet, CheckState, CheckWaived, Command, Proof, Role, Split, Subject, Waive,
 };
 use wire::log::Event;
 use wire::{Code, Open, Sample};
@@ -267,6 +267,53 @@ fn a_signoff_is_set_by_the_cards_engineer_or_an_owner_alone() {
         met(&unassigned, &signoff, &owner, &given()),
         Ok(vec![set("signoff", CheckState::Passed)])
     );
+}
+
+/// A sign-off is settled by whoever may sign off today, the card's engineer or an owner, whoever set it first, since nobody runs it; every other check keeps its first setter, who runs it.
+///
+/// Scenario: ada, the bug's engineer, sets `signoff` pending, and `demo` too; grace, another engineer, sets each passed; the bug is assigned to grace, and she and then ada set each passed. On the bug with ada its engineer, an owner sets `signoff` rejected, and ada sets it passed.
+///
+/// Expected behavior:
+/// - of `signoff`, grace is refused `not_yours` while ada is the bug's engineer, and sets it passed once she is; ada is then refused;
+/// - of `demo`, grace is refused `not_yours` before and after, and ada sets it passed;
+/// - ada sets passed the sign-off that the owner rejected.
+#[test]
+fn a_signoff_is_settled_by_whoever_may_sign_off_today_whoever_set_it_first() {
+    let (hers, owner) = (
+        person(grace(), PersonRole::Engineer),
+        person(id(5), PersonRole::Owner),
+    );
+    let on = |card: Card, command: &Command, caller: &Caller| {
+        let (card, _) = apply(Some(card), command, caller, now(), &mut 10);
+        card.unwrap()
+    };
+    let passed = |name: &str, card: &Card, caller: &Caller| {
+        met(card, &check(name, CheckState::Passed), caller, &given())
+    };
+    let assign = Command::Assign(Assign { engineer: grace() });
+    let refused = || Err("not_yours".to_owned());
+    let made = |name: &str| Ok(vec![set(name, CheckState::Passed)]);
+
+    let pending = ["signoff", "demo"]
+        .into_iter()
+        .fold(checked(), |card, name| {
+            on(card, &check(name, CheckState::Pending), &engineer())
+        });
+    let assigned = on(pending.clone(), &assign, &engineer());
+    let rejected = check("signoff", CheckState::Rejected);
+    let rejected = on(checked(), &rejected, &owner);
+    let told = |name: &str| {
+        [
+            (&pending, &hers),
+            (&assigned, &hers),
+            (&assigned, &engineer()),
+        ]
+        .map(|(card, caller)| passed(name, card, caller))
+    };
+
+    assert_eq!(told("signoff"), [refused(), made("signoff"), refused()]);
+    assert_eq!(told("demo"), [refused(), refused(), made("demo")]);
+    assert_eq!(passed("signoff", &rejected, &engineer()), made("signoff"));
 }
 
 /// A `check` that would waive and a `split` with no piece are requests that the board cannot take as they are written: each is refused `bad_request`, whose sentence says what was wrong and what to send instead.

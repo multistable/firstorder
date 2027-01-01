@@ -49,7 +49,7 @@ pub enum MadeWhole<T> {
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] where `access` or `board` is another organisation's store, where the token names another organisation, and for files that do not read as a policy; and either store's failure, access's read as the board's case of the same name. The unit is then dropped, and keeps nothing.
+/// [`Failure::Misused`] where `access` or `board` is another organisation's store, where the token names another organisation, and for files that do not read as a policy; and either store's failure, access's as [`access_failed`] reads it. The unit is then dropped, and keeps nothing.
 pub async fn make_organisation<S, A>(
     board: &S,
     access: &A,
@@ -118,7 +118,7 @@ where
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] where the token names another organisation, or none was kept, which nothing here leads to; and access's store's failure, read as the board's case of the same name. The unit is then dropped, and keeps nothing.
+/// [`Failure::Misused`] where the token names another organisation, or none was kept, which nothing here leads to; and access's store's failure, as [`access_failed`] reads it. The unit is then dropped, and keeps nothing.
 async fn keep_first_token<A: access_application::Store>(
     access: &A,
     unit: A::Unit,

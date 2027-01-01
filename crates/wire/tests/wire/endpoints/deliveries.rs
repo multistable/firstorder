@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::contracts::{API, schema};
 
-/// The endpoint that a forge sends its deliveries to is published as the one that takes no token, with who alone calls it, the most that a body may hold, and no shape of that body, which is the forge's own.
+/// The endpoint that a forge sends its deliveries to is published as the one that no credential opens, with who alone calls it, the most that a body may hold, and no shape of that body, which is the forge's own.
 ///
 /// Scenario: the endpoint `POST /v1/deliveries/{app}` of the committed contract is read whole, then the one parameter of its path, the document's own description, and the names of the endpoints that list no security.
 ///
@@ -33,7 +33,7 @@ fn the_contract_holds_the_endpoint_that_no_token_opens() {
         *receive,
         json!({"post": {
             "operationId": "deliveries.receive",
-            "description": "Takes in what the forge tells of a pull, and answers what became of it: kept for the organisation whose installation of the forge's app it is of, or left, as its `outcome` says. The signature is of the body's bytes as they were sent, and nothing else of a delivery is read before it is found to be the forge's. A delivery that is sent again is kept once. A forge alone calls it, with no token: it signs what it sends with the secret of the app that the path names, and the endpoint asks no permission.",
+            "description": "Takes in what the forge tells of a pull, and answers what became of it: kept for the organisation whose installation of the forge's app it is of, or left, as its `outcome` says. The signature is of the body's bytes as they were sent, and nothing else of a delivery is read before it is found to be the forge's. A delivery that is sent again is kept once. A forge alone calls it: it signs what it sends with the secret of the app that the path names, and the endpoint asks no permission.",
             "security": [],
             "parameters": [{"$ref": "#/components/parameters/app"}],
             "requestBody": {
@@ -73,7 +73,7 @@ fn the_contract_holds_the_endpoint_that_no_token_opens() {
     assert_eq!(open, ["deliveries.receive"]);
     assert!(
         document.contains(
-            "One is no organisation's: a forge sends its deliveries there, shows no token and signs each, and the program finds whose it is."
+            "no credential opens one, which is no organisation's: a forge sends its deliveries there and signs each, and the program finds whose it is."
         ),
         "{document}"
     );

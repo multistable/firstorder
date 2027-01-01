@@ -106,7 +106,7 @@ async fn org_create_writes_its_first_admins_token_to_a_file_alone() {
 /// Scenario: a file holds a line already; `org create acme` is run with a first token to that file.
 ///
 /// Expected behavior:
-/// - it exits 2, refused `usage`, with a message that says that the file exists already and that no organisation is made, and a fix that says to look for `acme` in `org list` first;
+/// - it exits 2, refused `usage`, with a message that says that the file exists already and that no organisation is made, and a fix that says to look for `acme` in `org list` first, and the database, the organisation and the file in its details;
 /// - the file holds its line alone, `org list` lists nothing, and the database keeps no token.
 #[tokio::test]
 async fn a_file_that_exists_is_refused_and_no_organisation_is_made() {
@@ -136,6 +136,12 @@ async fn a_file_that_exists_is_refused_and_no_organisation_is_made() {
     assert!(
         fix.starts_with("Run `org list`, and look for `acme`"),
         "{fix}"
+    );
+    let details = &answer["error"]["details"];
+    let database = details["database"].as_str().unwrap();
+    assert_eq!(
+        details,
+        &json!({"database": database, "organisation": "acme", "file": path.to_str().unwrap()})
     );
     assert_eq!(held, "kept = true\n");
     assert_eq!(organisations, []);

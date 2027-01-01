@@ -149,7 +149,7 @@ fn on_card(
             Ok(moved)
         }
         Command::Accept(accept) => decision::accept(card, accept, caller, given),
-        Command::Decline(decline) => decision::decline(card, decline, caller, given),
+        Command::Decline(decline) => decision::decline(card, decline, caller),
         Command::Close(close) => card::close(card, close, caller),
         Command::Reopen(reopen) => card::reopen(card, reopen, caller),
         Command::Split(split) => create::split(card, split, caller),
@@ -160,7 +160,7 @@ fn on_card(
         Command::Comment(comment) => words::comment(card, comment, caller, given),
         Command::EditComment(edit) => words::edit(card, edit, caller),
         Command::WithdrawComment(withdraw) => words::withdraw(card, withdraw, caller),
-        Command::Note(note) => words::note(note, caller, given),
+        Command::Note(note) => words::note(card, note, caller, given),
         Command::Tag(tag) => marks::tag(card, tag, caller, given),
         Command::Untag(untag) => marks::untag(card, untag, caller, given),
         Command::Pause(pause) => pausing::pause(card, pause, caller, given),
@@ -218,7 +218,7 @@ fn pieces(card: &Card, command: &Command, given: &Given) -> Vec<Written> {
 ///
 /// # Errors
 ///
-/// Returns `no_such_move` where the platform's table opens no such move, or where it would follow a decline that no engineer made; `before_acceptance` where it would follow a yes that no one gave; `no_link` for a duplicate with no link of that kind; and `taken` where only a card that the program holds may make it and a person holds this one.
+/// Returns `no_such_move` where the platform's table opens no such move, or where it would follow a decline that no engineer made; `before_acceptance` where it would follow a yes that no one gave, or carry the card past one; `person_signoff` the same of a sign-off; `no_link` for a duplicate with no link of that kind; and `taken` where only a card that the program holds may make it and a person holds this one.
 pub fn decide_platform(
     card: &Card,
     command: &PlatformCommand,

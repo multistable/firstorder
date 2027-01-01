@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `org invite` does on an organisation's database: it finds the member, has access make their code in one unit of the board's store, and writes the code to its new file before that unit is finished, and nowhere else.
+//! What `org invite` does on an organisation's database: it finds the member, has access judge the organisation and then the member, and make their code, in one unit of the board's store, and writes the code to its new file before that unit is finished, and nowhere else.
 
 use std::fs;
 
-use access_application::{
-    Email, Failure, Invited, Store as _, Uninvitable, admins, invite_unjudged,
-};
-use board_application::{Store, begin, finish};
+use access_application::{Email, Invited, Store as _, Uninvitable, admins, invite_unjudged};
+use board_application::{Failure, Store, begin, finish};
 use cli::{Inviting, ORG_INVITE, Refused};
 use pg::{Address, Bound, Transaction};
-use serde_json::Value;
 use wire::access::OrgInvited;
 use wire::board::ActorId;
 use wire::{Code, Refusal};
 
-use crate::credentials::{self, Held, removed};
+use super::{Also, details, nowhere};
+use crate::credentials::{self, Held};
 use crate::machine::random;
 use crate::refusals::{unkept, unstored};
 
@@ -28,7 +26,7 @@ const DOING: &str = "The member's invitation";
 ///
 /// # Errors
 ///
-/// `usage` where nobody is found, where the member is bound, and where the file exists or cannot be made, or its folder cannot be synced; `bug` where randomness is not given or the file is not written or not removed; what [`unkept`] and [`unstored`] read of a store's failure; and what [`unfinished`] says of a unit that did not end as kept. In each case but a lost answer, nothing is kept, and the code that the member had is good for as long as it was.
+/// `no_organisation` where the organisation is not there or was removed, which is judged first; `usage` where nobody is found in it, where the member is bound, and where the file exists or cannot be made, or its folder cannot be synced; `bug` where randomness is not given or the file is not written or not removed; what [`unkept`] and [`unstored`] read of a store's failure; and what [`unfinished`] says of a unit that did not end as kept. In each case but a lost answer, nothing is kept, and the code that the member had is good for as long as it was.
 pub(super) async fn invited<B: Store<Unit = Transaction>>(
     bound: Bound,
     address: &Address,
@@ -40,7 +38,6 @@ pub(super) async fn invited<B: Store<Unit = Transaction>>(
     let board = board(bound);
 
     let member = whom(&access, inviting).await.map_err(unkept)?;
-    let member = member.ok_or_else(|| nobody(inviting, address))?;
     let random = random()?;
     let unit = begin(&board)
         .await
@@ -48,10 +45,15 @@ pub(super) async fn invited<B: Store<Unit = Transaction>>(
     let answer = invite_unjudged(&access, unit, member, &random).await;
     let (unit, made) = match answer.map_err(unkept)? {
         Ok(made) => made,
+        Err(Uninvitable::NoOrganisation) => {
+            let so = "nobody is invited";
+            return Err(nowhere(&inviting.organisation, address, so, &[]));
+        }
         Err(Uninvitable::NoMember) => return Err(nobody(inviting, address)),
         Err(Uninvitable::Bound) => return Err(signs_in_already(inviting, address)),
     };
     let Invited {
+        member,
         code,
         address: theirs,
         ends,
@@ -65,30 +67,21 @@ pub(super) async fn invited<B: Store<Unit = Transaction>>(
         file: inviting.file.display().to_string(),
         ends,
     };
-    credentials::given(&inviting.file, Held::Code(&code), || there(inviting))?;
+    credentials::given(&inviting.file, Held::Code(&code), || {
+        there(inviting, address)
+    })?;
     finish(&board, unit)
         .await
         .map_err(|failure| unfinished(failure, inviting, address))?;
     Ok(invited)
 }
 
-/// Removes the file of `inviting`, whose unit ended on the database at `address` with `failure`, and returns why nobody is known to be invited. A lost answer leaves it unknown whether the invitation was kept, which [`lost`] says; after any other failure it is known that nothing was, so that a file that is not removed holds what was not kept.
-fn unfinished(
-    failure: board_application::Failure,
-    inviting: &Inviting,
-    address: &Address,
-) -> Box<Refused> {
-    match failure {
-        board_application::Failure::Lost => lost(inviting, address),
-        board_application::Failure::Busy(_)
-        | board_application::Failure::Raced
-        | board_application::Failure::Misused(_)
-        | board_application::Failure::Unread(_)
-        | board_application::Failure::Corrupt(_) => match removed(&inviting.file) {
-            Ok(()) => unstored(failure, address, DOING, ORG_INVITE.words),
-            Err(left) => left,
-        },
-    }
+/// Returns why nobody is known to be invited by `inviting`, whose unit ended on the database at `address` with `failure`, as [`super::unfinished`] says it: its file is removed in each case, and a lost answer is [`lost`]'s to say.
+fn unfinished(failure: Failure, inviting: &Inviting, address: &Address) -> Box<Refused> {
+    let (file, command) = (&inviting.file, ORG_INVITE.words);
+    super::unfinished(failure, file, address, DOING, command, || {
+        lost(inviting, address)
+    })
 }
 
 /// Removes the file of `inviting`, and returns the refusal of an invitation that was sent to the database at `address` and whose answer was lost: `away`, with the reason `invitation_lost`, since the same line, run again, makes a code that is good, whichever was kept. Where the file is not removed it is `bug`, since the same line is refused while the file is there, and it says that the code in that file may be the good one.
@@ -119,8 +112,7 @@ fn lost(inviting: &Inviting, address: &Address) -> Box<Refused> {
             ),
         ),
     };
-    let [database, organisation] = of(inviting, address);
-    refused.told([database, organisation, ("file", Value::from(shown))])
+    with_file(refused, inviting, address)
 }
 
 /// Returns the member whom `inviting` names by an address or, where it names none, the organisation's first admin: the first of those who hold `admin` at it by a grant that is not revoked. None where there is none.
@@ -131,7 +123,7 @@ fn lost(inviting: &Inviting, address: &Address) -> Box<Refused> {
 async fn whom(
     access: &access_infrastructure::PostgresStore,
     inviting: &Inviting,
-) -> Result<Option<ActorId>, Failure> {
+) -> Result<Option<ActorId>, access_application::Failure> {
     match &inviting.member {
         None => Ok(admins(access).await?.first().copied()),
         Some(address) => {
@@ -150,29 +142,26 @@ fn said(inviting: &Inviting) -> String {
     }
 }
 
-/// The refusal `usage` of an invitation of whoever is not found on the database at `address`.
+/// The refusal `usage` of an invitation of whoever is not found in the organisation of `inviting`, which the database at `address` keeps.
 fn nobody(inviting: &Inviting, address: &Address) -> Box<Refused> {
     let (why, fix) = match &inviting.member {
         None => (
-            "or none of its members holds the role `admin` at it",
-            "name whom to invite by their address, in `--member`.",
+            "holds the role `admin`".to_owned(),
+            "Name whom to invite by their address, in `--member`.",
         ),
-        Some(_) => (
-            "or none of its members has that address",
-            "give `--member` the address of a member, or leave it out to invite its first admin.",
+        Some(member) => (
+            format!("has the address `{member}`"),
+            "Give `--member` the address of a member, or leave it out to invite its first admin.",
         ),
     };
+    let organisation = &inviting.organisation;
     let refused = Refused::usage(
         &format!(
-            "{} is not found on the database at `{address}`: it keeps no such organisation, or the organisation was removed, {why}.",
-            said(inviting)
+            "Nobody is invited: no member of the organisation `{organisation}`, on the database at `{address}`, {why}."
         ),
-        &format!(
-            "Run `org list` on the same database, and name an organisation that it lists and does not say is removed; where `{}` is one, {fix}",
-            inviting.organisation
-        ),
+        fix,
     );
-    refused.told(of(inviting, address))
+    details(refused, organisation, address, &[])
 }
 
 /// The refusal `usage` of an invitation of a member of the database at `address` who is bound. It names no command that unbinds them, since there is none.
@@ -184,28 +173,23 @@ fn signs_in_already(inviting: &Inviting, address: &Address) -> Box<Refused> {
         ),
         "Have them sign in as they did before. Where they cannot, as where they lost that identity, an admin of the organisation unbinds their sign-in first, and only then can they be invited again.",
     );
-    refused.told(of(inviting, address))
+    details(refused, &inviting.organisation, address, &[])
 }
 
-/// The refusal `usage` of the new file of `inviting`, which exists already, as a run of `org invite` that ended between the file and its unit's end may have left it, with a code that was never kept.
-fn there(inviting: &Inviting) -> Box<Refused> {
-    let shown = inviting.file.display().to_string();
+/// The refusal `usage` of the new file of `inviting`, on the database at `address`, which exists already, as a run of `org invite` that ended between the file and its unit's end may have left it, with a code that was never kept.
+fn there(inviting: &Inviting, address: &Address) -> Box<Refused> {
+    let shown = inviting.file.display();
     let refused = Refused::usage(
         &format!(
             "The file `{shown}` exists already, and the code goes to a new file alone, so nobody is invited, and a code made before is good for as long as it was. An earlier `org invite` that was cut short may have left that file, with a code in it that opens nothing."
         ),
         "Hand on a code in that file only where the `org invite` that wrote it answered, and no later one made another; else give `--code` a file that does not exist.",
     );
-    refused.told([("file", Value::from(shown))])
+    with_file(refused, inviting, address)
 }
 
-/// Returns the details of a refusal of `inviting` on the database at `address`.
-fn of(inviting: &Inviting, address: &Address) -> [(&'static str, Value); 2] {
-    [
-        ("database", Value::from(address.to_string())),
-        (
-            "organisation",
-            Value::from(inviting.organisation.to_string()),
-        ),
-    ]
+/// Returns `refused`, a refusal of `inviting` on the database at `address` that speaks of the code's file, with that file in its details.
+fn with_file(refused: Box<Refused>, inviting: &Inviting, address: &Address) -> Box<Refused> {
+    let file = [Also::File(&inviting.file)];
+    details(refused, &inviting.organisation, address, &file)
 }

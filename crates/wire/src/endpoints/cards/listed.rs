@@ -63,7 +63,8 @@ pub(in crate::endpoints) const ROWS: &[Endpoint] = &[Endpoint {
     collection: "cards",
     act: "list",
     address: CARDS_AT,
-    asks: Asks::Permission(Permission::CardRead),
+    answers_as: "cards",
+    asks: Asks::one(Permission::CardRead),
     opened_by: PEOPLE_AND_AUTOMATIONS,
     query: &[
         Query::OfBoard,
@@ -81,4 +82,5 @@ pub(in crate::endpoints) const ROWS: &[Endpoint] = &[Endpoint {
         definition: "Answered",
     }),
     says: "Lists a page of the open cards that the caller may read, the newest first, and beside it how many stand in the columns of each role and since when the oldest does, over every page. Each name of the query that is given narrows both further, but `role`, which narrows the page alone. A card that the read of a card would not show the caller is in no page and in no count, and nothing in the answer says so; one on a board that the policy hides is listed only where `board` names that board. Where more follow, the page's `after` says after which card the next begins: ask again with it, and with the rest of the query as it was.",
+    sent_by: None,
 }];

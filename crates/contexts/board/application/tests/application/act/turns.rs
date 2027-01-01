@@ -7,7 +7,7 @@ use firstorder_board_application::{
     Act, Card, Failure, Store, TurnLine, act, begin, finish, lock, replay,
 };
 use wire::Open;
-use wire::access::Kind;
+use wire::access::{Classification, Kind};
 use wire::board::{ActorId, Seq, Via};
 use wire::flow::{
     AttemptClaimed, AttemptLost, AttemptNumber, AttemptStarted, CardHandedOn, Ending, Loss,
@@ -39,6 +39,7 @@ fn whole(cause: Option<Seq>) -> [(TurnLine, Event); 7] {
         session: SessionNumber::FIRST,
         kind: Open::Known(Kind::Build),
         occasion: Open::Known(Occasion::First),
+        may_read: Some(Open::Known(Classification::Internal)),
     };
     let claimed = AttemptClaimed {
         turn,
@@ -102,7 +103,7 @@ fn turn<'a>(card: &'a Card, lines: &'a [TurnLine]) -> Act<'a> {
     }
 }
 
-/// A turn's lines are written as flow gives them, in the order given, by the platform's actor through the engine, and change nothing of the card but its revision and the line that its turn began by.
+/// A turn's lines are written as flow gives them, in the order given, by the platform's actor through the engine, and change nothing of the card but its revision, the line that its turn began by and what that turn began under.
 ///
 /// Scenario: a person creates the card 1; through the store run as the platform's database role, a unit locks the card, and acts a line of each of the seven kinds of a turn, the stopping led to by the card's creation; then, on the card as that act handed it back, the turn's start once more; the unit finishes.
 ///
@@ -110,7 +111,7 @@ fn turn<'a>(card: &'a Card, lines: &'a [TurnLine]) -> Act<'a> {
 /// - the first act writes seven lines, `turn.started`, `attempt.claimed`, `attempt.started`, `attempt.lost`, `turn.stopping`, `turn.ended` and `card.handed_on`, each saying what it was given, in that order, at the card's next seven revisions, by the platform's actor through the engine;
 /// - the stopping's cause is the creation, and no other line has one;
 /// - the second act writes one line, at the revision after those;
-/// - the store reads the card that the second act handed back: the card as it was, eight revisions on, whose turn began by the last of the eight lines; and a replay finds no card that differs from the fold of its lines.
+/// - the store reads the card that the second act handed back: the card as it was, eight revisions on, whose turn, a build's, began by the last of the eight lines and under internal data; and a replay finds no card that differs from the fold of its lines.
 #[tokio::test]
 async fn a_turns_lines_are_written_as_flow_gives_them() {
     let empty = kept(&["main"]).await;
@@ -163,10 +164,12 @@ async fn a_turns_lines_are_written_as_flow_gives_them() {
     let last = again.card.unwrap();
     let began = BTreeMap::from([(TurnNumber::FIRST, again.entries[0].seq)]);
     assert_eq!((&kept_card, &last.turns), (&last, &began));
+    assert_eq!(last.began_under.build, Classification::Internal);
     assert_eq!(
         Card {
             revision: locked.revision,
             turns: locked.turns.clone(),
+            began_under: locked.began_under,
             ..last
         },
         locked
