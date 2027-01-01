@@ -266,13 +266,22 @@ pub async fn a_removed_organisations_installation_is_refused_alike<S: Stores>(st
     assert_eq!([stood, removed], [Ok(Route::Anothers), Ok(Route::Anothers)]);
 }
 
-/// A binding stands or falls with its unit: one that is dropped leaves no route, and the consent as it waited.
+/// Binds by the consent `id` of the suite's organisation, and ends it, in a unit at 1 s that is then dropped; returns what the store answered of the route, or why the unit came to no end.
+async fn bound_and_dropped<S: Stores>(stores: &S, id: ConsentId) -> Result<Route, Failure> {
+    let store = stores.store();
+    let (unit, _) = store.lock_consent(stores.begin(at(1, 0)).await, id).await?;
+    let (unit, route) = store.bind_installation(unit, id, &installed()).await?;
+    drop(store.end_consent(unit, id, ConsentOutcome::Bound).await?);
+    Ok(route)
+}
+
+/// A binding stands or falls with its unit: one that is dropped leaves no route, no row of the installation's own, and the consent as it waited.
 ///
-/// Scenario: the actor 1 is a member of `acme` and of `beta`; a unit of `acme` locks the consent 1, binds the installation 42 by it and ends it, and is dropped; the consent is then read, and `beta` binds the same installation.
+/// Scenario: the actor 1 is a member of `acme` and of `beta`; a unit of `acme` locks the consent 1, binds the installation 42 by it and ends it, and is dropped; the consent is then read, and a second unit does the same by it, and is dropped too; last, `beta` binds the same installation.
 ///
 /// Expected behavior:
-/// - the dropped unit had bound it;
-/// - the consent waits still, with its code;
+/// - the first dropped unit had bound it, and the second binds it as the first did: it meets no route, and no row of the installation's own, which the store keeps once for an organisation;
+/// - between the two, the consent waits still, with its code;
 /// - `beta`'s binds it.
 ///
 /// # Panics
@@ -285,20 +294,14 @@ pub async fn a_binding_whose_unit_is_dropped_leaves_nothing<S: Stores>(stores: &
     }
     let consent = consent(1, 42);
     stores.consent_in(&acme, &consent, at(0, 0)).await;
-    let store = stores.store();
-    let unit = stores.begin(at(1, 0)).await;
-    let (unit, _) = sure(store.lock_consent(unit, consent.id).await, "lock_consent");
-    let said = installed();
-    let bound = store.bind_installation(unit, consent.id, &said);
-    let (unit, route) = sure(bound.await, "bind_installation");
-    let end = store.end_consent(unit, consent.id, ConsentOutcome::Bound);
 
-    drop(sure(end.await, "end_consent"));
-    let after = read(stores, &acme, 1).await;
+    let first = bound_and_dropped(stores, consent.id).await;
+    let between = read(stores, &acme, 1).await;
+    let second = bound_and_dropped(stores, consent.id).await;
     let theirs = bound_by(stores, &beta, 1, 42).await;
 
-    assert_eq!(route, Route::New);
-    assert_eq!(after, Ok(waiting(consent, at(0, 0))));
+    assert_eq!([first, second], [Ok(Route::New), Ok(Route::New)]);
+    assert_eq!(between, Ok(waiting(consent, at(0, 0))));
     assert_eq!(theirs, Ok(Route::New));
 }
 

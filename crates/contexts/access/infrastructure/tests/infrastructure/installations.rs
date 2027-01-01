@@ -60,7 +60,7 @@ async fn a_removed_organisations_installation_is_refused_alike() {
     empty.remove().await.unwrap();
 }
 
-/// A binding whose unit is dropped leaves no route, and its consent as it waited.
+/// A binding whose unit is dropped leaves no route, no row of the installation's own, and its consent as it waited.
 ///
 /// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the platform's database role, which binds.
 ///
