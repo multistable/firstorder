@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoints of an organisation's tokens, as the built program answers each sort of caller that they take: an admin at a page and by her laptop, a member by his laptop, who reads and ends his own alone, and an automation.
+//! The endpoints of an organisation's tokens, as the built program answers each sort of caller that they take: an admin at a page and by her laptop, a member by his laptop, who reads and ends his own alone, and an automation; and the commands that call them, `token list` and `token end`.
 
 use serde_json::{Value, json};
 use wire::board::{ActorId, Via};
@@ -7,10 +7,12 @@ use wire::board::{ActorId, Via};
 use super::acts::OURS;
 use super::browsers::{Browser, Cell};
 use crate::calls::{
-    automations_token, by, http, kept_for_a_pool, kept_token, kept_token_of, pairs,
+    automations_token, by, http, kept_for_a_pool, kept_token, kept_token_of, pairs, served,
 };
+use crate::cards::served::commanded;
 use crate::organisations::{acme, files, log};
 use crate::policy::folder;
+use crate::serve::{LOCAL, fresh, local};
 
 /// Returns the path of the tokens of `acme`, with `rest` after it: a query, or `/` and what names a token.
 fn tokens(rest: &str) -> String {
@@ -140,6 +142,57 @@ async fn an_admin_lists_every_live_token_and_a_member_his_own() {
     for text in [&kept.graces, &kept.alans, &kept.pools, &kept.automations] {
         assert!(!told.contains(text.as_str()), "{told}");
     }
+}
+
+/// `token list` prints the live tokens as the server answers them, a page at a time, and `token end` ends one by the id that it gives, the caller's own among them.
+///
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, Grace's, and a token of a second laptop of hers is kept after it. The built program runs by the first: `token list --limit 1`, and then the one line that it offers; `token end` of the one of the two that was made last; `token list`; `token end` of the one that is left, its own; and `token list` again, as that offers it.
+///
+/// Expected behavior:
+/// - the two pages hold two tokens, and the list after the first end holds the other alone;
+/// - each end exits 0 with the token that it names, which then ends before it did;
+/// - the last list is refused `token_ended`, and says that the token was ended before its time, and when.
+#[tokio::test]
+async fn the_program_lists_the_tokens_and_ends_one() {
+    let test = fresh().await;
+    let policy = folder("tokens by command", "OPS", "grace@example.com");
+    let server = served(&test, &policy, "tokens by command", &[]);
+    kept_token(&local(&test), LOCAL, "grace@example.com").await;
+    let runs = |words: &[&str]| {
+        let (exit, said) = commanded(&server, words);
+        assert_eq!(exit, Some(0), "{said}");
+        said
+    };
+    let offered = |said: &Value| {
+        let next = said["next_actions"][0]["command"].as_str().unwrap();
+        commanded(&server, &next.split(' ').skip(1).collect::<Vec<_>>()).1
+    };
+
+    let first = runs(&["token", "list", "--limit", "1"]);
+    let second = offered(&first);
+    let mut both = [&first, &second].map(|said| said["result"]["items"][0].clone());
+    both.sort_by_key(|token| token["made"].to_string());
+    let [own, other] = both.each_ref().map(|token| token["id"].as_str().unwrap());
+    let ended = runs(&["token", "end", other]);
+    let left = runs(&["token", "list"]);
+    let over = runs(&["token", "end", own]);
+    let refused = offered(&over);
+    drop(server);
+    test.remove().await.unwrap();
+
+    assert_eq!(left["result"]["items"], json!([both[0]]));
+    for (said, token) in [(&ended, &both[1]), (&over, &both[0])] {
+        assert_eq!(said["result"]["id"], token["id"], "{said}");
+        let [now, before] = [said, &json!({"result": token})]
+            .map(|said| said["result"]["ends"].as_str().unwrap().to_owned());
+        assert!(now < before, "{now} is not before {before}");
+    }
+    let ends = over["result"]["ends"].as_str().unwrap();
+    assert_eq!(refused["error"]["code"], "token_ended", "{refused}");
+    assert_eq!(
+        refused["error"]["message"],
+        format!("The request's token was ended at {ends}, before its time.")
+    );
 }
 
 /// Each ends what is their own, by the credential that it is or by another, and an admin at a page and an automation anybody's; an agent on an admin's laptop ends nobody else's, and is told the same of one that there is not; and each token that was ended opens nothing after, and is a line of the log.

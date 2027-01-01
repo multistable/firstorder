@@ -3,6 +3,7 @@
 
 use std::num::NonZeroU32;
 
+use wire::access::TokenId;
 use wire::board::{CardFilter, CardId, Command, CommandKey, Create, Seq};
 use wire::flow::{
     AttemptRef, ClaimCall, EndCall, RegisterCall, ReportCall, RetireCall, ReturnCall, TurnNumber,
@@ -86,6 +87,18 @@ pub enum Call<'a> {
         /// The repository.
         repository: &'a Id,
     },
+    /// Reads a page of the list of the tokens that have not ended.
+    Tokens {
+        /// The token after which the page begins, by its id; the first by its id where it is absent.
+        after: Option<TokenId>,
+        /// The most tokens that the page holds.
+        limit: usize,
+    },
+    /// Ends a token before its time.
+    EndToken {
+        /// The token, by its id.
+        token: TokenId,
+    },
     /// Makes the call `register` of `pool`, as one of its runners does.
     Register {
         /// The pool.
@@ -135,7 +148,7 @@ pub enum Call<'a> {
 }
 
 impl Call<'_> {
-    /// Returns what to do about this call where nothing answered it, or where what answered stood for a server that did not: a read is read again, and asks for no key; a create or a send is sent again under the same key, which it names, so that the server answers it from its receipt and writes it once; a call of a pool or of a turn is made again as it was, and has no key, since the server tells it by what it says.
+    /// Returns what to do about this call where nothing answered it, or where what answered stood for a server that did not: a read is read again, and asks for no key; a create or a send is sent again under the same key, which it names, so that the server answers it from its receipt and writes it once; a token is ended again, since one that has ended is answered as it stands; a call of a pool or of a turn is made again as it was, and has no key, since the server tells it by what it says.
     pub(crate) fn again(&self) -> String {
         match *self {
             Self::Read { card: _ } => "Read the card again once the server answers.".to_owned(),
@@ -163,6 +176,13 @@ impl Call<'_> {
             }
             Self::Repository { repository: _ } => {
                 "Read the repository again once the server answers.".to_owned()
+            }
+            Self::Tokens { after: _, limit: _ } => {
+                "List the tokens again once the server answers.".to_owned()
+            }
+            Self::EndToken { token: _ } => {
+                "End the token again once the server answers: one that has ended is answered as it stands."
+                    .to_owned()
             }
             Self::Create { create: _, key }
             | Self::Send {

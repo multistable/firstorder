@@ -158,6 +158,7 @@ fn the_program_with_no_word_lists_its_groups() {
         json!(["ask", 0]),
         json!(["repository", 1]),
         json!(["skill", 1]),
+        json!(["token", 2]),
         json!(["feed", 2]),
     ];
     let rest = [

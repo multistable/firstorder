@@ -68,9 +68,9 @@ fn a_read_of_the_list_of_asks_asks_for_its_card_and_its_page() {
 /// - the second holds `limit` alone.
 #[test]
 fn a_read_of_a_list_of_objects_asks_for_its_page() {
-    let core = "core".parse().unwrap();
+    let core = "core".to_owned();
 
-    assert_eq!(paged(Some(&core), 20), "?after=core&limit=20");
+    assert_eq!(paged(Some(core), 20), "?after=core&limit=20");
     assert_eq!(paged(None, 100), "?limit=100");
 }
 

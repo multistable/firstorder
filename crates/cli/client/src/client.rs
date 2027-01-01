@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The client, and the calls of the cards, the reads of the policy, of the repositories and of who the caller is, the calls of a pool's runner and those of what runs a turn, each answered with the type that it asks for or with the refusal whole.
+//! The client, and the calls of the cards, the reads of the policy, of the repositories and of who the caller is, those of the tokens, the calls of a pool's runner and those of what runs a turn, each answered with the type that it asks for or with the refusal whole.
 
 use std::fmt::{self, Debug, Formatter};
 use std::num::NonZeroU32;
@@ -7,7 +7,7 @@ use std::num::NonZeroU32;
 use serde::de::DeserializeOwned;
 use serde::{Serialize, Serializer};
 use serde_json::Value;
-use wire::access::CallerView;
+use wire::access::{CallerView, TokenId, TokenView};
 use wire::board::{
     AsksPage, CardFilter, CardId, CardView, CardsPage, Command, CommandKey, Committed, Create, Seq,
     TurnCard,
@@ -192,6 +192,28 @@ impl<'a> Client<'a> {
     /// As [`create`](Self::create); among the server's refusals, `no_object` where the policy lists none of that id.
     pub fn repository(&self, repository: &Id) -> Result<Read<Object<Value>>, Box<Stop>> {
         self.called(&Call::Repository { repository })
+    }
+
+    /// Returns a page of the tokens of the caller's organisation that have not ended, or of the caller's own alone where they may not read the others, `limit` of them at the most: in the order of their ids, from the one after `after`, or from the first where it is absent.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create).
+    pub fn tokens(
+        &self,
+        after: Option<TokenId>,
+        limit: usize,
+    ) -> Result<Read<Page<TokenView>>, Box<Stop>> {
+        self.called(&Call::Tokens { after, limit })
+    }
+
+    /// Ends the token `token` before its time, and returns it as it then stands.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create); among the server's refusals, `not_permitted` where it is not the caller's own and they may not end another's, or may not know whether there is one of that id, and `no_object` where there is none.
+    pub fn end_token(&self, token: TokenId) -> Result<Read<TokenView>, Box<Stop>> {
+        self.called(&Call::EndToken { token })
     }
 
     /// Makes the call `register` of `pool`, as `call` says, and returns that it was taken.
