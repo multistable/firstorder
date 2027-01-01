@@ -87,7 +87,9 @@ pub fn news(entry: &Entry) -> Option<News> {
         | Event::IdentityBound(_)
         | Event::IdentityUnbound(_)
         | Event::TokenEnded(_)
-        | Event::InstallationBound(_) => None,
+        | Event::InstallationBound(_)
+        | Event::OrgPaused(_)
+        | Event::OrgResumed(_) => None,
     }
 }
 

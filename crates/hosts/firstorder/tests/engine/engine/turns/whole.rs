@@ -5,26 +5,26 @@ use std::num::NonZeroU32;
 
 use board_ports::Store as _;
 use flow_application::{
-    Advanced, Attempts as _, Begin, Failure, KeptAttempt, LeaseNumber, PoolCalls as _, Step,
-    Taking, Turned, Unable,
+    Advanced, Attempts as _, Failure, KeptAttempt, LeaseNumber, Pause, PoolCalls as _, Taking,
+    Turned,
 };
 use wire::Open;
 use wire::access::Kind;
 use wire::board::{CardId, Role, TagAdded, TagId, TagRemoved};
 use wire::flow::{
-    AttemptNumber, AttemptRef, ClaimAnswer, Claims, ConversationStart, HandedClaim, Occasion,
-    OrderLimits, OrderSession, OrderVersion, ReturnCall, ReturnedLoss, SessionNumber, TagRunner,
-    TurnNumber, WorkOrder,
+    AttemptNumber, AttemptRef, ClaimAnswer, Claims, ConversationStart, Ending, HandedClaim,
+    Occasion, OrderLimits, OrderSession, OrderVersion, ReturnCall, ReturnedLoss, SessionNumber,
+    TagRunner, TurnNumber, WorkOrder,
 };
 use wire::log::Event;
 
-use crate::engine::advance::accepted;
+use crate::engine::advance::{accepted, kept_back};
 use crate::engine::arrivals::reference;
 use crate::engine::claims::answered::{Given, calls, claiming};
 use crate::engine::claims::begun;
 use crate::engine::offers::LAPSES_AFTER;
 use crate::engine::pools::runner;
-use crate::engine::{Both, POOL, at, line};
+use crate::engine::{Both, MANY, POOL, at, line};
 use crate::policy::policy;
 
 /// How long a turn may take from its first claim, in seconds: four hours.
@@ -88,7 +88,7 @@ impl Program {
     }
 
     /// Adds to `card` the tag `id`.
-    pub(super) async fn tagged(&mut self, card: CardId, id: &str) {
+    pub(in crate::engine) async fn tagged(&mut self, card: CardId, id: &str) {
         let tag = TagAdded {
             tag: TagId::try_from(id.to_owned()).unwrap(),
             plain: false,
@@ -98,7 +98,7 @@ impl Program {
     }
 
     /// Takes from `card` the tag `id`.
-    pub(super) async fn untagged(&mut self, card: CardId, id: &str) {
+    pub(in crate::engine) async fn untagged(&mut self, card: CardId, id: &str) {
         let tag = TagRemoved {
             tag: TagId::try_from(id.to_owned()).unwrap(),
             reason: None,
@@ -110,6 +110,12 @@ impl Program {
     pub(in crate::engine) async fn advances(&mut self, card: CardId) -> Advanced {
         let seconds = self.next();
         self.both.advanced(seconds, self.lease, card).await
+    }
+
+    /// Has the engine follow every line of the log that it has not, for its lease.
+    pub(in crate::engine) async fn follows(&mut self) {
+        let seconds = self.next();
+        self.both.follow(seconds, self.lease, MANY).await;
     }
 
     /// Has the engine take the next arrival, and returns what it answered.
@@ -202,14 +208,14 @@ impl Program {
         kept
     }
 
-    /// Pauses the organisation.
-    async fn paused(&mut self) {
+    /// Pauses the organisation, and returns the pause.
+    pub(in crate::engine) async fn paused(&mut self) -> Pause {
         let seconds = self.next();
-        self.both.paused(seconds).await;
+        self.both.paused(seconds).await
     }
 
     /// Resumes the organisation.
-    async fn resumed(&mut self) {
+    pub(in crate::engine) async fn resumed(&mut self) {
         let seconds = self.next();
         self.both.resumed(seconds).await;
     }
@@ -371,13 +377,13 @@ async fn each_attempts_work_order_says_its_turn_and_what_is_left_of_the_limit() 
     assert_eq!(second.read().unwrap(), again);
 }
 
-/// While the organisation is paused, no turn begins and no next attempt is offered; once it is resumed, each is.
+/// While the organisation is paused, no turn begins, and one that waits for its next attempt ends stopped, with none offered; once it is resumed, a turn begins.
 ///
 /// Scenario: a card waits to start. The organisation is paused, and the engine advances the card; it is resumed, and the engine advances it again. The pool claims the attempt and returns it, preempted, and the engine takes both. The organisation is paused, the card advanced, the organisation resumed, and the card advanced.
 ///
 /// Expected behavior:
 /// - the first advance leaves the turn's beginning, since the organisation is paused, writes nothing and keeps no attempt; the second begins the turn;
-/// - the third waits until the turn's limit, and keeps no attempt; the fourth offers the attempt 2.
+/// - the third ends the turn, stopped, before its attempt 2 is offered, and keeps no attempt; the fourth begins the turn 2.
 #[tokio::test]
 async fn a_paused_organisation_is_offered_no_attempt_until_it_is_resumed() {
     let mut program = Program::begun().await;
@@ -397,25 +403,20 @@ async fn a_paused_organisation_is_offered_no_attempt_until_it_is_resumed() {
         .returns(reference(1, 1), ReturnedLoss::Preempted)
         .await;
     program.takes(card).await;
-    // Of the claim, the return and the last look, the claim was taken first.
-    let claimed = program.seconds - 2;
     program.paused().await;
-    let waits = (program.advances(card).await, program.kept(card).await);
+    let ends = (program.advances(card).await, program.kept(card).await);
     program.resumed().await;
     let goes_on = program.advances(card).await;
     program.both.remove().await;
 
-    let begin = Step::Begin(Begin {
-        turn: TurnNumber::FIRST,
-        session: SessionNumber::FIRST,
-        kind: Kind::Build,
-        occasion: Occasion::First,
-    });
-    let why = Unable::Paused;
-    assert_eq!(held, Advanced::Left { step: begin, why });
+    assert_eq!(held, kept_back(TurnNumber::FIRST, Kind::Build));
     assert_eq!(after, (before, vec![]));
     assert_eq!(begins, Advanced::Turned(Turned::Began(reference(1, 1))));
-    let until = Some(at(claimed + LIMIT));
-    assert_eq!(waits, (Advanced::Waits { until }, vec![]));
-    assert_eq!(goes_on, Advanced::Turned(Turned::Offered(reference(1, 2))));
+    let stopped = Turned::Ended(reference(1, 2), Ending::Stopped);
+    assert_eq!(ends, (Advanced::Turned(stopped), vec![]));
+    let second = AttemptRef {
+        turn: TurnNumber::FIRST.next(),
+        ..reference(1, 1)
+    };
+    assert_eq!(goes_on, Advanced::Turned(Turned::Began(second)));
 }

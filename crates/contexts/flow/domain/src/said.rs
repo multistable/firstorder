@@ -120,7 +120,9 @@ impl<'a> Said<'a> {
             | Event::IdentityBound(_)
             | Event::IdentityUnbound(_)
             | Event::TokenEnded(_)
-            | Event::InstallationBound(_) => Self::Nothing,
+            | Event::InstallationBound(_)
+            | Event::OrgPaused(_)
+            | Event::OrgResumed(_) => Self::Nothing,
         }
     }
 }

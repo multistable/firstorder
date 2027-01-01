@@ -17,7 +17,7 @@ pub trait Readers: Send + Sync {
     /// A unit of the store, which is the board's store's own.
     type Unit: Send;
 
-    /// Returns what the store alone knows of `card`: its attempts that are kept; of the last of them, by its turn, when it was offered, when its claim lapsed, where it did, and its pool, or, where none is kept, the organisation's first pool made; since when the organisation is paused; since when the program's step of the card has failed; and when the engine's lease runs out. Of a card of which nothing is kept, what the organisation and the fleet say stands alone. It reads the card's id as it is given, and does not say whether there is such a card.
+    /// Returns what the store alone knows of `card`: its attempts that are kept; of the last of them, by its turn, when it was offered, when its claim lapsed, where it did, and its pool, or, where none is kept, the organisation's first pool made; since when the organisation is paused, and by which line (of the log); since when the program's step of the card has failed; and when the engine's lease runs out. Of a card of which nothing is kept, what the organisation and the fleet say stands alone. It reads the card's id as it is given, and does not say whether there is such a card.
     ///
     /// # Errors
     ///

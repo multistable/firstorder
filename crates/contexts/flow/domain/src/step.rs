@@ -28,7 +28,7 @@ pub enum Step {
         turn: TurnNumber,
         /// Its attempt that runs.
         attempt: AttemptNumber,
-        /// The line (of the log) that put on the card the hold that stops the turn, where a hold of turns is what stops it.
+        /// The line (of the log) that put on the card the hold that stops the turn, where a hold of turns is what stops it; or the line by which the card's organisation is paused, where its pause alone is.
         cause: Option<Seq>,
     },
     /// Wait until `until`, or, where it says no time, until a line (of the log) about the card comes.
@@ -115,7 +115,7 @@ fn over_limit(run: &Run, now: Time) -> Option<Judgement> {
     }
 }
 
-/// The second row: a going turn stops where the card is closed and the turn does not tell a decline, where the program does not hold it, or where a hold of turns stands, on an open card or a closed one alike. A stop by a hold has a cause, as [`put_on`] says, and any other has none.
+/// The second row: a going turn stops where the card is closed and the turn does not tell a decline, where the program does not hold it, or where a hold of turns stands or its organisation is paused, on an open card or a closed one alike. A stop by a hold has a cause, as [`put_on`] says, one by the organisation's pause has the pause's own line, and any other has none.
 fn stop(run: &Run, situation: &Situation) -> Option<Judgement> {
     match &run.turn {
         Turn::Running(running) => match running.phase {
@@ -130,6 +130,7 @@ fn stop(run: &Run, situation: &Situation) -> Option<Judgement> {
                     .or_else(|| situation.held_by_another())
                     .map(|reason| (reason, None))
                     .or_else(by_a_hold)
+                    .or_else(|| situation.paused().map(|reason| (reason, situation.paused)))
                     .map(|(reason, cause)| Judgement {
                         step: Step::Stop {
                             turn: running.turn,

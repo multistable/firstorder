@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the cards' due times and the engine's place: a card made due keeps its earliest due time, the place moves in the same unit, a unit dropped keeps neither, the cards due by a time are read in their order, and a due time is kept to the microsecond. Those of the effects (acts owed outside), which are due as a card is, stand in `effects`, and of those that a consent owes in `bindings`, and that of the cards that wait for a pool in `pool`.
+//! The clauses of the cards' due times and the engine's place: a card made due keeps its earliest due time, the place moves in the same unit, a unit dropped keeps neither, the cards due by a time are read in their order, and a due time is kept to the microsecond. Those of the effects (acts owed outside), which are due as a card is, stand in `effects`, and of those that a consent owes in `bindings`, that of the cards that wait for a pool in `pool`, and those of the cards that an organisation's pause concerns in `pause`.
 
 mod bindings;
 mod effects;
+mod pause;
 mod pool;
 
 use std::num::NonZeroU16;
@@ -26,6 +27,10 @@ pub use effects::{
     one_card_owes_an_effect_in_each_of_two_organisations_apart,
     the_cells_side_finds_an_organisation_that_owes_an_effect_alone,
     the_effects_due_by_a_time_are_read_as_their_next_try_may_begin,
+};
+pub use pause::{
+    a_card_that_a_pause_kept_back_is_made_due_once_and_no_other_is,
+    each_card_that_has_an_attempt_is_made_due_and_no_other_is,
 };
 pub use pool::a_card_that_found_no_pool_is_due_once_its_organisation_has_one;
 

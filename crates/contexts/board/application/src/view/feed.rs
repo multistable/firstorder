@@ -421,7 +421,7 @@ const fn sort(event: &Event) -> Sort {
         | Event::IdentityUnbound(_)
         | Event::TokenEnded(_)
         | Event::InstallationBound(_) => Sort::Administrators,
-        Event::OrgCreated(_) => Sort::Members,
+        Event::OrgCreated(_) | Event::OrgPaused(_) | Event::OrgResumed(_) => Sort::Members,
         Event::CardCreated(_)
         | Event::CardEdited(_)
         | Event::CardMoved(_)

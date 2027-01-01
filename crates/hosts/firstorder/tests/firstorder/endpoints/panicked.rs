@@ -198,6 +198,7 @@ pub(super) fn endpoints_over(made: impl Fn() -> ! + Clone + Send + Sync + 'stati
     let hosts = move |_: &OrganisationId| -> TurnParts<
         AccessStore,
         BoardStore,
+        PostgresPools,
         PostgresAttempts,
         Credulous,
     > { unmade() };

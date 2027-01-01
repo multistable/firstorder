@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the attempts of a card's turns: a turn has one at a time, an offer (of an attempt) is removed whole, a claimed attempt that is stopped stands and says since when, one whose claim lapsed stands with no stop, and a second unit waits for the lock of a card's attempts, and holds those that it then reads; and where an offer goes. Those of the signature beside an attempt's work order are in `signed`, those of one attempt that a turn host's request shares in `shared`, those of what a turn host reports in `reported`, and those of what is read of a card for whoever asks why it waits in `unlogged`.
+//! The clauses of the attempts of a card's turns: a turn has one at a time, an offer (of an attempt) is removed whole, a claimed attempt that is stopped stands and says since when, one whose claim lapsed stands with no stop, and a second unit waits for the lock of a card's attempts, and holds those that it then reads; and where an offer goes. Those of the signature beside an attempt's work order are in `signed`, those of one attempt that a turn host's request shares in `shared`, those of what a turn host reports in `reported`, those of the mark that a report answered to stop leaves in `marked`, and those of what is read of a card for whoever asks why it waits in `unlogged`.
 
+pub(super) mod marked;
 pub(super) mod reported;
 pub(super) mod shared;
 mod signed;
@@ -9,11 +10,12 @@ pub(super) mod unlogged;
 use flow_domain::{Attempt, KeptAttempt, Pool, Slots};
 use wire::Time;
 use wire::access::OrganisationId;
+use wire::board::Seq;
 
 use crate::suite::Stores;
 use crate::suite::given::{
     ORGANISATION, OTHER, a_pause, at, attempts_in, by_token, card, engine, offer, order,
-    organisation, ready, sure, turn,
+    organisation, ready, seq, sure, turn,
 };
 use crate::{Attempts, OfferTo, Store};
 
@@ -277,13 +279,13 @@ pub async fn a_second_unit_waits_for_the_lock_of_a_cards_attempts<S: Stores>(sto
     assert_eq!(read, offered);
 }
 
-/// An offer (of an attempt) goes to the organisation's default pool, the first one made, whatever its id and its slots, and is told them; to none while the organisation is paused, which is answered before the pools are asked, or where it has no pool; and another organisation's pools and pause change nothing of it.
+/// An offer (of an attempt) goes to the organisation's default pool, the first one made, whatever its id and its slots, and is told them; to none while the organisation is paused, which is answered before the pools are asked, with the line of the pause beside it, or where it has no pool; and another organisation's pools and pause change nothing of it.
 ///
-/// Scenario: `beta` makes the pool `zeta`. Where an offer goes is read in `acme` as it is; once `acme` is paused; once it has made, paused still, the pool `main` with no slot of a build and three of an investigation, and then the pool `alpha` with two of a build; and once it is resumed. It is read in `beta` while `acme` is paused, and last.
+/// Scenario: `beta` makes the pool `zeta`. Where an offer goes, and the line by which the organisation is paused, are read in `acme` as it is; once `acme` is paused by the line 41; once it has made, paused still, the pool `main` with no slot of a build and three of an investigation, and then the pool `alpha` with two of a build; and once it is resumed. They are read in `beta` while `acme` is paused, and last.
 ///
 /// Expected behavior:
-/// - `acme`'s goes nowhere for want of a pool, then nowhere twice for its pause, and then to `main`, with its slots;
-/// - `beta`'s goes to `zeta`, with its slots, each time.
+/// - `acme`'s goes nowhere for want of a pool, then nowhere twice for its pause, and then to `main`, with its slots; the line is 41 while it is paused, and none before and after;
+/// - `beta`'s goes to `zeta`, with its slots, each time, and no line pauses it.
 ///
 /// # Panics
 ///
@@ -317,14 +319,17 @@ pub async fn an_offer_goes_to_the_first_pool_made_unless_the_organisation_is_pau
                   id,
                   slots,
                   proof: _,
-              }| OfferTo::Pool { id, slots };
-    let paused = OfferTo::Paused;
-    assert_eq!(ours, [OfferTo::NoPool, paused.clone(), paused, to(main)]);
+              }| (OfferTo::Pool { id, slots }, None);
+    let paused = (OfferTo::Paused, Some(seq(41)));
+    let none = (OfferTo::NoPool, None);
+    assert_eq!(ours, [none, paused.clone(), paused, to(main)]);
     assert_eq!(theirs, vec![to(zeta); 2]);
 }
 
-/// Returns where an offer (of an attempt) goes in the organisation `id`, as a unit that writes nothing reads it.
-async fn goes<S: Stores>(stores: &S, id: &OrganisationId) -> OfferTo {
+/// Returns where an offer (of an attempt) goes in the organisation `id`, and the line by which it is paused, as a unit that writes nothing reads them.
+async fn goes<S: Stores>(stores: &S, id: &OrganisationId) -> (OfferTo, Option<Seq>) {
     let unit = stores.begin_in(id.clone(), at(9, 0)).await;
-    sure(stores.attempts_of(id).offer_to(unit).await, "offer_to").1
+    let attempts = stores.attempts_of(id);
+    let (unit, to) = sure(attempts.offer_to(unit).await, "offer_to");
+    (to, sure(attempts.pause_line(unit).await, "pause_line").1)
 }

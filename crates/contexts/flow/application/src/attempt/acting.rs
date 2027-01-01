@@ -32,8 +32,8 @@ pub struct Acting {
 /// # Errors
 ///
 /// As it fails.
-pub(super) async fn act<A, B, T, S>(
-    parts: &TurnParts<A, B, T, S>,
+pub(super) async fn act<A, B, P, T, S>(
+    parts: &TurnParts<A, B, P, T, S>,
     bearer: &AttemptBearer,
     acting: &Acting,
 ) -> Result<Result<Committed, Untold>, Failure>

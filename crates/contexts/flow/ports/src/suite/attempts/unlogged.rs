@@ -4,7 +4,7 @@
 use flow_domain::{Attempt, KeptAttempt, LEASE_SECONDS, PoolHeard, Slots, Unlogged};
 use wire::Time;
 use wire::access::OrganisationId;
-use wire::flow::WorkOrder;
+use wire::flow::{Since, WorkOrder};
 
 use crate::suite::Stores;
 use crate::suite::given::{
@@ -44,13 +44,22 @@ fn unheard(build: u16) -> PoolHeard {
     }
 }
 
+/// Returns since when [`a_pause`] stands, and by which line (of the log).
+fn paused() -> Since {
+    let pause = a_pause();
+    Since {
+        at: pause.since,
+        line: Some(pause.line),
+    }
+}
+
 /// What no line says of a card is read as it stands, once each of it is kept: the engine's lease, since when the card fails, the organisation's pause, the pool that an offer goes to, and the attempt offered last, with its own pool and when its claim lapsed.
 ///
-/// Scenario: what is unlogged of the card 1 is read before anything is kept; after a lease is claimed at 0 s; after a unit at 2 s keeps the card as failing since 2 s and due at 12 s; after the pool `first`, of 2 slots, and then `second`, of 3, are made; after the organisation is paused since 1 s and 7 µs; after the attempt of the card's turn 1 is offered to `second` at 1 s; after it is claimed; and after its claim lapses at 3 s and 7 µs.
+/// Scenario: what is unlogged of the card 1 is read before anything is kept; after a lease is claimed at 0 s; after a unit at 2 s keeps the card as failing since 2 s and due at 12 s; after the pool `first`, of 2 slots, and then `second`, of 3, are made; after the organisation is paused since 1 s and 7 µs, by its line 41; after the attempt of the card's turn 1 is offered to `second` at 1 s; after it is claimed; and after its claim lapses at 3 s and 7 µs.
 ///
 /// Expected behavior:
 /// - the first says nothing;
-/// - each later one adds what was kept before it, to the microsecond: that the lease runs out 45 s after its claim, since when the card fails, `first`'s slots, and since when the organisation is paused;
+/// - each later one adds what was kept before it, to the microsecond: that the lease runs out 45 s after its claim, since when the card fails, `first`'s slots, and since when the organisation is paused and by which line;
 /// - once the attempt is offered, the pool is `second`, with 3 slots, and the time is that of the offer; once it is claimed, it is kept as claimed, with the same time and pool; and once its claim lapsed, it is leaving, and that time is told beside the others.
 ///
 /// # Panics
@@ -99,7 +108,7 @@ pub async fn what_no_line_says_of_a_card_is_read_as_the_store_keeps_it<S: Stores
         ..failing.clone()
     };
     let paused = Unlogged {
-        paused_since: Some(at(1, 7)),
+        paused_since: Some(paused()),
         ..pooled.clone()
     };
     let offered = Unlogged {
@@ -160,7 +169,7 @@ pub async fn what_no_line_says_of_a_card_is_read_in_its_own_organisation_alone<S
         offered: Some(at(1, 0)),
         lapsed: None,
         pool: Some(unheard(2)),
-        paused_since: Some(at(1, 7)),
+        paused_since: Some(paused()),
         failing_since: None,
         leased_until: None,
     };

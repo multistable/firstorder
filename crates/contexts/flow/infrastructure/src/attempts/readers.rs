@@ -5,9 +5,10 @@ use flow_domain::{PoolHeard, Slots, Unlogged};
 use flow_ports::{Failure, Readers};
 use pg::Transaction;
 use wire::board::CardId;
+use wire::flow::Since;
 
 use super::{PostgresAttempts, of_card};
-use crate::columns::{slots, time};
+use crate::columns::{pause_line, slots, time};
 use crate::failures::of;
 use crate::fleet::missing;
 
@@ -30,6 +31,7 @@ impl Readers for PostgresAttempts {
                 coalesce((pool.slots ->> 'investigate')::int, 0) AS "investigate!",
                 (extract(epoch FROM runners.heard_at) * 1000000)::bigint AS heard,
                 (extract(epoch FROM organisation_flow.paused_since) * 1000000)::bigint AS paused,
+                organisation_flow.paused_line,
                 (extract(epoch FROM runs.failing_since) * 1000000)::bigint AS failing,
                 CASE WHEN fleet.until <> '-infinity'
                     THEN (extract(epoch FROM fleet.until) * 1000000)::bigint END AS leased
@@ -64,12 +66,14 @@ impl Readers for PostgresAttempts {
         } else {
             None
         };
+        let line = row.paused_line.map(pause_line).transpose()?;
+        let paused = row.paused.map(time).transpose()?;
         let unlogged = Unlogged {
             kept,
             offered: row.offered.map(time).transpose()?,
             lapsed: row.lapsed.map(time).transpose()?,
             pool,
-            paused_since: row.paused.map(time).transpose()?,
+            paused_since: paused.map(|at| Since { at, line }),
             failing_since: row.failing.map(time).transpose()?,
             leased_until: row.leased.map(time).transpose()?,
         };
