@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use firstorder_landing_infrastructure::workflows;
 use landing_domain::guards::{
-    BranchRule, GuardsRead, LaterPush, OlderProtection, OwnersAsked, OwnersFile, Passes, PullRule,
+    BranchRule, Bypass, GuardsRead, LaterPush, OlderProtection, OwnersAsked, OwnersFile, PullRule,
     RuleAsks, RulesRead, TeamsAsked,
 };
 use landing_domain::workflows::{WorkflowRead, Workflows};
@@ -105,10 +105,10 @@ fn asked() -> PullRule {
     }
 }
 
-/// Returns the one rule of the default branch, where it asks `asks` and the account that asks may not pass it by, as the rules are read.
+/// Returns the one rule of the default branch, where it asks `asks` and the account that asks may not bypass it, as the rules are read.
 fn of_one(asks: RuleAsks) -> RulesRead {
-    let passes = Passes::Never;
-    RulesRead::Read(vec![BranchRule { asks, passes }])
+    let bypass = Bypass::Never;
+    RulesRead::Read(vec![BranchRule { asks, bypass }])
 }
 
 /// Returns the one workflow, read whole.
@@ -164,7 +164,7 @@ async fn with(at: &'static str, answer: ResponseTemplate) -> Read {
 /// Scenario: a repository whose default branch has a ruleset that asks for an owner's approval and keeps the branch from being deleted, an owners file that gives every path an owner, no older protection, and one workflow.
 ///
 /// Expected behavior:
-/// - the branch, its commit, its one rule that guards it from a change, who may pass it by and the workflow are as GitHub gave them;
+/// - the branch, its commit, its one rule that guards it from a change, who may bypass it and the workflow are as GitHub gave them;
 /// - each thing was asked for once, in the order below, the ruleset too, which holds two rules.
 #[tokio::test]
 async fn what_guards_a_repository_is_read_whole_by_one_question_for_each_thing() {

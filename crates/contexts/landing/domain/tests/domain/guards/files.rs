@@ -210,7 +210,7 @@ fn what_was_not_read_of_the_workflows_is_never_told_as_well() {
     assert_eq!(
         told(Workflows::NotRead),
         [not_known(
-            "What the workflows of `acme/core` give to an agent's branch is not known: GitHub did not show them. Do not take this for well.",
+            "What the workflows of `acme/core` give to an agent's branch is not known: GitHub did not show them. This is no sign that all is well.",
             Some(
                 "Ask with a token that may read the repository's contents, or look at each file of `.github/workflows`."
             )

@@ -36,14 +36,14 @@ pub enum RulesRead {
 pub struct BranchRule {
     /// What it asks.
     pub asks: RuleAsks,
-    /// Whether the account that asked may pass it by.
-    pub passes: Passes,
+    /// Whether the account that asked may bypass it.
+    pub bypass: Bypass,
 }
 
 /// What a rule asks of a change to the default branch.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RuleAsks {
-    /// That nobody make one, but who may pass the rule by.
+    /// That nobody make one, but who may bypass the rule.
     Nothing,
     /// That it come by a pull request, which meets this.
     Pull(PullRule),
@@ -98,15 +98,15 @@ pub enum TeamsAsked {
 /// What becomes of an approval after a later push to the pull request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LaterPush {
-    /// It counts on.
+    /// It still counts.
     KeepsIt,
     /// It is taken back, or the last push needs one of its own.
     AsksAgain,
 }
 
-/// Whether the account that asked the forge may pass a rule by.
+/// Whether the account that asked the forge may bypass a rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Passes {
+pub enum Bypass {
     /// It may not.
     Never,
     /// It may, always or by a pull request alone.

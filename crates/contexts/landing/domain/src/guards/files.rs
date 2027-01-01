@@ -81,7 +81,7 @@ fn not_shown(repository: &RepositoryName) -> GuardLine {
     GuardLine {
         level: LineLevel::NotKnown,
         says: format!(
-            "What the workflows of `{repository}` give to an agent's branch is not known: GitHub did not show them. Do not take this for well."
+            "What the workflows of `{repository}` give to an agent's branch is not known: GitHub did not show them. This is no sign that all is well."
         ),
         mend: Some("Ask with a token that may read the repository's contents, or look at each file of `.github/workflows`.".to_owned()),
     }

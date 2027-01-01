@@ -18,9 +18,9 @@ pub(super) enum Approver {
 /// One thing that is told of a default branch, of a closed set.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Told<'a> {
-    /// It takes a change by a pull request alone, which this approver has to approve, and the account that asked cannot pass its rules by.
+    /// It takes a change by a pull request alone, which this approver has to approve, and the account that asked cannot bypass its rules.
     Approved(Approver),
-    /// It takes a change from nobody, and the account that asked cannot pass that by.
+    /// It takes a change only from those who may bypass its rules, and the account that asked may not.
     Closed,
     /// Nothing asks for a pull request.
     NoPull,
@@ -34,12 +34,12 @@ pub(super) enum Told<'a> {
     SomeTeams,
     /// A count of approvals is asked for, and nobody is named.
     CountAlone,
-    /// An approval counts on after a later push.
+    /// An approval still counts after a later push.
     KeptApproval,
-    /// The account that asked may pass a rule by.
-    MayPass,
-    /// Whether the account that asked may pass the rules by was not shown.
-    PassesNotShown,
+    /// The account that asked may bypass a rule.
+    MayBypass,
+    /// Whether the account that asked may bypass the rules was not shown.
+    BypassNotShown,
     /// The rules were not shown.
     RulesNotShown,
     /// An older protection may guard it, which was not shown.
@@ -60,8 +60,8 @@ impl Told<'_> {
             | Self::SomeTeams
             | Self::CountAlone
             | Self::KeptApproval
-            | Self::MayPass => LineLevel::Warn,
-            Self::PassesNotShown
+            | Self::MayBypass => LineLevel::Warn,
+            Self::BypassNotShown
             | Self::RulesNotShown
             | Self::OlderNotShown
             | Self::OwnersNotShown => LineLevel::NotKnown,
@@ -87,14 +87,14 @@ impl Told<'_> {
                     Approver::Team => "a named team",
                 };
                 format!(
-                    "{main} takes changes by pull request alone, each approved by {approver}, and the account that asked cannot pass its rules by."
+                    "{main} takes changes by pull request alone, each approved by {approver}, and the account that asked cannot bypass its rules."
                 )
             }
             Self::Closed => format!(
-                "{main} takes a change from nobody but who may pass its rules by, and the account that asked cannot."
+                "{main} takes a change only from those who may bypass its rules, and the account that asked may not."
             ),
             Self::NoPull => format!(
-                "An agent that writes code can push straight to {main}: no rule asks for a pull request. Nobody sees the change before it is in."
+                "An agent that writes code can push straight to {main}: no rule asks for a pull request. Nobody sees the change before it is part of the branch."
             ),
             Self::NoApproval => format!(
                 "An agent can open a pull request in `{repository}` and merge it by itself: no rule of `{branch}` asks for anybody's approval."
@@ -114,20 +114,20 @@ impl Told<'_> {
             Self::KeptApproval => format!(
                 "An approval in `{repository}` still counts after a later push. An agent can add code to a pull request that was approved, and merge it before anybody saw that code."
             ),
-            Self::MayPass => format!(
-                "The account that asked may pass rules of {main} by. Where that account is firstorder's app, those rules hold no agent back."
+            Self::MayBypass => format!(
+                "The account that asked may bypass rules of {main}. Where that account is firstorder's app, those rules hold no agent back."
             ),
-            Self::PassesNotShown => format!(
-                "Who may pass the rules of {main} by is not known: GitHub did not show it. Do not take this for well."
+            Self::BypassNotShown => format!(
+                "Who may bypass the rules of {main} is not known: GitHub did not show it. This is no sign that all is well."
             ),
             Self::RulesNotShown => format!(
-                "What the rules of {main} ask is not known: GitHub did not show them. Do not take this for well."
+                "What the rules of {main} ask is not known: GitHub did not show them. This is no sign that all is well."
             ),
             Self::OlderNotShown => format!(
-                "What guards {main} is not known: GitHub says that it is protected, and shows an older protection to an administrator alone. Do not take this for well."
+                "What guards {main} is not known: GitHub says that it is protected, and shows an older protection to an administrator alone. This is no sign that all is well."
             ),
             Self::OwnersNotShown => format!(
-                "Whose approval {main} asks for is not known: it asks for a code owner's, and GitHub did not show the file that names them. Do not take this for well."
+                "Whose approval {main} asks for is not known: it asks for a code owner's, and GitHub did not show the file that names them. This is no sign that all is well."
             ),
         }
     }
@@ -154,10 +154,10 @@ impl Told<'_> {
             Self::KeptApproval => {
                 "In the ruleset that asks for approvals, have GitHub dismiss them when new commits are pushed, or ask for an approval of the last push."
             }
-            Self::MayPass => {
+            Self::MayBypass => {
                 "Take firstorder's app, and each role that it has, off the list of who may bypass the ruleset."
             }
-            Self::PassesNotShown => {
+            Self::BypassNotShown => {
                 "Look at who may bypass each ruleset of the branch: firstorder's app must not be among them."
             }
             Self::RulesNotShown => {

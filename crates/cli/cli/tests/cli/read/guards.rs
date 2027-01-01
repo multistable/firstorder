@@ -74,7 +74,7 @@ fn not_known(name: &str, why: &str, mend: &str) -> Value {
         "repository": name,
         "lines": [{
             "level": "not_known",
-            "says": format!("What guards `{name}` is not known: {why}. Do not take this for well."),
+            "says": format!("What guards `{name}` is not known: {why}. This is no sign that all is well."),
             "mend": mend,
         }]
     })

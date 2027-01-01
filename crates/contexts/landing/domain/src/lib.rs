@@ -30,7 +30,7 @@ pub mod guards {
     use wire::landing::{BranchName, GuardLine, RepositoryName};
 
     pub use rules::{
-        BranchRule, GuardsRead, LaterPush, OlderProtection, OwnersAsked, OwnersFile, Passes,
+        BranchRule, Bypass, GuardsRead, LaterPush, OlderProtection, OwnersAsked, OwnersFile,
         PullRule, RuleAsks, RulesRead, TeamsAsked,
     };
 

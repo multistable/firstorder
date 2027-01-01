@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The default branch: its name, its older protection, its rules, and who may pass each by.
+//! The default branch: its name, its older protection, its rules, and who may bypass each.
 
 use landing_domain::guards::{
-    BranchRule, LaterPush, OlderProtection, OwnersAsked, Passes, PullRule, RuleAsks, RulesRead,
+    BranchRule, Bypass, LaterPush, OlderProtection, OwnersAsked, PullRule, RuleAsks, RulesRead,
     TeamsAsked,
 };
 use serde_json::{Value, json};
@@ -92,29 +92,29 @@ async fn an_older_protection_is_none_only_where_github_says_so() {
     }
 }
 
-/// The account that asks may not pass a ruleset by only where GitHub says `never` of it: whatever else it says, or does not say, is not taken for that.
+/// The account that asks may not bypass a ruleset only where GitHub says `never` of it: whatever else it says, or does not say, is not taken for that.
 ///
 /// Scenario: GitHub says of the ruleset each of the four words that it documents, one that it does not, and none; does not show it, 403 and 404; and gives the rule with no ruleset's number.
 ///
 /// Expected behavior:
-/// - by `never` the account may not pass it by, by the three others it may, and of each of the rest it was not shown.
+/// - by `never` the account may not bypass it, by the three others it may, and of each of the rest it was not shown.
 #[tokio::test]
-async fn who_may_pass_a_ruleset_by_is_known_by_githubs_word_alone() {
+async fn who_may_bypass_a_ruleset_is_known_by_githubs_word_alone() {
     let said = |word: &str| answer(200, &json!({"id": 42, "current_user_can_bypass": word}));
-    for (answer, passes) in [
-        (said("never"), Passes::Never),
-        (said("always"), Passes::May),
-        (said("pull_requests_only"), Passes::May),
-        (said("exempt"), Passes::May),
-        (said("sometimes"), Passes::NotShown),
-        (answer(200, &json!({"id": 42})), Passes::NotShown),
-        (refusal(403), Passes::NotShown),
-        (refusal(404), Passes::NotShown),
+    for (answer, bypass) in [
+        (said("never"), Bypass::Never),
+        (said("always"), Bypass::May),
+        (said("pull_requests_only"), Bypass::May),
+        (said("exempt"), Bypass::May),
+        (said("sometimes"), Bypass::NotShown),
+        (answer(200, &json!({"id": 42})), Bypass::NotShown),
+        (refusal(403), Bypass::NotShown),
+        (refusal(404), Bypass::NotShown),
     ] {
         let (read, _) = with(RULESET, answer).await;
 
         let asks = RuleAsks::Pull(asked());
-        let rule = BranchRule { asks, passes };
+        let rule = BranchRule { asks, bypass };
         assert_eq!(read.unwrap().rules, RulesRead::Read(vec![rule]));
     }
 
@@ -122,8 +122,8 @@ async fn who_may_pass_a_ruleset_by_is_known_by_githubs_word_alone() {
     unnumbered.as_object_mut().unwrap().remove("ruleset_id");
     let (read, _) = rules(answer(200, &json!([unnumbered]))).await;
     let asks = RuleAsks::Pull(asked());
-    let passes = Passes::NotShown;
-    assert_eq!(read, RulesRead::Read(vec![BranchRule { asks, passes }]));
+    let bypass = Bypass::NotShown;
+    assert_eq!(read, RulesRead::Read(vec![BranchRule { asks, bypass }]));
 }
 
 /// What a rule asks of a pull request is read from each of its fields, apart.
@@ -200,7 +200,7 @@ async fn a_rule_that_guards_from_something_else_is_no_rule_of_a_change() {
     let nobodys = json!([rule("pull_request", &nobodys)]);
     let never = |asks: RuleAsks| BranchRule {
         asks,
-        passes: Passes::Never,
+        bypass: Bypass::Never,
     };
     let owners = OwnersAsked::No;
     let pull = RuleAsks::Pull(PullRule { owners, ..asked() });

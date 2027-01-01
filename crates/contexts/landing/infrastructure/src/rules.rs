@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What guards a repository, asked on GitHub's REST API, as law 38 of landing's page states: which branch is the default one, where it stands, the rules that are in force on it, of the repository and of its organisation, who may pass each ruleset by, the owners file, and the workflows. Each thing is asked once, and only where something of the answer hangs on it.
+//! What guards a repository, asked on GitHub's REST API, as law 38 of landing's page states: which branch is the default one, where it stands, the rules that are in force on it, of the repository and of its organisation, who may bypass each ruleset, the owners file, and the workflows. Each thing is asked once, and only where something of the answer hangs on it.
 //!
 //! GitHub answers what it will not show as it answers what is not there. So a folder or a file is taken for missing by a 404 alone, and only after GitHub showed the branch, which the same right opens; and whatever else it does not show, or shows in another form, is not read.
 
@@ -9,7 +9,7 @@ mod owners;
 use std::collections::{BTreeMap, BTreeSet};
 
 use landing_domain::guards::{
-    BranchRule, GuardsRead, LaterPush, OlderProtection, OwnersAsked, Passes, PullRule, RuleAsks,
+    BranchRule, Bypass, GuardsRead, LaterPush, OlderProtection, OwnersAsked, PullRule, RuleAsks,
     RulesRead, TeamsAsked,
 };
 use landing_ports::Guards;
@@ -106,7 +106,7 @@ struct TeamReview {
     minimum_approvals: u32,
 }
 
-/// A ruleset, of which no more is read than whether the account that asks may pass it by.
+/// A ruleset, of which no more is read than whether the account that asks may bypass it.
 #[derive(Deserialize)]
 struct Ruleset {
     /// The word for it. GitHub leaves it out where it does not say.
@@ -175,30 +175,30 @@ impl GitHub {
             OwnersAsked::No
         };
         let rulesets: BTreeSet<u64> = guarding.iter().filter_map(|(_, id)| *id).collect();
-        let mut passes: BTreeMap<u64, Passes> = BTreeMap::new();
+        let mut bypasses: BTreeMap<u64, Bypass> = BTreeMap::new();
         for id in rulesets {
-            passes.insert(id, self.passes(repository, id).await?);
+            bypasses.insert(id, self.bypass(repository, id).await?);
         }
         let rules = guarding.iter().map(|(rule, id)| {
-            let shown = id.and_then(|id| passes.get(&id).copied());
+            let shown = id.and_then(|id| bypasses.get(&id).copied());
             BranchRule {
                 asks: rule.asks(&owners),
-                passes: shown.unwrap_or(Passes::NotShown),
+                bypass: shown.unwrap_or(Bypass::NotShown),
             }
         });
         Ok(RulesRead::Read(rules.collect()))
     }
 
-    /// Returns whether the account that asks may pass the ruleset `id` of `repository` by. GitHub says that in a word of its own for that account, and whom else it lets by to no account that may not write the ruleset: so it is this word that is read, and one that is missing or not known is never taken for a no.
-    async fn passes(&self, repository: &RepositoryName, id: u64) -> Result<Passes, Unanswered> {
+    /// Returns whether the account that asks may bypass the ruleset `id` of `repository`. GitHub says that in a word of its own for that account, and who else may bypass it to no account that may not write the ruleset: so it is this word that is read, and one that is missing or not known is never taken for a no.
+    async fn bypass(&self, repository: &RepositoryName, id: u64) -> Result<Bypass, Unanswered> {
         let called = called!(GET, "/repos/{owner}/{repo}/rulesets/{ruleset_id}");
         let at = format!("rulesets/{id}");
         let ruleset: Option<Ruleset> = shown(self.shape(repository, called, &at).await)?;
         let word = ruleset.and_then(|ruleset| ruleset.current_user_can_bypass);
         Ok(match word.as_deref() {
-            Some("never") => Passes::Never,
-            Some("always" | "pull_requests_only" | "exempt") => Passes::May,
-            Some(_) | None => Passes::NotShown,
+            Some("never") => Bypass::Never,
+            Some("always" | "pull_requests_only" | "exempt") => Bypass::May,
+            Some(_) | None => Bypass::NotShown,
         })
     }
 

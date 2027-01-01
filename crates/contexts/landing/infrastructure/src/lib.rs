@@ -9,7 +9,7 @@
 //!
 //! [`deliveries`] says whether what arrived is a delivery (of the forge), and reads one into its heading, its envelope and what it says.
 //!
-//! [`GitHub`] meets the port `Guards` too: it asks for a repository's default branch, for the rules that are in force on it and who may pass each ruleset by, for the owners file where a rule asks for an owner's approval, and for each workflow's file.
+//! [`GitHub`] meets the port `Guards` too: it asks for a repository's default branch, for the rules that are in force on it and who may bypass each ruleset, for the owners file where a rule asks for an owner's approval, and for each workflow's file.
 //!
 //! [`workflows`] reads the text of a workflow's file into the value that landing's domain judges, or says why it did not read. It fetches none.
 

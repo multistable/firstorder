@@ -2,7 +2,7 @@
 //! Law 37, of a default branch: each thing that is told of it, in the case that gives it and in the nearest one that does not, whole.
 
 use firstorder_landing_domain::guards::{
-    BranchRule, GuardsRead, LaterPush, OlderProtection, OwnersAsked, OwnersFile, Passes, PullRule,
+    BranchRule, Bypass, GuardsRead, LaterPush, OlderProtection, OwnersAsked, OwnersFile, PullRule,
     RuleAsks, RulesRead, TeamsAsked, guard_lines,
 };
 use firstorder_landing_domain::workflows::Workflows;
@@ -17,11 +17,11 @@ const PULL: PullRule = PullRule {
     later_push: LaterPush::AsksAgain,
 };
 
-/// Returns a rule that asks for a pull request that meets `pull`, which the account that asked may not pass by.
+/// Returns a rule that asks for a pull request that meets `pull`, which the account that asked may not bypass.
 fn rule(pull: PullRule) -> BranchRule {
     BranchRule {
         asks: RuleAsks::Pull(pull),
-        passes: Passes::Never,
+        bypass: Bypass::Never,
     }
 }
 
@@ -47,11 +47,11 @@ fn counted(approvals: u32) -> BranchRule {
 fn closed() -> BranchRule {
     BranchRule {
         asks: RuleAsks::Nothing,
-        passes: Passes::Never,
+        bypass: Bypass::Never,
     }
 }
 
-/// Returns `rule`, whose approvals count on after a later push.
+/// Returns `rule`, whose approvals still count after a later push.
 fn kept(rule: &BranchRule) -> BranchRule {
     let asks = match &rule.asks {
         RuleAsks::Nothing => RuleAsks::Nothing,
@@ -60,14 +60,14 @@ fn kept(rule: &BranchRule) -> BranchRule {
             ..pull.clone()
         }),
     };
-    let passes = rule.passes;
-    BranchRule { asks, passes }
+    let bypass = rule.bypass;
+    BranchRule { asks, bypass }
 }
 
-/// Returns `rule`, of which `passes` says whether the account that asked may pass it by.
-fn passed(rule: &BranchRule, passes: Passes) -> BranchRule {
+/// Returns `rule`, of which `bypass` says whether the account that asked may bypass it.
+fn bypassed(rule: &BranchRule, bypass: Bypass) -> BranchRule {
     BranchRule {
-        passes,
+        bypass,
         ..rule.clone()
     }
 }
@@ -111,7 +111,7 @@ fn well(says: &str) -> GuardLine {
     }
 }
 
-/// Returns the line of an approval that counts on after a later push.
+/// Returns the line of an approval that still counts after a later push.
 fn kept_line() -> GuardLine {
     line(
         LineLevel::Warn,
@@ -132,13 +132,13 @@ fn count_line() -> GuardLine {
 /// Returns the line of a branch that a code owner guards.
 fn owner_line() -> GuardLine {
     well(
-        "`main` of `acme/core` takes changes by pull request alone, each approved by a code owner, and the account that asked cannot pass its rules by.",
+        "`main` of `acme/core` takes changes by pull request alone, each approved by a code owner, and the account that asked cannot bypass its rules.",
     )
 }
 
 /// One line says what a default branch asks of a change, the first of them that lets an agent change it with nobody asked, and that it is well only where somebody named has to approve every change.
 ///
-/// Scenario: a branch with no rule; one that asks for a pull request and nobody's approval; one that asks for a code owner's where there is no owners file, where the file leaves some paths without an owner and where it leaves none; one that asks for a named team's for some paths and for every one; one that asks for one approval of whoever it is; and one that nobody may change. Every approval is taken back at a later push, and the account that asked may pass no rule by.
+/// Scenario: a branch with no rule; one that asks for a pull request and nobody's approval; one that asks for a code owner's where there is no owners file, where the file leaves some paths without an owner and where it leaves none; one that asks for a named team's for some paths and for every one; one that asks for one approval of whoever it is; and one that nobody may change. Every approval is taken back at a later push, and the account that asked may bypass no rule.
 ///
 /// Expected behavior:
 /// - each is told by the one line below, whole, those that are well at `ok` and with nothing to mend, and each other a warning.
@@ -150,7 +150,7 @@ fn what_a_branch_asks_of_a_change_is_told_in_one_line() {
         (
             vec![],
             warn(
-                "An agent that writes code can push straight to `main` of `acme/core`: no rule asks for a pull request. Nobody sees the change before it is in.",
+                "An agent that writes code can push straight to `main` of `acme/core`: no rule asks for a pull request. Nobody sees the change before it is part of the branch.",
                 "In a ruleset of the branch, ask for a pull request, and for a code owner's approval, or a named team's.",
             ),
         ),
@@ -186,14 +186,14 @@ fn what_a_branch_asks_of_a_change_is_told_in_one_line() {
         (
             vec![of_teams(TeamsAsked::EveryPath)],
             well(
-                "`main` of `acme/core` takes changes by pull request alone, each approved by a named team, and the account that asked cannot pass its rules by.",
+                "`main` of `acme/core` takes changes by pull request alone, each approved by a named team, and the account that asked cannot bypass its rules.",
             ),
         ),
         (vec![counted(1)], count_line()),
         (
             vec![closed()],
             well(
-                "`main` of `acme/core` takes a change from nobody but who may pass its rules by, and the account that asked cannot.",
+                "`main` of `acme/core` takes a change only from those who may bypass its rules, and the account that asked may not.",
             ),
         ),
     ] {
@@ -210,8 +210,8 @@ fn what_a_branch_asks_of_a_change_is_told_in_one_line() {
 /// - with a code owner's or a team's, all is well, and so it is where nobody may change the branch.
 #[test]
 fn a_branchs_rules_are_judged_together() {
-    let team = "`main` of `acme/core` takes changes by pull request alone, each approved by a named team, and the account that asked cannot pass its rules by.";
-    let nobody = "`main` of `acme/core` takes a change from nobody but who may pass its rules by, and the account that asked cannot.";
+    let team = "`main` of `acme/core` takes changes by pull request alone, each approved by a named team, and the account that asked cannot bypass its rules.";
+    let nobody = "`main` of `acme/core` takes a change only from those who may bypass its rules, and the account that asked may not.";
     for (one, other, said) in [
         (counted(3), rule(PULL), count_line()),
         (counted(3), owned(OwnersFile::EveryPath), owner_line()),
@@ -224,13 +224,13 @@ fn a_branchs_rules_are_judged_together() {
     }
 }
 
-/// An approval that counts on after a later push is warned of beside what the branch asks, where there is one to count and no rule takes it back.
+/// An approval that still counts after a later push is warned of beside what the branch asks, where there is one to count and no rule takes it back.
 ///
 /// Scenario: a branch whose approvals are kept, that asks for one of whoever it is, for a code owner's of every path, for a team's of every path, for nobody's, and for a code owner's where no file names one; one whose first rule keeps them and whose second asks again; and one that nobody may change, beside a rule that keeps them.
 ///
 /// Expected behavior:
-/// - the count is warned of, and then that its approval counts on;
-/// - of the owner's and of the team's, that they count on is the one line, and nothing is told as well;
+/// - the count is warned of, and then that its approval still counts;
+/// - of the owner's and of the team's, that they still count is the one line, and nothing is told as well;
 /// - of the others, nothing is said of a later push.
 #[test]
 fn an_approval_that_a_later_push_leaves_standing_is_warned_of() {
@@ -252,42 +252,42 @@ fn an_approval_that_a_later_push_leaves_standing_is_warned_of() {
     }
 }
 
-/// That the account that asked may pass a rule by is warned of, and that it was not shown is said as not known: neither passes for an account that may not.
+/// That the account that asked may bypass a rule is warned of, and that it was not shown is said as not known: neither is taken for an account that may not.
 ///
-/// Scenario: a branch whose code owner approves every path, by two rules of which the account may pass neither, one and the other not shown, and none and one not shown, whichever comes first; and a branch that asks for a count alone and whose rule it may pass.
+/// Scenario: a branch whose code owner approves every path, by two rules of which the account may bypass neither, one and the other not shown, and none and one not shown, whichever comes first; and a branch that asks for a count alone and whose rule it may bypass.
 ///
 /// Expected behavior:
-/// - where it may pass neither, all is well;
-/// - where it may pass one, that is the one line, a warning, whatever the other is;
+/// - where it may bypass neither, all is well;
+/// - where it may bypass one, that is the one line, a warning, whatever the other is;
 /// - where one was not shown, that is the one line, at `not_known`;
 /// - beside a count, both are told.
 #[test]
-fn who_may_pass_the_rules_by_is_never_taken_for_nobody() {
+fn who_may_bypass_the_rules_is_never_taken_for_nobody() {
     let own = owned(OwnersFile::EveryPath);
     let may = line(
         LineLevel::Warn,
-        "The account that asked may pass rules of `main` of `acme/core` by. Where that account is firstorder's app, those rules hold no agent back.",
+        "The account that asked may bypass rules of `main` of `acme/core`. Where that account is firstorder's app, those rules hold no agent back.",
         "Take firstorder's app, and each role that it has, off the list of who may bypass the ruleset.",
     );
     let not_shown = line(
         LineLevel::NotKnown,
-        "Who may pass the rules of `main` of `acme/core` by is not known: GitHub did not show it. Do not take this for well.",
+        "Who may bypass the rules of `main` of `acme/core` is not known: GitHub did not show it. This is no sign that all is well.",
         "Look at who may bypass each ruleset of the branch: firstorder's app must not be among them.",
     );
     for (one, other, said) in [
-        (Passes::Never, Passes::Never, owner_line()),
-        (Passes::May, Passes::NotShown, may.clone()),
-        (Passes::May, Passes::Never, may.clone()),
-        (Passes::Never, Passes::NotShown, not_shown),
+        (Bypass::Never, Bypass::Never, owner_line()),
+        (Bypass::May, Bypass::NotShown, may.clone()),
+        (Bypass::May, Bypass::Never, may.clone()),
+        (Bypass::Never, Bypass::NotShown, not_shown),
     ] {
         for (one, other) in [(one, other), (other, one)] {
-            let rules = [passed(&own, one), passed(&own, other)];
+            let rules = [bypassed(&own, one), bypassed(&own, other)];
             assert_eq!(told(&rules), std::slice::from_ref(&said), "{rules:?}");
         }
     }
 
     assert_eq!(
-        told(&[passed(&counted(1), Passes::May)]),
+        told(&[bypassed(&counted(1), Bypass::May)]),
         [count_line(), may]
     );
 }
@@ -305,7 +305,7 @@ fn a_rule_that_only_an_administrator_sees_is_not_told_as_absent() {
     let own = owned(OwnersFile::EveryPath);
     let not_shown = line(
         LineLevel::NotKnown,
-        "What guards `main` of `acme/core` is not known: GitHub says that it is protected, and shows an older protection to an administrator alone. Do not take this for well.",
+        "What guards `main` of `acme/core` is not known: GitHub says that it is protected, and shows an older protection to an administrator alone. This is no sign that all is well.",
         "Look at the branch protection in the repository's settings, or ask the same in a ruleset, which GitHub shows.",
     );
     let older =
@@ -320,20 +320,20 @@ fn a_rule_that_only_an_administrator_sees_is_not_told_as_absent() {
 
 /// Rules that the forge did not show, and an owners file that it did not show, are each said as not known, and never as a branch that is well or that asks nothing.
 ///
-/// Scenario: a branch whose rules were not read, with no older protection; and one that asks for a code owner's approval whose file was not read, and whose approvals count on.
+/// Scenario: a branch whose rules were not read, with no older protection; and one that asks for a code owner's approval whose file was not read, and whose approvals still count.
 ///
 /// Expected behavior:
-/// - each is told by its line, at `not_known`; and of the second it is warned beside it that an approval counts on, which its rule says.
+/// - each is told by its line, at `not_known`; and of the second it is warned beside it that an approval still counts, which its rule says.
 #[test]
 fn what_the_forge_did_not_show_of_a_branch_is_told_as_not_known() {
     let rules = line(
         LineLevel::NotKnown,
-        "What the rules of `main` of `acme/core` ask is not known: GitHub did not show them. Do not take this for well.",
+        "What the rules of `main` of `acme/core` ask is not known: GitHub did not show them. This is no sign that all is well.",
         "Look at the rulesets of the repository and of its organisation: one of them must ask for a pull request, and for a code owner's approval, or a named team's.",
     );
     let owners = line(
         LineLevel::NotKnown,
-        "Whose approval `main` of `acme/core` asks for is not known: it asks for a code owner's, and GitHub did not show the file that names them. Do not take this for well.",
+        "Whose approval `main` of `acme/core` asks for is not known: it asks for a code owner's, and GitHub did not show the file that names them. This is no sign that all is well.",
         "Look at the file `CODEOWNERS`, in `.github`, at the repository's root or in `docs`: it must give every path an owner.",
     );
 

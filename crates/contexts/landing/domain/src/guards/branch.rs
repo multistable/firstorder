@@ -4,7 +4,7 @@
 use wire::LineLevel;
 
 use super::rules::{
-    BranchRule, GuardsRead, LaterPush, OlderProtection, OwnersAsked, OwnersFile, Passes, PullRule,
+    BranchRule, Bypass, GuardsRead, LaterPush, OlderProtection, OwnersAsked, OwnersFile, PullRule,
     RuleAsks, RulesRead, TeamsAsked,
 };
 use super::words::{Approver, Told};
@@ -23,7 +23,7 @@ pub(super) fn told(read: &GuardsRead) -> Vec<Told<'_>> {
     if !told.is_empty() && read.older == OlderProtection::NotShown {
         told = vec![Told::OlderNotShown];
     }
-    told.extend(passed(rules));
+    told.extend(bypassed(rules));
     if told.is_empty() {
         told.push(asked);
     }
@@ -66,7 +66,7 @@ fn asked(rules: &[BranchRule]) -> Told<'_> {
     }
 }
 
-/// Returns whether one of `rules` has nobody change the branch but who may pass it by.
+/// Returns whether one of `rules` has nobody change the branch but who may bypass it.
 fn closed(rules: &[BranchRule]) -> bool {
     rules.iter().any(|rule| rule.asks == RuleAsks::Nothing)
 }
@@ -79,7 +79,7 @@ fn pulls(rules: &[BranchRule]) -> impl Iterator<Item = &PullRule> {
     })
 }
 
-/// Returns whether an approval that `rules` ask for counts on after a later push: none of them takes it back. Where nobody's is asked for, or nobody can change the branch, there is none to count.
+/// Returns whether an approval that `rules` ask for still counts after a later push: none of them takes it back. Where nobody's is asked for, or nobody can change the branch, there is none to count.
 fn kept(rules: &[BranchRule]) -> bool {
     !closed(rules)
         && pulls(rules).any(approved)
@@ -97,12 +97,12 @@ fn approved(pull: &PullRule) -> bool {
     owners || pull.approvals > 0 || pull.teams != TeamsAsked::No
 }
 
-/// Returns what is told of who may pass `rules` by: that the account that asked may pass one, or that it was not shown of one; none where it may pass none of them.
-fn passed(rules: &[BranchRule]) -> Option<Told<'static>> {
-    let any = |passes| rules.iter().any(|rule| rule.passes == passes);
-    if any(Passes::May) {
-        Some(Told::MayPass)
+/// Returns what is told of who may bypass `rules`: that the account that asked may bypass one, or that it was not shown of one; none where it may bypass none of them.
+fn bypassed(rules: &[BranchRule]) -> Option<Told<'static>> {
+    let any = |bypass| rules.iter().any(|rule| rule.bypass == bypass);
+    if any(Bypass::May) {
+        Some(Told::MayBypass)
     } else {
-        any(Passes::NotShown).then_some(Told::PassesNotShown)
+        any(Bypass::NotShown).then_some(Told::BypassNotShown)
     }
 }
