@@ -6,9 +6,9 @@ use std::num::{NonZeroU16, NonZeroU32};
 
 use board_infrastructure::PostgresStore;
 use board_ports::{
-    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, ListReader,
-    ListedAsks, ListedCards, Locking, Paged, PolicyAndObject, PolicyAndObjects, Read, Replay,
-    Store, Wanted,
+    CardNamed, Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line,
+    ListReader, ListedAsks, ListedCards, Locking, Paged, PolicyAndObject, PolicyAndObjects, Read,
+    Replay, Store, Wanted, WithLines,
 };
 use wire::Time;
 use wire::board::{
@@ -178,6 +178,13 @@ impl Store for Lossy {
         object: &KeptObject,
     ) -> Result<Self::Unit, Failure> {
         self.store.keep_object(unit, collection, id, object).await
+    }
+
+    async fn begin_on(
+        &self,
+        named: &CardNamed,
+    ) -> Result<(Self::Unit, Option<WithLines>), Failure> {
+        self.store.begin_on(named).await
     }
 
     async fn read_card(&self, card: CardId) -> Result<Option<Read>, Failure> {

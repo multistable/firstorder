@@ -15,6 +15,7 @@ use crate::board::plan::Plan;
 use crate::board::{
     AskView, AsksPage, CardView, CardsPage, Command, Committed, Receipt, ReplayFound, Replayed,
 };
+use crate::flow::CardWhy;
 use crate::landing::{DeliveryArrival, ForgeAnswers};
 use crate::log::{Entry, FeedAnswer, FeedPage};
 use crate::open::{FIELD_KEPT, KNOWN, by_case, open_inside, open_tagged, open_within};
@@ -99,6 +100,7 @@ pub fn generated() -> Vec<Generated> {
         Generated::of("contracts/smoke.json", smoked()),
         Generated::of("contracts/ready.json", schema::<Readiness>()),
         Generated::of("contracts/card-view.json", answered::<CardView>()),
+        Generated::of("contracts/card-why.json", answered::<CardWhy>()),
         Generated::of("contracts/cards-page.json", answered::<CardsPage>()),
         Generated::of("contracts/asks-page.json", answered::<AsksPage>()),
         Generated::of("contracts/ask-view.json", answered::<AskView>()),
@@ -124,12 +126,9 @@ pub fn generated() -> Vec<Generated> {
         Generated::of("contracts/policy.json", answered::<PolicyWhole>()),
     ];
     files.extend(objects::objects());
+    files.push(Generated::of("contracts/plan.json", plan()));
+    files.extend(pool::files());
     files.extend([
-        Generated::of("contracts/plan.json", plan()),
-        Generated::of("contracts/work-order.json", pool::work_order()),
-        Generated::of("contracts/pool-runner.json", pool::runner()),
-        Generated::of("contracts/turn-host.json", pool::turn_host()),
-        Generated::of("contracts/attempt-arrivals.json", pool::arrivals()),
         Generated::of(
             "contracts/delivery-arrival.json",
             schema::<DeliveryArrival>(),
