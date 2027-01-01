@@ -32,7 +32,7 @@ pub use in_memory::Asked;
 pub(crate) use in_memory::{Answer, Close};
 pub use job::{ClusterPool, JobUid, SecretFiles};
 pub use launcher::ClusterLauncher;
-pub use session::{JobSession, KindSession, Sessions, Toleration};
+pub use session::{JobSession, Sessions};
 
 /// The longest that one call of a cluster may take, from opening its connection to the last byte of its answer. The library gives a call no longest wait of its own.
 const LONGEST_WAIT: Duration = Duration::from_secs(10);

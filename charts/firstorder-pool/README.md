@@ -84,20 +84,21 @@ The three are named `<release>-jobs.<the sessions' namespace>`, `<release>-pods.
 
 ### What its Job carries
 
-What the pool's runner writes in the Job of an attempt. The table is where this is stated, and a test of the runner holds the Job that it makes to each line of the rule, and to [`ci/admission/job.yaml`](ci/admission/job.yaml) of the repository, which is such a Job, whole.
+What the pool's runner writes in the Job of an attempt, of [the one file](#the-file-that-its-job-is-made-of) that the chart gives it. The table is where this is stated, and a test of the runner makes the Job of that file, as the chart renders it, and holds it to each line of the rule beside it, and to [`ci/admission/job.yaml`](ci/admission/job.yaml) of the repository, which is such a Job, whole.
 
 | Field | What it holds |
 |---|---|
 | the Job's name | `fo-` and 32 hexadecimal digits in lower case, 35 characters in all: one name for each attempt, which the Secret that is made for the attempt has too. A Secret that exists for a kind of session has no name of that form, and the chart takes none |
 | `serviceAccountName` of its pod | `<release>-build` or `<release>-investigate`, which says of which kind the session is, for each line below |
 | `automountServiceAccountToken` of its pod | `false`, written out: the rule reads one that is left out as true, whatever the service account says |
-| `image` of each container | the kind's, as `<repository>@<digest>` |
+| `image` of each container | the kind's own, as `<repository>@<digest>`; or, where the kind is given none, the program's, which the pool's runner runs too |
+| `args` of the session's container | none for an image of the kind's own, which so runs the command that it was built with; and for the program's, `scripted-turn`, by which it runs a scripted turn, which asks no model. The rule does not judge it |
 | `volumes` | scratch space, `emptyDir`, and Secrets, and nothing else: no path of the node, no projected token, no disk |
 | `sizeLimit` of each `emptyDir` | more than 0, and the kind's `scratch` at the most |
 | each Secret that a volume, `env` or `envFrom` names | the attempt's own, by the Job's name, or one of the kind's `secrets` |
 | `resources.limits` of each container | `cpu`, `memory` and `ephemeral-storage`, which are the kind's `cpu`, `memory` and `scratch`, and no other |
 | `resources.requests` of each container | nothing, or for each the same as its limit |
-| `readOnlyRootFilesystem` of each container | `true` |
+| `readOnlyRootFilesystem` of each container | `true`; but for a kind whose `writableRoot` is true, `false`, and there the rule takes either |
 | `tolerations`, `nodeSelector` and `runtimeClassName` of its pod | those of `sessions`, the same and in the same order; left out where the chart gives none |
 | `restartPolicy` | `Never` for the pod, and none for a container, but for a side container, which is one of the `initContainers` and has `Always`; and no `restartPolicyRules` |
 | `backoffLimit`, `parallelism`, `completions` | 0, and 1 and 1, which are what the last two are when they are left out: an attempt is one pod. A `podFailurePolicy` ignores no failure |
@@ -111,9 +112,17 @@ Its pod is under [the namespace's pod standards](#the-sessions-namespace) too, w
 
 **The Job names no user and no group, and the rule asks for neither:** the image's own user holds, whatever its number is. An image that says root, a name or nothing is let in, and its node never begins it, so that its attempt waits for its deadline: an image of one's own says a number that is not 0.
 
-In its pod, a session finds its work order and its token under `/run/order`, and each Secret of its kind under `/run/secrets/<name>`, each key as a file, and may write under `/work` alone, which a cluster makes open to every user of the pod.
+In its pod, a session finds its work order and its token under `/run/order`, and each Secret of its kind under `/run/secrets/<name>`, each key as a file, and may write under `/work` alone, which a cluster makes open to every user of the pod. **A kind whose `writableRoot` is true may write the rest of its container too,** wherever the image lets its user, until the session ends. That loosens what keeps an agent in, for that kind alone, so it is for an image that cannot work without it.
 
 **An annotation is listed because it is how a tool of a cluster is told to do something to a pod.** One that a pool may well want is `cluster-autoscaler.kubernetes.io/safe-to-evict: "false"`, which asks a cluster's autoscaler not to move a session while it works.
+
+### The file that its Job is made of
+
+What the Job of every session is made of is one file, the key `sessions.json` of the ConfigMap `<release>-sessions`, in the release's own namespace, of the shape that [`contracts/pool-sessions.json`](../../contracts/pool-sessions.json) states. The rule is rendered of the same values, so that neither asks for what the other does not say. It names each Secret of a kind, and holds none. The longest turn and the grace of a stop are not in it, since they are no values: the program and the rule each state them, and a test holds the two together. Nothing mounts the file yet, as [no command](#what-it-cannot-do-yet) runs the pool's runner.
+
+**The program refuses a file that holds a field that it does not know,** and says which, and passes over none: a runner that did would make Jobs that the rule refuses. So a version of the chart runs with the image that it names, and not with an older one.
+
+**The pod of the pool's runner carries the file's sha256, as the annotation `checksum/sessions`,** so that an upgrade that changes a session's values alone starts the pool's runner again, which reads the file as it starts, and only then. For some seconds of such an upgrade the new runner meets the old rule, since helm writes the rule after the Deployment, and a start that the old rule refuses is handed back as never started, and costs its turn an attempt.
 
 ### What the rule leaves open
 
@@ -228,12 +237,12 @@ The policy selects every pod of the sessions' namespace, by no label, so that a 
 | `sessions.tolerations`, `sessions.nodeSelector` | The nodes that a session runs on, in the same form. [Its Job](#what-its-job-carries) has these and no other. | none, and so any node with no taint |
 | `sessions.runtimeClassName` | The runtime class of a session's pod, which exists in the cluster. | none, and so the cluster's own |
 | `sessions.annotations` | The annotations that a session's Job and its pod may carry, each with its value. | none |
-| `sessions.kinds` | What each kind of session is given, `build` and `investigate`: its `image`, as `repository` and `digest`; its `resources`, `cpu`, `memory` and `scratch`; and the `secrets` that its Job may name beside its attempt's own, each once, by their names in the sessions' namespace. | an image of a host in `.invalid`, by 64 zeros; `2`, `4Gi` and `10Gi`; and no Secret, for each |
+| `sessions.kinds` | What each kind of session is given, `build` and `investigate`: its `resources`, `cpu`, `memory` and `scratch`; the `secrets` that its Job may name beside its attempt's own, each once, by their names in the sessions' namespace; where it runs another image than the program's, its own `image`, as `repository` and `digest`, whose own command then runs; and `writableRoot`, whether it [may write the root of its container](#what-its-job-carries). | `2`, `4Gi` and `10Gi`; no Secret; no image, and so the program's, as a scripted turn; and `false`, for each |
 | `network.resolver` | The labels of a namespace, `namespace`, and of its pods, `pods`, which the pool's runner and each session ask. | the cluster's own resolver |
 | `network.controlPlane` | The ranges of the control plane's addresses, each a `cidr` and what it leaves out, `except`, one at least, reached at the port of `controlPlane`. The policy names addresses and never hosts, so the pool's runner reaches whatever answers in these ranges at that port; where they are every public address at 443, the forge and the model's API are among them. | a range kept for documentation |
 | `network.clusterApi` | The ranges of the addresses of the cluster's API, `ranges`, one at least, and its port, `port`. | a range kept for documentation, and 443 |
 
-**A placeholder is not deployed.** The digest of 64 zeros passes the schema, so that the chart renders with its own values, and names no image, so that the registry refuses the pull and no pod of it starts. In [the published chart](#the-published-chart) the packaging has written over it the digest of the image that the same merge built, and the merge's version over `version` in `Chart.yaml`; neither is written in the tree. Likewise the control plane's host, and that of the sessions' images, whose digests nothing writes over, end in `.invalid`, which never resolves; no ConfigMap of the name that `values.yaml` gives exists until a deployment makes it; and the two ranges are kept for documentation, so that a policy rendered with them reaches neither the control plane nor the cluster's API.
+**A placeholder is not deployed.** The digest of 64 zeros passes the schema, so that the chart renders with its own values, and names no image, so that the registry refuses the pull and no pod of it starts. In [the published chart](#the-published-chart) the packaging has written over it the digest of the image that the same merge built, and the merge's version over `version` in `Chart.yaml`; neither is written in the tree. Likewise the control plane's host ends in `.invalid`, which never resolves; no ConfigMap of the name that `values.yaml` gives exists until a deployment makes it; and the two ranges are kept for documentation, so that a policy rendered with them reaches neither the control plane nor the cluster's API.
 
 ## What it assumes
 

@@ -73,30 +73,27 @@ sessions:
   # The annotations that a session's Job and its pod may carry, each with its value, such as the one
   # that asks a cluster's autoscaler to leave a pod where it is until it ends. None unless given.
   annotations: {}
-  # Each kind of session: the image that every container of it runs, by its digest alone; its share
-  # of the processor, its memory and its scratch space, each the request and the limit of a
-  # container; and the Secrets that it may name beside its attempt's own, each of which exists in the
-  # sessions' namespace. Each digest is a placeholder, 64 zeros, which names no image, and nothing
-  # writes over it: a deployment gives its own.
+  # Each kind of session: its share of the processor, its memory and its scratch space, each the
+  # request and the limit of a container; the Secrets that it may name beside its attempt's own, each
+  # of which exists in the sessions' namespace; and whether it may write the root of its container,
+  # which loosens what keeps an agent in. A kind may be given an `image` of its own, as `repository`
+  # and `digest`, which runs the command that it was built with. Without one it runs the image above,
+  # as a scripted turn, which asks no model.
   kinds:
     build:
-      image:
-        repository: sessions.invalid/build
-        digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
       resources:
         cpu: "2"
         memory: 4Gi
         scratch: 10Gi
       secrets: []
+      writableRoot: false
     investigate:
-      image:
-        repository: sessions.invalid/investigate
-        digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
       resources:
         cpu: "2"
         memory: 4Gi
         scratch: 10Gi
       secrets: []
+      writableRoot: false
 
 # What the pool's runner reaches, as a network policy: nothing that is not named here. Nothing
 # reaches it.

@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a session runs as in a cluster: the values that the chart of a pool was given for its sessions, and the pod that is made of them for one attempt. The chart's rule of admission is made of the same values, and refuses a Job that differs from them.
+//! What a session runs as in a cluster: the pod that is made for one attempt, of the values that the chart of its pool wrote for the pool's sessions. The chart's rule of admission is made of the same values, and refuses a Job that differs from them.
 
 use std::collections::BTreeMap;
 
 use k8s_openapi::api::core::v1::{
     Capabilities, Container, EmptyDirVolumeSource, EnvVar, PodSecurityContext, PodSpec,
-    ResourceRequirements, SeccompProfile, SecretVolumeSource, SecurityContext, Volume, VolumeMount,
+    ResourceRequirements, SeccompProfile, SecretVolumeSource, SecurityContext, Toleration, Volume,
+    VolumeMount,
 };
 use k8s_openapi::apimachinery::pkg::api::resource::Quantity;
 use wire::Open;
 use wire::access::Kind;
-use wire::flow::{AttemptRef, WorkOrder};
+use wire::flow::{AttemptRef, PoolSessions, SessionKind, SessionToleration, WorkOrder};
 
 /// The one container of an attempt's pod.
 pub(super) const SESSION: &str = "session";
 
-/// The role of the release's image that runs an attempt: a scripted turn, until there is a program that runs an agent. `turn` owns the word.
+/// The role of the program's own image that runs an attempt: a scripted turn, until there is a program that runs an agent. `turn` owns the word.
 const ROLE: &str = "scripted-turn";
 
 /// The volume that shows an attempt's Secret, each of whose files stands in [`ORDER_FOLDER`].
@@ -45,55 +46,15 @@ const LONGEST_SECONDS: i64 = 14_400;
 /// How long a pod that is asked to end may take, in seconds.
 const GRACE_SECONDS: i64 = 180;
 
-/// What the sessions of a pool run as in its cluster, as the chart that made their namespace was given it.
+/// What each session of a pool is given in its cluster.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sessions {
-    /// What a session that writes is given.
-    pub build: KindSession,
-    /// What a session that only reads is given.
-    pub investigate: KindSession,
-    /// The runtime class of each pod, and none for the cluster's own.
-    pub runtime_class: Option<String>,
-    /// The labels that the node of each pod carries.
-    pub node_selector: BTreeMap<String, String>,
-    /// The taints of a node that each pod tolerates, in the chart's own order.
-    pub tolerations: Vec<Toleration>,
-    /// The annotations of each Job and of its pod.
-    pub annotations: BTreeMap<String, String>,
+    /// The values of the pool's sessions, as its chart wrote them.
+    pub values: PoolSessions,
     /// The program's address, at which a session calls it.
     pub program: String,
     /// The public half of the engine's key, as it is written. It stands in the Job and not in the attempt's Secret, so that whoever could write such a Secret could bring no order of a key of their own.
     pub order_key: String,
-}
-
-/// What the sessions of one kind are given.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct KindSession {
-    /// The image, by its digest. It says itself as which user it runs, and a node begins none that says root, or that names no number.
-    pub image: String,
-    /// The service account, by which the chart's rule tells the kind.
-    pub account: String,
-    /// The share of the processor, as a cluster writes one.
-    pub cpu: String,
-    /// The memory, likewise.
-    pub memory: String,
-    /// The room of the folder that the session may write, likewise.
-    pub scratch: String,
-    /// The names of the Secrets whose files the session reads.
-    pub secrets: Vec<String>,
-}
-
-/// A taint of a node that a pod tolerates, each part as the chart was given it, and left out where the chart leaves it out.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Toleration {
-    /// The taint's key.
-    pub key: String,
-    /// How its value is compared: `Equal` or `Exists`.
-    pub operator: Option<String>,
-    /// Its value.
-    pub value: Option<String>,
-    /// Its effect.
-    pub effect: Option<String>,
 }
 
 /// The session of one attempt, before the attempt is named.
@@ -137,21 +98,30 @@ impl JobSession<'_> {
 
     /// Returns the annotations of the Job and of its pod, or none where there are none.
     pub(super) fn annotations(&self) -> Option<BTreeMap<String, String>> {
-        Some(self.sessions.annotations.clone()).filter(|given| !given.is_empty())
+        Some(self.sessions.values.annotations.clone()).filter(|given| !given.is_empty())
     }
 
     /// Returns what the session's kind is given.
-    const fn given(&self) -> &KindSession {
+    const fn given(&self) -> &SessionKind {
         match self.kind {
-            Kind::Build => &self.sessions.build,
-            Kind::Investigate => &self.sessions.investigate,
+            Kind::Build => &self.sessions.values.kinds.build,
+            Kind::Investigate => &self.sessions.values.kinds.investigate,
         }
+    }
+
+    /// Returns the image that the session runs, and the words that it is started with: the kind's own image, with none, so that it runs the command that it was built with; or, where the kind has none, the program's, as its one role that runs an attempt.
+    fn runs(&self) -> (&String, Option<Vec<String>>) {
+        let own = self.given().image.as_ref();
+        own.map_or_else(
+            || (&self.sessions.values.image, Some(vec![ROLE.to_owned()])),
+            |own| (own, None),
+        )
     }
 
     /// Returns the pod that runs the session of `attempt` once, with no right of the cluster's and no way to change what it was given: the files of the Secret `secret`, before which it does not begin, and those of its kind's Secrets.
     pub(super) fn pod(&self, attempt: AttemptRef, secret: String) -> PodSpec {
-        let (sessions, given) = (self.sessions, self.given());
-        let tolerations = sessions.tolerations.iter().map(tolerated).collect();
+        let (values, given) = (&self.sessions.values, self.given());
+        let tolerations = values.tolerations.iter().map(tolerated).collect();
         PodSpec {
             service_account_name: Some(given.account.clone()),
             automount_service_account_token: Some(false),
@@ -159,8 +129,8 @@ impl JobSession<'_> {
             restart_policy: Some("Never".to_owned()),
             active_deadline_seconds: Some(self.longest),
             termination_grace_period_seconds: Some(GRACE_SECONDS),
-            runtime_class_name: sessions.runtime_class.clone(),
-            node_selector: Some(sessions.node_selector.clone()).filter(|labels| !labels.is_empty()),
+            runtime_class_name: values.runtime_class.clone(),
+            node_selector: Some(values.node_selector.clone()).filter(|labels| !labels.is_empty()),
             tolerations: Some(tolerations).filter(|taints: &Vec<_>| !taints.is_empty()),
             // No number: the image's own holds, and the cluster refuses root.
             security_context: Some(PodSecurityContext {
@@ -180,6 +150,7 @@ impl JobSession<'_> {
     /// Returns the one container of `attempt`'s pod. It gives limits alone, since what is not asked for apart is its limit.
     fn container(&self, attempt: AttemptRef) -> Container {
         let given = self.given();
+        let (image, words) = self.runs();
         let named = format!("{}/{}/{}", attempt.card, attempt.turn, attempt.attempt);
         let variables = [
             (client::URL_VARIABLE, self.sessions.program.clone()),
@@ -211,8 +182,8 @@ impl JobSession<'_> {
         );
         Container {
             name: SESSION.to_owned(),
-            image: Some(given.image.clone()),
-            args: Some(vec![ROLE.to_owned()]),
+            image: Some(image.clone()),
+            args: words,
             working_dir: Some(ORDER_FOLDER.to_owned()),
             env: Some(
                 variables
@@ -233,7 +204,7 @@ impl JobSession<'_> {
             }),
             security_context: Some(SecurityContext {
                 allow_privilege_escalation: Some(false),
-                read_only_root_filesystem: Some(true),
+                read_only_root_filesystem: Some(!given.writable_root),
                 capabilities: Some(Capabilities {
                     drop: Some(vec!["ALL".to_owned()]),
                     add: None,
@@ -281,8 +252,8 @@ impl JobSession<'_> {
 }
 
 /// Returns `taint` as a pod says that it tolerates it.
-fn tolerated(taint: &Toleration) -> k8s_openapi::api::core::v1::Toleration {
-    k8s_openapi::api::core::v1::Toleration {
+fn tolerated(taint: &SessionToleration) -> Toleration {
+    Toleration {
         key: Some(taint.key.clone()),
         operator: taint.operator.clone(),
         value: taint.value.clone(),
