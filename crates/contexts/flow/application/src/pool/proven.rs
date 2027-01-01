@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Whether a call of a pool that is kept with an issuer and a subject is its own runner's (of a pool), by the token that this issuer signed: the pool is read first, in a unit that has ended before anybody is asked, then the pool's own issuer alone is asked, and access judges what it vouches for. Whoever calls learns nothing of why a token proves nothing: the one log line that is written here says it.
+//! Whether a call of a pool that is kept with an issuer and a subject is its own runner's (of a pool), by the token that this issuer signed: the pool is read first, in a unit that has ended before anybody is asked, then the pool's own issuer alone is asked, and access judges what it vouches for. Whoever calls is told nothing of why a token proves nothing: the one log line that is written here says it.
 
 use access_application::{
     Away, IssuerName, NotWorkload, Subject, Unvouched, Workload, WorkloadIssuers, is_workload,
