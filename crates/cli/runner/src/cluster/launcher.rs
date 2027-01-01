@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
+use futures_util::future::join_all;
 use tokio::runtime::{Builder, Runtime};
 use tokio::time::{Instant, sleep, timeout};
 use wire::flow::{AttemptRef, HandedClaim, HandedOrder, WorkOrder};
@@ -17,7 +18,7 @@ use super::{
     Cluster, ClusterFailure, ClusterPool, JobSeen, JobSession, JobUid, Making, PoolSeen,
     SecretFiles, Sessions, Unbegun,
 };
-use crate::{Held, Launcher, LauncherFailure};
+use crate::{Held, Launcher, LauncherFailure, Removed, Unremoved};
 
 /// The file of an attempt's Secret that holds its work order, in the very text that the engine signed. A turn reads this one, [`TOKEN`] and [`CLAIMED`] by these names on a machine too.
 const ORDER: &str = "order";
@@ -30,13 +31,13 @@ const TOKEN: &str = "token";
 /// The file of when the claim was handed out, which is not there where the claim does not say it.
 const CLAIMED: &str = "claimed";
 
-/// How long a removal waits for what it ends to be gone. A session has longer than this to end well, and its removal is asked again in the next round.
+/// How long a removal waits for what it ends to be gone, and how long those that are asked for together do, once for all of them. A session has longer than this to end well, and its removal is asked again in the next round.
 const GONE: Duration = Duration::from_secs(5);
 
 /// How often a removal asks meanwhile.
 const AGAIN: Duration = Duration::from_secs(1);
 
-/// How long a pod may wait for a machine before a person is told, and how long its session may then take to begin.
+/// How long a Job may wait for its pod before a person is told, how long the pod may then wait for a machine, and how long its session may then take to begin.
 const TOLD_AFTER: Duration = Duration::from_secs(600);
 
 /// The launcher over a cluster. It asks the cluster on a runtime of its own, and each thing that it is asked returns once the cluster has answered.
@@ -54,7 +55,7 @@ pub struct ClusterLauncher {
 /// What a person was told of the pool, for as long as it is so.
 #[derive(Debug, Default)]
 struct Told {
-    /// Each pod whose session has not begun: since when it is seen as it is, and whether a person was told.
+    /// Each pod whose session has not begun, and each Job that has no pod: since when it is seen as it is, and whether a person was told.
     unbegun: BTreeMap<Unbegun, (Instant, bool)>,
     /// Each Job that is no attempt's, by its name.
     passed_over: BTreeSet<String>,
@@ -146,11 +147,12 @@ impl ClusterLauncher {
                     .to_owned(),
             ),
         };
-        match self.end(attempt, uid).await {
-            Ok(()) => Err(why),
+        let removed = self.end(&[(attempt, uid)], Removed::default()).await;
+        if removed.gone.is_empty() {
             // It is there still, so the attempt is held: the next list tells.
-            Err(_) => Ok(()),
+            return Ok(());
         }
+        Err(why)
     }
 
     /// Makes the Job of `attempt`, for `session`, or finds the one that is there. None where the attempt is to be left as it is: its Job is being removed, or nobody can tell whether there is one.
@@ -188,29 +190,83 @@ impl ClusterLauncher {
         }
     }
 
-    /// Removes the Job `uid` of `attempt`, and returns once the cluster has nothing of the attempt, no pod of a Job before among it, or that it still has something once [`GONE`] is over.
-    async fn end(&self, attempt: AttemptRef, uid: &JobUid) -> Result<(), LauncherFailure> {
-        let asked = self.cluster.remove_job(attempt, uid).await;
-        tell_failed("remove_job", &asked);
-        // One whose answer never came may be underway.
-        if let Err(failure) = asked
-            && !failure.is_unknown()
-        {
-            return Err(failed(&failure));
-        }
-        let gone = async {
-            while self.seen().await.map_or(true, |seen| has(&seen, attempt)) {
-                sleep(AGAIN).await;
+    /// Removes each of `attempts`, as [`end`](Self::end) does, by one list of what the cluster has of them.
+    async fn end_all(&self, attempts: &[AttemptRef]) -> Removed {
+        let seen = match self.seen().await {
+            Ok(seen) => seen,
+            Err(why) => {
+                let held = attempts.iter().map(|attempt| Unremoved {
+                    attempt: *attempt,
+                    why: why.clone(),
+                });
+                return Removed {
+                    gone: Vec::new(),
+                    unremoved: held.collect(),
+                };
             }
         };
-        timeout(GONE, gone).await.map_err(|_| {
-            LauncherFailure::new(
-                "The attempt is asked to end, and something of it is there still.".to_owned(),
-            )
-        })
+        let (mut removed, mut ending) = (Removed::default(), Vec::new());
+        for attempt in attempts.iter().copied() {
+            let mut all = seen.attempts.iter();
+            let found = all.find(|one| one.held.attempt == attempt);
+            match found.map(|one| &one.job) {
+                None => removed.gone.push(attempt),
+                Some(Some(uid)) => ending.push((attempt, uid)),
+                Some(None) => removed.unremoved.push(Unremoved {
+                    attempt,
+                    why: LauncherFailure::new(
+                        "The attempt's Job is gone, and a pod of it is not over. No runner can end it: it ends at its own deadline, or once a person removes the pod."
+                            .to_owned(),
+                    ),
+                }),
+            }
+        }
+        self.end(&ending, removed).await
     }
 
-    /// Writes one log line at `warn` for what a person is to know of `seen`, once for as long as it is so: each Job that is no attempt's, and each pod that no machine took in [`TOLD_AFTER`], or whose session has not begun in as long since one did.
+    /// Removes the Job of each attempt of `ending`, by its uid, and returns `removed` with what became of each. All are asked for at once and waited for together, until the cluster has nothing of any, no pod of a Job before among it, or until [`GONE`] is over. One is gone where a whole list had nothing of it, and every other failed.
+    async fn end(&self, ending: &[(AttemptRef, &JobUid)], mut removed: Removed) -> Removed {
+        let calls = ending
+            .iter()
+            .map(|(attempt, uid)| self.cluster.remove_job(*attempt, uid));
+        let mut waits = Vec::new();
+        for ((attempt, _), asked) in ending.iter().zip(join_all(calls).await) {
+            tell_failed("remove_job", &asked);
+            match asked {
+                Err(failure) if !failure.is_unknown() => removed.unremoved.push(Unremoved {
+                    attempt: *attempt,
+                    why: failed(&failure),
+                }),
+                // One whose answer never came may be underway.
+                Ok(_) | Err(_) => waits.push(*attempt),
+            }
+        }
+        let gone = async {
+            while !waits.is_empty() {
+                // A list that failed says nothing of any.
+                if let Ok(seen) = self.seen().await {
+                    removed
+                        .gone
+                        .extend(waits.extract_if(.., |one| !has(&seen, *one)));
+                }
+                if !waits.is_empty() {
+                    sleep(AGAIN).await;
+                }
+            }
+        };
+        // What is left says whether the time ran out.
+        let _ = timeout(GONE, gone).await;
+        let left = waits.into_iter().map(|attempt| Unremoved {
+            attempt,
+            why: LauncherFailure::new(
+                "The attempt is asked to end, and something of it is there still.".to_owned(),
+            ),
+        });
+        removed.unremoved.extend(left);
+        removed
+    }
+
+    /// Writes one log line at `warn` for what a person is to know of `seen`, once for as long as it is so: each Job that is no attempt's, each Job of an attempt that has had no pod for [`TOLD_AFTER`], and each pod that no machine took in as long, or whose session has not begun in as long since one did.
     fn tell(&self, seen: &PoolSeen) {
         let now = {
             let _within = self.runtime.enter();
@@ -229,16 +285,16 @@ impl ClusterLauncher {
         told.passed_over = passed_over;
         let mut unbegun = BTreeMap::new();
         for one in &seen.attempts {
-            let Some(pod) = &one.unbegun else {
+            let Some(waits) = &one.unbegun else {
                 continue;
             };
-            let before = told.unbegun.get(pod).copied();
+            let before = told.unbegun.get(waits).copied();
             let (since, mut is_told) = before.unwrap_or((now, false));
             if !is_told && now.duration_since(since) >= TOLD_AFTER {
-                tell_of(one.held.attempt, pod);
+                tell_of(one.held.attempt, waits);
                 is_told = true;
             }
-            unbegun.insert(pod.clone(), (since, is_told));
+            unbegun.insert(waits.clone(), (since, is_told));
         }
         told.unbegun = unbegun;
     }
@@ -261,20 +317,16 @@ impl Launcher for ClusterLauncher {
     }
 
     fn remove(&self, attempt: AttemptRef) -> Result<(), LauncherFailure> {
-        self.runtime.block_on(async {
-            let seen = self.seen().await?;
-            let mut attempts = seen.attempts.iter();
-            let Some(found) = attempts.find(|one| one.held.attempt == attempt) else {
-                return Ok(());
-            };
-            let Some(uid) = &found.job else {
-                return Err(LauncherFailure::new(
-                    "The attempt's Job is gone, and a pod of it is not over. No runner can end it: it ends at its own deadline, or once a person removes the pod."
-                        .to_owned(),
-                ));
-            };
-            self.end(attempt, uid).await
-        })
+        let removed = self.runtime.block_on(self.end_all(&[attempt]));
+        let mut failed = removed.unremoved.into_iter();
+        failed.next().map_or(Ok(()), |one| Err(one.why))
+    }
+
+    fn remove_all(&self, attempts: &[AttemptRef], in_time: impl Fn() -> bool) -> Removed {
+        if attempts.is_empty() || !in_time() {
+            return Removed::default();
+        }
+        self.runtime.block_on(self.end_all(attempts))
     }
 }
 
@@ -318,9 +370,13 @@ fn has(seen: &PoolSeen, attempt: AttemptRef) -> bool {
     seen.attempts.iter().any(|one| one.held.attempt == attempt)
 }
 
-/// Returns `failure` as the launcher's own.
+/// Returns `failure` as the launcher's own: a lasting one, with its fix, where the cluster's says what a person is to look at.
 fn failed(failure: &ClusterFailure) -> LauncherFailure {
-    LauncherFailure::new(failure.to_string())
+    let sentence = failure.to_string();
+    match failure.fix() {
+        Some(fix) => LauncherFailure::lasting(sentence, fix),
+        None => LauncherFailure::new(sentence),
+    }
 }
 
 /// Writes one log line at `warn` where `answer`, what the cluster answered to `call`, is a failure, with its code. It ends here: what the launcher says to its runner is made from it, and is in no line.
@@ -336,14 +392,23 @@ fn tell_failed<T>(call: &str, answer: &Result<T, ClusterFailure>) {
     }
 }
 
-/// Writes the log line of `pod`, whose session has not begun, and is of `attempt`.
-fn tell_of(attempt: AttemptRef, pod: &Unbegun) {
+/// Writes the log line of `waits`, which is of `attempt`, whose session has not begun.
+fn tell_of(attempt: AttemptRef, waits: &Unbegun) {
     let AttemptRef {
         card,
         turn,
         attempt,
     } = attempt;
-    match pod {
+    match waits {
+        Unbegun::Podless(job) => tracing::warn!(
+            event = "launcher.pod",
+            outcome = "podless",
+            card = %card,
+            turn = %turn,
+            attempt = %attempt,
+            job = %job,
+            "An attempt's Job has had no pod for ten minutes. The Job's events say why the cluster makes it none, as where a quota of the sessions' namespace leaves no room. It waits until its deadline, or until its turn is stopped."
+        ),
         Unbegun::Waits(pod) => tracing::warn!(
             event = "launcher.pod",
             outcome = "untaken",
@@ -369,7 +434,7 @@ fn tell_of(attempt: AttemptRef, pod: &Unbegun) {
             turn = %turn,
             attempt = %attempt,
             pod = %pod,
-            "A machine took an attempt's pod, and its session has not begun in ten minutes. See that its image can be pulled and says its user by a number that is not 0, and that each Secret of its kind is there. Where the attempt's own Secret, of its Job's name, is not there, nobody makes it again: stop the turn. Its deadline ends the pod at the latest."
+            "A machine took an attempt's pod, and its session has not begun in ten minutes. Its image may still be on its way, where it is large and the machine is new to it. If it is not, see that it can be pulled and says its user by a number that is not 0, and that each Secret of its kind is there. Where the attempt's own Secret, of its Job's name, is not there, nobody makes it again: stop the turn. Its deadline ends the pod at the latest."
         ),
     }
 }

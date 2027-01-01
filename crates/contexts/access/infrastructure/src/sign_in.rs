@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What signing in needs of the store, on Postgres, in a unit that is its organisation's: the unit's time; whom an identity and an address are, and one member by their actor, each with where their binding stands; and an invitation or a binding, kept in the one row that a member has of either. The statements of a request to sign in, and those of a browser's sign-in, are in files of their own.
 
+mod requests;
+
 use access_domain::Email;
 use access_domain::sign_in::{
     Binding, Digest, Identity, Invitation, Issuer, Member, Request, SignIn, Subject,
@@ -13,7 +15,7 @@ use wire::board::ActorId;
 use wire::policy;
 
 use crate::failures::{of, read};
-use crate::{PostgresStore, browsers, requests, tokens};
+use crate::{PostgresStore, browsers, tokens};
 
 impl SignIns for PostgresStore {
     async fn now(&self, mut unit: Transaction) -> Result<(Transaction, Time), Failure> {

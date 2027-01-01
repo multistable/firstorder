@@ -56,6 +56,9 @@ const HEALTH: &str = "/healthz";
 /// The path at which the server answers whether it can serve, and which build the program is, as [`ready`] says, which the chart's probe of readiness asks, as a test of the charts' checks holds.
 const READY: &str = "/readyz";
 
+/// The longest that [`READY`] waits for its database, past which the server does not reach it: a connection that is refused is tried again for far longer, as [`Database::begin`] says. The chart's probe gives up before it, and a client, which waits for [`client::CALL`], is still there to be told.
+const READY_WAITS: Duration = Duration::from_secs(5);
+
 /// The front, as a refusal names the part.
 pub(crate) const FRONT: &str = "front";
 
@@ -445,12 +448,12 @@ async fn readyz(State(database): State<Database>) -> Response {
     ready::said(status(&database).await, ready::BUILD)
 }
 
-/// Returns 200 where a transaction of `database` begins and ends, else 503. A failure is read as a store reads one, so that a connection that was refused is the same log line here: a front that is asked nothing else, since it is not ready, still says why.
+/// Returns 200 where a transaction of `database` begins and ends within [`READY_WAITS`], else 503. A failure is read as a store reads one, so that a connection that was refused is the same log line here: a front that is asked nothing else, since it is not ready, still says why.
 async fn status(database: &Database) -> StatusCode {
-    let ended = match database.begin().await {
-        Ok(transaction) => transaction.finish().await,
-        Err(failure) => Err(failure),
-    };
+    let ended = tokio::time::timeout(READY_WAITS, async {
+        database.begin().await?.finish().await
+    });
+    let ended = ended.await.unwrap_or(Err(pg::Failure::Busy));
     match ended.map_err(Reading::from) {
         Ok(()) => StatusCode::OK,
         Err(_) => StatusCode::SERVICE_UNAVAILABLE,

@@ -87,13 +87,15 @@ pub struct AttemptSeen {
     pub held: Held,
     /// Its Job. None where that is gone, and a pod of its is not over: no runner can end that one.
     pub job: Option<JobUid>,
-    /// The pod of its whose session has not begun, where there is one.
+    /// What of it waits for its session to begin, where that has not.
     pub unbegun: Option<Unbegun>,
 }
 
-/// A pod whose session has not begun, by its name.
+/// What waits for a session that has not begun, by its name: a pod, or a Job that has none.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Unbegun {
+    /// The Job, which is not over and has no pod: the cluster made it none yet, or cannot.
+    Podless(String),
     /// No machine took it yet. Its Job is there, and ends it at its deadline or by its removal.
     Waits(String),
     /// No machine took it yet, and its Job is gone, so that nothing ends it but a person who removes it.
@@ -133,6 +135,25 @@ impl Cluster {
             .parse()
             .map_err(|error| ClusterFailure::outside(&error))?;
         Self::asked_by(Config::new(address), pool)
+    }
+
+    /// Returns the cluster at `address`, as [`at`](Self::at) does, which is believed by the word of one authority, whose certificate `root` is, as DER.
+    ///
+    /// # Errors
+    ///
+    /// Returns why `address` is none.
+    #[cfg(feature = "testing")]
+    pub fn believing(
+        address: &str,
+        root: &[u8],
+        pool: ClusterPool,
+    ) -> Result<Self, ClusterFailure> {
+        let address = address
+            .parse()
+            .map_err(|error| ClusterFailure::outside(&error))?;
+        let mut config = Config::new(address);
+        config.root_cert = Some(vec![root.to_vec()]);
+        Self::asked_by(config, pool)
     }
 
     /// Returns the cluster that `config` says how to ask, each of whose calls is made once.

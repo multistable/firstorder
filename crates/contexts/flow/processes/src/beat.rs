@@ -9,8 +9,8 @@ use std::task::Poll;
 use std::time::Duration;
 
 use flow_application::{
-    Advanced, ArrivalNumber, Engine, Failing, Failure, Following, InOrganisation, KeptEffect,
-    Lease, LeaseNumber, Performed, Rest, TRY_SECONDS, Taking,
+    Advanced, ArrivalNumber, EffectKey, Engine, Failing, Failure, Following, InOrganisation,
+    KeptEffect, Lease, LeaseNumber, Performed, Rest, TRY_SECONDS, Taking,
 };
 use tokio::time;
 use wire::Time;
@@ -49,8 +49,8 @@ pub enum Beat {
 /// An effect that the engine performed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tried {
-    /// The card that owes it.
-    pub card: CardId,
+    /// The effect, by its key, which names the card that owes it.
+    pub effect: EffectKey,
     /// What became of it, or why performing it failed, which keeps nothing of the card.
     pub became: Result<Performed, FailedTry>,
     /// The forge's rest that its try began, whatever became of the try after that.
@@ -288,7 +288,7 @@ async fn work<E: Engine>(
     Ok(worked)
 }
 
-/// Performs the effects of an organisation that are due, by `within`, at most `most` of them, the earliest due first, and answers what became of each, by its card. It takes up none once `holding` holds no lease that it could renew, nor after one that began a rest of the forge, whose end it keeps in `rest`, or that found the head of the organisation's log busy, since the next would wait for the same.
+/// Performs the effects of an organisation that are due, by `within`, at most `most` of them, the earliest due first, and answers what became of each, by its key. It takes up none once `holding` holds no lease that it could renew, nor after one that began a rest of the forge, whose end it keeps in `rest`, or that found the head of the organisation's log busy, since the next would wait for the same.
 ///
 /// # Errors
 ///
@@ -335,7 +335,7 @@ async fn tried<W: InOrganisation>(within: &W, effect: &KeptEffect) -> Tried {
         }),
     };
     Tried {
-        card: effect.card,
+        effect: effect.key,
         became,
         rest,
     }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of access's adapters and of the parts above them take, under the feature `testing`: a stand-in for an issuer, in [`issuer`]; and an empty database of access's shape, made by the store's test database of `firstorder-pg`, whose store runs as one of access's two database roles or as the migrations' database role, which owns the tables and makes an organisation, and held to the port's suite: the store of each organisation on it, its units, which the board's store would begin and finish, the unit bound to none in which an organisation is made, an organisation marked removed, one made with its members, the members that it keeps, an automation's actor, and the route (of an installation).
+//! What the tests of access's adapters and of the parts above them take, under the feature `testing`: a stand-in for an issuer, in [`issuer`]; and an empty database of access's shape, made by the store's test database of `firstorder-pg`, whose store runs as one of access's two database roles or as the migrations' database role, which owns the tables and makes an organisation, and held to the port's suite: the store of each organisation on it, its units, which the board's store would begin and finish, the unit bound to none in which an organisation is made, an organisation marked removed, one made with its members, the members that it keeps, an automation's actor, and a consent, kept as the callers' database role whichever the store runs as.
 //!
 //! The statements here are the tests' own, sent as text and not checked as the crate is built, as those of the store's own tests are.
 
@@ -7,8 +7,8 @@ pub mod issuer;
 
 use std::future::Future;
 
-use access_ports::Installation;
 use access_ports::suite::Stores;
+use access_ports::{Installations, NewConsent};
 use jiff::Timestamp;
 pub use pg::DatabaseRole;
 use pg::{Bound, Database, Failure as Postgres, StoreDatabase, TestDatabase, Transaction, Unmade};
@@ -183,29 +183,6 @@ impl Empty {
         writing.finish().await
     }
 
-    /// Keeps the route of `installation`, as `organisation`'s, by hand, as the migrations' database role, which owns the table, since no call of the program keeps one yet. The change that binds an installation to an organisation brings that call, and then this goes.
-    ///
-    /// # Errors
-    ///
-    /// The server's failure, where it was not kept: [`Unique`](Postgres::Unique), where the installation has a route already.
-    pub async fn keep_route(
-        &self,
-        installation: &Installation,
-        organisation: &OrganisationId,
-    ) -> Result<(), Postgres> {
-        let mut writing = self.database().begin().await?;
-        sqlx::query(
-            "INSERT INTO routes (app, installation, organisation) VALUES ($1, $2, $3::text)",
-        )
-        .bind(installation.app().word())
-        .bind(installation.id())
-        .bind(organisation.as_str())
-        .execute(writing.connection())
-        .await
-        .map_err(|error| Postgres::of(&error))?;
-        writing.finish().await
-    }
-
     /// Drops the database from the server.
     ///
     /// # Errors
@@ -287,5 +264,17 @@ impl Stores for Empty {
         self.keep_automation(id, actor)
             .await
             .expect("The server did not keep the automation.");
+    }
+
+    /// Keeps the consent as the callers' database role, as which the program keeps one, whichever the store runs as.
+    async fn consent_in(&self, id: &OrganisationId, consent: &NewConsent, at: Time) {
+        let bound = || crate::bound(self.as_role(DatabaseRole::Callers), id);
+        let micros = Timestamp::from(at).as_microsecond();
+        let begun = bound().fixed(micros).begin().await;
+        let unit = begun.expect("The server did not begin a unit.");
+        let store = PostgresStore::new(bound());
+        let kept = store.keep_consent(unit, consent).await;
+        let unit = kept.expect("The store did not keep the consent.");
+        self.finish(unit).await;
     }
 }

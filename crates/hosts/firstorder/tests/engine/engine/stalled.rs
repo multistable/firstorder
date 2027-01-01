@@ -14,7 +14,10 @@ use std::ops::Range;
 use board_application::{Read, read_card};
 use board_infrastructure::PostgresCell as BoardCell;
 use board_ports::Store as _;
-use flow_application::{Cell as _, CellParts, LeaseNumber};
+use flow_application::{
+    Cell as _, CellParts, Engine as _, Failure, InOrganisation as _, KeptEffect, LeaseNumber,
+    Performed,
+};
 use flow_infrastructure::PostgresCell as FlowCell;
 use flow_processes::{Rotation, beat};
 use landing_application::testing::Scripted;
@@ -242,6 +245,22 @@ impl Both {
             calls = stall.calls();
         }
         calls
+    }
+
+    /// Has one engine whose units are at `seconds` perform `effect`, over `forge`, and returns what became of it, and how many times it read the log of a card that it had locked: once for each look at the card, where no failure of the effect is to be told.
+    pub(super) async fn performs_counted(
+        &self,
+        seconds: u32,
+        effect: KeptEffect,
+        forge: &Scripted,
+    ) -> (Result<Performed, Failure>, usize) {
+        let stall = Stall::at(Stop::Nowhere);
+        let engine = self.stalled_over(seconds, &stall, forge);
+        let within = engine.in_organisation(&self.organisation).await.unwrap();
+        let performed = within.perform(effect.id, &mut None).await;
+        let calls = stall.calls();
+        let looks = calls.iter().filter(|call| **call == "lines").count();
+        (performed, looks)
     }
 
     /// Returns the calls of the beat that moves an accepted card, as an engine makes them at 110 s for a card made for it, which is then settled. A beat at 10 s, for another card, comes before it: it gives the organisation the engine's place, without which no engine looks there. Every such beat of a test after it makes the same calls, except that an engine with a lease renews it where this one claims one.

@@ -22,7 +22,7 @@ pub use cluster::{
     JobUid, Making, PoolSeen, Removal, SecretFiles, Sessions, Unbegun,
 };
 pub use http::ProgramOverHttp;
-pub use launcher::{Held, Launcher, LauncherFailure, Standing};
+pub use launcher::{Held, Launcher, LauncherFailure, Removed, Standing};
 pub use machine::{Ending, MachineLauncher, Process, Program, SUPERVISOR, Waits, supervise};
 pub use orders::Orders;
 pub use rounds::{Finished, Went, Word};

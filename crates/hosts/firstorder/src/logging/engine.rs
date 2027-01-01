@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use flow_application::{Failing, Failure, read_code};
+use flow_application::{EffectKey, Failing, Failure, read_code};
 use flow_processes::{NotAdvanced, NotPerformed, NotTaken, Told};
 use tracing::field::display;
 use wire::Saying;
@@ -83,9 +83,9 @@ pub(crate) fn told(told: &Told) -> Option<Saying> {
         ),
         Told::NotPerformed {
             organisation,
-            card,
+            effect,
             why,
-        } => not_performed(organisation, *card, why),
+        } => not_performed(organisation, *effect, why),
         Told::NotGivenBack(failure) => tracing::warn!(
             event = "engine.give_back",
             outcome = "failed",
@@ -122,8 +122,9 @@ fn not_advanced(organisation: &OrganisationId, card: CardId, why: &NotAdvanced) 
     );
 }
 
-/// Writes the log line, at `warn`, of the effect that `card` of `organisation` owes and that was not performed, for `why`: one whose try was late has no code, since nothing failed that has one. A failure that was to be kept and was not is one line too, which holds the code of that second failure as `unkept`.
-fn not_performed(organisation: &OrganisationId, card: CardId, why: &NotPerformed) {
+/// Writes the log line, at `warn`, of `effect`, which `organisation` owes and which was not performed, for `why`: it names the card that owes it. One whose try was late has no code, since nothing failed that has one. A failure that was to be kept and was not is one line too, which holds the code of that second failure as `unkept`.
+fn not_performed(organisation: &OrganisationId, effect: EffectKey, why: &NotPerformed) {
+    let EffectKey::ReadPulls(card) = effect;
     match why {
         NotPerformed::NotRead(failed) => tracing::warn!(
             event = "engine.read",
