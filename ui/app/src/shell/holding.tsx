@@ -3,6 +3,7 @@
 // its press to the server's answer the act is sending, which a mark says in the place of its presses; what
 // follows goes by that answer and never before it, and a refusal stands where the act was taken, in the
 // server's own words.
+import type { KnownClass } from "firstorder/contracts/refusal";
 import { Button, Off, Sent, type Size } from "firstorder-kit/action";
 import { Refusal, type RefusalDrawn } from "firstorder-kit/refusal";
 import { type ChangeEventHandler, type ReactNode, useRef, useState } from "react";
@@ -190,30 +191,41 @@ export function refusedAt<ActPlace extends string>(
   return refusal?.at === at ? refusal.refused : undefined;
 }
 
+/** The classes of a refusal that another reading can help: what was asked does not fit what stands now, or is there no more. */
+const MOVED_ON: readonly KnownClass[] = ["conflict", "not_found"];
+
+/** Returns whether an ask is over as the page draws it: its answer was refused since the piece moved on, and the page can be read again. Any other refusal leaves its answers, as of an answer with no words, or where nothing answered. */
+function isOver<ActPlace extends string>(
+  holding: Pick<Holding<unknown, ActPlace>, "refusal">,
+  at: ActPlace,
+  { readAgain }: Pick<FramePort, "readAgain">,
+): boolean {
+  const refused = refusedAt(holding, at);
+  return readAgain !== undefined && MOVED_ON.some((known) => known === refused?.class);
+}
+
 /** Returns the one press that stands in the place of an ask's answers: it reads the page again, and the refusal goes with it. */
 function reads<ActPlace extends string>(
   { change }: Pick<Holding<unknown, ActPlace>, "change">,
   at: ActPlace,
-  readAgain: () => void,
+  { readAgain }: Pick<FramePort, "readAgain">,
 ): readonly Answer[] {
   const press = (): void => {
     change({}, at);
-    readAgain();
+    readAgain?.();
   };
   return [{ word: "Read it again", look: "quiet", press }];
 }
 
 /**
- * The answers of an ask, each a button; the mark of one while it is sending; and, once one was refused that
- * is of no use to send again, the one press that reads the page again, where its port gives that, and with
- * which the refusal goes. Where the port gives none the answers stay, and so they do where nothing answered:
- * the same press is then what to do next. The place of an ask's answers is its own, by the ask's id.
+ * The answers of an ask, each a button; the mark of one while it is sending; and, once the ask is over, the
+ * one press that reads the page again. The place of an ask's answers is its own, by the ask's id.
  */
 export function Answers<ActPlace extends string>({
   at,
   answers,
   holding,
-  port: { inForce, readAgain },
+  port,
   size,
 }: {
   readonly at: ActPlace;
@@ -222,13 +234,12 @@ export function Answers<ActPlace extends string>({
   readonly port: Pick<FramePort, "inForce" | "readAgain">;
   readonly size: Size;
 }): ReactNode {
-  const over = refusedAt(holding, at)?.retryable === false;
   return (
     <Presses at={at} sending={holding.sending}>
       <Buttons
-        acts={over && readAgain !== undefined ? reads(holding, at, readAgain) : answers}
+        acts={isOver(holding, at, port) ? reads(holding, at, port) : answers}
         size={size}
-        out={inForce?.kind === "out-of-reach"}
+        out={port.inForce?.kind === "out-of-reach"}
       />
     </Presses>
   );

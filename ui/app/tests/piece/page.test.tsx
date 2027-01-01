@@ -341,8 +341,14 @@ function readAgain(): void {
   // no test presses what it draws so
 }
 
-/** The code of that refusal as the ask's line says it. */
-const CODE = ["span .k-mono-s .note", '"already_settled"'];
+/** Two more refusals of an answer: the ask is there no more, and the answer itself does not hold. */
+const GONE = { message: "No ask has this id.", code: "no_ask", class: "not_found" };
+const EMPTY = { message: "The words are empty.", code: "empty_words", class: "invalid" };
+
+/** Returns the code of a refusal as the ask's line says it. */
+function coded(code: string): string[] {
+  return ["span .k-mono-s .note", `"${code}"`];
+}
 
 /** The press that reads the page again, and the two answers of the question. */
 const AGAIN = ["button .k-button .k-button--quiet .k-button--small type=button", '"Read it again"'];
@@ -355,22 +361,25 @@ const BOTH = [
 
 /** Each way that an answer is refused, on a page that can be read again or not: the refusal, what its line says after the message, and the presses that the ask has. */
 const REFUSALS = [
-  ["for good", { ...question, readAgain }, LATE, CODE, AGAIN],
-  ["for good, on a page that cannot be read again", question, LATE, CODE, BOTH],
+  ["since the piece moved on", { ...question, readAgain }, LATE, coded(LATE.code), AGAIN],
+  ["since its ask is gone", { ...question, readAgain }, GONE, coded(GONE.code), AGAIN],
+  ["on a page that cannot be read again", question, LATE, coded(LATE.code), BOTH],
+  ["for its own words", { ...question, readAgain }, EMPTY, coded(EMPTY.code), BOTH],
   ["by none, since nothing answered", { ...question, readAgain }, { message: "No." }, [], BOTH],
 ] as const;
 
 /**
  * The refusal of an answer stands in the ask itself, in the place of its question, with the next move.
  *
- * Scenario: the page that asks its reader something is drawn with their answer refused: for good, from a
- * port that can be read again and from one that cannot; and then where nothing answered.
+ * Scenario: the page that asks its reader something is drawn with their answer refused: since the piece
+ * moved on, from a port that can be read again and from one that cannot; since the ask is gone; for what the
+ * answer says; and then where nothing answered.
  *
  * Expected behavior:
  * - the ask is as it was before the answer, but that the line of the question is the refusal's message in
  *   bold, with its code where it has one, and that it is read out;
- * - where the answer is of no use to send again and the page can be read again, one press stands in the place
- *   of the answers, which reads it again; else the answers stand, to be pressed again.
+ * - where another reading can help, and the page can be read again, one press stands in the place of the
+ *   answers, which reads it again; else the answers stand, to be pressed again.
  */
 test.for(REFUSALS)(
   "an answer that was refused %s is drawn in its ask",
@@ -396,7 +405,7 @@ test.for(REFUSALS)(
 /**
  * The press "Read it again" reads the page again, and takes no act.
  *
- * Scenario: an answer was refused for good, and the press that stands in the answers' place is taken.
+ * Scenario: an answer was refused since the piece moved on, and the press that stands in the answers' place is taken.
  *
  * Expected behavior:
  * - the port is asked to read again, once, and none of its acts is called;
