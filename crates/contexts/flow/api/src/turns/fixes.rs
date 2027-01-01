@@ -16,12 +16,8 @@ const BAD_REF: &str = "Send no `attach`: no file can be attached yet, since noth
 /// The fix of a command that no turn of its kind sends as it stands.
 const NOT_THE_TURNS: &str = "Leave it: the same command from a turn of this kind is refused again. Where the work needs it done, put an ask to a person on the card, once, and go on with what does not wait for it.";
 
-/// The fix of a command that cites words that do not serve.
-const CITED: &str = "Cite a comment of the turn's card that a person wrote who may do this themselves, and send the command again under a new key; where the card holds none, put an ask to a person.";
-
-/// The fix of `not_citable`, which no other words mend: the move takes no citation.
-const NOT_CITABLE: &str =
-    "Send the move with no `cites`, under a new key: no one's words are cited for it.";
+/// The fix of a command that is a person's own act, `person_only`, and of a move that accepts the card, `person_acceptance`: a person says yes, and the turn asks for it.
+const A_PERSONS: &str = "Put an ask of the kind `acceptance` on the card, once, and go on with what does not wait for it.";
 
 /// The fix of a command that changes nothing, or makes a thing anew.
 const THERE_ALREADY: &str = "Send nothing where the card holds what was asked already, as a read of it shows; where the command makes a thing of an id that exists, make a new id for it, and send the command again under a new key.";
@@ -78,24 +74,17 @@ const fn known(code: Code) -> &'static str {
         | Code::NoTag
         | Code::NoCheck => NOT_THERE,
         Code::BadRef => BAD_REF,
-        Code::PersonOnly
-        | Code::PersonColumn
+        Code::PersonOnly | Code::PersonAcceptance => A_PERSONS,
+        Code::PersonColumn
         | Code::PlatformColumn
         | Code::PersonSignoff
-        | Code::PersonAcceptance
         | Code::NotYours
         | Code::NotPermitted
         | Code::ReopenWindow
         | Code::ReservedTag
         | Code::NeverWaivable => NOT_THE_TURNS,
-        Code::NotCitable => NOT_CITABLE,
-        Code::NotOnCard
-        | Code::NotAPerson
-        | Code::NotTheReporter
-        | Code::NotAnEngineer
-        | Code::NotAnOwner => CITED,
         Code::AlreadySettled | Code::Duplicate => THERE_ALREADY,
-        Code::BeforeAcceptance | Code::BeforeBrief | Code::NoBrief | Code::NoSuchMove => NOT_NOW,
+        Code::BeforeAcceptance | Code::NoBrief | Code::NoSuchMove => NOT_NOW,
         Code::Taken => TAKEN,
         Code::Held => HELD,
         Code::TagConflict => TAG_CONFLICT,
@@ -108,6 +97,13 @@ const fn known(code: Code) -> &'static str {
         Code::NewerCard => NEWER_CARD,
         Code::Busy => BUSY,
         Code::Bug
+        | Code::NotAnEngineer
+        | Code::NotAnOwner
+        | Code::NotTheReporter
+        | Code::NotCitable
+        | Code::NotOnCard
+        | Code::NotAPerson
+        | Code::BeforeBrief
         | Code::NoOrganisation
         | Code::NoObject
         | Code::NotSignedIn

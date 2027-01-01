@@ -77,7 +77,7 @@ async fn each_command_of_a_turn_is_handed_on_whole() {
 }
 
 /// A code by which the board refuses a command, for each thing that a turn may do about one, with the status of its answer and how the fix opens.
-const FIXES: [(Code, u16, &str); 21] = [
+const FIXES: [(Code, u16, &str); 20] = [
     (
         Code::NoComment,
         404,
@@ -96,17 +96,12 @@ const FIXES: [(Code, u16, &str); 21] = [
     (
         Code::PersonOnly,
         403,
-        "Leave it: the same command from a turn of this kind",
+        "Put an ask of the kind `acceptance` on the card, once, and go on with what does not wait for it.",
     ),
     (
-        Code::NotOnCard,
-        422,
-        "Cite a comment of the turn's card that a person wrote",
-    ),
-    (
-        Code::NotCitable,
-        422,
-        "Send the move with no `cites`, under a new key",
+        Code::PersonAcceptance,
+        409,
+        "Put an ask of the kind `acceptance` on the card, once, and go on with what does not wait for it.",
     ),
     (
         Code::Duplicate,
