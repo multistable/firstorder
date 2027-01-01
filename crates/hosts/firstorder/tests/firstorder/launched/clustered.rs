@@ -156,7 +156,7 @@ fn a_call_that_breaks_after_its_handshake_leaves_the_cluster_away() {
 /// Scenario: a runner registers, and lists what its pool holds in a cluster over TLS, whose certificate is signed by an authority of the test's own, which is none of the machine's. Its caller has it retire after one round.
 ///
 /// Expected behavior:
-/// - the runner ended by itself with a refusal, `usage`, which says that no authority vouches for the certificate and that nothing was sent, with the fix to see the cluster's address, its authority and the machine's clock;
+/// - the runner ended by itself with a refusal, `usage`, which says that no authority vouches for the certificate and that nothing was sent, with the fix to see the cluster's address, its authority, whether its certificate has ended and the machine's clock;
 /// - the cluster hears nothing.
 #[test]
 fn a_cluster_that_is_not_believed_ends_a_runner_with_what_to_look_at() {
@@ -189,7 +189,7 @@ fn a_cluster_that_is_not_believed_ends_a_runner_with_what_to_look_at() {
     let stop = Stop::new(
         Code::Usage,
         "What answered is not believed to be the cluster, and nothing was sent to it: no authority that the cluster gives its pods vouches for its certificate.",
-        "See that `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT` in the runner's pod are the address of the cluster's own API, with nothing before it that shows a certificate of its own; that `/var/run/secrets/kubernetes.io/serviceaccount/ca.crt` there holds the authority that signed that API's certificate; and that the clock of the pod's machine is right. Then start the runner again.",
+        "See that `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT` in the runner's pod are the address of the cluster's own API, with nothing before it that shows a certificate of its own; that `/var/run/secrets/kubernetes.io/serviceaccount/ca.crt` there holds the authority that signed that API's certificate; that this certificate has not ended, and have it renewed if it has; and that the clock of the pod's machine is right. Then start the runner again.",
     );
     assert_eq!(ended, Finished::Refused(Box::new(stop)));
     assert_eq!(answering.heard(), "");

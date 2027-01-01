@@ -11,8 +11,8 @@ use client::Unbelieved;
 /// The cluster's own word for a name that nothing has.
 const NOT_FOUND: &str = "NotFound";
 
-/// What a person is to look at where what answers is not believed to be the cluster: each place that a cluster gives a pod its own address and authority by.
-const LOOK_AT: &str = "See that `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT` in the runner's pod are the address of the cluster's own API, with nothing before it that shows a certificate of its own; that `/var/run/secrets/kubernetes.io/serviceaccount/ca.crt` there holds the authority that signed that API's certificate; and that the clock of the pod's machine is right. Then start the runner again.";
+/// What a person is to look at where what answers is not believed to be the cluster: each place that a cluster gives a pod its own address and authority by, and what else a certificate is judged by.
+const LOOK_AT: &str = "See that `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT` in the runner's pod are the address of the cluster's own API, with nothing before it that shows a certificate of its own; that `/var/run/secrets/kubernetes.io/serviceaccount/ca.crt` there holds the authority that signed that API's certificate; that this certificate has not ended, and have it renewed if it has; and that the clock of the pod's machine is right. Then start the runner again.";
 
 /// Why a cluster did not do what it was asked, or did not say what it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
