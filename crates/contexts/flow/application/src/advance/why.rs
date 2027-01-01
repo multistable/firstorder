@@ -162,8 +162,8 @@ fn told(
         code: why.state.code().into(),
         says: why.state.says(),
         waits_on: why.state.waits_on().map(Into::into),
-        policy: why.rule.map(|rule| PolicyRow {
-            rule,
+        policy: why.key.map(|key| PolicyRow {
+            key,
             number: judging.policy,
         }),
         since: why.since,

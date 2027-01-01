@@ -228,7 +228,7 @@ fn a_closed_card_that_a_person_holds_with_its_no_untold_is_told_as_taken() {
 
     let held = of(looked_at()).taken();
     let why = held.why().unwrap();
-    assert_eq!((why.station, why.rule), (None, None));
+    assert_eq!((why.station, why.key), (None, None));
     let taken = (StateCode::Taken, Some(WaitsOn::Engineer), line(70, 4));
     assert_eq!(whole(&held), taken);
     let mut late = held.clone();

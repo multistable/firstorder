@@ -248,9 +248,9 @@ async fn a_card_that_waits_for_people_is_told_so_and_the_engine_waits_for_a_line
     }
     program.both.remove().await;
 
-    let expected = SCENES.map(|(code, _, whom, rule)| {
-        let policy = rule.map(|id| PolicyRow {
-            rule: id.to_owned(),
+    let expected = SCENES.map(|(code, _, whom, key)| {
+        let policy = key.map(|id| PolicyRow {
+            key: id.to_owned(),
             number: PolicyNumber::new(NonZeroU32::new(2).unwrap()),
         });
         (code, Some(whom), policy, Advanced::Waits { until: None })
@@ -379,17 +379,17 @@ async fn a_tag_of_a_teams_own_holds_a_cards_turns_and_is_told_as_what_holds_it()
     let card = program.waiting().await;
 
     program.tagged(card, "quarantined").await;
-    let rule = program.why(card).await.policy;
+    let row = program.why(card).await.policy;
     let mut seen = vec![program.told_then_advanced(card).await];
     program.untagged(card, "quarantined").await;
     seen.push(program.told_then_advanced(card).await);
     program.both.remove().await;
 
     let quarantined = PolicyRow {
-        rule: "quarantined".to_owned(),
+        key: "quarantined".to_owned(),
         number,
     };
-    assert_eq!(rule, Some(quarantined));
+    assert_eq!(row, Some(quarantined));
     let begins = Advanced::Turned(Turned::Began(reference(1, 1)));
     assert_eq!(
         seen,
