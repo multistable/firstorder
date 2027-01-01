@@ -36,6 +36,7 @@ const UNMET: &[Code] = &[
     Code::UnknownRule,
     Code::BadPolicy,
     Code::Drifted,
+    Code::SmokeFailed,
     Code::PlanShape,
     Code::PlanWithoutAim,
     Code::PlanWithoutProof,

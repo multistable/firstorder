@@ -17,13 +17,13 @@ use crate::asking::{Known, get, served};
 use crate::engine::at;
 
 /// Grace, who writes every line of a person's here.
-const GRACE: u128 = 0xa110;
+pub(super) const GRACE: u128 = 0xa110;
 
 /// Alan, the card's reporter.
-const ALAN: u128 = 3;
+pub(super) const ALAN: u128 = 3;
 
 /// Returns the line of the comment `n`, whose words are `body`: private and for `to`, or, where that is none, for everyone.
-fn comment(n: u128, to: Option<Addressee>, body: &str) -> Event {
+pub(super) fn comment(n: u128, to: Option<Addressee>, body: &str) -> Event {
     Event::CommentAdded(CommentAdded {
         comment: CommentId::numbered(n),
         reply_to: None,
@@ -153,8 +153,8 @@ async fn a_stopped_attempt_whose_card_holds_a_newer_programs_line_is_told_that_i
     assert_eq!(refusal(&over), not_live("stopped"));
 }
 
-/// Returns `token` as a newer program would have signed it for a session of the kind `kind`.
-fn of_kind(token: &str, kind: &str) -> String {
+/// Returns `token` as the program would have signed it for a session of the kind `kind`, one that only a newer program knows among them.
+pub(super) fn of_kind(token: &str, kind: &str) -> String {
     let parts: Vec<&str> = token.split('.').collect();
     let says = URL_SAFE_NO_PAD.decode(parts[1]).unwrap();
     let mut says: Value = serde_json::from_slice(&says).unwrap();
@@ -180,6 +180,6 @@ async fn a_turn_of_a_newer_programs_kind_is_told_no_card() {
     assert_eq!(refusal(&answer), (409, "newer_card", ""));
     assert_eq!(
         answer.1["error"]["message"],
-        "The turn is of the kind `review`, which a newer program started, and this one does not know what a turn of it reads."
+        "The turn is of the kind `review`, which a newer program started, and this one does not know what a turn of it may do."
     );
 }

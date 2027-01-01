@@ -208,7 +208,7 @@ async fn a_lost_turns_card_is_handed_on_once_and_moves_where_the_board_offers_it
         [handed_on.clone(), waits.clone(), handed_on, waits]
     );
     let line = Event::CardHandedOn(CardHandedOn {
-        reason: "The card's last turn was lost: its attempts failed too many times.".to_owned(),
+        reason: "The card's agents were lost too many times.".to_owned(),
     });
     let moved = Event::CardMoved(CardMoved {
         from: Open::Known(Role::Working),

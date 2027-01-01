@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's rules, as pure functions: how a card's log folds into its run, how much of every budget above it a turn may spend, where a turn's attempt is, whether it is live and what the loss of an attempt makes of its turn, which line (of the log) each thing that happens to a turn writes, what a pool's call makes of its attempts and of the offers (of an attempt) that wait for its slots, when a claim lapses and a turn reaches its limit, which lines (of the log) are news, the step that a card's run, its situation and the time decide next, with its reason, and what the attempts that the store keeps make of it, when a card's pulls are read again, what a try makes of an effect (an act owed outside), and when what fails is tried again. Beside them stand the values that the flow keeps of a pool, of an attempt, of an effect and of an organisation's pause.
+//! The flow's rules, as pure functions: how a card's log folds into its run, how much of every budget above it a turn may spend, where a turn's attempt is, whether it is live and what the loss of an attempt makes of its turn, which line (of the log) each thing that happens to a turn writes, what a pool's call makes of its attempts and of the offers (of an attempt) that wait for its slots, when a claim lapses and a turn reaches its limit, which lines (of the log) are news, the step that a card's run, its situation and the time decide next, with its reason, and what the attempts that the store keeps make of it, why a card waits, on whom and since when, told from that same decision, when a card's pulls are read again, what a try makes of an effect (an act owed outside), and when what fails is tried again. Beside them stand the values that the flow keeps of a pool, of an attempt, of an effect and of an organisation's pause.
 //!
 //! Nothing here reads a clock, the network, a file or randomness: every fact comes as a value, and what a turn did comes from its card's log.
 
@@ -30,12 +30,15 @@ pub use loss::{AfterLoss, counts, judge_loss};
 pub use news::{GATHERS_AT_MOST_SECONDS, GATHERS_FOR_SECONDS, News, Wake, news};
 pub use pool::{
     ClaimedAttempt, GoneAttempt, JudgedClaim, KeptPool, LAPSES_AFTER_MINUTES, Listing, Pause, Pool,
-    Proof, Runner, Slots, free_slots, judge_claim, lapses_at,
+    Proof, Runner, SILENT_AFTER_MINUTES, Slots, free_slots, judge_claim, lapses_at,
 };
 pub use run::{Follow, Follows, Owed, Run, fold};
 pub use session::Session;
 pub use share::{Balance, Balances, Level, Share, allowance, share};
-pub use situation::{Decided, Gate, Reason, Situation};
+pub use situation::{
+    AgentState, AskedOf, CardState, Decided, Detail, Gate, HandedOnFor, Known, Logged, PoolHeard,
+    Reason, Situation, Unlogged, Unsaid, Why, why,
+};
 pub use step::{JudgedStep, Judgement, Step, judge, judge_step};
 pub use turn::{
     Ended, GoneLine, Phase, Running, StopLine, TURN_MINUTES, Turn, claim_line, ended_line,

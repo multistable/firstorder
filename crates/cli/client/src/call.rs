@@ -36,6 +36,11 @@ pub enum Call<'a> {
         /// The card, by its id or its key.
         card: &'a str,
     },
+    /// Reads why the card waits that `card` names, by its id or its key.
+    Why {
+        /// The card, by its id or its key.
+        card: &'a str,
+    },
     /// Reads a page of the list of the open cards, with the counts beside it.
     List {
         /// What narrows the list.
@@ -116,6 +121,9 @@ impl Call<'_> {
     pub(crate) fn again(&self) -> String {
         match *self {
             Self::Read { card: _ } => "Read the card again once the server answers.".to_owned(),
+            Self::Why { card: _ } => {
+                "Ask again why the card waits once the server answers.".to_owned()
+            }
             Self::List {
                 filter: _,
                 after: _,

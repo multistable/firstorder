@@ -12,7 +12,7 @@ use crate::{Code, Refusal};
 /// What `report` takes: how the turn goes, as its turn host says it at least once a minute.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ReportCall {
-    /// What the turn does now. Absent where its agent has noted nothing yet, and then what an earlier report said stands.
+    /// What the turn does now. Absent where its agent has noted nothing yet, and then what an earlier report said stands, as it does where these words hold a credential: those are kept nowhere, and the rest of the report is taken.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub doing: Option<Doing>,
     /// What this attempt alone has spent so far, and nothing of what the turn's attempts before it had.

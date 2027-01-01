@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT actors.email, (extract(epoch FROM tokens.ends) * 1000000)::bigint AS \"ends!\"\n            FROM tokens\n            JOIN actors ON actors.org = tokens.org AND actors.id = tokens.actor\n            WHERE tokens.org = $1::text AND tokens.hash = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "actors",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "ends!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "47106f2659b2977430d623c647ec6e1dffebf257217c2d6c7a917ab41196fc39"
+}

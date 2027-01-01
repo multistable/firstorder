@@ -81,9 +81,15 @@ impl Step {
     fn refusal(self, endpoint: &Endpoint) -> Option<(&'static str, &'static str)> {
         let names = |part: &str| endpoint.address.path.contains(part);
         let (says, has) = match self {
-            Self::Path => (("422 bad_request", "is no text of UTF-8"), true),
+            Self::Path => (
+                ("422 bad_request", "is no text of UTF-8"),
+                endpoint.names_its_organisation(),
+            ),
             Self::Token => (("401 not_signed_in", "shows no token of ours"), true),
-            Self::Organisation => (("404 no_organisation", "names no organisation"), true),
+            Self::Organisation => (
+                ("404 no_organisation", "names no organisation"),
+                endpoint.names_its_organisation(),
+            ),
             Self::Pool => match endpoint.takes {
                 Takes::Make(_) => (("422 bad_ref", "is no object's id"), names("{pool}")),
                 Takes::Nothing | Takes::Command(_) | Takes::Call(_) | Takes::Delivery => {
@@ -161,7 +167,7 @@ fn read(answer: &str) -> (String, String) {
 /// - `deliveries.receive` alone is left out, since it takes no token;
 /// - each is refused for the step that comes first, by that step's status, code and sentence;
 /// - the program asks for the body of the one that breaks the last step alone, and of no other;
-/// - the endpoint that sends a command to a card and the one that makes a pool take nine of the twelve steps, each that a pool's runner (of a pool) calls takes seven, and so do a turn host's report and its end, the read of a turn's card takes five, and the read of the settings takes four.
+/// - the endpoint by which a turn sends a command takes ten of the twelve steps, the one that sends a command to a card and the one that makes a pool take nine, each that a pool's runner (of a pool) calls takes seven, and so do a turn host's report and its end, the read of a turn's card takes five, the read of the settings takes four, and the read of who calls takes two, the text of its token and whose that is, since its path names nothing.
 #[tokio::test]
 async fn every_endpoint_refuses_a_request_for_the_first_step_that_it_breaks() {
     let test = fresh().await;
@@ -226,6 +232,7 @@ async fn every_endpoint_refuses_a_request_for_the_first_step_that_it_breaks() {
     let left_out: Vec<String> = left_out.iter().map(|row| row.name()).collect();
     assert_eq!(left_out, ["deliveries.receive"]);
     for held in [
+        ("turns.comment", 10),
         ("cards.comment", 9),
         ("pools.make", 9),
         ("pools.runner-claim", 7),
@@ -233,6 +240,7 @@ async fn every_endpoint_refuses_a_request_for_the_first_step_that_it_breaks() {
         ("turns.end", 7),
         ("turns.card", 5),
         ("settings.read", 4),
+        ("caller.read", 2),
     ] {
         assert!(taken.contains(&(held.0.to_owned(), held.1)), "{taken:?}");
     }

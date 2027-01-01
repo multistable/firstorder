@@ -38,7 +38,7 @@ impl Shown {
     /// Returns the one that an endpoint takes that asks `asks` of its caller, and none for the one that a forge calls.
     fn to(&self, asks: Asks) -> Option<&str> {
         match asks {
-            Asks::Permission(_) | Asks::Connector => Some(&self.laptop),
+            Asks::Permission(_) | Asks::Connector | Asks::Themselves => Some(&self.laptop),
             Asks::Pool => Some(&self.pool),
             Asks::Attempt => Some(&self.attempt),
             Asks::Signature => None,

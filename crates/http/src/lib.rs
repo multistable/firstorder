@@ -4,7 +4,7 @@
 //! Each endpoint reads a request in one order, and the first step that the request breaks refuses it:
 //!
 //! 1. its path, whose parts are each text once its percent-encoding is read: [`unread`] answers one whose parts are not;
-//! 2. the one credential that it shows, which [`shown`] returns, a token or a browser's sign-in, by its text: of a browser's, that the request comes from a page of the program's own; that the credential is one of ours, of a type that the endpoint takes; and then that it is of the organisation that the path names;
+//! 2. the one credential that it shows, which [`shown`] returns, a token or a browser's sign-in, by its text: of a browser's, that the request comes from a page of the program's own; that the credential is one of ours, of a type that the endpoint takes; and then that it is of the organisation that the path names, but at the one endpoint that takes a credential and whose path names none, which answers for the credential's own;
 //! 3. a part of its path that decides whether the credential opens the endpoint, as the id of a pool does, which the making of that pool reads here too, and as the card and the turn of a turn host's request do;
 //! 4. whose the credential is, or, of a token that nothing keeps, whether it has ended, which is the first thing that a store is asked: where it did not say, a context whose caller is told what to send again refuses in its own words, and [`not_looked_up`] is the refusal of a context that has none of its own there;
 //! 5. what the request asks: its command's name, its key, that it makes an object, by [`makes`], and what its query holds, by [`query`], which takes each name that the endpoint reads, a [`Named`], once at the most, and no other;
@@ -31,8 +31,8 @@ mod read;
 pub mod testing;
 
 pub use answer::{
-    Asked, ELSEWHERE, REPORT, Stop, answered, bug, lines, not_looked_up, nowhere, refused,
-    signed_in_as_nobody, unread, unstored,
+    Asked, ELSEWHERE, NOT_SIGNED_IN, REPORT, Stop, TOKEN_ENDED, answered, bug, lines,
+    not_looked_up, nowhere, refused, signed_in_as_nobody, unread, unstored,
 };
 pub use browser::{Cookie, PublicAddress, from_our_page};
 pub use credential::{Browser, Shown, shown, shows_nothing};

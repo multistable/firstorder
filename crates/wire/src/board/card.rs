@@ -164,7 +164,7 @@ pub struct Create {
     /// The board to create it on. Absent where its caller sees one board alone, to which it then goes: where they see none, or several, a create that names none is refused.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub board: Option<BoardId>,
-    /// The card that it grows out of, which passes its reporter and its place to it where its caller may read that card, and else nothing, as a card that is not there. Absent where it grows out of none.
+    /// The card that it grows out of, which passes its reporter and its place to it where its caller may read that card, and else nothing, as a card that is not there. Absent where it grows out of none. A card that a turn creates takes its reporter and its owner from the turn's own card, whatever this names.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub from: Option<CardId>,
     /// Whether the caller takes it at once, so that no agent starts on it. Absent where they do not.

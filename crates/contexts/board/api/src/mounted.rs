@@ -15,7 +15,8 @@ use board_application::{
     token_at,
 };
 use firstorder_http::{
-    Asked, PublicAddress, Shown, endpoint, shown, shows_nothing, signed_in_as_nobody, whole,
+    Asked, NOT_SIGNED_IN, PublicAddress, Shown, endpoint, shown, shows_nothing,
+    signed_in_as_nobody, whole,
 };
 use serde::de::DeserializeOwned;
 use wire::access::{Caller, OrganisationId};
@@ -25,7 +26,7 @@ use wire::endpoints::{
 };
 
 use crate::Stores;
-use crate::answer::{NOT_SIGNED_IN, Stop, doing};
+use crate::answer::{Stop, doing};
 
 /// Returns the endpoint at `at` alone, as [`endpoint`] mounts one: `name` says which command it asks for, by what its path names, and `work` is given what was asked, what the path names and the request. The work runs to its end, as [`whole`] says, and what it refuses is answered with the fix that the refusal has at this endpoint.
 pub(crate) fn mounted<P, N, F, W>(at: Address, name: N, work: W) -> Router

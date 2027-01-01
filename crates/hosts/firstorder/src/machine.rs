@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the host takes from the machine that it runs on, each in one place: a runtime for the parts that wait on a socket, and the bytes that the host itself draws at random, with the ids made of them, each refused `bug` where the machine does not give it; and the folders of the person who runs the program, each of which may be missing. A file that others may not read, or not write, is read in [`private`]. The salts of the log's lines are drawn elsewhere, by the board's store as it appends each line.
+//! What the host takes from the machine that it runs on, each in one place: a runtime for the parts that wait on a socket, the clock by which a command rests, until a signal asks it to end, and the bytes that the host itself draws at random, with the ids made of them, each refused `bug` where the machine does not give it; and the folders of the person who runs the program, each of which may be missing. A file that others may not read, or not write, is read in [`private`]. The salts of the log's lines are drawn elsewhere, by the board's store as it appends each line.
 
 pub(crate) mod private;
 
 use std::ffi::OsString;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::str::FromStr;
+use std::time::Duration;
 
-use cli::Refused;
+use cli::{Pace, Refused, Rested, Timer};
 use tokio::runtime::{Builder, Runtime};
+use tokio::time::{Instant, sleep};
+
+use crate::serve::signals;
 
 /// The folders of the person who runs the program, as the variables of its environment name them. Each is a path from the root: a variable that is not set, is empty or holds a relative path names none, as the specification of the base folders says of its own, so that no file of theirs is looked for below the working folder. [`Homes::read`] makes the value, and nothing else reads those variables.
 #[derive(Default)]
@@ -52,6 +57,57 @@ pub(crate) fn runtime(mut builder: Builder) -> Result<Runtime, Box<Refused>> {
         .enable_all()
         .build()
         .map_err(|error| Refused::bug(&format!("The runtime did not start: {error}.")))
+}
+
+/// The machine's clock, by which `smoke` rests between its calls, and the two signals that ask the program to end, which it hears from then on.
+pub(crate) struct Clock;
+
+impl Pace for Clock {
+    /// Takes the two signals on a runtime of the command's own, since the command waits on nothing else, and notes the time.
+    fn begin(&self) -> Result<Box<dyn Timer>, Box<Refused>> {
+        let runtime = runtime(Builder::new_current_thread())?;
+        let entered = runtime.enter();
+        let (asked, began) = (signals()?, Instant::now());
+        drop(entered);
+        Ok(Box::new(Counting {
+            runtime,
+            began,
+            asked: Some(Box::pin(asked)),
+        }))
+    }
+}
+
+/// The time of one command, counted since [`Clock`] began it.
+struct Counting {
+    /// What the rests wait on.
+    runtime: Runtime,
+    /// When the command began.
+    began: Instant,
+    /// What ends once a signal asks the program to end; none once one did.
+    asked: Option<Pin<Box<dyn Future<Output = ()> + Send>>>,
+}
+
+impl Timer for Counting {
+    fn passed(&self) -> Duration {
+        self.began.elapsed()
+    }
+
+    fn rest(&mut self, time: Duration) -> Rested {
+        let Some(asked) = &mut self.asked else {
+            return Rested::Interrupted;
+        };
+        let rested = self.runtime.block_on(async {
+            tokio::select! {
+                biased;
+                () = asked => Rested::Interrupted,
+                () = sleep(time) => Rested::Whole,
+            }
+        });
+        if rested == Rested::Interrupted {
+            self.asked = None;
+        }
+        rested
+    }
 }
 
 /// Returns `N` bytes drawn at random by the system.

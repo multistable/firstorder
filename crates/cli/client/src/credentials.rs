@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Where the server is and the token that calls it: both from the program's environment, or both from the credentials file, and never one of each, so that a token goes only to the address that it came with; and the organisation whose endpoints are called, read from the token's own text, so that neither goes with another's. A caller that has both already, as a pool's runner, gives them as values.
+//! Where the server is and the token that calls it: both from the program's environment, or both from the credentials file, and never one of each, so that a token goes only to the address that it came with; and the organisation whose endpoints are called, read from the token's own text, so that neither goes with another's. The token of a turn's attempt comes from a file that the environment names, as `turn.rs` says. A caller that has both already, as a pool's runner, gives them as values.
 
 use std::ffi::OsString;
 use std::fmt::{self, Debug, Formatter};
@@ -27,7 +27,7 @@ const WRITES: &str = "`firstorder up` in a git repository";
 /// Where the server's address and the token were found.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Source {
-    /// In [`URL_VARIABLE`] and [`TOKEN_VARIABLE`].
+    /// In [`URL_VARIABLE`], and in [`TOKEN_VARIABLE`] or, of a turn's attempt, in the file that [`TOKEN_FILE_VARIABLE`](crate::TOKEN_FILE_VARIABLE) names.
     Variables,
     /// In the credentials file at this path.
     File(String),
@@ -325,13 +325,13 @@ pub(crate) fn asked_for(place: &str) -> String {
 
 /// A value that a place holds, with what a refusal of it says of that place.
 #[derive(Clone, Copy)]
-struct Held<'a, T> {
+pub(crate) struct Held<'a, T> {
     /// The value.
-    value: T,
+    pub(crate) value: T,
     /// The place, as a refusal names it: a variable, or the credentials file at its path.
-    whence: &'a str,
+    pub(crate) whence: &'a str,
     /// What to do in that place about a value that is refused.
-    fix: &'a str,
+    pub(crate) fix: &'a str,
 }
 
 /// Returns the server at `address`, called with `token`, both found in `source`: the one judgement of an address and a token, whichever place holds them. The address is judged first, since a token goes only to the address that it came with, and so a token that its place could not give is told only once the address is one.
@@ -339,7 +339,7 @@ struct Held<'a, T> {
 /// # Errors
 ///
 /// `usage` for an address that is not one, or that would carry a token in the clear, as [`address`](self::address) reads it; then what `token` holds in a token's place; then `usage` for a token that no header can carry, and for one whose text names no organisation. Each names its own place.
-fn judged(
+pub(crate) fn judged(
     address: Held<'_, &str>,
     token: Held<'_, Result<String, Stop>>,
     source: Source,

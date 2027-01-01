@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An organisation's making: its row, the platform's actor and its first member, in one unit, once; and never again where it was removed.
+//! An organisation's making: its row, the platform's actor, its agents' and its first member, in one unit, once; and never again where it was removed.
 
 use std::slice;
 use std::str::FromStr;
@@ -9,8 +9,7 @@ use access_ports::suite::Stores;
 use firstorder_access_application::{
     Failure, Founders, Made, NewOrganisation, Store, give_first_admin, make_organisation,
 };
-use wire::access::{At, GrantGiven, GrantId, To};
-use wire::board::ActorId;
+use wire::access::{At, GrantGiven, GrantId, Kind, To};
 use wire::policy;
 
 use crate::given::{actor, address, ours};
@@ -20,15 +19,17 @@ fn new(first: &str) -> NewOrganisation {
     NewOrganisation::new(&policy::Email::from_str(first).unwrap())
 }
 
-/// Returns the platform's actor numbered `platform` and the first member's numbered `first`.
+/// Returns the platform's actor numbered `platform` and the first member's numbered `first`, with the builds' numbered 100 more than the platform's, and the investigations' 100 more than the member's.
 fn founders(platform: u8, first: u8) -> Founders {
     Founders {
         platform: actor(platform),
         first: actor(first),
+        build: actor(100 + platform),
+        investigate: actor(100 + first),
     }
 }
 
-/// Makes the tests' organisation as `new` on `empty`, with `ids`, in a unit of its own, which it finishes where the organisation was made; returns what became of it, with the two actors.
+/// Makes the tests' organisation as `new` on `empty`, with `ids`, in a unit of its own, which it finishes where the organisation was made; returns what became of it, with its actors.
 async fn made(
     empty: &Empty,
     new: &NewOrganisation,
@@ -46,26 +47,36 @@ async fn made(
     }
 }
 
-/// Returns the platform's actor and Grace's, as the store keeps them, each asked with an id that it keeps already or with one that no test gives, in a unit that is dropped.
-async fn kept(empty: &Empty) -> (ActorId, ActorId) {
+/// Returns the platform's actor, the two kinds of agents' and Grace's, as the store keeps them, each asked with an id that it keeps already or with one that no test gives, in a unit that is dropped.
+async fn kept(empty: &Empty) -> Founders {
     let store = empty.store_of(&ours());
     let unit = empty.begin_now(&ours()).await.unwrap();
     let (unit, platform) = store.platform(unit, actor(90)).await.unwrap();
-    let (_, grace) = store
+    let (unit, build) = store.agent(unit, Kind::Build, actor(92)).await.unwrap();
+    let (unit, investigate) = store
+        .agent(unit, Kind::Investigate, actor(93))
+        .await
+        .unwrap();
+    let (_, first) = store
         .actor(unit, &address("grace@example.com"), actor(91))
         .await
         .unwrap();
-    (platform, grace)
+    Founders {
+        platform,
+        first,
+        build,
+        investigate,
+    }
 }
 
-/// An organisation is made once, with the platform's actor and the person named first in it, and a later making of its id writes nothing.
+/// An organisation is made once, with the platform's actor, one of the agents of each kind (of session) and the person named first in it, and a later making of its id writes nothing.
 ///
-/// Scenario: on an empty database, `test` is made with Grace named first, the platform's id 1 and Grace's 2; it is then made again, with the ids 3 and 4.
+/// Scenario: on an empty database, `test` is made with Grace named first, the platform's id 1, Grace's 2, the builds' 101 and the investigations' 102; it is then made again, with the ids 3, 4, 103 and 104.
 ///
 /// Expected behavior:
-/// - the first making is new, with the platform's actor 1 and Grace's 2;
+/// - the first making is new, with each actor of the first ids;
 /// - the second finds it kept;
-/// - the store keeps the platform as the actor 1 and Grace as the actor 2, and Grace as the one member of `test`.
+/// - the store keeps each actor by its first id, and Grace as the one member of `test`.
 #[tokio::test]
 async fn an_organisation_is_made_once_with_the_platform_and_its_first_member() {
     let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
@@ -81,7 +92,7 @@ async fn an_organisation_is_made_once_with_the_platform_and_its_first_member() {
 
     assert_eq!(first, Made::New(founders(1, 2)));
     assert_eq!(again, Made::Kept);
-    assert_eq!(actors, (actor(1), actor(2)));
+    assert_eq!(actors, founders(1, 2));
 }
 
 /// The person named first in a new organisation holds the role `admin` at the organisation, by a grant kept with it, though nobody there could give one.
@@ -122,7 +133,7 @@ async fn the_first_member_holds_admin_by_a_grant_kept_with_the_organisation() {
     assert!(platforms.is_empty(), "{platforms:?}");
 }
 
-/// An organisation whose first rows fail keeps none of them: its row, the platform's actor and its member are kept together, or not at all.
+/// An organisation whose first rows fail keeps none of them: its row, its actors and its member are kept together, or not at all.
 ///
 /// Scenario: on an empty database, Ada's actor is kept as the id 2; `test` is made with Grace named first, the platform's id 1 and Grace's 2, which Ada holds; it is then made with the ids 5 and 6.
 ///

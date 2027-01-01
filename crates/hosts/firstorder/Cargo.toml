@@ -125,6 +125,12 @@ flow-domain.workspace = true
 # Each refusal's fix that a test of an endpoint reads is held to what is true at both doors.
 firstorder-http = { workspace = true, features = ["testing"] }
 runner = { workspace = true, features = ["testing"] }
+# A test holds the forms for which a command is refused, each of the list's, to the rules that
+# redact a transcript.
+credential-text.workspace = true
+# Those rules. By its path, since no crate's code imports it: the first whose code does gives it a line
+# under `[workspace.dependencies]`, and this one becomes `sessions.workspace = true`.
+sessions = { package = "firstorder-sessions", path = "../../mechanisms/sessions" }
 # The unit tests of `up` start its Postgres from the crate's stand-ins, and those of a real one
 # from its maker's build, which they reach as the program reaches its database.
 postgres-server = { package = "firstorder-postgres-server", path = "../../utils/postgres-server", features = ["testing"] }

@@ -37,6 +37,8 @@ pub(crate) struct Asked {
     pub(crate) asks: Asks,
     /// The credentials that open the endpoint, as its row says.
     pub(crate) opened_by: &'static [Credential],
+    /// Whether the path names an organisation, as the row says: where it does not, the endpoint answers for the one that the credential is of, whichever it is.
+    pub(crate) names_its_organisation: bool,
     /// The method.
     pub(crate) method: String,
     /// The path, with nothing left to fill.
@@ -112,6 +114,7 @@ pub(crate) fn asked_of(org: &str, endpoint: &Endpoint) -> Result<Asked, String> 
         name,
         asks: endpoint.asks,
         opened_by: endpoint.opened_by,
+        names_its_organisation: endpoint.names_its_organisation(),
         method: method.to_owned(),
         path,
         takes: endpoint.takes,

@@ -7,11 +7,12 @@ use firstorder_wire::{Generated, Listing, Sample, generated};
 use serde_json::{Value, json};
 
 use crate::contracts::{
-    API, ASK_VIEW, ASKS_PAGE, ATTEMPT_ARRIVALS, AUTOMATION_CREATE, BOARDS, CARD_VIEW, CARDS_PAGE,
-    COMMANDS, COMMITTED, DELIVERIES, DELIVERY_ARRIVAL, DESCRIBE, DEV_CASES, DEV_READ, DEV_REPLAY,
-    EVENTS, FEED, FEED_PAGE, LISTING, MIGRATE, ORG_CREATE, ORG_INVITE, ORG_LIST, ORGANISATION_ID,
-    PERMISSION_LIST, PERMISSIONS, PLAN, POLICY, POLICY_CHECK, POOL_RUNNER, POOLS, READY, RECEIPT,
-    REFUSAL, SERVE, SERVE_SAYINGS, SETTINGS, TAGS, TURN_HOST, UP, WORK_ORDER, admits, schema,
+    API, ASK_VIEW, ASKS_PAGE, ATTEMPT_ARRIVALS, AUTOMATION_CREATE, BOARDS, CALLER, CARD_VIEW,
+    CARD_WHY, CARDS_PAGE, COMMANDS, COMMITTED, DELIVERIES, DELIVERY_ARRIVAL, DESCRIBE, DEV_CASES,
+    DEV_READ, DEV_REPLAY, EVENTS, FEED, FEED_PAGE, LISTING, MIGRATE, ORG_CREATE, ORG_INVITE,
+    ORG_LIST, ORGANISATION_ID, PERMISSION_LIST, PERMISSIONS, PLAN, POLICY, POLICY_CHECK,
+    POOL_RUNNER, POOLS, READY, RECEIPT, REFUSAL, SERVE, SERVE_SAYINGS, SETTINGS, SKILL_INSTALL,
+    SKILL_SHOW, SMOKE, TAGS, TURN_HOST, UP, WORK_ORDER, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -66,6 +67,8 @@ fn each_committed_contract_is_what_its_type_writes() {
     let committed = [
         ("contracts/describe.json", DESCRIBE),
         ("contracts/listing.json", LISTING),
+        ("contracts/skill-show.json", SKILL_SHOW),
+        ("contracts/skill-install.json", SKILL_INSTALL),
         ("contracts/dev-cases.json", DEV_CASES),
         ("contracts/dev-read.json", DEV_READ),
         ("contracts/events.json", EVENTS),
@@ -75,8 +78,10 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/serve.json", SERVE),
         ("contracts/serve-sayings.json", SERVE_SAYINGS),
         ("contracts/up.json", UP),
+        ("contracts/smoke.json", SMOKE),
         ("contracts/ready.json", READY),
         ("contracts/card-view.json", CARD_VIEW),
+        ("contracts/card-why.json", CARD_WHY),
         ("contracts/cards-page.json", CARDS_PAGE),
         ("contracts/asks-page.json", ASKS_PAGE),
         ("contracts/ask-view.json", ASK_VIEW),
@@ -90,6 +95,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/org-list.json", ORG_LIST),
         ("contracts/automation-create.json", AUTOMATION_CREATE),
         ("contracts/organisation-id.json", ORGANISATION_ID),
+        ("contracts/caller.json", CALLER),
         ("contracts/permissions.json", PERMISSIONS),
         ("contracts/permission-list.json", PERMISSION_LIST),
         ("contracts/policy.json", POLICY),
@@ -293,7 +299,7 @@ fn line_at(field: &str, n: u64) -> Value {
 ///
 /// Expected behavior:
 /// - in the events', the commands', the receipt's, `serve`'s sayings', the plan's, a work order's, an attempt's arrivals', the API's and the refusal's contracts, each whole number has a least and a greatest, and no greatest is past 2^53 − 1;
-/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' four, a page's of the cards and one of the asks, an ask's, a board's as an object, the settings', the tags', a pool's calls', a turn host's, a pool's as an object, `dev replay`, the listing, `permission list`, `feed`, the whole policy's and what the forge is answered of a delivery, only the scalar's number has neither;
+/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' four, a page's of the cards and one of the asks, an ask's, a board's as an object, the settings', the tags', a pool's calls', a turn host's, a pool's as an object, `dev replay`, the listing, `permission list`, `feed`, the whole policy's, `smoke`'s and what the forge is answered of a delivery, only the scalar's number has neither;
 /// - each planted number is found.
 #[test]
 fn each_whole_number_in_a_contract_is_bounded() {
@@ -332,6 +338,7 @@ fn each_whole_number_in_a_contract_is_bounded() {
         TAGS,
         POLICY,
         TURN_HOST,
+        SMOKE,
         DELIVERIES,
     ]
     .map(schema);
@@ -350,10 +357,8 @@ fn each_whole_number_in_a_contract_is_bounded() {
         contracts().map(past_exact).collect::<Vec<_>>(),
         vec![Vec::<String>::new(); contracts().count()]
     );
-    assert_eq!(
-        unbounded(&planted),
-        ["/$defs/accept/properties/brief_revision"]
-    );
+    let accepts = "/$defs/accept/properties/brief_revision";
+    assert_eq!(unbounded(&planted), [accepts]);
     assert_eq!(past_exact(&wide), ["/$defs/Seq"]);
 }
 

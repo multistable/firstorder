@@ -123,6 +123,8 @@ pub enum Code {
     BadRequest,
     /// A text of the request's body holds a NUL character, which the program's store keeps in no text.
     HoldsNul,
+    /// A text of a command, or its key, reads as holding a credential, whoever sent it: a token of this program's, or one of the other forms that the program knows. The command is not taken, and nothing of it is written. `details` says where each stands and of which form it is, and never what stands there.
+    Leak,
     /// The command is given no key, or one that is not a key: 1 to 255 characters of visible ASCII.
     BadKey,
     /// A line of input is no recorded case: it is no JSON, names no rule, or holds a value that its rule cannot read, or one by reference.
@@ -133,6 +135,8 @@ pub enum Code {
     BadPolicy,
     /// A card as kept differs from the fold of its lines, so what the store keeps of it is not what its log says; or the chain of a log is broken, so the log is not as it was written. `details` names each such card by its organisation and its id, and each such log by its organisation, the first line where its chain is broken and how, beside the replay's counts.
     Drifted,
+    /// The walk of the card that `smoke` created is not whole. `reason` says why: the step whose line did not come in its time, `created`, `begun`, `claimed`, `started`, `ended` or `closed`; or `other_pool`, where another pool claimed the attempt, `lost`, where the attempt was lost, `ended_otherwise`, where the turn ended and not completed, `spent`, where it spent something, or `interrupted`, where a signal stopped the command. `details` says how far the walk came, and by which line the card was closed.
+    SmokeFailed,
     /// The text does not read as a plan: it holds a key that a plan does not hold, a card's headline or acceptance block among them, a value of the wrong form, or a shape of a brief other than the second; or the plan names one id twice. `details` says where.
     PlanShape,
     /// The plan says no aim: what will be true when its project is done.
@@ -233,11 +237,13 @@ impl Code {
         Self::BadRef,
         Self::BadRequest,
         Self::HoldsNul,
+        Self::Leak,
         Self::BadKey,
         Self::NotACase,
         Self::UnknownRule,
         Self::BadPolicy,
         Self::Drifted,
+        Self::SmokeFailed,
         Self::PlanShape,
         Self::PlanWithoutAim,
         Self::PlanWithoutProof,
@@ -319,11 +325,13 @@ impl Code {
             | Self::BadRef
             | Self::BadRequest
             | Self::HoldsNul
+            | Self::Leak
             | Self::BadKey
             | Self::NotACase
             | Self::UnknownRule
             | Self::BadPolicy
             | Self::Drifted
+            | Self::SmokeFailed
             | Self::PlanShape
             | Self::PlanWithoutAim
             | Self::PlanWithoutProof
@@ -358,16 +366,6 @@ impl Code {
 }
 
 impl Grows for Code {}
-
-/// A code read where this program knows it equals that code, and one that a newer program wrote equals none.
-impl PartialEq<Code> for Open<Code> {
-    fn eq(&self, code: &Code) -> bool {
-        match self {
-            Self::Known(known) => known == code,
-            Self::Unknown(_) => false,
-        }
-    }
-}
 
 /// One failure. Its class and whether to retry follow from its code, and are never said apart from it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]

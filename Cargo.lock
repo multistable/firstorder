@@ -1156,6 +1156,7 @@ dependencies = [
  "firstorder-board-ports",
  "firstorder-cli",
  "firstorder-client",
+ "firstorder-credential-text",
  "firstorder-diffs",
  "firstorder-flow-api",
  "firstorder-flow-application",
@@ -1173,6 +1174,7 @@ dependencies = [
  "firstorder-pg",
  "firstorder-postgres-server",
  "firstorder-runner",
+ "firstorder-sessions",
  "firstorder-turn",
  "firstorder-wire",
  "getrandom 0.4.3",
@@ -1315,6 +1317,7 @@ dependencies = [
  "firstorder-board-domain",
  "firstorder-board-infrastructure",
  "firstorder-board-ports",
+ "firstorder-credential-text",
  "firstorder-hidden-text",
  "firstorder-wire",
  "proptest",
@@ -1322,6 +1325,8 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -1372,8 +1377,10 @@ dependencies = [
  "firstorder-cli",
  "firstorder-client",
  "firstorder-wire",
+ "hex",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "strsim",
 ]
 
@@ -1381,6 +1388,7 @@ dependencies = [
 name = "firstorder-client"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "base64 0.23.1",
  "firstorder-client",
  "firstorder-wire",
  "rustls",
@@ -1390,6 +1398,10 @@ dependencies = [
  "sha2 0.11.3",
  "ureq",
 ]
+
+[[package]]
+name = "firstorder-credential-text"
+version = "0.1.0-alpha.1"
 
 [[package]]
 name = "firstorder-diffs"
