@@ -257,7 +257,7 @@ fn a_red_commit_and_a_conflict_are_each_told_once_a_commit() {
 
 /// What a word says decides what it is, and who gave it decides whether it wakes the card's agent, rides or is told to nobody.
 ///
-/// Scenario: each sort of word stands alone on a pull, of which nothing was told: a comment; and a review that approves, one that asks for changes, one in words alone and one that was taken back, each with nothing in a thread and with a comment there numbered 70. Each is given by the program's own account; by `ada`, who may write; by `mallory`, a person who may not; by another bot; and by an account that the forge does not name.
+/// Scenario: each sort of word stands alone on a pull, of which nothing was told: a comment; and a review that approves, one that asks for changes, one in words alone and one that was taken back, each with nothing in a thread and with a comment there numbered 70. Each is given by the program's own account; by `ada`, who may write; by `mallory`, a person who may not; by another bot, whose login is `ada` too; by a person whose login is the program's; and by an account that the forge does not name.
 ///
 /// Expected behavior:
 /// - of the program's own account, none is news;

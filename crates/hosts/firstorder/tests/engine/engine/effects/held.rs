@@ -19,9 +19,9 @@ pub(super) struct Held {
     /// What it answers.
     answers: Scripted,
     /// Told once it is asked.
-    asked: Arc<Notify>,
+    pub(super) asked: Arc<Notify>,
     /// Told once it may answer.
-    let_go: Arc<Notify>,
+    pub(super) let_go: Arc<Notify>,
 }
 
 impl Held {
