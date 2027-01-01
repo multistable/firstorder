@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! GitHub's pull, planted with each value that the adapter reads apart, and with what it cannot read.
 
+use firstorder_landing_infrastructure::GitHub;
+use landing_ports::Forge;
 use serde_json::{Value, json};
 use wire::landing::{Account, ForgeFailure, PullFound, PullState};
 use wiremock::ResponseTemplate;
@@ -66,7 +68,7 @@ async fn each_field_that_the_adapter_reads_is_read_apart() {
 
 /// An answer that the adapter cannot read whole is unreadable, never read as a pull that it is not.
 ///
-/// Scenario: the stand-in answers 200 with the recorded open pull planted: with a state that GitHub does not write, `locked`; open and merged at once; merged with no commit of its merge; with an author of the type `Organization`; with no `draft`; with its branch's repository left out, and its text, each of which GitHub writes as null where there is none; with a latest commit that is no commit's id; and then with its text cut off halfway, and with a body that is no JSON.
+/// Scenario: one forge asks for a pull at a time, and the stand-in answers each 200 with the recorded open pull planted: with a state that GitHub does not write, `locked`; open and merged at once; merged with no commit of its merge; with an author of the type `Organization`; with no `draft`; with its branch's repository left out, and its text, each of which GitHub writes as null where there is none; with a latest commit that is no commit's id; and then with its text cut off halfway, and with a body that is no JSON.
 ///
 /// Expected behavior:
 /// - each is unreadable.
@@ -100,9 +102,15 @@ async fn an_answer_that_cannot_be_read_whole_is_unreadable() {
         "<html>a page</html>".to_owned(),
     ];
 
-    for body in bodies {
+    let answers = (1..).zip(&bodies).map(|(n, body)| {
         let answer = ResponseTemplate::new(200).set_body_raw(body.clone(), "application/json");
-        assert_eq!(one(answer).await, Err(ForgeFailure::Unreadable), "{body}");
+        (path_of(n), answer)
+    });
+    let server = answering(answers.collect()).await;
+    let forge = GitHub::new(&server.uri(), None).unwrap();
+    for (n, body) in (1..).zip(&bodies) {
+        let answers = forge.read(&[pull(n)]).await;
+        assert_eq!(answers, [Err(ForgeFailure::Unreadable)], "{body}");
     }
 }
 
