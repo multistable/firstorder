@@ -14,7 +14,7 @@ use wire::Time;
 use wire::access::OrganisationId;
 
 use crate::beat::{
-    Beat, CARDS_A_BEAT, FailedTaking, FailedTry, LINES_A_BEAT, NotAdvanced, READS_A_BEAT, Tried,
+    Beat, CARDS_A_BEAT, EFFECTS_A_BEAT, FailedTaking, FailedTry, LINES_A_BEAT, NotAdvanced, Tried,
     Worked,
 };
 
@@ -98,7 +98,7 @@ impl Next {
         let full = took(|did| did.taken.len(), CARDS_A_BEAT)
             || took(lines, LINES_A_BEAT)
             || took(|did| did.advanced.len(), CARDS_A_BEAT)
-            || took(|did| did.performed.iter().flatten().count(), READS_A_BEAT);
+            || took(|did| did.performed.iter().flatten().count(), EFFECTS_A_BEAT);
         if full && !went_on.is_empty() {
             Self::AtOnce
         } else {
