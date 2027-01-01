@@ -15,8 +15,8 @@ use crate::pool::AttemptBearer;
 /// # Errors
 ///
 /// [`Failure::Board`] where the actor was not read, or the policy in force; and [`Failure::NoActor`] where the program could draw no id for an actor.
-pub(super) async fn caller<A, B, T, S>(
-    parts: &TurnParts<A, B, T, S>,
+pub(super) async fn caller<A, B, P, T, S>(
+    parts: &TurnParts<A, B, P, T, S>,
     bearer: &AttemptBearer,
 ) -> Result<Result<(Turn, Judging), Box<Refusal>>, Failure>
 where

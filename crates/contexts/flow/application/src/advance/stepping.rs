@@ -42,21 +42,34 @@ pub(super) enum Due {
     At(Option<Time>),
     /// A pool of the card's organisation, which the offer of its turn's attempt found none of; or this time before, where there is one.
     WithPool(Option<Time>),
+    /// The resuming of the card's organisation, whose pause kept back the beginning of its turn.
+    WithResume,
 }
 
 impl Due {
-    /// Returns what makes a card due again whose offer went nowhere for `why`, and which is due at `until` whatever becomes of that.
-    const fn unoffered(why: Unable, until: Option<Time>) -> Self {
+    /// Returns what makes a card due again the beginning of whose turn `why` held back.
+    const fn unbegun(why: Unable) -> Self {
         match why {
-            Unable::NoPool => Self::WithPool(until),
-            Unable::Paused | Unable::AttemptStands => Self::At(until),
+            Unable::NoPool => Self::WithPool(None),
+            Unable::Paused => Self::WithResume,
+            Unable::AttemptStands => Self::At(None),
         }
     }
 
-    /// Returns the time at which this makes a card due again, whatever becomes of a pool: no time where none.
+    /// Returns what makes a card due again the next attempt of whose turn went nowhere for `why` at `at`, and which is due at `until` whatever becomes of that: at once for a pause, whose next look stops the turn.
+    const fn unoffered(why: Unable, until: Option<Time>, at: Time) -> Self {
+        match why {
+            Unable::NoPool => Self::WithPool(until),
+            Unable::Paused => Self::At(Some(at)),
+            Unable::AttemptStands => Self::At(until),
+        }
+    }
+
+    /// Returns the time at which this makes a card due again, whatever becomes of a pool or of a pause: no time where none.
     pub(super) const fn time(self) -> Option<Time> {
         match self {
             Self::At(due) | Self::WithPool(due) => due,
+            Self::WithResume => None,
         }
     }
 
@@ -75,6 +88,7 @@ impl Due {
         match self {
             Self::At(due) => flow.keep_due(unit, card, due).await,
             Self::WithPool(due) => flow.await_pool(unit, card, at, due).await,
+            Self::WithResume => flow.await_resume(unit, card, at).await,
         }
     }
 }
@@ -141,8 +155,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A, S> Stepping<'_, B, F, T, E,
             Ok(found) => found,
             Err(why) => {
                 let step = Step::Begin(begin);
-                let due = Due::unoffered(why, None);
-                return Ok((unit, due, Advanced::Left { step, why }));
+                return Ok((unit, Due::unbegun(why), Advanced::Left { step, why }));
             }
         };
         let consult = self.card.standing_consult();
@@ -161,7 +174,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A, S> Stepping<'_, B, F, T, E,
         Ok((unit, Due::At(None), turned))
     }
 
-    /// Offers the attempt that the turn that runs goes on with, since the one before it is gone. No line says so: the loss before it does. The card waits until `until`, which is returned too, though the offer goes nowhere.
+    /// Offers the attempt that the turn that runs goes on with, since the one before it is gone. No line says so: the loss before it does. The card waits until `until`, which is returned too, though the offer finds no pool. Where a pause keeps the offer back, the card is due at once instead: the pause came after the step was judged, which read none, so the next look stops the turn by it, or offers the attempt where the organisation was resumed by then.
     async fn next(
         &self,
         unit: B::Unit,
@@ -176,7 +189,8 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A, S> Stepping<'_, B, F, T, E,
         let pool = match pool {
             Ok((pool, _)) => pool,
             Err(why) => {
-                let due = Due::unoffered(why, until);
+                let due = Due::unoffered(why, until, self.at);
+                let until = due.time();
                 return Ok((unit, due, Advanced::Waits { until }));
             }
         };
@@ -234,7 +248,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A, S> Stepping<'_, B, F, T, E,
         }
     }
 
-    /// Stops the turn that runs, as its attempt is kept: an offer that no pool claimed is withdrawn, and its turn ends, stopped; a claimed attempt is asked to go, and its turn is stopping until it is gone, by the line that names `cause` as what led to it. An attempt that is kept nowhere is not offered yet, so nothing runs, and its turn ends likewise.
+    /// Stops the turn that runs, as its attempt is kept: an offer that no pool claimed is withdrawn, and its turn ends, stopped; a claimed attempt is asked to go, and its turn is stopping until it is gone, by the line that names `cause` as what led to it. An attempt that is kept nowhere is not offered yet, so nothing runs, and its turn ends likewise. An attempt that a report found stopped by the organisation's pause was asked to go then, and stays so since that time.
     async fn stop(
         &self,
         unit: B::Unit,

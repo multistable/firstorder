@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a context above does in a unit that it opened: it locks a card, acts on it with no key, acts again on the card as the first act left it, and finishes. What it writes of a card's turn is in `turns`, and of an effect that keeps failing in `effects`.
+//! What a context above does in a unit that it opened: it locks a card, acts on it with no key, acts again on the card as the first act left it, and finishes. What it writes of a card's turn is in `turns`, of an effect that keeps failing in `effects`, and of the organisation in `organisation`.
 
 mod effects;
+mod organisation;
 mod turns;
 
 use firstorder_board_application::{

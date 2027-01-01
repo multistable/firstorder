@@ -109,7 +109,9 @@ fn fold(card: &mut Card, entry: &Entry) {
         | Event::IdentityBound(_)
         | Event::IdentityUnbound(_)
         | Event::TokenEnded(_)
-        | Event::InstallationBound(_) => {}
+        | Event::InstallationBound(_)
+        | Event::OrgPaused(_)
+        | Event::OrgResumed(_) => {}
         Event::TurnStarted(started) => fold_start(card, started, entry),
         Event::CardEdited(edited) => fold_edit(card, edited),
         Event::CardMoved(moved) => fold_move(card, moved, entry),
@@ -469,6 +471,8 @@ fn fold_words(card: &mut Card, entry: &Entry) {
         | Event::IdentityBound(_)
         | Event::IdentityUnbound(_)
         | Event::TokenEnded(_)
-        | Event::InstallationBound(_) => {}
+        | Event::InstallationBound(_)
+        | Event::OrgPaused(_)
+        | Event::OrgResumed(_) => {}
     }
 }

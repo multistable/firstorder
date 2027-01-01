@@ -297,6 +297,44 @@ test("lines are given whole however they arrive", async () => {
 });
 
 /**
+ * The end of a page is given at once, and its answer is then read to its close, whatever comes of it after that line.
+ *
+ * Scenario: a listener sends a page of the feed whole with an item after its end, all at once, and leaves its answer open. Once the page's three lines were given, the reader asks for more, and a card is read from another listener meanwhile; then the answer ends, or sends a second end and an item and ends, or breaks the connection off.
+ *
+ * Expected behavior:
+ * - the three lines are given while the answer is open;
+ * - the reading is done once the answer closed, and no sooner;
+ * - it gives nothing more, and does not fail.
+ */
+test.each<[how: string, closes: (answer: Parameters<RequestListener>[1]) => unknown]>([
+  ["ends", (answer) => answer.end()],
+  ["sends more lines", (answer) => answer.end(written([PAGE[2], PAGE[0]]))],
+  ["breaks off", (answer) => answer.destroy()],
+])("an answer that %s after its end is read to its close", async (_how, closes) => {
+  const open = Promise.withResolvers<Parameters<RequestListener>[1]>();
+  const { credentials } = await hearing((_request, answer) => {
+    answer.writeHead(200, { "content-type": "application/x-ndjson" });
+    answer.write(written([...PAGE, PAGE[0]]));
+    open.resolve(answer);
+  });
+  const other = await listening(200, {}, JSON.stringify(ENVELOPE));
+  const page = await lines<unknown, never>(credentials, { method: "GET", path: "/v1", parts: {} });
+
+  const given = [await page.next(), await page.next(), await page.next()];
+  const order: string[] = [];
+  const rest = page.next().finally(() => {
+    order.push("read");
+  });
+  await read(other.credentials, { org: "local", card: "FO-1" });
+  order.push("closed");
+  closes(await open.promise);
+
+  await expect(rest).resolves.toEqual({ done: true, value: undefined });
+  expect(order).toEqual(["closed", "read"]);
+  expect(given.map(({ value }) => value)).toEqual(PAGE);
+});
+
+/**
  * Lines that break off before their end are told from a page that ended, and what was read of them stands.
  *
  * Scenario: a page of the feed is read from three listeners that send its two items and no end: one ends the answer there, one breaks the connection off, and one ends it within the line of the end.

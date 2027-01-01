@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The platform's acts on a card, with no key, over a unit that a context above opened and locked: its own commands, and what it found of a card's pulls, the lines of a card's turn and the line of an effect that keeps failing, which flow gives, and which are appended undecided. Beside them, the body of a unit, which a commit shares: it reads the time and the given facts, decides and appends.
+//! The platform's acts on a card, with no key, over a unit that a context above opened and locked: its own commands, and what it found of a card's pulls, the lines of a card's turn and the line of an effect that keeps failing, which flow gives, and which are appended undecided. Beside them, the lines about the organisation that flow gives, which name no card, and the body of a unit, which a commit shares: it reads the time and the given facts, decides and appends.
 
+mod organisation;
 pub(crate) mod permitted;
 mod turn;
 
@@ -20,6 +21,7 @@ use wire::{Code, Refusal, Time};
 use crate::judging::Judging;
 use crate::named::{self, Makes};
 
+pub use organisation::{OrganisationLine, tell_of_organisation};
 use permitted::Permitted;
 pub use turn::TurnLine;
 

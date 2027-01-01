@@ -90,7 +90,7 @@ async fn awaits<S: Stores>(
 }
 
 /// Returns which organisations the cell's side finds due at 5 s, and the cards of each of `ids` that are due by then.
-async fn due<S: Stores>(
+pub(super) async fn due<S: Stores>(
     stores: &S,
     ids: [&OrganisationId; 2],
 ) -> (Vec<OrganisationId>, [Vec<CardId>; 2]) {

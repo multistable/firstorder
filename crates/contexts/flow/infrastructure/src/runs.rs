@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The cards' due times, each in its organisation: made due by a time, as the engine follows the organisation's feed or alone, kept as a step decides, with when its offer found no pool where it waits for one, or, where the step failed, with since when it has, and read by a time; and which organisations hold cards due, read bound to none.
+//! The cards' due times, each in its organisation: made due by a time, as the engine follows the organisation's feed or alone, kept as a step decides, with when its offer found no pool where it waits for one, or when a pause kept it back where it waits for a resuming, or, where the step failed, with since when it has, and read by a time; and which organisations hold cards due, read bound to none.
 
 use std::num::NonZeroU16;
 
@@ -81,6 +81,69 @@ async fn due_by(
     Ok(())
 }
 
+/// Makes each card of the organisation `org` that has an attempt due at `at`, where it is due at no earlier time, as the port's `make_attempted_due` says.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] before the fence, or where `at` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn make_attempted_due(
+    mut unit: Transaction,
+    org: &str,
+    at: Time,
+) -> Result<Transaction, Failure> {
+    fenced(
+        &unit,
+        "`make_attempted_due` came in a unit that was not fenced.",
+    )?;
+    let at = written(at)?;
+    // A card may have an attempt of each of two turns, and Postgres refuses an insert that
+    // updates one row twice.
+    sqlx::query!(
+        "INSERT INTO runs (org, card, due_at)
+        SELECT DISTINCT org, card, timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond'
+        FROM attempts WHERE org = $1
+        ORDER BY card
+        ON CONFLICT (org, card) DO UPDATE SET due_at = LEAST(runs.due_at, EXCLUDED.due_at)",
+        org,
+        at.seconds,
+        at.micros
+    )
+    .execute(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    Ok(unit)
+}
+
+/// Makes each card of the organisation `org` that a pause kept back due at `at`, where it is due at no earlier time, and waiting for no resuming, as the port's `make_resumed_due` says.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] before the fence, or where `at` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn make_resumed_due(
+    mut unit: Transaction,
+    org: &str,
+    at: Time,
+) -> Result<Transaction, Failure> {
+    fenced(
+        &unit,
+        "`make_resumed_due` came in a unit that was not fenced.",
+    )?;
+    let at = written(at)?;
+    sqlx::query!(
+        "UPDATE runs
+        SET due_at = LEAST(due_at, timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond'),
+            held_back_at = NULL
+        WHERE org = $1 AND held_back_at IS NOT NULL",
+        org,
+        at.seconds,
+        at.micros
+    )
+    .execute(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    Ok(unit)
+}
+
 /// Returns when `card` of the organisation `org` is next due, as the port's `due_at` says.
 ///
 /// # Errors
@@ -151,7 +214,7 @@ pub(crate) async fn keep_failing(
             timestamptz 'epoch' + $3::bigint * interval '1 second' + $4::bigint * interval '1 microsecond',
             timestamptz 'epoch' + $5::bigint * interval '1 second' + $6::bigint * interval '1 microsecond')
         ON CONFLICT (org, card) DO UPDATE
-        SET due_at = EXCLUDED.due_at, failing_since = EXCLUDED.failing_since, no_pool_at = NULL",
+        SET due_at = EXCLUDED.due_at, failing_since = EXCLUDED.failing_since, no_pool_at = NULL, held_back_at = NULL",
         org,
         card.as_uuid(),
         due.seconds,
@@ -165,7 +228,7 @@ pub(crate) async fn keep_failing(
     Ok(unit)
 }
 
-/// Keeps `due` as when `card` of the organisation `org` is next due, and clears since when it has failed and that it waits for a pool, as the port's `keep_due` says.
+/// Keeps `due` as when `card` of the organisation `org` is next due, and clears since when it has failed and that it waits for a pool or for a resuming, as the port's `keep_due` says.
 ///
 /// # Errors
 ///
@@ -177,7 +240,7 @@ pub(crate) async fn keep(
     due: Option<Time>,
 ) -> Result<Transaction, Failure> {
     fenced(&unit, "`keep_due` came in a unit that was not fenced.")?;
-    keep_stepped(unit, org, card, due, None).await
+    keep_stepped(unit, org, card, due, Waits::Nothing).await
 }
 
 /// Keeps that the offer of `card` of the organisation `org` found no pool at `at`, and `due` as when the card is next due, and clears since when it has failed, as the port's `await_pool` says.
@@ -193,36 +256,69 @@ pub(crate) async fn await_pool(
     due: Option<Time>,
 ) -> Result<Transaction, Failure> {
     fenced(&unit, "`await_pool` came in a unit that was not fenced.")?;
-    keep_stepped(unit, org, card, due, Some(at)).await
+    keep_stepped(unit, org, card, due, Waits::Pool(at)).await
 }
 
-/// Keeps, in a fenced unit, what a step that succeeded leaves of `card` of the organisation `org`: `due`, when it is next due, and `no_pool`, when its offer found no pool, none where it waits for none.
+/// Keeps that the pause of the organisation `org` kept back the offer of `card` at `at`, and that the card is due at no time, and clears since when it has failed, as the port's `await_resume` says.
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] where either is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] before the fence, or where `at` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn await_resume(
+    unit: Transaction,
+    org: &str,
+    card: CardId,
+    at: Time,
+) -> Result<Transaction, Failure> {
+    fenced(&unit, "`await_resume` came in a unit that was not fenced.")?;
+    keep_stepped(unit, org, card, None, Waits::Resume(at)).await
+}
+
+/// What a card waits for beside its due time once a step of it succeeded, with when its offer was kept back.
+#[derive(Clone, Copy)]
+enum Waits {
+    /// Nothing else.
+    Nothing,
+    /// A pool of its organisation, which had none at that time.
+    Pool(Time),
+    /// Its organisation to be resumed, which was paused at that time.
+    Resume(Time),
+}
+
+/// Keeps, in a fenced unit, what a step that succeeded leaves of `card` of the organisation `org`: `due`, when it is next due, and what else it `waits` for.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] where a time of either is before the least that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 async fn keep_stepped(
     mut unit: Transaction,
     org: &str,
     card: CardId,
     due: Option<Time>,
-    no_pool: Option<Time>,
+    waits: Waits,
 ) -> Result<Transaction, Failure> {
     let due = due.map(written).transpose()?;
-    let no_pool = no_pool.map(written).transpose()?;
+    let (no_pool, held_back) = match waits {
+        Waits::Nothing => (None, None),
+        Waits::Pool(at) => (Some(written(at)?), None),
+        Waits::Resume(at) => (None, Some(written(at)?)),
+    };
     sqlx::query!(
-        "INSERT INTO runs (org, card, due_at, no_pool_at)
+        "INSERT INTO runs (org, card, due_at, no_pool_at, held_back_at)
         VALUES ($1, $2,
             timestamptz 'epoch' + $3::bigint * interval '1 second' + $4::bigint * interval '1 microsecond',
-            timestamptz 'epoch' + $5::bigint * interval '1 second' + $6::bigint * interval '1 microsecond')
+            timestamptz 'epoch' + $5::bigint * interval '1 second' + $6::bigint * interval '1 microsecond',
+            timestamptz 'epoch' + $7::bigint * interval '1 second' + $8::bigint * interval '1 microsecond')
         ON CONFLICT (org, card) DO UPDATE
-        SET due_at = EXCLUDED.due_at, failing_since = NULL, no_pool_at = EXCLUDED.no_pool_at",
+        SET due_at = EXCLUDED.due_at, failing_since = NULL, no_pool_at = EXCLUDED.no_pool_at, held_back_at = EXCLUDED.held_back_at",
         org,
         card.as_uuid(),
         due.map(|due| due.seconds),
         due.map(|due| due.micros),
         no_pool.map(|at| at.seconds),
-        no_pool.map(|at| at.micros)
+        no_pool.map(|at| at.micros),
+        held_back.map(|at| at.seconds),
+        held_back.map(|at| at.micros)
     )
     .execute(unit.connection())
     .await
