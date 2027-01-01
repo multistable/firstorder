@@ -277,6 +277,30 @@ fn a_cluster_that_is_not_believed_ends_a_runner_before_its_claim() {
     assert_eq!(lines[1..], [list]);
 }
 
+/// A list that failed otherwise ends no runner: where the cluster is away, or refused the call, the next list may go well, and the pool's claims are started then.
+///
+/// Scenario: card 1's attempt is offered to a runner whose first list is answered 503, as by a cluster that is busy; and to another, whose first is answered 403, as where its role is not there yet. Every call after it is answered. Its caller has each retire after two rounds.
+///
+/// Expected behavior:
+/// - each went on until its caller had it retire;
+/// - each started card 1's attempt, once.
+#[test]
+fn a_cluster_that_is_away_or_refuses_a_list_ends_no_runner() {
+    for (status, reason) in [(503, "ServiceUnavailable"), (403, "Forbidden")] {
+        let pool = OverACluster::default();
+        pool.cluster.play(vec![ClusterPlay::Refuse(status, reason)]);
+        let program = ProgramOfAPool::new(runner().id);
+        program.offer(claim(1));
+        let mut words = [Word::GoOn, Word::GoOn, Word::Retire].into_iter();
+        let rest = |_| words.next().unwrap();
+
+        let ended = runner().run(&program, &pool.launcher, last_time, rest);
+
+        assert_eq!(ended, Finished::Retired, "{status}");
+        assert_eq!(pool.started(attempt(1)), 1, "{status}");
+    }
+}
+
 /// A making that is refused once an earlier one was heard and its answer lost is no failed start: the Job is there, so it is read before anything is said, and the attempt is never handed back while it may begin.
 ///
 /// Scenario: card 1's claim is started, where the cluster makes its Job and the answer is lost, and the same making, asked again, is refused, as where a role was taken away between the two.
