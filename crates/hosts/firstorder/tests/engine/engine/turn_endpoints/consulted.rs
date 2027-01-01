@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A consult from its asking until the build goes on, as a turn sends it over HTTP and the engine follows it: the investigation that it begins, which a pool has a slot for or has none, and the one build that begins after.
+//! A consult from its asking until the build goes on, as a turn sends it over HTTP and the engine follows it: the investigation that it begins, which a pool has a slot for or has none, and the one build that begins after; and what a pause of the organisation makes of it.
 
-use flow_application::{Advanced, Pool, Slots, Turned};
+use flow_application::{Advanced, Begin, Pool, Slots, Step, Turned, Unable};
 use serde_json::{Value, json};
 use wire::Open;
 use wire::access::Kind;
 use wire::board::{
     Addressee, CardId, CommentAdded, CommentId, ConsultId, ConsultUnanswered, Seq, UnansweredWhy,
 };
-use wire::flow::{AttemptNumber, AttemptRef, HandedClaim, Occasion, TurnNumber};
+use wire::flow::{
+    AttemptNumber, AttemptRef, Ending, HandedClaim, Occasion, SessionNumber, TurnNumber,
+};
 use wire::log::Event;
 
 use super::super::pools::{made, pool, registered};
@@ -57,6 +59,27 @@ fn began(turn: TurnNumber) -> Advanced {
 /// Returns that the consult 1 went unanswered.
 fn unanswered() -> Advanced {
     Advanced::Turned(Turned::Unanswered(ConsultId::numbered(1)))
+}
+
+/// Returns the line that says that the consult 1 went unanswered since its pool has no slot for an investigation.
+fn no_slot() -> Event {
+    Event::ConsultUnanswered(ConsultUnanswered {
+        consult: ConsultId::numbered(1),
+        why: UnansweredWhy::NoSlot.into(),
+    })
+}
+
+/// Returns the answer that leaves the beginning of the turn `turn`, an investigation for the consult of a card that a build alone ran on before, in session 2, since the organisation is paused.
+fn kept_back(turn: TurnNumber) -> Advanced {
+    Advanced::Left {
+        step: Step::Begin(Begin {
+            turn,
+            session: SessionNumber::FIRST.next(),
+            kind: Kind::Investigate,
+            occasion: Occasion::Consulted,
+        }),
+        why: Unable::Paused,
+    }
 }
 
 /// Returns what the work order of `claim` says of its turn: its session's kind, why it began, and the platform's sentence for that.
@@ -190,15 +213,8 @@ async fn a_second_question_is_told_to_end_the_turn_and_never_to_ask_again() {
     assert_eq!((answers.len(), held), (2, 1));
 }
 
-/// Where the pool that the card's turns go to has no slot for an investigation, a consult goes unanswered as its turn would begin, and the build begins again: no offer is made that nothing would ever claim.
-///
-/// Scenario: an organisation's one pool has a slot of a build and none of an investigation. The engine begins the build of a card that waits to start, and the pool claims it; the build asks an investigation a question, by a consult, and says that its work is done. The engine advances the card twice.
-///
-/// Expected behavior:
-/// - the first advance says that the consult went unanswered, and begins nothing; its line says that there is no slot;
-/// - the second begins turn 2, a build, since the consult went unanswered.
-#[tokio::test]
-async fn a_consult_of_a_pool_with_no_slot_for_an_investigation_goes_unanswered_at_once() {
+/// Returns a program whose organisation's one pool has a slot of a build and none of an investigation; its card, whose build the pool claimed and asked an investigation a question, by the consult 1; and the claim of that build.
+async fn asked_with_no_slot() -> (Program, CardId, HandedClaim) {
     let both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
     let builds_alone = Pool {
@@ -214,8 +230,21 @@ async fn a_consult_of_a_pool_with_no_slot_for_an_investigation_goes_unanswered_a
     let card = program.waiting().await;
     program.advances(card).await;
     let build = program.claims_next(card).await;
-
     program.consults(&build).await;
+    (program, card, build)
+}
+
+/// Where the pool that the card's turns go to has no slot for an investigation, a consult goes unanswered as its turn would begin, and the build begins again: no offer is made that nothing would ever claim.
+///
+/// Scenario: an organisation's one pool has a slot of a build and none of an investigation. The engine begins the build of a card that waits to start, and the pool claims it; the build asks an investigation a question, by a consult, and says that its work is done. The engine advances the card twice.
+///
+/// Expected behavior:
+/// - the first advance says that the consult went unanswered, and begins nothing; its line says that there is no slot;
+/// - the second begins turn 2, a build, since the consult went unanswered.
+#[tokio::test]
+async fn a_consult_of_a_pool_with_no_slot_for_an_investigation_goes_unanswered_at_once() {
+    let (mut program, card, build) = asked_with_no_slot().await;
+
     let first = program.completes(&build, card).await;
     let line = program.both.entries(card).await.last().unwrap().clone();
     let second = program.advances(card).await;
@@ -226,16 +255,131 @@ async fn a_consult_of_a_pool_with_no_slot_for_an_investigation_goes_unanswered_a
         [first, second],
         [unanswered(), began(TurnNumber::FIRST.next())]
     );
-    assert_eq!(
-        line.event,
-        Event::ConsultUnanswered(ConsultUnanswered {
-            consult: ConsultId::numbered(1),
-            why: UnansweredWhy::NoSlot.into(),
-        })
-    );
+    assert_eq!(line.event, no_slot());
     let (kind, why, _) = ordered(&goes_on);
     assert_eq!(
         (kind, why),
         (Kind::Build.into(), Occasion::Unanswered.into())
+    );
+}
+
+/// A consult that stands in a paused organisation waits for the resume, as every other turn that is owed does: no investigation begins for it meanwhile, and it goes unanswered for no reason of the pause's.
+///
+/// Scenario: the engine begins the build of a card that waits to start, and the pool, which has a slot of each kind, claims it. The build asks an investigation a question, by a consult; the organisation is paused; and the build says that its work is done. The engine advances the card, follows the log, and advances it again. The organisation is resumed, and the engine follows that and advances the card.
+///
+/// Expected behavior:
+/// - under the pause each advance leaves the beginning of turn 2, an investigation for the consult, since the organisation is paused, and the card is due at no time after;
+/// - until the resume the build's end is the one line that is written on the card, and the consult stands on it;
+/// - by the resume the card is due, and turn 2 begins.
+#[tokio::test]
+async fn a_consult_in_a_paused_organisation_waits_and_begins_its_investigation_at_the_resume() {
+    let (mut program, _, card, build) = claimed().await;
+    program.takes(card).await;
+    program.consults(&build).await;
+    let before = program.both.entries(card).await.len();
+
+    program.paused().await;
+    let mut held = vec![program.completes(&build, card).await];
+    program.follows().await;
+    held.push(program.advances(card).await);
+    let rests = program.both.due(program.seconds).await;
+    let lines = program.both.entries(card).await.into_iter().skip(before);
+    let wrote: Vec<Event> = lines.map(|line| line.event).collect();
+    let stands = program.both.read(card).await.consults.len();
+    program.resumed().await;
+    program.follows().await;
+    let resumed = program.both.due(program.seconds).await;
+    let begins = program.advances(card).await;
+    program.both.remove().await;
+
+    let second = TurnNumber::FIRST.next();
+    assert_eq!(held, [kept_back(second), kept_back(second)]);
+    assert_eq!(rests, []);
+    assert_eq!(kinds(&wrote), ["turn.ended"]);
+    assert_eq!(stands, 1);
+    assert_eq!((resumed, begins), (vec![card], began(second)));
+}
+
+/// Whether the pool has a slot for an investigation is asked only once the pause is over: under it a consult waits though the pool has none, and it goes unanswered for want of one after the resume.
+///
+/// Scenario: an organisation's one pool has a slot of a build and none of an investigation, and a card's build asked an investigation a question, by a consult. The organisation is paused, and the build says that its work is done; the engine advances the card. The organisation is resumed, and the engine follows that and advances the card twice.
+///
+/// Expected behavior:
+/// - under the pause the beginning of turn 2, an investigation for the consult, is left, since the organisation is paused, and the consult stands on the card;
+/// - after the resume the first advance says that the consult went unanswered, and its line that there is no slot; and the second begins turn 2, a build.
+#[tokio::test]
+async fn a_pool_is_asked_for_a_slot_of_an_investigation_only_once_the_pause_is_over() {
+    let (mut program, card, build) = asked_with_no_slot().await;
+
+    program.paused().await;
+    let held = program.completes(&build, card).await;
+    let stands = program.both.read(card).await.consults.len();
+    program.resumed().await;
+    program.follows().await;
+    let first = program.advances(card).await;
+    let line = program.both.entries(card).await.last().unwrap().clone();
+    let second = program.advances(card).await;
+    program.both.remove().await;
+
+    let turn = TurnNumber::FIRST.next();
+    assert_eq!((held, stands), (kept_back(turn), 1));
+    assert_eq!([first, second], [unanswered(), began(turn)]);
+    assert_eq!(line.event, no_slot());
+}
+
+/// An answering turn that a pause stopped leaves its consult standing, which goes unanswered by no line, and begins another investigation, in the same session, after the resume.
+///
+/// Scenario: a card's build asks an investigation a question, by a consult, and says that its work is done; the engine begins the investigation, and the pool claims it. The organisation is paused, and the engine follows that and advances the card. The investigation says that it stopped, and the engine takes that and advances the card. The organisation is resumed, and the engine follows that and advances the card, whose offer the pool claims.
+///
+/// Expected behavior:
+/// - by the pause turn 2 is stopping; it ends, stopped; and the beginning of turn 3 is left, since the organisation is paused;
+/// - by the resume turn 3 begins, an investigation, for the consult;
+/// - the consult stands on the card to the last, and no line says that it went unanswered.
+#[tokio::test]
+async fn an_answering_turn_that_a_pause_stopped_is_begun_again_after_the_resume() {
+    let (mut program, _, card, build) = claimed().await;
+    program.takes(card).await;
+    program.consults(&build).await;
+    program.completes(&build, card).await;
+    let answering = program.claims_next(card).await;
+
+    program.paused().await;
+    program.follows().await;
+    let stops = program.advances(card).await;
+    let said = end("stopped", 0, None);
+    program
+        .tells(&answering, &token_of(&answering), "end", &said)
+        .await;
+    let ended = program.takes(card).await;
+    let held = program.advances(card).await;
+    program.resumed().await;
+    program.follows().await;
+    let begins = program.advances(card).await;
+    let again = program.claims_next(card).await;
+    let stands = program.both.read(card).await.consults.len();
+    let lines = program.both.entries(card).await.into_iter();
+    let events: Vec<Event> = lines.map(|line| line.event).collect();
+    program.both.remove().await;
+
+    let second = AttemptRef {
+        card,
+        turn: TurnNumber::FIRST.next(),
+        attempt: AttemptNumber::FIRST,
+    };
+    assert_eq!(stops, Advanced::Turned(Turned::Stopping(second)));
+    let stopped = match &ended[..] {
+        [Event::TurnEnded(ended)] => Some((ended.turn, ended.how.clone())),
+        _ => None,
+    };
+    assert_eq!(stopped, Some((second.turn, Ending::Stopped.into())));
+    let third = second.turn.next();
+    assert_eq!((held, begins), (kept_back(third), began(third)));
+    let (kind, why, _) = ordered(&again);
+    let asked = (Kind::Investigate.into(), Occasion::Consulted.into());
+    assert_eq!((kind, why), asked);
+    assert_eq!(stands, 1);
+    assert!(
+        !kinds(&events).contains(&"consult.unanswered"),
+        "{events:?}"
     );
 }
