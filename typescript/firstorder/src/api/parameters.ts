@@ -7,15 +7,21 @@ import type * as cardsPage from "../contracts/cards-page.ts";
 import type * as commands from "../contracts/commands.ts";
 import type * as feed from "../contracts/feed.ts";
 import type * as organisationId from "../contracts/organisation-id.ts";
+import type * as workOrder from "../contracts/work-order.ts";
 
 /** The organisation, by its id: the one that the caller's credential names. */
 export interface Org {
   org: organisationId.OrganisationId;
 }
 
-/** The card, by its id, or, in a path under `cards`, by its key. */
+/** The card, by its id or by its key. */
 export interface Card {
   card: string;
+}
+
+/** The card of the turn, by its id alone, as the attempt's claim gives it: its key names it in no path of a turn host's. */
+export interface TurnsCard {
+  turnsCard: workOrder.CardId;
 }
 
 /** The turn, by its number on its card, as the attempt's claim gives it. */
@@ -63,7 +69,7 @@ export interface Expect {
   expect?: number;
 }
 
-/** The line after which the page begins, by its `seq`: the `after` of the page before, which its end holds. Without it the page begins at the log's first line. */
+/** In the feed, `after` is the number of a line, its `seq`. The page begins after that line: it is the `after` of the page before, which its end holds. Without it the page begins at the log's first line. */
 export interface After {
   after?: feed.Seq;
 }
@@ -78,7 +84,7 @@ export interface Limit {
   limit?: number;
 }
 
-/** The id after which the page begins, in the order of the ids, whether an object has it or not: the `after` of the page before. Without it the page begins at the collection's first object. */
+/** In a list of the objects of a collection, `after` is an object's id. The page begins after that id, in the order of the ids, whether an object has it or not: it is the `after` of the page before. Without it the page begins at the collection's first object. */
 export interface AfterId {
   afterId?: string;
 }
@@ -113,7 +119,7 @@ export interface OfType {
   ofType?: cardsPage.CardType;
 }
 
-/** The card after which the page begins, the newest first, by the number of the line that created it: the `after` of the page before. Without it the page begins at the newest. */
+/** In a list of cards, `after` is a card, by the number of the line that created it, and never by its id. The page begins after that card, the newest first: it is the `after` of the page before. Without it the page begins at the newest. */
 export interface AfterCard {
   afterCard?: string;
 }
@@ -123,7 +129,7 @@ export interface AsksOfCard {
   asksOfCard?: asksPage.CardId;
 }
 
-/** The ask after which the page begins, the one put first first, by the number of the line that put it: the `after` of the page before, which holds its place though that ask was settled since. Without it the page begins at the one put first. */
+/** In a list of asks, `after` is an ask, by the number of the line that put it, and never by its id. The page begins after that ask, the one put first first: it is the `after` of the page before, which holds its place though that ask was settled since. Without it the page begins at the one put first. */
 export interface AfterAsk {
   afterAsk?: string;
 }

@@ -23,11 +23,9 @@ where
     A: access::SignIns<Unit = S::Unit> + Send + Sync + 'static,
     M: Fn(&OrganisationId) -> Stores<S, A> + Clone + Send + Sync + 'static,
 {
-    mounted(
-        FEED_AT,
-        |_| "feed",
-        move |asked, org, request| page_of(parts, asked, org, request),
-    )
+    mounted(FEED_AT, move |asked, org, request| {
+        page_of(parts, asked, org, request)
+    })
 }
 
 /// Reads the page of the feed of the organisation that `org` names that the query of `request` asks for, and returns the answer to what was `asked`, which is the page's lines and no envelope.

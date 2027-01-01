@@ -19,11 +19,11 @@ mod pool;
 mod working;
 
 pub use access_application::{
-    NoBearer, NoSignIn, SignInSecret, Token, has_signed_form, sign_in_at,
+    NoBearer, NoSignIn, SignInSecret, Token, has_signed_form, sign_in_at, token_at,
 };
 pub use advance::{
     Advanced, CardCalls, CardParts, Dropped, Looking, Taking, Turned, Unable, advance,
-    keep_untaken, make_unsigned_due, reader_token_at, take_once,
+    keep_untaken, make_unsigned_due, take_once,
 };
 pub use attempt::{
     Acting, AfterStop, Offering, TurnCalls, TurnParts, Unhidden, Untold, offer, stop,
@@ -52,6 +52,6 @@ pub use perform::{Performed, REST_SECONDS, Rest, perform, rest_until};
 pub use pool::{
     ATTEMPT_TOKEN_SECONDS, AttemptBearer, LONGEST_WAIT_SECONDS, Making, MakingAsked, Means,
     NoAttempt, PoolCalls, PoolMaker, PoolParts, Proving, Registering, Retiring, SignedAttempt,
-    Waited, attempt_of, laptop_token_at, make_pool, pool_token_at, register, retire,
+    Waited, attempt_of, make_pool, register, retire,
 };
 pub use working::{organisations_followed, organisations_with_work};

@@ -31,7 +31,7 @@ Owns:
 - **published language**: the shapes that leave the program, each a **shape**, stated by a type here and by the schema it writes.
 - **contract**: what firstorder publishes and keeps; `contracts/` holds the generated form of each stated here.
 - **address (of an endpoint)**: where a router mounts one: its method and its path, whose parts in braces a caller fills. `Address`.
-- **row (of the endpoints' table)**: one endpoint, `Endpoint`: its **collection (of an endpoint)**, as `cards`; its **act (of an endpoint)** there, as `read` or `runner-claim`; its address; and what it asks, takes and answers.
+- **row (of the endpoints' table)**: one endpoint, `Endpoint`: its **collection (of an endpoint)**, as `cards`; its **act (of an endpoint)** there, as `read` or `runner-claim`; its address; the permissions that it asks, the credentials that open it, the word that it **answers as**, its envelope's `command`, and what it takes and answers.
 - **envelope**: the one JSON object that every command answers, on one line, `Answered` or `Refused`: `ok`, `command` and `args`; then `result`, or `error` and `fix`; then `next_actions`.
 - **refusal**: an envelope's `error`, where the command did not do as asked: its `code`, `class`, `message`, `retryable`, and any `details` and `reason`.
 - **code**: the one word of a refusal a caller branches on, from a set that may grow; `Code` gives each its sentence.

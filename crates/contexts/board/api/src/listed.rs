@@ -24,16 +24,12 @@ where
     M: Fn(&OrganisationId) -> Stores<S, A> + Clone + Send + Sync + 'static,
 {
     let waiting = parts.clone();
-    mounted(
-        CARDS_AT,
-        |_| "cards",
-        move |asked, org, request| page(parts, asked, org, request),
-    )
-    .merge(mounted(
-        ASKS_AT,
-        |_| "asks",
-        move |asked, org, request| page_of_asks(waiting, asked, org, request),
-    ))
+    mounted(CARDS_AT, move |asked, org, request| {
+        page(parts, asked, org, request)
+    })
+    .merge(mounted(ASKS_AT, move |asked, org, request| {
+        page_of_asks(waiting, asked, org, request)
+    }))
 }
 
 /// Reads the page of the open cards that the query of `request` names, of the organisation that `org` names, with the counts beside it, and returns the answer to what was `asked`.

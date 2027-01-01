@@ -5,6 +5,7 @@ use firstorder_wire::board::{ActorId, Holder};
 use firstorder_wire::endpoints::{holder, written_holder};
 use serde_json::{Value, json};
 
+use super::by_people_and_automations;
 use crate::contracts::{API, schema};
 
 /// A holder is read from a query as it is written there, so that what writes a query and what reads it hold one form of each.
@@ -61,7 +62,7 @@ fn the_contract_holds_the_list_of_the_cards_beside_the_create() {
         [&list["operationId"], &cards["post"]["operationId"]],
         ["cards.list", "cards.create"]
     );
-    assert_eq!(list["security"], json!([{"token": ["card.read"]}]));
+    assert_eq!(list["security"], by_people_and_automations(&["card.read"]));
     let taken: Vec<Value> = ["org"]
         .into_iter()
         .chain(parameters.map(|(key, ..)| key))

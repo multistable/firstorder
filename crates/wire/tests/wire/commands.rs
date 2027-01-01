@@ -271,14 +271,7 @@ fn a_command_that_names_a_tag_by_no_slug_is_refused_as_it_is_read() {
             ),
         ]
     };
-    let read = |name: &str, args: &Value| {
-        let body = args.to_string().into_bytes();
-        if name == "create" {
-            endpoints::create(&body).map(Command::Create)
-        } else {
-            endpoints::read(name, &body)
-        }
-    };
+    let read = |name: &str, args: &Value| endpoints::read(name, args.to_string().as_bytes());
 
     for (name, args) in naming("channel:night") {
         let refused = read(name, &args).unwrap_err();

@@ -344,7 +344,10 @@ fn a_row_that_no_request_is_made_from_is_said() {
         asked(&row),
         Ok(Asked {
             name: "cards.reopen".to_owned(),
-            asks: Asks::Permission(Permission::CardReopen),
+            asks: Asks::Permissions {
+                first: Permission::CardReopen,
+                also: &[],
+            },
             opened_by: &[
                 Credential::Laptop,
                 Credential::Automation,
