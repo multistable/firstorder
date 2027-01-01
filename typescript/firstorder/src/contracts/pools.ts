@@ -154,7 +154,7 @@ export type ManagerId = string;
  */
 export interface InForce {
   /**
-   * The value, as the field of the spec would write it. Absent where it is read from its source only when it is needed.
+   * The value, as the field of the spec would write it. Absent where the source alone knows it and the program has not read it there.
    */
   value?: unknown;
   /**
