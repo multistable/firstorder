@@ -20,7 +20,7 @@ pub enum Failure {
     Unread(Unread),
     /// What the store holds, or would write, breaks a bound of its shape, as the sentence says: a number past its bound, or a part of the store's shape that is missing; or the system gave no random bytes for a line's salt; or the database failed in a way that no other case names, and the sentence says its code. The caller refuses with `bug`.
     Corrupt(String),
-    /// What the store of another context failed with, met in the same unit, by that context's own code; never a failure that may pass, since busy and lost are the one database's. The caller refuses with `bug`.
+    /// What the store of another context failed with, by that context's own code; never a failure that may pass, since busy and lost are the one database's. The caller refuses with `bug`.
     AnotherStore {
         /// The failure's code, a word of that context's.
         code: &'static str,

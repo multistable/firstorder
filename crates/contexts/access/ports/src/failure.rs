@@ -12,7 +12,7 @@ pub enum Failure {
     Misused(&'static str),
     /// What the store holds, or would write, breaks a bound of its shape, as the sentence says: a row that does not read, an id that another address holds, a token, a grant, a request to sign in or a browser's sign-in kept twice, an identity that another member is bound to, or a grant, a binding or a browser's sign-in of an actor who is no member; or the database failed in a way that no other case names, and the sentence says its code. The caller refuses with `bug`.
     Corrupt(String),
-    /// What the store of another context failed with, met in the same unit, by that context's own code; never a failure that may pass, since busy and lost are the one database's. The caller refuses with `bug`.
+    /// What the store of another context failed with, by that context's own code; never a failure that may pass, since busy and lost are the one database's. The caller refuses with `bug`.
     AnotherStore {
         /// The failure's code, a word of that context's.
         code: &'static str,
