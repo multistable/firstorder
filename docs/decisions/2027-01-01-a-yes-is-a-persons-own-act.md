@@ -12,7 +12,7 @@ Status: accepted
 ## Decision
 
 - **A yes is an act of a person's own:** the command that does the thing, and it is theirs to send. No command takes what somebody wrote as leave for an agent's act, and no kind of session holds a permission that is a person's own.
-- **An agent gets a yes by an ask,** put on the card once, to whoever may give it, and goes on with what does not wait for it. The person's act settles the ask. An answer in words settles a question, and gives no agent leave for an act that is a person's.
+- **An agent gets a yes by an ask,** put on the card once, to whoever may give it, and goes on with what does not wait for it. An ask of a yes or no, or of a sign-off, is settled by that act. A question is settled by an answer, and no answer gives an agent leave for an act that is a person's.
 - **A command that names somebody's words as its leave is refused whole,** by the name of that field. It is never taken as one that names nobody.
 - **A log keeps what was written in it.** A line that holds such words reads as it did, and no new line holds any.
 
