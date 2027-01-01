@@ -52,7 +52,12 @@ afterAll(async () => {
   await running?.ends();
 }, 60_000);
 
-/** Tells `wrong` each thing that goes wrong in `context`, and keeps in `answered` the headers of each page and file that is answered: what an endpoint answers has headers of its own. */
+/**
+ * Tells `wrong` each thing that goes wrong in `context`, and keeps in `answered` the headers of each page and
+ * file that is answered: what an endpoint answers has headers of its own. A page reads the lines of an answer to
+ * the last one that it needs, and no further. Where the answer has not closed by then the browser says that its
+ * request failed, though it was answered, so a request is told only where no answer came.
+ */
 function watched(
   context: Awaited<ReturnType<Browser["newContext"]>>,
   wrong: string[],
@@ -66,10 +71,14 @@ function watched(
       wrong.push(said.text());
     }
   });
+  const came = new Set<object>();
   context.on("requestfailed", (request) => {
-    wrong.push(`${request.url()} was not answered`);
+    if (!came.has(request)) {
+      wrong.push(`${request.url()} was not answered`);
+    }
   });
   context.on("response", (response) => {
+    came.add(response.request());
     const asked = new URL(response.url());
     if (asked.origin !== origin || response.status() !== 200) {
       wrong.push(`${asked.href} answered ${response.status()}`);
