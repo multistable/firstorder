@@ -149,7 +149,7 @@ async fn a_card_is_paused_and_resumed_by_its_two_commands() {
 
 /// A tag that the policy declares is refused to a laptop's token by access's check, whether the line puts it on a card or takes it off, in the check's own words and with a fix that leaves it to a person.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a policy that declares the tag `quarantined`, and with its first admin's first token, a laptop's; `card create` makes a card, and `card tag` and `card untag` of it name `quarantined`; `card show` reads the card after them.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a policy that declares the tag `frozen`, and with its first admin's first token, a laptop's; `card create` makes a card, and `card tag` and `card untag` of it name `frozen`; `card show` reads the card after them.
 ///
 /// Expected behavior:
 /// - each of the two is refused `person_only`, exit 4, for the permission `card.tag_guarded`, by the check's sentence, and its fix says to leave it to a person and where a person does it, and nothing of asks, with `describe` alone to run next;
@@ -164,7 +164,7 @@ async fn a_tag_that_the_policy_declares_is_refused_to_a_laptop() {
     let card = created["args"]["card"].as_str().unwrap_or_default();
 
     let guarded = ["tag", "untag"]
-        .map(|command| commanded(&server, &["card", command, card, "--tag", "quarantined"]));
+        .map(|command| commanded(&server, &["card", command, card, "--tag", "frozen"]));
     let shown = commanded(&server, &["card", "show", card]).1;
     drop(server);
     test.remove().await.unwrap();

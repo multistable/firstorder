@@ -267,6 +267,7 @@ fn a_turn_in_flight_keeps_the_occasion_that_its_start_names() {
         session: session(1),
         kind: Open::Known(Kind::Build),
         occasion: Open::Unknown(serde_json::json!("newer")),
+        may_read: None,
     });
     let mut log = vec![start];
 

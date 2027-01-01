@@ -139,7 +139,8 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A, S> Stepping<'_, B, F, T, E,
                 return Ok((unit, due, Advanced::Left { step, why }));
             }
         };
-        let line = TurnLine::Started(start_line(&begin));
+        let may_read = self.judging.may_read.of(begin.kind);
+        let line = TurnLine::Started(start_line(&begin, may_read));
         let (unit, _) = self.told(unit, line).await?;
         let turned = Advanced::Turned(Turned::Began(attempt));
         Ok((unit, Due::At(None), turned))

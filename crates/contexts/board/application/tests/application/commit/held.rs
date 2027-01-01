@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a turn is answered whose words are held: that they are kept and held, in a sentence, and the same again under the same key; and what every other caller and every other turn is answered, which says nothing of it.
 
-use firstorder_board_application::{Data, Judging, MayRead};
+use firstorder_board_application::{Judging, MayRead};
 use serde_json::{Value, json};
-use wire::access::{Caller, Kind, Turn};
+use wire::access::{Caller, Classification, Kind, Turn};
 use wire::board::{ActorId, AskId, Command, Committed};
 
 use crate::given::{caller, card, comment, commit, judging, kept, key, sent, untaken};
@@ -19,12 +19,12 @@ fn turn(kind: Kind) -> Caller {
     })
 }
 
-/// Returns the policy of the board `main` under which an investigation reads data that is `data`, and a build internal data.
-fn reading(data: Data) -> Judging {
+/// Returns the policy of the board `main` under which an investigation may read data of `class` at the most, and a build internal data.
+fn reading(class: Classification) -> Judging {
     let mut judging = judging(&["main"]);
     judging.may_read = MayRead {
-        build: Data::Internal,
-        investigate: data,
+        build: Classification::Internal,
+        investigate: class,
     };
     judging
 }
@@ -62,7 +62,8 @@ async fn a_turn_whose_words_are_held_is_answered_so_and_again_under_its_key() {
     sent(&store, card(1), &untaken(1), "create-1")
         .await
         .unwrap();
-    let (private, internal) = (reading(Data::Private), reading(Data::Internal));
+    let private = reading(Classification::Restricted);
+    let internal = reading(Classification::Internal);
     let other = AskId::numbered(2);
     let mut asked = ask();
     if let Command::Ask(ask) = &mut asked {

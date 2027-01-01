@@ -35,6 +35,8 @@ struct Spans {
     recorded: Arc<Mutex<Recorded>>,
     /// What each is.
     opened: Arc<Mutex<Vec<Opened>>>,
+    /// How many things were recorded when one was last left, where one was entered.
+    left: Arc<Mutex<Option<usize>>>,
 }
 
 /// Writes each field that is given a value to what was recorded.
@@ -71,6 +73,12 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Spans {
     fn on_record(&self, id: &Id, values: &Record<'_>, context: Context<'_, S>) {
         if ours(context.span(id).unwrap().metadata()) {
             values.record(&mut Fields(&mut self.recorded.lock().unwrap()));
+        }
+    }
+
+    fn on_exit(&self, id: &Id, context: Context<'_, S>) {
+        if ours(context.span(id).unwrap().metadata()) {
+            *self.left.lock().unwrap() = Some(self.recorded.lock().unwrap().len());
         }
     }
 }
@@ -112,7 +120,8 @@ fn cases() -> Vec<Case> {
 /// Expected behavior:
 /// - each time one span is opened, at `debug`, named `GET /things/{thing}`, whose target is the caller's own module;
 /// - each records the method, the template, the server's name and its port, then the status where an answer began, and then the failure's type: none for the 200 that came whole, and then `404`, `too_long`, `503`, `timeout`, `unreachable`, `unreachable`, `unbelieved` and `address`;
-/// - each records nothing else, and none of it a second time.
+/// - each records nothing else, and none of it a second time;
+/// - the question is asked inside it: it is last left once the status is recorded, where an answer began, and before the failure's type is, and the one whose address may not be asked is never entered.
 #[tokio::test(start_paused = true)]
 async fn the_span_of_a_call_records_what_became_of_it_and_nothing_that_it_held() {
     let (believed, other) = (authority(), authority());
@@ -149,5 +158,8 @@ async fn the_span_of_a_call_records_what_became_of_it_and_nothing_that_it_held()
             Level::DEBUG,
         );
         assert_eq!(*spans.opened.lock().unwrap(), [opened], "{case}");
+        let asked = failed != Some("address");
+        let left = asked.then_some(4 + usize::from(status.is_some()));
+        assert_eq!(*spans.left.lock().unwrap(), left, "{case}");
     }
 }

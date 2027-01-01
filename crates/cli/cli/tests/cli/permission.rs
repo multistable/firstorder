@@ -37,8 +37,8 @@ fn published() -> Vec<Value> {
 ///
 /// Expected behavior:
 /// - it exits 0 as `firstorder permission list`, with no argument and nothing to run next;
-/// - it lists the 74 permissions of the committed list, in its order, each with whether it is personal, of the configuration and given by a relation, as the committed list says, and nothing else;
-/// - it says that it lists 74 of 74 and was not cut, and holds no sentence on the rest.
+/// - it lists the 72 permissions of the committed list, in its order, each with whether it is personal, of the configuration and given by a relation, as the committed list says, and nothing else;
+/// - it says that it lists 72 of 72 and was not cut, and holds no sentence on the rest.
 #[test]
 fn it_lists_every_published_permission_with_its_three_facts() {
     let (exit, said) = answered("permission list");
@@ -51,8 +51,8 @@ fn it_lists_every_published_permission_with_its_three_facts() {
             "command": "firstorder permission list",
             "result": {
                 "items": published(),
-                "count": 74,
-                "total": 74,
+                "count": 72,
+                "total": 72,
                 "truncated": false,
             },
             "next_actions": [],
@@ -62,17 +62,17 @@ fn it_lists_every_published_permission_with_its_three_facts() {
 
 /// A list that `--limit` cuts holds as many permissions as it says, the first of them, and says how to see them all, by a line that lists them.
 ///
-/// Scenario: `permission list` is run with `--limit` of 1, of 73 and of 74, the number of the published permissions; and the line that the first offers is run.
+/// Scenario: `permission list` is run with `--limit` of 1, of 71 and of 72, the number of the published permissions; and the line that the first offers is run.
 ///
 /// Expected behavior:
-/// - with 1 and with 73, it lists that many, the first of the published list, says so of 74, says that it was cut, says `` `--limit 74` lists all 74. ``, and offers `permission list --limit 74` alone;
-/// - with 74, it lists all, was not cut, says no sentence and offers nothing, and so does the line that the first offers;
+/// - with 1 and with 71, it lists that many, the first of the published list, says so of 72, says that it was cut, says `` `--limit 72` lists all 72. ``, and offers `permission list --limit 72` alone;
+/// - with 72, it lists all, was not cut, says no sentence and offers nothing, and so does the line that the first offers;
 /// - each prints the limit that its line gave.
 #[test]
 fn a_cut_list_holds_its_limit_and_says_how_to_see_the_rest() {
     let all = published();
 
-    for limit in [1, 73] {
+    for limit in [1, 71] {
         let (exit, said) = answered(&format!("permission list --limit {limit}"));
 
         assert_eq!(exit, 0, "{said}");
@@ -82,24 +82,24 @@ fn a_cut_list_holds_its_limit_and_says_how_to_see_the_rest() {
             json!({
                 "items": all.iter().take(limit).collect::<Vec<_>>(),
                 "count": limit,
-                "total": 74,
+                "total": 72,
                 "truncated": true,
-                "guidance": "`--limit 74` lists all 74.",
+                "guidance": "`--limit 72` lists all 72.",
             })
         );
         assert_eq!(
             next_lines(&said),
-            ["firstorder permission list --limit 74"],
+            ["firstorder permission list --limit 72"],
             "{limit}"
         );
     }
-    let (exit, whole) = answered("permission list --limit 74");
+    let (exit, whole) = answered("permission list --limit 72");
 
     assert_eq!(exit, 0, "{whole}");
-    assert_eq!(whole["args"], json!({"limit": "74"}));
+    assert_eq!(whole["args"], json!({"limit": "72"}));
     assert_eq!(
         whole["result"],
-        json!({"items": all, "count": 74, "total": 74, "truncated": false})
+        json!({"items": all, "count": 72, "total": 72, "truncated": false})
     );
     assert_eq!(whole["next_actions"], json!([]));
 }

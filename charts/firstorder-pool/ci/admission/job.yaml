@@ -62,8 +62,6 @@ spec:
       containers:
         - name: session
           image: registry.example/sessions/build@sha256:ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb
-          args:
-            - scripted-turn
           workingDir: /run/order
           env:
             - name: FIRSTORDER_URL

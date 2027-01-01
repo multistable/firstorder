@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Law 18: what the board makes of a policy: its judgement, that a policy names each board once, whose tests stand in `policy/boards.rs`, that whoever a tag names by an address is a person of it, that it declares `paused` and `quarantined`, whose tests stand in `policy/paused.rs` and `policy/quarantined.rs`, and that no tag requires the check `proof`, whose test stands in `policy/proof.rs`; and the listing of the open cards whose tags in effect disagree under it.
+//! Law 18: what the board makes of a policy: its judgement, that a policy names each board once, whose tests stand in `policy/boards.rs`, that whoever a tag names by an address is a person of it, that it declares `paused`, whose tests stand in `policy/paused.rs`, and that no tag requires the check `proof`, whose test stands in `policy/proof.rs`; and the listing of the open cards whose tags in effect disagree under it.
 
 #[cfg(test)]
 mod boards;
@@ -7,8 +7,6 @@ mod boards;
 mod paused;
 #[cfg(test)]
 mod proof;
-#[cfg(test)]
-mod quarantined;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
@@ -248,7 +246,7 @@ fn a_policy_whose_boards_are_named_once_has_no_problem() {
 
 /// A zone whose name no zone of the time zone database has is a problem at the setting, after every other; and one that a zone has, in any case of its letters, is none, nor is a zone left out.
 ///
-/// Scenario: the sample policy is given each of the zones `Europe/London`, `europe/london` and `UTC`, and then none; then `Europe/Londn`, then the empty name, and then `Mars/Olympus` where the policy declares no tag `quarantined` either.
+/// Scenario: the sample policy is given each of the zones `Europe/London`, `europe/london` and `UTC`, and then none; then `Europe/Londn`, then the empty name, and then `Mars/Olympus` where the policy declares no tag `paused` either.
 ///
 /// Expected behavior:
 /// - the first four policies have no problem;
@@ -271,7 +269,7 @@ fn a_zone_that_the_time_zone_database_does_not_name_is_a_problem_at_the_setting(
         )
     };
     let mut two = given(Some("Mars/Olympus"));
-    two.tags.tag.remove(&tag("quarantined"));
+    two.tags.tag.remove(&tag("paused"));
 
     let good = [
         Some("Europe/London"),
@@ -289,7 +287,7 @@ fn a_zone_that_the_time_zone_database_does_not_name_is_a_problem_at_the_setting(
     assert_eq!(
         places,
         [
-            &Location::value(&["tag", "quarantined"]),
+            &Location::value(&["tag", "paused"]),
             &Location::value(&["zone"]),
         ]
     );

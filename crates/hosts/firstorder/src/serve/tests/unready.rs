@@ -344,7 +344,7 @@ fn assert_each_refused(part: &str, starts: [Start; 4]) {
     }
 }
 
-/// Runs what `serving` asks for, over a stand-in for the forge, since a part that is refused asks it nothing and GitHub's own client reads the machine's roots of trust each time that one is made, and under a stop that comes at once, and returns how many lines it said and how it ended.
+/// Runs what `serving` asks for, over a stand-in for the forge, since a part that is refused asks it nothing, and under a stop that comes at once, and returns how many lines it said and how it ended.
 async fn started(serving: Serving) -> (u32, Result<Served, Box<Refused>>) {
     let mut said = 0;
     let ended = Box::pin(served(

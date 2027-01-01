@@ -6,7 +6,7 @@
   "required": ["image", "controlPlane", "organisation", "pool", "identity", "orderKey", "runner", "sessions", "network"],
   "properties": {
     "image": {
-      "description": "The image of the program, by its digest alone: a tag can be pushed over, a digest cannot. The pool's runner runs it.",
+      "description": "The image of the program, by its digest alone: a tag can be pushed over, a digest cannot. The pool's runner runs it, and so does a session whose kind is given none of its own.",
       "type": "object",
       "additionalProperties": false,
       "required": ["repository", "digest"],
@@ -244,10 +244,10 @@
       "description": "What a session of one kind is given.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["image", "resources", "secrets"],
+      "required": ["resources", "secrets"],
       "properties": {
         "image": {
-          "description": "The image that each container of its Job runs, by its digest alone.",
+          "description": "An image of its own, by its digest alone, which each container of its Job runs by the command that it was built with. Left out, each runs the program's image, as a scripted turn.",
           "$ref": "#/properties/image"
         },
         "resources": {
@@ -284,6 +284,10 @@
             "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
             "not": { "pattern": "^fo-[0-9a-f]{32}$" }
           }
+        },
+        "writableRoot": {
+          "description": "Whether each container of its Job may write its root, which loosens what keeps an agent in, for this kind alone. Left out, none may.",
+          "type": "boolean"
         }
       }
     },

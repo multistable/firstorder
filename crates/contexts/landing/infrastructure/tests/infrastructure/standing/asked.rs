@@ -10,7 +10,7 @@ use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer};
 
 use super::{COMMIT, everything, with, without};
-use crate::stand_in::{answer, answering, pull};
+use crate::stand_in::{answer, answering, forge_at, outside, pull};
 
 /// The path of a repository's pulls on GitHub's REST API.
 const PULLS: &str = "/repos/multistable/firstorder/pulls";
@@ -45,7 +45,7 @@ async fn of_branches(
             .mount(&server)
             .await;
     }
-    let forge = GitHub::new(&server.uri(), None).unwrap();
+    let forge = forge_at(&server);
     let mut answers = Vec::new();
     for branch in &branches {
         answers.push(forge.of_branch(&pull(1).repository, branch).await);
@@ -74,7 +74,8 @@ async fn what_stands_on_a_pull_is_asked_in_one_question_that_asks_for_no_words()
         .respond_with(answer(200, &everything()))
         .mount(&server)
         .await;
-    let forge = GitHub::new(&server.uri(), Some("made-up-token-0000".to_owned())).unwrap();
+    let token = Some("made-up-token-0000".to_owned());
+    let forge = GitHub::new(outside(), &server.uri(), token).unwrap();
 
     let stands = forge.on(&pull(12)).await;
 
@@ -292,7 +293,7 @@ async fn a_person_may_write_where_github_gives_them_write_or_admin() {
         .iter()
         .map(|(person, answer, _)| (of(person), answer.clone()));
     let server = answering(answers.collect()).await;
-    let forge = GitHub::new(&server.uri(), None).unwrap();
+    let forge = forge_at(&server);
     let repository = pull(1).repository;
     let login = |login: &str| login.parse::<Login>().unwrap();
 

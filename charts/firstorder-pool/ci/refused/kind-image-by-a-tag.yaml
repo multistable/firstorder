@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-# A kind's image by a tag, which can be pushed over.
+# A kind's image by a tag beside its digest, which can be pushed over.
 # Helm says: at '/sessions/kinds/build/image': additional properties 'tag' not allowed
 sessions:
   kinds:
     build:
       image:
+        repository: registry.example/sessions/build
+        digest: "sha256:ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
         tag: "1.2.3"

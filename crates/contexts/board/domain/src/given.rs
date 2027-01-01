@@ -6,8 +6,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use wire::access::{Kind, Role as PersonRole};
+use wire::Open;
+use wire::access::{Classification, Kind, Role as PersonRole};
 use wire::board::{ActorId, Bytes, CardType, ChannelId, CheckName, FileId, Stage, TagId};
+use wire::flow::TurnStarted;
 use wire::policy::{Board, GroupName, Hold, Runner};
 
 /// The given facts, as the page names them: what a decision reads beside the card, the command and the caller.
@@ -23,7 +25,7 @@ pub struct Given {
     pub tags: BTreeMap<TagId, Declared>,
     /// The reporter of the card that a new card grows out of, which passes to it. Absent where the command names no such card.
     pub from_reporter: Option<ActorId>,
-    /// The people of the own card of the turn that creates a card, who pass to it, whatever card it grows out of. Absent where no turn creates one.
+    /// The own card of the turn that creates a card, whose people pass to it, whatever card it grows out of. Absent where no turn creates one.
     pub turns_card: Option<TurnsCard>,
     /// The number to give the first card that the command makes; a split's pieces take the numbers after it, in their order.
     pub number: NonZeroU32,
@@ -31,19 +33,21 @@ pub struct Given {
     pub today: BTreeMap<TagId, u32>,
     /// The engineers, in the round robin's order.
     pub engineers: Vec<Engineer>,
-    /// What the turns of each kind of session may read, by which a turn's words are held or not.
+    /// What the policy in force lets the turns of each kind of session read, by which a turn's words are held or not, with what the turns of its own card began under.
     pub may_read: MayRead,
     /// The file that an `attach` names, as the store holds it. Absent from any other command.
     pub file: Option<Stored>,
 }
 
-/// The people of a turn's own card, who pass to a card that the turn creates, so that whoever is asked about that one is who is asked about the work that it came from, and never an agent.
+/// What a create of a turn's reads of the turn's own card: its people, who pass to the card that the turn creates, so that whoever is asked about that one is who is asked about the work that it came from, and never an agent; and what its turns began under, by which the turn's words are held or not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TurnsCard {
     /// Who asked for it.
     pub reporter: ActorId,
     /// Who owns it.
     pub owner: ActorId,
+    /// What its turns of each kind began under, as [`Card::began_under`](crate::Card::began_under) says.
+    pub began_under: MayRead,
 }
 
 /// A channel of a board, as the board judges a create by it.
@@ -109,39 +113,60 @@ pub enum Presence {
     Absent,
 }
 
-/// What the turns of each kind of session may read, as the policy in force lets them. It is the one answer to that question: whatever judges a turn by what it may have read asks [`MayRead::of`].
+/// The most restricted data that the turns of each kind of session may read: as a policy lets them, or as those of one card began.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MayRead {
     /// What a build's turns may read.
-    pub build: Data,
+    pub build: Classification,
     /// What an investigation's turns may read.
-    pub investigate: Data,
+    pub investigate: Classification,
 }
 
 impl MayRead {
-    /// What the program lets each kind read where no policy says otherwise, which none can yet: a build internal data at the most, and an investigation private data too.
+    /// What every policy let each kind read before one could say it, by which a turn's start that says nothing of it is read: a build internal data, and an investigation restricted data.
     pub const OF_THE_PROGRAM: Self = Self {
-        build: Data::Internal,
-        investigate: Data::Private,
+        build: Classification::Internal,
+        investigate: Classification::Restricted,
+    };
+
+    /// What the turns of a card that had none began under: the least that there is, so that it raises nothing.
+    pub const OF_NO_TURN: Self = Self {
+        build: Classification::Public,
+        investigate: Classification::Public,
     };
 
     /// Returns what the turns of `kind` may read.
     #[must_use]
-    pub const fn of(self, kind: Kind) -> Data {
+    pub const fn of(self, kind: Kind) -> Classification {
         match kind {
             Kind::Build => self.build,
             Kind::Investigate => self.investigate,
         }
     }
-}
 
-/// The most private data that a turn may read, as far as its words are judged by it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Data {
-    /// Public or internal data: none that whoever reads the card may not be told.
-    Internal,
-    /// Private data, which is confidential or restricted, as a customer's records are.
-    Private,
+    /// Returns this with what the turn that `started` says began under, where that is more restricted than what this has for the turn's kind. A start of a kind that this program does not know changes nothing, and one of a classification that it does not know is taken as restricted, since nothing says that it is less.
+    pub(crate) fn with(self, started: &TurnStarted) -> Self {
+        let kind = match started.kind {
+            Open::Known(kind) => kind,
+            Open::Unknown(_) => return self,
+        };
+        let under = match &started.may_read {
+            None => Self::OF_THE_PROGRAM.of(kind),
+            Some(Open::Known(under)) => *under,
+            Some(Open::Unknown(_)) => Classification::Restricted,
+        };
+        let most = self.of(kind).max(under);
+        match kind {
+            Kind::Build => Self {
+                build: most,
+                ..self
+            },
+            Kind::Investigate => Self {
+                investigate: most,
+                ..self
+            },
+        }
+    }
 }
 
 /// Returns whether a person of `role` counts as an engineer, wherever the board judges a role: an engineer or an owner. The round robin's engineers are the policy's list, apart from this.

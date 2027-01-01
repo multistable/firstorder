@@ -84,6 +84,34 @@ would then be in one namespace with them. */ -}}
 {{- .Values.sessions.namespace -}}
 {{- end -}}
 
+{{- /* The values of the pool's sessions, as the one file that the program reads them from, of the
+shape of `contracts/pool-sessions.json`. The rule of admission reads the same text, so what a Job is
+made of and what one may be are made of one value each. What the chart was given none of is left
+out, and never written as nothing: a cluster takes no empty runtime class. */ -}}
+{{- define "firstorder-pool.sessions.values" -}}
+{{- $kinds := dict -}}
+{{- range $kind, $given := .Values.sessions.kinds -}}
+{{- $values := pick $given.resources "cpu" "memory" "scratch" -}}
+{{- $_ := set $values "account" (include "firstorder-pool.name" (dict "root" $ "part" $kind)) -}}
+{{- $_ := set $values "secrets" $given.secrets -}}
+{{- if $given.image -}}
+{{- $_ := set $values "image" (include "firstorder-pool.image" (dict "Values" $given)) -}}
+{{- end -}}
+{{- if $given.writableRoot -}}
+{{- $_ := set $values "writable_root" true -}}
+{{- end -}}
+{{- $_ := set $kinds $kind $values -}}
+{{- end -}}
+{{- $file := dict "image" (include "firstorder-pool.image" .) "kinds" $kinds -}}
+{{- $_ := set $file "node_selector" .Values.sessions.nodeSelector -}}
+{{- $_ := set $file "tolerations" .Values.sessions.tolerations -}}
+{{- $_ := set $file "annotations" .Values.sessions.annotations -}}
+{{- if .Values.sessions.runtimeClassName -}}
+{{- $_ := set $file "runtime_class" .Values.sessions.runtimeClassName -}}
+{{- end -}}
+{{- toPrettyJson $file -}}
+{{- end -}}
+
 {{- /* The name of the policy that judges the `.part` of the sessions' namespace, and of its binding.
 Both belong to the whole cluster, where a release's name alone may be another's too, in another
 namespace: a cluster has one namespace of the sessions' name. */ -}}
