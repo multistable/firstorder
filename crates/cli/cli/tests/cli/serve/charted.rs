@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 const BY_PASSWORD: &str =
     include_str!("../../../../../../charts/firstorder/ci/rendered/values.yaml");
 
-/// What it renders for a cell whose three database roles log in by a token and whose people sign in at an issuer, and which gives no such secret either.
+/// What it renders for a cell whose three database roles log in by a token, whose people sign in at an issuer and whose pools two more vouch for, and which gives no such secret either.
 const BY_TOKEN: &str = include_str!("../../../../../../charts/firstorder/ci/rendered/cell.yaml");
 
 /// What it renders for each of two cells that give both secrets of the forge's app: the first names no issuer, and the second names one.
@@ -59,6 +59,7 @@ fn without(line: &[OsString], flag: &str) -> Vec<OsString> {
 /// Expected behavior:
 /// - each holds three lines: the engine's, which gives the `--order-signing-key` that no engine starts without, the front's, which gives `--metrics` and the `--signing-key` that no front starts without, and that of the job that migrates; and the program takes each;
 /// - no line of the first gives one of the issuer's three flags, and of the second the front's alone gives each;
+/// - no line of the first gives `--pool-issuer`, and of the second the front's alone does, once for each of the two that vouch for the cell's pools;
 /// - no line of the first gives `--database-login`, and each of the second does;
 /// - with `--metrics` renamed, it takes the other two, and not the front's; with `--database-login` renamed, it takes none.
 #[test]
@@ -84,6 +85,10 @@ fn the_program_takes_each_line_that_its_chart_passes_it() {
         let told = copies.each_ref().map(|lines| holding(lines, flag));
         assert_eq!(told, [vec![], vec![1]], "{flag}");
     }
+    let times = |line: &Vec<OsString>| line.iter().filter(|word| *word == "--pool-issuer").count();
+    let vouching = copies.each_ref().map(|lines| lines.iter().map(times));
+    let vouching = vouching.map(Vec::from_iter);
+    assert_eq!(vouching, [vec![0, 0, 0], vec![0, 2, 0]]);
     let logins = copies.map(|lines| holding(&lines, "--database-login"));
     assert_eq!(logins, [vec![], vec![0, 1, 2]]);
     assert_eq!(taken(&measured), [true, false, true], "{measured:?}");

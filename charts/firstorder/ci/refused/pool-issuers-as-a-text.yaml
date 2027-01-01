@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# The issuer of a pool's cluster given as one text and not in a list.
+# Helm says: at '/front/poolIssuers': got string, want array
+front:
+  signIn:
+    issuer: https://id.example
+    client: cell
+    outside:
+      - cidr: 203.0.113.0/28
+  poolIssuers: https://cluster.example
