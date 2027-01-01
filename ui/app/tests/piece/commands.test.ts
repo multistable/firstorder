@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// The command that each act of a piece's adapter is, the key that it is sent under, and how it ends.
+// The command that each act of a piece's adapter is, the key that it is sent under, and how it ends; and, of
+// the acts of Overview's adapter too, that a kept key is of one revision of the card.
 import { afterEach, expect, test, vi } from "vitest";
 
+import { overviewOf } from "../../src/pages/overview/adapter/adapter.ts";
+import type { Acts as OverviewActs } from "../../src/pages/overview/port.ts";
 import { pieceOf } from "../../src/pages/piece/adapter/adapter.ts";
-import { sender } from "../../src/shell/calls.ts";
+import type { Acts } from "../../src/pages/piece/port.ts";
+import { type Send, sender } from "../../src/shell/calls.ts";
 import {
   ask,
   BUSY,
@@ -19,6 +23,13 @@ import {
 } from "../helpers/card.ts";
 import { AT, CREDENTIALS, read } from "../helpers/read.ts";
 import { serve } from "../helpers/serve.ts";
+import {
+  askedCard,
+  lacking as lackingOfOverview,
+  listed,
+  waiting,
+  working,
+} from "../helpers/work.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -282,6 +293,93 @@ test("a pause that was undone since it was sent goes under a key of its own", as
   expect([...lost, ...asked].map(({ to, body }) => [to, body])).toEqual(
     [1, 2, 3].map(() => [`${COMMANDS}/pause`, {}]),
   );
+});
+
+/** Every act of a piece's page that is a command, but those that send a comment. */
+const OF_A_PIECE: Readonly<
+  Record<
+    Exclude<keyof Acts, "comment" | "askForChanges" | "restart">,
+    (acts: Acts) => Promise<unknown>
+  >
+> = {
+  answer: (acts) => acts.answer("night"),
+  accept: (acts) => acts.accept(),
+  pause: (acts) => acts.pause(),
+  resume: (acts) => acts.resume(),
+  takeOver: (acts) => acts.takeOver(),
+  handBack: (acts) => acts.handBack(),
+  close: (acts) => acts.close("Not needed"),
+  reopen: (acts) => acts.reopen("It came back"),
+};
+
+/** Every act of Overview that is a command, each on an ask that waits there. */
+const OF_OVERVIEW: Readonly<
+  Record<Exclude<keyof OverviewActs, "raise" | "passOn">, (acts: OverviewActs) => Promise<unknown>>
+> = {
+  answer: (acts) => acts.answer("1", "night"),
+  accept: (acts) => acts.accept("2"),
+  signOff: (acts) => acts.signOff("3"),
+  takeOver: (acts) => acts.takeOver("3"),
+};
+
+/** Takes acts, which nothing answers, and returns where each was sent and under which key. */
+async function unanswered<All>(
+  each: Readonly<Record<string, (acts: All) => Promise<unknown>>>,
+  acts: All,
+): Promise<[to: string | undefined, key: string | null][]> {
+  const asked = serve(() => "nothing");
+  await Promise.all(Object.values(each).map((act) => act(acts)));
+  return asked.map(({ to, key }) => [to.split("?")[0], key]);
+}
+
+/** Returns what takes every act of a piece's page, whose card waits so and stands at a revision. */
+function onAPiece(role: string, kind: string) {
+  return async (revision: number, send: Send) => {
+    const card = { ...CARD, revision, role, asks: [ask("k-1", kind, "When?")] };
+    const put = line(8, PEOPLE.agent, "ask.put", { ask: "k-1" });
+    const { port } = await read(card, [put], { send });
+    return unanswered(OF_A_PIECE, port.acts);
+  };
+}
+
+/** Takes every act of Overview, each on an ask whose card stands at a revision. */
+async function onOverview(revision: number, send: Send) {
+  const asks = ["question", "acceptance", "signoff"].map((kind, at) =>
+    waiting(at + 1, kind, {
+      card: { ...askedCard(at + 1), revision },
+      options: [{ key: "night", text: "At night" }],
+    }),
+  );
+  serve(working({ cards: [listed(1, "platform", "working")], asks }));
+  const day = await overviewOf(CREDENTIALS, AT, send, lackingOfOverview());
+  return day.kind === "drawn" ? unanswered(OF_OVERVIEW, day.port.acts) : [];
+}
+
+/**
+ * A kept key is of the card at one revision, whatever the act, but for a comment.
+ *
+ * Scenario: on each page every act that is a command is taken, and nothing answers; on a piece that waits for
+ * an answer, and on one that waits for a yes, where Close is another command. All is read again with the
+ * page's sender, as it was, and they are taken again; then once more, when the cards are two lines further on.
+ *
+ * Expected behavior:
+ * - on the cards as they were, each goes under the key that it had;
+ * - on the cards as they moved, each is the same command under a key that none had.
+ */
+test.for([
+  ["a piece's page", onAPiece("needs_person", "question"), 8],
+  ["a piece that waits for a yes", onAPiece("waiting_for_yes", "acceptance"), 8],
+  ["Overview", onOverview, 4],
+] as const)("no act of %s goes under a kept key once its card moved", async ([, take, many]) => {
+  const send = sender();
+  const first = await take(43, send);
+  const again = await take(43, send);
+  const moved = await take(45, send);
+
+  expect(first).toHaveLength(many);
+  expect(again).toEqual(first);
+  expect(moved.map(([to]) => to)).toEqual(first.map(([to]) => to));
+  expect(new Set([...first, ...moved].map(([, key]) => key)).size).toBe(2 * many);
 });
 
 /**

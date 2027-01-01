@@ -58,11 +58,12 @@ function decoded(part: string): string {
 const PIECE = "/pieces/:piece" satisfies (typeof ADDRESSES)[number][0];
 
 /**
- * Returns the address of an open ask of a piece, by the piece's key and the ask's id: the piece's own page,
- * with the ask in the fragment. Opened so, the page shows that ask with the focus on its words, and does
- * nothing else: the answer is a press there. It is for whoever writes such an address in a sentence, as in a
- * message that says that a piece waits; a link of the app's own is made by `addressOf` of `link.ts`, which
- * has none to a page that is not built.
+ * Returns the address of an ask of a piece, by the piece's key and the ask's id: the piece's own page, with
+ * the ask in the fragment. Opened at a question that offers options, or at the yes to the piece's brief, while
+ * that waits for the reader, the page shows that ask with the focus on its words, and does nothing else: the
+ * answer is a press there. At any other it opens as ever. It is for whoever writes such an address in a
+ * sentence, as in a message that says that a piece waits; a link of the app's own is made by `addressOf` of
+ * `link.ts`, which has none to a page that is not built.
  */
 export function askAt(key: string, ask: string): string {
   return `${filled(PIECE, { piece: key })}#${encodeURIComponent(ask)}`;
