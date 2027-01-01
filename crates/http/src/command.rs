@@ -3,7 +3,7 @@
 
 use std::num::NonZeroU32;
 
-use axum::body::{Body, Bytes};
+use axum::body::Body;
 use axum::http::HeaderMap;
 use axum::http::request::Parts;
 use serde_json::Value;
@@ -42,9 +42,12 @@ pub async fn command(asked: &Asked, head: &Parts, args: Body) -> Result<CommandS
     } else {
         None
     };
-    let args = arguments(asked, &head.headers, args).await?;
+    let args = body(&head.headers, args, LIMIT).await?;
+    let fix = send_its_arguments(asked);
+    // The reader of a command says in one sentence of text either thing that may be wrong. Which of the two it is, is told here by the type of the fault, and never by that text.
+    json::<Value>(asked, &args, Why::Told, &fix)?;
     let command = wire::endpoints::read(asked.command(), &args);
-    let command = command.map_err(|why| misshapen(asked, &why, &send_its_arguments(asked)))?;
+    let command = command.map_err(|why| misshapen(asked, &why, &fix))?;
     Ok(CommandSent {
         command,
         key,
@@ -52,7 +55,7 @@ pub async fn command(asked: &Asked, head: &Parts, args: Body) -> Result<CommandS
     })
 }
 
-/// Reads the card that a request makes at the address that makes one and names no command, which was `asked`, of the request whose head is `head` and whose body is `args`; and returns it with the command's key.
+/// Reads the card that a request makes at the address that makes one and names no command, which was `asked`, of the request whose head is `head` and whose body is `args`; and returns it with the command's key. What stands in a field that no card has is not judged.
 ///
 /// # Errors
 ///
@@ -63,9 +66,8 @@ pub async fn creation(
     args: Body,
 ) -> Result<(CommandKey, Create), Stop> {
     let key = key(&head.headers)?;
-    let args = arguments(asked, &head.headers, args).await?;
-    let create = wire::endpoints::create(&args);
-    let create = create.map_err(|why| misshapen(asked, &why, &send_its_arguments(asked)))?;
+    let args = body(&head.headers, args, LIMIT).await?;
+    let create = json(asked, &args, Why::Told, &send_its_arguments(asked))?;
     Ok((key, create))
 }
 
@@ -130,18 +132,6 @@ fn expected(asked: Option<&str>) -> Result<Option<NonZeroU32>, Stop> {
     let names = [Named::new(EXPECT, "revision", revision, &mut expect)];
     query(asked, names, refused)?;
     Ok(expect)
-}
-
-/// Returns `args`, the body that `headers` came with, whole, once it is seen to be JSON.
-///
-/// # Errors
-///
-/// `bad_request` where it is past the limit of a command's body, did not arrive whole, or is no JSON.
-async fn arguments(asked: &Asked, headers: &HeaderMap, args: Body) -> Result<Bytes, Stop> {
-    let args = body(headers, args, LIMIT).await?;
-    // The reader of a command says in one sentence of text either thing that may be wrong. Which of the two it is, is told here by the type of the fault, and never by that text.
-    json::<Value>(asked, &args, Why::Told, &send_its_arguments(asked))?;
-    Ok(args)
 }
 
 /// Returns what to do about a body that is not the arguments of the command that was `asked`.

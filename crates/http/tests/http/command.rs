@@ -238,3 +238,19 @@ async fn a_making_is_refused_as_a_command_is() {
         ]
     );
 }
+
+/// A person's making of a card passes over a field that it does not know, whatever stands in it.
+///
+/// Scenario: a person makes a card by a body whose field `x`, which is none of a card's, is a number past the greatest that a program keeps.
+///
+/// Expected behavior:
+/// - the card is read as it is from the same body without `x`.
+#[tokio::test]
+async fn a_making_passes_over_a_field_that_it_does_not_know() {
+    let fields = FLAKY.strip_suffix('}').unwrap();
+
+    let read = made(Some("create-1"), &format!(r#"{fields},"x":1e999}}"#)).await;
+
+    assert_eq!(read, made(Some("create-1"), FLAKY).await);
+    assert!(read.is_ok(), "{read:?}");
+}
