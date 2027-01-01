@@ -71,7 +71,7 @@ People sign in from a browser at an issuer of OpenID Connect, which `front.signI
 
 ## Who vouches for a pool
 
-A pool may prove itself by a token that its own cluster signs for its runner, and hold no secret. The front believes the tokens of the issuers that `front.poolIssuers` lists, and asks no other: a pool of a cluster whose issuer is not listed takes a pool token. [Access's law 70](../../docs/spec/access.md#laws) and [flow's law 96](../../docs/spec/flow.md#laws) say what the front does with it.
+A pool may prove itself by a token that its own cluster signs for its runner, and hold no secret. The front believes the tokens of the issuers that `front.poolIssuers` lists, and asks no other: a pool of a cluster whose issuer is not listed takes a pool token. [Access's law 70](../../docs/spec/access.md#laws) and [flow's law 127](../../docs/spec/flow.md#laws) say what the front does with it.
 
 - **Each is the name that the cluster's issuer gives itself,** character by character, as the document at its `/.well-known/openid-configuration` says it under `issuer`. The front reads that document and the keys that it names, and nothing else of the cluster.
 - **The list needs `front.signIn`,** whose `outside` is the front's one way out: it holds the ranges of these issuers too, and of the host that each names for its keys. The schema refuses a list without it.

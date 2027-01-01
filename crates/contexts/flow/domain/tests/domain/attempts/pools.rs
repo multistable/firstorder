@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Which runner (of a pool) is its pool's active one, by whose `claim`s and `return`s alone the pool's attempts are to move, as law 35 says; and whom a token that proves a pool is for, as law 96 says.
+//! Which runner (of a pool) is its pool's active one, by whose `claim`s and `return`s alone the pool's attempts are to move, as law 35 says; and whom a token that proves a pool is for, as law 127 says.
 
 use firstorder_flow_domain::{KeptPool, Pool, Proof, Slots, pool_audience};
 use wire::flow::RunnerId;
