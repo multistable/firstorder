@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The issuer that people sign in at from a browser, by the built program: what each of its three flags takes, refused before the program listens or its database is asked anything; and what the flag of the issuers of pools takes, by the same rules. A person signed in over HTTP is in `whole`, and whoever is not, with what they are told and what the program's log says of it, in `refused`; what a person who is signed in then does from a page is in `acts`, what they are told of who they are in `caller`, and what every endpoint of the table answers them in `every`. All five use the program, the stand-in for an issuer and the browser of `browsers`.
+//! The issuer that people sign in at from a browser, by the built program: what each of its three flags takes, refused before the program listens or its database is asked anything; and what the flag of the issuers of pools takes, by the same rules. A person signed in over HTTP is in `whole`, and whoever is not, with what they are told and what the program's log says of it, in `refused`; what a person who is signed in then does from a page is in `acts`, what they are told of who they are in `caller`, and of an agent's words that are held in `held`, and what every endpoint of the table answers them in `every`. All six use the program, the stand-in for an issuer and the browser of `browsers`.
 
 mod acts;
 mod browsers;
 mod caller;
 mod every;
+mod held;
 mod refused;
 mod whole;
 

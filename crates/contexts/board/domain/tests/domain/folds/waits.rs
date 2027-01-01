@@ -30,6 +30,7 @@ fn put(n: u128, to: Open<Addressee>) -> AskPut {
         kind: Open::Known(AskKind::Question),
         to,
         private: false,
+        held_for: None,
         question: "Does the export keep the header?".to_owned(),
         options: Vec::new(),
         recommend: None,

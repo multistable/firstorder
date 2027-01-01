@@ -169,6 +169,7 @@ pub(super) fn note(card: CardId, text: &str) -> Line {
         card,
         Event::NoteAdded(NoteAdded {
             text: text.to_owned(),
+            private: false,
         }),
     )
 }

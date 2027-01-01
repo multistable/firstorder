@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The round robin: which engineer a card is given, by its number modulo the engineers present, in the order that the policy lists them. The number is the same on every read, so the pick needs no stored counter, no clock and no random source.
+//! The round robin: which engineer a card is given, by its number modulo the engineers present, in the order that the policy lists them, one of its admins standing for them where it lists none. The number is the same on every read, so the pick needs no stored counter, no clock and no random source.
 
 use std::num::NonZeroU32;
 
@@ -21,7 +21,7 @@ pub struct Entering {
     pub mover: Option<ActorId>,
 }
 
-/// Returns the round robin's pick for the card numbered `number`: the engineers present, by the number modulo how many they are, or every engineer where none is present. Absent where the policy lists no engineer.
+/// Returns the round robin's pick for the card numbered `number`: the engineers present, by the number modulo how many they are, or every engineer where none is present. Absent where `engineers` names nobody, as of an organisation with no engineer and no admin.
 #[must_use]
 pub fn pick(engineers: &[Engineer], number: NonZeroU32) -> Option<ActorId> {
     let present: Vec<ActorId> = engineers

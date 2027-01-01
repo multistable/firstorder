@@ -179,6 +179,7 @@ impl Both {
     async fn noted(&self, seconds: u32, card: CardId) {
         let note = Event::NoteAdded(NoteAdded {
             text: "Seen.".to_owned(),
+            private: false,
         });
         self.written(seconds, &[line(card, note)]).await;
     }

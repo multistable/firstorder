@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::board::{Addressee, AskId, OptionKey, Via};
+use crate::board::{Addressee, AskId, CommentId, HeldFor, OptionKey, Via};
 use crate::sample::Sample;
 use crate::{Grows, Open};
 
@@ -23,6 +23,8 @@ pub enum AskKind {
     Signoff,
     /// Whether what a person tried out does what they asked.
     Trial,
+    /// Whether to pass on an agent's words, a comment that is held for the card's engineer: its question is that comment's words, and its id the comment's id. The board alone puts one, with the comment, and no answer settles it: the engineer who does not pass the words on withdraws it, with a reason.
+    Held,
 }
 
 impl Grows for AskKind {}
@@ -98,6 +100,9 @@ pub struct AskPut {
     pub to: Open<Addressee>,
     /// Whether it is private: it is shown as it was put to whom it is for, to whoever asked it and to whoever holds `private.read` on the card's board, and to nobody else.
     pub private: bool,
+    /// Whom its words were meant for, where they are held: the words of an agent that may have read private data, kept private for the card's engineer. Absent where they are not held.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held_for: Option<HeldFor>,
     /// The question, in words.
     pub question: String,
     /// The answers that it offers. Empty where words answer it.
@@ -225,7 +230,7 @@ fn options() -> Vec<AskOption> {
 }
 
 impl Sample for AskPut {
-    /// Returns a question that recommends an option and takes it by default, and a sign-off that does neither.
+    /// Returns a question that recommends an option and takes it by default, a sign-off that does neither, and a comment's held words.
     fn samples() -> Vec<Self> {
         vec![
             Self {
@@ -233,6 +238,7 @@ impl Sample for AskPut {
                 kind: AskKind::Question.into(),
                 to: Addressee::Reporter.into(),
                 private: false,
+                held_for: None,
                 question: "Does the export keep the policy column?".to_owned(),
                 options: options(),
                 recommend: Some(OptionKey::named("keep")),
@@ -249,12 +255,27 @@ impl Sample for AskPut {
                 kind: AskKind::Signoff.into(),
                 to: Addressee::Engineer.into(),
                 private: false,
+                held_for: None,
                 question: "Is the export's work done?".to_owned(),
                 options: Vec::new(),
                 recommend: None,
                 default: None,
                 reversible: false,
                 blocking: true,
+                need: Need::Governance.into(),
+            },
+            Self {
+                ask: AskId::from_uuid(CommentId::numbered(25).as_uuid()),
+                kind: AskKind::Held.into(),
+                to: Addressee::Engineer.into(),
+                private: true,
+                held_for: HeldFor::samples().into_iter().next(),
+                question: "The export is empty where a customer has no policy.".to_owned(),
+                options: Vec::new(),
+                recommend: None,
+                default: None,
+                reversible: false,
+                blocking: false,
                 need: Need::Governance.into(),
             },
         ]

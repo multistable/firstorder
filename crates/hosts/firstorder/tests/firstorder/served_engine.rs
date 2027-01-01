@@ -162,6 +162,7 @@ async fn no_word_of_a_line_that_does_not_read_is_in_the_engines_log() {
     let card = CardId::from_str("00000000-0000-0000-0000-000000000098").unwrap();
     let note = Event::NoteAdded(NoteAdded {
         text: "Seen.".to_owned(),
+        private: false,
     });
     let board = PostgresStore::new(local(&test));
     created_on(&board, &"fo".parse().unwrap(), card, 1, &[note]).await;
