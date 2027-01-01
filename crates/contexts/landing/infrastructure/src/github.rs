@@ -49,7 +49,7 @@ pub struct GitHub {
     pub(crate) headers: HeaderMap,
 }
 
-/// Why what asks GitHub could not be made: the forge, or the tokens of the program's app.
+/// Why what asks GitHub could not be made: the forge, the tokens of the program's app, or the exchange (of a code).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unbuilt {
     /// The token holds a character that no header of HTTP may hold, as a control character, a line's end among them. The token is not kept, so that no error writes it.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Asks: a question put to a person, which its addressee or an engineer answers, and who asked or an engineer withdraws.
+//! Asks: a question put to a person, which its addressee or an engineer answers, and who asked or an engineer withdraws; and the ask by which a comment is held, which the board puts, and nobody answers.
 //!
 //! Where an ask leaves `reversible` or `blocking` unsaid, the board takes the reading that defaults nothing and holds nothing up: not reversible, and not blocking.
 
@@ -11,11 +11,18 @@ use wire::board::{
 use wire::log::Event;
 use wire::{Code, Open};
 
+use super::held::{self, Keeping};
 use super::who::{Refused, Who, actor, may, private, refuse, words};
 use crate::card::{Ask as Put, Card};
+use crate::given::Given;
 
-/// Decides an ask.
-pub(super) fn ask(card: &Card, command: &Ask, caller: &Caller) -> Result<Vec<Event>, Refused> {
+/// Decides an ask. Where its words are [held](Keeping), it writes what [`held::ask`] says. None is of the kind `held`, which the board alone puts.
+pub(super) fn ask(
+    card: &Card,
+    command: &Ask,
+    caller: &Caller,
+    given: &Given,
+) -> Result<Vec<Event>, Refused> {
     may(
         Who::of(caller),
         &[Who::Engineer, Who::Laptop, Who::Build, Who::Investigation],
@@ -25,6 +32,12 @@ pub(super) fn ask(card: &Card, command: &Ask, caller: &Caller) -> Result<Vec<Eve
         return Err(refuse(
             Code::Duplicate,
             "The card has an ask of this id already.",
+        ));
+    }
+    if command.kind == AskKind::Held {
+        return Err(refuse(
+            Code::BadRequest,
+            "No caller puts an ask of the kind `held`: the board puts it, with the comment whose words it holds. Ask of another kind, or write a comment.",
         ));
     }
     words(&command.question, "question")?;
@@ -40,11 +53,12 @@ pub(super) fn ask(card: &Card, command: &Ask, caller: &Caller) -> Result<Vec<Eve
             "The ask recommends or defaults to an option that it does not offer.",
         ));
     }
-    Ok(vec![Event::AskPut(AskPut {
+    let put = AskPut {
         ask: command.ask,
         kind: Open::Known(command.kind),
         to: Open::Known(command.to),
         private: private(command.private, command.to)?,
+        held_for: None,
         question: command.question.clone(),
         options: command.options.clone(),
         recommend: command.recommend.clone(),
@@ -52,13 +66,17 @@ pub(super) fn ask(card: &Card, command: &Ask, caller: &Caller) -> Result<Vec<Eve
         reversible: command.reversible.unwrap_or(false),
         blocking: command.blocking.unwrap_or(false),
         need: Open::Known(command.need),
-    })])
+    };
+    Ok(match Keeping::of(caller, given) {
+        Keeping::AsSent => vec![Event::AskPut(put)],
+        Keeping::Held => held::ask(card, put, given),
+    })
 }
 
-/// Returns who may answer an ask of `kind`, before it is said whom the ask is for: a question, a person or their laptop's session; an acceptance, a sign-off and a trial, each a person's own act, and an ask of a kind that this program does not know, which may be one, a person alone.
+/// Returns who may answer an ask of `kind`, before it is said whom the ask is for: a question, a person or their laptop's session, and an ask of the kind `held` like one, so that whoever it is not for is told that alone; an acceptance, a sign-off and a trial, each a person's own act, and an ask of a kind that this program does not know, which may be one, a person alone.
 const fn answerers(kind: &Open<AskKind>) -> &'static [Who] {
     match kind {
-        Open::Known(AskKind::Question) => &[
+        Open::Known(AskKind::Question | AskKind::Held) => &[
             Who::Engineer,
             Who::Reporter,
             Who::Laptop,
@@ -70,7 +88,7 @@ const fn answerers(kind: &Open<AskKind>) -> &'static [Who] {
     }
 }
 
-/// Decides an answer, by the ask's addressee or an engineer, each a person, or, to a question, their laptop's session.
+/// Decides an answer, by the ask's addressee or an engineer, each a person, or, to a question, their laptop's session. Held words take none.
 pub(super) fn answer(
     card: &Card,
     command: &Answer,
@@ -83,6 +101,12 @@ pub(super) fn answer(
         return Err(refuse(
             Code::NotYours,
             "The ask is for another person, and only they or an engineer answer it.",
+        ));
+    }
+    if put.put.kind == Open::Known(AskKind::Held) {
+        return Err(refuse(
+            Code::BadRequest,
+            "The ask holds an agent's words for the card's engineer, and no answer settles it: withdraw it, with the reason that they are not passed on.",
         ));
     }
     if let Some(key) = &command.option

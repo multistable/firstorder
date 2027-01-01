@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# The issuer of a pool's cluster with no TLS, whose keys anybody on the way could give in its place.
+# Helm says: at '/front/poolIssuers/0': 'http://cluster.example' does not match pattern
+front:
+  signIn:
+    issuer: https://id.example
+    client: cell
+    outside:
+      - cidr: 203.0.113.0/28
+  poolIssuers:
+    - http://cluster.example

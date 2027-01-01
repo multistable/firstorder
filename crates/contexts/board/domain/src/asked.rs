@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a command asks: the permissions that its caller needs, read from the command, its arguments, what the card holds and the policy's declared tags.
 //!
-//! Most commands ask the one permission of their endpoint. One whose arguments mean another act asks that act's instead: a move by anyone but a turn that accepts, declines, closes or withdraws the card, a turn's move that cites a person's words to accept or withdraw it, an answer that settles an acceptance, a sign-off or a trial, and the check `signoff`. Whether the caller holds what the command asks is access's to say, and is asked before the command is decided: [`decide`](crate::decide) then judges it by the caller's sort too. The board keeps rules of its own beside the check, among them: to whom an ask was put and who asked it, whose comment it is, that no person writes a note, which checks no agent sets and who first set one, and which moves the agent's table opens.
+//! Most commands ask the one permission of their endpoint. One whose arguments mean another act asks that act's instead: a move by anyone but a turn that accepts, declines, closes or withdraws the card, an answer that settles an acceptance, a sign-off or a trial, and the check `signoff`. Whether the caller holds what the command asks is access's to say, and is asked before the command is decided: [`decide`](crate::decide) then judges it by the caller's sort too. The board keeps rules of its own beside the check, among them: to whom an ask was put and who asked it, whose comment it is, that no person writes a note, which checks no agent sets and who first set one, and which moves the agent's table opens.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -96,24 +96,12 @@ fn beside_a_create(
         .collect()
 }
 
-/// Returns what a move asks. Anyone's but a turn's asks the permission of the act that it means, as the person's table judges it. A turn's own asks `card.move` whatever its target, since the agent's table alone says which moves it may make, one that closes an ungated card among them; one that cites a person's words asks for the act for which a turn may cite them, `card.withdraw` into dropped and `card.accept` into waiting to start out of a role that waits for a yes, and else `card.move`.
+/// Returns what a move asks. A turn's asks `card.move` whatever its target, since the agent's table alone says which moves it may make, one that closes an ungated card among them. Anyone else's asks the permission of the act that it means, as the person's table judges it.
 fn by_move(command: &Move, card: Option<&Card>, caller: &Caller) -> Permission {
-    let waits = card.and_then(Card::known_role).is_some_and(awaits_yes);
     if turn(caller).is_some() {
-        return match command.to {
-            Role::Dropped if command.cites.is_some() => Permission::CardWithdraw,
-            Role::WaitingToStart if command.cites.is_some() && waits => Permission::CardAccept,
-            Role::Dropped
-            | Role::WaitingToStart
-            | Role::Intake
-            | Role::WaitingForYes
-            | Role::Working
-            | Role::NeedsPerson
-            | Role::AwaitingSignoff
-            | Role::Landing
-            | Role::Done => Permission::CardMove,
-        };
+        return Permission::CardMove;
     }
+    let waits = card.and_then(Card::known_role).is_some_and(awaits_yes);
     match command.to {
         Role::Dropped if card.is_some_and(|card| card.withdrawers().include(&actor(caller))) => {
             Permission::CardWithdraw
@@ -162,7 +150,8 @@ fn by_answer(command: &Answer, card: Option<&Card>) -> Option<Permission> {
         return Some(Permission::CardAnswer);
     };
     match &ask.put.kind {
-        Open::Known(AskKind::Question) => Some(Permission::CardAnswer),
+        // An ask of the kind `held` takes no answer, which the board says to whom it is for.
+        Open::Known(AskKind::Question | AskKind::Held) => Some(Permission::CardAnswer),
         Open::Known(AskKind::Acceptance) => Some(Permission::CardAccept),
         Open::Known(AskKind::Signoff) => Some(Permission::CardSignoff),
         Open::Known(AskKind::Trial) => Some(Permission::CardVerdict),

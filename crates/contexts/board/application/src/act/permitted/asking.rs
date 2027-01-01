@@ -57,7 +57,6 @@ impl<'a> Asking<'a> {
             organisation: self.sender.organisation,
             caller: self.sender.caller,
             listed: &self.judging.listed,
-            cites: None,
             board: self.own.clone(),
         };
         let resource = Resource {

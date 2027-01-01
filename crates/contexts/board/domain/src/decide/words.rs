@@ -9,11 +9,18 @@ use wire::board::{
 use wire::log::Event;
 use wire::{Code, Open};
 
+use super::held::{self, Keeping};
 use super::who::{Refused, Who, actor, may, private, refuse, words};
 use crate::card::{Card, Comment as Written, Standing};
+use crate::given::Given;
 
-/// Decides a comment, which every caller may write but an automation, whom [`tabled`](super::who::tabled) refuses before, since no row of the command table is one's.
-pub(super) fn comment(card: &Card, command: &Comment) -> Result<Vec<Event>, Refused> {
+/// Decides a comment, which every caller may write but an automation, whom [`tabled`](super::who::tabled) refuses before, since no row of the command table is one's. Where its words are [held](Keeping), it writes what [`held::comment`] says.
+pub(super) fn comment(
+    card: &Card,
+    command: &Comment,
+    caller: &Caller,
+    given: &Given,
+) -> Result<Vec<Event>, Refused> {
     if card.comments.contains_key(&command.comment) {
         return Err(refuse(
             Code::Duplicate,
@@ -30,13 +37,18 @@ pub(super) fn comment(card: &Card, command: &Comment) -> Result<Vec<Event>, Refu
     }
     words(&command.body, "comment")?;
     let to = command.to.unwrap_or(Addressee::Everyone);
-    Ok(vec![Event::CommentAdded(CommentAdded {
+    let added = CommentAdded {
         comment: command.comment,
         reply_to: command.reply_to,
         to: Open::Known(to),
         private: private(command.private, to)?,
+        held_for: None,
         body: command.body.clone(),
-    })])
+    };
+    match Keeping::of(caller, given) {
+        Keeping::AsSent => Ok(vec![Event::CommentAdded(added)]),
+        Keeping::Held => held::comment(card, added, given),
+    }
 }
 
 /// Decides a comment's new writing, by its author.
@@ -60,16 +72,20 @@ pub(super) fn edit(
     })])
 }
 
-/// Decides a comment's withdrawal, by its author.
+/// Decides a comment's withdrawal, by its author; and of the ask that waits on it, where it is held.
 pub(super) fn withdraw(
     card: &Card,
     command: &WithdrawComment,
     caller: &Caller,
 ) -> Result<Vec<Event>, Refused> {
     own(card, command.comment, caller)?;
-    Ok(vec![Event::CommentWithdrawn(CommentWithdrawn {
+    let withdrawn = Event::CommentWithdrawn(CommentWithdrawn {
         comment: command.comment,
-    })])
+    });
+    Ok([withdrawn]
+        .into_iter()
+        .chain(held::withdrawn(card, command.comment))
+        .collect())
 }
 
 /// Returns the comment that `caller` wrote, while it stands.
@@ -96,8 +112,8 @@ fn own<'card>(
     Ok(written)
 }
 
-/// Decides a note, a step that an agent took.
-pub(super) fn note(command: &Note, caller: &Caller) -> Result<Vec<Event>, Refused> {
+/// Decides a note, a step that an agent took: private, where its words are held. Nothing waits on it.
+pub(super) fn note(command: &Note, caller: &Caller, given: &Given) -> Result<Vec<Event>, Refused> {
     may(
         Who::of(caller),
         &[Who::Laptop, Who::Build, Who::Investigation],
@@ -106,5 +122,9 @@ pub(super) fn note(command: &Note, caller: &Caller) -> Result<Vec<Event>, Refuse
     words(&command.text, "note")?;
     Ok(vec![Event::NoteAdded(NoteAdded {
         text: command.text.clone(),
+        private: match Keeping::of(caller, given) {
+            Keeping::AsSent => false,
+            Keeping::Held => true,
+        },
     })])
 }

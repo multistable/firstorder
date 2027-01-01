@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The folds that change a card's role: a move, a close and a reopen.
 
-use std::collections::BTreeMap;
-
-use firstorder_board_domain::{Attempt, Card, Closed, Comment, Decision, Standing};
+use firstorder_board_domain::{Card, Closed, Decision};
 use serde_json::json;
 use wire::Open;
-use wire::access::{Caller, Kind, Role as PersonRole};
-use wire::board::{
-    Addressee, CardClosed, CardMoved, CardReopened, Closing, Grounds, Role, Via, Why,
-};
+use wire::access::{Caller, Role as PersonRole};
+use wire::board::{CardClosed, CardMoved, CardReopened, Closing, Grounds, Role, Why};
 use wire::log::Event;
 
 use super::{card, fold, later, revision};
-use crate::fixtures::{ada, at, engineer, id, now, person, reporter, stop, turn};
+use crate::fixtures::{at, engineer, id, person, reporter, stop};
 
 /// Returns `card.moved` from `from` into `to`, on the mover's own grounds.
 fn moved(from: Role, to: Role) -> Event {
@@ -63,7 +59,7 @@ fn card_moved_enters_its_role_and_means_its_act() {
         stop: stop(&engineer(), at("2026-12-19T09:00:00Z"), None),
         how: Some(Open::Known(Closing::Merged)),
     });
-    let cases = [
+    let cases = vec![
         (
             standing(Role::Intake, Decision::Awaited, None),
             moved(Role::Intake, Role::WaitingToStart),
@@ -115,78 +111,49 @@ fn card_moved_enters_its_role_and_means_its_act() {
     }
 }
 
-/// The reporter's move of their card into dropped withdraws it, their own or a turn's that cites their words: it closes the card, and decides nothing; a turn's move that cites anyone else's words declines it. The platform's moves decide nothing, whatever their reason.
+/// The reporter's move of their card into dropped withdraws it: it closes the card, and decides nothing. The platform's moves decide nothing either, whatever their reason.
 ///
-/// Scenario: a card that awaits a decision, with the reporter's comment 32 and ada's comment 33, moves from intake into dropped: by its reporter, on their own grounds; by a build's turn citing comment 32; by the platform, because the reporter withdrew it; by a build's turn citing comment 33; and by the platform, because a person declined it.
+/// Scenario: a card that awaits a decision moves from intake into dropped: by its reporter, on their own grounds; by the platform, because the reporter withdrew it; and by the platform, because a person declined it.
 ///
 /// Expected behavior:
-/// - after each it is in dropped, closed by whoever moved it, through their door and at the line's time, with no `how`, at revision 2;
-/// - after the turn's move citing comment 33 it is declined, and after each other it still awaits a decision.
+/// - after each it is in dropped, closed by whoever moved it, through their door and at the line's time, with no `how`, at revision 2, and still awaits a decision.
 #[test]
-fn the_reporters_move_into_dropped_withdraws_the_card_whoever_brings_it() {
-    let said = |author| Comment {
-        author,
-        via: Open::Known(Via::Page),
-        at: now(),
-        reply_to: None,
-        to: Open::Known(Addressee::Everyone),
-        private: false,
-        body: "Drop it.".to_owned(),
-        revision: revision(1),
-        standing: Standing::Stands,
-    };
-    let start = Card {
-        comments: BTreeMap::from([(id(32), said(reporter())), (id(33), said(ada()))]),
-        ..standing(Role::Intake, Decision::Awaited, None)
-    };
-    let dropped = |grounds| {
+fn the_reporters_move_into_dropped_withdraws_the_card_and_the_platforms_decides_nothing() {
+    let start = standing(Role::Intake, Decision::Awaited, None);
+    let platform = Caller::Platform { actor: id(70) };
+    let said = |why| {
         Event::CardMoved(CardMoved {
             from: Open::Known(Role::Intake),
             to: Open::Known(Role::Dropped),
-            grounds,
+            grounds: Grounds::Platform(Open::Known(why)),
         })
     };
-    let platform = Caller::Platform { actor: id(70) };
-    let build = turn(Kind::Build, Attempt::Live);
-    let the_reporter = person(reporter(), PersonRole::Reporter);
-    let ended = |decision, by: &Caller| Card {
+    let ended = |by: &Caller| Card {
         revision: revision(2),
-        ..Card {
-            role: Open::Known(Role::Dropped),
-            decision,
-            closed: Some(Closed {
+        ..standing(
+            Role::Dropped,
+            Decision::Awaited,
+            Some(Closed {
                 stop: stop(by, later(), None),
                 how: None,
             }),
-            ..start.clone()
-        }
+        )
     };
 
-    let own = fold(
-        Some(start.clone()),
-        &the_reporter,
-        &moved(Role::Intake, Role::Dropped),
-    );
-    let relayed = fold(
-        Some(start.clone()),
-        &build,
-        &dropped(Grounds::Cited(id(32))),
-    );
-    let said = |why| dropped(Grounds::Platform(Open::Known(why)));
-    let recorded = fold(Some(start.clone()), &platform, &said(Why::Withdrawn));
-    let declined = fold(
-        Some(start.clone()),
-        &build,
-        &dropped(Grounds::Cited(id(33))),
-    );
-    let by_the_platform = fold(Some(start.clone()), &platform, &said(Why::Declined));
-
-    let waits = |by| Some(ended(Decision::Awaited, by));
-    assert_eq!(own, waits(&the_reporter));
-    assert_eq!(relayed, waits(&build));
-    assert_eq!(recorded, waits(&platform));
-    assert_eq!(declined, Some(ended(Decision::Declined, &build)));
-    assert_eq!(by_the_platform, waits(&platform));
+    for (by, line) in [
+        (
+            person(reporter(), PersonRole::Reporter),
+            moved(Role::Intake, Role::Dropped),
+        ),
+        (platform.clone(), said(Why::Withdrawn)),
+        (platform, said(Why::Declined)),
+    ] {
+        assert_eq!(
+            fold(Some(start.clone()), &by, &line),
+            Some(ended(&by)),
+            "{line:?}"
+        );
+    }
 }
 
 /// `card.closed` puts the card in the role that its `how` names and closes it with that `how`; a `how` that this program does not know closes it in its role.

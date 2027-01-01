@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's commands as a turn sends them over HTTP, by the token of its attempt: which are taken of a turn of each kind (of session), against the golden file `sent.txt`; whose the lines are that they write, and what they name; and what is refused before the board is asked. What the endpoint reads of a request, and what each refusal says to do, is in the test target's own `endpoints/turns/commands.rs`.
+//! The board's commands as a turn sends them over HTTP, by the token of its attempt: which are taken of a turn of each kind (of session), against the golden file `sent.txt`; whose the lines are that they write, and what they name; and what is refused before the board is asked; and, in `persons`, whether the ask that a turn is told to put leads to an act that is a person's. What the endpoint reads of a request, and what each refusal says to do, is in the test target's own `endpoints/turns/commands.rs`.
+
+mod persons;
 
 use std::collections::BTreeMap;
 use std::convert::identity;
 
 use board_application::read_card;
-use board_ports::Line;
 use flow_application::Turned;
 use serde_json::{Value, json};
 use wire::board::{ActorId, CardId, CardTaken, Command, Holder, Via};
@@ -15,10 +16,9 @@ use wire::{AttemptText, Open};
 
 use super::super::offers::stopped;
 use super::super::turns::Program;
-use super::card::{ALAN, GRACE, comment, of_kind};
+use super::card::{ALAN, GRACE, of_kind};
 use super::{begun, claimed, not_live, path, refusal, token_of};
 use crate::asking::{Known, command, served};
-use crate::engine::line;
 
 /// A command as a test sends it: its name, its key and its arguments.
 pub(in crate::engine) type Sent = (&'static str, String, Value);
@@ -50,16 +50,6 @@ impl Program {
         answers
     }
 
-    /// Writes on `card` the comment 1, by Grace from a page: the words of a person, which a turn may cite.
-    async fn told_by_grace(&mut self, card: CardId) {
-        self.seconds += 1;
-        let words = Line {
-            via: Via::Page,
-            ..line(card, comment(1, None, "Go on."))
-        };
-        self.both.written(self.seconds, &[words]).await;
-    }
-
     /// Returns how many comments `card` holds.
     async fn comments(&self, card: CardId) -> usize {
         self.both.read(card).await.comments.len()
@@ -78,7 +68,7 @@ impl Program {
     }
 }
 
-/// Returns a program whose policy lists Grace, an owner, whose words a turn may cite, and Alan, a reporter, and whose pool claimed two attempts, that of the card 1's build and that of the card 2's investigation, both taken by the engine; and the two claims, in that order, each with its token signed by the one signature that [`Known`] takes.
+/// Returns a program whose policy lists Grace, an owner, and Alan, a reporter, and whose pool claimed two attempts, that of the card 1's build and that of the card 2's investigation, both taken by the engine; and the two claims, in that order, each with its token signed by the one signature that [`Known`] takes.
 async fn of_each_kind() -> (Program, [HandedClaim; 2]) {
     let (both, lease) = begun(1).await;
     let mut program = both.driven(lease, 1);
@@ -113,13 +103,13 @@ fn commented(n: u32, key: &str, body: &str) -> Sent {
     ("comment", key.to_owned(), args)
 }
 
-/// Returns the arguments of the command `name` as the walk sends it, each of which reads, and which its card takes where the turn's kind may send it: a command that changes a thing names what the one before it made, and one that cites names Grace's words.
+/// Returns the arguments of the command `name` as the walk sends it, each of which reads, and which its card takes where the turn's kind may send it: a command that changes a thing names what the one before it made.
 fn arguments(name: &str) -> Value {
     match name {
         "create" => json!({ "id": id(90), "title": "Export each week", "board": "fo", "tags": [] }),
         "edit" => json!({ "title": "Export each week" }),
-        "accept" => json!({ "brief_revision": 1, "cites": id(1) }),
-        "decline" => json!({ "brief_revision": 1, "cites": id(1), "reason": "Not now." }),
+        "accept" => json!({ "brief_revision": 1 }),
+        "decline" => json!({ "brief_revision": 1, "reason": "Not now." }),
         "close" => json!({ "how": "not_planned" }),
         "reopen" => json!({ "reason": "It broke again." }),
         "split" => json!({ "pieces": [{ "card": id(91), "title": "Write the header" }] }),
@@ -151,7 +141,7 @@ fn arguments(name: &str) -> Value {
         "confirm-shown" => json!({ "ask": id(5), "where": "slack" }),
         "check" => json!({ "check": "acceptance/1", "subject": "card", "state": "failed" }),
         "waive" => json!({
-            "check": "acceptance/1", "subject": "card", "reason": "She said so.", "cites": id(1),
+            "check": "acceptance/1", "subject": "card", "reason": "It runs at night.",
         }),
         "proof" => {
             let ran =
@@ -187,7 +177,7 @@ fn golden(kind: usize, names: &[&'static str]) -> BTreeMap<&'static str, String>
         .collect()
 }
 
-/// Sends each command of `names` for a turn of the kind `kind`, as [`golden`] numbers it, once Grace said on its card what the turn may cite: in their order but for the move, whose arguments are `to` and which comes last. Returns what each is answered, `ok` or the code of its refusal, and what the golden file says of each.
+/// Sends each command of `names` for a turn of the kind `kind`, as [`golden`] numbers it, in their order but for the move, whose arguments are `to` and which comes last. Returns what each is answered, `ok` or the code of its refusal, and what the golden file says of each.
 async fn walked(
     kind: usize,
     names: &[&'static str],
@@ -195,7 +185,6 @@ async fn walked(
 ) -> [BTreeMap<&'static str, String>; 2] {
     let (mut program, claims) = of_each_kind().await;
     let claim = &claims[kind];
-    program.told_by_grace(claim.attempt_ref().card).await;
     let (moves, others): (Vec<&str>, Vec<&str>) = names.iter().partition(|name| **name == "move");
     let others = others.into_iter();
     let mut sent: Vec<Sent> = others
@@ -223,7 +212,7 @@ async fn walked(
 
 /// Every command that acts on a card as a whole is taken of a build's turn by its name, and what answers it is access's table of what a build declares, and then the board's laws, as the golden file says.
 ///
-/// Scenario: a pool claims a build of the card 1, and Grace, an owner, comments on the card from a page. The turn sends, by its attempt's token, every command of the list before the comment, in the list's order but for the move, which comes last: to its card, or to make another. The move is of its card, to need a person.
+/// Scenario: a pool claims a build of the card 1. The turn sends, by its attempt's token, every command of the list before the comment, in the list's order but for the move, which comes last: to its card, or to make another. The move is of its card, to need a person.
 ///
 /// Expected behavior:
 /// - the golden file has one line for each command that the board has, and each is answered as its line says of a build.
@@ -237,7 +226,7 @@ async fn each_act_of_a_build_on_a_card_is_answered_as_the_golden_file_says() {
 
 /// Every command that writes a thing on a card is taken of a build's turn by its name, and is answered as the golden file says.
 ///
-/// Scenario: as in the test before this one, but that the turn sends the comment and every command after it in the list: each to its card, of what the command before it made there, or citing Grace.
+/// Scenario: as in the test before this one, but that the turn sends the comment and every command after it in the list: each to its card, of what the command before it made there.
 ///
 /// Expected behavior:
 /// - each is answered as its line says of a build.
@@ -250,13 +239,13 @@ async fn each_thing_that_a_build_writes_on_its_card_is_answered_as_the_golden_fi
 
 /// Every command that acts on a card as a whole is taken of an investigation's turn by its name, and what answers it is access's table of what an investigation declares, and then the board's laws, as the golden file says.
 ///
-/// Scenario: a pool claims an investigation of the card 2, which stands in intake, and Grace, an owner, comments on the card from a page. The turn sends what a build's does in the test of its acts. The move is of its card, to wait for its start, and cites Grace.
+/// Scenario: a pool claims an investigation of the card 2, which stands in intake. The turn sends what a build's does in the test of its acts. The move is of its card, to wait for its start, which would accept the card.
 ///
 /// Expected behavior:
 /// - each is answered as its line says of an investigation.
 #[tokio::test]
 async fn each_act_of_an_investigation_on_a_card_is_answered_as_the_golden_file_says() {
-    let to = json!({ "to": "waiting_to_start", "cites": id(1) });
+    let to = json!({ "to": "waiting_to_start" });
     let [answered, golden] = walked(1, sorts().0, to).await;
 
     assert_eq!(answered, golden);
@@ -275,37 +264,45 @@ async fn each_thing_that_an_investigation_writes_on_its_card_is_answered_as_the_
     assert_eq!(answered, golden);
 }
 
-/// A build is told no private word that an investigation wrote on its card, and an investigation is told its own kind's: each kind's turns are an actor of their own.
+/// A build is told none of the words that an investigation wrote on its card, which are held, since by the policy in force an investigation may read private data; an investigation is told its own kind's, as each kind's turns are an actor of their own; and it is answered that they are held, and no more.
 ///
-/// Scenario: a pool claims the attempt of a card's build. An investigation of the card, whose token is that attempt's but for its kind, comments privately for the card's reporter; and the card is asked for by the build's token and by the investigation's.
+/// Scenario: a pool claims the attempt of a card's build. An investigation of the card, whose token is that attempt's but for its kind, comments for everyone; and the card is asked for by the build's token and by the investigation's.
 ///
 /// Expected behavior:
-/// - the comment is taken;
-/// - the build is told that the comment is there, private and for the reporter, and none of its words;
-/// - the investigation is told its words.
+/// - the comment is taken, and answered that it is held, in the sentence that this test writes out, beside the card, its revision and its lines;
+/// - the build is told that the comment is there, private and for the engineer, and none of its words, nor that it is held;
+/// - the investigation is told its words, and that they were meant for everyone.
 #[tokio::test]
 async fn a_build_is_told_no_private_word_that_an_investigation_wrote() {
     let (mut program, _, _, claim) = claimed().await;
     let build = token_of(&claim);
     let investigation = of_kind(&build, "investigate");
-    let args = json!({ "comment": id(1), "to": "reporter", "private": true, "body": "Swordfish." });
 
-    let private = vec![("comment", "comment-1".to_owned(), args)];
-    let sent = program.sends(&claim, &investigation, private).await;
+    let words = vec![commented(1, "comment-1", "Swordfish.")];
+    let sent = program.sends(&claim, &investigation, words).await;
     let to_the_build = program.asks(&claim, build, "card").await;
     let to_its_own = program.asks(&claim, investigation, "card").await;
     program.both.remove().await;
 
     assert_eq!(sent[0].0, 200, "{sent:?}");
+    let result = sent[0].1["result"].as_object().unwrap();
+    assert_eq!(
+        result["held"],
+        "Kept, and held for the card's engineer, who decides whether to pass it on: this is no refusal, so do not write it again."
+    );
+    let fields: Vec<&str> = result.keys().map(String::as_str).collect();
+    assert_eq!(fields, ["card", "revision", "seqs", "held"]);
     let told = |(status, answer): &(u16, Value)| {
         let comment = &answer["result"]["card"]["comments"][0];
-        let said = ["to", "private", "body"].map(|field| comment[field].clone());
+        let said = ["to", "private", "body", "held_for"].map(|field| comment[field].clone());
         (*status, said)
     };
-    let written = |body: Value| (200, [json!("reporter"), json!(true), body]);
-    assert_eq!(told(&to_the_build), written(Value::Null));
-    assert!(!to_the_build.1.to_string().contains("Swordfish"));
-    assert_eq!(told(&to_its_own), written(json!("Swordfish.")));
+    let written = |body, meant| (200, [json!("engineer"), json!(true), body, meant]);
+    assert_eq!(told(&to_the_build), written(Value::Null, Value::Null));
+    let build = to_the_build.1.to_string();
+    assert!(!build.contains("Swordfish") && !build.contains("held"));
+    let meant = json!({ "to": "everyone", "private": false });
+    assert_eq!(told(&to_its_own), written(json!("Swordfish."), meant));
 }
 
 /// A command that is sent once its attempt was stopped writes nothing, an investigation's create no card, and nor does one that was kept before, sent again: each is told that the attempt was stopped.
@@ -407,7 +404,7 @@ async fn a_refusal_of_the_board_says_back_no_hidden_character_to_a_turn() {
 ///
 /// Expected behavior:
 /// - the first two are answered alike: the card, its revision and the one line that was written; the third is 409 `key_reused`; and the last is taken;
-/// - the card holds two lines more, each a comment through the door of a turn, whose cause is the card's `turn.started`; and their actors are two, neither of them Grace, who wrote the card's other lines, or the platform, which began the turn.
+/// - the card holds three lines more, the two comments and the ask by which the investigation's, which is held, waits, each through the door of a turn, whose cause is the card's `turn.started`; the last two are of one actor and the first of another, neither of them Grace, who wrote the card's other lines, or the platform, which began the turn.
 #[tokio::test]
 async fn a_turns_command_is_kept_once_and_its_line_names_its_kinds_actor_and_its_turn() {
     let (mut program, _, card, claim) = claimed().await;
@@ -438,10 +435,12 @@ async fn a_turns_command_is_kept_once_and_its_line_names_its_kinds_actor_and_its
         .iter()
         .map(|line| (line.event.kind(), line.via.clone(), line.cause))
         .collect();
-    let of_the_turn = ("comment.added", Open::Known(Via::Turn), Some(started.seq));
-    assert_eq!(written, [of_the_turn.clone(), of_the_turn]);
+    let of_the_turn = |kind| (kind, Open::Known(Via::Turn), Some(started.seq));
+    let kinds = ["comment.added", "comment.added", "ask.put"];
+    assert_eq!(written, kinds.map(of_the_turn));
     let actors = [lines[0].actor, lines[1].actor];
     assert_ne!(actors[0], actors[1]);
+    assert_eq!(lines[2].actor, actors[1]);
     let others = [ActorId::numbered(GRACE), started.actor];
     assert!(actors.iter().all(|actor| !others.contains(actor)));
 }

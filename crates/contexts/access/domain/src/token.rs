@@ -9,8 +9,8 @@ use wire::object::Id;
 
 use crate::drawn::{CHARACTERS, Digest, Drawn, url_safe};
 
-/// What every token opens with.
-const OPENING: &str = "fo_";
+/// What every token opens with, an attempt's among them, which another context writes. No token that an issuer signs opens so, since its first part writes a JSON object, whose first character these three do not write.
+pub(crate) const OPENING: &str = "fo_";
 
 /// The type (of a token): whom a token is given to, which says how long it lasts, and which endpoints take it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

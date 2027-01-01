@@ -5,18 +5,17 @@ use std::collections::BTreeMap;
 use std::net::SocketAddr;
 
 use access_api::{BACK, LOGIN};
-use access_application::{SignInSecret, SignIns as _, signed_in_as};
+use access_application::{SignInSecret, signed_in_as};
 use access_infrastructure::bound;
 use access_infrastructure::testing::issuer::{CLIENT, Signer, StandIn};
 use board_application::keep_policy_files;
 use board_infrastructure::PostgresStore;
-use board_ports::Store as _;
 use cli::LOG_VARIABLE;
-use jiff::Timestamp;
 use pg::{Bound, TestDatabase};
 use serde_json::{Value, json};
 use wire::board::ActorId;
 
+use crate::calls::clock::now;
 use crate::calls::{answer_text, parsed};
 use crate::logged::logged;
 use crate::organisations::{acme, code, created, invites};
@@ -104,10 +103,7 @@ impl Cell {
 
     /// Returns what the issuer says of Grace, whose address it verified, in answer to the request that was `sent` to it, now.
     pub(super) async fn says_of_grace(&self, sent: &Sent) -> Value {
-        let store = access_infrastructure::PostgresStore::new(self.bound());
-        let unit = PostgresStore::new(self.bound()).begin().await.unwrap();
-        let (_, now) = store.now(unit).await.unwrap();
-        let now = Timestamp::from(now).as_second();
+        let now = now(&self.bound()).await;
         let mut claims = self.stand_in.claims();
         claims["sub"] = json!(SUBJECT);
         claims["nonce"] = json!(sent.nonce);

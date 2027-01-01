@@ -88,6 +88,7 @@ pub use lease::{
     of_two_claims_at_once_the_second_waits_and_finds_the_lease_claimed,
 };
 pub use order::a_call_out_of_the_units_order_is_misused;
+pub use pools::proof::a_pools_proof_is_read_by_itself_with_the_time;
 pub use pools::{
     a_pause_is_kept_whole_until_it_is_resumed, a_pool_is_kept_once_by_its_id,
     a_pool_kept_with_none_active_has_none_until_one_is_kept,

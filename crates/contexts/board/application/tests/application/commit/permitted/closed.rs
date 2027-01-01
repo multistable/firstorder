@@ -9,9 +9,7 @@ use wire::board::AskId;
 use super::hidden::untaken_on;
 use super::{Door, Store, ask, command, edit, guest, listing, on_page, reporter, turn, written};
 use crate::commit::code;
-use crate::given::{
-    Granted, board, caller, card, closing, comment, comment_id, first_owner, head, kept,
-};
+use crate::given::{Granted, board, caller, card, closing, comment, first_owner, head, kept};
 use crate::twisted::{Twist, Twisted};
 
 /// Returns a person whom no policy lists, and gives them the role `member` at the organisation.
@@ -141,7 +139,7 @@ fn holders<S>(door: &mut Door<S>) -> [(&'static str, Caller); 6] {
     ]
 }
 
-/// Whoever holds a role on a closed board is answered there as on an open one, and so is a turn on its own card there, but where it cites the words of a person who holds nothing on the board, which `a_turn_that_cites_whoever_holds_nothing_on_a_closed_board_is_not_permitted` says.
+/// Whoever holds a role on a closed board is answered there as on an open one, and so is a turn on its own card there.
 ///
 /// Scenario: the policy closes `main` and leaves `side` open; an engineer creates a card on each; on each board, a member granted `engineer` there, a guest admitted there, an admin by a grant, the owner, the engineer and the reporter whom the policy lists each create a card and comment on the engineer's; then an investigation's turn on the engineer's card does so too.
 ///
@@ -304,49 +302,6 @@ async fn a_turn_learns_nothing_of_a_closed_board_but_its_own_cards() {
 
     assert_eq!(met, vec![json!("no_card"); 9]);
     assert_eq!(others, [Some(Code::NotYours), Some(Code::NotYours)]);
-}
-
-/// A turn that cites a person's words is given what that person is given, on its own card too, so that the words of whoever holds nothing on a closed board withdraw no card there.
-///
-/// Scenario: while both boards are open, a guest whom the policy does not list creates the card 1 on `main` and the card 2 on `side`, and comments on each that it be dropped; then the policy closes `main`, and a live build's turn on each card moves it into dropped, citing the guest's comment there.
-///
-/// Expected behavior:
-/// - on the open board the move commits;
-/// - on the closed one it is refused `not_permitted`, at the step `given`, for `card.withdraw`, for want of a grant or a relation of the person cited.
-#[tokio::test]
-async fn a_turn_that_cites_whoever_holds_nothing_on_a_closed_board_is_not_permitted() {
-    let empty = kept(&["main", "side"]).await;
-    let mut door = Door::on(empty.store(), &["main", "side"]);
-    for (n, on) in [(1, "main"), (2, "side")] {
-        for (key, sent) in [
-            ("create", untaken_on(n, on)),
-            ("words", comment(n, "Drop it, please.")),
-        ] {
-            let key = format!("{key}-{n}");
-            door.commits(&guest(), card(n), &sent, &key, None)
-                .await
-                .unwrap();
-        }
-    }
-    door.judging = closing(listing(&["main", "side"]), "main");
-
-    let mut met = Vec::new();
-    for n in [1, 2] {
-        let build = Caller::Turn(turn(Kind::Build, n));
-        let citing = json!({ "to": "dropped", "cites": comment_id(n) });
-        let (dropping, key) = (command("move", &citing), format!("drop-{n}"));
-        met.push(door.commits(&build, card(n), &dropping, &key, None).await);
-    }
-    empty.remove().await.unwrap();
-
-    let codes: Vec<_> = met.iter().map(code).collect();
-    assert_eq!(codes, [Some(Code::NotPermitted), None]);
-    let refused = written(met.remove(0));
-    assert_eq!(
-        refused["message"],
-        "This caller may not do this: no grant or relation of the person whose words they cite gives `card.withdraw` here."
-    );
-    assert_eq!(refused["details"]["step"], "given");
 }
 
 /// Creates the card 1 on `main`, by a guest whom the policy does not list, and puts to its reporter, by an engineer, the ask numbered 1.

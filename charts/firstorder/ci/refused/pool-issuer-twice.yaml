@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# The issuer of a pool's cluster written twice, where another was meant.
+# Helm says: at '/front/poolIssuers': items at 0 and 1 are equal
+front:
+  signIn:
+    issuer: https://id.example
+    client: cell
+    outside:
+      - cidr: 203.0.113.0/28
+  poolIssuers:
+    - https://cluster.example
+    - https://cluster.example
