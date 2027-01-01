@@ -49,7 +49,7 @@ async fn the_unit_that_settles_a_try_waits_for_the_cards_lock_and_for_the_effect
     let (second, ()) = tokio::join!(both.performs(910, effect, &forge), async {
         let locking = async {
             let unit = both.board(909).begin().await.unwrap();
-            let locked = both.effects().lock_effect(unit, made, effect.kind).await;
+            let locked = both.effects().lock_effect(unit, effect.key).await;
             locked.unwrap().0
         };
         let held = forge.while_asked(locking).await;

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use board_ports::Store as _;
-use flow_application::{Failure, KeptEffect};
+use flow_application::{EffectKey, Failure, KeptEffect};
 use flow_processes::{FailedTry, Rotation, Tried, beat};
 use landing_application::testing::{found, pull};
 use pg::Timeouts;
@@ -17,7 +17,7 @@ use wire::log::Event;
 
 use super::super::advance::accepted;
 use super::super::{Both, at, each};
-use super::{Held, again, linked, scripted};
+use super::{Held, again, card_of, linked, scripted};
 
 impl Both {
     /// Returns the lines (of the log) of `card` that say that an effect of its keeps failing, in order.
@@ -87,13 +87,14 @@ async fn ten_effects_that_no_try_can_begin_hold_back_no_other_past_the_second_be
         .iter()
         .map(|tried| {
             let why = tried.became.as_ref().unwrap_err();
-            (tried.card, (why.failure.code(), why.unkept.clone()))
+            let kept = (why.failure.code(), why.unkept.clone());
+            (card_of(tried.effect), kept)
         })
         .collect();
     let corrupt = unread.iter().map(|card| (*card, ("board_corrupt", None)));
     assert_eq!((beats[0].len(), failed), (10, corrupt.collect()));
     let performed = Tried {
-        card: waiting,
+        effect: EffectKey::ReadPulls(waiting),
         became: Ok(again(911)),
         rest: None,
     };
@@ -101,7 +102,10 @@ async fn ten_effects_that_no_try_can_begin_hold_back_no_other_past_the_second_be
     assert_eq!(forge.asked(), [vec![pull(11)]]);
     let kept: BTreeMap<_, _> = put_off
         .iter()
-        .map(|kept| (kept.card, (kept.due, kept.failing_since, kept.tries)))
+        .map(|kept| {
+            let left = (kept.due, kept.failing_since, kept.tries);
+            (card_of(kept.key), left)
+        })
         .collect();
     let failing = unread.iter().map(|card| (*card, (at(20), Some(at(10)), 0)));
     assert_eq!((put_off.len(), kept), (10, failing.collect()));
@@ -217,7 +221,7 @@ async fn a_head_busy_as_the_line_is_to_be_written_puts_the_effect_off_without_a_
     };
     assert_eq!((unsettled, after_the_try), (Err(Failure::HeadBusy), stands));
     let busy = Tried {
-        card: made,
+        effect: effect.key,
         became: Err(FailedTry {
             failure: Failure::HeadBusy,
             unkept: None,

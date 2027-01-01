@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! When the reading is due that a delivery (of the forge) brings forward: once the deliveries that come together have gathered, counted from the first of them, so that however many come a card costs one reading; no later than it was due without them; and not at all by a delivery that comes while a try of it runs.
 
-use flow_application::Performed;
+use flow_application::{EffectKey, Performed};
 use flow_processes::{Rotation, Tried, beat};
 use landing_application::testing::{found, pull};
 use wire::landing::PullState;
@@ -135,7 +135,7 @@ async fn a_beat_performs_the_reading_that_a_delivery_brought_forward() {
     both.remove().await;
 
     let settled = Tried {
-        card: made,
+        effect: EffectKey::ReadPulls(made),
         became: Ok(Performed::Settled),
         rest: None,
     };

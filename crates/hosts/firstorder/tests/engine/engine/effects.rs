@@ -12,7 +12,8 @@ use std::num::NonZeroU16;
 
 use board_ports::{Line, Store};
 use flow_application::{
-    Effects as _, EngineParts, Failure, KeptEffect, Landing, LeaseNumber, Performed, Rest, perform,
+    EffectKey, Effects as _, EngineParts, Failure, KeptEffect, Landing, LeaseNumber, Performed,
+    Rest, perform,
 };
 use flow_infrastructure::PostgresEffects;
 use landing_application::testing::{Scripted, found, pull};
@@ -135,6 +136,13 @@ impl Both {
             .iter()
             .filter_map(pull_line)
             .collect()
+    }
+}
+
+/// Returns the card that owes the effect known by `key`.
+pub(super) const fn card_of(key: EffectKey) -> CardId {
+    match key {
+        EffectKey::ReadPulls(card) => card,
     }
 }
 
@@ -399,7 +407,8 @@ async fn settling_a_try_writes_nothing_of_when_its_card_is_due() {
         both.tries(10, effect, &forge).await.0.unwrap();
     }
     let effects = both.owed(FAR).await;
-    let due: Vec<_> = effects.iter().map(|kept| (kept.card, kept.due)).collect();
+    let due = effects.iter().map(|kept| (card_of(kept.key), kept.due));
+    let due: Vec<_> = due.collect();
     let first = both.failing(lease, cards[0]).await;
     let second = both.failing(lease, cards[1]).await;
     both.remove().await;

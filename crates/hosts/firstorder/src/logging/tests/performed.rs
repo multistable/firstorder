@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The log lines of an effect (an act owed outside) that failed, or whose try was late.
 
-use flow_application::Failure;
+use flow_application::{EffectKey, Failure};
 use flow_processes::{FailedTry, NotPerformed, Told};
 use serde_json::json;
 
@@ -28,7 +28,7 @@ fn an_effects_line_names_the_card_and_whether_its_try_failed_or_was_late() {
 
     let (answered, lines) = written(&whys.map(|why| Told::NotPerformed {
         organisation: ORG.parse().unwrap(),
-        card: CARD.parse().unwrap(),
+        effect: EffectKey::ReadPulls(CARD.parse().unwrap()),
         why,
     }));
 

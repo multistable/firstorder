@@ -66,15 +66,30 @@ impl EffectKind {
     }
 }
 
-/// An effect that is owed, as its row holds it. A card owes one of each kind at the most.
+/// What an effect is known by among those that its organisation owes: what it does, and who owes it. Each kind has one case, which holds who owes an effect of it, so that none names an owner that its kind does not have. It stays as tries of the effect come and go; and an effect that is owed anew, once its row was removed, has the key that it had, and another [`EffectId`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EffectKey {
+    /// The reading of the pulls of this card, which owes it.
+    ReadPulls(CardId),
+}
+
+impl EffectKey {
+    /// Returns what the effect does.
+    #[must_use]
+    pub const fn kind(self) -> EffectKind {
+        match self {
+            Self::ReadPulls(_) => EffectKind::ReadPulls,
+        }
+    }
+}
+
+/// An effect that is owed, as its row holds it: one of each key at the most.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeptEffect {
     /// Its row's id.
     pub id: EffectId,
-    /// The card that owes it.
-    pub card: CardId,
-    /// What it does.
-    pub kind: EffectKind,
+    /// What it does, and who owes it.
+    pub key: EffectKey,
     /// How many tries of it have begun, which is the number of the last.
     pub tries: u32,
     /// When it is due, as its last try left it, or as it was owed: while a try of it runs, when it is due where nothing settles that try.
@@ -185,7 +200,7 @@ impl KeptEffect {
         let since = self.failing_since?;
         let told = since.plus_seconds(TOLD_AFTER_SECONDS) <= at;
         told.then(|| EffectFailed {
-            effect: Open::Known(self.kind.said()),
+            effect: Open::Known(self.key.kind().said()),
             since,
         })
     }

@@ -22,7 +22,7 @@ use wire::log::Event;
 use wire::{Open, Time};
 
 use super::taken;
-use crate::engine::effects::{FAR, again, link, scripted};
+use crate::engine::effects::{FAR, again, card_of, link, scripted};
 use crate::engine::{Both, at, card, line};
 use crate::policy::policy;
 
@@ -112,7 +112,8 @@ impl Both {
     /// Returns each card of the organisation that owes the reading of its pulls, by its id, with when that is due.
     pub(super) async fn readings(&self) -> Vec<(CardId, Time)> {
         let owed = self.owed(FAR).await;
-        let mut due: Vec<_> = owed.iter().map(|kept| (kept.card, kept.due)).collect();
+        let due = owed.iter().map(|kept| (card_of(kept.key), kept.due));
+        let mut due: Vec<_> = due.collect();
         due.sort_unstable();
         due
     }

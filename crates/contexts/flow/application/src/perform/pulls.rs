@@ -2,7 +2,7 @@
 //! The effect that reads a card's pulls: whether the card owes it, and what the kind gives of its own, as [`Kind`] says: the card's lock, what a look at the card finds to ask the forge for, the one asking and the rest (of the forge) that it begins, what the reading owes the card's log, and the card's line of a reading whose tries have failed for an hour. A repeat of it is safe, since a read changes nothing at the forge, and a state that the log holds already is not written again.
 
 use board_application::{Act, Card, Judging, Read, Store, act, gate, lines, lock};
-use flow_domain::{EffectKind, KeptEffect, Looked, Run, due_a_read, fold, next_read};
+use flow_domain::{EffectKey, KeptEffect, Looked, Run, due_a_read, fold, next_read};
 use flow_ports::{Effects, Failure as Flow};
 use landing_application::{Asking, Failed, Landing};
 use wire::Time;
@@ -53,7 +53,7 @@ pub(crate) async fn owe<E: Effects>(
     let mut due = due_links(card, run).peekable();
     let Some(kept) = kept else {
         return match due.peek() {
-            Some(_) => effects.owe(unit, card.id, EffectKind::ReadPulls, at).await,
+            Some(_) => effects.owe(unit, EffectKey::ReadPulls(card.id), at).await,
             None => Ok(unit),
         };
     };
@@ -67,8 +67,10 @@ pub(crate) async fn owe<E: Effects>(
     }
 }
 
-/// The kind (of an effect) that reads a card's pulls, over what it runs on in the card's organisation.
+/// The kind (of an effect) that reads a card's pulls, of one card, over what it runs on in the card's organisation.
 pub(super) struct ReadPulls<'a, B> {
+    /// The card that owes the reading.
+    card: CardId,
     /// The board's store, which holds the card and its log.
     board: &'a B,
     /// Landing, which asks the forge.
@@ -78,9 +80,13 @@ pub(super) struct ReadPulls<'a, B> {
 }
 
 impl<'a, B> ReadPulls<'a, B> {
-    /// Returns the kind over `parts`, those of the card's organisation.
-    pub(super) fn over<F, T, E, A, S>(parts: &'a EngineParts<B, F, T, E, A, S>) -> Self {
+    /// Returns the kind over `parts`, those of the organisation of `card`, which owes the reading.
+    pub(super) fn over<F, T, E, A, S>(
+        parts: &'a EngineParts<B, F, T, E, A, S>,
+        card: CardId,
+    ) -> Self {
         Self {
+            card,
             board: &parts.board,
             landing: &parts.landing,
             actor: parts.actor,
@@ -116,18 +122,13 @@ impl<B: Store> Kind for ReadPulls<'_, B> {
     async fn hold_if_free(
         &self,
         unit: B::Unit,
-        effect: &KeptEffect,
     ) -> Result<Option<(B::Unit, Option<Read>)>, Failure> {
-        let freed = free(self.board, unit, effect.card).await;
+        let freed = free(self.board, unit, self.card).await;
         freed.map_err(Failure::Board)
     }
 
-    async fn hold(
-        &self,
-        unit: B::Unit,
-        effect: &KeptEffect,
-    ) -> Result<(B::Unit, Option<Read>), Failure> {
-        let locked = lock(self.board, unit, effect.card).await;
+    async fn hold(&self, unit: B::Unit) -> Result<(B::Unit, Option<Read>), Failure> {
+        let locked = lock(self.board, unit, self.card).await;
         locked.map_err(Failure::Board)
     }
 
