@@ -11,7 +11,7 @@ use crate::cards::answered;
 
 /// `repository get` asks for the one repository that its line names, and prints it as the server wrote it, what is not known of it among it.
 ///
-/// Scenario: `repository get core` runs against a server that answers the sample repository whose name alone was said, with a field `mood` that this program does not know.
+/// Scenario: `repository get core` runs against a server that answers the sample repository whose name alone was said, as a newer server writes it: with a field `mood`, and in its spec another and the way to merge `newer`, none of which this program knows.
 ///
 /// Expected behavior:
 /// - it makes one call, the read of `core`;
@@ -20,6 +20,9 @@ use crate::cards::answered;
 fn a_repository_is_printed_as_the_server_wrote_it() {
     let mut core = json!(Object::<RepositorySpec>::samples()[0]);
     core["mood"] = json!("newer");
+    core["spec"]["mood"] = json!("newer");
+    core["spec"]["merge"] = json!("newer");
+    core["defaults"].as_object_mut().unwrap().remove("merge");
     let body = json!({"ok": true, "command": "repository", "result": core, "next_actions": []});
     let server = Answering::new(vec![Ok(response(body.to_string().into_bytes()))]);
 

@@ -2,7 +2,8 @@
 //! `repository list`: a page of the repositories of the policy in force, each as an object, in the order of their ids.
 
 use client::{Client, Read};
-use wire::object::{Id, Object, RepositorySpec};
+use serde_json::Value;
+use wire::object::{Id, Object};
 use wire::{Effect, Envelope, Level, Page};
 
 use super::get::ID;
@@ -38,10 +39,7 @@ const LAST: Written = Written {
 const AFTER: Flag = Flag::written("--after", LAST);
 
 /// Answers `repository list` with what its form read of the words after its own: a page of the repositories, whole as the server wrote it, and the line that lists the next where more follow; or the refusal whole.
-fn answer(
-    program: &Program<'_>,
-    given: &Given<'_>,
-) -> Envelope<Read<Page<Object<RepositorySpec>>>> {
+fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Page<Object<Value>>>> {
     let (after, limit) = match asked(given) {
         Ok(asked) => asked,
         Err(unread) => return misread(&REPOSITORY_LIST, &unread),

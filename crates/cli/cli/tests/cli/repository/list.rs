@@ -20,10 +20,12 @@ fn answering(pages: &[Value]) -> Answering {
     Answering::new(answers.collect())
 }
 
-/// Returns a page of the two sample repositories, of 3 in all, as a newer server writes it, whose first has a field that no program of today knows; the next begins after `after`, where it is given.
+/// Returns a page of the two sample repositories, of 3 in all, as a newer server writes it: the first has a field that no program of today knows, and so has the spec of the second, which merges in a way that none knows either; the next begins after `after`, where it is given.
 fn page(after: Option<&str>) -> Value {
     let mut items = json!(Object::<RepositorySpec>::samples());
     items[0]["mood"] = json!("newer");
+    items[1]["spec"]["mood"] = json!("newer");
+    items[1]["spec"]["merge"] = json!("newer");
     let mut page = json!({"items": items, "count": 2, "total": 3, "truncated": after.is_some()});
     if let Some(after) = after {
         page["guidance"] = json!("More of the 3 stand after these.");
@@ -42,7 +44,7 @@ fn asked(after: &Value, limit: usize) -> Value {
 /// Scenario: `repository list` runs with nothing after it against a server that answers the last page of a list; and with both flags, against one that answers a page that more follow, after `infrastructure`; then the line that the second offers runs, against one that nothing answered.
 ///
 /// Expected behavior:
-/// - the first asks for 100 from the first, prints the page as it was written, a field that this program does not know among it, exits 0, and offers nothing;
+/// - the first asks for 100 from the first, prints the page as it was written, each field and the way to merge that this program does not know among it, exits 0, and offers nothing;
 /// - the second asks for what each flag says, prints each argument, and offers its own line with `--after infrastructure` alone;
 /// - that line asks the same after `infrastructure`; it is refused `away`, exit 7, and offers itself again first.
 #[test]

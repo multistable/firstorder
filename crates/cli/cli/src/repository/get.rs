@@ -2,12 +2,13 @@
 //! `repository get`: one repository of the policy in force, by its id, as the server answers it.
 
 use client::{Client, Read};
-use wire::object::{Id, Object, RepositorySpec};
+use serde_json::Value;
+use wire::object::{Id, Object};
 use wire::{Effect, Envelope, Level};
 
 use crate::answers::{Answer, Program, ended, misread};
 use crate::commands::Command;
-use crate::words::{Form, Given, Place, Places, Unread, Written};
+use crate::words::{Form, Given, Place, Places, SLUG, Unread, Written};
 
 /// One repository, as an object.
 pub(crate) const REPOSITORY_GET: Command = Command {
@@ -32,13 +33,13 @@ const REPOSITORY: &str = "repository";
 
 /// A repository's id, as a word of a line, with where to find one.
 pub(super) const ID: Written = Written {
-    how: "[a-z]([a-z0-9-]{0,61}[a-z0-9])?",
+    how: SLUG,
     reads: |word| word.parse::<Id>().is_ok(),
     found: Some("as `repository list` gives it under `id`"),
 };
 
 /// Answers `repository get` with what its form read of the words after its own, one repository by its id: the object as the server wrote it, with nothing to run next; or the refusal whole.
-fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Object<RepositorySpec>>> {
+fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Object<Value>>> {
     let &[repository] = given.places.as_slice() else {
         return misread(&REPOSITORY_GET, &Unread::Places(given.places.len()));
     };

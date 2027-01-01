@@ -14,7 +14,7 @@ use wire::flow::{
     Acknowledged, ClaimAnswer, ClaimCall, EndCall, RegisterCall, ReportAnswer, ReportCall,
     RetireCall, ReturnAnswer, ReturnCall, TurnNumber,
 };
-use wire::object::{Id, Object, RepositorySpec};
+use wire::object::{Id, Object};
 use wire::policy::PolicyWhole;
 use wire::{Envelope, Page};
 
@@ -139,7 +139,7 @@ impl<'a> Client<'a> {
         self.called(&Call::Policy)
     }
 
-    /// Returns a page of the repositories that the policy in force of the caller's organisation lists, each as an object, `limit` of them at the most: in the order of their ids, from the one after `after`, or from the first where it is absent.
+    /// Returns a page of the repositories that the policy in force of the caller's organisation lists, each as an object, `limit` of them at the most: in the order of their ids, from the one after `after`, or from the first where it is absent. Each spec is read as it came, so that one of a newer server is read too.
     ///
     /// # Errors
     ///
@@ -148,16 +148,16 @@ impl<'a> Client<'a> {
         &self,
         after: Option<&Id>,
         limit: usize,
-    ) -> Result<Read<Page<Object<RepositorySpec>>>, Box<Stop>> {
+    ) -> Result<Read<Page<Object<Value>>>, Box<Stop>> {
         self.called(&Call::Repositories { after, limit })
     }
 
-    /// Returns the repository `repository`, as the policy in force of the caller's organisation says it.
+    /// Returns the repository `repository`, as the policy in force of the caller's organisation says it, its spec read as it came, as [`repositories`](Self::repositories) reads each.
     ///
     /// # Errors
     ///
     /// As [`create`](Self::create); among the server's refusals, `no_object` where the policy lists none of that id.
-    pub fn repository(&self, repository: &Id) -> Result<Read<Object<RepositorySpec>>, Box<Stop>> {
+    pub fn repository(&self, repository: &Id) -> Result<Read<Object<Value>>, Box<Stop>> {
         self.called(&Call::Repository { repository })
     }
 
