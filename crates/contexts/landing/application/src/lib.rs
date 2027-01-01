@@ -18,5 +18,5 @@ pub use landing::Landing;
 pub use landing_domain::{
     CardWrites, ForgeToken, InstallationId, NotRepositories, RepositoryId, TokenRepositories,
 };
-pub use landing_ports::{Failed, Unminted};
+pub use landing_ports::{Failed, Unminted, Unrevoked};
 pub use tokens::AppTokens;

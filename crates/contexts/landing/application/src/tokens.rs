@@ -4,7 +4,7 @@
 use std::pin::Pin;
 
 use landing_domain::{CardWrites, ForgeRights, ForgeToken, InstallationId, TokenRepositories};
-use landing_ports::{Failed, ForgeTokens, Unminted};
+use landing_ports::{ForgeTokens, Unminted, Unrevoked};
 use wire::access::Kind;
 use wire::{Open, Time};
 
@@ -23,7 +23,11 @@ trait HeldTokens: Send + Sync {
     ) -> Answered<'a, Result<ForgeToken, Unminted>>;
 
     /// Revokes `token`, as [`ForgeTokens::revoke`] does.
-    fn revoked<'a>(&'a self, token: &'a ForgeToken) -> Answered<'a, Result<(), Failed>>;
+    fn revoked<'a>(
+        &'a self,
+        token: &'a ForgeToken,
+        at: Time,
+    ) -> Answered<'a, Result<(), Unrevoked>>;
 }
 
 impl<T: ForgeTokens> HeldTokens for T {
@@ -37,8 +41,12 @@ impl<T: ForgeTokens> HeldTokens for T {
         Box::pin(self.mint(installation, repositories, rights, at))
     }
 
-    fn revoked<'a>(&'a self, token: &'a ForgeToken) -> Answered<'a, Result<(), Failed>> {
-        Box::pin(self.revoke(token))
+    fn revoked<'a>(
+        &'a self,
+        token: &'a ForgeToken,
+        at: Time,
+    ) -> Answered<'a, Result<(), Unrevoked>> {
+        Box::pin(self.revoke(token, at))
     }
 }
 
@@ -76,12 +84,12 @@ impl AppTokens {
             .await
     }
 
-    /// Revokes `token`, so that it opens nothing from then on. One that opens nothing already is no failure.
+    /// Revokes `token`, so that it opens nothing from then on; `at` is the time now. One that opens nothing already is no failure.
     ///
     /// # Errors
     ///
-    /// The forge's own failure: the token may still open what it opened.
-    pub async fn revoke(&self, token: &ForgeToken) -> Result<(), Failed> {
-        self.tokens.revoked(token).await
+    /// The case of [`Unrevoked`] that holds: the token may still open what it opened, and asking again may answer.
+    pub async fn revoke(&self, token: &ForgeToken, at: Time) -> Result<(), Unrevoked> {
+        self.tokens.revoked(token, at).await
     }
 }

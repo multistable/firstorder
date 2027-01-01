@@ -4,11 +4,11 @@
 use firstorder_landing_infrastructure::{ADDRESS, GitHubTokens};
 use jiff::Timestamp;
 use landing_domain::ForgeRights;
-use landing_ports::{Failed, ForgeTokens as _, Unminted};
+use landing_ports::{Failed, ForgeTokens as _, Unminted, Unrevoked};
 use outward::{Does, TestServer};
 use serde_json::{Value, json};
 
-use super::{answers, app, asked_of, body, key, made_up, mint, reading, token};
+use super::{answers, app, asked_of, body, key, made_up, mint, reading, revoke, since_made, token};
 
 /// The header of the planted answers' time: 31 December 2026, 12:00:01 UTC.
 const DATE: &str = "date: Thu, 31 Dec 2026 12:00:01 GMT\r\n";
@@ -128,7 +128,7 @@ async fn tokens_are_asked_for_at_no_address_where_one_could_be_read_on_the_way()
 
 /// A token that the forge takes no more is revoked.
 ///
-/// Scenario: a made-up token is revoked, which the forge answers with 401, as it answers a token that ended or was revoked before.
+/// Scenario: a made-up token that was made half an hour ago is revoked, which the forge answers with 401, as it answers a token that ended or was revoked before.
 ///
 /// Expected behavior:
 /// - the token is revoked, and that is no failure;
@@ -137,14 +137,39 @@ async fn tokens_are_asked_for_at_no_address_where_one_could_be_read_on_the_way()
 async fn a_token_that_is_gone_already_is_revoked() {
     let (mut server, tokens) = asked_of(vec![refusal("401 Unauthorized", "")], Some(key()));
 
-    assert_eq!(tokens.revoke(&token(&made_up())).await, Ok(()));
+    assert_eq!(revoke(&tokens).await, Ok(()));
 
     assert_eq!(server.heard().len(), 1);
 }
 
+/// A new token that the forge does not take is one that it does not know yet, and not one that is gone, since it works a moment later.
+///
+/// Scenario: a made-up token that ends at 13:00, and so was made at 12:00, is revoked as soon as it was made, and then 59, 60 and 61 seconds after, each of which the forge answers with 401.
+///
+/// Expected behavior:
+/// - up to 60 seconds after it was made, the forge does not know the token yet;
+/// - at 61 seconds, it is revoked;
+/// - each was one question.
+#[tokio::test]
+async fn a_token_that_the_forge_does_not_know_yet_is_not_taken_for_gone() {
+    for (seconds, expected) in [
+        (0, Err(Unrevoked::NotKnownYet)),
+        (59, Err(Unrevoked::NotKnownYet)),
+        (60, Err(Unrevoked::NotKnownYet)),
+        (61, Ok(())),
+    ] {
+        let (mut server, tokens) = asked_of(vec![refusal("401 Unauthorized", "")], Some(key()));
+
+        let revoked = tokens.revoke(&token(&made_up()), since_made(seconds)).await;
+
+        assert_eq!(revoked, expected, "{seconds} seconds after it was made");
+        assert_eq!(server.heard().len(), 1, "{seconds} seconds after");
+    }
+}
+
 /// Each answer of the forge that does not say that a token is gone is a failure, since the token may still open what it opened.
 ///
-/// Scenario: a made-up token is revoked, and the forge answers each in turn: 403; 403 with a date and `retry-after: 30`; 429 with a date; 404; 422; 503; and 302 to another address.
+/// Scenario: a made-up token that was made half an hour ago is revoked, and the forge answers each in turn: 403; 403 with a date and `retry-after: 30`; 429 with a date; 404; 422; 503; and 302 to another address.
 ///
 /// Expected behavior:
 /// - the second is a limit until 30 seconds after the date, and the third one until a minute after it;
@@ -180,9 +205,9 @@ async fn each_answer_that_revokes_nothing_is_its_failure() {
     ] {
         let (mut server, tokens) = asked_of(vec![planted], Some(key()));
 
-        let revoked = tokens.revoke(&token(&made_up())).await;
+        let revoked = revoke(&tokens).await;
 
-        assert_eq!(revoked, Err(expected), "{case}");
+        assert_eq!(revoked, Err(Unrevoked::Failed(expected)), "{case}");
         assert_eq!(server.heard().len(), 1, "{case}");
     }
 }

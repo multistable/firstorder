@@ -6,13 +6,12 @@ use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
 
 use landing_domain::ForgeRights;
-use landing_ports::ForgeTokens as _;
 use serde_json::json;
 use tracing::Level;
 use tracing::subscriber::set_default;
 use tracing_subscriber::fmt::format::FmtSpan;
 
-use super::{answers, asked_of, body, key, made_up, mint, reading, token, writing};
+use super::{answers, asked_of, body, key, made_up, mint, reading, revoke, writing};
 
 /// What the forge says in each planted refusal, which no answer of the program's repeats.
 const FORGES: &str = "the forge's own planted sentence";
@@ -73,7 +72,7 @@ async fn nothing_writes_a_token_or_a_proof() {
         written.push(format!("{minted:?}"));
     }
     for _ in 1..=2 {
-        let revoked = tokens.revoke(&token(&made_up())).await;
+        let revoked = revoke(&tokens).await;
         written.push(format!("{revoked:?}"));
     }
 

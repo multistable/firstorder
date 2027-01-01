@@ -7,7 +7,7 @@ use bytes::Bytes;
 use http::header::{AUTHORIZATION, CONTENT_TYPE};
 use http::{HeaderMap, HeaderValue, StatusCode};
 use landing_domain::{ForgeRights, ForgeToken, InstallationId, RepositoryId, TokenRepositories};
-use landing_ports::{Failed, ForgeTokens, Unminted};
+use landing_ports::{Failed, ForgeTokens, Unminted, Unrevoked};
 use outward::{Answer, Called, Outward, Question, Redirects, called};
 use serde::Deserialize;
 use serde_json::json;
@@ -24,6 +24,15 @@ const GREATEST_MINTED: usize = 4 * 1024 * 1024;
 
 /// How many bytes of an answer to a revoke are read at the most: 64 KiB. One that did what was asked holds none, and any other a sentence.
 const GREATEST_REVOKED: usize = 64 * 1024;
+
+/// How long a token lasts, in seconds: an hour. GitHub's answer says when a token ends and not when it was made, and its documentation gives each one an hour, so when it was made is worked out from its end.
+const LASTS_SECONDS: u32 = 60 * 60;
+
+/// How many seconds after it was made a token is new: a minute. GitHub may answer a new token with 401 until each of its servers knows it, for which its own client for apps allows five seconds; the rest is for a clock that runs ahead of GitHub's.
+const NEW_SECONDS: u32 = 60;
+
+/// GitHub's word for a token that opens the repositories that were selected, and not all that the installation covers.
+const SELECTED: &str = "selected";
 
 /// The rights that write, as GitHub names them. Each but `metadata`, which GitHub gives with every token, is one that a build needs: to push and to merge, to open a pull request and to answer on it, and to read what the CI found and why.
 const WRITING: [(&str, &str); 6] = [
@@ -44,7 +53,7 @@ const READING: [(&str, &str); 5] = [
     ("statuses", "read"),
 ];
 
-/// GitHub's answer that holds a token, of which only these fields are read. What it opens may be left out by the shape that GitHub publishes, and a token whose answer leaves it out is not taken.
+/// GitHub's answer that holds a token, of which only these fields are read. What it opens may be left out by the shape that GitHub publishes, and a token whose answer leaves out its rights or its repositories is not taken.
 #[derive(Deserialize)]
 struct Minted {
     /// The token's text.
@@ -53,6 +62,8 @@ struct Minted {
     expires_at: Time,
     /// Its rights, each with its level.
     permissions: Option<BTreeMap<String, String>>,
+    /// Whether it opens the repositories that were selected, or all that the installation covers, by GitHub's word for each.
+    repository_selection: Option<String>,
     /// The repositories that it opens.
     repositories: Option<Vec<Opened>>,
 }
@@ -157,10 +168,11 @@ impl<K: AppKey> ForgeTokens for GitHubTokens<K> {
         ForgeToken::read(minted.token, minted.expires_at).ok_or(unreadable)
     }
 
-    /// Asks GitHub to end the token, by the token itself. GitHub refuses a token that it takes no more as it refuses any credentials, with 401, which is what was asked for.
-    async fn revoke(&self, token: &ForgeToken) -> Result<(), Failed> {
+    /// Asks GitHub to end the token, by the token itself. GitHub refuses a token that it takes no more as it refuses any credentials, with 401, which is what was asked for; and it refuses so a token that it does not know yet, which only the token's age tells from the other.
+    async fn revoke(&self, token: &ForgeToken, at: Time) -> Result<(), Unrevoked> {
+        let unreadable = Unrevoked::Failed(Failed::Unreadable);
         let mut headers = headers();
-        let bearer = bearer(token.reveal()).ok_or(Failed::Unreadable)?;
+        let bearer = bearer(token.reveal()).ok_or(unreadable)?;
         headers.insert(AUTHORIZATION, bearer);
         let answer = self
             .ask(
@@ -175,14 +187,21 @@ impl<K: AppKey> ForgeTokens for GitHubTokens<K> {
             return Ok(());
         };
         match Failed::of(&unanswered.failure()) {
+            Some(Failed::Refused) if is_new(token, at) => Err(Unrevoked::NotKnownYet),
             Some(Failed::Refused) => Ok(()),
             Some(
                 failed @ (Failed::Limited { until: _ } | Failed::Unreachable | Failed::Unreadable),
-            ) => Err(failed),
+            ) => Err(Unrevoked::Failed(failed)),
             // It says nothing of whether the token still opens anything.
-            None => Err(Failed::Unreadable),
+            None => Err(unreadable),
         }
     }
+}
+
+/// Returns whether `token` is new at `at`: made [`NEW_SECONDS`] before it at the most, as its end says.
+fn is_new(token: &ForgeToken, at: Time) -> bool {
+    let made = token.ends().minus_seconds(LASTS_SECONDS);
+    at <= made.plus_seconds(NEW_SECONDS)
 }
 
 impl Minted {
@@ -195,7 +214,13 @@ impl Minted {
             .iter()
             .map(|(name, level)| (name.as_str(), level.as_str()));
         let opened: BTreeSet<u64> = opened.iter().map(|one| one.id).collect();
-        given.eq(rights.iter().map(|(name, level)| (*name, *level))) && opened == *repositories
+        let selected = self
+            .repository_selection
+            .as_deref()
+            .is_none_or(|word| word == SELECTED);
+        given.eq(rights.iter().map(|(name, level)| (*name, *level)))
+            && selected
+            && opened == *repositories
     }
 }
 

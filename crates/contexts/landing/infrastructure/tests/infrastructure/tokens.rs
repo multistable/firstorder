@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 
 use firstorder_landing_infrastructure::{App, AppClient, AppKey, GitHubTokens};
 use landing_domain::{ForgeRights, ForgeToken, InstallationId, RepositoryId, TokenRepositories};
-use landing_ports::{ForgeTokens as _, Unminted};
+use landing_ports::{ForgeTokens as _, Unminted, Unrevoked};
 use outward::{Does, TestServer};
 use serde_json::{Value, json};
 use wire::Time;
@@ -96,6 +96,11 @@ fn now() -> Time {
 /// Returns when the tests' tokens end: 31 December 2026, 13:00 UTC.
 fn ends() -> Time {
     serde_json::from_value(json!("2026-12-31T13:00:00Z")).unwrap()
+}
+
+/// Returns the time `seconds` after the tests' tokens were made, an hour before they end: 31 December 2026, 12:00 UTC.
+fn since_made(seconds: u32) -> Time {
+    ends().minus_seconds(60 * 60).plus_seconds(seconds)
 }
 
 /// Returns a made-up token's text of the form that GitHub gives today: some five hundred characters, with two full stops among them.
@@ -185,4 +190,9 @@ async fn mint(
     tokens
         .mint(installation, &repositories, rights, now())
         .await
+}
+
+/// Revokes the made-up token half an hour after it was made, when the forge has long known it.
+async fn revoke(tokens: &GitHubTokens<MadeUpKey>) -> Result<(), Unrevoked> {
+    tokens.revoke(&token(&made_up()), since_made(30 * 60)).await
 }

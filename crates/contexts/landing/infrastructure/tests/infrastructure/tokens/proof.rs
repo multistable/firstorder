@@ -5,13 +5,13 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use firstorder_landing_infrastructure::AppClient;
 use landing_domain::ForgeRights;
-use landing_ports::{ForgeTokens as _, Unminted};
+use landing_ports::Unminted;
 use serde_json::{Value, json};
 use wire::access::Unsigned;
 
 use super::{
-    CLIENT, MadeUpKey, SIGNATURE, answers, asked_of, body, key, made_up, mint, the_one_heard,
-    token, writing,
+    CLIENT, MadeUpKey, SIGNATURE, answers, asked_of, body, key, made_up, mint, revoke,
+    the_one_heard, writing,
 };
 
 /// Returns the part `part` of a proof, read.
@@ -100,7 +100,7 @@ async fn a_program_with_no_key_mints_no_token_and_still_revokes_one() {
     );
     assert_eq!(server.heard().len(), 0);
 
-    assert_eq!(tokens.revoke(&token(&made_up())).await, Ok(()));
+    assert_eq!(revoke(&tokens).await, Ok(()));
     let heard = the_one_heard(&mut server);
     assert!(heard.bearer == made_up(), "another token was revoked");
 }
