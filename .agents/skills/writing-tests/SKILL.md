@@ -82,7 +82,8 @@ A test is code: [`coding-style`](../coding-style/SKILL.md) holds for it, but for
 
 ```sh
 cargo xtask verify  # every check that members.toml lists, the tests among them, but one that asks first
-cargo xtask verify --member crates  # the checks of the Rust workspace alone
+cargo xtask verify --member crates  # the checks of the Rust workspace, with the tests of every crate but the tool
+cargo xtask verify --tests --member tools  # the tool's own tests, but those of the Terraform modules' checks, which `--member terraform` runs
 cargo test --package firstorder-wire the_answer_and_the_map_agree  # the tests of one crate whose names hold a word
 cargo test --doc --package firstorder-wire  # one crate's examples
 cargo xtask tests  # each test that the change removes or loosens, unless a commit says why

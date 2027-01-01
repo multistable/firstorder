@@ -63,13 +63,14 @@ async fn the_token_of_a_claim_of_ups_opens_the_read_of_its_card_there() {
     assert_eq!(refused.1["error"]["code"], "not_signed_in", "{refused:?}");
 }
 
-/// A turn runs a card command of the program's, and the board writes it as the turn's: the whole way, from the line to the card, by the token that a claim handed. A line that names another card is refused.
+/// A turn runs the card commands of the program's, and the board writes what they change as the turn's: the whole way, from the line to the card, by the token that a claim handed. It reads its own card by `card show`, as a person does. A line that names another card is refused.
 ///
-/// Scenario: `ada` runs `up`, a runner claims an attempt there, and `ada` creates the card that it is of. `card comment` then runs on that card, and on another, with the address of `up` in `FIRSTORDER_URL` and the claim's token in the file that `FIRSTORDER_TOKEN_FILE` names; and `card show` runs on the first as `ada`.
+/// Scenario: `ada` runs `up`, a runner claims an attempt there, and `ada` creates the card that it is of. `card comment` and then `card show` run on that card, and on another, with the address of `up` in `FIRSTORDER_URL` and the claim's token in the file that `FIRSTORDER_TOKEN_FILE` names; and `card show` runs on the first as `ada`.
 ///
 /// Expected behavior:
 /// - the first comment is taken, and stands on the card, come through the door of a turn, by an actor who is not `ada`, who created the card;
-/// - the second is `no_turn`.
+/// - the card that the turn is shown is its own, and holds that comment;
+/// - each line on the other card is `no_turn`.
 #[tokio::test]
 async fn a_turn_comments_by_the_program_and_the_comment_is_the_turns() {
     let folder = Folder::repository("commented");
@@ -78,15 +79,20 @@ async fn a_turn_comments_by_the_program_and_the_comment_is_the_turns() {
     fs::write(&file, claim["attempt_token"].as_str().unwrap()).unwrap();
     let url = format!("http://{listen}");
 
-    let comment = |card: &str| {
-        let mut command = program(&["card", "comment", card, "--body", "Seen"]);
+    let run = |words: &[&str]| {
+        let mut command = program(words);
         command
             .env("FIRSTORDER_URL", &url)
             .env("FIRSTORDER_TOKEN_FILE", &file);
         ended(&mut command).1
     };
-    let own = comment(CARD);
-    let another = comment("00000000-0000-0000-0000-00000000000b");
+    let other = "00000000-0000-0000-0000-00000000000b";
+    let own = run(&["card", "comment", CARD, "--body", "Seen"]);
+    let seen = run(&["card", "show", CARD]);
+    let another = [
+        run(&["card", "comment", other, "--body", "Seen"]),
+        run(&["card", "show", other]),
+    ];
     let mut show = program(&["card", "show", CARD]);
     show.env("FIRSTORDER_URL", &url)
         .env("FIRSTORDER_TOKEN", ada);
@@ -101,5 +107,9 @@ async fn a_turn_comments_by_the_program_and_the_comment_is_the_turns() {
     assert_eq!(said, (&json!("Seen"), &json!("turn")), "{shown}");
     assert!(comment["author"].is_string(), "{shown}");
     assert_ne!(comment["author"], card["reporter"], "{shown}");
-    assert_eq!(another["error"]["code"], "no_turn", "{another}");
+    let turns = (&seen["result"]["id"], &seen["result"]["comments"]);
+    assert_eq!(turns, (&json!(CARD), &card["comments"]), "{seen}");
+    for another in another {
+        assert_eq!(another["error"]["code"], "no_turn", "{another}");
+    }
 }

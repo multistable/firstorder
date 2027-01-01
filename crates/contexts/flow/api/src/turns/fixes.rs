@@ -20,7 +20,7 @@ const NOT_THE_TURNS: &str = "Leave it: the same command from a turn of this kind
 const A_PERSONS: &str = "Put an ask of the kind `acceptance` on the card, once, and go on with what does not wait for it.";
 
 /// The fix of a command that changes nothing, or makes a thing anew.
-const THERE_ALREADY: &str = "Send nothing where the card holds what was asked already, as a read of it shows; where the command makes a thing of an id that exists, make a new id for it, and send the command again under a new key.";
+const THERE_ALREADY: &str = "Read the turn's card, and send nothing where it holds what was asked already; where the command makes a thing of an id that exists, make a new id for it, and send the command again under a new key.";
 
 /// The fix of a command that its card does not take now.
 const NOT_NOW: &str = "Read the turn's card, and send what its role allows now, under a new key.";
@@ -29,7 +29,7 @@ const NOT_NOW: &str = "Read the turn's card, and send what its role allows now, 
 const TAKEN: &str = "Send the card nothing more: a person holds it until they hand it back, and what runs the attempt is told to stop.";
 
 /// The fix of `held`, which a build meets that splits its card once somebody paused it.
-const HELD: &str = "Send it no more: the card stands paused until somebody resumes it, and what runs the attempt is told to stop.";
+const HELD: &str = "Read the turn's card, and send it nothing more: it stands paused until somebody resumes it, and what runs the attempt is told to stop.";
 
 /// The fix of `tag_conflict`.
 const TAG_CONFLICT: &str = "Keep one of the two tags that the refusal names: leave the other out, or take it off first where the turn may, and send the command again under a new key.";
@@ -56,15 +56,16 @@ const NEWER_CARD: &str = "Send it again once the server runs a program as new as
 /// The fix of `busy`.
 const BUSY: &str = "Send the same command again, under the same key, once the store answers: nothing is kept of it twice.";
 
-/// Returns what a turn does about a refusal of `code` that the board gives a command of its. A code that no turn meets there is reported, as one that this program does not know is.
-pub(super) const fn fix(code: &Open<Code>) -> &'static str {
+/// Returns what a turn does about a refusal of `code` that the board gives a command of its. A code that no turn meets there is reported, as one that this program does not know is. A fix that sends the turn to its card says to read it, by the words `read the turn's card`, by which the program's test holds what the command line offers a turn beside it.
+#[must_use]
+pub const fn turns_fix(code: &Open<Code>) -> &'static str {
     match code {
         Open::Known(code) => known(*code),
         Open::Unknown(_) => REPORT,
     }
 }
 
-/// Returns what a turn does about a refusal of `code`, one that this program knows, as [`fix`] says.
+/// Returns what a turn does about a refusal of `code`, one that this program knows, as [`turns_fix`] says.
 const fn known(code: Code) -> &'static str {
     match code {
         Code::NoCard

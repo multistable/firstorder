@@ -5,8 +5,7 @@ use super::{commit, repository};
 use crate::tree::Tree;
 
 /// What a pull request's run that owes everything prints.
-const EVERYTHING: &str =
-    "due=verify tests bundle program render advisories\nwhole=yes\nmembers=\ncrates=\n";
+const EVERYTHING: &str = "due=verify tests other-tests bundle program render advisories\nwhole=yes\nmembers=book crates docs lib site\ncrates=*\n";
 
 /// Returns what the plan of a pull request prints, whose change `change` makes in the repository, with the base's answer `base` where there is one.
 fn planned_by(name: &str, change: impl Fn(&Tree), base: Option<&str>) -> String {
@@ -45,11 +44,11 @@ fn a_change_owes_its_members_tests_and_those_of_the_readers_of_what_it_publishes
     let none = "due=verify bundle program\nwhole=no\nmembers=\ncrates=\n";
     assert_eq!(
         planned("ci-docs", "docs/a.md", None),
-        "due=verify tests bundle program\nwhole=no\nmembers=docs\ncrates=\n"
+        "due=verify other-tests bundle program\nwhole=no\nmembers=docs\ncrates=\n"
     );
     assert_eq!(
         planned("ci-published", "docs/api/a.md", None),
-        "due=verify tests bundle program\nwhole=no\nmembers=docs site\ncrates=\n"
+        "due=verify other-tests bundle program\nwhole=no\nmembers=docs site\ncrates=\n"
     );
     for file in ["Cargo.toml", "Cargo.lock", "deny.toml"] {
         let said = planned(&format!("ci-{file}"), &format!("crates/{file}"), None);
@@ -80,7 +79,7 @@ fn a_change_owes_its_members_tests_and_those_of_the_readers_of_what_it_publishes
     }
     assert_eq!(
         planned("ci-crate", "lib/k/src/lib.rs", None),
-        "due=verify tests bundle program\nwhole=no\nmembers=lib\ncrates=k\n"
+        "due=verify other-tests bundle program\nwhole=no\nmembers=lib\ncrates=k\n"
     );
     let moved = planned_by(
         "ci-moved",
@@ -91,7 +90,7 @@ fn a_change_owes_its_members_tests_and_those_of_the_readers_of_what_it_publishes
     );
     assert_eq!(
         moved,
-        "due=verify tests bundle program\nwhole=no\nmembers=crates docs\ncrates=\n"
+        "due=verify tests other-tests bundle program\nwhole=no\nmembers=crates docs\ncrates=\n"
     );
 }
 
@@ -124,7 +123,7 @@ fn a_change_to_what_the_boards_are_drawn_from_owes_the_render() {
     );
     assert_eq!(
         both,
-        "due=verify tests bundle program render\nwhole=no\nmembers=docs\ncrates=\n"
+        "due=verify other-tests bundle program render\nwhole=no\nmembers=docs\ncrates=\n"
     );
     assert_eq!(
         planned("ci-ui-prefix", "uix/a.md", None),
@@ -132,7 +131,7 @@ fn a_change_to_what_the_boards_are_drawn_from_owes_the_render() {
     );
     assert_eq!(
         planned("ci-ui-within", "docs/ui/a.md", None),
-        "due=verify tests bundle program\nwhole=no\nmembers=docs\ncrates=\n"
+        "due=verify other-tests bundle program\nwhole=no\nmembers=docs\ncrates=\n"
     );
     assert_eq!(
         planned("ci-client", "typescript/firstorder/src/a.ts", None),
@@ -164,7 +163,7 @@ fn a_crate_s_manifest_owes_every_crate_s_tests() {
     );
     assert_eq!(
         said,
-        "due=verify tests bundle program advisories\nwhole=no\nmembers=lib\ncrates=*\n"
+        "due=verify other-tests bundle program advisories\nwhole=no\nmembers=lib\ncrates=*\n"
     );
 }
 
@@ -173,7 +172,7 @@ fn a_crate_s_manifest_owes_every_crate_s_tests() {
 /// Scenario: a pull request changes a file of the tool, which the door holds; one a held file in the folder of `crates`; one moves that held file into `docs`; one changes nothing.
 ///
 /// Expected behavior:
-/// - each owes every check, and every job, `tests` among them.
+/// - each owes every check, and every job, the two that run tests among them, and names every member that has a test, with every crate's.
 #[test]
 fn a_change_to_what_judges_owes_everything() {
     assert_eq!(
@@ -214,7 +213,7 @@ fn a_change_is_read_from_where_it_leaves_its_base() {
         "ci plan --event pull_request --between {base} {head}"
     ));
     assert_eq!(
-        said.out, "due=verify tests bundle program\nwhole=no\nmembers=docs\ncrates=\n",
+        said.out, "due=verify other-tests bundle program\nwhole=no\nmembers=docs\ncrates=\n",
         "{}",
         said.err
     );
@@ -238,7 +237,7 @@ fn a_change_cannot_narrow_its_own_plan() {
     );
     assert_eq!(
         said,
-        "due=verify tests bundle program advisories\nwhole=no\nmembers=crates docs\ncrates=*\n"
+        "due=verify tests other-tests bundle program advisories\nwhole=no\nmembers=crates docs\ncrates=*\n"
     );
     let crate_of_base = planned(
         "ci-wide-crate",
@@ -247,7 +246,7 @@ fn a_change_cannot_narrow_its_own_plan() {
     );
     assert_eq!(
         crate_of_base,
-        "due=verify tests bundle program\nwhole=no\nmembers=docs lib\ncrates=j\n"
+        "due=verify other-tests bundle program\nwhole=no\nmembers=docs lib\ncrates=j\n"
     );
     let lints_of_base = planned(
         "ci-wide-lints",
@@ -256,7 +255,7 @@ fn a_change_cannot_narrow_its_own_plan() {
     );
     assert_eq!(
         lints_of_base,
-        "due=verify tests bundle program\nwhole=no\nmembers=docs\ncrates=\n"
+        "due=verify other-tests bundle program\nwhole=no\nmembers=docs\ncrates=\n"
     );
     for (name, base) in [
         ("ci-whole", EVERYTHING),
@@ -296,12 +295,12 @@ fn a_change_cannot_narrow_its_own_plan() {
     assert_eq!(held, EVERYTHING);
 }
 
-/// A change that owes the tests of every member that owes a check of the test kind, and of every crate, owes every check, though it changes nothing of `style`, whose checks run no test, so that one command runs the tests of all the members at once; one that owes every member and not every crate does not.
+/// A change that owes the tests of every member that owes a check of the test kind, and of every crate, owes every check, though it changes nothing of `style`, whose checks run no test; one that owes every member and not every crate does not.
 ///
 /// Scenario: a pull request changes a file of `crates`, one of what `docs` publishes, one of `book`, and one of each crate of `lib`; another the same, with one crate of `lib` alone.
 ///
 /// Expected behavior:
-/// - the first owes every check, and names no member and no crate;
+/// - the first owes every check, and names every member, with every crate;
 /// - the second names every member, with the one crate.
 #[test]
 fn a_change_to_every_member_and_every_crate_runs_whole() {
@@ -317,21 +316,21 @@ fn a_change_to_every_member_and_every_crate_runs_whole() {
     };
     assert_eq!(
         planned_by("ci-every", every(&["j", "k"]), None),
-        "due=verify tests bundle program\nwhole=yes\nmembers=\ncrates=\n"
+        "due=verify tests other-tests bundle program\nwhole=yes\nmembers=book crates docs lib site\ncrates=*\n"
     );
     assert_eq!(
         planned_by("ci-every-member", every(&["k"]), None),
-        "due=verify tests bundle program\nwhole=no\nmembers=book crates docs lib site\ncrates=k\n"
+        "due=verify tests other-tests bundle program\nwhole=no\nmembers=book crates docs lib site\ncrates=k\n"
     );
 }
 
-/// A pull request owes the job `tests` wherever it owes a test, and nowhere else, by what either planner owes: a planner older than that job names it nowhere, and one that names it where there is no test to run adds none.
+/// A pull request owes a job of tests wherever it owes a test that the job runs, `tests` those of `crates` and `other-tests` every other member's, and nowhere else, by what either planner owes: a planner older than one of the two names it nowhere, and one that names it where there is no test for it to run adds none.
 ///
-/// Scenario: a pull request changes a file at the root, which owes no test, and the base's planner answers with no job `tests`, as one older than that job does: that the change owes a crate's tests, that it owes a member's with every crate's, and that it owes everything. Then the base's planner answers with that job: for a member, for no member, and for `style`, whose checks run no test.
+/// Scenario: a pull request changes a file at the root, which owes no test, and the base's planner answers with no job of tests, as one older than both does: that the change owes a crate's tests, that it owes a member's with every crate's, that it owes the tests of `crates` alone, and that it owes everything. Then the base's planner answers with the job `tests` alone, as one older than `other-tests` does: for a member other than `crates`, for that one and `crates`, for everything, for no member, and for `style`, whose checks run no test.
 ///
 /// Expected behavior:
-/// - each of the first four owes `tests`, with what the base names to run there;
-/// - the last two owe no test, and no job `tests`.
+/// - each but the last two owes each job that runs a test of what the base names, and not the other, whichever the base names;
+/// - the last two owe no test, and neither job.
 #[test]
 fn the_job_of_the_tests_is_owed_wherever_a_test_is() {
     let none = "due=verify bundle program\nwhole=no\nmembers=\ncrates=\n";
@@ -339,12 +338,17 @@ fn the_job_of_the_tests_is_owed_wherever_a_test_is() {
         (
             "ci-tests-crate",
             "due=verify bundle program\nwhole=no\nmembers=lib\ncrates=j\n",
-            "due=verify tests bundle program\nwhole=no\nmembers=lib\ncrates=j\n",
+            "due=verify other-tests bundle program\nwhole=no\nmembers=lib\ncrates=j\n",
         ),
         (
             "ci-tests-crates",
             "due=verify\nwhole=no\nmembers=docs\n",
-            "due=verify tests bundle program\nwhole=no\nmembers=docs\ncrates=*\n",
+            "due=verify other-tests bundle program\nwhole=no\nmembers=docs\ncrates=*\n",
+        ),
+        (
+            "ci-tests-program",
+            "due=verify\nwhole=no\nmembers=crates\ncrates=\n",
+            "due=verify tests bundle program\nwhole=no\nmembers=crates\ncrates=\n",
         ),
         (
             "ci-tests-whole",
@@ -352,9 +356,19 @@ fn the_job_of_the_tests_is_owed_wherever_a_test_is() {
             EVERYTHING,
         ),
         (
+            "ci-tests-both",
+            "due=verify tests bundle program\nwhole=no\nmembers=crates docs\ncrates=\n",
+            "due=verify tests other-tests bundle program\nwhole=no\nmembers=crates docs\ncrates=\n",
+        ),
+        (
+            "ci-tests-whole-named",
+            "due=verify tests bundle program render advisories\nwhole=yes\nmembers=\ncrates=\n",
+            EVERYTHING,
+        ),
+        (
             "ci-tests-named",
             "due=verify tests bundle program\nwhole=no\nmembers=docs\ncrates=\n",
-            "due=verify tests bundle program\nwhole=no\nmembers=docs\ncrates=\n",
+            "due=verify other-tests bundle program\nwhole=no\nmembers=docs\ncrates=\n",
         ),
         (
             "ci-tests-alone",
@@ -376,7 +390,7 @@ fn the_job_of_the_tests_is_owed_wherever_a_test_is() {
 /// Scenario: the plan is asked for a push, the schedule, a run by hand; then for a pull request with no commits, an event it does not know, commits named by what is no id, and a tree with no `door.toml`.
 ///
 /// Expected behavior:
-/// - the first three owe everything, with no job `tests` beside `verify`, and the last two the rules of `main` too;
+/// - the first three owe everything, with no job of tests beside `verify`, and the last two the rules of `main` too;
 /// - the others exit 2 and say why, the last in one line that names the file and says to mend it.
 #[test]
 fn every_other_run_owes_everything() {
@@ -387,7 +401,7 @@ fn every_other_run_owes_everything() {
         ("workflow_dispatch", " rules"),
     ] {
         let owed = format!(
-            "due=verify bundle program render advisories{rules}\nwhole=yes\nmembers=\ncrates=\n"
+            "due=verify bundle program render advisories{rules}\nwhole=yes\nmembers=book crates docs lib site\ncrates=*\n"
         );
         assert_eq!(
             tree.xtask(&format!("ci plan --event {event}")).out,

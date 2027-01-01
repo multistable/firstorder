@@ -5,7 +5,7 @@
 
 mod drive;
 mod failure;
-mod waits;
+pub(crate) mod waits;
 mod walk;
 
 use std::time::Duration;
@@ -16,7 +16,7 @@ use wire::board::{BoardId, CardId, Create};
 use wire::endpoints::number;
 use wire::flow::{AttemptNumber, TurnNumber};
 use wire::object::Id;
-use wire::{Effect, Envelope, Level, NextAction, Saying, Smoke, Unfinished};
+use wire::{Code, Effect, Envelope, Level, NextAction, Saying, Smoke, Unfinished};
 
 use crate::answers::{Answer, Program, misread};
 use crate::card::close::CARD_CLOSE;
@@ -33,7 +33,7 @@ use walk::Walk;
 /// One card walked over a server, from its creation to the end of its scripted turn.
 pub(crate) const SMOKE: Command = Command {
     words: "smoke",
-    says: "Walk one card over a server that is up already: create it on the board of `--board`, wait until the pool of `--pool` has played its first turn to the end, close it, and say each step as a line of the card's log shows it, which alone passes it. Give `--pool` the organisation's first pool, which takes the cards of every board, and run this only where that pool plays scripted turns, as a staging server's is made to, or that of `up` where it runs one: a pool that runs real agents would spend money on the card, whatever its board. The walk fails where another pool claims the card, where its turn loses its attempt, ends another way or spends anything, and where a step does not come within its longest wait, or within what is left of the seconds of `--within`, which all the steps before the close share. The command may last up to 110 seconds longer than `--within`, for a call under way and for the close, and up to 19 minutes with no `--within`: a caller's own limit has to be longer. It closes the card whatever the end was, a signal that stops it too. Where the card still stands open, the run was killed, or the server did not close it: close it. The token is a laptop's, of an engineer or an owner of the organisation; an automation's is refused.",
+    says: "Walk one card over a server that is up already: create it on the board of `--board`, wait until the pool of `--pool` has played its first turn to the end, close it, and say each step as a line of the card's log shows it, which alone passes it. Give `--pool` the organisation's first pool, which takes the cards of every board, and run this only where that pool plays scripted turns, as a staging server's is made to, or that of `up` where it runs one: a pool that runs real agents would spend money on the card, whatever its board. The walk fails where another pool claims the card, where its turn loses its attempt, ends another way or spends anything, and where a step does not come within its longest wait, or within what is left of the seconds of `--within`, which all the steps before the close share. The command may last up to 110 seconds longer than `--within`, for a call under way and for the close, and up to 19 minutes with no `--within`: a caller's own limit has to be longer. It closes the card whatever the end was, a signal that stops it too. Where the card still stands open, the run was killed, or the server did not close it: close it. The token is a laptop's, of an engineer or an owner of the organisation; an automation's or a turn's is refused.",
     effect: Effect::Writes,
     reversible: false,
     external: false,
@@ -122,8 +122,11 @@ struct Ready {
 ///
 /// # Errors
 ///
-/// Why the form does not take a value, which the program said before the leaf ran; and the refusal of a board's id that is none, of a key that the system does not give, and of a signal that the machine does not hand over, each with what to do about it.
+/// The refusal of a turn that runs the line, before anything else; why the form does not take a value, which the program said before the leaf ran; and the refusal of a board's id that is none, of a key that the system does not give, and of a signal that the machine does not hand over, each with what to do about it.
 fn ready(program: &Program<'_>, given: &Given<'_>) -> Result<Ready, Unsent> {
+    if program.transport.attempt().is_some() {
+        return Err(of_a_turn().into());
+    }
     let value = |flag| given.value(flag).ok_or(Unread::Missing(flag));
     let board = value("--board")?.parse();
     let board = board.map_err(refusing("Give `--board` a board's id."))?;
@@ -144,6 +147,15 @@ fn ready(program: &Program<'_>, given: &Given<'_>) -> Result<Ready, Unsent> {
         within: within.flatten(),
         timer: program.pace.begin()?,
     })
+}
+
+/// Returns the refusal of a turn that runs the line. Its fix names no other token: what a turn may not do, it leaves.
+fn of_a_turn() -> Box<Refused> {
+    Refused::new(
+        Code::PersonOnly,
+        "A turn runs this line, and it would leave open the card that `smoke` creates: a turn closes no card that it creates.",
+        "Leave it: whoever runs the server walks a card themselves. Where the turn's work needs a walk, ask a person for it on the turn's card, once, and go on with what does not wait for it.",
+    )
 }
 
 /// Returns the create of the walk's card, `id`, on `board`, whose words say what the card is to whoever finds it open.

@@ -4,9 +4,9 @@
 use access_application::{Token, TokenType};
 use firstorder_board_application::leaks;
 use serde_json::{Value, json};
-use wire::access::{Caller, Connector, Kind, Role, Surface, Turn};
+use wire::access::{Caller, Connector, KeyId, Kind, Role, Signature, Surface, Turn};
 use wire::board::{ActorId, Command};
-use wire::{Code, Sample};
+use wire::{AttemptText, Code, Sample};
 
 use super::code;
 use super::logged::Logged;
@@ -16,6 +16,9 @@ use crate::given::{
 
 /// The letters that the made-up credentials are made of, 14 of them, which hold no digit.
 const MADE_UP: &str = "MadeUpForATest";
+
+/// What a made-up token of an attempt says: an object of JSON, as each does.
+const SAYS: &str = r#"{"made_up":"yes"}"#;
 
 /// What the server is asked of every table once a comment was refused that holds a token of GitHub's: that no row holds the beginning of that token's own letters, and that one holds the words of the comment that was committed, so that a row is read as its text at all.
 const KEPT_NOWHERE: &str = "DO $$
@@ -55,11 +58,14 @@ fn ours() -> String {
         .to_owned()
 }
 
-/// Returns a made-up token of an attempt, whose signature has `signature` characters: of 86, it is whole, and has 170.
-fn attempts(signature: usize) -> String {
-    let opening = ["fo_", "attempt_", ORGANISATION, "_"].concat();
-    let body = ["ey", "J"].concat() + &made_up(20);
-    format!("{opening}{}.{body}.{}", made_up(43), made_up(signature))
+/// Returns a made-up token of an attempt, of 170 characters, which says `says`, 17 of them.
+fn attempts(says: &str) -> String {
+    let text = AttemptText {
+        organisation: ORGANISATION.parse().unwrap(),
+        key: KeyId::read(&made_up(43)).unwrap(),
+        says: says.into(),
+    };
+    text.signed(&Signature::new([0xa7; 64]))
 }
 
 /// Returns `text` with its last character another.
@@ -280,10 +286,10 @@ async fn the_programs_own_tokens_are_named_and_every_credential_is_in_the_detail
     let empty = kept(&["main"]).await;
     let store = empty.store();
     let cloud = ["AK", "IA"].concat() + &made_up(16).to_uppercase();
-    let three = format!("\u{e9} {} {} {cloud}", ours(), attempts(86));
+    let three = format!("\u{e9} {} {} {cloud}", ours(), attempts(SAYS));
     let edit = json!({
         "command": "edit",
-        "args": { "title": "The export drops a line", "body": attempts(86) },
+        "args": { "title": "The export drops a line", "body": attempts(SAYS) },
     });
 
     let of_three = sent(&store, card(1), &comment(1, &three), "three").await;
@@ -320,7 +326,7 @@ async fn the_programs_own_tokens_are_named_and_every_credential_is_in_the_detail
 /// - the comment commits.
 #[tokio::test]
 async fn a_token_of_ours_that_is_not_whole_or_not_true_is_no_credential() {
-    let (ours, attempts_token) = (ours(), attempts(86));
+    let (ours, attempts_token) = (ours(), attempts(SAYS));
     let another = another_last(&ours);
     let empty = kept(&["main"]).await;
     let store = empty.store();
@@ -338,13 +344,15 @@ async fn a_token_of_ours_that_is_not_whole_or_not_true_is_no_credential() {
     ] {
         assert!(leaks(&whole), "{whole:.17}, of {}", whole.len());
     }
-    let object = ["ey", "J"].concat();
     for honest in [
         another,
         ours.split_at(ours.len() - 1).0.to_owned(),
-        attempts(85),
+        attempts_token
+            .split_at(attempts_token.len() - 1)
+            .0
+            .to_owned(),
         attempts_token.replacen(ORGANISATION, "Acme!", 1),
-        attempts_token.replacen(&object, "abc", 1),
+        attempts("no object of JSON"),
         "fo_laptop_acme_\u{2026}".to_owned(),
         "fo_attempt_acme_\u{2026}".to_owned(),
         "fo_".to_owned(),

@@ -9,6 +9,7 @@ use serde::{Serialize, Serializer};
 use serde_json::Value;
 use wire::board::{
     AsksPage, CardFilter, CardId, CardView, CardsPage, Command, CommandKey, Committed, Create, Seq,
+    TurnCard,
 };
 use wire::flow::{
     Acknowledged, CardWhy, ClaimAnswer, ClaimCall, EndCall, RegisterCall, ReportAnswer, ReportCall,
@@ -16,7 +17,7 @@ use wire::flow::{
 };
 use wire::object::{Id, Object};
 use wire::policy::PolicyWhole;
-use wire::{Envelope, Page};
+use wire::{Code, Envelope, Page};
 
 use crate::call::{Call, Response, Stop, Transport};
 
@@ -89,13 +90,26 @@ impl<'a> Client<'a> {
         })
     }
 
-    /// Returns the card that `card` names, by its id or its key, as the caller sees it.
+    /// Returns the card that `card` names, by its id or its key, as the caller sees it. A turn reads its own card and no other, by its id.
     ///
     /// # Errors
     ///
-    /// As [`create`](Self::create).
+    /// As [`create`](Self::create); and, before any call, `no_turn` where a turn calls and `card` is not its own card's id.
     pub fn card(&self, card: &str) -> Result<Read<CardView>, Box<Stop>> {
-        self.called(&Call::Read { card })
+        let call = Call::Read { card };
+        let Some(own) = self.transport.attempt() else {
+            return self.called(&call);
+        };
+        let own = own.card.to_string();
+        if card != own {
+            return Err(Box::new(not_its_own(card, &own)));
+        }
+        let Read { value, mut written } = self.called::<TurnCard>(&call)?;
+        let written = written.get_mut("card").map(Value::take);
+        Ok(Read {
+            value: value.card,
+            written: written.unwrap_or_default(),
+        })
     }
 
     /// Returns why the card waits that `card` names, by its id or its key.
@@ -252,4 +266,17 @@ impl<'a> Client<'a> {
             Err(_) => Err(Box::new(unread)),
         }
     }
+}
+
+/// Returns the refusal of a turn's read of the card that it names as `card`, where its own has the id `own`: its fix is the line that reads the turn's own.
+fn not_its_own(card: &str, own: &str) -> Stop {
+    Stop::new(
+        Code::NoTurn,
+        &format!(
+            "The line reads the card `{card}`, and a turn reads its own card and no other, by that card's id."
+        ),
+        &format!(
+            "Run `firstorder card show {own}`, and name the turn's card by that id in each line."
+        ),
+    )
 }
