@@ -247,11 +247,6 @@ fn a_job_of_somebody_elses_is_not_an_attempts() {
     assert!(pool.cluster.paths().contains(&format!("{JOBS}/{NAME}")));
 }
 
-/// Returns the Job of card 1's attempt in `cluster`.
-fn the_job(cluster: &ClusterInMemory) -> Value {
-    cluster.object(&format!("{JOBS}/{NAME}")).unwrap()
-}
-
 /// A removal takes the Job that the launcher saw, and no other that took its name since.
 ///
 /// Scenario: card 1's attempt runs, and is removed; between the list and the removal its Job goes, and another takes its name. Then it is removed once more.
@@ -267,11 +262,12 @@ fn a_removal_takes_no_other_job_of_the_name() {
     pool.cluster.play(vec![answer.clone(), answer, another]);
 
     let removal = pool.launcher.remove(attempt(1));
-    let left = the_job(&pool.cluster);
+    let left = pool.cluster.object(&format!("{JOBS}/{NAME}"));
     let again = pool.launcher.remove(attempt(1));
 
     assert!(removal.is_err(), "another Job has the name");
-    assert_eq!(left.pointer("/metadata/deletionTimestamp"), None, "{left}");
+    let ending = left.map(|job| job["metadata"]["deletionTimestamp"].clone());
+    assert_eq!(ending, Some(Value::Null));
     assert_eq!(again, Ok(()));
     assert_eq!(pool.launcher.held(), Ok(Vec::new()));
 }
