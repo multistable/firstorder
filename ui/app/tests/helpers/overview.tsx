@@ -8,14 +8,11 @@ import { type ActPlace, AT_FIRST, type Held, waits } from "../../src/pages/overv
 import type { OverviewPort } from "../../src/pages/overview/port.ts";
 import { Frame } from "../../src/shell/frame.tsx";
 import type { Holding } from "../../src/shell/holding.tsx";
-import { LIGHT, unchanged } from "./page.tsx";
+import { type Last, LIGHT, unchanged } from "./page.tsx";
 
-/** What the page holds, which nothing changes, and a refusal where one is given. */
-export function still(
-  held: Held = AT_FIRST,
-  refusal?: Holding<Held, ActPlace>["refusal"],
-): Holding<Held, ActPlace> {
-  return unchanged(held, refusal);
+/** What the page holds, which nothing changes, as its last act stands. */
+export function still(held: Held = AT_FIRST, last: Last<ActPlace> = {}): Holding<Held, ActPlace> {
+  return unchanged(held, last);
 }
 
 /** Returns the page in its frame, in the light theme. */

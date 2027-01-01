@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// What a page holds between two ports, and how it takes an act: `useHolding`, as React runs it.
+// What a page holds between two ports, and how it takes an act: `useHolding`, as React runs it; and the acts
+// that stand together as buttons, in their places.
 import { afterEach, expect, test, vi } from "vitest";
 
-import { type Holding, useHolding } from "../src/shell/holding.tsx";
-import type { Done } from "../src/shell/port.ts";
+import { Buttons, type Holding, useHolding } from "../src/shell/holding.tsx";
+import type { Answer, Done, Off } from "../src/shell/port.ts";
 import { does, running } from "./helpers/hook.ts";
+import { partsAs, wordsOf } from "./helpers/markup.ts";
 
 /** A page that holds the words of a box, and a step that opens on it with a reason of its own. */
 interface Held {
@@ -16,25 +18,31 @@ interface Held {
 /** Where on that page an act is taken. */
 type ActPlace = "box" | "step";
 
+/** What the mark of an act calls it that is taken at each place. */
+const NAMED = { box: "comment", step: "close" } as const;
+
 /** The page as its reader uses it: what it holds now, and what each press or key does, once it is drawn. */
 interface Page {
   readonly now: () => Holding<Held, ActPlace>;
   readonly change: (part: Partial<Held>, step?: ActPlace) => Promise<void>;
-  readonly take: (at: ActPlace, act: () => Done, spent?: Partial<Held>) => Promise<void>;
+  readonly take: (at: ActPlace, send: () => Done, spent?: Partial<Held>) => Promise<void>;
 }
 
 /** Opens the page, with nothing written and the step shut. */
 async function opened(): Promise<Page> {
-  const now = await running(() => useHolding<Held, ActPlace>({ words: "", step: false, why: "" }));
+  const { now } = await running(
+    (port: object) => useHolding<Held, ActPlace>(port, { words: "", step: false, why: "" }),
+    {},
+  );
   return {
     now,
     change: (part, step) =>
       does(() => {
         now().change(part, step);
       }),
-    take: (at, act, spent) =>
+    take: (at, send, spent = {}) =>
       does(() => {
-        now().take(at, act, spent);
+        now().take(at, { named: NAMED[at], send, spent });
       }),
   };
 }
@@ -95,6 +103,45 @@ test("an act uses up only what it was sent", async () => {
   words.push(now().held.words);
 
   expect(words).toEqual(["And the undo", "And the undo", ""]);
+});
+
+/**
+ * An act is sending from its press until the server answers it, and what follows goes by that answer alone.
+ *
+ * Scenario: the act of an open step is taken and is then done, and an act of the box is taken and is then
+ * refused. Before each answer the page is looked at, and the box is written in.
+ *
+ * Expected behavior:
+ * - from each press on, the act is sending, by its name and where it was taken, and it stays so until its
+ *   answer, whatever is written meanwhile; then nothing is;
+ * - before the answer nothing says how the act ends: the step is open still, and no refusal stands;
+ * - with the answer, and not before, the step that was done is shut, and the refusal stands.
+ */
+test("an act is sending until its answer, and nothing follows before it", async () => {
+  const { now, change, take } = await opened();
+  const [close, comment] = [slow(), slow()];
+  const looks = (): unknown[] => [now().sending, now().held.step, now().refusal];
+  await change({ step: true }, "step");
+  const stood = [looks()];
+  await take("step", close.act, { step: false });
+  stood.push(looks());
+  await change({ words: "Mind the lag" });
+  stood.push(looks());
+  await close.ends("done");
+  stood.push(looks());
+  await take("box", comment.act, { words: "" });
+  stood.push(looks());
+  await comment.ends(REFUSED);
+  stood.push(looks());
+
+  expect(stood).toEqual([
+    [undefined, true, undefined],
+    [{ at: "step", act: "close" }, true, undefined],
+    [{ at: "step", act: "close" }, true, undefined],
+    [undefined, false, undefined],
+    [{ at: "box", act: "comment" }, false, undefined],
+    [undefined, false, { at: "box", refused: REFUSED }],
+  ]);
 });
 
 /**
@@ -205,4 +252,39 @@ test("a step is not shut while its act is under way", async () => {
     [open, { at: "step", refused: REFUSED }],
     [{ ...open, step: false }, undefined],
   ]);
+});
+
+/** Returns an act as a page draws it, off where a cause is given. */
+function offer(word: string, cause?: string): Answer {
+  const off: Off | undefined = cause === undefined ? undefined : { cause, act: word.toLowerCase() };
+  return { word, look: "quiet", press: vi.fn<() => void>(), off };
+}
+
+/**
+ * Acts that stand together keep their places, whichever of them the reader may not take.
+ *
+ * Scenario: three acts are drawn of which the middle one is off; then three of which the first and the last
+ * are off for one cause; then three of which the last two are; and three that are all off, two for one cause.
+ *
+ * Expected behavior:
+ * - each time the three stand in the order that they were given in;
+ * - each that is off has the reason right after it, which names it, and those that stand side by side for one
+ *   cause have one reason after the last of them, which names each.
+ */
+test("acts keep their places where one of them is off", () => {
+  const cause = "You may not";
+  const rows = [
+    [offer("Pause"), offer("Take over", cause), offer("Restart")],
+    [offer("Pause", cause), offer("Take over"), offer("Restart", cause)],
+    [offer("Pause"), offer("Take over", cause), offer("Restart", cause)],
+    [offer("Pause", cause), offer("Take over", cause), offer("Restart", "Nobody may")],
+  ].map((acts) => Buttons({ acts, size: "small" }));
+
+  expect(rows.map((row) => wordsOf(row))).toEqual([
+    "Pause Take over You may not take over. Restart",
+    "Pause You may not pause. Take over Restart You may not restart.",
+    "Pause Take over Restart You may not take over or restart.",
+    "Pause Take over You may not pause or take over. Restart Nobody may restart.",
+  ]);
+  expect(rows.map((row) => partsAs(row, "k-off").length)).toEqual([1, 2, 1, 2]);
 });

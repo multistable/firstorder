@@ -6,7 +6,7 @@ import { ASK_KIND_VALUES, type ListedAsk, type Waiting } from "firstorder/contra
 import type { Check, KnownCheckState, KnownSubject } from "firstorder/contracts/commands";
 import type { Credentials } from "firstorder/send";
 
-import { actsOn, type CardActs, optionsOf, type Send } from "../../../shell/calls.ts";
+import { actsOn, type CardActs, optionsOf, type Send, type To } from "../../../shell/calls.ts";
 import type { Done } from "../../../shell/port.ts";
 import type { Acts, Asked, Wants } from "../port.ts";
 import type { Lacking } from "./lacking.ts";
@@ -63,6 +63,8 @@ const SIGNED_OFF = {
 /** What an act on an ask is sent by, all of it of the one ask that the page named. */
 interface Named {
   readonly ask: ListedAsk;
+  /** Its card, as the page read it. */
+  readonly to: To;
   /** The revision by which its card's brief is accepted, where that is what it asks for. */
   readonly brief: number | undefined;
   /** The acts that more than one page takes, on its card. */
@@ -85,8 +87,8 @@ export function actsOf(
   const asks = new Map<string, Named>();
   for (const { ask, brief } of waiting) {
     if (ask !== undefined) {
-      const on = actsOn(credentials, { org, card: ask.card.id }, send);
-      asks.set(nameOf(ask), { ask, brief, on });
+      const to = { org, card: ask.card.id, revision: ask.card.revision };
+      asks.set(nameOf(ask), { ask, to, brief, on: actsOn(credentials, to, send) });
     }
   }
   const by = (name: string, act: (named: Named) => Done): Done => {
@@ -99,12 +101,9 @@ export function actsOf(
     // own too, and they look again. A sign-off that is pinned to the patches that were seen takes its
     // place, once landing builds one.
     signOff: (name) =>
-      by(name, ({ ask: { card } }) =>
-        send(
-          "sign off",
-          { org, card: card.id },
-          { ...SIGNED_OFF, expect: card.revision },
-          (at, { expect, ...check }) => cards.check(credentials, { ...at, expect }, check),
+      by(name, ({ ask: { card }, to }) =>
+        send("sign off", to, { ...SIGNED_OFF, expect: card.revision }, (at, { expect, ...check }) =>
+          cards.check(credentials, { ...at, expect }, check),
         ),
       ),
     accept: (name) =>
