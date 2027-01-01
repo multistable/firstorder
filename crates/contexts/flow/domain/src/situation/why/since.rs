@@ -31,6 +31,11 @@ impl Known<'_> {
                 Some(tag) => last(&[Marked::Tagged(tag.clone()), Marked::HandedBack]),
                 None => last(&ENTERED),
             },
+            // No line of the card's own says it.
+            Reason::Paused => {
+                let paused = self.unlogged.paused_since;
+                return paused.unwrap_or_else(|| last(&[Marked::TurnStarted]).into());
+            }
             Reason::TurnClaimed => last(&[Marked::AttemptClaimed]),
             Reason::TurnGoing => last(&[Marked::TurnStarted, Marked::AttemptLost]),
             Reason::TurnStopping => last(&[Marked::TurnStopping]),

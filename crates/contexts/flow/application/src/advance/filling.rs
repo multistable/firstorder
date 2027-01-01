@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's situation, filled from the board's reading of the card.
+//! A card's situation, filled from the board's reading of the card, and from the line by which its organisation is paused.
 
 use std::collections::BTreeMap;
 
@@ -7,11 +7,11 @@ use board_application::{
     Card, Decision, Declared, Gate as BoardGate, Judging, gate, in_effect, platform_moves_open,
 };
 use flow_domain::{Decided, Gate, Situation};
-use wire::board::{TagAdded, TagId};
+use wire::board::{Seq, TagAdded, TagId};
 use wire::policy::Stops;
 
-/// Returns the situation of `card` as the board reads it under the policy in force, `judging`: its role, its holder, whether it is closed, the tags that hold its turns, its decision, its word on the gate, the consult that stands on it, and the platform's moves that the board offers on it. None where the policy states no board of the card's.
-pub(super) fn situation(card: &Card, judging: &Judging) -> Option<Situation> {
+/// Returns the situation of `card` as the board reads it under the policy in force, `judging`: its role, its holder, whether it is closed, the tags that hold its turns, its decision, its word on the gate, the consult that stands on it, and the platform's moves that the board offers on it; with `paused`, the line (of the log) by which its organisation is paused, where it is. None where the policy states no board of the card's.
+pub(super) fn situation(card: &Card, judging: &Judging, paused: Option<Seq>) -> Option<Situation> {
     let boards = gate(card, judging)?;
     let gate = match boards {
         BoardGate::Gated => Gate::Gated,
@@ -28,6 +28,7 @@ pub(super) fn situation(card: &Card, judging: &Judging) -> Option<Situation> {
         holder: card.holder.clone(),
         closed: card.closed.is_some(),
         turns_held_by: turns_held_by(&card.tags, &judging.tags),
+        paused,
         decided,
         gate,
         consult: card.standing_consult(),

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's situation: what a step reads of its card besides its run; and, below it, why the card waits, which is told from its judgement and from what the store (of the flow) alone knows. The program fills it from the board's own reading of the card; where the flow restates a rule of the board's instead, the code that restates it says so.
+//! A card's situation: what a step reads of its card besides its run; and, below it, why the card waits, which is told from its judgement and from what the store (of the flow) alone knows. The program fills it from the board's own reading of the card, and from the flow's store whether the card's organisation is paused; where the flow restates a rule of the board's instead, the code that restates it says so.
 
 mod handed_on;
 mod marks;
@@ -9,7 +9,7 @@ mod unlogged;
 mod why;
 
 use wire::Open;
-use wire::board::{ConsultId, Holder, PlatformCommand, Role, TagId};
+use wire::board::{ConsultId, Holder, PlatformCommand, Role, Seq, TagId};
 
 pub use handed_on::HandedOnFor;
 pub use marks::Logged;
@@ -29,6 +29,8 @@ pub struct Situation {
     pub closed: bool,
     /// The tags in effect on the card whose hold stops its turns, by their ids, in their order. A hold of turns stands on the card where there is one.
     pub turns_held_by: Vec<TagId>,
+    /// The line (of the log) by which the card's organisation is paused, by its number. None where it is not paused.
+    pub paused: Option<Seq>,
     /// What was decided of the card.
     pub decided: Decided,
     /// The card's word on the gate.
@@ -79,6 +81,11 @@ impl Situation {
     /// Returns that a hold of turns stands on the card, where one does.
     pub(crate) fn turns_held(&self) -> Option<Reason> {
         (!self.turns_held_by.is_empty()).then_some(Reason::TurnsHeld)
+    }
+
+    /// Returns that the card's organisation is paused, where it is.
+    pub(crate) fn paused(&self) -> Option<Reason> {
+        self.paused.map(|_| Reason::Paused)
     }
 }
 

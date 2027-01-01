@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A consent that binds its installation: to the organisation that keeps the consent, whole and once, whichever call an engine dies at, whoever brings another of the same installation, at once or later, and while the forge rests, by a rest that no binding begins.
+//! A consent that binds its installation: to the organisation that keeps the consent, whole and once, whichever call an engine dies at, whoever brings another of the same installation, at once or later, and while the forge rests, by a rest that no binding begins, or the organisation is paused.
 
 use std::num::NonZeroU32;
 
@@ -314,6 +314,29 @@ async fn a_consent_is_bound_while_the_forge_rests() {
     assert_eq!(resting, [Some(until); 3]);
     assert_eq!(stands, [Stands::waits(70), bound]);
     assert_eq!(outside.forge.asked(), [vec![pull(1)]]);
+}
+
+/// A consent is bound while its organisation is paused: a binding begins no turn, so a pause holds none back.
+///
+/// Scenario: an organisation is paused at 4 s, and a member brings back at 5 s a consent of the installation 42, whose account the forge says is theirs. The engine beats at 10 s, and the organisation is resumed at 20 s, which fails where it is not paused.
+///
+/// Expected behavior:
+/// - at 10 s the consent ends as bound, and the installation is the organisation's, by one line of its log.
+#[tokio::test]
+async fn a_consent_is_bound_while_its_organisation_is_paused() {
+    let both = Both::create().await;
+    both.admits(1).await;
+    let outside = exchanging([(1, vec![Ok(theirs())])]);
+
+    both.paused(4).await;
+    let consent = both.brings(5, 1, 42).await;
+    both.works_over(None, &[10], &outside).await;
+    both.resumed(20).await;
+    let stands = both.stands(consent, 42).await;
+    let bound = Stands::bound(&both.organisation, 10);
+    both.remove().await;
+
+    assert_eq!(stands, bound);
 }
 
 /// A binding that the forge itself fails begins no rest: the forge failed the person who came back, and not the program's own asking, so that no organisation's reading waits for it.

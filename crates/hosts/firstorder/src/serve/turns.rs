@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the endpoints of a turn host run on in the program that serves them: the stores of the organisation that a request's token is of, access's and the board's, by which a turn reads its card and acts on it, and flow's of its turns' attempts, on one database bound to that organisation; and the keys that sign a token that is given anew.
+//! What the endpoints of a turn host run on in the program that serves them: the stores of the organisation that a request's token is of, access's and the board's, by which a turn reads its card and acts on it, and flow's of its turns' attempts and of its pause, on one database bound to that organisation; and the keys that sign a token that is given anew.
 
 use flow_application::TurnParts;
-use flow_infrastructure::PostgresAttempts;
+use flow_infrastructure::{PostgresAttempts, PostgresPools};
 use pg::Bound;
 use wire::access::OrganisationId;
 
@@ -13,6 +13,7 @@ use crate::machine::drawn;
 pub(super) type Hosts = TurnParts<
     access_infrastructure::PostgresStore,
     board_infrastructure::PostgresStore,
+    PostgresPools,
     PostgresAttempts,
     Keys,
 >;
@@ -29,6 +30,7 @@ pub(super) fn each(
             access: access_infrastructure::PostgresStore::new(bound.clone()),
             agent: drawn().ok(),
             board: board_infrastructure::PostgresStore::new(bound.clone()),
+            pools: PostgresPools::new(bound.clone()),
             hosts: PostgresAttempts::new(bound),
             signatures: keys.clone(),
         }

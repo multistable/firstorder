@@ -1,28 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The feed's pages, as each caller reads them: a test for each line that a reader may not see, and the private words of a line held equal to those of a card's view; in `closed`, the lines of a board that the policy closes; in `pages`, pages held equal to the log read whole; in `unread`, pages over a line that does not read. That no page holds another organisation's lines is the store's to hold, by its suite.
+//! The feed's pages, as each caller reads them: a test for each line that a reader may not see, and the private words of a line held equal to those of a card's view; in `closed`, the lines of a board that the policy closes; in `organisation`, the organisation's own lines; in `pages`, pages held equal to the log read whole; in `unread`, pages over a line that does not read. That no page holds another organisation's lines is the store's to hold, by its suite.
 
 mod closed;
+mod organisation;
 mod pages;
 mod unread;
 
 use std::num::{NonZeroU16, NonZeroU32};
 
 use board_infrastructure::PostgresStore;
-use board_infrastructure::testing::{DatabaseRole, Empty};
-use board_ports::Line;
 use board_ports::suite::{ByHand, Stores as _, created_on};
-use firstorder_board_application::{Fed, Judging, Sender, Store, feed, follow};
+use firstorder_board_application::{Fed, Judging, Sender, feed, follow};
 use serde_json::{Value, json};
-use wire::access::{
-    At, Caller, Connector, GrantGiven, GrantRevoked, IdentityBound, IdentityUnbound,
-    InstallationBound, Kind, OrgCreated, Role, Surface, TokenEnded, Turn,
-};
+use wire::access::{At, Caller, Connector, Kind, Role, Surface, Turn};
 use wire::board::{
     ActorId, Addressee, AskAnswered, AskId, AskPut, AskWithdrawn, CardId, CardView, CommentAdded,
-    CommentEdited, CommentId, NoteAdded, PolicyNumber, Seq, Via,
+    CommentEdited, CommentId, NoteAdded, Seq,
 };
 use wire::log::Event;
-use wire::policy::PolicyChanged;
 use wire::{Code, Refusal, Sample};
 
 use crate::given::{
@@ -317,74 +312,6 @@ async fn private_words_are_left_out_of_the_feed_as_a_view_leaves_them_out() {
             vec![]
         ]
     );
-}
-
-/// The organisation's own lines are its administrators' to read, but its making, which every member reads, and no guest.
-///
-/// Scenario: a log holds the making of the organisation, a grant given at the board `main`, its revocation, a change of the policy, a member's binding to an identity, their unbinding, the end of an engineer's own token, and an installation that was bound, none on a card. The feed is read by the administrator; by an engineer; by a reporter; by a guest who is granted an engineer's role on `main`, the board that the grant names; and by a guest who is granted nothing.
-///
-/// Expected behavior:
-/// - the administrator reads the eight lines whole;
-/// - the engineer, whose token it was, and the reporter read the making alone;
-/// - neither guest reads any, and each is told that the log was read to its eighth line.
-#[tokio::test]
-async fn the_organisations_own_lines_are_its_administrators_but_its_making() {
-    // The board's own commands write no line of an organisation's making, so the store runs
-    // here as the database role that may write any.
-    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
-    let store = empty.store();
-    let given = GrantGiven::samples().remove(0);
-    let revoked = GrantRevoked { grant: given.grant };
-    let lines = [
-        Event::OrgCreated(OrgCreated::samples().remove(0)),
-        Event::GrantGiven(given),
-        Event::GrantRevoked(revoked),
-        Event::PolicyChanged(PolicyChanged::samples().remove(0)),
-        Event::IdentityBound(IdentityBound::samples().remove(0)),
-        Event::IdentityUnbound(IdentityUnbound::samples().remove(0)),
-        Event::TokenEnded(TokenEnded {
-            actor: Some(WRITER),
-            ..TokenEnded::sample()
-        }),
-        Event::InstallationBound(InstallationBound::samples().remove(0)),
-    ]
-    .map(|event| Line {
-        card: None,
-        event,
-        actor: WRITER,
-        via: Via::Laptop,
-        policy: PolicyNumber::new(NonZeroU32::MIN),
-        cause: None,
-    });
-    let (unit, _) = store.now(store.begin().await.unwrap()).await.unwrap();
-    let (unit, _) = store.append(unit, &lines).await.unwrap();
-    store.finish(unit).await.unwrap();
-    let judging = listing(&[WRITER]);
-    let on_main = on_main();
-    let mut pages = Vec::new();
-    for caller in [
-        on_page(first_owner(), Role::Owner),
-        on_page(WRITER, Role::Engineer),
-        on_page(REPORTER, Role::Reporter),
-        on_page(OTHER, Role::Guest),
-        on_page(ENGINEER, Role::Guest),
-    ] {
-        let page = read(&store, (&on_main, &judging), &caller, None, None);
-        pages.push(page.await.unwrap());
-    }
-    let whole = log(&store).await;
-    empty.remove().await.unwrap();
-
-    assert_eq!(whole.len(), 8);
-    assert_eq!(pages[0][..8], whole);
-    for page in &pages[1..3] {
-        assert_eq!(page[..1], whole[..1]);
-        assert_eq!(told(page), (vec![1], "closed"));
-    }
-    for page in &pages[3..] {
-        assert_eq!(told(page), (vec![], "closed"));
-    }
-    assert!(pages.iter().all(|page| gone(page) == Some(8)), "{pages:?}");
 }
 
 /// A line of a kind, or a shape of its kind, that this program does not know goes out by its number, its card and its kind alone, to whoever reads its board, or to the administrators where it is on no card.
