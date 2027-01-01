@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `doctor` of a server that is there and is not well: one whose Postgres was stopped while it served, asked by the built program; and one that takes a call and never answers it, a listener of the test's own, asked in the test's own process, since the built program waits for it far longer than a test may run.
+//! `doctor` of a server that is there and is not well: one whose Postgres was stopped while it served, asked by the built program; and one that takes a call and never answers it, a listener of the test's own, asked in the test's own process, since the built program waits for it far longer than a test may run. Beside them, asked in the test's own process too, one whose name is not found, so that nobody is there.
 
 use std::net::{Ipv4Addr, TcpListener};
 use std::time::Duration;
 
 use cli::Program;
 use cli::testing::{answered, next_lines, program};
-use client::{Filed, Http, found};
+use client::{CALL, Filed, Http, found};
 use pg::{Address, TestDatabase};
 use serde_json::{Value, json};
 use tokio::io::copy_bidirectional;
@@ -167,6 +167,53 @@ fn a_server_that_never_answers_is_told_by_the_time_that_it_was_given() {
         json!(
             "Ask whoever runs the server why it does not answer, and whether the address that the credentials file at `/home/ada/.config/firstorder/credentials.toml` holds is still its own."
         )
+    );
+    assert_eq!(next_lines(&said), ["firstorder describe"]);
+}
+
+/// A server whose name is not found is told as one that is not there, with the fix to look at its address, and never as one that may answer later, since the same line would meet the same again.
+///
+/// Scenario: `doctor` runs in the test's own process, by the client's transport over HTTP with the program's own bound, where the two variables name a token of the organisation `acme` and an address of a name under `.invalid`, which the internet's own rules give to nobody.
+///
+/// Expected behavior:
+/// - it exits 6 `not_well`, in an answer that the committed schema of `doctor` admits, the server at `fail` and the credential at `not_known`;
+/// - the server's line is about that address, says that nothing answers there, and names no command;
+/// - its fix is to ask whoever runs the server whether it is up, and whether the address that `FIRSTORDER_URL` holds is still its own; and neither `up` nor the same line again is offered.
+#[test]
+fn a_server_whose_name_is_not_found_is_told_as_one_that_is_not_there() {
+    let address = "https://board.invalid";
+    let token = "fo_laptop_acme_xxxx";
+    let called = found(Some(address.into()), Some(token.into()), || {
+        Filed::Missing(None)
+    });
+    // No call gets as far as a certificate, so none is believed, and the machine's store is not read.
+    let transport = Http::believing(called, CALL, b"");
+    let program = Program {
+        transport: &transport,
+        ..program()
+    };
+
+    let (exit, line) = answered(&program, "doctor", std::io::empty()).unwrap();
+
+    let said: Value = serde_json::from_str(&line).unwrap();
+    assert!(admitted(SCHEMA, &said), "{said}");
+    assert_eq!((exit, &said["error"]["code"]), (6, &json!("not_well")));
+    assert_eq!(
+        levels(&said),
+        [("server", "fail"), ("credential", "not_known")]
+    );
+    assert_eq!(
+        said["error"]["details"]["checks"][0]["lines"],
+        json!([{
+            "level": "fail",
+            "about": address,
+            "says": format!("Nothing answers at `{address}`."),
+        }])
+    );
+    let fix = said["fix"].as_str().unwrap();
+    assert!(
+        fix.starts_with("Ask whoever runs the server whether it is up, and whether the address that `FIRSTORDER_URL` holds is still its own."),
+        "{fix}"
     );
     assert_eq!(next_lines(&said), ["firstorder describe"]);
 }

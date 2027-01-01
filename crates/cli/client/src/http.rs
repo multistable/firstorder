@@ -7,7 +7,6 @@ use std::time::Duration;
 use serde_json::{Map, Value};
 use ureq::Agent;
 use ureq::tls::TlsConfig;
-use ureq::unversioned::resolver::DefaultResolver;
 use wire::board::{CardFilter, CardId, CommandKey, Seq};
 use wire::endpoints::{
     AFTER, ASKS_AT, Address, CALLER_AT, CARD_AT, CARDS_AT, CLAIM_AT, COMMAND_AT, CREATE_AT, END_AT,
@@ -21,6 +20,7 @@ use wire::{Code, Readiness, Refusal};
 
 use crate::call::{Call, LATE, NO_CONNECTION, Response, Stop, Transport};
 use crate::credentials::{Server, addressed, asked_for};
+use crate::lookup::Lookup;
 use crate::source::Source;
 use crate::tls::{self, Believing, Roots, Unbelieved};
 
@@ -94,11 +94,7 @@ fn agent(bound: Option<Duration>, settings: Option<TlsConfig>) -> Agent {
     if let Some(settings) = settings {
         config = config.tls_config(settings);
     }
-    Agent::with_parts(
-        config.build(),
-        Believing::default(),
-        DefaultResolver::default(),
-    )
+    Agent::with_parts(config.build(), Believing::default(), Lookup::default())
 }
 
 impl Transport for Http {

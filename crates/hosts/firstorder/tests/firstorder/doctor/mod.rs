@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `doctor` of the built program: what it sends over HTTP, and that it prints no byte of the token, against a listener of the test's own; and what it finds of a served program, of its database that is gone and of a token that it does not keep; and where it offers `up`. What it finds of one whose Postgres was stopped, and of one that never answers, is in `away`.
+//! `doctor` of the built program: what it sends over HTTP, and that it prints no byte of the token, against a listener of the test's own; and what it finds of a served program, of its database that is gone and of a token that it does not keep; and where it offers `up`. What it finds of one whose Postgres was stopped, of one that never answers, and of one whose name is not found, is in `away`.
 
 mod away;
 

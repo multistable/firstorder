@@ -9,6 +9,7 @@ mod credentials;
 mod feed;
 mod http;
 mod ids;
+mod lookup;
 mod ready;
 mod shell;
 mod source;

@@ -18,17 +18,18 @@ The crate `client/`, the package `firstorder-client`, of the row `cli`, whose [h
 <!-- begin generated map -->
 <!-- end generated map -->
 - [`src/call.rs`](src/call.rs): `Call`, `Transport`, and what a transport answers.
-- [`src/client.rs`](src/client.rs): `Client`, and `Read`, a result as read and as written.
+- [`src/client.rs`](src/client.rs): `Client`, and `Read`, its result.
 - [`src/credentials.rs`](src/credentials.rs): `found`, where the server is and who calls it, and `Server::given`.
-- [`src/feed.rs`](src/feed.rs): the read of the feed, a page put together from its lines.
+- [`src/feed.rs`](src/feed.rs): the read of the feed, a page from its lines.
 - [`src/http.rs`](src/http.rs): `Http`, the transport, and `CALL`.
 - [`src/ids.rs`](src/ids.rs): the ids made from a key.
+- [`src/lookup.rs`](src/lookup.rs): the lookup of a host's name.
 - [`src/ready.rs`](src/ready.rs): the read of readiness.
 - [`src/shell.rs`](src/shell.rs): `quoted`, a word quoted for a shell.
 - [`src/source.rs`](src/source.rs): `Source`, where a server was found.
-- [`src/testing.rs`](src/testing.rs): `Answering`, the stand-in server, under the feature `testing`.
+- [`src/testing.rs`](src/testing.rs): `Answering`, the stand-in server of tests.
 - [`src/tls.rs`](src/tls.rs): how TLS is spoken, and `Unbelieved`.
-- [`src/turn.rs`](src/turn.rs): `found_for_a_turn`, for a turn's token, and which turn it is of.
+- [`src/turn.rs`](src/turn.rs): `found_for_a_turn`, and which turn a token is of.
 
 ## Language
 
