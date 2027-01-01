@@ -4,7 +4,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 
 import { Buttons, type Holding, useHolding } from "../src/shell/holding.tsx";
-import type { Answer, Done } from "../src/shell/port.ts";
+import type { Answer, Done, Off } from "../src/shell/port.ts";
 import { does, running } from "./helpers/hook.ts";
 import { partsAs, wordsOf } from "./helpers/markup.ts";
 
@@ -254,8 +254,9 @@ test("a step is not shut while its act is under way", async () => {
   ]);
 });
 
-/** Returns an act as a page draws it, off for a reason where one is given. */
-function offer(word: string, off?: string): Answer {
+/** Returns an act as a page draws it, off where a cause is given. */
+function offer(word: string, cause?: string): Answer {
+  const off: Off | undefined = cause === undefined ? undefined : { cause, act: word.toLowerCase() };
   return { word, look: "quiet", press: vi.fn<() => void>(), off };
 }
 
@@ -263,24 +264,27 @@ function offer(word: string, off?: string): Answer {
  * Acts that stand together keep their places, whichever of them the reader may not take.
  *
  * Scenario: three acts are drawn of which the middle one is off; then three of which the first and the last
- * are off for one reason; then three of which the last two are.
+ * are off for one cause; then three of which the last two are; and three that are all off, two for one cause.
  *
  * Expected behavior:
  * - each time the three stand in the order that they were given in;
- * - each that is off has the reason right after it, and two that stand side by side have it once, after both.
+ * - each that is off has the reason right after it, which names it, and those that stand side by side for one
+ *   cause have one reason after the last of them, which names each.
  */
 test("acts keep their places where one of them is off", () => {
-  const why = "It is not yours.";
+  const cause = "You may not";
   const rows = [
-    [offer("Pause"), offer("Take over", why), offer("Restart")],
-    [offer("Pause", why), offer("Take over"), offer("Restart", why)],
-    [offer("Pause"), offer("Take over", why), offer("Restart", why)],
+    [offer("Pause"), offer("Take over", cause), offer("Restart")],
+    [offer("Pause", cause), offer("Take over"), offer("Restart", cause)],
+    [offer("Pause"), offer("Take over", cause), offer("Restart", cause)],
+    [offer("Pause", cause), offer("Take over", cause), offer("Restart", "Nobody may")],
   ].map((acts) => Buttons({ acts, size: "small" }));
 
   expect(rows.map((row) => wordsOf(row))).toEqual([
-    `Pause Take over ${why} Restart`,
-    `Pause ${why} Take over Restart ${why}`,
-    `Pause Take over Restart ${why}`,
+    "Pause Take over You may not take over. Restart",
+    "Pause You may not pause. Take over Restart You may not restart.",
+    "Pause Take over Restart You may not take over or restart.",
+    "Pause Take over You may not pause or take over. Restart Nobody may restart.",
   ]);
-  expect(rows.map((row) => partsAs(row, "k-off").length)).toEqual([1, 2, 1]);
+  expect(rows.map((row) => partsAs(row, "k-off").length)).toEqual([1, 2, 1, 2]);
 });

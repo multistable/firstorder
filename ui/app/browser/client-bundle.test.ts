@@ -67,12 +67,13 @@ afterAll(async () => {
   await browser?.close();
 });
 
-/** How the page is opened: its window's width and its reader's theme, a desk's in light where none is given; the card, with its lines; and the fragment of its address. */
+/** How the page is opened: its window's width and its reader's theme, a desk's in light where none is given; the card, with its lines; what stands after `?` in its address, by which its reader may only read, and after `#`. */
 interface Opened {
   readonly width?: number;
   readonly theme?: "light" | "dark";
   readonly card?: CardView;
   readonly lines?: readonly FeedItem[];
+  readonly search?: "" | "?may=read";
   readonly fragment?: string;
 }
 
@@ -86,6 +87,7 @@ async function drawn({
   theme = "light",
   card = CARD,
   lines = [CREATED],
+  search = "",
   fragment = "",
 }: Opened = {}): Promise<{
   page: Page;
@@ -108,9 +110,9 @@ async function drawn({
   const answers = reading(card, lines);
   await context.route(`${ORIGIN}/v1/**`, async (route) => {
     const request = route.request();
-    const { pathname, search } = new URL(request.url());
+    const url = new URL(request.url());
     const one = {
-      to: `${request.method()} ${pathname}${search}`,
+      to: `${request.method()} ${url.pathname}${url.search}`,
       body: request.postDataJSON() as unknown,
       key: await request.headerValue("idempotency-key"),
     };
@@ -125,7 +127,7 @@ async function drawn({
         : { status: answer === REFUSED ? 409 : 200, json: answer },
     );
   });
-  const page = await open(context, `${ORIGIN}/pieces/PLT-28${fragment}`);
+  const page = await open(context, `${ORIGIN}/pieces/PLT-28${search}${fragment}`);
   await page.addScriptTag({ type: "module", content: script });
   await page.getByRole("heading", { name: CARD.title }).waitFor();
   return { page, asked, wrong };
@@ -408,4 +410,58 @@ test("the menu stands open while a pointer is down on it", async () => {
   expect(stood).toEqual(["Restart, 1", "the step Close, 0", "More, 1", "More, 0"]);
   expect(steps).toBe(1);
   expect(wrong).toEqual([]);
+});
+
+/** Where the title of the head and each of its presses stand, in whole pixels, and the reasons under them: the words of each, and whether it stands beneath the presses it is of and no wider than they do. */
+async function head(page: Page): Promise<{ boxes: number[][]; why: unknown[] }> {
+  const stands = await page.evaluate(() => {
+    const top = document.querySelector("header.col");
+    const boxes = [...(top?.querySelectorAll("h1, button") ?? [])]
+      .map((one) => one.getBoundingClientRect())
+      .map((box) => [box.left, box.top, box.width].map((one) => Math.round(one)));
+    const why = [...(top?.querySelectorAll(".k-off") ?? [])].map((off) => {
+      const says = off.querySelector(".k-off-why");
+      const [acts, reason] = [off.querySelector(".row"), says].map((one) =>
+        one?.getBoundingClientRect(),
+      );
+      const beneath = (reason?.top ?? 0) >= (acts?.bottom ?? Infinity);
+      const within = (reason?.width ?? Infinity) <= (acts?.width ?? 0) + 1;
+      return [says?.textContent, beneath, within];
+    });
+    return { boxes, why };
+  });
+  return stands;
+}
+
+/** The reason of a desk's two acts, for a reader who may only read. */
+const NOT_HELD = ["Your role, member, does not hold pause or take over.", true, true];
+
+/**
+ * The head keeps its line where its acts are off, and the title its room.
+ *
+ * Scenario: a piece that waits to start is drawn at four widths, for a reader who may do everything and for
+ * one who may only read: on a phone, where the acts are in the menu, and at a desk.
+ *
+ * Expected behavior:
+ * - for the second the title, each act and More stand where they stand for the first, and are as wide;
+ * - at a desk one reason stands beneath the two acts, and wraps within their width.
+ */
+test.for([
+  [390, []],
+  [640, [NOT_HELD]],
+  [768, [NOT_HELD]],
+  [1440, [NOT_HELD]],
+] as const)("the head keeps its line where its acts are off, at %s px", async ([width, why]) => {
+  const stood = [];
+  for (const search of ["", "?may=read"] as const) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- one page at a time
+    const { page, wrong } = await drawn({ width, search });
+    // oxlint-disable-next-line eslint/no-await-in-loop -- as above
+    stood.push({ ...(await head(page)), wrong });
+    // oxlint-disable-next-line eslint/no-await-in-loop -- as above
+    await page.context().close();
+  }
+
+  expect(stood[1]).toEqual({ ...stood[0], why });
+  expect(stood[0]?.wrong).toEqual([]);
 });

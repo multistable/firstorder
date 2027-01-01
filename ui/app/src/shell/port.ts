@@ -45,13 +45,19 @@ export interface Option {
   readonly recommended: boolean;
 }
 
+/** Why the reader may not take an act: the cause, as a sentence whose end is still to come, and what ends it, the word for the act. So acts that stand side by side with one cause are said in one sentence. */
+export interface Off {
+  readonly cause: string;
+  readonly act: string;
+}
+
 /** An answer as a page draws it, or another act: the word on its press, its look and what the press does. The recommended answer is drawn as the person's own. */
 export interface Answer {
   readonly word: string;
   readonly look: ButtonLook;
   readonly press: () => void;
   /** Why the reader may not take it, where they may not: it is drawn in its place, off, with this beneath (DS-KIT-002). */
-  readonly off?: string | undefined;
+  readonly off?: Off | undefined;
 }
 
 /** How an act of a port ends: done, or refused, as the server wrote it. It never throws. */

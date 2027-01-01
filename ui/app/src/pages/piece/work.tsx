@@ -4,7 +4,7 @@ import { Side, Two } from "firstorder-kit/action";
 import { CommentBox } from "firstorder-kit/comment";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 
-import { RefusedAt, takes, writes } from "../../shell/holding.tsx";
+import { because, RefusedAt, takes, writes } from "../../shell/holding.tsx";
 import { Activity } from "./activity.tsx";
 import { BUTTONS, type Drawn, waits } from "./drawn.ts";
 import { help, unheld } from "./words.ts";
@@ -50,7 +50,7 @@ export function Work({
         help={help(piece.standing)}
         send={waits(piece) || closing ? "quiet" : "primary"}
         sending={sending?.at === "comment" ? sending.act : undefined}
-        off={unheld(port, "comment", "comment")}
+        off={because(unheld(port, "comment", "comment"))}
         size={BUTTONS[width]}
         value={words}
         onChange={writes(holding, (written) => ({ words: written }))}

@@ -62,17 +62,23 @@ export function Button({
   return out && !off ? <span className="k-out">{button}</span> : button;
 }
 
-/** Acts that their reader may not take, each in its place, with the one reason of them all beneath (DS-KIT-002). It holds each `Button`, which is `off`. */
+/**
+ * Acts that their reader may not take, each in its place, with the one reason of them all beneath
+ * (DS-KIT-002). It holds each `Button`, which is `off`: one under the other, as the answers of an ask, or
+ * `across` in one line, which the reason makes no longer.
+ */
 export function Off({
   why,
+  across = false,
   children,
 }: {
   readonly why: string;
+  readonly across?: boolean;
   readonly children: ReactNode;
 }): ReactElement {
   return (
     <span className="k-off">
-      {children}
+      {across ? <span className="row">{children}</span> : children}
       <span className="k-off-why">{why}</span>
     </span>
   );

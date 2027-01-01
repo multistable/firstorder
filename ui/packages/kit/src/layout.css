@@ -82,3 +82,16 @@ header.line .k-tabs a.k-tab[aria-current="page"] {
   background: var(--tab-on-fill);
   text-decoration-line: none;
 }
+
+/* what no signed board draws of an act that its reader may not take. Acts that are off in one line stay on
+   it, and so does what stands beside them: their reason wraps beneath, and asks for no room of its own */
+.row:has(> .k-off) {
+  align-items: flex-start;
+}
+.k-off > .row {
+  flex-wrap: nowrap;
+}
+.k-off > .row + .k-off-why {
+  align-self: stretch;
+  contain: inline-size;
+}

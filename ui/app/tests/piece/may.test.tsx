@@ -25,9 +25,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** Returns a port whose reader's role does not hold an act. */
-function without(act: keyof Acts, port: PiecePort): PiecePort {
-  return { ...port, may: { role: "member", holds: { ...port.may.holds, [act]: false } } };
+/** Returns a port whose reader's role does not hold some acts. */
+function without(port: PiecePort, ...acts: readonly (keyof Acts)[]): PiecePort {
+  const off = Object.fromEntries(acts.map((act) => [act, false]));
+  return { ...port, may: { role: "member", holds: { ...port.may.holds, ...off } } };
 }
 
 /** Each act, on a piece that offers it, at a width and with what is open: the presses of the act, and what the page calls it. */
@@ -70,7 +71,7 @@ const ACTS = [
 test.for(ACTS)("%s is off where the role does not hold it", ([act, port, width, held, ...says]) => {
   const [words, named] = says;
   const why = `Your role, member, does not hold ${named}.`;
-  const [all, less] = [port, without(act, port)].map((one) =>
+  const [all, less] = [port, without(port, act)].map((one) =>
     Body({ port: one, width, holding: still(held) }),
   );
   const off = partsAs(less, "k-off");
@@ -83,6 +84,41 @@ test.for(ACTS)("%s is off where the role does not hold it", ([act, port, width, 
     pressesOf(all).filter((word) => !(words as readonly string[]).includes(word)),
   );
   expect(partsAs(all, "k-off")).toEqual([]);
+});
+
+/** Returns the words of each part of a page that is off, with its menu open or shut. */
+function offIn(port: PiecePort, width: "desk" | "phone", menu = false): string[][] {
+  return partsAs(Body({ port, width, holding: still({ menu }) }), "k-off").map((lines) =>
+    lines.filter((one) => one.startsWith('"')).map((one) => one.slice(1, -1)),
+  );
+}
+
+/**
+ * Acts that are off for one cause say it once where they stand side by side.
+ *
+ * Scenario: a piece at which the reader may neither pause nor take over is drawn at a desk, and on a phone
+ * with its menu open; and a brief whose two answers they may not give.
+ *
+ * Expected behavior:
+ * - the head has one reason for the two, which names both and stands between them and More, and so has the
+ *   ask for its answers;
+ * - in the menu, where each act is heard by itself, each has its own.
+ */
+test("acts that are off for one cause say it once", () => {
+  const held = without(question, "pause", "takeOver");
+  const cause = "Your role, member, does not hold";
+
+  expect(offIn(held, "desk")).toEqual([["Pause", "Take over", `${cause} pause or take over.`]]);
+  expect(wordsOf(Body({ port: held, width: "desk", holding: still() }))).toContain(
+    `Pause Take over ${cause} pause or take over. More`,
+  );
+  expect(offIn(without(brief, "accept", "askForChanges"), "desk")).toEqual([
+    ["Accept", "Ask for changes", `${cause} accept or ask for changes.`],
+  ]);
+  expect(offIn(held, "phone", true)).toEqual([
+    ["Pause", `${cause} pause.`],
+    ["Take over", `${cause} take over.`],
+  ]);
 });
 
 /** Each permission that an act of the page's asks, with the acts that a reader without it may not take, on a card that waits to start and on one that waits for a yes. */

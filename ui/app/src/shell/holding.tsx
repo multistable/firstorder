@@ -4,11 +4,11 @@
 // follows goes by that answer and never before it, and a refusal stands where the act was taken, in the
 // server's own words.
 import type { KnownClass } from "firstorder/contracts/refusal";
-import { Button, Off, Sent, type Size } from "firstorder-kit/action";
+import { Button, Off as WhyOff, Sent, type Size } from "firstorder-kit/action";
 import { Refusal, type RefusalDrawn } from "firstorder-kit/refusal";
 import { type ChangeEventHandler, type ReactNode, useRef, useState } from "react";
 
-import type { Answer, Done, FramePort } from "./port.ts";
+import type { Answer, Done, FramePort, Off } from "./port.ts";
 
 /** An act as a page takes it. */
 export interface Act<Held> {
@@ -147,12 +147,22 @@ export function Presses<ActPlace extends string>({
   return sending?.at === at ? <Sent act={sending.act} /> : children;
 }
 
-/** Returns acts in their order, those together that stand side by side and are off for one reason, or are not off. */
+/** Writes words as `pause or take over`. */
+const EITHER = new Intl.ListFormat("en-GB", { type: "disjunction" });
+
+/** Returns what says why acts that have one cause are off: the cause, then each act by its word, once. Nothing where none is off. */
+export function because(...acts: readonly (Off | undefined)[]): string | undefined {
+  const off = acts.filter((one) => one !== undefined);
+  const words = new Set(off.map(({ act }) => act));
+  return off[0] === undefined ? undefined : `${off[0].cause} ${EITHER.format(words)}.`;
+}
+
+/** Returns acts in their order, those together that stand side by side and are off for one cause, or are not off. */
 function together(acts: readonly Answer[]): readonly (readonly Answer[])[] {
   const all: Answer[][] = [];
   for (const act of acts) {
     const beside = all.at(-1);
-    if (beside !== undefined && beside[0]?.off === act.off) {
+    if (beside !== undefined && beside[0]?.off?.cause === act.off?.cause) {
       beside.push(act);
     } else {
       all.push([act]);
@@ -161,19 +171,20 @@ function together(acts: readonly Answer[]): readonly (readonly Answer[])[] {
   return all;
 }
 
-/** Acts that stand together, each a button, in the order given. One that the reader may not take is off, in its place, and a reason that several side by side have stands beneath them once. */
+/** Acts that stand together, each a button, in the order given. One that the reader may not take is off, in its place, and those side by side that are off for one cause have one reason beneath them: in a head, where they stand `across`, it wraps there and moves none of them. */
 export function Buttons({
   acts,
   size,
+  across = false,
   out = false,
 }: {
   readonly acts: readonly Answer[];
   readonly size: Size;
+  readonly across?: boolean;
   readonly out?: boolean;
 }): ReactNode {
   return together(acts).map((beside) => {
-    const [first] = beside;
-    const why = first?.off;
+    const why = because(...beside.map(({ off }) => off));
     const buttons = beside.map(({ word, look, press }) => (
       <Button key={word} look={look} size={size} out={out} off={why !== undefined} onPress={press}>
         {word}
@@ -182,9 +193,9 @@ export function Buttons({
     return why === undefined ? (
       buttons
     ) : (
-      <Off key={first?.word} why={why}>
+      <WhyOff key={beside[0]?.word} why={why} across={across}>
         {buttons}
-      </Off>
+      </WhyOff>
     );
   });
 }

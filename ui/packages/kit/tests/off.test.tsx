@@ -41,6 +41,33 @@ test("acts that are off are drawn as the signed boards draw them, and take no pr
 });
 
 /**
+ * Acts that stand in one line stay in it where they are off.
+ *
+ * Scenario: two acts that are off for one reason are drawn across, and as the boards draw two.
+ *
+ * Expected behavior:
+ * - the two are the same but that the acts stand in a row of their own, over the reason of them both.
+ */
+test("acts that are off in one line have a row of their own", () => {
+  const acts = ["Pause", "Take over"].map((word) => (
+    <Button key={word} look="quiet" size="small" off onPress={press}>
+      {word}
+    </Button>
+  ));
+  const buttons = drawn(acts);
+
+  expect(
+    drawn(
+      <Off why={WHY} across>
+        {acts}
+      </Off>,
+    ),
+  ).toBe(
+    drawn(<Off why={WHY}>{acts}</Off>).replace(buttons, `<span class="row">${buttons}</span>`),
+  );
+});
+
+/**
  * An act of a menu that its reader may not take stays in the menu, off, and says why.
  *
  * Scenario: an act of a menu is drawn off, and as it can be taken; then the first is pressed.

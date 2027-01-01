@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // The page of a piece as its adapter reads it, put in the document of the built app by the test beside
 // this folder: the bundle draws no page yet, since the adapter lacks what is invented here. Restart,
-// which the adapter leaves out, is added too, so that the page's menu holds two acts.
+// which the adapter leaves out, is added too, so that the page's menu holds two acts. Its reader may do
+// everything, or nothing but read where the address says so.
 import { createRoot } from "react-dom/client";
 
 import { pieceOf } from "../../src/pages/piece/adapter/adapter.ts";
@@ -22,8 +23,9 @@ const at = {
   ask: askIn(location.hash),
   now: "2026-12-10T14:20:00Z",
 };
+const may = location.search === "?may=read" ? { holds: [], answers: [] } : {};
 // no token is given: a person is signed in to the app by a cookie, which no script reads
-const given = await pieceOf({ url: location.origin }, at, sender(), lacking());
+const given = await pieceOf({ url: location.origin }, at, sender(), lacking(may));
 if (given.kind === "drawn") {
   const root = document.createElement("div");
   document.body.append(root);

@@ -4,7 +4,7 @@
 import { Button, Floats, LinkPress, Menu, MenuAct } from "firstorder-kit/action";
 import type { ReactElement, ReactNode } from "react";
 
-import { Buttons, Presses, takes, turns } from "../../../shell/holding.tsx";
+import { because, Buttons, Presses, takes, turns } from "../../../shell/holding.tsx";
 import type { Answer, Done } from "../../../shell/port.ts";
 import { BUTTONS, type Drawn } from "../drawn.ts";
 import { unheld } from "../words.ts";
@@ -86,7 +86,7 @@ function More(drawn: Drawn): ReactElement {
       {menu ? (
         <Menu label="More">
           {offered(drawn).map(({ word, press, off }, at) => (
-            <MenuAct key={word} at={at} off={off} onPress={chosen(press)}>
+            <MenuAct key={word} at={at} off={because(off)} onPress={chosen(press)}>
               {word}
             </MenuAct>
           ))}
@@ -114,10 +114,10 @@ function reopens({ port, holding }: Drawn): readonly Answer[] {
 function Offers(drawn: Drawn): ReactNode {
   const { port, width, holding } = drawn;
   return port.piece.standing.kind === "answered" ? (
-    <Buttons acts={reopens(drawn)} size={BUTTONS[width]} />
+    <Buttons acts={reopens(drawn)} size={BUTTONS[width]} across />
   ) : (
     <>
-      {width === "desk" ? <Buttons acts={actsOf(drawn)} size="small" /> : null}
+      {width === "desk" ? <Buttons acts={actsOf(drawn)} size="small" across /> : null}
       <More port={port} width={width} holding={holding} />
     </>
   );
