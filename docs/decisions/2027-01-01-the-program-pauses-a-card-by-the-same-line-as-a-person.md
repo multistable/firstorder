@@ -28,7 +28,7 @@ This narrows the record of 31 December in one place: a quarantine is no act of i
 ## Consequences
 
 - A person who resumes a card lifts every pause of it at once, the program's among them.
-- An engineer has no stop of their own any more that an agent on their own laptop cannot lift, and none that ends the card's sessions. A team that wants the first declares a tag of its own, with a hold of turns: no agent on a laptop takes a declared tag off.
+- An engineer has no stop of their own any more that an agent on their own laptop cannot lift, and none that ends the card's sessions. A team that wants the first declares a tag of its own, with a hold of turns, which no agent on a laptop takes off.
 - What a team calls `quarantined` in its own policy is that team's own tag, and no rule reads its name.
 - The published language loses a state of a card that waits, `quarantined`, and two permissions that no endpoint asked, `card.quarantine` and `card.clear`.
 - Its home is the board's page, [`docs/spec/board.md`](../spec/board.md#laws), laws 18, 80 and 100, and the flow's, [`docs/spec/flow.md`](../spec/flow.md#laws), law 53.
