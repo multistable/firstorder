@@ -240,7 +240,7 @@ fn a_start_in_a_cluster_that_is_not_believed_fails_and_is_asked_for_once() {
     assert_eq!(pool.cluster.paths(), Vec::<String>::new());
 }
 
-/// A cluster that is not believed ends a runner at its list, before it claims anything, since every round would be handed claims that none could start; and a person is told what to look at.
+/// A cluster that is not believed ends a runner at its list, before it calls `claim`, since it could start nothing, and each of its calls would have its pool look alive; and a person is told what to look at.
 ///
 /// Scenario: a runner registers and goes round, where card 1's attempt is offered, and what answers its first call of the cluster is not believed to be it. Its caller has it retire after that round.
 ///

@@ -64,7 +64,7 @@ pub struct Outcome {
 /// Why a round ended before its end, at one of its calls or at its launcher's list, after which it did nothing more.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Halt {
-    /// Its launcher cannot say what the pool holds until a person mends what this says, with what to do about it. It is told before the `claim`, which was not made: every round would hand out claims that none could start.
+    /// Its launcher cannot say what the pool holds, for what may last until a person mends it, as this says, with what to do about it. It is told before the `claim`, which was not made: a runner that cannot read its pool is handed nothing and starts nothing, yet each of its calls is heard, so that its pool would look alive. One that has ended is silent, and a person is told of that.
     Launcher(Box<Stop>),
     /// It is not its pool's active runner any more, and is to call no more.
     Retire,
