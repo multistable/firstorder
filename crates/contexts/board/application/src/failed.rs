@@ -29,10 +29,12 @@ pub(crate) fn read_failed(failure: Failure) -> Box<Refusal> {
 /// Returns the refusal that a failure of the store answers a read: `busy` for a connection not given in time and for one gone; `bug` as [`before_finish`] says.
 fn while_reading(failure: Failure) -> Refusal {
     match failure {
-        Failure::Busy(Busy::NotGiven | Busy::NumberTaken) | Failure::Lost => Refusal::new(
-            Code::Busy,
-            "The store was busy, or its connection went, before what was asked for was read. Ask for it again.",
-        ),
+        Failure::Busy(Busy::NotGiven | Busy::NumberTaken | Busy::Overtaken) | Failure::Lost => {
+            Refusal::new(
+                Code::Busy,
+                "The store was busy, or its connection went, before what was asked for was read. Ask for it again.",
+            )
+        }
         Failure::Raced
         | Failure::Misused(_)
         | Failure::Unread(_)
@@ -44,7 +46,7 @@ fn while_reading(failure: Failure) -> Refusal {
     }
 }
 
-/// Returns the refusal that a failure of the store answers before [`finish`](board_ports::Store::finish), where nothing of the unit was kept: `busy` for a lock or a connection not given in time, for a policy's number that another writer kept first and for a connection gone, `bug` for a call out of the port's order, for a line of the log that does not read, for what the store holds that breaks its shape, for a race that the command met again after running once more, and for what access's store failed with, which is told as access's, by its own code.
+/// Returns the refusal that a failure of the store answers before [`finish`](board_ports::Store::finish), where nothing of the unit was kept: `busy` for a lock or a connection not given in time, for a policy's number that another writer kept first, for a policy kept since the one that judged was read, and for a connection gone, `bug` for a call out of the port's order, for a line of the log that does not read, for what the store holds that breaks its shape, for a race that the command met again after running once more, and for what access's store failed with, which is told as access's, by its own code.
 #[expect(
     clippy::needless_pass_by_value,
     reason = "the failure ends here, with the sentence that it holds, and its code alone goes on"
@@ -58,6 +60,10 @@ pub(crate) fn before_finish(failure: Failure) -> Refusal {
         Failure::Busy(Busy::NumberTaken) => Refusal::new(
             Code::Busy,
             "Another writer kept a policy first, under the number that this one was to take, and nothing of the command was kept. Send the same command again under its key.",
+        ),
+        Failure::Busy(Busy::Overtaken) => Refusal::new(
+            Code::Busy,
+            "A policy was kept before what was asked was decided, so nothing of it was done. Send the same again: the policy kept last judges it.",
         ),
         Failure::Lost => Refusal::new(
             Code::Busy,
@@ -96,13 +102,15 @@ pub(crate) fn at_finish(failure: Failure) -> Refusal {
     }
 }
 
-/// Returns the refusal that a failure of the store answers a write of an object before [`finish`](board_ports::Store::finish), where nothing of it was kept: `busy` for a lock or a connection not given in time, for a policy's number that another writer kept first and for a connection gone; `bug` as [`before_finish`] says.
+/// Returns the refusal that a failure of the store answers a write of an object before [`finish`](board_ports::Store::finish), where nothing of it was kept: `busy` for a store that was busy in any way, and for a connection gone; `bug` as [`before_finish`] says.
 pub(crate) fn unwritten(failure: Failure) -> Refusal {
     match failure {
-        Failure::Busy(Busy::NotGiven | Busy::NumberTaken) | Failure::Lost => Refusal::new(
-            Code::Busy,
-            "The store was busy, or its connection went, before the write was kept, and nothing of it was. Send the same write again.",
-        ),
+        Failure::Busy(Busy::NotGiven | Busy::NumberTaken | Busy::Overtaken) | Failure::Lost => {
+            Refusal::new(
+                Code::Busy,
+                "The store was busy, or its connection went, before the write was kept, and nothing of it was. Send the same write again.",
+            )
+        }
         Failure::Raced
         | Failure::Misused(_)
         | Failure::Unread(_)

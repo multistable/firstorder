@@ -298,7 +298,7 @@ fn holder(flaw: &Flaw) -> &str {
     }
 }
 
-/// Reads why the board's store did not do for `command` what `doing` names, as its migrations or an organisation's making: a lock or a connection not given in time, `busy`, since another program holds the lock and a new start may pass; a policy's number that another writer kept first, `busy` too, since a new start reads what that writer kept; the connection lost, `away`; anything else, a `bug`, with what the store says of it: a history that does not fit the migrations, or a policy kept that does not read; and a card's id that another unit kept first, which none of these meets, since none creates a card.
+/// Reads why the board's store did not do for `command` what `doing` names, as its migrations or an organisation's making: a lock or a connection not given in time, `busy`, since another program holds the lock and a new start may pass; a policy's number that another writer kept first, and a policy that was kept once the one in force was read, `busy` too, since a new start reads what was kept; the connection lost, `away`; anything else, a `bug`, with what the store says of it: a history that does not fit the migrations, or a policy kept that does not read; and a card's id that another unit kept first, which none of these meets, since none creates a card.
 pub(crate) fn unstored(
     failure: Failure,
     address: &Address,
@@ -319,6 +319,13 @@ pub(crate) fn unstored(
                 "{doing} on the database at `{address}` kept nothing: another writer kept a policy first, under the number that this one was to take."
             ),
             &format!("Run `{command}` again: it then reads the policy that the other writer kept."),
+        ),
+        Failure::Busy(Busy::Overtaken) => Refused::new(
+            Code::Busy,
+            &format!(
+                "{doing} on the database at `{address}` kept nothing: a policy was kept after the one that it was judged by was read."
+            ),
+            &format!("Run `{command}` again: the policy kept last judges it."),
         ),
         Failure::Lost => away(address, command),
         Failure::Raced => Refused::bug(&format!(

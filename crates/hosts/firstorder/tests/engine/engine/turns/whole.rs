@@ -158,9 +158,9 @@ impl Program {
         let given = Given::new(&self.both, self.lease);
         let call = claiming("one", named, 1);
         let answer = calls(&self.both, seconds, &given)
-            .claim(&POOL.parse().unwrap(), &call)
+            .claim(&POOL.parse().unwrap(), None, &call)
             .await;
-        match answer.unwrap() {
+        match answer.unwrap().unwrap() {
             Some(ClaimAnswer::Claims(claims)) => claims,
             answer @ (Some(ClaimAnswer::NotActive(_)) | None) => panic!("no claims: {answer:?}"),
         }

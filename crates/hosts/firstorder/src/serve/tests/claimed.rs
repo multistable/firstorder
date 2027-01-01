@@ -72,14 +72,14 @@ async fn a_claims_token_is_known_by_the_key_that_the_program_signed_it_by() {
     });
     let claim: ClaimCall = serde_json::from_value(claim).unwrap();
     let registered = program.register(&order.pool, register).await.unwrap();
-    let answer = program.claim(&order.pool, &claim).await.unwrap();
+    let answer = program.claim(&order.pool, None, &claim).await.unwrap();
     let told = told(&bound).await;
     test.remove().await.unwrap();
 
     assert!(registered.is_some());
     let kinds: Vec<_> = told.into_iter().map(|(kind, _)| kind).collect();
     assert_eq!(kinds, [Open::Known(ArrivalKind::Claimed)]);
-    let handed = match answer {
+    let handed = match answer.unwrap() {
         Some(ClaimAnswer::Claims(handed)) => handed,
         answer @ (Some(ClaimAnswer::NotActive(_)) | None) => panic!("no claims: {answer:?}"),
     };

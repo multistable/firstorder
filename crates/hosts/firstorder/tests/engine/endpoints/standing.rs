@@ -58,6 +58,8 @@ pub(crate) enum Does {
     KnowsNobody(Failure),
     /// It panics, with the marked words.
     Panics,
+    /// It finds that the pool's token that a `claim` showed has ended since, and answers any other call.
+    Ends,
     /// It never ends, and says when it is given up.
     Waits,
 }
@@ -97,7 +99,7 @@ impl Standing {
             return Ok(None);
         }
         match &self.does {
-            Does::Answers => Ok(Some(answer)),
+            Does::Answers | Does::Ends => Ok(Some(answer)),
             Does::Fails(failure) | Does::KnowsNobody(failure) => Err(failure.clone()),
             Does::Panics => panic!("{WORDS}"),
             Does::Waits => {
@@ -137,11 +139,13 @@ impl PoolCalls for Standing {
         let mains = (org.to_string().as_str(), id.as_str()) == ("local", "main");
         ready(match &self.does {
             Does::KnowsNobody(failure) => Err(failure.clone()),
-            Does::Answers | Does::Fails(_) | Does::Panics | Does::Waits => Ok(match shown {
-                SIGNED if mains => Proving::Proven,
-                WHILE_AWAY => Proving::Away,
-                _ => Proving::Refused,
-            }),
+            Does::Answers | Does::Fails(_) | Does::Panics | Does::Ends | Does::Waits => {
+                Ok(match shown {
+                    SIGNED if mains => Proving::Proven,
+                    WHILE_AWAY => Proving::Away,
+                    _ => Proving::Refused,
+                })
+            }
         })
     }
 
@@ -150,13 +154,22 @@ impl PoolCalls for Standing {
         self.played("register", id, json!(call), taken).await
     }
 
-    async fn claim(&self, id: &Id, call: &ClaimCall) -> Result<Option<ClaimAnswer>, Failure> {
+    async fn claim(
+        &self,
+        id: &Id,
+        shown: Option<&Token>,
+        call: &ClaimCall,
+    ) -> Result<Result<Option<ClaimAnswer>, NoBearer>, Failure> {
+        if let (Does::Ends, Some(shown)) = (&self.does, shown) {
+            assert_eq!(shown.written(), self::shown("main"));
+            return Ok(Err(NoBearer::Ended));
+        }
         let removes = ClaimAnswer::Claims(Claims {
             claims: Vec::new(),
             stopped: call.attempts.clone().unwrap_or_default(),
             lapsed: Vec::new(),
         });
-        self.played("claim", id, json!(call), removes).await
+        self.played("claim", id, json!(call), removes).await.map(Ok)
     }
 
     async fn take_return(

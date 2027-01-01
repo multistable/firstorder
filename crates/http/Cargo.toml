@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-http"
-description = "How a request over HTTP is read and its answer written, the same for every endpoint: the token that it shows, its query, its body up to the limit, and the envelope with the status of its refusal's class."
+description = "How a request over HTTP is read and its answer written, the same for every endpoint: the token that it shows, its query, its body up to the limit and within the time that one may take, and the envelope with the status of its refusal's class."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -24,8 +24,9 @@ percent-encoding = { version = "2.3.2", default-features = false, features = ["s
 # The answers, written as JSON.
 serde = { version = "1.0.228", default-features = false, features = ["std"] }
 serde_json.workspace = true
-# Why a request's work, in a task of its own, did not end.
-tokio = { workspace = true, features = ["rt"] }
+# Why a request's work, in a task of its own, did not end; and `time`, how long a body is
+# waited for.
+tokio = { workspace = true, features = ["rt", "time"] }
 # The one log line of a request that the program failed.
 tracing.workspace = true
 wire.workspace = true
@@ -36,5 +37,8 @@ wire.workspace = true
 firstorder-http = { path = ".", features = ["testing"] }
 # A body that a test gives a frame at a time.
 http-body = { version = "1.1.0", default-features = false }
+# `test-util`: a clock that moves by itself where every task waits, so that no test waits out
+# the time that a body may take.
+tokio = { workspace = true, features = ["test-util"] }
 # The test's own logger, by which a test reads the log line of a failed request.
 tracing-subscriber.workspace = true

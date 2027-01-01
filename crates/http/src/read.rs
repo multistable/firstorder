@@ -3,11 +3,14 @@
 
 use std::future::poll_fn;
 use std::pin::Pin;
+use std::time::Duration;
 
 use axum::body::{Body, Bytes, HttpBody as _};
 use axum::http::{HeaderMap, header};
 use axum::routing::MethodFilter;
 use percent_encoding::percent_decode_str;
+use tokio::task::yield_now;
+use tokio::time::timeout;
 use wire::Code;
 use wire::endpoints::{ABSENT, IF_NONE_MATCH, Method};
 
@@ -148,14 +151,40 @@ pub fn decoded(value: &str) -> Option<String> {
     Some(text.into_owned())
 }
 
-/// Returns `body`, which `headers` came with, as its bytes came, read whole where it holds `limit` bytes at most, which the endpoint that asks says. A body that states a greater length is refused before any of it is read, or asked for, and one that does not is refused at its first byte past the limit. What the bytes say is the endpoint's to read.
+/// The longest that an endpoint waits for the whole of a body, in seconds, from when it asks for it, whatever comes of it meanwhile. What opened a request was read before its body, and may end while the body is waited for: so this is how long after the end of a token a body that the token opened the way for may still come.
+pub const BODY_SECONDS: u64 = 10;
+
+/// Returns `body`, which `headers` came with, as its bytes came, read whole where it holds `limit` bytes at most, which the endpoint that asks says, and comes whole within [`BODY_SECONDS`]. A body that states a greater length is refused before any of it is read, or asked for, and one that does not is refused at its first byte past the limit. What the bytes say is the endpoint's to read.
 ///
 /// What a caller has the program hold is the bytes that it sent, however small the pieces that it sent them in: each frame of the body is copied into one buffer, and let go before the next is asked for, since a frame keeps the whole read buffer that it was cut from. The buffer grows as the bytes come and never past `limit`, so that a caller who states a length and sends nothing has nothing held for it. As it grows, which waits for nothing, the smaller one that it takes the place of stands beside it.
 ///
 /// # Errors
 ///
-/// `bad_request` where the body is past the limit, or did not arrive whole, with a fix that says the limit.
-pub async fn body(headers: &HeaderMap, mut body: Body, limit: usize) -> Result<Bytes, Stop> {
+/// `bad_request` where the body is past the limit, or ended before it was whole, with a fix that says the limit; `busy` where it did not come whole in that time, since the same request, sent again, may: nothing of it was done.
+pub async fn body(headers: &HeaderMap, body: Body, limit: usize) -> Result<Bytes, Stop> {
+    let time = Duration::from_secs(BODY_SECONDS);
+    if let Ok(read) = timeout(time, read_whole(headers, body, limit)).await {
+        return read;
+    }
+    // An endpoint that holds the whole of a request to the same time, as the forge's does,
+    // began to count before this, so its own end has come too: it answers by that one, where
+    // this gives way to it once.
+    yield_now().await;
+    Err(Stop::new(
+        Code::Busy,
+        &format!(
+            "The body did not arrive whole within {BODY_SECONDS} seconds, the longest that this endpoint waits for one, so nothing that the request asks was done."
+        ),
+        "Send the same request again, with the whole of its body at once.",
+    ))
+}
+
+/// Returns `body` as [`body()`] does, however long it takes to come.
+///
+/// # Errors
+///
+/// `bad_request`, as [`body()`] says.
+async fn read_whole(headers: &HeaderMap, mut body: Body, limit: usize) -> Result<Bytes, Stop> {
     let stated = headers
         .get(header::CONTENT_LENGTH)
         .and_then(|value| value.to_str().ok())

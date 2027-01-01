@@ -15,7 +15,7 @@ use crate::in_force::{access_failed, read_judging, still_in_force};
 ///
 /// # Errors
 ///
-/// [`Failure::Busy`] where a policy was kept between the reading of the one in force and the unit: the same end may be asked again, and the policy kept last judges it. And either store's failure, as [`read_judging`] says, and each of its calls. Nothing is then kept, but where the connection was lost as the unit was finished, which leaves it unknown.
+/// [`Failure::Busy`] of [`Busy::Overtaken`] where a policy was kept between the reading of the one in force and the unit: the same end may be asked again, and the policy kept last judges it. And either store's failure, as [`read_judging`] says, and each of its calls. Nothing is then kept, but where the connection was lost as the unit was finished, which leaves it unknown.
 pub async fn end_token<S, A>(
     board: &S,
     access: &A,
@@ -32,7 +32,7 @@ where
     let unit = board.begin().await?;
     let (unit, in_force) = still_in_force(board, unit, &judging).await?;
     if !in_force {
-        return Err(Failure::Busy(Busy::NotGiven));
+        return Err(Failure::Busy(Busy::Overtaken));
     }
     let asker = Asker {
         organisation,

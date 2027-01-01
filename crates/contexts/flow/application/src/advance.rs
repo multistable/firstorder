@@ -189,7 +189,7 @@ where
 pub(crate) fn unwritten(failure: board_application::Failure) -> Failure {
     match failure {
         board_application::Failure::Busy(Busy::NotGiven) => Failure::HeadBusy,
-        failure @ (board_application::Failure::Busy(Busy::NumberTaken)
+        failure @ (board_application::Failure::Busy(Busy::NumberTaken | Busy::Overtaken)
         | board_application::Failure::Lost
         | board_application::Failure::Raced
         | board_application::Failure::Misused(_)

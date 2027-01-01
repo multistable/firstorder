@@ -76,4 +76,6 @@ pub enum Busy {
     NotGiven,
     /// The number that the unit's policy was to take is taken: another writer kept a policy of that number first. Only a writer that takes no lock of the policy can, as a program built without it; a new unit reads that policy as the last, and keeps its own after it.
     NumberTaken,
+    /// A policy was kept after a use case had read the one that it judges by, and before its unit, so that the unit did nothing. No store fails so, the use case does; and, run again, it judges by the policy kept last.
+    Overtaken,
 }

@@ -93,7 +93,7 @@ impl From<NoAttempt> for NoBearer {
 ///
 /// It does not tell whether the attempt still lives: one that was stopped, that lapsed or that is gone has a token that lasts to its end all the same. Whoever acts for the attempt asks the store that, with what it acts on.
 ///
-/// A token is judged once, as its call arrives: a call that waits, for 30 seconds at the most, is answered though its token ends meanwhile.
+/// A token is judged once, as its request arrives: a request whose body comes late, within the time that its endpoint waits for one, is answered though its token ends meanwhile.
 ///
 /// A token has more than one text that says its attempt: beside a signature (r, s), (r, n − s) holds too, where n is the order of the curve, and whoever holds the one can write the other. So no caller of this may know a token again, or bar one, by its text or by a hash of it.
 ///

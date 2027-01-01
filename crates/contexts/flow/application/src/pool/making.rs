@@ -122,7 +122,7 @@ where
         let (pool, object) = described(id, spec)?;
         let begun = judged(board, access).await.map_err(Failure::Board)?;
         let (judging, unit) = begun.ok_or(Failure::Board(board_application::Failure::Busy(
-            Busy::NotGiven,
+            Busy::Overtaken,
         )))?;
         let caller = asking(&judging);
         let unit = access.lock_tokens(unit).await.map_err(Failure::Access)?;
