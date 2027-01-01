@@ -222,8 +222,9 @@ test("whoever a question is put to may answer it, whatever their role holds", as
     may: { role: "member", holds: READS, answers: ["k-2"] },
   });
 
-  const others = Object.keys(port.may.holds).filter((act) => act !== "answer" && act !== "restart");
-  expect(lacks(port)).toEqual(others);
+  const { answer, restart, ...others } = port.may.holds;
+  expect([answer, restart]).toEqual([true, false]);
+  expect(lacks(port)).toEqual(Object.keys(others));
   expect(port.piece.standing).toMatchObject({ kind: "question", question: "When?" });
 });
 
