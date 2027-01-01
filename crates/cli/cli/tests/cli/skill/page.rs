@@ -222,14 +222,17 @@ fn the_page_says_what_is_a_persons() {
 
 /// The page says, before its first heading, how an agent knows whether a person or a turn started it, and what each is told of whose act it makes: by the variable that the program itself reads.
 ///
-/// Scenario: the page is read from its title to its first heading.
+/// Scenario: the page is read from its title to its first heading, and for its words on a card that the program holds no more.
 ///
 /// Expected behavior:
 /// - it says of an agent that a person started that the board keeps what it does as theirs;
-/// - and then, where the variable that names the file of a turn's token is set, that a turn started it, that what it does is the turn's, and that it takes no card and hands none back.
+/// - and then, where the variable that names the file of a turn's token is set, that a turn started it, that what it does is the turn's, that it takes no card and hands none back, and that it reads its card alone;
+/// - and, where it has an agent look at who holds the card, that a turn whose card the program holds no more sends nothing more, since each of its commands is refused from then on.
 #[test]
 fn the_page_says_whom_it_is_for() {
     let page = page();
+    let once_taken = "a turn, once it is not `program`, sends nothing more.";
+    assert!(page.contains(once_taken), "{once_taken}");
     let (_, opens) = page.split_once("\n# Using the board\n").unwrap();
     let (opens, _) = opens.split_once("\n## ").unwrap();
 
@@ -240,6 +243,7 @@ fn the_page_says_whom_it_is_for() {
     for words in [
         "a turn started you instead,** and what you do is kept as the turn's.",
         "take none, hand none back, and for `ABC-1` write its id.",
+        "`card show` is your one read.",
     ] {
         assert!(turns.contains(words), "{words}");
     }

@@ -8,7 +8,7 @@ metadata: {firstorder: ""}
 
 A card is one piece of work. Whoever comes to it after you knows only what it says. You act for the person who started you, and the board keeps what you do as theirs.
 
-**Where `FIRSTORDER_TOKEN_FILE` is set in your environment, a turn started you instead,** and what you do is kept as the turn's. You have its card already: take none, hand none back, and for `ABC-1` write its id. The words that started you give it, and say where to move it and how to end. What this page has you tell your person, or wait for, say or ask on the card.
+**Where `FIRSTORDER_TOKEN_FILE` is set in your environment, a turn started you instead,** and what you do is kept as the turn's. You have its card already: take none, hand none back, and for `ABC-1` write its id. `card show` is your one read. The words that started you give it, and say where to move it and how to end. What this page has you tell your person, or wait for, say or ask on the card.
 
 Each command answers one line of JSON: a `result`, or an `error` with a `fix`. `next_actions` say what can run next, and give you no right to run it. `firstorder describe card ask` says what a command takes. `firstorder search "split a card"` finds others.
 
@@ -46,7 +46,7 @@ firstorder card link ABC-1 --kind pull --address example/widgets#12
 
 Note what you find and decide, as you go. Link a pull request once it is open. A card that you took then moves by itself: moving one to another column, or closing it, waits for your person's word. `firstorder card comment` is for words that a person has to read, and it can set an agent to work.
 
-Look at `holder` again before you link and before your last note. Where it is no longer your person, or `program` for a turn, stop and say so.
+Look at `holder` again before you link and before your last note. Where it is no longer your person, stop and tell them; a turn, once it is not `program`, sends nothing more.
 
 Where you changed code, prove it, each repository every time:
 
@@ -62,7 +62,7 @@ Say only what you saw, on its newest commit: `failed` where it failed, `not_run`
 firstorder card ask ABC-1 --kind question --to engineer --need product_decision --question 'Keep the column?' --options '[{"key":"keep","text":"Keep it"},{"key":"drop","text":"Drop it"}]' --recommend keep
 ```
 
-Ask only what you cannot find out, with the options and the one that you would choose. Where `card show` gives no `engineer`, ask `--to everyone`, or it waits for nobody. Tell your person, and go on with what does not wait. Never ask it twice, and never poll: the answer comes under `asks` in `firstorder card show ABC-1`.
+Ask only what you cannot find out, with the options and the one that you would choose. Where `card show` gives no `engineer`, ask `--to everyone`, or it waits for nobody. Tell your person, and go on with what does not wait. Never ask it twice, and never poll: the answer comes under `asks` in `card show`.
 
 ## Stop
 
@@ -78,7 +78,7 @@ The error's `class` says what to do:
 
 - `usage`, `invalid`, `not_found`: mend the line as `fix` says, and send it.
 - `transient`: run the first of `next_actions`, the same line under the same key, which does nothing twice, with your own words again for each `<…>`.
-- `conflict`: the card is not as you thought. Read it and decide again. There may be nothing left to send.
+- `conflict`: the card is not as you thought. Read it and decide again.
 - `forbidden`: not yours to do. Look for no other command, token or way round. If the work needs it, ask a person once, and go on with the rest.
 - `unauthenticated`, `bug`, or the same refusal twice: stop, and tell your person what it says.
 
