@@ -4,9 +4,9 @@
 import type { CardView } from "firstorder/contracts/card-view";
 import { afterEach, expect, test, vi } from "vitest";
 
-import type { Acts as OverviewActs } from "../../src/pages/overview/port.ts";
-import type { Acts } from "../../src/pages/piece/port.ts";
-import { type Send, sender } from "../../src/shell/server/calls.ts";
+import type { Acts as OverviewActs } from "../../../src/pages/overview/port.ts";
+import type { Acts } from "../../../src/pages/piece/port.ts";
+import { type Send, sender } from "../../../src/shell/server/calls.ts";
 import {
   ask,
   type Asked,
@@ -19,11 +19,11 @@ import {
   PEOPLE,
   REFUSED,
   STOPPED,
-} from "../helpers/card.ts";
-import { answerOf } from "../helpers/envelope.ts";
-import { opensOverview, opensPiece, read } from "../helpers/read.ts";
-import { inTurn, serve } from "../helpers/serve.ts";
-import { askedCard, listed, waiting, working } from "../helpers/work.ts";
+} from "../../helpers/card.ts";
+import { answerOf } from "../../helpers/envelope.ts";
+import { opensOverview, opensPiece, read } from "../../helpers/read.ts";
+import { inTurn, serve } from "../../helpers/serve.ts";
+import { askedCard, listed, waiting, working } from "../../helpers/work.ts";
 
 afterEach(() => {
   vi.useRealTimers();

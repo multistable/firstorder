@@ -6,10 +6,10 @@ import type { AskView, CardView, KnownPart } from "firstorder/contracts/card-vie
 import type { FeedItem } from "firstorder/contracts/feed";
 import { afterEach, expect, test, vi } from "vitest";
 
-import type { Facts } from "../../src/pages/piece/adapter/adapter.ts";
-import { brief, question } from "../../src/pages/piece/invented.ts";
-import type { PiecePort, Standing } from "../../src/pages/piece/port.ts";
-import type { Read } from "../../src/shell/server/again.ts";
+import type { Facts } from "../../../src/pages/piece/adapter/adapter.ts";
+import { brief, question } from "../../../src/pages/piece/invented.ts";
+import type { PiecePort, Standing } from "../../../src/pages/piece/port.ts";
+import type { Read } from "../../../src/shell/server/again.ts";
 import {
   ask,
   type Beside,
@@ -20,9 +20,9 @@ import {
   PEOPLE,
   reading,
   type Why,
-} from "../helpers/card.ts";
-import { opensPiece, read } from "../helpers/read.ts";
-import { serve } from "../helpers/serve.ts";
+} from "../../helpers/card.ts";
+import { opensPiece, read } from "../../helpers/read.ts";
+import { serve } from "../../helpers/serve.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();

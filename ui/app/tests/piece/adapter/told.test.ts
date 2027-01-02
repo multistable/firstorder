@@ -4,7 +4,7 @@ import type { CardView } from "firstorder/contracts/card-view";
 import type { FeedItem } from "firstorder/contracts/feed";
 import { afterEach, expect, test, vi } from "vitest";
 
-import type { Entry } from "../../src/pages/piece/port.ts";
+import type { Entry } from "../../../src/pages/piece/port.ts";
 import {
   ask,
   type Beside,
@@ -16,10 +16,10 @@ import {
   line,
   PEOPLE,
   type Why,
-} from "../helpers/card.ts";
-import { wordsOf } from "../helpers/markup.ts";
-import { framed } from "../helpers/piece.tsx";
-import { read } from "../helpers/read.ts";
+} from "../../helpers/card.ts";
+import { wordsOf } from "../../helpers/markup.ts";
+import { framed } from "../../helpers/piece.tsx";
+import { read } from "../../helpers/read.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();

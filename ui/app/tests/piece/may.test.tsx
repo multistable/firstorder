@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the reader may not do on a piece: how its page draws an act that their role does not hold, and who may take
-// none, or the answer of an ask alone. By which permission each act goes stands in `given.test.ts`.
+// none, or the answer of an ask alone. By which permission each act goes stands in `adapter/given.test.ts`.
 import { afterEach, expect, test, vi } from "vitest";
 
 import { Body } from "../../src/pages/piece/body.tsx";

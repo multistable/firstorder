@@ -7,11 +7,11 @@ import type { CardView } from "firstorder/contracts/card-view";
 import { PERMISSION_VALUES } from "firstorder/contracts/permissions";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { Body } from "../../src/pages/piece/body.tsx";
-import { type Beside, CARD, CLOSED, CREATED, STOPPED } from "../helpers/card.ts";
-import { still } from "../helpers/piece.tsx";
-import { pressesOf } from "../helpers/presses.ts";
-import { read } from "../helpers/read.ts";
+import { Body } from "../../../src/pages/piece/body.tsx";
+import { type Beside, CARD, CLOSED, CREATED, STOPPED } from "../../helpers/card.ts";
+import { still } from "../../helpers/piece.tsx";
+import { pressesOf } from "../../helpers/presses.ts";
+import { read } from "../../helpers/read.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -91,7 +91,7 @@ interface Api {
 
 /** Returns the permissions that the contract says a command to the card asks of whoever signed in, by where it was sent. */
 function asksOf(to: string | undefined): readonly string[] {
-  const contract = new URL("../../../../contracts/api.json", import.meta.url);
+  const contract = new URL("../../../../../contracts/api.json", import.meta.url);
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the contract is a document of OpenAPI, whose endpoints say this each
   const { paths } = JSON.parse(readFileSync(contract, "utf8")) as Api;
   const endpoint = paths[`/v1/orgs/{org}/cards/{card}/${to?.split("/").at(-1) ?? ""}`];

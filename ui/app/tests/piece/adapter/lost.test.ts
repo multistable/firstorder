@@ -3,15 +3,15 @@
 // that shows the comment, by a server that answers in the test and a clock of the test's.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { readBy } from "../../src/pages/piece/adapter/mounted.tsx";
-import { useAgain } from "../../src/shell/server/again.ts";
-import { type Asked, CARD, comment, CREATED, PEOPLE, reading } from "../helpers/card.ts";
-import { does, meanwhile, running } from "../helpers/hook.ts";
-import { partsAs } from "../helpers/markup.ts";
-import { gone, passes, stands } from "../helpers/open.ts";
-import { useDesk } from "../helpers/piece.tsx";
-import { taking, write } from "../helpers/presses.ts";
-import { serve } from "../helpers/serve.ts";
+import { readBy } from "../../../src/pages/piece/adapter/mounted.tsx";
+import { useAgain } from "../../../src/shell/server/again.ts";
+import { type Asked, CARD, comment, CREATED, PEOPLE, reading } from "../../helpers/card.ts";
+import { does, meanwhile, running } from "../../helpers/hook.ts";
+import { partsAs } from "../../helpers/markup.ts";
+import { gone, passes, stands } from "../../helpers/open.ts";
+import { useDesk } from "../../helpers/piece.tsx";
+import { taking, write } from "../../helpers/presses.ts";
+import { serve } from "../../helpers/serve.ts";
 
 beforeEach(() => {
   stands();

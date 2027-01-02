@@ -13,6 +13,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { ADDRESSES } from "../src/shell/addresses.ts";
 import { OLDEST } from "../src/shell/server/again.ts";
 import { STILL } from "../src/shell/holding.tsx";
+import { planted } from "./program/planted.ts";
 import { type Running, runs } from "./program/running.ts";
 
 const ROOT = new URL("../../../", import.meta.url);
@@ -106,31 +107,6 @@ function held(headers: Record<string, string>): (string | undefined)[] {
 function owed(path: string): string[] {
   const kept = path.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache";
   return [kept, POLICY, "nosniff"];
-}
-
-/** Puts a style, a script and another host's picture in a page, and returns what of the policy refused each, once three are refused, with the page's title, which the script would change. */
-async function planted(page: Page): Promise<{ refused: string[]; title: string }> {
-  const found = await page.evaluate(async () => {
-    const told: string[] = [];
-    const every = new Promise<void>((resolve) => {
-      document.addEventListener("securitypolicyviolation", ({ effectiveDirective }) => {
-        told.push(effectiveDirective);
-        if (told.length === 3) {
-          resolve();
-        }
-      });
-    });
-    const style = document.createElement("style");
-    style.textContent = "body { display: none }";
-    const script = document.createElement("script");
-    script.textContent = "document.title = 'ran'";
-    const picture = document.createElement("img");
-    picture.src = "https://firstorder.invalid/picture.png";
-    document.body.append(style, script, picture);
-    await every;
-    return { refused: told.toSorted(), title: document.title };
-  });
-  return found;
 }
 
 /** Returns the row of the ask that says this. */
