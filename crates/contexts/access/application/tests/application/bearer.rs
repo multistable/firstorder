@@ -11,8 +11,8 @@ use access_ports::suite::{
     LONG_AGO, Stores, keep_automations_token, keep_persons_token, keep_pools_token,
 };
 use firstorder_access_application::{
-    Failure, First, NoBearer, Store, Token, TokenType, When, actor_of, automation_of, first_token,
-    no_organisation, owners, pool_of, token_at,
+    Failure, First, NoBearer, Store, Token, TokenEnding, TokenType, When, actor_of, automation_of,
+    first_token, no_organisation, owners, pool_of, token_at,
 };
 use wire::board::ActorId;
 use wire::endpoints::Credential;
@@ -20,7 +20,7 @@ use wire::object::Id;
 use wire::policy::People;
 use wire::{Code, Refusal, Sample};
 
-use crate::given::{actor, address, elsewhere, organisation, ours, token};
+use crate::given::{actor, address, elsewhere, organisation, ours, time, token};
 
 /// Returns the actor of a request that shows `shown` at the address of the tests' organisation, `test`, whose store `store` is, as an endpoint that takes a laptop's token asks for it: the token held to `test`, then read.
 async fn asked<S: Store>(
@@ -47,7 +47,7 @@ fn summed(token: &Token) -> String {
 ///
 /// Expected behavior:
 /// - the first three have none, `Unknown`;
-/// - the ended one has none, `Ended`;
+/// - the ended one has none, `Ended`, since it ran out, 30 days after it was made;
 /// - the live one is the actor 1's.
 #[tokio::test]
 async fn a_live_tokens_bearer_is_its_actor_and_no_other_text_has_one() {
@@ -82,7 +82,9 @@ async fn a_live_tokens_bearer_is_its_actor_and_no_other_text_has_one() {
             Err(NoBearer::Unknown),
             Err(NoBearer::Unknown),
             Err(NoBearer::Unknown),
-            Err(NoBearer::Ended),
+            Err(NoBearer::Ended(TokenEnding::RanOut(time(
+                "2001-01-31T00:00:00Z"
+            )))),
             Ok(actor),
         ]
     );
@@ -335,16 +337,23 @@ fn no_organisation_says_one_sentence_and_nothing_of_the_case() {
     );
 }
 
-/// The refusal of a request that has no bearer is one for each reason, with one sentence and no details, so that no answer says more than the reason: which organisations there are, or of which type a token is.
+/// The refusal of a request that has no bearer is one for each reason, with one sentence and no details, so that no answer says more than the reason: which organisations there are, or of which type a token is; but that a token's end is said as it was, run out or sooner, and when.
 ///
 /// Scenario: the refusal of each reason is made, and that of an address that names no organisation of the caller's by itself.
 ///
 /// Expected behavior:
-/// - a token not known is `not_signed_in`, one of another organisation `no_organisation`, and one that ended `token_ended`, each with its sentence and nothing else;
+/// - a token not known is `not_signed_in`, one of another organisation `no_organisation`, and one that ran out, and one that was ended before its time, `token_ended`, each with its sentence and nothing else;
 /// - the refusal of an address by itself is that of another organisation's token.
 #[test]
 fn a_request_with_no_bearer_is_refused_by_one_sentence_for_each_reason() {
-    let refusals = [NoBearer::Unknown, NoBearer::Elsewhere, NoBearer::Ended].map(NoBearer::refusal);
+    let end = time("2027-01-31T00:00:00Z");
+    let refusals = [
+        NoBearer::Unknown,
+        NoBearer::Elsewhere,
+        NoBearer::Ended(TokenEnding::RanOut(end)),
+        NoBearer::Ended(TokenEnding::EndedSooner(end)),
+    ]
+    .map(NoBearer::refusal);
 
     assert_eq!(
         refusals,
@@ -357,7 +366,14 @@ fn a_request_with_no_bearer_is_refused_by_one_sentence_for_each_reason() {
                 Code::NoOrganisation,
                 "The address names no organisation of the caller's."
             ),
-            Refusal::new(Code::TokenEnded, "The request's token has ended."),
+            Refusal::new(
+                Code::TokenEnded,
+                "The request's token ran out at 2027-01-31T00:00:00Z."
+            ),
+            Refusal::new(
+                Code::TokenEnded,
+                "The request's token was ended at 2027-01-31T00:00:00Z, before its time."
+            ),
         ]
     );
     assert_eq!(no_organisation(), refusals[1]);

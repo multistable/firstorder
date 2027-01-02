@@ -61,16 +61,17 @@ pub trait PoolCalls: Send + Sync {
 
     /// Answers `call`, a `claim` of the pool `id`, as [`claim`](crate::claim) judges it, and keeps with each claim that the pool took, and with each attempt that the call shows to be gone, the arrival that says so.
     ///
-    /// A call that is handed nothing, and told to remove nothing, waits as long as it asks to, [`LONGEST_WAIT_SECONDS`] at most: at each second it asks outside any unit whether the pool could claim, and is judged again where it could. It waits no longer once the program means to stop, and is answered nothing then, so that its runner (of a pool) makes it again of the program that comes after. A call that names nothing does not wait, since nothing is ever handed to it. No unit is open while a call waits, and where the wait is dropped, as where the caller has gone, nothing more is judged of the call: the attempts that it names may be those of its pool no longer.
+    /// A call that is handed nothing, and told to remove nothing, waits as long as it asks to, [`LONGEST_WAIT_SECONDS`] at most: at each second it asks outside any unit whether the pool could claim, and is judged again where it could. Before each such judging it reads `shown`, the pool's token that the call's request showed, once more, as [`PoolCalls::pool_of`] does, and answers why it signs no pool in where it does not any longer: so a pool whose token was ended as its call waited claims nothing by that call. None is shown by a call that an issuer's token opened, of which the store keeps nothing to read. It waits no longer once the program means to stop, and is answered nothing then, so that its runner (of a pool) makes it again of the program that comes after. A call that names nothing does not wait, since nothing is ever handed to it. No unit is open while a call waits, and where the wait is dropped, as where the caller has gone, nothing more is judged of the call: the attempts that it names may be those of its pool no longer.
     ///
     /// # Errors
     ///
-    /// As every call fails, and [`Failure::NoToken`] where an attempt token could not be signed. The judging was kept by then, since each token is signed once the unit is, so that nothing outside the store is asked while a unit is open. What the pool claimed by it stays the pool's, and no call has listed it, so its next call that says what the pool holds is handed each of those attempts again, under a new token.
+    /// As every call fails, [`Failure::Access`] where access's store did as the token was read once more, and [`Failure::NoToken`] where an attempt token could not be signed. The judging was kept by then, since each token is signed once the unit is, so that nothing outside the store is asked while a unit is open. What the pool claimed by it stays the pool's, and no call has listed it, so its next call that says what the pool holds is handed each of those attempts again, under a new token.
     fn claim(
         &self,
         id: &Id,
+        shown: Option<&Token>,
         call: &ClaimCall,
-    ) -> impl Future<Output = Result<Option<ClaimAnswer>, Failure>> + Send;
+    ) -> impl Future<Output = Result<Result<Option<ClaimAnswer>, NoBearer>, Failure>> + Send;
 
     /// Takes `call`, a `return` of the pool `id`, as [`return_attempt`](crate::return_attempt) does, and keeps with it the arrival that says that the attempt is gone. A return of an attempt that the pool has not claimed is taken too, since its runner (of a pool) removes the attempt only once it was: nothing is kept of it, and one log line at `info` says so, the event `flow.return` with the outcome `not_claimed`, the organisation, the pool and the attempt. A return that says why its attempt never started is such a line too, with that `code`, and the outcome `returned` where the attempt is gone by it: what the runner says is kept nowhere else, and decides nothing.
     ///
@@ -164,10 +165,15 @@ where
         }
     }
 
-    async fn claim(&self, id: &Id, call: &ClaimCall) -> Result<Option<ClaimAnswer>, Failure> {
+    async fn claim(
+        &self,
+        id: &Id,
+        shown: Option<&Token>,
+        call: &ClaimCall,
+    ) -> Result<Result<Option<ClaimAnswer>, NoBearer>, Failure> {
         let mut answer = self.judged_once(id, call).await?;
         if call.attempts.is_none() {
-            return Ok(answer);
+            return Ok(Ok(answer));
         }
         for _ in 0..call.wait_s.get().get().min(LONGEST_WAIT_SECONDS) {
             if !says_nothing(answer.as_ref()) {
@@ -178,10 +184,15 @@ where
                 Waited::Stopping => break,
             }
             if self.pools.could_claim(id).await.map_err(Failure::Flow)? {
+                if let Some(token) = shown
+                    && let Err(why) = pool_of(&self.access, token).await?
+                {
+                    return Ok(Err(why));
+                }
                 answer = self.judged_once(id, call).await?;
             }
         }
-        Ok(answer)
+        Ok(Ok(answer))
     }
 
     async fn take_return(

@@ -7,13 +7,40 @@ use std::future::Future;
 
 use access_domain::sign_in::SignInSecret;
 use access_domain::{Email, Token, TokenType};
-use access_ports::{CallerFacts, Callers, Failure};
+use access_ports::{CallerFacts, Callers, Failure, Store};
 use wire::access::{CallerSort, CallerView, CallersOrganisation, OrganisationId};
 use wire::board::ActorId;
 use wire::policy::Settings;
 
 use crate::bearer::{NoBearer, actor_of, automation_of};
 use crate::browser::{NoSignIn, signed_in_as};
+
+/// Who a request is known to come from at an endpoint that people and automations call, before any policy is read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignedIn {
+    /// The person whose laptop's token it shows, by their actor.
+    Laptop(ActorId),
+    /// The automation whose token it shows, by its own actor.
+    Automation(ActorId),
+    /// The person whose browser sent it from a page, by their actor.
+    Page(ActorId),
+}
+
+/// Returns whom `token` signs in at such an endpoint, where it is live: an automation by its own actor, as [`automation_of`] reads it, and a person by theirs, as [`actor_of`] does; or why it signs in nobody, a pool's among them, which stands for no caller who asks. It reads the token alone, by its hash, outside any unit.
+///
+/// # Errors
+///
+/// The store's failure.
+pub async fn signed_in_by<S: Store>(
+    store: &S,
+    token: &Token,
+) -> Result<Result<SignedIn, NoBearer>, Failure> {
+    Ok(match token.r#type() {
+        TokenType::Laptop => actor_of(store, token).await?.map(SignedIn::Laptop),
+        TokenType::Automation => automation_of(store, token).await?.map(SignedIn::Automation),
+        TokenType::Pool => Err(NoBearer::Unknown),
+    })
+}
 
 /// What the policy in force of one organisation calls it, and calls one of its people. Access keeps no policy, so a context above, which does, meets this.
 pub trait Names: Send + Sync {
@@ -39,7 +66,7 @@ pub struct Called {
     pub person: Option<String>,
 }
 
-/// Returns who calls, to whoever shows `token`, a laptop's or an automation's, where it is live, by `store` and by what `names` gives of the policy in force; or why the token signs nobody in, a pool's among them, which stands for no caller who asks. It writes nothing.
+/// Returns who calls, to whoever shows `token`, where it is live, by `store` and by what `names` gives of the policy in force; or why the token signs nobody in, as [`signed_in_by`] says. It writes nothing.
 ///
 /// # Errors
 ///
@@ -49,13 +76,10 @@ pub async fn caller_by_token<S: Callers, N: Names>(
     names: &N,
     token: &Token,
 ) -> Result<Result<CallerView, NoBearer>, Failure> {
-    let (found, sort) = match token.r#type() {
-        TokenType::Laptop => (actor_of(store, token).await?, CallerSort::Laptop),
-        TokenType::Automation => (automation_of(store, token).await?, CallerSort::Automation),
-        TokenType::Pool => return Ok(Err(NoBearer::Unknown)),
-    };
-    let actor = match found {
-        Ok(actor) => actor,
+    let (sort, actor) = match signed_in_by(store, token).await? {
+        Ok(SignedIn::Laptop(actor)) => (CallerSort::Laptop, actor),
+        Ok(SignedIn::Automation(actor)) => (CallerSort::Automation, actor),
+        Ok(SignedIn::Page(actor)) => (CallerSort::Page, actor),
         Err(why) => return Ok(Err(why)),
     };
     // None where the token was taken away between the two reads.

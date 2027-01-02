@@ -177,6 +177,11 @@ impl<S: board_ports::Store> board_ports::Store for Stalled<S> {
         self.stall.through("lines", acting).await
     }
 
+    async fn turn_begun(&self, unit: S::Unit) -> Result<(S::Unit, bool), Board> {
+        let acting = self.store.turn_begun(unit);
+        self.stall.through("turn_begun", acting).await
+    }
+
     async fn now(&self, unit: S::Unit) -> Result<(S::Unit, Time), Board> {
         self.stall.through("now", self.store.now(unit)).await
     }

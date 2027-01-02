@@ -11,13 +11,13 @@ use access_ports::suite::{
 };
 use access_ports::{CallerFacts, Callers as _};
 use firstorder_access_application::{
-    Called, Email, Failure, Names, NoBearer, NoSignIn, SignInSecret, Token, TokenType,
+    Called, Email, Failure, Names, NoBearer, NoSignIn, SignInSecret, Token, TokenEnding, TokenType,
     caller_by_sign_in, caller_by_token,
 };
 use wire::access::{CallerSort, CallerView, CallersOrganisation};
 
 use super::signs_in_from_a_browser;
-use crate::given::{actor, elsewhere, organisation, ours, token};
+use crate::given::{actor, elsewhere, organisation, ours, time, token};
 use crate::people::{NOBODY, people};
 
 /// A policy in force: what it calls its organisation and whoever is asked for, and each address that it was asked for.
@@ -200,7 +200,8 @@ async fn a_credential_that_signs_nobody_in_tells_nothing() {
     empty.remove().await.unwrap();
 
     let (unknown, elsewhere) = (NoBearer::Unknown, NoBearer::Elsewhere);
-    assert_eq!(by_token, [NoBearer::Ended, unknown, unknown, elsewhere]);
+    let ran_out = NoBearer::Ended(TokenEnding::RanOut(time("2001-01-31T00:00:00Z")));
+    assert_eq!(by_token, [ran_out, unknown, unknown, elsewhere]);
     assert_eq!(gone, Ok(Err(NoSignIn::Gone)));
     assert_eq!(abroad, Ok(Err(NoSignIn::Elsewhere)));
     assert_eq!(ended.unwrap().address, Some(published(2)));

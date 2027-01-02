@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What each of the four endpoints of a pool's calls reads, hands on and answers, asked over HTTP, on a stand-in for the calls that they hand on: held here since a test of the endpoints' own crate may not reach the network. The same endpoints over the program's own stores are in `engine`, in `claims/answered/served.rs`; what the endpoint that makes a pool answers where it makes none is in `making`, what those of a turn host read and answer in `turns`, and what the four answer to a text that is no token of ours, and that an issuer may have signed, in `workloads`.
+//! What each of the four endpoints of a pool's calls reads, hands on and answers, asked over HTTP, on a stand-in for the calls that they hand on: held here since a test of the endpoints' own crate may not reach the network. The same endpoints over the program's own stores are in `engine`, in `claims/answered/served.rs`; what the endpoint that makes a pool answers where it makes none is in `making`, what those of a turn host read and answer in `turns`, what a `claim` answers whose token was ended as it waited in `waited`, and what the four answer to a text that is no token of ours, and that an issuer may have signed, in `workloads`.
 
 mod making;
 mod standing;
 mod turns;
+mod waited;
 mod workloads;
 
 use std::net::SocketAddr;
@@ -171,7 +172,11 @@ async fn a_call_that_signs_no_pool_in_is_refused_by_one_answer_for_each_reason()
         );
         let ended = refusing(
             name,
-            &error("token_ended", "unauthenticated", "The request's token has ended."),
+            &error(
+                "token_ended",
+                "unauthenticated",
+                "The request's token was ended at 2027-01-01T00:30:00Z, before its time.",
+            ),
             "Ask whoever runs the server for a new token of the pool's, since no request gives one yet, and make the call with it.",
         );
         let elsewhere = refusing(

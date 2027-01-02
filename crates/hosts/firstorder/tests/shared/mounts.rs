@@ -27,6 +27,7 @@ pub(crate) fn addresses() -> BTreeSet<String> {
                 Method::Get => "get",
                 Method::Post => "post",
                 Method::Put => "put",
+                Method::Delete => "delete",
             };
             format!("{method} {}", endpoint.address.path)
         })

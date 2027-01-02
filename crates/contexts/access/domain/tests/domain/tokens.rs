@@ -3,8 +3,10 @@
 
 use std::fmt::Write;
 
-use firstorder_access_domain::{Bearer, NotAToken, Token, TokenType};
+use firstorder_access_domain::token::{TYPES, lasts, type_of, word};
+use firstorder_access_domain::{Bearer, NotAToken, Token, TokenEnding, TokenType};
 use sessions::Rules;
+use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::ActorId;
 
@@ -117,7 +119,7 @@ fn a_redaction_leaves_nothing_of_a_token() {
     let longest = "a2345678901234567890123456789012345678-";
     let mut left: Vec<String> = Vec::new();
 
-    for r#type in TokenType::ALL {
+    for r#type in TYPES {
         for id in ["a1", "local", longest] {
             for random in [counted(), [239; 32]] {
                 let token = Token::made(r#type, &organisation(id), &random);
@@ -126,7 +128,7 @@ fn a_redaction_leaves_nothing_of_a_token() {
                 for text in [whole, cut] {
                     let redacted = rules.redact(&format!("before {text} after")).into_owned();
                     if redacted != "before [redacted:firstorder-token] after" {
-                        left.push(format!("{} of {id}: {redacted}", r#type.word()));
+                        left.push(format!("{} of {id}: {redacted}", word(r#type)));
                     }
                 }
             }
@@ -148,10 +150,10 @@ fn a_redaction_leaves_nothing_of_a_token() {
 /// - `phone` is no type.
 #[test]
 fn a_laptops_token_lasts_30_days() {
-    assert_eq!(TokenType::Laptop.word(), "laptop");
-    assert_eq!(TokenType::read("laptop"), Some(TokenType::Laptop));
-    assert_eq!(TokenType::Laptop.lasts(), 2_592_000);
-    assert_eq!(TokenType::read("phone"), None);
+    assert_eq!(word(TokenType::Laptop), "laptop");
+    assert_eq!(type_of("laptop"), Some(TokenType::Laptop));
+    assert_eq!(lasts(TokenType::Laptop), 2_592_000);
+    assert_eq!(type_of("phone"), None);
 }
 
 /// A pool's token lasts 90 days, says its type in its text, and each bearer shows a token of its own type.
@@ -167,9 +169,9 @@ fn a_pools_token_lasts_90_days_and_says_its_type() {
     let token = Token::made(TokenType::Pool, &organisation("acme"), &counted());
     let read = Token::read(token.written());
 
-    assert_eq!(TokenType::Pool.word(), "pool");
-    assert_eq!(TokenType::read("pool"), Some(TokenType::Pool));
-    assert_eq!(TokenType::Pool.lasts(), 7_776_000);
+    assert_eq!(word(TokenType::Pool), "pool");
+    assert_eq!(type_of("pool"), Some(TokenType::Pool));
+    assert_eq!(lasts(TokenType::Pool), 7_776_000);
     assert_eq!(
         token.written(),
         "fo_pool_acme_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8cDWH9w"
@@ -199,9 +201,9 @@ fn an_automations_token_lasts_90_days_and_says_its_type() {
     let read = Token::read(token.written());
     let bearer = Bearer::Automation(ActorId::numbered(1));
 
-    assert_eq!(TokenType::Automation.word(), "auto");
-    assert_eq!(TokenType::read("auto"), Some(TokenType::Automation));
-    assert_eq!(TokenType::Automation.lasts(), 7_776_000);
+    assert_eq!(word(TokenType::Automation), "auto");
+    assert_eq!(type_of("auto"), Some(TokenType::Automation));
+    assert_eq!(lasts(TokenType::Automation), 7_776_000);
     assert_eq!(
         token.written(),
         "fo_auto_acme_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8UE40CA"
@@ -209,6 +211,37 @@ fn an_automations_token_lasts_90_days_and_says_its_type() {
     assert_eq!(read, Ok(token));
     assert_eq!(read.as_ref().map(Token::r#type), Ok(TokenType::Automation));
     assert_eq!(bearer.r#type(), TokenType::Automation);
+}
+
+/// A token that lasted as long as its type does ran out, and one that lasted less was ended sooner, each at its own end.
+///
+/// Scenario: a token of each type is made on 1 January 2027, at 00:00:00 UTC, and ends as its type has lasted, a second before, and a second after.
+///
+/// Expected behavior:
+/// - a laptop's ran out on 31 January, and a pool's and an automation's on 1 April, at 00:00:00, and each ran out a second later too;
+/// - each that ended a second before was ended sooner, then.
+#[test]
+fn a_token_that_ended_before_its_type_has_lasted_was_ended_sooner() {
+    let time = |text: &str| -> Time { serde_json::from_value(text.into()).unwrap() };
+    let made = time("2027-01-01T00:00:00Z");
+    let lasted = [
+        (TokenType::Laptop, time("2027-01-31T00:00:00Z")),
+        (TokenType::Pool, time("2027-04-01T00:00:00Z")),
+        (TokenType::Automation, time("2027-04-01T00:00:00Z")),
+    ];
+
+    for (r#type, end) in lasted {
+        let [before, after] = [end.minus_seconds(1), end.plus_seconds(1)];
+        let endings = [before, end, after].map(|ends| TokenEnding::of(r#type, made, ends));
+        assert_eq!(
+            endings,
+            [
+                TokenEnding::EndedSooner(before),
+                TokenEnding::RanOut(end),
+                TokenEnding::RanOut(after),
+            ]
+        );
+    }
 }
 
 /// Returns `bytes` in hexadecimal, two digits to a byte.

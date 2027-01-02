@@ -235,6 +235,23 @@ impl Store for PostgresStore {
         Ok((unit, entries))
     }
 
+    async fn turn_begun(&self, mut unit: Transaction) -> Result<(Transaction, bool), Failure> {
+        let org = self.ours(&unit)?;
+        // The kind is written here as the index of the starts writes it: a statement planned
+        // once for every kind that a parameter may hold is not read by that index. And it asks
+        // for the first start, since asked for any, Postgres may read the log until it meets
+        // one, and all of it where this organisation began none.
+        let begun = sqlx::query_scalar!(
+            r#"SELECT (SELECT seq FROM events WHERE org = $1 AND kind = 'turn.started'
+                ORDER BY seq LIMIT 1) IS NOT NULL AS "begun!""#,
+            org
+        )
+        .fetch_one(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        Ok((unit, begun))
+    }
+
     async fn now(&self, mut unit: Transaction) -> Result<(Transaction, Time), Failure> {
         self.ours(&unit)?;
         if !unit.taken(TIME, &[]) {

@@ -25,7 +25,7 @@ use crate::judging::Judging;
 const MOST: NonZeroU16 = NonZeroU16::MIN.saturating_add(499);
 
 /// Whom a private note is for: the card's engineer, as whatever else is held is. Its line names no one, since a note is for nobody where it is not private.
-const NOTED_FOR: Open<Addressee> = Open::Known(Addressee::Engineer);
+pub(super) const NOTED_FOR: Open<Addressee> = Open::Known(Addressee::Engineer);
 
 /// The most times that one request pages through the store's lines, so that it pages through 5,000 lines at most, beside the cards that it folds to judge private words, and never through the whole of a long log for a reader of few of its lines.
 const READS: usize = 10;
@@ -402,7 +402,7 @@ impl Written {
             Self::Comment(id) => card.comments.get(id).map(Said::comment),
             Self::Ask(id) => card.asks.get(id).map(Said::ask),
             Self::Note => Some(Said {
-                author: entry.actor,
+                author: Some(entry.actor),
                 to: &NOTED_FOR,
                 private: true,
             }),

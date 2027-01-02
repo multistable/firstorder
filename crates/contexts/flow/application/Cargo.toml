@@ -18,7 +18,7 @@ access-application.workspace = true
 board-application.workspace = true
 flow-domain.workspace = true
 flow-ports.workspace = true
-# What a turn is told holds none.
+# What a turn is told holds none, and whoever is told why an organisation is paused is told where that holds some.
 hidden-text.workspace = true
 landing-application.workspace = true
 # What an attempt token says, the field of a work order that it takes, and what a turn is told, as it is written.

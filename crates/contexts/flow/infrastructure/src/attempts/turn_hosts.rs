@@ -115,16 +115,26 @@ impl TurnHosts for PostgresAttempts {
             ));
         }
         let at = written(at)?;
+        // A report counts as heard until the claim lapsed, and, once the attempt is stopped,
+        // only where its first came no later than the stop. The release before this one keeps
+        // when that was, and not when the last came.
         let kept = sqlx::query!(
             "UPDATE attempts
-            SET doing = coalesce($5, doing),
-                doing_at = CASE WHEN $5::text IS NULL THEN doing_at ELSE reported.at END,
-                spend = $6,
-                started_at = coalesce(started_at, reported.at),
-                heard_at = reported.at
+            SET spend = $6,
+                started_at = coalesce(started_at, report.at),
+                heard_at = report.at,
+                (reported_at, doing, doing_at) = (
+                    SELECT CASE WHEN heard THEN report.at ELSE reported_at END,
+                        CASE WHEN heard THEN coalesce($5, doing) ELSE doing END,
+                        CASE WHEN heard AND $5::text IS NOT NULL AND $5 IS DISTINCT FROM doing
+                            THEN report.at ELSE doing_at END
+                    FROM (
+                        SELECT lapsed_at IS NULL AND (stopped_at IS NULL OR started_at <= stopped_at) AS heard
+                    ) AS counted
+                )
             FROM (
                 SELECT timestamptz 'epoch' + $7::bigint * interval '1 second' + $8::bigint * interval '1 microsecond' AS at
-            ) AS reported
+            ) AS report
             WHERE org = $1 AND card = $2 AND turn = $3 AND attempt = $4 AND runner IS NOT NULL",
             org,
             attempt.card.as_uuid(),

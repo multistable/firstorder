@@ -50,7 +50,7 @@ export function read(
   });
 }
 
-/** Says why a card waits: what holds of it, whom it waits on, and since when. It asks the permission `card.read`. */
+/** Says why a card waits: what holds of it, whom it waits on, and since when; and, while an agent has the card, when it was last heard to run and what it says that it does. It asks the permission `card.read`. */
 export function why(
   credentials: Credentials,
   at: parameters.Org & parameters.Card,

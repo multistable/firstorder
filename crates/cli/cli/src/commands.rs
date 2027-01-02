@@ -14,7 +14,9 @@ use crate::asked::{list::ASK_LIST, show::ASK_SHOW};
 use crate::automation::create::AUTOMATION_CREATE;
 use crate::database::DATABASE_LOGIN;
 use crate::feed::page::FEED;
-use crate::org::{create::ORG_CREATE, invite::ORG_INVITE, list::ORG_LIST, migrate::MIGRATE};
+use crate::org::{
+    create::ORG_CREATE, invite::ORG_INVITE, list::ORG_LIST, migrate::MIGRATE, state::show::ORG_SHOW,
+};
 use crate::permission::PERMISSION_LIST;
 use crate::policy::show::POLICY_SHOW;
 use crate::pool::run::POOL_RUN;
@@ -23,6 +25,7 @@ use crate::repository::{get::REPOSITORY_GET, list::REPOSITORY_LIST};
 use crate::serve::ListenFlag;
 use crate::serving::{doctor::DOCTOR, smoke::SMOKE, up::UP};
 use crate::skill::{install::SKILL_INSTALL, show::SKILL_SHOW};
+use crate::token::{end::TOKEN_END, list::TOKEN_LIST};
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
 use crate::{card, cases, describe, policy, read, replay, serve};
 
@@ -198,7 +201,10 @@ pub const COMMANDS: &[Command] = &[
     ORG_CREATE,
     ORG_INVITE,
     ORG_LIST,
+    ORG_SHOW,
     AUTOMATION_CREATE,
+    TOKEN_LIST,
+    TOKEN_END,
     PERMISSION_LIST,
     POLICY_CHECK,
     POLICY_SHOW,

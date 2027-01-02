@@ -27,7 +27,7 @@ fn says(kept: Option<&KeptAttempt>) -> Says {
 }
 
 /// Returns a report of an attempt that has spent `spent` millionths of a US dollar, and does `doing` now, where it says it.
-fn a_report(doing: Option<&str>, spent: u64) -> ReportCall {
+pub(super) fn a_report(doing: Option<&str>, spent: u64) -> ReportCall {
     let doing = doing.map(|doing| sure(Doing::try_from(doing.to_owned()), "what a turn does"));
     let usd_micros = sure(UsdMicros::new(spent).ok_or("too much"), "an amount");
     ReportCall {
@@ -37,7 +37,11 @@ fn a_report(doing: Option<&str>, spent: u64) -> ReportCall {
 }
 
 /// Returns a unit of the organisation `id` that locks `attempt` alone, as a turn host's report does, with what it reads of it.
-async fn alone<S: Stores>(stores: &S, id: &OrganisationId, attempt: AttemptRef) -> (Unit<S>, Says) {
+pub(super) async fn alone<S: Stores>(
+    stores: &S,
+    id: &OrganisationId,
+    attempt: AttemptRef,
+) -> (Unit<S>, Says) {
     let unit = stores.begin_for_a_host(id).await;
     let locked = stores.hosts_of(id).lock_attempt(unit, attempt).await;
     let (unit, kept) = sure(locked, "lock_attempt");
@@ -45,7 +49,7 @@ async fn alone<S: Stores>(stores: &S, id: &OrganisationId, attempt: AttemptRef) 
 }
 
 /// Returns `unit`, which locks `attempt` of the organisation `id` alone, once it keeps `report` of it as made at `made`.
-async fn reported<S: Stores>(
+pub(super) async fn reported<S: Stores>(
     stores: &S,
     id: &OrganisationId,
     unit: Unit<S>,

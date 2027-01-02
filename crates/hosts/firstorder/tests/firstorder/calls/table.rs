@@ -3,6 +3,7 @@
 
 use std::net::SocketAddr;
 
+use pg::TestDatabase;
 use serde_json::json;
 use wire::Sample as _;
 use wire::board::Command;
@@ -14,8 +15,8 @@ use super::{CARD, OTHER, answer_text, by, pairs};
 use crate::endpoints::runners;
 use crate::serve::LOCAL;
 
-/// What a request puts for each part of a path that stands in braces: `local`, and the id of a thing that `local` holds as the test asks, a repository where its policy is that of `with_repositories`; and the app at GitHub, whose secret each front of the tests is given.
-pub(crate) const HELD: [(&str, &str); 8] = [
+/// What a request puts for each part of a path that stands in braces: `local`, and the id of a thing that `local` holds as the test asks, a repository where its policy is that of `with_repositories`, and a token where [`token_held`] kept it; and the app at GitHub, whose secret each front of the tests is given.
+pub(crate) const HELD: [(&str, &str); 9] = [
     ("{org}", LOCAL),
     ("{card}", CARD),
     ("{pool}", "main"),
@@ -23,8 +24,21 @@ pub(crate) const HELD: [(&str, &str); 8] = [
     ("{tag}", "paused"),
     ("{repository}", "core"),
     ("{turn}", "1"),
+    ("{token}", "00000000-0000-4000-8000-0000000000f0"),
     ("{app}", "github"),
 ];
+
+/// Keeps in each organisation that `test` holds the token of [`HELD`], by hand, since the store draws the id of each that it keeps: a live one of a pool `main`, which nobody has the text of.
+pub(crate) async fn token_held(test: &TestDatabase) {
+    test.kept(
+        "INSERT INTO tokens (org, hash, pool, kind, made, ends, id)
+        SELECT id, sha256('held'), 'main', 'pool', now(), now() + interval '90 days',
+            '00000000-0000-4000-8000-0000000000f0'
+        FROM organisations",
+    )
+    .await
+    .unwrap();
+}
 
 /// The body of a delivery that is of no installation (of the forge's app), as GitHub sends one to an app's own address as the address is given.
 const DELIVERY: &str = r#"{"zen":"Keep it logically awesome."}"#;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A token ended by its id, before its time: by whoever it is given to, who asks nobody, or by whoever may end anybody's; once; and refused alike for another's and for none.
+//! A token ended by its id, before its time: by whoever it is given to, who asks nobody, or by whoever may end anybody's; once; and refused alike for another's and for none. And the live ones listed, to whoever may read them all and to anybody else their own.
 
 use std::collections::BTreeMap;
 
@@ -7,12 +7,11 @@ use access_infrastructure::testing::Empty;
 use access_ports::suite::{LONG_AGO, Stores as _};
 use firstorder_access_application::{
     Bearer, DefaultRole, Ended, Failure, KeptToken, Missing, NoBearer, NotEnded, Refused, Step,
-    Store as _, Token, TokenType, actor_of, automation_of, end_token, pool_of,
+    Store as _, Token, TokenEnding, TokenType, actor_of, automation_of, end_token, live_tokens,
+    pool_of,
 };
-use serde_json::json;
-use wire::access::{
-    Caller, OrganisationId, Permission, Role, TokenEnded, TokenId, TokenType as Published,
-};
+use serde_json::{Value, json};
+use wire::access::{Caller, OrganisationId, Permission, Role, TokenEnded, TokenId};
 use wire::board::ActorId;
 
 use crate::given::{actor, organisation, ours};
@@ -22,6 +21,9 @@ use crate::permitted::asker;
 
 /// The automation's own actor.
 const AUTOMATION: u8 = 6;
+
+/// A day, in microseconds.
+const DAY: i64 = 24 * 60 * 60 * 1_000_000;
 
 /// Returns the token of the type `type` whose 32 bytes are each `n`, of the tests' organisation.
 fn made(r#type: TokenType, n: u8) -> Token {
@@ -105,7 +107,7 @@ async fn shown(empty: &Empty, r#type: TokenType, n: u8) -> Result<Bearer, NoBear
 }
 
 /// Returns the payload of the line that says that the token `id` of `type` was ended, whose it was the actor's, or the pool's.
-fn line(id: TokenId, r#type: Published, whose: Result<ActorId, &str>) -> TokenEnded {
+fn line(id: TokenId, r#type: TokenType, whose: Result<ActorId, &str>) -> TokenEnded {
     TokenEnded {
         token: id,
         r#type: r#type.into(),
@@ -114,13 +116,82 @@ fn line(id: TokenId, r#type: Published, whose: Result<ActorId, &str>) -> TokenEn
     }
 }
 
+/// Returns what `caller` of the tests' organisation, whom no policy lists, is told of its live tokens on 2 January 2001, as JSON.
+async fn listed(empty: &Empty, caller: &Caller) -> Value {
+    let (organisation, listed) = (ours(), BTreeMap::new());
+    let asker = asker(&organisation, caller, &listed);
+    let unit = empty.begin_at(&ours(), LONG_AGO + DAY).await.unwrap();
+    let store = empty.store_of(&ours());
+    json!(live_tokens(&store, unit, &asker).await.unwrap())
+}
+
+/// Whoever may read every token of the organisation is listed each live one, whoever it was given to, with its id, its type, whose it is and its two times, and nothing of its text; and anybody else is listed their own alone, with no word of any other.
+///
+/// Scenario: on 1 January 2001 the member who holds no grant is given the laptop's token 1, a member who holds `maintainer` the token 2, the pool `main` the token 3 and an automation the token 4; the member had the token 5 since 30 days before, so that it ends that day. The next day the tokens are listed to the administrator at the page, to their laptop, to the automation, to the member by a laptop and at the page, and to an actor who has none.
+///
+/// Expected behavior:
+/// - the first three are told of the tokens 1 to 4, in the order of their ids, in the fields that this test writes out and no other;
+/// - the member is told both times of the token 1 alone, and the last of none.
+#[tokio::test]
+async fn whoever_may_not_read_every_token_is_listed_their_own_alone() {
+    let empty = people().await;
+    empty.automation_in(&ours(), actor(AUTOMATION)).await;
+    let own = Bearer::Laptop(actor(NOBODY));
+    let bearers = [
+        own.clone(),
+        Bearer::Laptop(actor(EVERY_BOARDS)),
+        Bearer::Pool("main".parse().unwrap()),
+        Bearer::Automation(actor(AUTOMATION)),
+    ];
+    let mut ids = Vec::new();
+    for (n, bearer) in (1..).zip(&bearers) {
+        ids.push(kept_at(&empty, Some(LONG_AGO), n, bearer).await);
+    }
+    kept_at(&empty, Some(LONG_AGO - 30 * DAY), 5, &own).await;
+
+    let itself = Caller::Automation {
+        actor: actor(AUTOMATION),
+    };
+    let every = [
+        listed(&empty, &person(ADMIN)).await,
+        listed(&empty, &laptop(ADMIN)).await,
+        listed(&empty, &itself).await,
+    ];
+    let theirs = [
+        listed(&empty, &laptop(NOBODY)).await,
+        listed(&empty, &person(NOBODY)).await,
+    ];
+    let none = listed(&empty, &laptop(8)).await;
+    empty.remove().await.unwrap();
+
+    let (made, month) = ("2001-01-01T00:00:00Z", "2001-01-31T00:00:00Z");
+    let quarter = "2001-04-01T00:00:00Z";
+    let all = [
+        json!({"id": ids[0], "type": "laptop", "actor": actor(NOBODY), "made": made, "ends": month}),
+        json!({"id": ids[1], "type": "laptop", "actor": actor(EVERY_BOARDS), "made": made, "ends": month}),
+        json!({"id": ids[2], "type": "pool", "pool": "main", "made": made, "ends": quarter}),
+        json!({"id": ids[3], "type": "automation", "actor": actor(AUTOMATION), "made": made, "ends": quarter}),
+    ];
+    let first = json!([all[0]]);
+    let mut all: Vec<(TokenId, Value)> = ids.into_iter().zip(all).collect();
+    all.sort_by_key(|(id, _)| *id);
+    let all: Value = all.into_iter().map(|(_, told)| told).collect();
+    for told in every {
+        assert_eq!(told, all);
+    }
+    for told in theirs {
+        assert_eq!(told, first);
+    }
+    assert_eq!(none, json!([]));
+}
+
 /// A token that was ended signs nobody in from then on, whatever its type, and its bearer's other tokens sign them in still; and the payload of the line that is owed for it says which it was, its type and whose.
 ///
 /// Scenario: the member who holds no grant has the laptops' tokens 1 and 2, the pool `main` the token 3, and an automation the token 4, each kept by the database's clock. Each is shown by a request; the administrator, at the page, ends the tokens 1, 3 and 4, each by its id; and each is shown again.
 ///
 /// Expected behavior:
 /// - each signs its bearer in at first;
-/// - after, the three are refused as ended, and the token 2 signs its person in still;
+/// - after, the three are refused as ended before their time, each when it was, and the token 2 signs its person in still;
 /// - each end is answered with the token, its bearer's, live no more, and with the line that is owed: the token's id, its type, and its actor or its pool.
 #[tokio::test]
 async fn a_token_that_was_ended_signs_nobody_in() {
@@ -139,13 +210,14 @@ async fn a_token_that_was_ended_signs_nobody_in() {
         before.push(shown(&empty, bearer.r#type(), n).await);
     }
 
-    let mut lines = Vec::new();
+    let (mut lines, mut ends) = (Vec::new(), Vec::new());
     for n in [0, 2, 3] {
         let answer = ended(&empty, &person(ADMIN), &ids[n].to_string()).await;
         let (token, owed) = now(answer);
         assert_eq!((token.id, &token.bearer), (ids[n], &bearers[n]));
         assert!(!token.live, "{token:?}");
         lines.push(owed);
+        ends.push(token.ends);
     }
     let mut after = Vec::new();
     for (n, bearer) in (1..).zip(&bearers) {
@@ -155,14 +227,14 @@ async fn a_token_that_was_ended_signs_nobody_in() {
 
     let whose = bearers.clone().map(Ok);
     assert_eq!(before, whose);
-    let over = || Err(NoBearer::Ended);
-    assert_eq!(after, [over(), whose[1].clone(), over(), over()]);
+    let over = |n: usize| Err(NoBearer::Ended(TokenEnding::EndedSooner(ends[n])));
+    assert_eq!(after, [over(0), whose[1].clone(), over(1), over(2)]);
     assert_eq!(
         lines,
         [
-            line(ids[0], Published::Laptop, Ok(actor(NOBODY))),
-            line(ids[2], Published::Pool, Err("main")),
-            line(ids[3], Published::Automation, Ok(actor(AUTOMATION))),
+            line(ids[0], TokenType::Laptop, Ok(actor(NOBODY))),
+            line(ids[2], TokenType::Pool, Err("main")),
+            line(ids[3], TokenType::Automation, Ok(actor(AUTOMATION))),
         ]
     );
 }

@@ -84,7 +84,7 @@ impl Program {
     }
 
     /// Tells `act` over HTTP, at the second after the last unit's, as `said` says it, of the attempt that `claim` hands, by the token `shown`; and returns the status and the JSON that it answers.
-    async fn tells(
+    pub(super) async fn tells(
         &mut self,
         claim: &HandedClaim,
         shown: &str,
@@ -127,7 +127,7 @@ pub(super) fn token_of(claim: &HandedClaim) -> String {
 }
 
 /// Returns the body of a report that the attempt spent `spent` cents, and that its turn does `doing`, where it says that.
-fn report(doing: Option<&str>, spent: u64) -> Value {
+pub(super) fn report(doing: Option<&str>, spent: u64) -> Value {
     let mut report = json!({ "spend": { "usd_micros": spent * 10_000 } });
     if let Some(doing) = doing {
         report["doing"] = json!(doing);

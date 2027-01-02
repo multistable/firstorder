@@ -208,7 +208,7 @@ pub enum Code {
     BudgetOverCeiling,
     /// The piece is already cut, and its card's brief speaks for it now: a plan changes it, or a cut would make its card again.
     PieceAlreadyCut,
-    /// The command could not be decided this time: the store did not answer, as a lock or a connection was not given in time, or the connection went; or a policy was kept after the command was judged and before it was decided. Or a delivery of a forge's was not taken in within the time that one is held for, whether its store was asked or not. The same command, run again, may succeed, and so may the same delivery, sent again; one sent under a key, and a delivery, is kept once at most.
+    /// The command could not be decided this time: the store did not answer, as a lock or a connection was not given in time, or the connection went; or a policy was kept after the command was judged and before it was decided. Or a delivery of a forge's was not taken in within the time that one is held for, whether its store was asked or not; or the body of a request did not arrive whole within the time that one is waited for, and nothing of the request was done. The same command, run again, may succeed, and so may the same delivery, sent again; one sent under a key, and a delivery, is kept once at most.
     Busy,
     /// A delivery is the forge's, and the installation of the program's app that it is for is no organisation's that is active, so nothing of it is kept. The same delivery, sent again once an organisation has that installation, may be kept.
     NoRoute,

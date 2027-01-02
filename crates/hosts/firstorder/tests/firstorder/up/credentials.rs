@@ -5,7 +5,7 @@ use std::fs;
 use std::net::{SocketAddr, TcpListener};
 use std::os::unix::fs::PermissionsExt;
 
-use access_application::{Bearer, Store as _, Token};
+use access_application::{Bearer, Store as _, Token, TokenEnding};
 use access_domain::Email;
 use access_ports::Found;
 use cli::LOG_VARIABLE;
@@ -243,7 +243,10 @@ async fn a_token_that_ended_is_replaced() {
     let kept = live(&found(&test, &after.first).await, ada(&test).await);
     test.remove().await.unwrap();
 
-    assert_eq!(ended, Found::Ended);
+    assert!(
+        matches!(ended, Found::Ended(TokenEnding::RanOut(_))),
+        "{ended:?}"
+    );
     assert!(
         after.first.token != before.first.token,
         "the token is another"
