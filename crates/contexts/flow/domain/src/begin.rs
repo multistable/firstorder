@@ -123,9 +123,12 @@ fn latest(run: &Run, kind: Kind) -> Option<(&SessionNumber, &Session)> {
         .find(|(_, session)| session.kind == Open::Known(kind))
 }
 
-/// Returns the card's first line (of the log) of news that wakes the session that its next turn runs in, as its role gives the kind, where one does: the line that its gathering news, and the turn that it then owes, are owed since.
+/// Returns the card's first line (of the log) of news that wakes the session that its next turn runs in, as its role gives the kind, where one does: the line that its gathering news, and the turn that it then owes, are owed since. None wakes a card that owes a turn again which a stop ended, since that one is owed whatever is said after.
 pub(crate) fn unread<'a>(run: &'a Run, situation: &Situation) -> Option<&'a Wake> {
     let kind = kind_of(run, situation).ok()?;
+    if again(run, kind).is_some() {
+        return None;
+    }
     let (_, session) = latest(run, kind)?;
     let through = session.woken_through()?;
     run.wakes.iter().find(|wake| wake.seq > through)

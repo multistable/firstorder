@@ -130,7 +130,11 @@ fn stop(run: &Run, situation: &Situation) -> Option<Judgement> {
                     .or_else(|| situation.held_by_another())
                     .map(|reason| (reason, None))
                     .or_else(by_a_hold)
-                    .or_else(|| situation.paused().map(|reason| (reason, situation.paused)))
+                    .or_else(|| {
+                        situation
+                            .organisation_paused()
+                            .map(|reason| (reason, situation.organisation_paused))
+                    })
                     .map(|(reason, cause)| Judgement {
                         step: Step::Stop {
                             turn: running.turn,

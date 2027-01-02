@@ -4,13 +4,14 @@
 use std::collections::BTreeMap;
 
 use board_application::{
-    Card, Decision, Declared, Gate as BoardGate, Judging, gate, in_effect, platform_moves_open,
+    Acceptance, Card, Decision, Declared, Gate as BoardGate, Judging, gate, in_effect,
+    platform_moves_open,
 };
 use flow_domain::{Decided, Gate, Situation};
 use wire::board::{Seq, TagAdded, TagId};
 use wire::policy::Stops;
 
-/// Returns the situation of `card` as the board reads it under the policy in force, `judging`: its role, its holder, whether it is closed, the tags that hold its turns, its decision, its word on the gate, the consult that stands on it, and the platform's moves that the board offers on it; with `paused`, the line (of the log) by which its organisation is paused, where it is. None where the policy states no board of the card's.
+/// Returns the situation of `card` as the board reads it under the policy in force, `judging`: its role, its holder, whether it is closed and whether its sign-off is open, the tags that hold its turns, its decision, its word on the gate, the consult that stands on it, and the platform's moves that the board offers on it; with `paused`, the line (of the log) by which its organisation is paused, where it is. None where the policy states no board of the card's.
 pub(super) fn situation(card: &Card, judging: &Judging, paused: Option<Seq>) -> Option<Situation> {
     let boards = gate(card, judging)?;
     let gate = match boards {
@@ -27,8 +28,9 @@ pub(super) fn situation(card: &Card, judging: &Judging, paused: Option<Seq>) -> 
         role: card.role.clone(),
         holder: card.holder.clone(),
         closed: card.closed.is_some(),
+        signoff_open: card.signoff_open(),
         turns_held_by: turns_held_by(&card.tags, &judging.tags),
-        paused,
+        organisation_paused: paused,
         decided,
         gate,
         consult: card.standing_consult(),
@@ -54,6 +56,20 @@ pub(super) fn turns_stopped_by(declared: &BTreeMap<TagId, Declared>) -> Vec<TagI
         .filter(|(_, declared)| stops_turns(declared))
         .map(|(tag, _)| tag.clone())
         .collect()
+}
+
+/// Returns the ids of the tags among `declared`, the policy's, that say that nobody accepts a card that they are in effect on, in the order of their ids.
+pub(super) fn barring_the_yes(declared: &BTreeMap<TagId, Declared>) -> Vec<TagId> {
+    declared
+        .iter()
+        .filter(|(_, declared)| bars_the_yes(declared))
+        .map(|(tag, _)| tag.clone())
+        .collect()
+}
+
+/// Returns whether a tag that is declared as `declared` says that nobody accepts its card.
+pub(super) fn bars_the_yes(declared: &Declared) -> bool {
+    declared.acceptance == Some(Acceptance::Nobody)
 }
 
 /// Returns whether the hold of a tag that is declared as `declared` stops turns.

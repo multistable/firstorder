@@ -221,22 +221,26 @@ fn since_when_is_the_nearest_line_that_makes_it_so() {
     }
 }
 
-/// A card that a person holds, and that a last merge still owes its end, is told as waiting for its sign-off, and for what comes after, where the board does not offer its end: it is open still, and nothing but an open sign-off keeps that end back. Any other is told as taken.
+/// A card that a person holds, whose sign-off is open and that a last merge still owes its end, is told as waiting for that sign-off, and for what comes after, where it is open still. Any other is told as taken.
 ///
-/// Scenario: a person took a card in working 70 seconds after noon, whose pull is found open at 75, and merged at 80, and who moved it into awaiting sign-off at 90. It is asked about in both roles, and where the board offers the move for `last_merged`; so is a card whose pull merged at 65, before they took it; one whose pull is found open alone; and the first again in a role that a newer program wrote.
+/// Scenario: a person took a card in working 70 seconds after noon, whose pull is found open at 75, and merged at 80, and who moved it into awaiting sign-off at 90; its sign-off is open. It is asked about in both roles, and where the board offers the move for `last_merged`; so is a card whose pull merged at 65, before they took it; one whose pull is found open alone; the first again in a role that a newer program wrote; and the first with no open sign-off.
 ///
 /// Expected behavior:
 /// - in working and in awaiting sign-off, it waits for a sign-off, on an engineer, since the merge, at the station of its column, in the sentence that this test writes out;
 /// - offered its end, its next step is owed, since the merge;
 /// - the card that was taken after its merge waits for its sign-off since it was taken;
-/// - the card whose pull is open, and the one in a role that the program does not know, are taken, since they were.
+/// - the card whose pull is open, the one in a role that the program does not know and the one whose sign-off is not open are taken, since they were.
 #[test]
 fn a_held_card_that_merged_is_told_to_wait_for_its_sign_off() {
     let found = |log: Log, s, kind| log.by(Via::Engine, s, pull(kind, 1));
     let opened = || found(took(new()), 75, "pull.opened");
     let merged = || found(opened(), 80, "pull.merged");
     let moves = moved(Role::Working, Role::AwaitingSignoff, Grounds::Own);
-    let held = |log, role| Card::new(log, role).taken();
+    let held = |log, role| {
+        let mut card = Card::new(log, role).taken();
+        card.situation.signoff_open = true;
+        card
+    };
     let first = || held(merged(), Role::Working);
     let stands = [
         first(),
@@ -252,6 +256,8 @@ fn a_held_card_that_merged_is_told_to_wait_for_its_sign_off() {
     ends.situation.offered = vec![into(Role::Done, Code::LastMerged)];
     let mut newer = first();
     newer.situation.role = Open::Unknown(json!("newer"));
+    let mut signed = first();
+    signed.situation.signoff_open = false;
 
     let says = "The card's work has merged, and the card waits for a person's sign-off. An engineer signs it off, and the program then closes it.";
     let waits = |station| {
@@ -265,12 +271,14 @@ fn a_held_card_that_merged_is_told_to_wait_for_its_sign_off() {
         held(before, Role::Working),
         held(opened(), Role::Working),
         newer,
+        signed,
     ];
     assert_eq!(
         others.map(|card| told(&card, NOW)),
         [
             (StateCode::NextStepOwed, line(80, 4)),
             (StateCode::AwaitsSignoff, line(70, 4)),
+            (StateCode::Taken, line(70, 2)),
             (StateCode::Taken, line(70, 2)),
             (StateCode::Taken, line(70, 2)),
         ]
@@ -306,7 +314,7 @@ fn a_closed_card_comes_first_then_a_program_that_stands_still_then_one_that_is_l
 /// Scenario: a card that an agent looked at was taken 70 seconds after noon, declined at 75, and dropped. It is asked about as it stands; where the program fails at it, and where no engine has the lease (of the engine); once it was handed back, at 80; once an agent then told its reporter, and a person took the card again; and one that no agent had looked at, taken, declined and dropped as the first.
 ///
 /// Expected behavior:
-/// - the first is taken, since a person took it, waits on an engineer, and is at no station; while the program is late or stands still, that is told of it, as of an open one;
+/// - the first is taken, since it was dropped, which was the program's next step until then, waits on an engineer, and is at no station; while the program is late or stands still, that is told of it, as of an open one;
 /// - handed back, it owes the telling, since the hand-back, and waits on the program;
 /// - the last two are closed, since they were dropped, and wait on nobody.
 #[test]
@@ -336,7 +344,7 @@ fn a_closed_card_that_a_person_holds_with_its_no_untold_is_told_as_taken() {
     let held = of(looked_at()).taken();
     let why = held.why().unwrap();
     assert_eq!((why.station, why.key), (None, None));
-    let taken = (StateCode::Taken, Some(WaitsOn::Engineer), line(70, 4));
+    let taken = (StateCode::Taken, Some(WaitsOn::Engineer), line(76, 6));
     assert_eq!(whole(&held), taken);
     let mut late = held.clone();
     late.unlogged.failing_since = Some(at(3_000));

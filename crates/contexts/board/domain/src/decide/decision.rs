@@ -3,17 +3,15 @@
 
 use std::num::NonZeroU32;
 
+use wire::Code;
 use wire::access::Caller;
-use wire::board::{
-    Accept, CardAccepted, CardDeclined, CheckState, Decline, Role, SIGNOFF, Subject,
-};
+use wire::board::{Accept, CardAccepted, CardDeclined, Decline, Role};
 use wire::log::Event;
-use wire::{Code, Open};
 
 use super::who::{Refused, Who, may, refuse, words};
 use crate::card::{Card, Decision};
 use crate::given::{Acceptance, Given};
-use crate::moves::{Gate, awaits_yes, said, settled};
+use crate::moves::{Gate, awaits_yes, said};
 use crate::tags::in_effect;
 
 /// The sentence of a move that the card's open sign-off refuses, with `{to}` for the role that it would enter.
@@ -126,7 +124,7 @@ fn past_acceptance(card: &Card, to: Role, gate: Gate) -> Result<(), Refused> {
 
 /// Judges a move into `to` by the card's sign-off: one that the card does not have holds nothing.
 fn past_signoff(card: &Card, to: Role) -> Result<(), Refused> {
-    if signoff(card).is_none_or(settled) {
+    if !card.signoff_open() {
         return Ok(());
     }
     Err(refuse(
@@ -141,14 +139,6 @@ pub(super) const fn accepted(card: &Card) -> bool {
         Decision::Accepted { brief_revision: _ } => true,
         Decision::Awaited | Decision::Declined => false,
     }
-}
-
-/// Returns the state of the card's check [`SIGNOFF`], which is its sign-off's one home. None where the card has no such check.
-pub(super) fn signoff(card: &Card) -> Option<&Open<CheckState>> {
-    let signoff = card.checks.iter().find(|on| {
-        on.set.check.as_str() == SIGNOFF && on.set.subject == Open::Known(Subject::Card)
-    });
-    signoff.map(|on| &on.set.state)
 }
 
 /// Returns the brief's revision that an acceptance or a decline records: the one named, where the card's brief is at it; none where the card has no brief.

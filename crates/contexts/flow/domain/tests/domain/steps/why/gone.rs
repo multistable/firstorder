@@ -66,12 +66,12 @@ fn held_up() -> Vec<(Card, StateCode, Since)> {
             time(1_000),
         ),
         (
-            lapsed(working(building(), leaving(NOW - 100, None)), 1_900),
+            lapsed(working(building(), leaving(NOW - 130, None)), 1_900),
             StateCode::Stopping,
             time(1_900),
         ),
         (
-            working(building(), leaving(NOW - 100, Some(70))),
+            working(building(), leaving(NOW - 130, Some(70))),
             StateCode::Stopping,
             time(70),
         ),
@@ -84,14 +84,14 @@ fn held_up() -> Vec<(Card, StateCode, Since)> {
         (
             working(late, heard(NOW - 900)),
             StateCode::LastNotGone,
-            line(30, 3),
+            line(60, 5),
         ),
     ]
 }
 
-/// A card that waits for an attempt of its to be gone waits on an admin once the attempt's pool is offline, since nothing shows it to be gone until that pool calls again; while the pool calls, it waits on the program.
+/// A card that waits for an attempt of its to be gone waits on an admin once the attempt's pool is offline and nobody has heard of the attempt for as long: what shows it to be gone is a call of its pool that does not name it, a return by its runner (of a pool) or the word of what ran it, and none of them comes. While the pool calls, it waits on the program.
 ///
-/// Scenario: an hour after noon. A build is claimed and was heard of fifteen minutes ago, so that its claim lapses as the engine next looks; one lapsed, and was heard of no more; one lapsed, and was heard of 100 seconds ago; one was asked to go by a stop that only the store has, and one by a stop that the log has too; one's card was taken by a person, so that the turn has to stop; and one, of a turn that ended at its limit, stands while a comment owes the next. Each is asked about where its pool called 119 seconds ago, where it called two minutes ago, and where it has no active runner (of a pool); and once more after two minutes while the organisation is paused.
+/// Scenario: an hour after noon. A build is claimed and was heard of fifteen minutes ago, so that its claim lapses as the engine next looks; one lapsed, and was heard of no more; one lapsed, and was heard of 130 seconds ago; one was asked to go by a stop that only the store has, and one by a stop that the log has too; one's card was taken by a person, so that the turn has to stop; and one, of a turn that ended at its limit, stands while a comment owes the next. Each is asked about where its pool called 119 seconds ago, where it called two minutes ago, and where it has no active runner (of a pool); and once more after two minutes while the organisation is paused.
 ///
 /// Expected behavior:
 /// - while the pool calls, the seven are told as gone quiet, twice, as having to stop, four times, and as an agent before that is not known to be gone, each waiting on the program since what is written beside it;
@@ -109,6 +109,65 @@ fn an_attempt_that_is_waited_out_waits_on_an_admin_once_its_pool_is_offline() {
         assert_eq!(told(&silent), offline(time(NOW - 120)), "{code:?}");
         let never = of_a_pool_heard(&card, None);
         assert_eq!(told(&never), offline(time(20)), "{code:?}");
+    }
+}
+
+/// An attempt that somebody heard of within the last two minutes is never told as one whose pool is offline, whoever heard of it, since what runs it tells of it beside its pool and may be the one that says that it ended: its card waits on the program, as having to stop, or as one whose last agent is not known to be gone.
+///
+/// Scenario: an hour after noon. A build's claim lapsed, one was asked to go by a stop that only the store has, one's card was taken by a person, and one, of a turn that ended at its limit, stands while a comment owes the next. Each was heard of a minute ago, and then 119 seconds ago, while its pool last called two minutes ago, while it called an hour ago, and while it has no active runner (of a pool); the last is asked about once more in a paused organisation, and each where it was heard of two minutes ago.
+///
+/// Expected behavior:
+/// - heard of within two minutes, the first three are told as having to stop, since the lapse, the stop and the taking, and the last as an agent before that is not known to be gone, since the comment; each waits on the program, whenever its pool called and whether or not a pause stands;
+/// - heard of two minutes ago, each is told that the place where agents run is offline, and waits on an admin.
+#[test]
+fn an_attempt_just_heard_of_is_never_told_offline_whoever_heard_of_it() {
+    let late = || {
+        over(Kind::Build, Ending::OverDeadline)
+            .by(Via::Engine, 31, sample("card.handed_on"))
+            .person(60, sample("comment.added"))
+    };
+    let heard_of = |s| {
+        [
+            (
+                lapsed(working(building(), leaving(s, None)), 1_900),
+                StateCode::Stopping,
+                time(1_900),
+            ),
+            (
+                working(building(), leaving(s, Some(70))),
+                StateCode::Stopping,
+                time(70),
+            ),
+            (
+                working(took(building()), heard(s)).taken(),
+                StateCode::Stopping,
+                line(70, 4),
+            ),
+            (
+                working(late(), heard(s)),
+                StateCode::LastNotGone,
+                line(60, 5),
+            ),
+        ]
+    };
+    let silent = [Some(NOW - 120), Some(1), None];
+
+    for (card, code, since) in [NOW - 60, NOW - 119].into_iter().flat_map(heard_of) {
+        for called in silent {
+            let card = of_a_pool_heard(&card, called);
+            let expected = (code, Some(WaitsOn::Program), since);
+            assert_eq!(told(&card), expected, "{called:?}");
+        }
+    }
+    let (last, _, _) = heard_of(NOW - 60).into_iter().next_back().unwrap();
+    let paused = of_a_pool_heard(&last, None).in_a_paused_organisation();
+    let expected = (StateCode::LastNotGone, Some(WaitsOn::Program), line(60, 5));
+    assert_eq!(told(&paused), expected);
+    for (card, _, _) in heard_of(NOW - 120) {
+        for called in silent {
+            let (code, whom, _) = told(&of_a_pool_heard(&card, called));
+            assert_eq!((code, whom), (StateCode::Offline, Some(WaitsOn::Admin)));
+        }
     }
 }
 

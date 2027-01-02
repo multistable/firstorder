@@ -44,7 +44,7 @@ fn offered(code: StateCode) -> Vec<String> {
     actions.iter().flat_map(filled).collect()
 }
 
-/// Returns the commands, each with its arguments, that bring a new card as far as people can to where `code` says that one stands: into a column of its role, into the hands or under the tag that holds it, or to what it asks. No agent works on it, and it is of no type and has no yes, so that the program would tell some of them otherwise. None of a state for which nothing is offered, so that one which comes to be offered a line is asked about on a new card. It names each code, so that one that is added stops the build here.
+/// Returns the commands, each with its arguments, that bring a new card as far as people can to where `code` says that one stands: into a column of its role, into the hands or under the tag that holds it, or to what it asks. No agent works on it, and it is of no type and has no yes but where the code says that it has, so that the program would tell some of them otherwise. None of a state for which nothing is offered, so that one which comes to be offered a line is asked about on a new card. It names each code, so that one that is added stops the build here.
 fn brought(code: StateCode) -> Vec<(&'static str, Value)> {
     let into = |role: &str| ("move", json!({ "to": role }));
     match code {
@@ -58,6 +58,7 @@ fn brought(code: StateCode) -> Vec<(&'static str, Value)> {
         | StateCode::AnotherCalled
         | StateCode::GoneQuiet
         | StateCode::Stopping
+        | StateCode::OrganisationPaused
         | StateCode::DeclineUntold
         | StateCode::Late
         | StateCode::StoodStill
@@ -69,6 +70,7 @@ fn brought(code: StateCode) -> Vec<(&'static str, Value)> {
         StateCode::NobodyAccepts => {
             vec![("tag", json!({ "tag": "barred" })), into("waiting_for_yes")]
         }
+        StateCode::HasItsYes => vec![("accept", json!({ "brief_revision": 1 }))],
         StateCode::AtWork | StateCode::NoYes | StateCode::HandedOn | StateCode::NothingNew => {
             vec![into("working")]
         }
