@@ -120,7 +120,7 @@ export type Turn =
 /** Whose an ask is to answer: a person's, or everyone's. */
 export type Whose = Person | "everyone";
 
-/** What the page has of every ask: its id, when it was put, and, of one that its reader may not answer though their role holds the act, `whose` it is. That one has no press. */
+/** What the page has of every ask: its id, when it was put, and, of one that its reader may not answer, `whose` it is. The answers of that one are off, and it says so (DS-ATTN-001). Of one that is theirs alone, and that their role does not hold, it says nothing. */
 interface Put {
   readonly ask: string;
   readonly asked: string;

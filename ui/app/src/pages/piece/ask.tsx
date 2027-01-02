@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What waits for the reader of a piece's page: the agent's question, or the brief to accept; and the
 // second step of Close.
-import { LinkPress, Off, Preview, PreviewActs } from "firstorder-kit/action";
+import { LinkPress, Preview, PreviewActs } from "firstorder-kit/action";
 import { Ask, Asks } from "firstorder-kit/ask";
 import { LabelledLines } from "firstorder-kit/field";
 import type { ReactNode } from "react";
@@ -19,7 +19,7 @@ import {
   turns,
   writes,
 } from "../../shell/holding.tsx";
-import type { Answer, Done } from "../../shell/port.ts";
+import type { Answer, Done, Off } from "../../shell/port.ts";
 import { between } from "../../shell/when.ts";
 import {
   type ActPlace,
@@ -34,7 +34,7 @@ import {
   namedIn,
   where,
 } from "./drawn.ts";
-import type { Acts, Whose } from "./port.ts";
+import type { Acts } from "./port.ts";
 import { unheld, whoseIs } from "./words.ts";
 
 /** What waits, as it is drawn. */
@@ -48,8 +48,6 @@ interface Waiting {
   /** What its reader is to know of the brief before they say yes to it, where there is something. */
   readonly also?: ReactNode;
   readonly answers: readonly Answer[];
-  /** Whose it is to answer, where its reader may not. */
-  readonly whose: Whose | undefined;
 }
 
 /** Returns what the ask says of the characters that do not show in the brief, with the press that names them there, or takes the names away; nothing where it holds none. */
@@ -71,7 +69,7 @@ function unshown({ port, holding }: Omit<Drawn, "width">): ReactNode {
   );
 }
 
-/** Returns what waits for the reader, or nothing. An answer whose act the port does not give is none of its answers. */
+/** Returns what waits for the reader, or nothing. An answer whose act the port does not give is none of its answers; and each is off where the ask is not the reader's, which comes before what their role holds. */
 function waiting({ port, holding }: Drawn): Waiting | undefined {
   const { piece, acts } = port;
   const { words } = holding.held;
@@ -81,20 +79,21 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
   }
   const at = `ask ${ask.ask}` as const;
   const { asked: since, whose } = ask;
+  const off = (act: keyof Acts, word: string): Off | undefined =>
+    whose === undefined ? unheld(port, act, word) : whoseIs(whose);
   switch (ask.kind) {
     case "question":
       return {
         at,
         wants: whose === undefined ? "Your answer" : "An answer",
         since,
-        whose,
         says: namedIn(ask.question),
         answers: ask.options.flatMap(({ option, says, recommended }) =>
           where(acts.answer, (answer) => ({
             word: says,
             look: recommended ? "person" : "quiet",
             press: takes(holding, at, { named: says, send: () => answer(option), leaves }),
-            off: unheld(port, "answer", "answer"),
+            off: off("answer", "answer"),
           })),
         ),
       };
@@ -103,7 +102,6 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
         at,
         wants: whose === undefined ? "Your acceptance" : "An acceptance",
         since,
-        whose,
         says: namedIn(ask.why),
         also: unshown({ port, holding }),
         answers: [
@@ -111,7 +109,7 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
             word: "Accept",
             look: "person",
             press: takes(holding, at, { named: "accept", send, leaves }),
-            off: unheld(port, "accept", "accept"),
+            off: off("accept", "accept"),
           })),
           ...where(acts.askForChanges, (change) => ({
             word: "Ask for changes",
@@ -122,18 +120,15 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
               spent: { words: "" },
               leaves,
             }),
-            off: unheld(port, "askForChanges", "ask for changes"),
+            off: off("askForChanges", "ask for changes"),
           })),
         ],
       };
   }
 }
 
-/** Returns what stands at the end of what waits: its answers, or whose it is to answer; and nothing of one that takes no answer here. */
-function endOf({ at, answers, whose }: Waiting, { port, width, holding }: Drawn): ReactNode {
-  if (whose !== undefined) {
-    return <Off why={whoseIs(whose)}>{null}</Off>;
-  }
+/** Returns what stands at the end of what waits, its answers; and nothing of one that takes no answer here. */
+function endOf({ at, answers }: Waiting, { port, width, holding }: Drawn): ReactNode {
   return answers.length === 0 ? null : (
     <Answers
       at={at}

@@ -59,7 +59,7 @@ export function actsOf(
       () => accept(yes?.brief ?? revisionOf(card), { expect: (yes ?? card).revision }),
     ],
     // no command asks for a brief to be changed: the words are a comment, which its agent reads
-    askForChanges: [held("card.comment"), comment],
+    askForChanges: [held("card.comment") && ask?.whose === undefined, comment],
     pause: [held("card.pause"), pause],
     resume: [
       held("card.pause"),

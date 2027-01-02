@@ -40,11 +40,8 @@ export function takenBy({ card, why }: PieceRead): readonly Sent[] {
 /** The codes by which the server says that a piece has no yes: it waits for one, or was let go on with none. */
 const NO_YES: readonly KnownStateCode[] = ["awaits_yes", "no_yes"];
 
-/** Returns the acts that answer the ask which the page draws, where that is the reader's to answer. Where nothing at all is asked, it is the yes, if the server says that the piece has none; beside an open ask that the page does not draw there is no such yes, since the ask comes first. */
+/** Returns the acts that answer the ask which the page draws, whosever that is to answer. Where nothing at all is asked, it is the yes, if the server says that the piece has none; beside an open ask that the page does not draw there is no such yes, since the ask comes first. */
 export function answersOf({ asks, why }: PieceRead, ask: Asking | undefined): readonly Sent[] {
-  if (ask?.whose !== undefined) {
-    return [];
-  }
   switch (ask?.kind) {
     case "question":
       return ["answer"];
@@ -98,7 +95,7 @@ export function yesOf(
   const { card } = read;
   const at = ask === undefined ? "head" : `ask ${ask.ask}`;
   const now = { card: card.id, revision: card.revision, brief: revisionOf(card) };
-  const offered = answersOf(read, ask).includes("accept") ? [at] : [];
+  const isOffered = ask?.whose === undefined && answersOf(read, ask).includes("accept");
   const as = (places: readonly string[]): AskedIn => new Map(places.map((one) => [one, now]));
-  return shown(as(offered), as(owedTo(read))).get(at);
+  return shown(as(isOffered ? [at] : []), as(owedTo(read))).get(at);
 }
