@@ -4,10 +4,11 @@
 use std::sync::Mutex;
 
 use flow_application::{Attempt, Attempts, KeptAttempt, LeaseNumber, OfferTo, Store as _};
+use flow_domain::Queued;
 use flow_infrastructure::PostgresAttempts;
 use flow_ports::{Failure, KeptOffer};
 use wire::Time;
-use wire::board::{CardId, Seq};
+use wire::board::{CardId, Priority, Seq};
 use wire::flow::{AttemptRef, SignedOrder, TurnNumber, WorkOrder};
 
 use super::{Both, at, card, offered, order, stopped};
@@ -47,9 +48,19 @@ impl Attempts for Noted {
         unit: Unit,
         order: &WorkOrder,
         at: Time,
+        queued: Queued,
     ) -> Result<Option<Unit>, Failure> {
         self.times.lock().unwrap().push(at);
-        self.real.keep_offer(unit, order, at).await
+        self.real.keep_offer(unit, order, at, queued).await
+    }
+
+    async fn keep_priority(
+        &self,
+        unit: Unit,
+        attempt: AttemptRef,
+        priority: Priority,
+    ) -> Result<Unit, Failure> {
+        self.real.keep_priority(unit, attempt, priority).await
     }
 
     async fn offer_of(

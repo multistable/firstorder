@@ -6,20 +6,21 @@ use wire::flow::{SignedOrder, WorkOrder};
 
 use crate::suite::Stores;
 use crate::suite::given::{
-    ORGANISATION, active, at, by_token, card, case, engine, keep, offer, order, organisation,
-    pool_id, ready, runner, signed, sure, turn,
+    ORGANISATION, active, at, by_token, card, case, engine, found, keep, offer, order,
+    organisation, pool_id, queued, ready, runner, signed, sure, turn,
 };
 use crate::{Attempts, ClaimedOrder, KeptOffer, Pools};
 
 /// The pool that the suite's work orders name.
 const POOL: &str = "default";
 
-/// Returns `order`'s offer (of an attempt) as the store keeps it, offered at 1 s, and signed where `by` is a signature of it.
+/// Returns `order`'s offer (of an attempt) as the store keeps it, offered at 1 s, when its turn asked, its card of no priority, and signed where `by` is a signature of it.
 fn kept(order: &WorkOrder, by: Option<&SignedOrder>) -> KeptOffer {
     KeptOffer {
         order: order.clone(),
         text: signed(order).text,
         offered: at(1, 0),
+        queued: queued(0, at(1, 0)),
         is_signed: by.is_some(),
     }
 }
@@ -32,8 +33,7 @@ async fn handed<S: Stores>(stores: &S) -> (bool, Vec<ClaimedOrder>) {
     let unit = stores.begin(at(9, 0)).await;
     let (unit, _) = sure(pools.lock_pool(unit, &pool.id).await, "lock_pool");
     let (unit, _) = sure(pools.lock_claims(unit, &pool.id).await, "lock_claims");
-    let found = pools.lock_offers(unit, &pool.id, pool.slots).await;
-    let (mut unit, found) = sure(found, "lock_offers");
+    let (mut unit, found) = found(&pools, unit, &pool.id, pool.slots).await;
     let mut orders = Vec::new();
     for attempt in found {
         let claim = pools.keep_claim(unit, &pool.id, attempt, &one, at(9, 0));
@@ -126,7 +126,8 @@ pub async fn an_order_written_anew_has_no_signature<S: Stores>(stores: &S) {
     let before = offered(stores).await;
     let unit = ready(stores, &ours, at(5, 0), number, card(1)).await;
     let removed = attempts.remove_offer(unit, card(1), first.turn).await;
-    let written = attempts.keep_offer(sure(removed, "remove_offer"), &anew, at(1, 0));
+    let unit = sure(removed, "remove_offer");
+    let written = attempts.keep_offer(unit, &anew, at(1, 0), queued(0, at(1, 0)));
     let unit = sure(written.await, "keep_offer").ok_or("kept already");
     let read = attempts.offer_of(sure(unit, "keep_offer"), card(1)).await;
     let (unit, within) = sure(read, "offer_of");

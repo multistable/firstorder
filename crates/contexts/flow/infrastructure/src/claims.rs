@@ -2,15 +2,16 @@
 //! The statements of the pools' side that read and claim attempts, each but [`could_claim`] in a unit of the board's store of the organisation: [`PostgresPools`](crate::PostgresPools) calls them, once it has checked that the unit is its organisation's.
 
 use flow_domain::{ClaimedAttempt, Listing, Slots};
-use flow_ports::{ClaimedOrder, Failure};
+use flow_ports::{ClaimedOrder, Failure, Queue};
 use pg::{Bound, Transaction};
 use serde_json::Value;
+use uuid::Uuid;
 use wire::flow::{AttemptRef, RunnerId, SignedOrder};
 use wire::object::Id;
 use wire::{Open, Time};
 
 use crate::attempts::{Row, as_kept, named, tied};
-use crate::columns::written;
+use crate::columns::{queued, time, written};
 use crate::failures::{of, read};
 use crate::steps::{CLAIMS, POOL};
 
@@ -70,7 +71,41 @@ pub(crate) async fn lock_claims(
     Ok(claimed)
 }
 
-/// Locks in `unit`, until it ends, the offers (of an attempt) that wait for the pool `id` of the organisation `org`, of each kind of session no more than `free` has slots, those that were offered first, and returns them. One that another unit has locked is passed over, and one that its engine has not signed is not found.
+/// Reads in `unit` the offers (of an attempt) that wait for the pool `id` of the organisation `org`, each with what it is ordered by, and the clock, and locks none. One that its engine has not signed is not found.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] where the unit has not locked the pool's claimed attempts; [`Failure::Corrupt`] where a row does not read, or the clock reads past what a time holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn queue(unit: &mut Transaction, org: &str, id: &Id) -> Result<Queue, Failure> {
+    locked(
+        unit,
+        id,
+        "`queue` came in a unit that has not locked the pool's claimed attempts.",
+    )?;
+    // The unit's own time comes after the lock of the organisation's row, so this leaves it
+    // unread.
+    let at = time(unit.clock().await.map_err(read)?)?;
+    let rows = sqlx::query!(
+        r#"SELECT card, turn, attempt, priority,
+            (extract(epoch FROM coalesce(asked_at, offered_at)) * 1000000)::bigint AS "asked!"
+        FROM attempts
+        WHERE org = $1 AND pool = $2 AND runner IS NULL AND signature IS NOT NULL
+        ORDER BY card, turn"#,
+        org,
+        id.as_str()
+    )
+    .fetch_all(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    let mut offers = Vec::new();
+    for row in rows {
+        let attempt = named(row.card, row.turn, row.attempt)?;
+        offers.push((attempt, queued(row.priority, row.asked)?));
+    }
+    Ok(Queue { offers, at })
+}
+
+/// Locks in `unit`, until it ends, those of `order`, offers (of an attempt) that wait for the pool `id` of the organisation `org`, that come first in it, of each kind of session no more than `free` has slots, and returns them. One that another unit has locked, that waits no more or that its engine has not signed is passed over, for the next in the order.
 ///
 /// # Errors
 ///
@@ -80,6 +115,7 @@ pub(crate) async fn lock_offers(
     org: &str,
     id: &Id,
     free: Slots,
+    order: &[AttemptRef],
 ) -> Result<Vec<AttemptRef>, Failure> {
     locked(
         unit,
@@ -87,18 +123,25 @@ pub(crate) async fn lock_offers(
         "`lock_offers` came in a unit that has not locked the pool's claimed attempts.",
     )?;
     step(unit, id)?;
+    let (cards, turns, numbers) = by_column(order);
     let mut offered = Vec::new();
     for (kind, slots) in free.by_kind() {
         if slots == 0 {
             continue;
         }
         let rows = sqlx::query!(
-            "SELECT card, turn, attempt FROM attempts
-            WHERE org = $1 AND pool = $2 AND kind = $3 AND runner IS NULL AND signature IS NOT NULL
-            ORDER BY offered_at, card, turn LIMIT $4 FOR UPDATE SKIP LOCKED",
+            "SELECT attempts.card, attempts.turn, attempts.attempt
+            FROM unnest($4::uuid[], $5::bigint[], $6::bigint[]) WITH ORDINALITY AS named (card, turn, attempt, place)
+            JOIN attempts ON attempts.card = named.card AND attempts.turn = named.turn AND attempts.attempt = named.attempt
+            WHERE attempts.org = $1 AND attempts.pool = $2 AND attempts.kind = $3
+                AND attempts.runner IS NULL AND attempts.signature IS NOT NULL
+            ORDER BY named.place LIMIT $7 FOR UPDATE OF attempts SKIP LOCKED",
             org,
             id.as_str(),
             Open::Known(kind).to_string(),
+            &cards,
+            &turns,
+            &numbers,
             i64::from(slots)
         )
         .fetch_all(unit.connection())
@@ -197,15 +240,7 @@ pub(crate) async fn keep_listed(
         "`keep_listed` came in a unit that has not locked the pool's claimed attempts.",
     )?;
     let at = written(at)?;
-    let cards: Vec<_> = attempts.iter().map(|one| one.card.as_uuid()).collect();
-    let turns: Vec<_> = attempts
-        .iter()
-        .map(|one| i64::from(one.turn.get().get()))
-        .collect();
-    let numbers: Vec<_> = attempts
-        .iter()
-        .map(|one| i64::from(one.attempt.get().get()))
-        .collect();
+    let (cards, turns, numbers) = by_column(attempts);
     let listed = sqlx::query!(
         "UPDATE attempts
         SET listed = true,
@@ -280,6 +315,15 @@ fn step(unit: &mut Transaction, id: &Id) -> Result<(), Failure> {
             "The lock of a pool's claimed attempts, or of its offers, came after a lock or a time that comes after it.",
         )
     })
+}
+
+/// Returns the cards, the turns and the numbers of `attempts`, each in their order, as a statement takes a list of attempts.
+fn by_column(attempts: &[AttemptRef]) -> (Vec<Uuid>, Vec<i64>, Vec<i64>) {
+    let columns = attempts.iter().map(|one| {
+        let (turn, number) = (one.turn.get().get(), one.attempt.get().get());
+        (one.card.as_uuid(), i64::from(turn), i64::from(number))
+    });
+    columns.collect()
 }
 
 /// Returns the key by which a unit notes that it locked `attempt` for the pool `id`: the attempt's card, its turn and its number, each of one length, and then the pool's id.

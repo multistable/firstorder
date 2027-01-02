@@ -141,16 +141,24 @@ impl Transaction {
     ///
     /// The [`Failure`] of the first read: where a statement of the transaction failed before it, [`Failure::Reported`] with `25P02`.
     pub async fn time(&mut self) -> Result<i64, Failure> {
+        let time = self.clock().await?;
+        self.time = Some(time);
+        Ok(time)
+    }
+
+    /// Returns what the clock says now, in microseconds since the Unix epoch, and leaves its one time unread, for a caller that judges by the clock before the last of its locks: [`Transaction::time`] then still reads the server's clock as it is once they are held. Where its one time was read, or its database's handle fixed it, that is the answer, and the server is asked nothing.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] of the read, as of [`Transaction::time`].
+    pub async fn clock(&mut self) -> Result<i64, Failure> {
         if let Some(time) = self.time {
             return Ok(time);
         }
-        let time =
-            sqlx::query_scalar("SELECT (extract(epoch FROM clock_timestamp()) * 1000000)::bigint")
-                .fetch_one(self.connection())
-                .await
-                .map_err(|error| Failure::of(&error))?;
-        self.time = Some(time);
-        Ok(time)
+        sqlx::query_scalar("SELECT (extract(epoch FROM clock_timestamp()) * 1000000)::bigint")
+            .fetch_one(self.connection())
+            .await
+            .map_err(|error| Failure::of(&error))
     }
 
     /// Makes it see the database at `isolation`, as Postgres's `SET TRANSACTION ISOLATION LEVEL` says: asked before its first read or write, which is where Postgres takes a level, and refused after it.
