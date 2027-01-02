@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Words on a card: comments, which anyone but an automation may write and only their author edits or withdraws, and notes, which agents write.
+//! Words on a card: comments, which anyone but an automation may write and only their author edits or withdraws; those that pass an agent's held words on, which an engineer alone writes; and notes, which agents write.
 
 use wire::access::Caller;
 use wire::board::{
-    Addressee, Comment, CommentAdded, CommentEdited, CommentWithdrawn, EditComment, Note,
-    NoteAdded, WithdrawComment,
+    Addressee, Comment, CommentAdded, CommentEdited, CommentId, CommentWithdrawn, EditComment,
+    Note, NoteAdded, Pass, WithdrawComment,
 };
 use wire::log::Event;
 use wire::{Code, Open};
@@ -21,12 +21,7 @@ pub(super) fn comment(
     caller: &Caller,
     given: &Given,
 ) -> Result<Vec<Event>, Refused> {
-    if card.comments.contains_key(&command.comment) {
-        return Err(refuse(
-            Code::Duplicate,
-            "The card has a comment of this id already.",
-        ));
-    }
+    new(card, command.comment)?;
     if let Some(reply_to) = command.reply_to
         && !card.comments.contains_key(&reply_to)
     {
@@ -43,12 +38,74 @@ pub(super) fn comment(
         to: Open::Known(to),
         private: private(command.private, to)?,
         held_for: None,
+        passes: None,
         body: command.body.clone(),
     };
     match Keeping::of(Some(card), caller, given) {
         Keeping::AsSent => Ok(vec![Event::CommentAdded(added)]),
         Keeping::Held => held::comment(card, added, given),
     }
+}
+
+/// Decides that an engineer passes a held comment on, as themselves: a comment of their own that names it, for whom they say, or else for whom the agent meant the words; and private as they say, or else where the agent sent the words so, whoever it is for, but for everyone, for whom no words are private. Whether the words are as they were held is said by nothing. A comment that was passed on already, or whose ask was withdrawn, is passed on as any other; its ask is settled as the line folds, where it still waits.
+pub(super) fn pass(card: &Card, command: &Pass, caller: &Caller) -> Result<Vec<Event>, Refused> {
+    may(Who::of(caller), &[Who::Engineer], "pass held words on")?;
+    new(card, command.comment)?;
+    let Some(passed) = card.comments.get(&command.passes) else {
+        return Err(refuse(
+            Code::NoComment,
+            "The card has no comment of the id that it passes on.",
+        ));
+    };
+    let Some(meant) = &passed.held_for else {
+        return Err(refuse(
+            Code::BadRequest,
+            "The comment that it passes on is not held, so there is nothing to pass on: send the words as a comment that passes nothing on.",
+        ));
+    };
+    if passed.standing == Standing::Withdrawn {
+        return Err(refuse(
+            Code::BadRequest,
+            "The comment that it passes on was withdrawn, and words that were taken back are not passed on: send what is still to be said as a comment that passes nothing on.",
+        ));
+    }
+    words(&command.body, "comment")?;
+    let to = match (command.to, &meant.to) {
+        (Some(to), _) => to,
+        (None, Open::Known(to)) => *to,
+        (None, Open::Unknown(_)) => {
+            return Err(refuse(
+                Code::BadRequest,
+                "The words were meant for somebody whom this program does not know: say whom the comment is for.",
+            ));
+        }
+    };
+    let said = match to {
+        Addressee::Everyone => command.private,
+        Addressee::Reporter | Addressee::Engineer | Addressee::DuplicateReporters => {
+            command.private.or(Some(meant.private))
+        }
+    };
+    Ok(vec![Event::CommentAdded(CommentAdded {
+        comment: command.comment,
+        reply_to: None,
+        to: Open::Known(to),
+        private: private(said, to)?,
+        held_for: None,
+        passes: Some(command.passes),
+        body: command.body.clone(),
+    })])
+}
+
+/// Refuses a new comment of the id `comment` where `card` has one.
+fn new(card: &Card, comment: CommentId) -> Result<(), Refused> {
+    if card.comments.contains_key(&comment) {
+        return Err(refuse(
+            Code::Duplicate,
+            "The card has a comment of this id already.",
+        ));
+    }
+    Ok(())
 }
 
 /// Decides a comment's new writing, by its author.
@@ -91,7 +148,7 @@ pub(super) fn withdraw(
 /// Returns the comment that `caller` wrote, while it stands.
 fn own<'card>(
     card: &'card Card,
-    comment: wire::board::CommentId,
+    comment: CommentId,
     caller: &Caller,
 ) -> Result<&'card Written, Refused> {
     let Some(written) = card.comments.get(&comment) else {

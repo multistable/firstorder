@@ -9,8 +9,8 @@ use serde_json::Value;
 
 use crate::board::{
     Accept, Answer, Ask, Assign, Attach, Check, Close, Comment, ConfirmShown, Consult, Create,
-    Decline, Edit, EditComment, HandBack, Link, Move, Note, Pause, Proof, Reopen, Resume, Role,
-    SetOwner, Split, Tag, Take, Unlink, Untag, Waive, Why, WithdrawAsk, WithdrawComment,
+    Decline, Edit, EditComment, HandBack, Link, Move, Note, Pass, Pause, Proof, Reopen, Resume,
+    Role, SetOwner, Split, Tag, Take, Unlink, Untag, Waive, Why, WithdrawAsk, WithdrawComment,
 };
 use crate::open::Grows;
 use crate::sample::Sample;
@@ -49,6 +49,8 @@ pub enum Command {
     EditComment(EditComment),
     /// Withdraws a comment.
     WithdrawComment(WithdrawComment),
+    /// Passes an agent's held words on, by a comment of the caller's own.
+    Pass(Pass),
     /// Notes a step that an agent took, for people to see.
     Note(Note),
     /// Adds a tag to a card.
@@ -101,6 +103,7 @@ impl Command {
         "comment",
         "edit-comment",
         "withdraw-comment",
+        "pass",
         "note",
         "tag",
         "untag",
@@ -162,6 +165,7 @@ impl Sample for Command {
                 .into_iter()
                 .map(Self::WithdrawComment),
         );
+        all.extend(Pass::samples().into_iter().map(Self::Pass));
         all.extend(Note::samples().into_iter().map(Self::Note));
         all.extend(Tag::samples().into_iter().map(Self::Tag));
         all.extend(Untag::samples().into_iter().map(Self::Untag));

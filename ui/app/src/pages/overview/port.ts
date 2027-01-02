@@ -89,7 +89,7 @@ export interface Acts {
   /** Takes over the piece that the ask is about. */
   readonly takeOver: (ask: string) => Done;
   readonly answer: (ask: string, option: string) => Done;
-  /** Passes on what an agent wrote, as it was written. No command does yet. */
+  /** Passes on what an agent wrote, as it was written. This page sends no such call yet. */
   readonly passOn?: (ask: string) => Done;
   /** Opens where the reader writes what is to change, or how a held text is to read. The signed boards draw the press, and none draws what it opens, so the boards' own data alone give it. */
   readonly write?: (ask: string) => void;

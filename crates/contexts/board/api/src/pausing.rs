@@ -34,6 +34,7 @@ pub(crate) fn stopped(command: &Command, refusal: Box<Refusal>) -> Stop {
         | Command::Comment(_)
         | Command::EditComment(_)
         | Command::WithdrawComment(_)
+        | Command::Pass(_)
         | Command::Note(_)
         | Command::Tag(_)
         | Command::Untag(_)

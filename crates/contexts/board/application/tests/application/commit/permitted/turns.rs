@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a turn is told: that another card is not its own, then that its attempt has ended, and only then what the check says of it; what a turn's lines name as their cause; and what a create of a turn's asks and takes of the turn's own card, and what that card's turns began under says of it.
+//! What a turn is told: that another card is not its own, then that its attempt has ended, and only then what the check says of it; what a turn's lines name as their cause, and a comment that passes a held one on; and what a create of a turn's asks and takes of the turn's own card, and what that card's turns began under says of it.
 
 use std::num::NonZeroU32;
 
@@ -19,7 +19,7 @@ use super::hidden::newer_line;
 use super::{Door, command, reporter, turn, written};
 use crate::act::folded;
 use crate::commit::code;
-use crate::given::{asked, caller, card, comment, kept, person, platforms, sent, untaken};
+use crate::given::{asked, caller, card, comment, kept, pass, person, platforms, sent, untaken};
 
 /// Writes on the card 1 that its first two turns started, two investigations that each began under `class`, as the engine does, through `store`, which is run as the platform's database role; and returns the line of each start.
 async fn started_twice(store: &PostgresStore, class: Classification) -> [Seq; 2] {
@@ -92,6 +92,36 @@ async fn a_turns_lines_name_the_line_that_it_began_by() {
     assert_eq!(of_a_person, None);
     let [began_first, began_second] = starts.map(Some);
     assert_eq!(causes, [began_first, began_second, began_second]);
+}
+
+/// A comment that passes a held one on names that one's line as its cause, and so says which turn's words it sends on, each time that the comment is passed on.
+///
+/// Scenario: an engineer creates the card 1, two investigations of which start under restricted data; the second, which is live, comments on the card, and the comment is held. The engineer passes it on, and then passes it on again.
+///
+/// Expected behavior:
+/// - the cause of each of the engineer's two comments is the line of the held comment.
+#[tokio::test]
+async fn a_comment_that_passes_a_held_one_on_is_caused_by_its_line() {
+    let empty = kept(&["main"]).await;
+    let door = Door::on(empty.store(), &["main"]);
+    let store = &door.store;
+    sent(store, card(1), &untaken(1), "create-1").await.unwrap();
+    started_twice(&platforms(&empty), Classification::Restricted).await;
+    let held = door
+        .commits(&second_turn(), card(1), &comment(1, "Read."), "says", None)
+        .await
+        .unwrap();
+
+    let mut causes = Vec::new();
+    for (n, key) in [(2, "passes"), (3, "again")] {
+        sent(store, card(1), &pass(n, 1, "Read."), key)
+            .await
+            .unwrap();
+        causes.push(last_cause(store, 1).await);
+    }
+    empty.remove().await.unwrap();
+
+    assert_eq!(causes, [Some(held.seqs[0]); 2]);
 }
 
 /// Returns the live second turn of the card 1, an investigation's.

@@ -95,7 +95,7 @@ pub use check::{Check, CheckSet, CheckState, CheckWaived, SIGNOFF, Stage, Subjec
 pub use command::{Command, PlatformCommand};
 pub use comment::{
     Addressee, Comment, CommentAdded, CommentEdited, CommentWithdrawn, EditComment, HeldFor, Note,
-    NoteAdded, WithdrawComment,
+    NoteAdded, Pass, WithdrawComment,
 };
 pub use consult::{
     Consult, ConsultAsked, ConsultSettling, ConsultUnanswered, ConsultView, UnansweredWhy,

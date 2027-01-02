@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Cards of one id: a create that another unit beat to a card of the same id runs once more, and finds what the other kept; a split's piece that names a card already, and what comes before that; a split whose card is kept between its read and its lock; a turn's create that waits for a take of the turn's own card; two people who pause one card; and as many splits at once as the store has connections.
+//! Cards of one id: a create that another unit beat to a card of the same id runs once more, and finds what the other kept; a split's piece that names a card already, and what comes before that; a split whose card is kept between its read and its lock; a turn's create that waits for a take of the turn's own card; two people who pause one card, and two who pass one held comment on; and as many splits at once as the store has connections.
 
 use std::num::NonZeroU32;
 use std::sync::Mutex;
@@ -8,10 +8,10 @@ use tokio::task::JoinSet;
 
 use board_ports::Line;
 use firstorder_board_application::Store;
-use wire::access::{Caller, Kind, Role as PersonRole, Turn};
+use wire::access::{Caller, Classification, Kind, Role as PersonRole, Turn};
 use wire::board::{
-    ActorId, CardCreated, CardTaken, Command, Holder, Move, Pause, Piece, Resume, Role, Split,
-    TagAdded, Via,
+    ActorId, CardCreated, CardTaken, Command, CommentAdded, Holder, Move, Pause, Piece, Resume,
+    Role, Split, TagAdded, Via,
 };
 use wire::flow::TurnNumber;
 use wire::log::Event;
@@ -19,8 +19,8 @@ use wire::{Code, Open, Sample};
 
 use crate::commit::code;
 use crate::given::{
-    board, caller, card, commit, create, head, judging, kept, key, paused_tag, person, sent,
-    untaken,
+    Granted, board, caller, card, comment, comment_id, commit, create, head, judging, kept, key,
+    pass, paused_tag, person, sent, untaken, viewed,
 };
 use crate::twisted::{Twist, Twisted};
 
@@ -313,6 +313,67 @@ async fn two_people_who_pause_a_card_at_one_moment_are_both_kept() {
     };
     assert_eq!(by, [other, person()]);
     assert_eq!(code(&refused), Some(Code::PersonOnly));
+}
+
+/// Two engineers who pass one held comment on at one moment are judged one after the other, under the card's lock: neither is refused, and the ask that waited on the comment is settled once, by the first.
+///
+/// Scenario: a person creates the card 1, and an investigation that may read private data comments on it. A unit locks the card, writes that another engineer passed the comment on, and holds before it finishes; the person passes the comment on, and their unit comes to wait for the first's; the first finishes.
+///
+/// Expected behavior:
+/// - the person's comment commits, and the card shows both, each of which names the held comment;
+/// - the ask tells that the other engineer settled it.
+#[tokio::test]
+async fn two_engineers_who_pass_a_comment_on_at_one_moment_are_both_taken() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let mut main = judging(&["main"]);
+    main.may_read.investigate = Classification::Restricted;
+    sent(&store, card(1), &untaken(1), "create-1")
+        .await
+        .unwrap();
+    let investigation = Caller::Turn(Turn {
+        actor: ActorId::numbered(0xd002),
+        kind: Kind::Investigate,
+        card: card(1),
+        number: TurnNumber::FIRST,
+        live: true,
+    });
+    let (words, themselves) = (comment(1, "The customer has none."), caller());
+    let sends = async |by: &Caller, command: &Command, text: &str| {
+        commit(&store, &main, card(1), command, by, &key(text), None).await
+    };
+    sends(&investigation, &words, "held").await.unwrap();
+    let other = ActorId::numbered(0xe015);
+    let unit = store.begin().await.unwrap();
+    let (unit, _) = store.lock(unit, card(1)).await.unwrap();
+    let (unit, _) = store.now(unit).await.unwrap();
+    let passed = Line {
+        event: Event::CommentAdded(CommentAdded {
+            comment: comment_id(2),
+            passes: Some(comment_id(1)),
+            ..CommentAdded::samples().swap_remove(3)
+        }),
+        actor: other,
+        ..created(1, "main", NonZeroU32::MIN)
+    };
+    let (holding, _) = store.append(unit, &[passed]).await.unwrap();
+
+    let again = pass(3, 1, "One customer has none.");
+    let (second, finished) = tokio::join!(sends(&themselves, &again, "second"), async {
+        empty.waiter().await.unwrap();
+        store.finish(holding).await
+    });
+    let by = (&Granted::default(), &main);
+    let view = viewed(&store, by, &card(1).to_string(), &themselves).await;
+    empty.remove().await.unwrap();
+
+    finished.unwrap();
+    assert!(second.is_ok(), "{second:?}");
+    let view = view.unwrap();
+    let named: Vec<_> = view.comments.iter().map(|said| said.passes).collect();
+    assert_eq!(named, [None, Some(comment_id(1)), Some(comment_id(1))]);
+    let settled: Vec<_> = view.asks.iter().map(|ask| ask.settled_by).collect();
+    assert_eq!(settled, [Some(other)]);
 }
 
 /// As many splits as the store has connections, sent at once, each commit: no unit of theirs asks the store for a second connection while it holds its first, which would leave every unit waiting for one.

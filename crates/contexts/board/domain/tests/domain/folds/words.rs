@@ -9,16 +9,17 @@ use wire::Open;
 use wire::access::{Kind, Role as PersonRole};
 use wire::board::{
     Addressee, AskAnswered, AskKind, AskOption, AskPut, AskShown, AskWithdrawn, CommentAdded,
-    CommentEdited, CommentWithdrawn, Need, NoteAdded, OptionKey, Via,
+    CommentEdited, CommentWithdrawn, Need, NoteAdded, OptionKey, Seq, Via,
 };
 use wire::log::{Entry, Event};
 
 use super::{card, fold, later, revision};
 use crate::fixtures::{ada, at, engineer, id, now, person, reporter, turn};
 
-/// Returns ada's comment 30, a reply to comment 29 for everyone, written at the tests' noon through the page, with `body`, at the revision `revision_of`, as `standing` says.
+/// Returns ada's comment 30, a reply to comment 29 for everyone, written by line 2 at the tests' noon through the page, with `body`, at the revision `revision_of`, as `standing` says.
 fn comment(body: &str, revision_of: u32, standing: Standing) -> Comment {
     Comment {
+        line: Seq::new(2).unwrap(),
         author: ada(),
         via: Open::Known(Via::Page),
         at: now(),
@@ -26,6 +27,7 @@ fn comment(body: &str, revision_of: u32, standing: Standing) -> Comment {
         to: Open::Known(Addressee::Everyone),
         private: false,
         held_for: None,
+        passes: None,
         body: body.to_owned(),
         revision: revision(revision_of),
         standing,
@@ -90,7 +92,7 @@ fn ask(shown: Option<wire::Time>, settled: Option<Settled>) -> Ask {
 /// Scenario: ada's line at the page adds comment 30, which replies to comment 29.
 ///
 /// Expected behavior:
-/// - the card holds comment 30: by ada, through the page, at the line's time, replying to 29, with its body, revision 1, standing; at revision 2.
+/// - the card holds comment 30: of the line, by ada, through the page, at the line's time, replying to 29, with its body, revision 1, standing; at revision 2.
 #[test]
 fn comment_added_puts_the_comment_on_the_card_by_the_lines_actor() {
     let added = Event::CommentAdded(CommentAdded {
@@ -99,6 +101,7 @@ fn comment_added_puts_the_comment_on_the_card_by_the_lines_actor() {
         to: Open::Known(Addressee::Everyone),
         private: false,
         held_for: None,
+        passes: None,
         body: "It drops the last line.".to_owned(),
     });
 

@@ -88,6 +88,7 @@ pub fn asked(
         Command::Comment(_) | Command::EditComment(_) | Command::WithdrawComment(_) => {
             Permission::CardComment
         }
+        Command::Pass(_) => Permission::CardPass,
         Command::Note(_) => Permission::CardNote,
         Command::Link(_) | Command::Unlink(_) => Permission::CardLink,
         Command::Attach(_) => Permission::CardAttach,
