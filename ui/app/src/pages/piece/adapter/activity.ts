@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // What happened to a piece, from the lines of the feed about its card. What the boards do not mark is left
 // out: words that are private, or held back, and those of an extension, of an automation and of the program.
-import type { CardView, KnownAddressee } from "firstorder/contracts/card-view";
 import type { FeedItem } from "firstorder/contracts/feed";
 
 import type { Asking, Author, Entry, Standing } from "../port.ts";
 import { type Names, type PieceRead, textOf } from "./read.ts";
-import { isHeldBy, pausesOf } from "./standing.ts";
+import { addressee, isHeldBy, pausesOf } from "./standing.ts";
 
 /** What the entries of a piece are told from. */
 interface From {
@@ -21,18 +20,6 @@ interface Told {
   readonly line: FeedItem;
   readonly at: string;
   readonly actor: string;
-}
-
-/** Returns the actor whom an ask is for, or nothing where it is for more than one. */
-function addressee(card: CardView, to: string): string | undefined {
-  switch (to) {
-    case "reporter" satisfies KnownAddressee:
-      return card.reporter;
-    case "engineer" satisfies KnownAddressee:
-      return card.engineer;
-    default:
-      return undefined;
-  }
 }
 
 /**

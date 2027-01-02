@@ -43,8 +43,8 @@ function take(port: PiecePort, width: Width, words: string, held: Partial<Held> 
  *
  * Expected behavior:
  * - each makes one call, of the act that its word names, with the option or the words that it takes;
- * - each says where it was taken, an answer at its own ask, what its mark is to call it, and what it uses
- *   up once it is done: the words that it sent, or the second step.
+ * - each says where it was taken, an answer at its own ask, what its mark is to call it, which of an answer is its
+ *   own words, and what it uses up once it is done: the words that it sent, or the second step.
  */
 test("each act is its own call of the port", () => {
   const words = "By the ledger's day";
@@ -68,11 +68,11 @@ test("each act is its own call of the port", () => {
     [["takeOver"], ["head", "take over", undefined]],
     [
       ["answer", "settled"],
-      ["ask refunds-day", "answer", undefined],
+      ["ask refunds-day", "By the day they settled", undefined],
     ],
     [
       ["answer", "made"],
-      ["ask refunds-day", "answer", undefined],
+      ["ask refunds-day", "By the day they were made", undefined],
     ],
     [
       ["comment", words],

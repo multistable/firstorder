@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What waits for the reader of a piece's page: the agent's question, or the brief to accept; and the
 // second step of Close.
-import { Preview, PreviewActs } from "firstorder-kit/action";
+import { Off, Preview, PreviewActs } from "firstorder-kit/action";
 import { Ask, Asks } from "firstorder-kit/ask";
 import { LabelledLines } from "firstorder-kit/field";
 import type { ReactNode } from "react";
@@ -21,9 +21,18 @@ import {
 } from "../../shell/holding.tsx";
 import type { Answer, Done } from "../../shell/port.ts";
 import { between } from "../../shell/when.ts";
-import { type ActPlace, askOf, BUTTONS, closingOf, type Drawn, focusOf, where } from "./drawn.ts";
-import type { Acts } from "./port.ts";
-import { unheld } from "./words.ts";
+import {
+  type ActPlace,
+  askOf,
+  brings,
+  BUTTONS,
+  closingOf,
+  type Drawn,
+  focusOf,
+  where,
+} from "./drawn.ts";
+import type { Acts, Whose } from "./port.ts";
+import { unheld, whoseIs } from "./words.ts";
 
 /** What waits, as it is drawn. */
 interface Waiting {
@@ -34,6 +43,8 @@ interface Waiting {
   readonly since: string;
   readonly says: string;
   readonly answers: readonly Answer[];
+  /** Whose it is to answer, where its reader may not. */
+  readonly whose: Whose | undefined;
 }
 
 /** Returns what waits for the reader, or nothing. An answer whose act the port does not give is none of its answers. */
@@ -45,18 +56,20 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
     return undefined;
   }
   const at = `ask ${ask.ask}` as const;
+  const { asked: since, whose } = ask;
   switch (ask.kind) {
     case "question":
       return {
         at,
-        wants: "Your answer",
-        since: ask.asked,
+        wants: whose === undefined ? "Your answer" : "An answer",
+        since,
+        whose,
         says: ask.question,
         answers: ask.options.flatMap(({ option, says, recommended }) =>
           where(acts.answer, (answer) => ({
             word: says,
             look: recommended ? "person" : "quiet",
-            press: takes(holding, at, { named: "answer", send: () => answer(option) }),
+            press: takes(holding, at, { named: says, send: () => answer(option) }),
             off: unheld(port, "answer", "answer"),
           })),
         ),
@@ -64,8 +77,9 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
     case "brief":
       return {
         at,
-        wants: "Your acceptance",
-        since: ask.asked,
+        wants: whose === undefined ? "Your acceptance" : "An acceptance",
+        since,
+        whose,
         says: ask.why,
         answers: [
           ...where(acts.accept, (send) => ({
@@ -89,10 +103,28 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
   }
 }
 
-/** What waits for the reader, where something does. The words of the ask that the page was opened at take the focus as they come, once, and nothing else is done of it. */
+/** Returns what stands at the end of what waits: its answers, or whose it is to answer; and nothing of one that takes no answer here. */
+function endOf({ at, answers, whose }: Waiting, { port, width, holding }: Drawn): ReactNode {
+  if (whose !== undefined) {
+    return <Off why={whoseIs(whose)}>{null}</Off>;
+  }
+  return answers.length === 0 ? null : (
+    <Answers
+      at={at}
+      answers={answers}
+      holding={holding}
+      port={port}
+      again={brings("again")}
+      size={BUTTONS[width]}
+    />
+  );
+}
+
+/** What waits for the reader, where something does. Its words take the focus once, as the page is opened at it, and as its reader has it read again. Nothing else is done of an ask that an address names. */
 export function Waits(drawn: Drawn): ReactNode {
-  const { port, width, holding } = drawn;
+  const { port, holding } = drawn;
   const waits = waiting(drawn);
+  const opened = port.piece.opened === undefined ? undefined : focusOf(holding.held, "ask");
   return waits === undefined ? null : (
     <Asks>
       <Ask
@@ -102,17 +134,9 @@ export function Waits(drawn: Drawn): ReactNode {
         says={waits.says}
         refused={refusedAt(holding, waits.at)}
         over={isOver(holding, waits.at, port)}
-        follows={port.piece.opened === undefined ? undefined : focusOf(holding.held, "ask")}
+        follows={focusOf(holding.held, "again") ?? opened}
       >
-        {waits.answers.length === 0 ? null : (
-          <Answers
-            at={waits.at}
-            answers={waits.answers}
-            holding={holding}
-            port={port}
-            size={BUTTONS[width]}
-          />
-        )}
+        {endOf(waits, drawn)}
       </Ask>
     </Asks>
   );

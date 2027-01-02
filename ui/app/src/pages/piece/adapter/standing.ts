@@ -11,9 +11,10 @@ import type {
   KnownVia,
 } from "firstorder/contracts/card-view";
 import type { KnownStateCode } from "firstorder/contracts/card-why";
+import type { KnownPermission } from "firstorder/contracts/permissions";
 
 import { optionsOf } from "../../../shell/server/calls.ts";
-import type { Asking, Standing } from "../port.ts";
+import type { Asking, Standing, Whose } from "../port.ts";
 import { type PieceRead, textOf } from "./read.ts";
 
 /** Returns whether a card waits for a person's yes. Until it has one it ends by a decline, and the server refuses to close it as not planned. */
@@ -38,31 +39,61 @@ function isFor({ to }: ListedAsk, parts: readonly string[]): boolean {
   }
 }
 
+/** Returns the actor whom an ask is for, or nothing where it is for more than one. */
+export function addressee(card: CardView, to: string): string | undefined {
+  switch (to) {
+    case "reporter" satisfies KnownAddressee:
+      return card.reporter;
+    case "engineer" satisfies KnownAddressee:
+      return card.engineer;
+    default:
+      return undefined;
+  }
+}
+
+/** Returns whose an ask is, of one that the server lets its reader not answer though their role holds the act; and nothing of any other, since what their role does not hold the page says of the press. */
+function whoseOf(
+  { card, names, reader }: PieceRead,
+  { ask, kind, to }: ListedAsk,
+): Whose | undefined {
+  const { holds = [], answers = [] } = card.may ?? {};
+  const asks: KnownPermission =
+    kind === ("acceptance" satisfies KnownAskKind) ? "card.accept" : "card.answer";
+  if (answers.includes(ask) || !holds.includes(asks)) {
+    return undefined;
+  }
+  const whose = addressee(card, to);
+  return whose === undefined ? "everyone" : { name: names.said(whose), you: whose === reader };
+}
+
 /** Returns an ask as the page draws it; nothing for one whose words the reader may not read, or of a kind that no board of a piece draws. */
-function askingOf(listed: ListedAsk): readonly Asking[] {
+function askingOf(read: PieceRead, listed: ListedAsk): readonly Asking[] {
   const { kind = "", ask, asked, question } = listed;
   if (question === undefined) {
     return [];
   }
+  const whose = whoseOf(read, listed);
+  const put = { ask, asked, ...(whose === undefined ? {} : { whose }) };
   switch (kind) {
     case "question" satisfies KnownAskKind:
-      return [{ kind: "question", ask, asked, question, options: optionsOf(listed) }];
+      return [{ kind: "question", ...put, question, options: optionsOf(listed) }];
     case "acceptance" satisfies KnownAskKind:
-      return [{ kind: "brief", ask, asked, why: question }];
+      return [{ kind: "brief", ...put, why: question }];
     default:
       return [];
   }
 }
 
 /** Returns what a piece asks of the reader: each of its open asks that waits for them, those that hold its work up first, and the older before the newer. */
-export function asksOf({ card, asks, reader }: PieceRead): readonly Asking[] {
+export function asksOf(read: PieceRead): readonly Asking[] {
+  const { card, asks, reader } = read;
   const parts = card.people?.find(({ actor }) => actor === reader)?.parts ?? [];
   const holdsUp = ({ ask }: ListedAsk): boolean =>
     card.asks.some((one) => one.ask === ask && one.put?.blocking === true);
   return asks
     .filter((one) => isFor(one, parts))
     .toSorted((one, other) => Number(holdsUp(other)) - Number(holdsUp(one)))
-    .flatMap((one) => askingOf(one));
+    .flatMap((one) => askingOf(read, one));
 }
 
 /** Returns the ask at which the page's address opens it: a question that offers options, or the yes to the brief, where that waits for the reader. */
@@ -121,7 +152,9 @@ function answeredOf({ card: { closed }, lines }: PieceRead): Standing | undefine
 /**
  * Returns whether the ask that the page draws is the very one that the server's sentence is about. Of a card that
  * waits for an answer that is the ask which was put first, whatever it asks, and never one of words that are held,
- * since the server tells of the card as if no such ask were there. Of one that waits for a yes it is the brief's.
+ * since the server tells of the card as if no such ask were there. An ask whose words are kept from the reader counts
+ * too: where one was put before the ask that is drawn, the sentence is about that one, and stays. Of a card that waits
+ * for a yes it is the brief's.
  */
 function isOfThis({ why, asks }: PieceRead, drawn: Asking | undefined): boolean {
   switch (why?.code ?? "") {

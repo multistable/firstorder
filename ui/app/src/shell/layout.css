@@ -9,7 +9,7 @@ body {
 }
 
 /* a page's body under the bar, and the grid of three that a desk lays it out in; a word that is longer
-   than its line breaks there, which no board has, so that no page is wider than its window */
+   than its line breaks there, which no board has, so that no such word makes a page wider than its window */
 .sheet {
   display: flex;
   flex-direction: column;
@@ -28,4 +28,21 @@ body {
 }
 [data-size="phone"] .grid {
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* an answer that is longer than its line, which no board has: it wraps in its button, and at a desk the answers
+   leave their question room. One that stands in one line is drawn as the boards draw it */
+.k-item {
+  grid-template-columns: var(--mark) minmax(0, 1fr) fit-content(70%);
+}
+.k-item-acts .k-button {
+  height: auto;
+  min-width: 0;
+  min-height: var(--control);
+  padding-block: var(--space-4);
+  line-height: calc(1em + var(--space-4));
+  white-space: normal;
+}
+.k-item-acts .k-button--small {
+  min-height: var(--control-small);
 }

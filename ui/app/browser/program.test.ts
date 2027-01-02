@@ -284,8 +284,9 @@ test("whoever is not signed in is brought to the sign-in", async () => {
  * - the page has the piece's title, what it asks for and its question, and comes to say where it stands in the
  *   sentence that the program said of it last;
  * - the comment, and that the piece is paused and by whom, come to it with no press of the reader's;
- * - it has the acts that the piece takes as it then stands, and no answer to the question, which the page does not
- *   give yet; and no More, since it still waits for its yes, and so ends by a no and by no Close;
+ * - it has the acts that the piece takes as it then stands, and the one answer of the question; no Accept, since
+ *   nobody is asked for that and the question comes first; and no More, since it still waits for its yes, and so ends
+ *   by a no and by no Close;
  * - all of it is in the document that was opened, and nothing goes wrong in it.
  */
 test("a piece opens from Overview, and its page follows what happens to it", async () => {
@@ -324,8 +325,45 @@ test("a piece opens from Overview, and its page follows what happens to it", asy
   const found = [...wrong];
   await context.close();
 
-  expect(presses).toEqual(["Resume", "Take over", "Send"]);
+  expect(presses).toEqual(["Resume", "Take over", "Here", "Send"]);
   expect(kept).toBe("yes");
+  expect(found).toEqual([]);
+}, 150_000);
+
+/**
+ * A piece that waits for its yes is accepted from its page by whoever is signed in, and then says so.
+ *
+ * Scenario: a laptop makes a piece, and asks for the yes to its brief. The person who signed in opens its page, and
+ * accepts.
+ *
+ * Expected behavior:
+ * - the ask goes, with no press of the reader's after that, and no Accept is left on the page;
+ * - the program says another thing of the piece than before, and the page says it too;
+ * - nothing goes wrong in the page.
+ */
+test("a piece that waits for its yes is accepted from its page, and then says so", async () => {
+  const wrong: string[] = [];
+  const context = await browser.newContext({ serviceWorkers: "block", storageState: signIn });
+  watched(context, wrong, new Map());
+  const laptop = running.laptop();
+  const piece = await laptop.makes("Sort the stamps", "Say which are left.");
+  await laptop.asks(piece, "acceptance", "Is this brief right?");
+  const before = await laptop.standing(piece);
+  const page = await open(context, `${origin}/pieces/${await laptop.keyOf(piece)}`);
+  const ask = row(page, "Is this brief right?");
+  await ask.waitFor();
+  await page.waitForTimeout(2 * STILL);
+  await ask.getByRole("button", { name: "Accept", exact: true }).click();
+  await ask.waitFor({ state: "detached", ...SHOWN });
+  const after = await laptop.standing(piece);
+  await expect.poll(() => page.locator("main").innerText(), STOOD).toContain(after);
+  const left = await page.getByRole("button", { name: "Accept", exact: true }).count();
+  // read before the close, which ends what the page is asking
+  const found = [...wrong];
+  await context.close();
+
+  expect(after).not.toBe(before);
+  expect(left).toBe(0);
   expect(found).toEqual([]);
 }, 150_000);
 

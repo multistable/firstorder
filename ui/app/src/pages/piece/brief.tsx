@@ -12,10 +12,11 @@ import { askOf, brings, type Drawn, focusOf } from "./drawn.ts";
 export function Brief({ port, holding }: Drawn): ReactNode {
   const { brief } = port.piece;
   const [second, ...others] = brief.rest;
+  const waits = askOf(port.piece)?.kind === "brief" || port.acts.accept !== undefined;
   if (brief.opens === "") {
     return null;
   }
-  if (second === undefined || askOf(port.piece)?.kind === "brief" || holding.held.brief) {
+  if (second === undefined || waits || holding.held.brief) {
     return (
       <>
         <Paragraph id="brief">{brief.opens}</Paragraph>

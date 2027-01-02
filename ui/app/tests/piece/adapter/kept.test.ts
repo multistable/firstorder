@@ -18,7 +18,7 @@ import {
   STOPPED,
   type Why,
 } from "../../helpers/card.ts";
-import { answerOf } from "../../helpers/envelope.ts";
+import { answerOf, wrote } from "../../helpers/envelope.ts";
 import { gone, passes, stands } from "../../helpers/open.ts";
 import { CREDENTIALS, opensPiece } from "../../helpers/read.ts";
 import { serve } from "../../helpers/serve.ts";
@@ -121,7 +121,7 @@ interface Log {
 function answersBy(log: () => Log): Answers {
   return (one) => {
     if (one.to.endsWith("/pause")) {
-      return answerOf({ seqs: [42] });
+      return wrote(5, [42]);
     }
     const { place, card, why } = log();
     return one.to === PLACE

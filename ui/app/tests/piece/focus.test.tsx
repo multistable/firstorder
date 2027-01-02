@@ -9,7 +9,7 @@ import { Body } from "../../src/pages/piece/body.tsx";
 import { opening } from "../../src/pages/piece/drawn.ts";
 import { answered, brief, paused, question, waiting } from "../../src/pages/piece/invented.ts";
 import type { Piece, PiecePort } from "../../src/pages/piece/port.ts";
-import { open, still, without } from "../helpers/piece.tsx";
+import { LATE, open, still, without } from "../helpers/piece.tsx";
 import { pathsOf, takenIn } from "../helpers/presses.ts";
 
 beforeEach(() => {
@@ -95,7 +95,6 @@ test.for(BROUGHT)("%s takes the focus once", async ([, word, port, next, words])
  * - those of the second do not.
  */
 test("the ask that an address names takes the focus once", async () => {
-  const words = "Count the refunds by the day they settled, or by the day they were made?";
   const named = having(question, { opened: question.piece.asks });
   const { now, give } = await open(named, opening());
   const taken = [takenIn(now())];
@@ -104,7 +103,63 @@ test("the ask that an address names takes the focus once", async () => {
   const ever = await open(question, opening());
   taken.push(takenIn(ever.now()));
 
-  expect(taken.map((all) => all.map((one) => one.endsWith(words)))).toEqual([[true], [], []]);
+  expect(taken.map((all) => all.map((one) => one.endsWith(ASKS)))).toEqual([[true], [], []]);
+});
+
+/** What the page of the question says that the agent asks. */
+const ASKS = "Count the refunds by the day they settled, or by the day they were made?";
+
+/** Refuses an answer, since the piece moved on. */
+function late(): Promise<typeof LATE> {
+  return Promise.resolve(LATE);
+}
+
+/**
+ * The words of an ask that its reader has read again take the focus as they come back, once.
+ *
+ * Scenario: an answer is refused, since the piece moved on. The press that stands in the answers' place, and that had
+ * the focus then, is taken, and the page is given its next port, with the question still.
+ *
+ * Expected behavior:
+ * - while the refusal stands in the place of the question nothing takes the focus;
+ * - as the press is taken the question takes it, since the press is gone;
+ * - with the next port nothing does.
+ */
+test("an ask that is read again takes the focus once", async () => {
+  const acts = { ...question.acts, answer: late };
+  const port = { ...question, acts, readAgain: vi.fn<() => void>() };
+  const { now, give, takes } = await open(port);
+  await takes("By the day they settled");
+  const taken = [takenIn(now())];
+  await takes("Read it again");
+  taken.push(takenIn(now()));
+  await give({ ...port });
+  taken.push(takenIn(now()));
+
+  expect(taken.map((all) => all.map((one) => one.endsWith(ASKS)))).toEqual([[], [true], []]);
+});
+
+/**
+ * Accept in the head, and the press that reads the page again once that yes was refused, are one element, so that the
+ * focus stands on it.
+ *
+ * Scenario: the piece that waits to start has none to ask for its yes, and takes one; it is drawn at a desk, and then as
+ * that yes was refused, since the piece moved on.
+ *
+ * Expected behavior:
+ * - the second press stands where the first did, and the first is gone.
+ */
+test("Accept in the head keeps its element as it was refused", () => {
+  const acts = { accept: vi.fn<() => Promise<"done">>(), ...waiting.acts };
+  const port = { ...waiting, acts, readAgain: vi.fn<() => void>() };
+  const refusal = { at: "head", act: "accept", refused: LATE } as const;
+  const words = ["Accept", "Read it again"];
+  const [before, then] = [{}, { refusal }].map((last) =>
+    pathsOf(Body({ port, width: "desk", holding: still({}, last) }), words),
+  );
+
+  expect(before).toHaveLength(1);
+  expect(then).toEqual(before);
 });
 
 /** An act of the second step of Close, and one of the head, as each is on its way. */

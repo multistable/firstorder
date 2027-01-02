@@ -16,7 +16,8 @@ export interface Held {
   readonly brought: Asked["ask"] | undefined;
   /**
    * The asks that stood round the one that the reader answered last, the nearest first, those after it before
-   * those ahead of it, and what gives the focus that it had to the first of them that is still there.
+   * those ahead of it, and what gives the focus that it had to the first of them that is still there. Or the one
+   * ask that they had read again.
    */
   readonly next?: { readonly asks: readonly Asked["ask"][]; readonly follows: Follows };
 }

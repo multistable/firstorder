@@ -12,9 +12,6 @@ function done(): Done {
 
 /** The acts that every open piece takes, none of which does anything. */
 const OPEN = {
-  answer: done,
-  accept: done,
-  askForChanges: done,
   restart: done,
   close: done,
   comment: done,
@@ -22,6 +19,18 @@ const OPEN = {
 
 /** What one takes besides that nobody paused and nobody holds. */
 const FREE: Partial<Acts> = { ...OPEN, pause: done, takeOver: done };
+
+/** Returns what answers the ask of a piece, where it has one. */
+function answering({ asks }: Piece): Partial<Acts> {
+  switch (asks?.kind) {
+    case "question":
+      return { answer: done };
+    case "brief":
+      return { accept: done, askForChanges: done };
+    case undefined:
+      return {};
+  }
+}
 
 /** What a reader may do on each board: all that it offers. */
 const MAY: May = {
@@ -41,7 +50,7 @@ const MAY: May = {
   },
 };
 
-/** Returns the port of a piece that a person reads at an instant, with the acts that it takes as it stands. */
+/** Returns the port of a piece that a person reads at an instant, with the acts that it takes as it stands, and what answers its ask. */
 function port(reader: string, now: string, piece: Piece, acts: Partial<Acts> = FREE): PiecePort {
   return {
     organisation: "Quillmoor",
@@ -52,7 +61,7 @@ function port(reader: string, now: string, piece: Piece, acts: Partial<Acts> = F
     search: () => Promise.resolve([]),
     piece,
     may: MAY,
-    acts,
+    acts: { ...acts, ...answering(piece) },
   };
 }
 

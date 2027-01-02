@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the reader may not do on a piece: how its page draws an act that their role does not hold, and who may take
-// none, or the answer of an ask alone. By which permission each act goes stands in `adapter/given.test.ts`.
+// none, or the answer of an ask alone; and whose an ask is that they may not answer though their role holds that. By
+// which permission each act goes stands in `adapter/given.test.ts`.
 import { afterEach, expect, test, vi } from "vitest";
 
 import { Body } from "../../src/pages/piece/body.tsx";
+import { waits } from "../../src/pages/piece/drawn.ts";
 import {
   answered,
   brief,
@@ -219,31 +221,73 @@ test("whoever a question is put to may answer it, whatever their role holds", as
   expect(port.piece.asks).toMatchObject({ kind: "question", question: "When?" });
 });
 
+/** Returns the words of a page's one ask, what stands at its end in place of its answers, and whether the page is lit by it. */
+function askIn(port: PiecePort): { says: boolean; ends: string[]; presses: number; lit: boolean } {
+  const page = Body({ port, width: "desk", holding: still() });
+  const [body = []] = partsAs(page, "k-item");
+  return {
+    says: body.includes('"When?"'),
+    ends: partsAs(page, "k-item-acts")
+      .flat()
+      .filter((one) => one.startsWith('"')),
+    presses: body.filter((one) => one.startsWith("button ")).length,
+    lit: waits(port.piece),
+  };
+}
+
+/** An ask that the server lets its reader not answer: its kind, whom it is for, and how the page says whose it is. */
+const WHOSE = [
+  ["question", "everyone", "It is everyone's to answer."],
+  ["acceptance", "everyone", "It is everyone's to answer."],
+  ["question", "engineer", "It is yours to answer."],
+] as const;
+
 /**
- * An ask that the reader may not answer is off, though their role holds the permission to answer.
+ * An ask that the reader may not answer, though their role holds the act, has its words, no press, and whose it is.
  *
- * Scenario: a card whose question waits for its engineer, and one whose brief waits for a yes, are read by
- * the engineer, whom the server tells that they may answer another ask of the card's alone.
+ * Scenario: a card whose question or whose brief waits for everyone, and one whose question waits for its engineer, is
+ * read by the engineer, whom the server tells that they may answer another ask of the card's alone: once where their
+ * role holds every act, and once where it holds none that answers.
  *
  * Expected behavior:
- * - both may neither answer nor accept, and may take every other act.
+ * - the first has the ask's words and no press in it, and says whose it is to answer, and nothing of a role; it has
+ *   every other act of the piece, and is not lit, since it waits for somebody else;
+ * - the second has the answers in their places, off, and says that the role does not hold them.
  */
-test("an ask that the reader may not answer is off", async () => {
-  const may = { answers: ["k-9"] };
-  const put = line(2, PEOPLE.agent, "ask.put", { ask: "k-1" });
-  const asked = await read(
-    { ...CARD, role: "needs_person", asks: [ask("k-1", "question", "When?")] },
-    [put],
-    { may },
-  );
-  const wanted = await read(
-    { ...CARD, role: "waiting_for_yes", asks: [ask("k-1", "acceptance", "It is small.")] },
-    [put],
-    { may },
-  );
+test.for(WHOSE)("a %s for %s that is not the reader's to answer", async ([kind, to, says]) => {
+  const card = { ...CARD, asks: [ask("k-1", kind, "When?", { to })] };
+  const lines = [line(2, PEOPLE.agent, "ask.put", { ask: "k-1" })];
+  const held = await read(card, lines, { may: { answers: ["k-9"] } });
+  const unheld = await read(card, lines, { may: { holds: READS, answers: [] } });
 
-  expect([lacks(asked.port), lacks(wanted.port)]).toEqual([
-    ["answer", "accept"],
-    ["answer", "accept"],
-  ]);
+  expect(askIn(held.port)).toEqual({ says: true, ends: [`"${says}"`], presses: 0, lit: false });
+  expect(lacks(held.port)).toEqual([]);
+  expect(Object.keys(held.port.acts).toSorted()).toEqual(["close", "comment", "pause", "takeOver"]);
+  const { ends, presses } = askIn(unheld.port);
+  expect(presses).toBe(2);
+  expect(ends.at(-1)).toContain("Your role, member, does not hold");
+});
+
+/** Returns the piece that asks its reader something, as one whose ask is this person's to answer. */
+function theirs(name: string): PiecePort {
+  const { answer: _answer, ...acts } = question.acts;
+  const { asks, ...piece } = question.piece;
+  const whose = { name, you: false };
+  return { ...question, acts, piece: asks ? { ...piece, asks: { ...asks, whose } } : piece };
+}
+
+/**
+ * An ask that is another person's to answer says so by their name.
+ *
+ * Scenario: the piece that asks its reader something is drawn where that is Mira Okafor's to answer.
+ *
+ * Expected behavior:
+ * - the ask says so in the place of its answers.
+ */
+test("an ask that is another person's says whose it is", () => {
+  expect(askIn(theirs("Mira Okafor"))).toMatchObject({
+    ends: ['"It is Mira Okafor\'s to answer."'],
+    presses: 0,
+    lit: false,
+  });
 });

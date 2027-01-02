@@ -115,23 +115,26 @@ export type Turn =
   /** What ran it was lost, and it waits for another try. */
   | { readonly stands: "lost"; readonly at: string };
 
-/** What a piece asks of its reader. Its `ask` is the ask's id. */
+/** Whose an ask is to answer: a person's, or everyone's. */
+export type Whose = Person | "everyone";
+
+/** What the page has of every ask: its id, when it was put, and, of one that its reader may not answer though their role holds the act, `whose` it is. That one has no press. */
+interface Put {
+  readonly ask: string;
+  readonly asked: string;
+  readonly whose?: Whose;
+}
+
+/** What a piece asks of its reader. */
 export type Asking =
   /** Their answer, which is one of the options. */
-  | {
+  | ({
       readonly kind: "question";
-      readonly ask: string;
-      readonly asked: string;
       readonly question: string;
       readonly options: readonly Option[];
-    }
+    } & Put)
   /** Their yes to its brief, for the reason given. */
-  | {
-      readonly kind: "brief";
-      readonly ask: string;
-      readonly asked: string;
-      readonly why: string;
-    };
+  | ({ readonly kind: "brief"; readonly why: string } & Put);
 
 /** That somebody paused a piece, and when. */
 export interface Pause {
@@ -217,7 +220,7 @@ export interface Check {
 export interface Acts {
   /** Answers the question by one of its options. */
   readonly answer: (option: string) => Done;
-  /** Accepts the brief as it stands. */
+  /** Accepts the brief, as its reader was first shown it: in the ask for that yes, or in the head, where nobody asks for it and the piece has none. */
   readonly accept: () => Done;
   /** Asks for the brief to be changed, in the reader's words. */
   readonly askForChanges: (words: string) => Done;

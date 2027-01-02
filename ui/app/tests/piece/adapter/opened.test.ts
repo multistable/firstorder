@@ -142,6 +142,9 @@ const WHEN = ask("k-2", "question", "When?");
 const RIGHT = ask("k-3", "acceptance", "Is it right?");
 const WHOSE = ask("k-1", "question", "Whose is it?", { to: "reporter" });
 
+/** An ask whose words the server keeps from whoever reads. */
+const { put: _put, ...KEPT } = WHOSE;
+
 /** What a card asks, the oldest first, who reads it and what the server says of it, and how the page is to say that the piece stands: of a board's own piece, or in that sentence. */
 const BESIDE: readonly (readonly [string, readonly AskView[], Beside, Standing])[] = [
   ["the question that it waits for", [WHEN], { why: ASKED }, question.piece.standing],
@@ -159,6 +162,12 @@ const BESIDE: readonly (readonly [string, readonly AskView[], Beside, Standing])
     { why: ASKED },
     { kind: "said", says: ASKED.says },
   ],
+  [
+    "a question, put after one whose words are kept from its reader",
+    [KEPT, WHEN],
+    { why: ASKED },
+    { kind: "said", says: ASKED.says },
+  ],
   ["a question, and waits for a yes", [WHEN], { why: YES }, { kind: "said", says: YES.says }],
   [
     "nothing of whoever reads it",
@@ -173,8 +182,9 @@ const BESIDE: readonly (readonly [string, readonly AskView[], Beside, Standing])
  *
  * Scenario: a card is read that waits for its reader's answer, and for their yes to its brief, which the server says
  * as a card that waits for a yes, or as one whose ask is open; one of which an agent's held words were put first,
- * which the server says nothing of. Then a card that waits for somebody else's answer first; one that asks a question
- * beside a yes that it waits for; and one that is read by somebody whom it asks nothing.
+ * which the server says nothing of. Then a card that waits for somebody else's answer first, whose words the reader
+ * has or not; one that asks a question beside a yes that it waits for; and one that is read by somebody whom it asks
+ * nothing.
  *
  * Expected behavior:
  * - the first four stand as the piece of the signed board stands that draws their ask, with no sentence;
@@ -276,7 +286,7 @@ test.for(NAMES)("the address of %s opens the page as ever", async ([, name, card
  * Expected behavior:
  * - the piece is still said to be paused;
  * - the first sends the answer to the ask that the address names, and the second accepts the brief by its
- *   revision, each once.
+ *   revision, and by the card's, each once.
  */
 test("the answer goes to the ask that the page was opened at", async () => {
   const why = { code: "paused", says: "The card is paused." };
@@ -294,7 +304,7 @@ test("the answer goes to the ask that the page was opened at", async () => {
   );
   expect(sent).toEqual([
     [["POST /v1/orgs/quillmoor/cards/c-28/answer", { ask: "k-1", option: "night" }]],
-    [["POST /v1/orgs/quillmoor/cards/c-28/accept", { brief_revision: 3 }]],
+    [["POST /v1/orgs/quillmoor/cards/c-28/accept?expect=4", { brief_revision: 3 }]],
   ]);
 });
 

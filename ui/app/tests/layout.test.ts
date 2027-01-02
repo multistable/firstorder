@@ -19,7 +19,8 @@ const CANVAS = new URL("../../design-system/canvases/screens/", import.meta.url)
  * The rules that the boards do not write: the first is theirs for every run of facts, and here for every
  * one but that which holds the focus, whose ring it would cut; those after it draw the departures' markup,
  * which no board has; the two after them are of what is off, an act beside one that is not, and a pointer over
- * a field, which no board draws; and the last breaks a word that is longer than its line, which no board has.
+ * a field, which no board draws; the one after breaks a word that is longer than its line, which no board has; and
+ * the last wrap an answer that is, which no board has either.
  */
 const DEPARTURES = [
   "[data-facts]:not(:has(:focus-visible)) { overflow: hidden }",
@@ -31,6 +32,14 @@ const DEPARTURES = [
   ".row:has(> .k-off) { align-items: flex-start }",
   ".k-input:disabled { cursor: not-allowed }",
   ".sheet { overflow-wrap: break-word }",
+  ".k-item { grid-template-columns: var(--mark) minmax(0, 1fr) fit-content(70%) }",
+  ".k-item-acts .k-button { height: auto }",
+  ".k-item-acts .k-button { min-width: 0 }",
+  ".k-item-acts .k-button { min-height: var(--control) }",
+  ".k-item-acts .k-button { padding-block: var(--space-4) }",
+  ".k-item-acts .k-button { line-height: calc(1em + var(--space-4)) }",
+  ".k-item-acts .k-button { white-space: normal }",
+  ".k-item-acts .k-button--small { min-height: var(--control-small) }",
 ];
 
 /** What the boards style that the layout leaves out, by its selector. */
@@ -122,7 +131,8 @@ function styledByBoards(): string[] {
  *
  * Expected behavior:
  * - what the layout says beside the boards is the cut of a run of facts, narrowed, what draws the
- *   departures, how acts and a field that are off look, and that a long word breaks, and nothing else;
+ *   departures, how acts and a field that are off look, and that a long word breaks and a long answer wraps, and
+ *   nothing else;
  * - of each selector that both have, the layout says every declaration of the boards';
  * - the selectors of the boards that the layout has not are the ones that this file lists, each group
  *   with its reason.
@@ -148,13 +158,22 @@ test("the layout says what the signed boards styled for themselves", () => {
  * here in the place of the kit's.
  *
  * Expected behavior:
- * - its rules are those of the document's body, of a page's body and of the grid, and no other.
+ * - its rules are those of the document's body, of a page's body, of the grid and of a long answer, and no other.
  */
-test("the app's own layout holds the page's body and its grid alone", () => {
+test("the app's own layout holds the page's body, its grid and a long answer alone", () => {
   const own = declared(readFileSync(LAYOUT, "utf8").replaceAll(IMPORT, ""));
 
   expect(new Set(own.map((one) => under(one)))).toEqual(
-    new Set(["body", ".sheet", '[data-size="phone"] .sheet', ".grid", '[data-size="phone"] .grid']),
+    new Set([
+      "body",
+      ".sheet",
+      '[data-size="phone"] .sheet',
+      ".grid",
+      '[data-size="phone"] .grid',
+      ".k-item",
+      ".k-item-acts .k-button",
+      ".k-item-acts .k-button--small",
+    ]),
   );
 });
 

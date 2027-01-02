@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The command that each act of a piece's adapter is, the key that it is sent under, and how it ends; and, of
 // the acts of Overview's adapter too, that a kept key is of one revision of the card.
-import type { CardView } from "firstorder/contracts/card-view";
+import type { AskView, CardView } from "firstorder/contracts/card-view";
 import { afterEach, expect, test, vi } from "vitest";
 
 import type { Acts as OverviewActs } from "../../../src/pages/overview/port.ts";
@@ -20,7 +20,7 @@ import {
   REFUSED,
   STOPPED,
 } from "../../helpers/card.ts";
-import { answerOf } from "../../helpers/envelope.ts";
+import { wrote } from "../../helpers/envelope.ts";
 import { opensOverview, opensPiece, read } from "../../helpers/read.ts";
 import { inTurn, serve } from "../../helpers/serve.ts";
 import { askedCard, listed, waiting, working } from "../../helpers/work.ts";
@@ -44,7 +44,10 @@ function ends(acts: readonly Taken[]): Promise<unknown[]> {
   return Promise.all(acts.map((act) => act ?? Promise.resolve()));
 }
 
-/** A card in each of the ways that together take every act of the page's, the first with a question for the reader; what takes each of its acts once, Close twice; and the commands that these are. */
+/** The ask for the yes to a card's brief. */
+const RIGHT = ask("k-3", "acceptance", "It is small.");
+
+/** A card in each of the ways that together take every act of the page's, the first with a question for the reader, and the next with the ask for their yes; what takes each of its acts once, Close twice; and the commands that these are. */
 const TAKES: readonly (readonly [
   CardView,
   (acts: Partial<Acts>) => readonly Taken[],
@@ -54,7 +57,6 @@ const TAKES: readonly (readonly [
     { ...CARD, role: "needs_person", asks: [ask("k-2", "question", "When?")] },
     (acts) => [
       acts.answer?.("night"),
-      acts.accept?.(),
       acts.takeOver?.(),
       acts.close?.("Not needed"),
       acts.close?.(""),
@@ -62,12 +64,16 @@ const TAKES: readonly (readonly [
     ],
     [
       ["answer", { ask: "k-2", option: "night" }],
-      ["accept", { brief_revision: 3 }],
       ["take", {}],
       ["close", { how: "not_planned", words: "Not needed" }],
       ["close", { how: "not_planned" }],
       ["pause", {}],
     ],
+  ],
+  [
+    { ...CARD, asks: [RIGHT] },
+    (acts) => [acts.accept?.()],
+    [["accept?expect=4", { brief_revision: 3 }]],
   ],
   [
     { ...CARD, ...STOPPED },
@@ -86,7 +92,8 @@ const TAKES: readonly (readonly [
  * and with none. Then a comment is written, and changes are asked for.
  *
  * Expected behavior:
- * - each sends its own command about the card, with what it was given, and says that it was done;
+ * - each sends its own command about the card, with what it was given, and says that it was done; a yes says what the
+ *   card is at too;
  * - a comment carries an id of its own, the command's key; each command has a key of its own.
  */
 test("each act is one command of its own", async () => {
@@ -103,7 +110,7 @@ test("each act is one command of its own", async () => {
     );
     sent.push(...asked);
   }
-  const { port, asked } = await read(CARD, [CREATED]);
+  const { port, asked } = await read({ ...CARD, asks: [RIGHT] }, [CREATED]);
   asked.length = 0;
   await port.acts.comment?.("Mind the lag");
   await port.acts.askForChanges?.("Say the undo");
@@ -210,7 +217,7 @@ test("a refusal's facts are given in one line each", async () => {
  */
 test("a command that may be tried again keeps its key", async () => {
   const { port } = await read(CARD, [CREATED]);
-  const asked = serve(inTurn(BUSY, answerOf({}), answerOf({})));
+  const asked = serve(inTurn(BUSY, wrote(5, [40]), wrote(6, [41])));
   const ended = [
     await port.acts.comment?.("Mind the lag"),
     await port.acts.comment?.("Mind the lag"),
@@ -323,10 +330,10 @@ async function unanswered<All>(
   return asked.map(({ to, key }) => [to.split("?")[0], key]);
 }
 
-/** Returns what takes every act of a piece's page, whose card holds this and stands at a revision. */
+/** Returns what takes every act of a piece's page, whose card holds this, and a question where no ask is given, and stands at a revision. */
 function onAPiece(holds: Partial<CardView>) {
   return async (revision: number, send: Send) => {
-    const card = { ...CARD, ...holds, revision, asks: [ask("k-2", "question", "When?")] };
+    const card = { ...CARD, asks: [ask("k-2", "question", "When?")], ...holds, revision };
     const { port } = await read(card, [PUT], { send });
     return unanswered(OF_A_PIECE, port.acts);
   };
@@ -351,16 +358,18 @@ async function onOverview(revision: number, send: Send) {
  * A kept key is of the card at one revision, whatever the act, but for a comment.
  *
  * Scenario: on each page every act that is a command is taken, and nothing answers; on a piece that nobody
- * paused or holds, and on one that somebody did, which together take them all. All is read again with the page's
- * sender, as it was, and they are taken again; then once more, when the cards are two lines further on.
+ * paused or holds, on one that somebody did, and on one that asks for a yes, which together take them all. All is
+ * read again with the page's sender, as it was, and they are taken again; then once more, when the cards are two
+ * lines further on.
  *
  * Expected behavior:
  * - on the cards as they were, each goes under the key that it had;
  * - on the cards as they moved, each is the same command under a key that none had.
  */
 test.for([
-  ["a piece's page", onAPiece({}), 5],
-  ["a piece that is paused, and that a person holds", onAPiece(STOPPED), 5],
+  ["a piece's page", onAPiece({}), 4],
+  ["a piece that is paused, and that a person holds", onAPiece(STOPPED), 4],
+  ["a piece that asks for a yes", onAPiece({ asks: [RIGHT] }), 4],
   ["Overview", onOverview, 4],
 ] as const)("no act of %s goes under a kept key once its card moved", async ([, take, many]) => {
   const send = sender();
@@ -411,9 +420,9 @@ test("a comment keeps its key until a reading shows it", async () => {
 /**
  * A kept key is that of one command: to one card, with all that was sent.
  *
- * Scenario: one page's sender sends an answer, a yes to the brief and a take-over, and nothing answers
- * any of them. The piece is read four times more, and the three are taken on each: as it was, then as
- * another card, with another question, and with another revision of its brief.
+ * Scenario: one page's sender sends an answer, a yes to the brief, each on the piece as it asks for that, and a
+ * take-over, and nothing answers any of them. The piece is read so four times more, and the three are taken on each:
+ * as it was, then as another card, with another question, and with another revision of its brief.
  *
  * Expected behavior:
  * - on the piece as it was, each goes under the key that it kept;
@@ -424,16 +433,16 @@ test("an act on another card, question or revision never goes under a kept key",
   const send = sender();
   const keysOn = async ({ card = "c-28", question = "k-1", revision = 3 }) => {
     const brief = { comment: "m-brief", revision, at: "2026-12-10T09:00:00Z" };
-    const asks = [ask(question, "question", "When?")];
-    const { port } = await read(
-      { ...CARD, id: card, role: "needs_person", brief, asks },
-      [line(8, PEOPLE.agent, "ask.put", { ask: question })],
-      { send },
-    );
+    const asking = async (one: AskView): Promise<Partial<Acts>> => {
+      const { port } = await read({ ...CARD, id: card, brief, asks: [one] }, [CREATED], { send });
+      return port.acts;
+    };
+    const wanted = await asking(RIGHT);
+    const acts = await asking(ask(question, "question", "When?"));
     const asked = serve(() => "nothing");
-    await port.acts.answer?.("night");
-    await port.acts.accept?.();
-    await port.acts.takeOver?.();
+    await acts.answer?.("night");
+    await wanted.accept?.();
+    await acts.takeOver?.();
     const [answer, accept, take] = asked.map(({ key }) => key);
     return { answer, accept, take };
   };

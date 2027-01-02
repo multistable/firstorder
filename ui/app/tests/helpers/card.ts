@@ -15,7 +15,7 @@ import type { CardWhy } from "firstorder/contracts/card-why";
 import type { FeedItem, NamedActor } from "firstorder/contracts/feed";
 import { PERMISSION_VALUES } from "firstorder/contracts/permissions";
 
-import { answerOf, refusalOf } from "./envelope.ts";
+import { answerOf, refusalOf, stale, wrote } from "./envelope.ts";
 
 /** The card's people and its agent, each by their actor's id. Two of the people have one name. */
 export const PEOPLE = {
@@ -225,26 +225,27 @@ function listed({ asks, ...card }: CardView, lines: readonly FeedItem[]): Waitin
     });
 }
 
-/** What the server says beside a card and its lines: who reads, who is `CALLER` where none is given; where the card stands; how many lines a page of the feed has, and whom it names; and what answers a call in place of all this. */
+/** What the server says beside a card and its lines: who reads, who is `CALLER` where none is given; where the card stands; how many lines a page of the feed has, and whom it names; the number of the log's last line; and what answers a call in place of all this. */
 export interface Beside {
   readonly caller?: CallerView;
   readonly why?: Why;
   readonly most?: number;
   readonly named?: readonly NamedActor[];
+  readonly place?: number;
   readonly instead?: (to: string) => object | undefined;
 }
 
-/** Returns what answers a reading of a card with its lines, and every command as done. */
+/** Returns what answers a reading of a card with its lines, and every command as done in one line, the log's last, but one that expects another revision than the card is at. */
 export function reading(
   card: CardView,
   lines: readonly FeedItem[],
-  { caller = CALLER, why = IN_LINE, most = 500, named = [], instead }: Beside = {},
+  { caller = CALLER, why = IN_LINE, most = 500, named = [], place = 40, instead }: Beside = {},
 ): Answers {
   const asks = listed(card, lines);
   const results = new Map<string, object>([
     ["GET /v1/caller", caller],
-    [`${ORG}/asks?limit=1`, { items: [], place: 40 }],
-    [`${ORG}/asks?card=${card.id}`, { items: asks, place: 41 }],
+    [`${ORG}/asks?limit=1`, { items: [], place }],
+    [`${ORG}/asks?card=${card.id}`, { items: asks, place: place + 1 }],
     [`${ORG}/cards/${card.id}/why`, { ...why, since: { at: "2026-12-10T09:00:00Z" } }],
     [`${ORG}/boards/${card.board}`, { id: card.board, spec: { name: "Platform" } }],
   ]);
@@ -260,6 +261,12 @@ export function reading(
       const end = { why: ends, after: after + page.length, people: named };
       return [...page.map((item) => ({ item })), { end }];
     }
-    return answerOf(results.get(to) ?? card);
+    const expected = /\?expect=(\d+)$/u.exec(to)?.[1];
+    if (expected !== undefined && expected !== String(card.revision)) {
+      return stale(card.revision, expected);
+    }
+    return to.startsWith("POST")
+      ? wrote(card.revision + 1, [place], card.id)
+      : answerOf(results.get(to) ?? card);
   };
 }

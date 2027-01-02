@@ -9,9 +9,9 @@ import type { Acts, Asking, NoPiece, Piece, PiecePort } from "./port.ts";
 /** A part takes the size of its buttons at each width with the rest of what it is drawn from. */
 export { BUTTONS } from "../../shell/fit.ts";
 
-/** What the reader had the page bring in last, by a press or by the address that they opened, and what gives that the focus, once: a page that is read again gives it to nothing. */
+/** What the reader had the page bring in last, by a press or by the address that they opened, and what gives that the focus, once: a page that is read again by itself gives it to nothing. An ask comes `again` by the press that reads it again. */
 interface Brought {
-  readonly what: "ask" | "brief" | "earlier";
+  readonly what: "ask" | "again" | "brief" | "earlier";
   readonly follows: Follows;
 }
 
@@ -107,7 +107,8 @@ export function askOf({ opened, asks }: Piece): Asking | undefined {
   return opened ?? asks;
 }
 
-/** Returns whether a piece waits for its reader. */
+/** Returns whether a piece waits for its reader, and not for somebody else to answer what it asks. */
 export function waits(piece: Piece): boolean {
-  return askOf(piece) !== undefined;
+  const ask = askOf(piece);
+  return ask !== undefined && ask.whose === undefined;
 }

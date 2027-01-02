@@ -10,30 +10,39 @@ import {
   does,
   heldUp,
   isAway,
+  isOver,
   meanwhile,
   Presses,
+  reads,
   takes,
   turns,
   unheldAll,
   withReasons,
 } from "../../../shell/holding.tsx";
 import type { Answer } from "../../../shell/port.ts";
-import { BUTTONS, type Drawn, where } from "../drawn.ts";
+import { type ActPlace, askOf, BUTTONS, type Drawn, placesOf, where } from "../drawn.ts";
 import { unheld } from "../words.ts";
 
-/** The acts that say who works on a piece and whether anybody does, in their order, each with its word. */
+/** The yes to a piece, and the acts that say who works on it and whether anybody does, in their order, each with its word. */
 const STEERS = [
+  ["accept", "Accept"],
   ["pause", "Pause"],
   ["resume", "Resume"],
   ["takeOver", "Take over"],
   ["handBack", "Hand back"],
 ] as const;
 
-/** Returns those of them that the port gives, which are those that the piece takes as it stands: buttons at a desk, and the first of the menu on a phone. */
+/** Returns those of them that the port gives, which are those that the piece takes as it stands: buttons at a desk, and the first of the menu on a phone. The yes stands here while nothing is asked, and else in its ask alone. Once it was refused since the piece moved on, the press that reads that again has its place, as an answer's. */
 function actsOf({ port, holding }: Drawn): readonly Answer[] {
-  return STEERS.flatMap(([act, word]) =>
+  const refused = isOver(holding, "head", port) ? holding.refusal.get("head")?.act : undefined;
+  const isAsked = askOf(port.piece) !== undefined;
+  return STEERS.filter(([act]) => act !== "accept" || !isAsked).flatMap(([act, word]) =>
     where(port.acts[act], (send) => {
       const named = word.toLowerCase();
+      const [again] = reads(holding, "head", { port });
+      if (act === "accept" && refused === named && again !== undefined) {
+        return { ...again, name: word };
+      }
       return {
         word,
         look: "quiet",
@@ -43,6 +52,13 @@ function actsOf({ port, holding }: Drawn): readonly Answer[] {
       };
     }),
   );
+}
+
+/** Returns whether the page still takes an act at a place, by the name that its mark had there. */
+export function isGiven(drawn: Drawn, at: ActPlace, act: string): boolean {
+  return at === "head"
+    ? actsOf(drawn).some(({ word }) => word.toLowerCase() === act)
+    : placesOf(drawn).includes(at);
 }
 
 /** Opens nothing, since no signed board draws the step that the act takes first: of Restart, which cannot be undone (DS-KIT-006), and of Reopen, whose reason is written nowhere yet. */
@@ -99,8 +115,8 @@ function More({
       )}
       {menu ? (
         <Menu label="More" wide={width === "desk" && acts.some(({ off }) => off !== undefined)}>
-          {acts.map(({ word, press, off, out = false }, at) => (
-            <MenuAct key={word} at={at} off={because(off)} out={out} onPress={chosen(press)}>
+          {acts.map(({ word, name = word, press, off, out = false }, at) => (
+            <MenuAct key={name} at={at} off={because(off)} out={out} onPress={chosen(press)}>
               {word}
             </MenuAct>
           ))}

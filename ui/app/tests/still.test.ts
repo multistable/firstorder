@@ -125,11 +125,8 @@ test("Read it again is not taken by the second click of the answer that was refu
   const again = (): Promise<void> =>
     does(() => {
       const holding = page.now();
-      const port = { readAgain };
-      press(
-        Answers({ at: "1", of: "c-1", answers: [], holding, port, size: "small" }),
-        "Read it again",
-      );
+      const asks = { at: "1", of: "c-1", answers: [], port: { readAgain }, again: {} };
+      press(Answers({ ...asks, holding, size: "small" }), "Read it again");
     });
   await again();
   expect([page.now().refusal.size, readAgain.mock.calls.length]).toEqual([1, 0]);

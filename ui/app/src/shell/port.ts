@@ -64,6 +64,8 @@ export interface Off {
 /** An answer as a page draws it, or another act: the word on its press, its look and what the press does. The recommended answer is drawn as the person's own. */
 export interface Answer {
   readonly word: string;
+  /** What tells it from those beside it, where that is not its word: two that take turns in one place are one press by it, which keeps the focus. */
+  readonly name?: string;
   readonly look: ButtonLook;
   readonly press: () => void;
   /** Why the reader may not take it, where they may not: it is drawn in its place, off, with this beneath (DS-KIT-002). */

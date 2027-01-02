@@ -21,7 +21,7 @@ import type { Answer, Done, FramePort, Off, Refused } from "./port.ts";
 
 /** An act as a page takes it. */
 export interface Act<Held> {
-  /** What its mark calls it while it is sending, in small letters. */
+  /** What its mark calls it while it is sending: its word in small letters, or an answer's own words. */
   readonly named: string;
   readonly send: () => Done;
   /** What the page holds once the act is done, in place of what the act used up. */
@@ -321,8 +321,8 @@ interface Together {
 
 /** Returns acts as buttons, in the order given, each by its word, and in its place where the reader may not take it, off, or where it cannot be sent, hatched. */
 export function asButtons(acts: readonly Answer[], { size }: Together): readonly ReactElement[] {
-  return acts.map(({ word, look, press, off, out = false }) => (
-    <Button key={word} look={look} size={size} out={out} off={off !== undefined} onPress={press}>
+  return acts.map(({ word, name = word, look, press, off, out = false }) => (
+    <Button key={name} look={look} size={size} out={out} off={off !== undefined} onPress={press}>
       {word}
     </Button>
   ));
@@ -382,17 +382,23 @@ export function isOver<ActPlace extends string>(
   return readAgain !== undefined && MOVED_ON.some((known) => known === refused?.class);
 }
 
-/** Returns the one press that stands in the place of an ask's answers: it reads the page again, and the refusal goes with it. */
-function reads<ActPlace extends string>(
-  { press, change }: Pick<Holding<unknown, ActPlace>, "press" | "change">,
+/** What the press that reads the page again is made from: the page, and what that holds then beside what it held, as what gives the words that come back the focus. */
+interface Reads<Held> {
+  readonly port: Pick<FramePort, "inForce" | "readAgain">;
+  readonly again?: Partial<Held>;
+}
+
+/** Returns the one press that stands in the place of what was refused: it reads the page again, and the refusal goes with it. */
+export function reads<Held, ActPlace extends string>(
+  { press, change }: Pick<Holding<Held, ActPlace>, "press" | "change">,
   at: ActPlace,
-  port: Pick<FramePort, "inForce" | "readAgain">,
+  { port, again = {} }: Reads<Held>,
 ): readonly Answer[] {
-  const again = does({ press }, () => {
-    change({}, at);
+  const look = does({ press }, () => {
+    change(again, at);
     port.readAgain?.(at);
   });
-  return [{ word: "Read it again", look: "quiet", press: again, out: isAway(port) }];
+  return [{ word: "Read it again", look: "quiet", press: look, out: isAway(port) }];
 }
 
 /** Returns why an act, by its word, cannot be taken on a card while another is on its way there; or nothing where none is. */
@@ -427,19 +433,19 @@ function givable(
  * asks are of several cards says which one's it is, `of`: the answers are off while another act on their card is
  * on its way, and those of the other cards are not. None can be sent while the server is out of reach.
  */
-export function Answers<ActPlace extends string>({
+export function Answers<Held, ActPlace extends string>({
   at,
   of,
   answers,
   holding,
   port,
+  again,
   size,
-}: {
+}: Required<Reads<Held>> & {
   readonly at: ActPlace;
   readonly of?: string;
   readonly answers: readonly Answer[];
-  readonly holding: Pick<Holding<unknown, ActPlace>, "sending" | "refusal" | "press" | "change">;
-  readonly port: Pick<FramePort, "inForce" | "readAgain">;
+  readonly holding: Pick<Holding<Held, ActPlace>, "sending" | "refusal" | "press" | "change">;
   readonly size: Size;
 }): ReactNode {
   return (
@@ -447,7 +453,7 @@ export function Answers<ActPlace extends string>({
       <Buttons
         acts={
           isOver(holding, at, port)
-            ? reads(holding, at, port)
+            ? reads(holding, at, { port, again })
             : givable(answers, holding, { port, card: of })
         }
         size={size}

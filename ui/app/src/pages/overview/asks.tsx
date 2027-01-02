@@ -3,7 +3,7 @@
 // answer, the first of them until the reader asks for the rest.
 import { type ButtonLook, LinkPress } from "firstorder-kit/action";
 import { Ask, Asks } from "firstorder-kit/ask";
-import { type Follows, following, Paragraph, SectionHead } from "firstorder-kit/text";
+import { bringing, type Follows, following, Paragraph, SectionHead } from "firstorder-kit/text";
 import type { ReactElement } from "react";
 
 import { Answers, does, isAway, isOver, refusedAt, takes, turns } from "../../shell/holding.tsx";
@@ -72,7 +72,7 @@ function answers(asked: Asked, { asks, port, holding }: Among): readonly Answer[
     }
     case "question":
       return wants.options.flatMap(({ option, says, recommended }) =>
-        taken(says, recommended ? "person" : "quiet", "answer", () => answer(ask, option)),
+        taken(says, recommended ? "person" : "quiet", says, () => answer(ask, option)),
       );
     case "held":
       return [
@@ -85,6 +85,11 @@ function answers(asked: Asked, { asks, port, holding }: Among): readonly Answer[
         ...opens("Edit"),
       ];
   }
+}
+
+/** Returns what the page is to hold as its reader has an ask read again: the ask's words take the focus, since the press for that goes. */
+function lookedAt({ ask }: Asked): Partial<Held> {
+  return { next: { asks: [ask], follows: bringing() }, brought: undefined };
 }
 
 /** One ask with its answers, and with no room for any where it takes none here. */
@@ -120,6 +125,7 @@ function One({
           answers={taken}
           holding={holding}
           port={port}
+          again={lookedAt(asked)}
           size={BUTTONS[width]}
         />
       )}

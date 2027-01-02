@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // What becomes of a comment whose answer was lost, over the page as the app mounts it: from that answer to the reading
 // that shows the comment, by a server that answers in the test and a clock of the test's.
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test } from "vitest";
 
-import { readBy } from "../../../src/pages/piece/adapter/mounted.tsx";
-import { useAgain } from "../../../src/shell/server/again.ts";
 import { type Asked, CARD, comment, CREATED, PEOPLE, reading } from "../../helpers/card.ts";
-import { does, meanwhile, running } from "../../helpers/hook.ts";
+import { does } from "../../helpers/hook.ts";
 import { partsAs } from "../../helpers/markup.ts";
-import { gone, passes, stands } from "../../helpers/open.ts";
-import { useDesk } from "../../helpers/piece.tsx";
-import { taking, write } from "../../helpers/presses.ts";
-import { serve } from "../../helpers/serve.ts";
+import { mounted } from "../../helpers/mounted.ts";
+import { gone, stands } from "../../helpers/open.ts";
+import { write } from "../../helpers/presses.ts";
 
 beforeEach(() => {
   stands();
-  vi.stubGlobal("location", { hash: "", origin: "http://127.0.0.1:1" });
 });
 
 afterEach(() => {
@@ -51,21 +47,9 @@ function isComment({ to }: Asked): boolean {
 /** Mounts the page so, as the app does, and has it read once. */
 async function losing(): Promise<Lossy> {
   let card = CARD;
-  const asked = serve((one) => (isComment(one) ? "nothing" : reading(card, [CREATED])(one)));
-  const again = readBy("PLT-28")(vi.fn<() => void>());
-  const { now } = await running(() => useDesk(useAgain(again)), {});
-  const reads = async (): Promise<void> => {
-    const was = again.shown();
-    await meanwhile(async () => {
-      again.now();
-      while (again.shown() === was || again.shown().facts.piece === undefined) {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- an answer is read before the next call is made
-        await passes(0);
-      }
-    });
-  };
-  await reads();
-  const takes = taking(now);
+  const { asked, now, takes, reads } = await mounted((one) =>
+    isComment(one) ? "nothing" : reading(card, [CREATED])(one),
+  );
   const writes = (words: string): Promise<void> =>
     does(() => {
       write(now(), words);

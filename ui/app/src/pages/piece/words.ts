@@ -4,7 +4,7 @@
 import type { Off } from "../../shell/port.ts";
 import { clock, joined } from "../../shell/when.ts";
 import { askOf } from "./drawn.ts";
-import type { Acts, Author, Entry, Money, Person, Piece, PiecePort, Turn } from "./port.ts";
+import type { Acts, Author, Entry, Money, Person, Piece, PiecePort, Turn, Whose } from "./port.ts";
 
 /** Returns who a person is to the reader: `you`, or their name. */
 export function named({ name, you }: Person): string {
@@ -16,6 +16,14 @@ export function unheld({ may }: PiecePort, act: keyof Acts, word: string): Off |
   const { role, holds } = may;
   const cause = role === undefined ? "No role of yours holds" : `Your role, ${role}, does not hold`;
   return holds[act] === true ? undefined : { cause, act: word };
+}
+
+/** Returns whose an ask is to answer, of one that the reader may not. */
+export function whoseIs(whose: Whose): string {
+  if (whose === "everyone") {
+    return "It is everyone's to answer.";
+  }
+  return whose.you ? "It is yours to answer." : `It is ${whose.name}'s to answer.`;
 }
 
 /** Returns what a piece has spent of what it may, as `$6 of $30`. */
