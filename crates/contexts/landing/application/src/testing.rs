@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The one stand-in for the forge, which the tests of landing and of the parts above it build [`Landing`](crate::Landing) over, and the pulls that they script it with. It keeps the forge's port, as its suite holds every forge to. And the one for the forge's exchange (of a code), which they build [`AppExchange`](crate::AppExchange) over.
+//! The one stand-in for the forge, which the tests of landing and of the parts above it build [`Landing`](crate::Landing) over, and the pulls that they script it with. It keeps the forge's port, as its suite holds every forge to. And the one for the forge's exchange (of a code), which they build [`AppExchange`](crate::AppExchange) over; and the one for what an installation covers, which they build [`AppTokens`](crate::AppTokens) over.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use landing_domain::{InstallationId, OnPull, Said};
-use landing_ports::{Exchange, Failed, Forge, ForgeCode, Owned, Unowned, Unreadable};
+use landing_domain::{
+    AskedRepository, CoveredRepository, ForgeRights, ForgeToken, InstallationId, OnPull, Said,
+    TokenRepositories,
+};
+use landing_ports::{
+    Exchange, Failed, Forge, ForgeCode, ForgeTokens, Owned, Uncovered, Unminted, Unowned,
+    Unreadable, Unrevoked,
+};
+use wire::Time;
 use wire::landing::{
     Account, BranchName, EventName, ForgeFailure, Login, PullFound, PullRef, PullState,
     RepositoryName,
@@ -233,6 +240,81 @@ impl Exchange for ScriptedExchange {
             .get_mut(code.reveal())
             .and_then(VecDeque::pop_front);
         std::future::ready(answer.unwrap_or(Err(Unowned::Lost)))
+    }
+}
+
+/// What a [`ScriptedTokens`] was asked of a repository with: the installation, its account's name, the repository, and the time.
+type AskedOf = (InstallationId, Login, AskedRepository, Time);
+
+/// A stand-in for the forge as the program's app asks it, scripted by its test: it says whether an installation covers each repository as scripted, by the name or the number that it is asked by, and that it is not covered where it is not scripted; and it keeps what it was asked, in order. It mints no token, as a forge that lets the app do nothing else, and takes each that it is to revoke for gone. A clone keeps the same script and the same askings.
+#[derive(Clone, Debug, Default)]
+pub struct ScriptedTokens {
+    /// What it answers of each repository.
+    answers: Arc<Mutex<BTreeMap<AskedRepository, Result<CoveredRepository, Uncovered>>>>,
+    /// What it was asked of each repository with, in order.
+    asked: Arc<Mutex<Vec<AskedOf>>>,
+}
+
+impl ScriptedTokens {
+    /// Scripts the forge to answer `answer` where it is asked of `repository`, in place of what it answered.
+    pub fn script(
+        &self,
+        repository: AskedRepository,
+        answer: Result<CoveredRepository, Uncovered>,
+    ) {
+        self.answers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(repository, answer);
+    }
+
+    /// Returns what it was asked of each repository with, in order.
+    #[must_use]
+    pub fn asked(&self) -> Vec<AskedOf> {
+        self.asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+impl ForgeTokens for ScriptedTokens {
+    fn mint(
+        &self,
+        _installation: InstallationId,
+        _repositories: &TokenRepositories,
+        _rights: ForgeRights,
+        _at: Time,
+    ) -> impl Future<Output = Result<ForgeToken, Unminted>> + Send {
+        std::future::ready(Err(Unminted::NotGiven))
+    }
+
+    fn revoke(
+        &self,
+        _token: &ForgeToken,
+        _at: Time,
+    ) -> impl Future<Output = Result<(), Unrevoked>> + Send {
+        std::future::ready(Ok(()))
+    }
+
+    fn covers(
+        &self,
+        installation: InstallationId,
+        account: &Login,
+        repository: &AskedRepository,
+        at: Time,
+    ) -> impl Future<Output = Result<CoveredRepository, Uncovered>> + Send {
+        self.asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((installation, account.clone(), repository.clone(), at));
+        let answer = self
+            .answers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(repository)
+            .cloned();
+        std::future::ready(answer.unwrap_or(Err(Uncovered::NotCovered)))
     }
 }
 

@@ -11,15 +11,15 @@ use serde_json::{Value, json};
 use super::{answers, app, asked_of, body, key, made_up, mint, reading, revoke, since_made, token};
 
 /// The header of the planted answers' time: 31 December 2026, 12:00:01 UTC.
-const DATE: &str = "date: Thu, 31 Dec 2026 12:00:01 GMT\r\n";
+pub(super) const DATE: &str = "date: Thu, 31 Dec 2026 12:00:01 GMT\r\n";
 
 /// Returns an answer of `status` with `headers`, whose body is a sentence of the forge's.
-fn refusal(status: &str, headers: &str) -> Does {
+pub(super) fn refusal(status: &str, headers: &str) -> Does {
     answers(status, headers, &json!({"message": "planted"}).to_string())
 }
 
 /// Returns the failure of a forge that takes no question until `seconds` past the planted answers' time.
-fn limited(seconds: i64) -> Failed {
+pub(super) fn limited(seconds: i64) -> Failed {
     let until = Timestamp::from_second(1_798_718_401 + seconds).unwrap();
     Failed::Limited {
         until: until.into(),
