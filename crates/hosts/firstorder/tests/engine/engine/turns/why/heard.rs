@@ -3,7 +3,6 @@
 
 use std::num::NonZeroU32;
 
-use wire::board::CardId;
 use wire::flow::{AttemptIs, AttemptNumber, AttemptTold, CardWhy, DoingTold, TurnNumber};
 
 use super::{ADA, GRACE, SILENT};
@@ -23,7 +22,7 @@ const CLAIMED: fn() -> AttemptTold = || AttemptTold {
 
 /// An attempt at work is told beside why its card waits, as its turn host reports it: that it was heard to run at its last report, when it is silent, and since when the turn does what it does. A build's words are told to whoever reads the card; an investigation's, which its policy has held, to whoever reads private words, and to nobody else, who is told all but them.
 ///
-/// Scenario: a card waits for its build and another to be looked at; the engine begins both turns, and the pool claims both. Grace asks why each waits. The turn host of each reports that its turn reads the code, and a second after with nothing of what it does; and Grace, the policy's owner, and Ada, a reporter, each ask why the card waits.
+/// Scenario: a card waits for its build and another to be looked at; the engine begins the turn of each, and the pool claims it, naming the one that it holds already. Grace asks why each waits. The turn host of each reports that its turn reads the code, and a second after with nothing of what it does; and Grace, the policy's owner, and Ada, a reporter, each ask why the card waits.
 ///
 /// Expected behavior:
 /// - once claimed, each is told as claimed, with no time and nothing that its turn does;
@@ -34,15 +33,19 @@ async fn an_attempt_at_work_is_told_as_it_reports_and_its_words_to_whoever_is_sh
     let (both, lease) = begun(2).await;
     let mut program = both.read_by_grace(lease, 1).await;
     let (build, look) = (program.waiting().await, program.created().await);
-    program.advances(build).await;
-    program.advances(look).await;
-    let claims = program.claims(&[]).await.claims;
-    let claim_of = |card: CardId| claims.iter().find(|claim| claim.attempt_ref().card == card);
+    let (mut claims, mut held) = (Vec::new(), Vec::new());
+    for card in [build, look] {
+        program.advances(card).await;
+        // The tests' keys take the token of a call's first claim alone.
+        let claim = program.claims(&held).await.claims.remove(0);
+        held.push(claim.attempt_ref());
+        claims.push((card, claim));
+    }
 
     let mut claimed = Vec::new();
     let mut told = Vec::new();
-    for card in [build, look] {
-        let claim = claim_of(card).unwrap();
+    for (card, claim) in &claims {
+        let card = *card;
         claimed.push(program.why(card).await.attempt);
         for doing in [Some("Reading the code."), None] {
             let (said, token) = (report(doing, 40), token_of(claim));
