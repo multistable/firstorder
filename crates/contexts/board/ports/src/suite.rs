@@ -68,6 +68,7 @@ pub use lookups::{
     a_reader_is_listed_and_counted_the_open_cards_that_they_read_and_no_other,
     a_replay_finds_a_card_whose_kept_links_are_all_gone,
     a_replay_finds_a_link_kept_off_its_cards_lines,
+    a_turn_was_begun_where_its_organisations_log_holds_a_start,
     a_unit_begun_on_a_card_reads_it_and_its_lines_at_one_moment,
     an_address_is_kept_and_found_whatever_its_length_and_its_characters,
     asks_are_listed_by_when_each_was_put_a_page_at_a_time,

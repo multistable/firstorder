@@ -8,8 +8,8 @@ import { boards, parts, changed, wired } from "./helpers/page.ts";
 /**
  * Every field of the signed boards is the kit's.
  *
- * Scenario: the field of a comment is drawn for each of the six pieces that the boards draw, and the
- * field for a reason and the one for an organisation's name, each under its label.
+ * Scenario: the field of a comment is drawn for each of the six pieces that the boards draw, and for one of them
+ * off too; and the field for a reason and the one for an organisation's name, each under its label.
  *
  * Expected behavior:
  * - the kit's fields and the boards' are the same, and neither has one that the other lacks.
@@ -19,6 +19,7 @@ test("every field is drawn as the signed boards draw it", () => {
     ...["INS-12", "PLT-30", "STO-21", "PLT-28", "PLT-32", "STO-19"].map((piece) => (
       <Lines key={piece} label={`Comment on ${piece}`} value="" onChange={changed} />
     )),
+    <Lines key="off" label="Comment on PLT-28" off value="" onChange={changed} />,
     <LabelledLines
       key="why"
       id="close-why"
@@ -49,6 +50,8 @@ test("every line of help is drawn as the signed boards draw it", () => {
       "Your words reach the agent when it resumes.",
       "Your words reach the agent when you hand it back.",
       "Your words reach the agent when it is cleared.",
+      "Your words reach the agent when nothing holds it.",
+      "Your role, member, does not hold comment.",
       "Your words reach the agent before it acts again.",
     ].map((says) => <Help key={says}>{says}</Help>),
   );

@@ -3,8 +3,8 @@
 
 use board_application::{Act, Card, Judging, Store, TurnLine, act, gate, platform_moves_open};
 use flow_domain::{
-    Attempt, Begin, HandedOnFor, JudgedStep, KeptAttempt, Run, Running, Slots, Step, StopLine,
-    Turn, judge_step, limit_line, start_line, stop_line,
+    Attempt, Begin, HandedOnFor, JudgedStep, KeptAttempt, Queued, Run, Running, Slots, Step,
+    StopLine, Turn, judge_step, limit_line, start_line, stop_line,
 };
 use flow_ports::{Attempts, Failure as Flow, OfferTo};
 use wire::Time;
@@ -165,7 +165,10 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A, S> Stepping<'_, B, F, T, E,
             return Ok((unit, Due::At(None), unanswered));
         }
         let attempt = self.named(begin.turn, AttemptNumber::FIRST);
-        let offered = Offered::first(attempt, &begin);
+        let asked = self
+            .run
+            .asked(begin.session, &begin.occasion.into(), self.at);
+        let offered = Offered::first(attempt, &begin, asked);
         let unit = self.offer(unit, pool, offered).await?;
         let may_read = self.judging.may_read.of(begin.kind);
         let line = TurnLine::Started(start_line(&begin, may_read));
@@ -225,7 +228,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A, S> Stepping<'_, B, F, T, E,
         Ok((unit, pool))
     }
 
-    /// Offers `offered` to `pool` in `unit`.
+    /// Offers `offered` to `pool` in `unit`, ordered by the card's priority and by when its turn asked.
     async fn offer(&self, unit: B::Unit, pool: Id, offered: Offered) -> Result<B::Unit, Failure> {
         let EngineParts {
             board,
@@ -240,8 +243,12 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A, S> Stepping<'_, B, F, T, E,
             signatures: _,
         } = self.parts;
         let org = organisation.clone();
+        let queued = Queued {
+            priority: self.card.priority,
+            asked: offered.asked,
+        };
         let order = work_order(org, pool, self.card, self.judging, offered, self.at);
-        match offer(board, attempts, unit, &order).await? {
+        match offer(board, attempts, unit, &order, queued).await? {
             Offering::Offered(unit) => Ok(unit),
             // The unit found no attempt of the card under its lock, so another unit's is kept meanwhile: the next look finds it.
             Offering::Stands => Err(Failure::Flow(Flow::Busy)),

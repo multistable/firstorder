@@ -1,60 +1,90 @@
 // SPDX-License-Identifier: Apache-2.0
-// The adapter of a piece's page: its port, by the calls of the TypeScript client. What the server does
-// not answer yet the caller gives, as `lacking.ts` names it, and the app has none to give: so nothing in
-// the app draws the page by it, and no link leads there.
+// The adapter of a piece's page: its facts and its acts, by the calls of the TypeScript client, and the calls that
+// keep them right. It reads who reads the page, then the card and everything about it. What the server does not say
+// or do yet is absent from the port, and the page draws nothing in its place.
+import * as cards from "firstorder/api/cards";
 import type { Credentials } from "firstorder/send";
-import type { RefusalDrawn } from "firstorder-kit/refusal";
 
-import { type Reading, type Send, unanswered } from "../../../shell/calls.ts";
-import type { PiecePort } from "../port.ts";
-import { actsOf } from "./acts.ts";
+import type { Calls, Kept } from "../../../shell/server/again.ts";
+import {
+  answered,
+  inTime,
+  isOfTheCard,
+  isRefused,
+  type Send,
+  written,
+} from "../../../shell/server/calls.ts";
+import { readFor } from "../../../shell/server/reader.ts";
+import type { NoPiece, PiecePort } from "../port.ts";
+import { actsOf, type Sent } from "./acts.ts";
 import { pieceFrom } from "./facts.ts";
-import type { Lacking } from "./lacking.ts";
-import { mayOf } from "./may.ts";
-import { type PieceRead, readPiece } from "./read.ts";
-import { drawnAsk, openedAsk, standingOf } from "./standing.ts";
+import { readPiece } from "./read.ts";
+import { asksOf, openedAt } from "./standing.ts";
 
-/** Which piece is read, by its key, and when; and the id of the ask that the page's address names, where it names one. */
+/** The facts of the page: its port, but for what it has of its being read again. */
+export type Facts = Omit<PiecePort, keyof Kept> | Omit<NoPiece, keyof Kept>;
+
+/** Which piece a page is of, by its key; and the id of the ask that the page's address names, where it names one. */
 export interface At {
-  readonly org: string;
   readonly piece: string;
   readonly ask?: string | undefined;
-  readonly now: string;
 }
 
-/** Reads a piece, and gives its port, whose acts `send` sends: the page's one sender, the same for each reading. */
-export async function pieceOf(
+/**
+ * Returns the facts of the page while nothing at all is read, and the calls that keep it right, all of them of
+ * one reader. A refusal of the card alone, as of one that is not there, is a fact of the page, and is drawn as the
+ * server wrote it; any other ends the reading, and the page keeps what it has. `send`, the page's one sender, sends
+ * its acts: those that the piece takes as it stands, and `also` these. Once nobody is signed in `leave` is called,
+ * with the organisation whose page it was, where that was ever known. The ask that the address names is looked for
+ * until it is found not to wait for the reader: one that comes to wait for them later comes as any.
+ */
+export function pieceOf(
   credentials: Credentials,
-  { org, piece: key, ask: name, now }: At,
+  { piece: key, ask: named }: At,
   send: Send,
-  lacking: Lacking,
-): Promise<Reading<PiecePort>> {
-  let read: PieceRead | RefusalDrawn;
-  try {
-    read = await readPiece(credentials, org, key);
-  } catch (error) {
-    return { kind: "refused", refused: unanswered(error) };
-  }
-  if (!("card" in read)) {
-    return { kind: "refused", refused: read };
-  }
-  const standing = standingOf(read, lacking);
-  if (standing === undefined) {
-    return { kind: "undrawn" };
-  }
-  const opened = openedAsk(read, name);
-  const ask = opened ?? drawnAsk(read, standing);
-  const { organisation, actor, name: reader = lacking.name(actor) } = read.caller;
-  const { zone } = organisation;
-  const port: PiecePort = {
-    organisation: organisation.name ?? org,
-    reader,
-    zone,
-    now,
-    search: lacking.search,
-    piece: pieceFrom(read, standing, { ask, opened }, lacking),
-    may: mayOf(read, ask, lacking),
-    acts: actsOf(credentials, { org, now, zone, ask }, read, send, lacking),
+  leave: (organisation: string | undefined) => void,
+  also: readonly Sent[] = [],
+): { readonly first: Facts; readonly calls: Omit<Calls<Facts>, "another"> } {
+  const { first, reader, calls } = readFor<Facts>(credentials, leave, (_org, frame) => frame);
+  let name = named;
+  return {
+    first,
+    calls: {
+      ...calls,
+      whole: async () => {
+        const { org, actor, frame } = reader();
+        // where the log stands is asked first, so that what is written while the rest is read is read again
+        const place = await calls.place();
+        if (isRefused(place)) {
+          return { kind: "refused", refused: place };
+        }
+        const card = await answered(inTime(cards.read(credentials, { org, card: key })));
+        if (isRefused(card)) {
+          return { kind: "refused", refused: card };
+        }
+        if (!card.ok) {
+          const refused = written(card);
+          return isOfTheCard(refused)
+            ? { kind: "read", facts: { ...frame, refused }, place }
+            : { kind: "refused", refused };
+        }
+        const read = await answered(readPiece(credentials, { org, actor }, card.result));
+        if (isRefused(read)) {
+          return { kind: "refused", refused: read };
+        }
+        const waiting = asksOf(read);
+        const opened = openedAt(waiting, name);
+        name = opened?.ask;
+        const ask = opened ?? waiting[0];
+        const piece = pieceFrom(read, { asks: waiting[0], opened });
+        const page = { org, zone: frame.zone, ask };
+        const comments = read.card.comments.map(({ comment }) => comment);
+        const facts = { ...frame, piece, comments, ...actsOf(credentials, page, read, send, also) };
+        return { kind: "read", facts, place };
+      },
+      looksAgain: () => {
+        // the page keeps nothing of what it read last
+      },
+    },
   };
-  return { kind: "drawn", port };
 }

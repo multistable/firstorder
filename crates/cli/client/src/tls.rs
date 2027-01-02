@@ -133,7 +133,7 @@ pub(crate) fn uncertified(url: &str, whence: &str) -> Stop {
     )
 }
 
-/// Why what answered over TLS is not believed to be the server, so that no call was sent to it. The same call meets each of these again, until a person mends the server, its address or the machine, so each is `usage`, and ends a pool's runner.
+/// Why what answered over TLS is not believed to be the server, so that no call was sent to it. The same call meets each of these again until something is mended, the server, its address or the machine, by a person or, as a clock is set right, by nobody's hand. So each is `usage`, and ends a pool's runner, which finds as it starts again whether it passed.
 ///
 /// Whatever else fails over TLS says nothing of who answered, and the same call may find the server a moment later, so it is no case of these and stays `away`: a connection that ends within the handshake, a handshake that takes longer than the call may, and every alert but the three of [`Unspoken`](Self::Unspoken) and the one of [`Name`](Self::Name), by one of which a server that is not well, or that is starting, may answer. One more is no case of these either: that a server asks its caller for a certificate of its own, which says nothing of whether the server is believed.
 #[derive(Clone, Debug, PartialEq, Eq)]

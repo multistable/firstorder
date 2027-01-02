@@ -4,8 +4,9 @@
 use pg::TestDatabase;
 
 /// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, the front's read of the fleet's row, and its read of what no line says of a card, and nothing else.
-pub(crate) const GRANTED: [(&str, &str, &str); 66] = [
-    // `lock_claims` and `lock_offers`, which read what a pool claimed and what waits for it;
+pub(crate) const GRANTED: [(&str, &str, &str); 67] = [
+    // `lock_claims`, `queue` and `lock_offers`, which read what a pool claimed and what waits
+    // for it;
     // `keep_claim`, which reads the work order, and what signed it; `keep_listed`, which finds
     // each attempt; and `share_attempt`, `lock_attempt`, `keep_report` and `mark_stopped`, which read one.
     (TestDatabase::ROLES.callers, "attempts", "SELECT"),
@@ -106,11 +107,13 @@ pub(crate) const GRANTED: [(&str, &str, &str); 66] = [
     // `keep_offer`, which makes an attempt's row.
     (TestDatabase::ROLES.platform, "attempts", "INSERT"),
     // `lock_attempts`, which reads a card's; `offer_of`, which reads its offer whole; the
-    // other six that write, which find a turn's; and `make_attempted_due`, which reads which
-    // cards have one.
+    // other seven that write, which find a turn's; and `make_attempted_due`, which reads
+    // which cards have one.
     (TestDatabase::ROLES.platform, "attempts", "SELECT"),
     // `keep_lapsed`, which writes when a claim lapsed.
     (TestDatabase::ROLES.platform, "attempts.lapsed_at", "UPDATE"),
+    // `keep_priority`, which writes the priority of a card whose offer waits.
+    (TestDatabase::ROLES.platform, "attempts.priority", "UPDATE"),
     // `keep_signature`, which writes the signature of a work order, and which key made it.
     (TestDatabase::ROLES.platform, "attempts.signature", "UPDATE"),
     (TestDatabase::ROLES.platform, "attempts.signed_by", "UPDATE"),

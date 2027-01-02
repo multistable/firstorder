@@ -19,7 +19,7 @@ use wire::access::{
 };
 use wire::board::{
     ActorId, BoardId, CardId, CardView, Command, CommandKey, Comment, CommentId, Committed, Create,
-    PolicyNumber, Seq, TagId,
+    Pass, PolicyNumber, Seq, TagId,
 };
 use wire::policy::{Hold, Policy, Stops, default_board};
 
@@ -135,6 +135,7 @@ pub(crate) fn judging(boards: &[&str]) -> Judging {
     Judging {
         policy: PolicyNumber::new(NonZeroU32::MIN),
         people: policy.people,
+        has_repository: false,
         names: BTreeMap::new(),
         boards: policy.boards.in_force(default_board()),
         tags: BTreeMap::new(),
@@ -260,6 +261,17 @@ pub(crate) fn comment(n: u8, body: &str) -> Command {
         to: None,
         private: None,
         reply_to: None,
+    })
+}
+
+/// Returns the comment numbered `n` that passes the held comment numbered `held` on, in the words `body`, for whom its agent meant them.
+pub(crate) fn pass(n: u8, held: u8, body: &str) -> Command {
+    Command::Pass(Pass {
+        comment: comment_id(n),
+        passes: comment_id(held),
+        body: body.to_owned(),
+        to: None,
+        private: None,
     })
 }
 

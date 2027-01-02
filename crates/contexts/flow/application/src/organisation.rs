@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An organisation made whole, in one unit: what access and the board keep of it, and the engine's place in its log. And how such a unit ends, for this making and for a pool's: what it makes is kept, or is known not to be, or may be either.
+//! An organisation made whole, in one unit: what access and the board keep of it, and the engine's place in its log. And how such a unit ends, for this making and for a pool's: what it makes is kept, or is known not to be, or may be either. How an organisation stands, as a member is told it, is in `standing`.
+
+mod standing;
 
 use board_application::{MadeWhole, Making, Store, finish};
 use wire::access::OrgCreated;
 
 use crate::Failure;
+
+pub use standing::OrganisationCalls;
 
 /// Why an organisation, or a pool with its token, was not made, or is not known to be, from a closed set.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -13,7 +13,7 @@ use super::{
 use crate::engine::card;
 
 /// Calls `claim` as the runner `one` in a unit at `seconds`, which says that the pool holds nothing, and returns the unit open, with the call's answer.
-async fn open(both: &Both, seconds: u32) -> (pg::Transaction, Judged) {
+pub(super) async fn open(both: &Both, seconds: u32) -> (pg::Transaction, Judged) {
     let board = both.board(seconds);
     let unit = board.begin().await.unwrap();
     let (main, one) = (POOL.parse().unwrap(), runner("one"));

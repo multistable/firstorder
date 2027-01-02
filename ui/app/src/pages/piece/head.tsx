@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// The head of a piece's page: where the piece stands, its title, the acts that it takes there, and how
-// it stands where nothing waits for the reader.
+// The head of a piece's page: what holds the piece, its title, the acts that it takes there, and how it
+// stands, but where that is said by the very ask that the page draws beneath.
 import { Where } from "firstorder-kit/frame";
-import { Fact, Facts, Paragraph, Title } from "firstorder-kit/text";
+import { Fact, Facts, Paragraph, PieceKey, Title } from "firstorder-kit/text";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 
-import { RefusedAt } from "../../shell/holding.tsx";
+import { Displaced, RefusedAt } from "../../shell/holding.tsx";
+import { withKeys } from "../../shell/keys.ts";
 import { dated, joined, listed } from "../../shell/when.ts";
 import { HeadActs } from "./acts/head.tsx";
-import type { Drawn } from "./drawn.ts";
-import type { PiecePort } from "./port.ts";
+import { type Drawn, placesOf } from "./drawn.ts";
 import { named } from "./words.ts";
 import { AtWork } from "./working/at-work.tsx";
 
@@ -20,30 +20,35 @@ const APART: CSSProperties = {
   flexWrap: "nowrap",
 };
 
-/** The acts, which give no room to a long title. */
-const WHOLE: CSSProperties = { flex: "none", flexWrap: "nowrap" };
-
-/** What the head says of a piece that a person holds back, before their name. */
-const HELD = { paused: "Paused", quarantined: "Put aside" } as const;
-
-/** How the piece stands, where nothing waits for the reader: what waits for them says it otherwise. */
-function Stands({ port }: { readonly port: PiecePort }): ReactNode {
+/** How the piece stands. */
+function Stands({ port }: Pick<Drawn, "port">): ReactNode {
   const { piece, now, zone } = port;
   const { standing } = piece;
   switch (standing.kind) {
-    case "question":
-    case "brief":
-      return null;
+    case "said":
+      return standing.says === undefined ? null : <Paragraph>{standing.says}</Paragraph>;
     case "working":
       return <AtWork standing={standing} port={port} />;
     case "waiting":
       return <Paragraph>Waiting</Paragraph>;
     case "paused":
-    case "quarantined":
+      return withKeys([standing, ...(standing.also ?? [])]).map(([key, { by, at }]) => (
+        <Paragraph key={key}>
+          <Facts>
+            <Fact>{`Paused by ${named(by)}`}</Fact>
+            <Fact>{listed([at], now, zone)[0]}</Fact>
+          </Facts>
+        </Paragraph>
+      ));
+    case "held":
       return (
         <Paragraph>
           <Facts>
-            <Fact>{`${HELD[standing.kind]} by ${named(standing.by)}`}</Fact>
+            <Fact>
+              {"Held by the tag "}
+              <PieceKey>{standing.tag}</PieceKey>
+            </Fact>
+            <Fact>{named(standing.by)}</Fact>
             <Fact>{listed([standing.at], now, zone)[0]}</Fact>
           </Facts>
         </Paragraph>
@@ -63,12 +68,11 @@ export function Head({ port, width, holding }: Drawn): ReactElement {
       <Where within={within} piece={key} />
       <div className="row" style={APART}>
         <Title width={width}>{title}</Title>
-        <div className="row" style={WHOLE}>
-          <HeadActs port={port} width={width} holding={holding} />
-        </div>
+        <HeadActs port={port} width={width} holding={holding} />
       </div>
       <Stands port={port} />
       <RefusedAt at="head" refusal={holding.refusal} />
+      <Displaced places={placesOf({ port, holding })} holding={holding} />
     </header>
   );
 }

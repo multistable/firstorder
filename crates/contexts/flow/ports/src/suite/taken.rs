@@ -9,7 +9,7 @@ use wire::flow::AttemptRef;
 use crate::suite::Stores;
 use crate::suite::given::{
     ORGANISATION, OTHER, at, attempts_in, card, case, engine, fenced_in, kept_in, offer, order,
-    organisation, ready, seq, sure, taken, turn,
+    organisation, queued, ready, seq, sure, taken, turn,
 };
 use crate::{Attempts, Cell, Place, Store};
 
@@ -174,7 +174,12 @@ pub async fn an_attempt_that_is_gone_is_removed_by_its_number<S: Stores>(stores:
     let removed = attempts.remove_gone(whole(4).await, named(1, 1)).await;
     let next = order(ORGANISATION, 1, 1, 2);
     let offered = attempts
-        .keep_offer(sure(removed, "remove_gone"), &next, at(4, 0))
+        .keep_offer(
+            sure(removed, "remove_gone"),
+            &next,
+            at(4, 0),
+            queued(0, at(4, 0)),
+        )
         .await;
     let unit = sure(
         sure(offered, "keep_offer").ok_or("kept already"),

@@ -37,7 +37,7 @@ async fn answered(router: &Router, method: &str, path: &str) -> (u16, String) {
 /// Scenario: the router that `serve` serves, on an empty test database that it never asks, is sent, for each row of the table whose path has parts, its path with the byte `%FF` in the place of each; and the rows are told apart by the fix that they are answered with.
 ///
 /// Expected behavior:
-/// - each is refused 422, by one of six fixes: the board's, the tokens', a pool's, that of why a card waits, a turn host's and that of the forge's deliveries;
+/// - each is refused 422, by one of seven fixes: the board's, the tokens', a pool's, that of why a card waits, that of how the organisation stands, a turn host's and that of the forge's deliveries;
 /// - each fix names the address of each row that is answered with it, by its method and its path, and no other.
 #[tokio::test]
 async fn a_path_that_is_no_text_is_told_each_address_of_its_context_and_no_other() {
@@ -59,7 +59,7 @@ async fn a_path_that_is_no_text_is_told_each_address_of_its_context_and_no_other
     }
     test.remove().await.unwrap();
 
-    assert_eq!(told.len(), 6, "{told:#?}");
+    assert_eq!(told.len(), 7, "{told:#?}");
     for (fix, addresses) in told {
         assert_eq!(named(&fix), addresses);
     }

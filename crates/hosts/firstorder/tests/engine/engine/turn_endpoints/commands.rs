@@ -120,6 +120,7 @@ fn arguments(name: &str) -> Value {
         "comment" => json!({ "comment": id(2), "body": "It drops a line." }),
         "edit-comment" => json!({ "comment": id(2), "body": "It drops the last line." }),
         "withdraw-comment" => json!({ "comment": id(2) }),
+        "pass" => json!({ "comment": id(7), "passes": id(2), "body": "It drops a line." }),
         "note" => json!({ "text": "Read the log's tests." }),
         "tag" | "untag" => json!({ "tag": "slow" }),
         "link" => {

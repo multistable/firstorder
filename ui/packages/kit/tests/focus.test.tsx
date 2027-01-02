@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Preview, Sent } from "../src/action/index.ts";
 import { Ask } from "../src/ask/index.ts";
 import { Event, Trace } from "../src/event/index.ts";
-import { following, Paragraph } from "../src/text/index.ts";
+import { bringing, following, type Follows, Paragraph } from "../src/text/index.ts";
 import { wired } from "./helpers/page.ts";
 
 /** What stands for the browser's document: what has the focus, and what the page was moved to. */
@@ -20,6 +20,8 @@ interface Page {
 /** What stands for an element of the browser's, as far as the focus asks of one. */
 class Stand {
   tabIndex = 0;
+  /** Whether it stands on the page still. */
+  isConnected = true;
   parentElement: Stand | null = null;
   readonly ownerDocument: Page;
   readonly #holds: readonly Stand[];
@@ -108,6 +110,42 @@ test("a second step takes the focus as it opens, and gives it back as it goes", 
     { opened, back: false, stays: true },
   ]);
   expect(step.tabIndex).toBe(-1);
+});
+
+/**
+ * A second step whose press is gone gives the focus to what holds the step.
+ *
+ * Scenario: a step opens twice and goes with the focus on its Cancel: from More, which is gone by then, as once the
+ * page was laid out anew for another width; and while nothing but the page as a whole had the focus.
+ *
+ * Expected behavior:
+ * - the focus is on what held the step, though the tab key passes over it and the page is not moved there.
+ */
+test("a second step whose press is gone gives the focus to what holds it", () => {
+  const page: Page = { activeElement: null, moved: [] };
+  const [more, cancel] = [new Stand(page), new Stand(page)];
+  const step = new Stand(page, cancel);
+  const column = new Stand(page, step);
+  page.body = new Stand(page, column, more);
+  const stood = [more, page.body].map((opener) => {
+    opener.focus();
+    const goes = comes(
+      <Preview act="Close" says="Closing ends its agent's work; Reopen brings it back.">
+        Cancel
+      </Preview>,
+      step,
+    );
+    more.isConnected = false;
+    cancel.focus();
+    goes();
+    return [page.activeElement === column, page.moved.at(-1) === cancel];
+  });
+
+  expect(stood).toEqual([
+    [true, true],
+    [true, true],
+  ]);
+  expect(column.tabIndex).toBe(-1);
 });
 
 /**
@@ -203,6 +241,54 @@ test("an act gives the focus once", () => {
 });
 
 /**
+ * A press gives the focus once, to what it brought in, and a page that is drawn anew takes it from nothing.
+ *
+ * Scenario: a press brings in a paragraph, or the earlier lines of a trace, while another part of the page has the
+ * focus. The reader goes back to that part, and the page is drawn with another element in the place of the first,
+ * as it is once it was read again and the words there are others. Then a second press brings that in.
+ *
+ * Expected behavior:
+ * - after the first press the focus is on what it brought in, of a trace on its first line;
+ * - with the next element it stays where its reader has it;
+ * - after the second press it is on what that brought in.
+ */
+test("a press gives the focus once", () => {
+  const parts = [
+    {
+      draws: (follows: Follows) => (
+        <Paragraph follows={follows}>The undo is written beside it.</Paragraph>
+      ),
+      stands: (_page: Page, line: Stand) => line,
+    },
+    {
+      draws: (follows: Follows) => (
+        <Trace follows={follows}>
+          <Event kind="note" says="Comparing the totals by month" at="09:30" />
+        </Trace>
+      ),
+      stands: (page: Page, line: Stand) => new Stand(page, line),
+    },
+  ];
+  const stood = parts.map(({ draws, stands }) => {
+    const page: Page = { activeElement: null, moved: [] };
+    const box = new Stand(page);
+    const pressed = bringing();
+    return [pressed, pressed, bringing()].map((follows) => {
+      box.focus();
+      const line = new Stand(page);
+      comes(draws(follows), stands(page, line));
+      return [page.activeElement === line, page.activeElement === box];
+    });
+  });
+
+  const [onIt, onTheBox] = [
+    [true, false],
+    [false, true],
+  ];
+  expect(stood).toEqual(parts.map(() => [onIt, onTheBox, onIt]));
+});
+
+/**
  * What a press brings in takes the focus, and the page stays where it is.
  *
  * Scenario: a paragraph, an ask, and a trace of one line, are drawn as a press brings them in, and as a
@@ -214,12 +300,14 @@ test("an act gives the focus once", () => {
  * - what a page draws by itself takes no focus.
  */
 test("what a press brings in takes the focus", () => {
-  const stood = [true, false].map((broughtIn) => {
+  const pressed = { broughtIn: true, toWords: bringing(), toLines: bringing() };
+  const byItself = { broughtIn: false, toWords: undefined, toLines: undefined };
+  const stood = [pressed, byItself].map(({ broughtIn, toWords, toLines }) => {
     const page: Page = { activeElement: null, moved: [] };
     const paragraph = new Stand(page);
     const line = new Stand(page);
     const ask = new Stand(page);
-    comes(<Paragraph broughtIn={broughtIn}>The undo is written beside it.</Paragraph>, paragraph);
+    comes(<Paragraph follows={toWords}>The undo is written beside it.</Paragraph>, paragraph);
     const onParagraph = page.activeElement === paragraph;
     comes(
       <Ask wants="Your answer" waited="8 min" says="Is it this piece's?" broughtIn={broughtIn}>
@@ -229,7 +317,7 @@ test("what a press brings in takes the focus", () => {
     );
     const onAsk = page.activeElement === ask;
     comes(
-      <Trace broughtIn={broughtIn}>
+      <Trace follows={toLines}>
         <Event kind="note" says="Comparing the totals by month" at="09:30" />
       </Trace>,
       new Stand(page, line),

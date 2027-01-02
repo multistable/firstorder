@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The looks for the offers (of an attempt) that no engine signed: once under each lease that the engine claims, in each organisation where an engine has a place, before the beat's portions; what fails of them, their most in a beat, and the renewal between two.
 
-use firstorder_flow_processes::{Calls, LOOKS_A_BEAT, Rotation, Told, Unrenewed, beat, run};
+use firstorder_flow_processes::{LOOKS_A_BEAT, Memory, Told, Unrenewed, beat, run};
 use flow_application::Looking;
 use wire::access::OrganisationId;
 
@@ -135,21 +135,9 @@ async fn a_slow_look_has_the_lease_renewed_before_the_next() {
     };
     let (renews, loses) = (slow(), slow().renewing(Ok(None)));
 
-    let renewed = beat(
-        &renews,
-        &mut None,
-        &mut Calls::default(),
-        &mut Rotation::default(),
-    )
-    .await;
-    let mut mine = None;
-    let lost = beat(
-        &loses,
-        &mut mine,
-        &mut Calls::default(),
-        &mut Rotation::default(),
-    )
-    .await;
+    let renewed = beat(&renews, &mut Memory::default()).await;
+    let mut memory = Memory::default();
+    let lost = beat(&loses, &mut memory).await;
 
     let number = lease(1).number;
     let (look, renew) = (Call::Look(number), Call::Renew(number));
@@ -161,7 +149,7 @@ async fn a_slow_look_has_the_lease_renewed_before_the_next() {
     let ended = [&began[..], &[Call::Working]].concat();
     assert_eq!(loses.before_portions(), ended);
     assert_eq!(loses.followed(), []);
-    assert_eq!((held(lost).2, mine), (Some(Unrenewed::Gone), None));
+    assert_eq!((held(lost).2, memory.mine), (Some(Unrenewed::Gone), None));
 }
 
 /// A look that finds the lease another engine's ends the beat, for every organisation, and is not told.

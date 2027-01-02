@@ -10,20 +10,18 @@ function done(): Done {
   return Promise.resolve("done");
 }
 
-/** Every act, none of which does anything. */
-const ACTS: Acts = {
+/** The acts that every open piece takes, none of which does anything. */
+const OPEN = {
   answer: done,
   accept: done,
   askForChanges: done,
-  pause: done,
-  resume: done,
-  takeOver: done,
-  handBack: done,
   restart: done,
   close: done,
-  reopen: done,
   comment: done,
-};
+} satisfies Partial<Acts>;
+
+/** What one takes besides that nobody paused and nobody holds. */
+const FREE: Partial<Acts> = { ...OPEN, pause: done, takeOver: done };
 
 /** What a reader may do on each board: all that it offers. */
 const MAY: May = {
@@ -43,8 +41,8 @@ const MAY: May = {
   },
 };
 
-/** Returns the port of a piece that a person reads at an instant. */
-function port(reader: string, now: string, piece: Piece): PiecePort {
+/** Returns the port of a piece that a person reads at an instant, with the acts that it takes as it stands. */
+function port(reader: string, now: string, piece: Piece, acts: Partial<Acts> = FREE): PiecePort {
   return {
     organisation: "Quillmoor",
     reader,
@@ -54,7 +52,7 @@ function port(reader: string, now: string, piece: Piece): PiecePort {
     search: () => Promise.resolve([]),
     piece,
     may: MAY,
-    acts: ACTS,
+    acts,
   };
 }
 
@@ -81,7 +79,6 @@ const REFUNDS = {
   },
   owner: "Dara Quinn",
   engineer: "Tomás Reyes",
-  limit: 30,
   traced: true,
   checks: [],
 } as const;
@@ -93,11 +90,12 @@ const COUNTING: Entry = {
   says: "Counting Monday's and Tuesday's refunds both ways",
 };
 
-/** The agent asks the reader something. */
+/** The agent asks the reader something. The piece waits for that answer and for nothing else, so the page says no sentence beside it. */
 export const question: PiecePort = port("Tomás Reyes", "2026-12-10T14:20:00Z", {
   ...REFUNDS,
-  spend: 6,
-  standing: {
+  money: { spend: 6, limit: 30 },
+  standing: { kind: "said", says: undefined },
+  asks: {
     kind: "question",
     ask: "refunds-day",
     asked: "2026-12-10T14:05:00Z",
@@ -118,6 +116,12 @@ export const question: PiecePort = port("Tomás Reyes", "2026-12-10T14:20:00Z", 
   earlier: false,
 });
 
+/** What the boards say of a piece that no agent has started. */
+const UNSTARTED = "No agent has started it yet.";
+
+/** How the piece of the accounts store began. */
+const ASKED_FOR: Entry = { kind: "created", at: "2026-12-02T16:00:00Z", by: "Mira Okafor" };
+
 /** No agent has started the piece. */
 export const waiting: PiecePort = port("Tomás Reyes", "2026-12-10T14:20:00Z", {
   key: "PLT-30",
@@ -130,19 +134,30 @@ export const waiting: PiecePort = port("Tomás Reyes", "2026-12-10T14:20:00Z", {
   },
   owner: "Mira Okafor",
   engineer: "Tomás Reyes",
-  spend: 0,
-  limit: 60,
+  money: { spend: 0, limit: 60 },
   standing: { kind: "waiting" },
-  activity: [
-    { kind: "created", at: "2026-12-02T16:00:00Z", by: "Mira Okafor" },
-    { kind: "unstarted" },
-  ],
+  activity: [ASKED_FOR, { kind: "unstarted", says: UNSTARTED }],
   earlier: false,
   traced: false,
   checks: [],
 });
 
-/** The brief waits for the reader to accept it. */
+/** No agent has started the piece, and the page says why. */
+export const inLine: PiecePort = {
+  ...waiting,
+  piece: {
+    ...waiting.piece,
+    activity: [
+      ASKED_FOR,
+      {
+        kind: "unstarted",
+        says: "The piece is in line. An agent starts as soon as there is room for one.",
+      },
+    ],
+  },
+};
+
+/** The brief waits for the reader to accept it, and the piece for that alone, so the page says no sentence beside it. */
 export const brief: PiecePort = port("Priya Lund", "2026-12-10T14:20:00Z", {
   key: "STO-21",
   title: "A dark theme for the account pages",
@@ -154,9 +169,9 @@ export const brief: PiecePort = port("Priya Lund", "2026-12-10T14:20:00Z", {
   },
   owner: "Dara Quinn",
   engineer: "Priya Lund",
-  spend: 0,
-  limit: 30,
-  standing: {
+  money: { spend: 0, limit: 30 },
+  standing: { kind: "said", says: undefined },
+  asks: {
     kind: "brief",
     ask: "dark-theme-brief",
     asked: "2026-12-10T09:05:00Z",
@@ -164,7 +179,7 @@ export const brief: PiecePort = port("Priya Lund", "2026-12-10T14:20:00Z", {
   },
   activity: [
     { kind: "created", at: "2026-12-10T08:52:00Z", by: "Dara Quinn" },
-    { kind: "unstarted" },
+    { kind: "unstarted", says: UNSTARTED },
   ],
   earlier: false,
   traced: false,
@@ -183,7 +198,6 @@ const BILLING = {
   },
   owner: "Mira Okafor",
   engineer: "Jun Hale",
-  limit: 120,
   traced: true,
 } as const;
 
@@ -228,7 +242,7 @@ const WORKED: readonly Entry[] = [
 /** Its agent is at work. */
 export const atWork: PiecePort = port("Tomás Reyes", "2026-12-10T14:20:00Z", {
   ...BILLING,
-  spend: 54,
+  money: { spend: 54, limit: 120 },
   standing: {
     kind: "working",
     turn: {
@@ -254,6 +268,9 @@ export const atWork: PiecePort = port("Tomás Reyes", "2026-12-10T14:20:00Z", {
   checks: checked("running"),
 });
 
+/** Its agent is at work, and the reader's role holds none of the acts that the page offers. */
+export const actsOff: PiecePort = { ...atWork, may: { role: "member", holds: {} } };
+
 /** The reader has just sent its agent a comment. */
 export const commentSent: PiecePort = {
   ...atWork,
@@ -266,153 +283,176 @@ export const commentSent: PiecePort = {
         at: "2026-12-10T14:20:00Z",
         by: { kind: "person", name: "Tomás Reyes" },
         says: "Rehearse it at the peak hour's write rate, not the day's average.",
+        reached: false,
       },
     ],
   },
 };
 
 /** The reader paused it. */
-export const paused: PiecePort = port("Jun Hale", "2026-12-11T14:20:00Z", {
-  ...BILLING,
-  spend: 110,
-  standing: {
-    kind: "paused",
-    by: { name: "Jun Hale", you: true },
-    at: "2026-12-11T11:34:00Z",
-  },
-  activity: [
-    { kind: "note", at: "2026-12-10T16:10:00Z", says: "Running the migration on the replica" },
-    {
-      kind: "note",
-      at: "2026-12-11T08:40:00Z",
-      says: "Running the migration on the replica again",
+export const paused: PiecePort = port(
+  "Jun Hale",
+  "2026-12-11T14:20:00Z",
+  {
+    ...BILLING,
+    money: { spend: 110, limit: 120 },
+    standing: {
+      kind: "paused",
+      by: { name: "Jun Hale", you: true },
+      at: "2026-12-11T11:34:00Z",
     },
-    { kind: "note", at: "2026-12-11T10:45:00Z", says: "Switching billing's reads to the replica" },
-    { kind: "paused", at: "2026-12-11T11:34:00Z", by: "Jun Hale" },
-  ],
-  earlier: true,
-  checks: checked("pending"),
-});
+    activity: [
+      { kind: "note", at: "2026-12-10T16:10:00Z", says: "Running the migration on the replica" },
+      {
+        kind: "note",
+        at: "2026-12-11T08:40:00Z",
+        says: "Running the migration on the replica again",
+      },
+      {
+        kind: "note",
+        at: "2026-12-11T10:45:00Z",
+        says: "Switching billing's reads to the replica",
+      },
+      { kind: "paused", at: "2026-12-11T11:34:00Z", by: "Jun Hale" },
+    ],
+    earlier: true,
+    checks: checked("pending"),
+  },
+  { ...OPEN, resume: done, takeOver: done },
+);
 
 /** The reader took it over. */
-export const takenOver: PiecePort = port("Tomás Reyes", "2026-12-10T14:20:00Z", {
-  key: "PLT-32",
-  title: "Alert when the lag passes a minute",
-  within: [PLATFORM, POSTGRES],
-  brief: {
-    opens:
-      "Alert the on-call engineer when the replication lag passes a minute for five minutes running.",
-    rest: REST,
+export const takenOver: PiecePort = port(
+  "Tomás Reyes",
+  "2026-12-10T14:20:00Z",
+  {
+    key: "PLT-32",
+    title: "Alert when the lag passes a minute",
+    within: [PLATFORM, POSTGRES],
+    brief: {
+      opens:
+        "Alert the on-call engineer when the replication lag passes a minute for five minutes running.",
+      rest: REST,
+    },
+    owner: "Mira Okafor",
+    engineer: "Tomás Reyes",
+    money: { spend: 14, limit: 60 },
+    standing: { kind: "taken-over" },
+    activity: [
+      {
+        kind: "note",
+        at: "2026-12-10T10:23:00Z",
+        says: "Writing the alert for a lag past a minute",
+      },
+      {
+        kind: "note",
+        at: "2026-12-10T10:31:00Z",
+        says: "Testing the alert against an hour of recorded lag",
+      },
+      { kind: "note", at: "2026-12-10T10:41:00Z", says: "Choosing whom the alert pages" },
+      { kind: "taken-over", at: "2026-12-10T11:05:00Z", by: "Tomás Reyes" },
+      { kind: "saved", branch: "saved/PLT-32" },
+    ],
+    earlier: true,
+    traced: true,
+    checks: [],
   },
-  owner: "Mira Okafor",
-  engineer: "Tomás Reyes",
-  spend: 14,
-  limit: 60,
-  standing: { kind: "taken-over" },
-  activity: [
-    {
-      kind: "note",
-      at: "2026-12-10T10:23:00Z",
-      says: "Writing the alert for a lag past a minute",
-    },
-    {
-      kind: "note",
-      at: "2026-12-10T10:31:00Z",
-      says: "Testing the alert against an hour of recorded lag",
-    },
-    { kind: "note", at: "2026-12-10T10:41:00Z", says: "Choosing whom the alert pages" },
-    { kind: "taken-over", at: "2026-12-10T11:05:00Z", by: "Tomás Reyes" },
-    { kind: "saved", branch: "saved/PLT-32" },
-  ],
-  earlier: true,
-  traced: true,
-  checks: [],
-});
+  { ...OPEN, pause: done, handBack: done },
+);
 
-/** Someone put it aside. Its signed board says that the platform stopped it, and why, which the piece's tag does not hold, and asks for the reader's word. */
-export const quarantined: PiecePort = port("Priya Lund", "2026-12-10T14:20:00Z", {
-  key: "STO-19",
-  title: "Import the old orders",
-  within: [STOREFRONT],
-  brief: {
-    opens:
-      "Import the orders of the old shop from its export, orders-2019-2024.csv, into the store's orders table, each with its buyer and its lines.",
-    rest: REST,
-  },
-  owner: "Priya Lund",
-  engineer: "Priya Lund",
-  spend: 19,
-  limit: 60,
-  standing: {
-    kind: "quarantined",
-    by: { name: "Dara Quinn", you: false },
-    at: "2026-12-10T09:45:00Z",
-  },
-  activity: [
-    {
-      kind: "note",
-      at: "2026-12-10T09:08:00Z",
-      says: "Writing the import into the store's orders table",
+/** A tag keeps agents off it. */
+export const held: PiecePort = port(
+  "Priya Lund",
+  "2026-12-10T14:20:00Z",
+  {
+    key: "STO-19",
+    title: "Import the old orders",
+    within: [STOREFRONT],
+    brief: {
+      opens:
+        "Import the orders of the old shop from its export, orders-2019-2024.csv, into the store's orders table, each with its buyer and its lines.",
+      rest: REST,
     },
-    { kind: "note", at: "2026-12-10T09:30:00Z", says: "Comparing the totals by month" },
-    {
-      kind: "note",
-      at: "2026-12-10T09:43:00Z",
-      says: "Finding the three months whose totals differ",
+    owner: "Priya Lund",
+    engineer: "Priya Lund",
+    money: { spend: 19, limit: 60 },
+    standing: {
+      kind: "held",
+      tag: "legal",
+      by: { name: "Mira Okafor", you: false },
+      at: "2026-12-10T14:02:00Z",
     },
-    { kind: "quarantined", at: "2026-12-10T09:45:00Z", by: "Dara Quinn" },
-  ],
-  earlier: true,
-  traced: true,
-  checks: [],
-});
+    activity: [
+      {
+        kind: "note",
+        at: "2026-12-10T09:08:00Z",
+        says: "Writing the import into the store's orders table",
+      },
+      { kind: "note", at: "2026-12-10T09:30:00Z", says: "Comparing the totals by month" },
+      {
+        kind: "note",
+        at: "2026-12-10T09:43:00Z",
+        says: "Finding the three months whose totals differ",
+      },
+    ],
+    earlier: true,
+    traced: true,
+    checks: [],
+  },
+  { ...OPEN, takeOver: done },
+);
 
 /** It closed with an answer. */
-export const answered: PiecePort = port("Tomás Reyes", "2026-12-10T15:20:00Z", {
-  ...REFUNDS,
-  spend: 8,
-  standing: {
-    kind: "answered",
-    at: "2026-12-10T15:12:00Z",
-    answer:
-      "Tuesday's refunds total dropped because two refunds made on Tuesday settled on Wednesday: counted by the day they settled, Tuesday is $1,180 and Wednesday $1,640, both inside their usual band.",
-    evidence: [
-      "queries/refunds_by_settled_day.sql",
-      "the billing store's refunds table, read at 15:04",
-      "finance's sheet for December, rows 214 to 231",
-    ],
-  },
-  activity: [
-    COUNTING,
-    {
-      kind: "asked",
-      at: "2026-12-10T14:05:00Z",
-      by: { kind: "agent" },
-      to: "Tomás Reyes",
-      says: QUESTION,
-    },
-    {
+export const answered: PiecePort = port(
+  "Tomás Reyes",
+  "2026-12-10T15:20:00Z",
+  {
+    ...REFUNDS,
+    money: { spend: 8, limit: 30 },
+    standing: {
       kind: "answered",
-      at: "2026-12-10T15:03:00Z",
-      by: { kind: "person", name: "Tomás Reyes" },
-      says: "By the day they settled",
-      reached: "2026-12-10T15:03:00Z",
+      at: "2026-12-10T15:12:00Z",
+      answer:
+        "Tuesday's refunds total dropped because two refunds made on Tuesday settled on Wednesday: counted by the day they settled, Tuesday is $1,180 and Wednesday $1,640, both inside their usual band.",
+      evidence: [
+        "queries/refunds_by_settled_day.sql",
+        "the billing store's refunds table, read at 15:04",
+        "finance's sheet for December, rows 214 to 231",
+      ],
     },
-    {
-      kind: "note",
-      at: "2026-12-10T15:03:00Z",
-      says: "Counting Tuesday by the day its refunds settled",
-    },
-    {
-      kind: "note",
-      at: "2026-12-10T15:05:00Z",
-      says: "Matching the two late refunds against finance's sheet",
-    },
-    {
-      kind: "note",
-      at: "2026-12-10T15:11:00Z",
-      says: "Writing the cause into the report's notes",
-    },
-  ],
-  earlier: true,
-});
+    activity: [
+      COUNTING,
+      {
+        kind: "asked",
+        at: "2026-12-10T14:05:00Z",
+        by: { kind: "agent" },
+        to: "Tomás Reyes",
+        says: QUESTION,
+      },
+      {
+        kind: "answered",
+        at: "2026-12-10T15:03:00Z",
+        by: { kind: "person", name: "Tomás Reyes" },
+        says: "By the day they settled",
+        reached: "2026-12-10T15:03:00Z",
+      },
+      {
+        kind: "note",
+        at: "2026-12-10T15:03:00Z",
+        says: "Counting Tuesday by the day its refunds settled",
+      },
+      {
+        kind: "note",
+        at: "2026-12-10T15:05:00Z",
+        says: "Matching the two late refunds against finance's sheet",
+      },
+      {
+        kind: "note",
+        at: "2026-12-10T15:11:00Z",
+        says: "Writing the cause into the report's notes",
+      },
+    ],
+    earlier: true,
+  },
+  { reopen: done, comment: done },
+);

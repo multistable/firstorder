@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use firstorder_flow_processes::{
-    CALLS_AT_ONCE, Calls, FailedTry, HandedOut, NotPerformed, Rotation, Told, Tried, beat, run,
+    CALLS_AT_ONCE, FailedTry, HandedOut, Memory, NotPerformed, Told, Tried, beat, run,
 };
 use flow_application::{Advanced, Failed, Failure, Performed, Rest, TRY_SECONDS, Taking};
 use tokio::time::sleep;
@@ -51,9 +51,9 @@ async fn a_beat_hands_out_as_many_effects_as_there_is_room_for_after_its_cards()
         let engine = (1..=12).fold(engine, |engine, n| {
             engine.owing(&acme(), n, Ok(Performed::Settled), 0)
         });
-        let mut calls = Calls::default();
+        let mut memory = Memory::default();
 
-        let beaten = beat(&engine, &mut None, &mut calls, &mut Rotation::default()).await;
+        let beaten = beat(&engine, &mut memory).await;
 
         let eight: Vec<_> = (1..=8).map(card).collect();
         assert_eq!(handed(beaten), eight);
@@ -62,7 +62,7 @@ async fn a_beat_hands_out_as_many_effects_as_there_is_room_for_after_its_cards()
         let made = engine.calls();
         assert!(made.ends_with(&last), "{made:?}");
         let settled: Vec<_> = (1..=8).map(settled).collect();
-        assert_eq!(back(&mut calls).await, settled);
+        assert_eq!(back(&mut memory).await, settled);
         assert_eq!(engine.tried(), eight);
     }
 }
@@ -96,14 +96,14 @@ async fn a_card_whose_step_fails_still_has_its_effect_performed() {
     ];
 
     for (engine, answer) in engines {
-        let mut calls = Calls::default();
+        let mut memory = Memory::default();
 
-        let beaten = beat(&engine, &mut None, &mut calls, &mut Rotation::default()).await;
+        let beaten = beat(&engine, &mut memory).await;
 
         let worked = worked(beaten);
         assert_eq!(worked.advanced, [(card(1), answer)]);
         assert_eq!(worked.handed, HandedOut::To(vec![effect(1).key]));
-        assert_eq!(back(&mut calls).await, [settled(1)]);
+        assert_eq!(back(&mut memory).await, [settled(1)]);
     }
 }
 
@@ -157,7 +157,8 @@ async fn an_effect_that_fails_stops_no_other_and_keeps_nothing_of_its_card() {
         assert!(last.ends_with(&kept), "{calls:?}");
         let not_performed = Told::NotPerformed {
             organisation: acme(),
-            effect: effect(2).key,
+            effect: effect(2).id,
+            key: effect(2).key,
             why: NotPerformed::Failed(why),
         };
         assert_eq!(told, [not_performed]);
@@ -186,7 +187,8 @@ async fn a_try_that_takes_longer_than_it_may_is_cut_and_told_as_late() {
         told,
         [Told::NotPerformed {
             organisation: acme(),
-            effect: effect(1).key,
+            effect: effect(1).id,
+            key: effect(1).key,
             why: NotPerformed::Late,
         }]
     );
@@ -211,10 +213,8 @@ async fn a_slow_card_has_the_lease_renewed_before_the_effects_are_handed_out() {
 
     let mut came = Vec::new();
     for engine in [&renews, &loses] {
-        let mut calls = Calls::default();
-        came.push(handed(
-            beat(engine, &mut None, &mut calls, &mut Rotation::default()).await,
-        ));
+        let mut memory = Memory::default();
+        came.push(handed(beat(engine, &mut memory).await));
     }
 
     assert_eq!(came, [vec![card(2), card(3)], vec![]]);
@@ -247,9 +247,9 @@ async fn a_busy_head_leaves_its_organisations_effects_due() {
     let of_an_effect = owing(Err(Failure::HeadBusy));
 
     for engine in [&of_a_card, &of_an_effect] {
-        let mut calls = Calls::default();
-        let _ = beat(engine, &mut None, &mut calls, &mut Rotation::default()).await;
-        let _ = back(&mut calls).await;
+        let mut memory = Memory::default();
+        let _ = beat(engine, &mut memory).await;
+        let _ = back(&mut memory).await;
     }
 
     assert_eq!(of_a_card.tried(), [card(3)]);
@@ -321,12 +321,12 @@ async fn a_failed_asking_rests_the_forge_until_the_rest_ends() {
         .owing(&acme(), 1, Ok(again), 0)
         .owing(&acme(), 2, Ok(Performed::Settled), 0)
         .resting(1, resting(Failed::Unreachable));
-    let (mut mine, mut calls) = (Some(lease(1).number), Calls::default());
+    let mut memory = Memory::holding(lease(1).number);
 
     let mut each = Vec::new();
     for seconds in [0, 59, 60] {
         engine.at(seconds);
-        let beaten = beat(&engine, &mut mine, &mut calls, &mut Rotation::default()).await;
+        let beaten = beat(&engine, &mut memory).await;
         let did = worked(beaten.clone());
         assert_eq!(did.taken, [Ok(waits.clone())], "at {seconds}");
         assert_eq!(
@@ -334,7 +334,7 @@ async fn a_failed_asking_rests_the_forge_until_the_rest_ends() {
             [(card(1), Ok(Advanced::Retired))],
             "at {seconds}"
         );
-        each.push((handed(beaten), back(&mut calls).await, calls.rest()));
+        each.push((handed(beaten), back(&mut memory).await, memory.rest()));
     }
 
     let failed = Tried {
@@ -368,20 +368,20 @@ async fn of_two_rests_the_one_that_ends_later_holds() {
         .owing(&acme(), 2, Ok(Performed::Again { at: at(30) }), 1)
         .resting(1, resting(Failed::Unreachable))
         .resting(2, sooner);
-    let mut calls = Calls::default();
+    let mut memory = Memory::default();
 
-    let _ = beat(&engine, &mut None, &mut calls, &mut Rotation::default()).await;
-    let rests: Vec<_> = back(&mut calls)
+    let _ = beat(&engine, &mut memory).await;
+    let rests: Vec<_> = back(&mut memory)
         .await
         .into_iter()
         .map(|tried| tried.rest)
         .collect();
 
     assert_eq!(rests, [Some(resting(Failed::Unreachable)), Some(sooner)]);
-    assert_eq!(calls.rest(), Some(at(60)));
+    assert_eq!(memory.rest(), Some(at(60)));
 }
 
-/// The loop tells the failure that began each rest once, with its organisation and its card, and nothing of the beats that the rest holds back.
+/// The loop tells the failure that began each rest once, with its organisation and its effect, and nothing of the beats that the rest holds back.
 ///
 /// Scenario: an engine holding lease 1 loops for 25 seconds, by the store's time at the tests' first instant throughout; `acme` owes the effect of card 1, which the forge refuses, and rests until 60 s after that instant.
 ///
@@ -402,7 +402,8 @@ async fn the_loop_tells_the_failure_that_began_a_rest_once() {
         told,
         [Told::NotPerformed {
             organisation: acme(),
-            effect: effect(1).key,
+            effect: effect(1).id,
+            key: effect(1).key,
             why: NotPerformed::NotRead(Failed::Refused),
         }]
     );
@@ -451,7 +452,8 @@ async fn the_rest_that_a_try_began_is_kept_whatever_became_of_the_try() {
             .chain(after)
             .map(|why| Told::NotPerformed {
                 organisation: acme(),
-                effect: effect(1).key,
+                effect: effect(1).id,
+                key: effect(1).key,
                 why,
             })
             .collect();

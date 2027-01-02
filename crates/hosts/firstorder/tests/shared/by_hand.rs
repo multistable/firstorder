@@ -7,10 +7,12 @@ use flow_application::{
     Attempts, KeptPool, LeaseNumber, Making, Offering, Pool, Proof, Slots, Store as _, make_pool,
     offer,
 };
+use flow_domain::Queued;
 use flow_infrastructure::PostgresPools;
 use pg::{Bound, Transaction};
 use serde_json::Value;
 use wire::Open;
+use wire::board::Priority;
 use wire::flow::{SignedOrder, WorkOrder};
 
 /// Returns the pool `id`, with `build` slots of a build and one of an investigation, which a pool token proves.
@@ -39,7 +41,7 @@ pub(crate) async fn made(bound: &Bound, pool: &Pool) -> Option<KeptPool> {
     }
 }
 
-/// Offers `order`'s attempt in the organisation that `bound` is bound to, by the store `attempts`, in a unit fenced for the lease numbered `lease`, as the engine does, and keeps in the same unit what `signs` makes of the text that the store keeps of the order, without which no claim finds the offer. Returns the order as it was signed; none where an attempt of its turn stands, since nothing is offered then.
+/// Offers `order`'s attempt in the organisation that `bound` is bound to, by the store `attempts`, in a unit fenced for the lease numbered `lease`, as the engine does, of a card of which nobody said a priority and of a turn that asked at the unit's time, and keeps in the same unit what `signs` makes of the text that the store keeps of the order, without which no claim finds the offer. Returns the order as it was signed; none where an attempt of its turn stands, since nothing is offered then.
 pub(crate) async fn offered(
     bound: &Bound,
     attempts: &impl Attempts<Unit = Transaction>,
@@ -53,7 +55,10 @@ pub(crate) async fn offered(
     let (unit, _) = board.lock(unit, order.card).await.unwrap();
     let (unit, _) = attempts.lock_attempts(unit, order.card).await.unwrap();
     let unit = flow.fence(unit, lease).await.unwrap();
-    match offer(&board, attempts, unit, order).await.unwrap() {
+    let (unit, asked) = board.now(unit).await.unwrap();
+    let priority = Priority::try_from(0).unwrap();
+    let queued = Queued { priority, asked };
+    match offer(&board, attempts, unit, order, queued).await.unwrap() {
         Offering::Offered(unit) => {
             let (unit, kept) = attempts.offer_of(unit, order.card).await.unwrap();
             let signed = signs(kept.unwrap().text).await;

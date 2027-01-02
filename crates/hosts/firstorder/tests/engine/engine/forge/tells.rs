@@ -4,7 +4,7 @@
 use access_application::{App, ConsentCode, ConsentOutcome, Installation, NewConsent};
 use access_ports::suite::actor;
 use flow_application::Failed;
-use flow_processes::{Calls, Rotation, beat};
+use flow_processes::Memory;
 use landing_application::testing::ScriptedExchange;
 use landing_application::{Owned, Unowned};
 use serde_json::{Value, json};
@@ -12,7 +12,7 @@ use tracing::Level;
 use wire::access::ConsentId;
 
 use super::super::organisations::Outside;
-use super::super::{Both, back};
+use super::super::{Both, beats_through};
 use super::{Stands, exchanging, theirs};
 use crate::captured::Captured;
 
@@ -176,12 +176,11 @@ async fn nothing_but_the_row_of_a_consent_that_waits_holds_its_code() {
         both.brought(5, &consent_of(n)).await.unwrap();
     }
     said.push(format!("{:?}", both.brought(6, &consent_of(4)).await));
-    let mut calls = Calls::default();
-    let (mine, rotation) = (&mut None, &mut Rotation::default());
+    let mut memory = Memory::default();
     for seconds in [50, 60, 110, 210, 410] {
         let engine = both.engine(seconds, &outside);
-        let beaten = Box::pin(beat(&engine, mine, &mut calls, rotation)).await;
-        said.push(format!("{beaten:?} {:?}", back(&mut calls).await));
+        let (beaten, came) = beats_through(&engine, &mut memory).await;
+        said.push(format!("{beaten:?} {came:?}"));
         if seconds == 50 {
             let alone = both.empty.kept("SELECT in_the_consents_alone()").await;
             alone.unwrap();

@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // What keeps a page that stands open right: it is read again. While its window is shown it asks every ten
-// seconds, by one call, whether the log moved, and reads everything only where it did; as its window comes
-// back, and after an act of its reader's, it reads everything at once. While its window is hidden it asks
-// nothing. Where the server does not answer, or refuses, the page keeps what it last read and says so, and it
-// asks again at growing gaps; where the sign-in is over, its reader is brought to the sign-in. A page is one
-// person's in one organisation: each says to the others of its browser whose it is, and one that finds another
-// reader than its own is over, and a new page is opened in its place.
+// seconds, by one call, whether the log moved, and reads everything only where it did, or where what it shows
+// is a minute old; as its window comes back, and after an act of its reader's, it reads everything at once.
+// While its window is hidden it asks nothing. Where the server does not answer, or refuses, the page keeps what
+// it last read and says so, and it asks again at growing gaps; where the sign-in is over, its reader is brought
+// to the sign-in. A page is one person's in one organisation: each says to the others of its browser whose it
+// is, and one that finds another reader than its own is over, and a new page is opened in its place.
 import type { RefusalDrawn } from "firstorder-kit/refusal";
-import { useSyncExternalStore } from "react";
+import {
+  type ComponentType,
+  createElement,
+  type ReactElement,
+  useReducer,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
-import type { FramePort } from "./port.ts";
+import type { FramePort } from "../port.ts";
+import { isRefused } from "./calls.ts";
 
 /** A second, by which the gaps are told. */
 const SECOND = 1000;
@@ -19,6 +27,9 @@ export const EVERY = 10 * SECOND;
 
 /** How long a page waits at the most before it asks again after an asking that failed. */
 export const LONGEST = 30 * SECOND;
+
+/** How old what a page shows may be before the next asking reads everything anew, though the log stands: some of it changes with no line of the log, as why a piece waits does once the place where agents run is offline. */
+export const OLDEST = 60 * SECOND;
 
 /** The name by which the pages of a browser hear each other say whose they are. */
 export const PAGES = "firstorder";
@@ -97,6 +108,8 @@ export class Again<Facts> {
   #shown: Shown<Facts>;
   /** When what is shown was last known to be right, and where the log stood then. */
   #right: { readonly at: string; readonly place: number | undefined } | undefined;
+  /** When everything that is shown was last read, by the clock that the gaps are told by, which no change of the wall clock moves. */
+  #read = Number.NEGATIVE_INFINITY;
   /** Whether the next asking reads everything, and does not ask for the log's last line alone. */
   #whole = true;
   /** Whether the next asking is owed at once. */
@@ -207,9 +220,9 @@ export class Again<Facts> {
     return this.#waits.length > 0 ? SECOND : EVERY;
   }
 
-  /** Asks once, shows what that gives, and sets when to ask again. Where another reader signed in meanwhile, what it gives may be of the two, so that it is not shown, and everything is read once more. */
+  /** Asks once, for everything where that is owed or what is shown is too old, shows what that gives, and sets when to ask again. Where another reader signed in meanwhile, what it gives may be of the two, so that it is not shown, and everything is read once more. */
   async #ask(): Promise<void> {
-    const whole = this.#whole;
+    const whole = this.#whole || performance.now() - this.#read >= OLDEST;
     this.#asking = true;
     this.#owed = false;
     this.#whole = false;
@@ -238,7 +251,7 @@ export class Again<Facts> {
   async #answer(whole: boolean): Promise<Ended<Facts>> {
     if (!whole) {
       const place = await this.#calls.place();
-      if (typeof place === "object") {
+      if (isRefused(place)) {
         if (place.code !== "no_organisation") {
           return { kind: "refused", refused: place };
         }
@@ -247,7 +260,7 @@ export class Again<Facts> {
       }
     }
     const who = await this.#calls.who();
-    if ("message" in who) {
+    if (isRefused(who)) {
       return { kind: "refused", refused: who };
     }
     if (this.#isAnother(who.whose)) {
@@ -279,6 +292,9 @@ export class Again<Facts> {
       this.#whole ||= whole;
       this.#tell({ facts: this.#shown.facts, now: at, away: { read: this.#right?.at } });
       return;
+    }
+    if (ended.kind === "read") {
+      this.#read = performance.now();
     }
     const read = ended.kind === "read" ? ended : { ...this.#shown, place: this.#right?.place };
     this.#failed = 0;
@@ -314,4 +330,27 @@ export function useAgain<Facts extends object>(again: Again<Facts>): Facts & Kep
       ? {}
       : { inForce: { kind: "out-of-reach", read: away.read, tryAgain: again.now } }),
   };
+}
+
+/** What a page that is kept right is made of: what reads it for one reader, which is to call `another` once it finds that the page has another; and how it is drawn. */
+interface Made<Facts extends object> {
+  readonly reads: (another: () => void) => Again<Facts>;
+  readonly page: ComponentType<{ readonly port: Facts & Kept }>;
+}
+
+/** The page of one reader, with what was last read of it. */
+function Open<Facts extends object>({
+  reads,
+  page,
+  another,
+}: Made<Facts> & { readonly another: () => void }): ReactElement {
+  const [again] = useState(() => reads(another));
+  const port = useAgain(again);
+  return createElement(page, { port });
+}
+
+/** A page of whoever is signed in, kept right for as long as it is drawn. Once that is another than it was, a new page stands in its place, which has nothing of the last: what waited for a reading, what was refused, each key that was kept, what stood open, and the focus. */
+export function ForEachReader<Facts extends object>({ reads, page }: Made<Facts>): ReactElement {
+  const [reader, another] = useReducer((before: number) => before + 1, 1);
+  return createElement(Open<Facts>, { key: reader, reads, page, another });
 }

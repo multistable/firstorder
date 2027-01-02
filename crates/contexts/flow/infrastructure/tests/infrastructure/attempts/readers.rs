@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The readers' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the callers' database role, as which whoever asks why a card waits is answered; and to what only Postgres shows: the runner (of a pool) that is active and when it was heard of, a row that does not read, and the migration that grants the read of since when a card fails, in whichever order it runs beside those before it.
+//! The readers' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the callers' database role, as which whoever asks why a card waits, or how the organisation stands, is answered; and to what only Postgres shows: the runner (of a pool) that is active and when it was heard of, a row that does not read, and the migration that grants the read of since when a card fails, in whichever order it runs beside those before it.
 
 use firstorder_flow_infrastructure::{HISTORY, migrate};
 use flow_domain::{PoolHeard, Slots};
@@ -47,6 +47,32 @@ async fn what_no_line_says_of_a_card_is_read_in_its_own_organisation_alone_as_th
 {
     let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
     suite::what_no_line_says_of_a_card_is_read_in_its_own_organisation_alone(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// What an organisation's pause has yet to stop is what a pool claimed of its own attempts.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the readers' side run as the callers' database role, and what it reads kept as the platform's.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn what_has_yet_to_stop_is_what_a_pool_claimed() {
+    let empty = Empty::create().await.unwrap();
+    suite::what_has_yet_to_stop_is_what_a_pool_claimed(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// What an organisation's pause has yet to stop is counted in its own organisation alone by the store's own statement, as the migrations' database role runs it, which no row rule binds, so that the store's own filters are what keeps the organisations apart.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with every side of the store run as the migrations' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn what_has_yet_to_stop_is_what_a_pool_claimed_as_the_migrations_role() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::what_has_yet_to_stop_is_what_a_pool_claimed(&empty).await;
     empty.remove().await.unwrap();
 }
 
@@ -213,13 +239,13 @@ async fn the_migration_of_since_when_a_card_fails_runs_before_or_after_one_numbe
     assert_eq!(
         before,
         [
-            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23
         ]
     );
     assert_eq!(
         after,
         [
-            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23
         ]
     );
 }

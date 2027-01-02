@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine of every organisation of one database: which of them have work, one that owes an effect alone among them, and that a beat keeps each one's log, place, policy and platform's actor apart from every other's, though their cards share ids, and that neither one's locked cards nor its log's held head hold up another's. What the engine does as an organisation is paused and resumed is in `paused`.
+//! The engine of every organisation of one database: which of them have work, one that owes an effect alone among them, and that a beat keeps each one's log, place, policy and platform's actor apart from every other's, though their cards share ids, and that neither one's locked cards nor its log's held head hold up another's. What the engine does as an organisation is paused and resumed, and how the organisation then stands, is in `paused`, which asks that by what is here.
 
 mod paused;
 
@@ -7,30 +7,42 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use access_infrastructure::PostgresStore as AccessStore;
+use access_ports::Store as _;
+use access_ports::suite::{actor, email};
+use board_application::SignedIn;
 use board_infrastructure::testing::bound_to;
 use board_infrastructure::{PostgresCell as BoardCell, PostgresStore as BoardStore};
 use board_ports::Store as _;
 use flow_application::{
-    Advanced, Cell as _, CellParts, EffectKey, Engine as _, EngineParts, Failing, Failure,
-    Organisations,
+    Advanced, CardParts, Cell as _, CellParts, EffectKey, Engine as _, EngineParts, Failing,
+    Failure, OrganisationCalls as _, Organisations,
 };
 use flow_infrastructure::{
     PostgresAttempts, PostgresCell as FlowCell, PostgresEffects, PostgresStore as FlowStore,
 };
-use flow_processes::{Calls, HandedOut, NotAdvanced, Rotation, Tried, Worked, beat};
+use flow_processes::{HandedOut, Memory, NotAdvanced, Tried, Worked};
 use landing_application::testing::{Scripted, ScriptedExchange, found};
 use landing_application::{AppExchange, Landing};
 use pg::Timeouts;
+use wire::Refusal;
 use wire::access::OrganisationId;
 use wire::board::{ActorId, CardId, NoteAdded, PolicyNumber, Role, Seq, TagAdded, TagId, Why};
+use wire::flow::OrganisationState;
 use wire::landing::PullState;
 use wire::log::Event;
 
 use super::advance::{Parts, accepted, left_investigation, platform, unheld};
 use super::effects::{again, scripted};
 use super::offers::EngineKey;
-use super::{Both, at, back, card, each, following, line, micros};
+use super::{Both, at, beats_through, card, each, following, line, micros};
 use crate::policy::policy;
+
+/// The people of the tests of how the organisation stands, by their names and roles: one of each role (of a person) but a guest's.
+const PEOPLE: [(&str, &str); 3] = [
+    ("Grace", "owner"),
+    ("Alan", "engineer"),
+    ("Ada", "reporter"),
+];
 
 /// What the tests' engine asks outside: landing's stand-in for the forge, and, where the program was told of its app there, the one for the exchange (of a code). A clone keeps the same askings.
 #[derive(Clone, Default)]
@@ -122,10 +134,44 @@ impl Both {
     /// Beats once at `seconds` for an engine with no lease before, waits for the calls that the beat handed out, and returns what it did in each organisation, in order.
     pub(super) async fn beaten(&self, seconds: u32) -> Vec<(OrganisationId, Worked)> {
         let engine = self.engine(seconds, &Scripted::default());
-        let (mut calls, rotation) = (Calls::default(), &mut Rotation::default());
-        let beaten = beat(&engine, &mut None, &mut calls, rotation).await;
-        back(&mut calls).await;
-        each(beaten)
+        each(beats_through(&engine, &mut Memory::default()).await.0)
+    }
+
+    /// Keeps the tests' policy with [`PEOPLE`], whom access then knows as the actors from 1.
+    async fn peopled(&self) {
+        let (board, access) = (self.board(1), self.access());
+        let address = |name: &str| format!("{}@example.com", name.to_lowercase());
+        let mut unit = board.begin().await.unwrap();
+        for (n, (name, _)) in (1..).zip(PEOPLE) {
+            unit = access
+                .actor(unit, &email(&address(name)), actor(n))
+                .await
+                .unwrap()
+                .0;
+        }
+        board.finish(unit).await.unwrap();
+        let people = PEOPLE.map(|(name, role)| {
+            let email = address(name);
+            format!("[[person]]\nemail = \"{email}\"\nname = \"{name}\"\nrole = \"{role}\"\n")
+        });
+        let mut files = policy();
+        files.insert("people.toml".to_owned(), people.concat());
+        self.keep(&files).await;
+    }
+
+    /// Returns how the organisation stands, as `reader` is told it at `seconds`, or what they are refused.
+    async fn state(
+        &self,
+        seconds: u32,
+        reader: SignedIn,
+    ) -> Result<OrganisationState, Box<Refusal>> {
+        let parts = CardParts {
+            organisation: self.organisation.clone(),
+            access: self.access(),
+            board: self.board(seconds),
+            readers: self.attempts(),
+        };
+        parts.state(reader).await.unwrap()
     }
 
     /// Returns the engine's place in each organisation where it followed a line, by the organisation's id.
@@ -214,9 +260,8 @@ async fn an_organisation_that_owes_only_an_effect_has_work_and_the_beat_hands_it
     let engine = both.engine(60, &forge);
     let resting = engine.organisations_with_work(Some(at(61))).await;
     let work = engine.organisations_with_work(Some(at(60))).await;
-    let (mut calls, rotation) = (Calls::default(), &mut Rotation::default());
-    let worked = each(beat(&engine, &mut None, &mut calls, rotation).await);
-    let came = back(&mut calls).await;
+    let (beaten, came) = beats_through(&engine, &mut Memory::default()).await;
+    let worked = each(beaten);
     both.remove().await;
 
     assert_eq!((before, resting), (Ok([].into()), Ok([].into())));

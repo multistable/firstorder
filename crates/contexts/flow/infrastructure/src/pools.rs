@@ -4,7 +4,7 @@
 mod proof;
 
 use flow_domain::{ClaimedAttempt, KeptPool, Pause, Pool, Proof, Runner, Slots};
-use flow_ports::{ClaimedOrder, Failure, NOT_THE_POOLS_ORGANISATIONS, Pools};
+use flow_ports::{ClaimedOrder, Failure, NOT_THE_POOLS_ORGANISATIONS, Pools, Queue};
 use pg::{Bound, Transaction};
 use wire::Time;
 use wire::board::ActorId;
@@ -276,14 +276,21 @@ impl Pools for PostgresPools {
         Ok((unit, claimed))
     }
 
+    async fn queue(&self, mut unit: Transaction, id: &Id) -> Result<(Transaction, Queue), Failure> {
+        let org = self.ours(&unit)?;
+        let queue = claims::queue(&mut unit, org, id).await?;
+        Ok((unit, queue))
+    }
+
     async fn lock_offers(
         &self,
         mut unit: Transaction,
         id: &Id,
         free: Slots,
+        order: &[AttemptRef],
     ) -> Result<(Transaction, Vec<AttemptRef>), Failure> {
         let org = self.ours(&unit)?;
-        let offered = claims::lock_offers(&mut unit, org, id, free).await?;
+        let offered = claims::lock_offers(&mut unit, org, id, free, order).await?;
         Ok((unit, offered))
     }
 
@@ -435,12 +442,12 @@ async fn lock_row(unit: &mut Transaction, org: &str) -> Result<Option<Pause>, Fa
     paused(row.since, by, row.paused_why, row.paused_line)
 }
 
-/// Returns the pause that the organisation's row holds, by its four columns: none where it holds none. A pause may lack its reason, and nothing else.
+/// Returns the pause that the organisation's row holds, by its four columns: none where it holds none. A pause may lack its reason, and nothing else. The readers' side reads it here too, so that neither takes for a pause what the other refuses.
 ///
 /// # Errors
 ///
 /// [`Failure::Corrupt`] where it holds a part of one, a time past what a time holds, or what is no line's number.
-fn paused(
+pub(crate) fn paused(
     since: Option<i64>,
     by: Option<ActorId>,
     why: Option<String>,

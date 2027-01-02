@@ -63,6 +63,8 @@ use crate::commands::Command;
 use crate::describe::{describe, offered};
 use crate::words::{Choice, Flag, Given, Unread, Written, fields_unread};
 
+pub(crate) use crate::answers::Unsent;
+
 /// The keys that the card commands make, which the host fills from the system's randomness and hands to [`run`](crate::run), as it hands its server.
 pub trait Keys {
     /// Returns a new key, which no other command was given.
@@ -296,26 +298,6 @@ fn expect(given: Option<&str>) -> Result<Option<NonZeroU32>, Unread> {
         .ok_or_else(|| REVISION.unread(EXPECTED.name))
 }
 
-/// Why a command to one card was refused before any call.
-pub(crate) enum Unsent {
-    /// The line's form does not take a value, as an id that is none, which the program said before the leaf ran.
-    Unread(Unread),
-    /// The leaf does not take a value, as an empty name, by a refusal that says what to do about it.
-    Refused(Box<Refused>),
-}
-
-impl From<Unread> for Unsent {
-    fn from(unread: Unread) -> Self {
-        Self::Unread(unread)
-    }
-}
-
-impl From<Box<Refused>> for Unsent {
-    fn from(refused: Box<Refused>) -> Self {
-        Self::Refused(refused)
-    }
-}
-
 /// A command to one card, the first word by place of its line, as its leaf hands it over, but for what the leaf makes once the run has its key, [`Made`]. A leaf says nothing here of its card or of what is printed: the command's form does.
 pub(crate) struct Sending<'a> {
     /// The leaf's entry of the list, whose form takes the card first by place, by its id or its key, and `--expect` and `--key`.
@@ -333,7 +315,7 @@ pub(crate) struct Made {
 }
 
 impl Sending<'_> {
-    /// Sends by one call the command that `make` makes with the run's key, which `--key` gives or the program makes, to the card of the line at the revision of `--expect`, where the line gives one, and answers what it wrote, or the refusal whole. It prints the arguments of the line as [`Command::args`] gives them, the run's key among them and the revision as its number, and the ids made; and offers `card show` of the card, or, once refused, what [`called`] says, the line as [`Command::again`] writes it, under the run's key, among it. A line whose key does not read, or whose own words its leaf does not take, in that order, is refused before any call, and prints its arguments as [`Command::args`] gives them too, and no key or id that the run would have made; it offers `describe` alone.
+    /// Sends by one call the command that `make` makes with the run's key, which `--key` gives or the program makes, to the card of the line at the revision of `--expect`, where the line gives one, and answers what it wrote, or the refusal whole. It prints the arguments of the line as [`Command::args`] gives them, the run's key among them and the revision as its number, and the ids made; and offers `card show` of the card, or, once refused, what [`called`] says, the line as [`Command::again`] writes it, under the run's key, among it. A line whose key does not read, or whose own words its leaf does not take, in that order, is refused before any call, as [`Unsent::envelope`] says, and so is one whose leaf reads the card first and does not find there what it names, before this call.
     pub(crate) fn sent(
         self,
         program: &Program<'_>,
@@ -351,10 +333,7 @@ impl Sending<'_> {
             });
         let (key, Made { command, ids }, expect) = match read {
             Ok(read) => read,
-            Err(Unsent::Unread(unread)) => return misread(entry, &unread),
-            Err(Unsent::Refused(refused)) => {
-                return refused.envelope(entry, entry.args(given), None);
-            }
+            Err(unsent) => return unsent.envelope(program, entry, given),
         };
         let given = given.clone().with("--key", key.as_str());
         let mut args = entry.args(&given);

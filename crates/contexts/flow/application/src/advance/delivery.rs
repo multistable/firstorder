@@ -3,13 +3,14 @@
 
 use board_application::{ArrivalNumber, Inbox, begin, finish, linked, now, take_arrival};
 use flow_domain::{DELIVERIES_GATHER_SECONDS, EffectKey, KeptEffect, LeaseNumber};
-use flow_ports::{Effects, Failure as Flow, Taken};
+use flow_ports::{Effects, Taken};
 use landing_application::Heard;
 use wire::board::CardId;
 use wire::landing::{DeliveryArrival, EventName};
 
 use super::Taking;
 use super::taking::next;
+use crate::engine::fenced;
 use crate::{EngineParts, Failure};
 
 /// Why a delivery (of the forge) that the engine took brings no reading forward, whatever links the organisation's cards hold.
@@ -66,10 +67,8 @@ where
         return Ok(Taking::Overtaken);
     }
     let (unit, owed) = readings(effects, unit, &cards).await?;
-    let unit = match flow.fence(unit, lease).await {
-        Ok(unit) => unit,
-        Err(Flow::Superseded) => return Ok(Taking::Superseded),
-        Err(failure) => return Err(Failure::Flow(failure)),
+    let Some(unit) = fenced(flow, unit, lease).await? else {
+        return Ok(Taking::Superseded);
     };
     let (mut unit, at) = now(board, unit).await.map_err(Failure::Board)?;
     let gathered = at.plus_seconds(DELIVERIES_GATHER_SECONDS);

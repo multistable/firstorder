@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The client, and the calls of the cards, the reads of the policy, of the repositories and of who the caller is, those of the tokens, the calls of a pool's runner and those of what runs a turn, each answered with the type that it asks for or with the refusal whole.
+//! The client, and the calls of the cards, the reads of the policy, of how the organisation stands, of the repositories and of who the caller is, those of the tokens, the calls of a pool's runner and those of what runs a turn, each answered with the type that it asks for or with the refusal whole.
 
 use std::fmt::{self, Debug, Formatter};
 use std::num::NonZeroU32;
@@ -13,8 +13,8 @@ use wire::board::{
     TurnCard,
 };
 use wire::flow::{
-    Acknowledged, CardWhy, ClaimAnswer, ClaimCall, EndCall, RegisterCall, ReportAnswer, ReportCall,
-    RetireCall, ReturnAnswer, ReturnCall, TurnNumber,
+    Acknowledged, CardWhy, ClaimAnswer, ClaimCall, EndCall, OrganisationState, RegisterCall,
+    ReportAnswer, ReportCall, RetireCall, ReturnAnswer, ReturnCall, TurnNumber,
 };
 use wire::object::{Id, Object};
 use wire::policy::PolicyWhole;
@@ -161,6 +161,15 @@ impl<'a> Client<'a> {
     /// As [`create`](Self::create); among the server's refusals, `not_permitted` with the first of the permissions of the read that the caller lacks.
     pub fn policy(&self) -> Result<Read<PolicyWhole>, Box<Stop>> {
         self.called(&Call::Policy)
+    }
+
+    /// Returns how the caller's organisation stands: its pause, while one stands, whether its policy names a repository, and whether a turn was ever begun.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create); among the server's refusals, `not_permitted` to whoever may not read the boards of the whole organisation.
+    pub fn state(&self) -> Result<Read<OrganisationState>, Box<Stop>> {
+        self.called(&Call::State)
     }
 
     /// Returns whom the server takes the caller for, by the token that it is called with: their organisation, their sort, their actor, and when the token ends.

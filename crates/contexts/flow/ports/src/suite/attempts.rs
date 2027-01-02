@@ -15,7 +15,7 @@ use wire::board::Seq;
 use crate::suite::Stores;
 use crate::suite::given::{
     ORGANISATION, OTHER, a_pause, at, attempts_in, by_token, card, engine, offer, order,
-    organisation, ready, seq, sure, turn,
+    organisation, queued, ready, seq, sure, turn,
 };
 use crate::{Attempts, OfferTo, Store};
 
@@ -65,7 +65,9 @@ pub async fn a_turn_has_one_attempt_at_a_time<S: Stores>(stores: &S) {
     let unit = ready(stores, &ours, at(2, 0), number, card(3)).await;
     let dropped = order(ORGANISATION, 3, 1, 1);
     drop(sure(
-        attempts.keep_offer(unit, &dropped, at(2, 0)).await,
+        attempts
+            .keep_offer(unit, &dropped, at(2, 0), queued(0, at(2, 0)))
+            .await,
         "keep_offer",
     ));
     let unit = ready(stores, &ours, at(2, 0), number, card(1)).await;
@@ -259,8 +261,9 @@ pub async fn a_second_unit_waits_for_the_lock_of_a_cards_attempts<S: Stores>(sto
             let unit = sure(stores.store().fence(holding, number).await, "fence");
             let removed = attempts.remove_offer(unit, card(2), turn(1)).await;
             let unit = sure(removed, "remove_offer");
-            let offered = attempts.keep_offer(unit, &next, at(4, 0)).await;
-            let unit = sure(offered, "keep_offer").ok_or("kept already");
+            let since = at(4, 0);
+            let offered = attempts.keep_offer(unit, &next, since, queued(0, since));
+            let unit = sure(offered.await, "keep_offer").ok_or("kept already");
             stores.finish(sure(unit, "keep_offer")).await;
         })
         .await;

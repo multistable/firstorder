@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the lookups outside any unit: a card by its board and its number, the same card with its lines in a unit that reads one moment, and the cards that hold a link to an address, with what a replay finds of the links; and, in `listed`, those of a list of cards, and, in `asked`, those of a list of asks.
+//! The clauses of the lookups outside any unit: a card by its board and its number, the same card with its lines in a unit that reads one moment, and the cards that hold a link to an address, with what a replay finds of the links; in `begun`, that of a unit's question whether a turn was ever begun; and, in `listed`, those of a list of cards, and, in `asked`, those of a list of asks.
 
 mod asked;
+mod begun;
 mod listed;
 
 use std::num::NonZeroU32;
@@ -20,6 +21,7 @@ pub use asked::{
     a_person_is_listed_the_asks_that_wait_for_them_and_no_other,
     asks_are_listed_by_when_each_was_put_a_page_at_a_time,
 };
+pub use begun::a_turn_was_begun_where_its_organisations_log_holds_a_start;
 pub use listed::{
     a_list_read_while_cards_are_written_tells_none_twice,
     a_list_tells_what_a_cards_lines_fold_into_whatever_text_they_hold,

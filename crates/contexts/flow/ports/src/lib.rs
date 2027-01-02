@@ -20,7 +20,7 @@ pub use cell::Cell;
 pub use effects::{Effects, NOT_THE_EFFECTS_ORGANISATIONS};
 pub use failure::Failure;
 pub use place::{Place, Taken};
-pub use pools::{ClaimedOrder, NOT_THE_POOLS_ORGANISATIONS, Pools};
+pub use pools::{ClaimedOrder, NOT_THE_POOLS_ORGANISATIONS, Pools, Queue};
 pub use readers::Readers;
 pub use store::{NOT_ITS_ORGANISATIONS, Store};
 pub use turn_hosts::TurnHosts;

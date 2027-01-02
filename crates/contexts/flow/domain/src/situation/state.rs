@@ -19,13 +19,17 @@ pub enum CardState {
     Paused,
     /// This tag, another of the policy's, holds its turns, and `paused` does not.
     HeldByTag(TagId),
+    /// It owes a turn, whose beginning the pause of its organisation keeps back.
+    OrganisationPaused,
     /// It is closed, was declined, and owes its reporter the telling.
     DeclineUntold,
     /// It stands short of the gate and carries no yes, its news is read, and its type, or that it has none, asks one.
     AwaitsYes,
-    /// It awaits a yes, and this tag says that nobody accepts it.
+    /// It carries no yes, where it would await one or a build would begin, and this tag says that nobody accepts it.
     NobodyAccepts(TagId),
-    /// Its role gives a build, which a card with no yes never has.
+    /// It stands short of the gate with its yes, which its type, or that it has none, asks; its news is read, and no tag says that nobody accepts it.
+    HasItsYes,
+    /// Its role gives a build, which a card with no yes never has, and no tag says that nobody accepts it.
     NoYes,
     /// It needs a person, and its last turn gives its next no kind.
     PutToAPerson,
@@ -33,7 +37,7 @@ pub enum CardState {
     Asked(AskedOf),
     /// The program handed it on for this, and nothing new was said since.
     HandedOn(HandedOnFor),
-    /// Its last turn did its work, and nothing new was said since, though it may stand short of the gate with its yes.
+    /// Its last turn did its work, and nothing new was said since.
     NothingNew,
     /// It awaits a person's sign-off, and this comes after.
     AwaitsSignoff(AfterSignoff),
@@ -58,11 +62,11 @@ pub enum AgentState {
     Gathering,
     /// It owes a turn, or its turn's next attempt, and its organisation has no pool.
     NowhereToRun,
-    /// It owes a turn, and the store keeps an attempt of an earlier one, whose pool calls.
+    /// It owes a turn, and the store keeps an attempt of an earlier one, whose pool calls, or which was just heard of.
     LastNotGone,
     /// Its attempt is offered to a pool with a slot of its kind, whose runner (of a pool) calls.
     InLine,
-    /// The pool of its attempt has no active runner (of a pool), or its active one is silent; and the attempt is offered to it, with a slot of its kind there, or is one that the card waits to see gone: it has to go, it was not heard of for as long as a claim lasts, or it is of an earlier turn than the one owed.
+    /// The pool of its attempt has no active runner (of a pool), or its active one is silent; and the attempt is offered to it, with a slot of its kind there, or is one that the card waits to see gone and that nobody has heard of for as long: it has to go, it was not heard of for as long as a claim lasts, or it is of an earlier turn than the one owed.
     Offline,
     /// Its attempt is offered to a pool with no slot of its kind.
     NoRoom,
@@ -72,7 +76,7 @@ pub enum AgentState {
     AnotherCalled,
     /// Its attempt was not heard of for as long as a claim lasts, and is not known to be gone, and its pool calls.
     GoneQuiet,
-    /// Its turn has to stop, and has not ended, or its attempt was asked to go by the lapse of its claim, and was heard of since; and the pool of an attempt that one claimed calls.
+    /// Its turn has to stop, and has not ended, or its attempt was asked to go by the lapse of its claim, and was heard of since; and the pool of an attempt that one claimed calls, or the attempt was just heard of.
     Stopping,
 }
 
@@ -105,9 +109,11 @@ impl CardState {
             Self::Taken => StateCode::Taken,
             Self::Paused => StateCode::Paused,
             Self::HeldByTag(_) => StateCode::HeldByTag,
+            Self::OrganisationPaused => StateCode::OrganisationPaused,
             Self::DeclineUntold => StateCode::DeclineUntold,
             Self::AwaitsYes => StateCode::AwaitsYes,
             Self::NobodyAccepts(_) => StateCode::NobodyAccepts,
+            Self::HasItsYes => StateCode::HasItsYes,
             Self::NoYes => StateCode::NoYes,
             Self::PutToAPerson => StateCode::PutToAPerson,
             Self::Asked(_) => StateCode::Asked,
@@ -130,11 +136,13 @@ impl CardState {
             Self::DeclineUntold | Self::Late | Self::StoodStill | Self::NextStepOwed => {
                 Some(WaitsOn::Program)
             }
+            Self::OrganisationPaused => Some(WaitsOn::Admin),
             Self::Taken
             | Self::Paused
             | Self::HeldByTag(_)
             | Self::AwaitsYes
             | Self::NobodyAccepts(_)
+            | Self::HasItsYes
             | Self::NoYes
             | Self::PutToAPerson
             | Self::AwaitsSignoff(_)
@@ -176,14 +184,20 @@ impl CardState {
             Self::Paused => {
                 "The card is paused. No agent works on it until an engineer lets it go on."
             }
+            Self::OrganisationPaused => {
+                "The organisation is paused, so no agent starts. An admin has to resume it."
+            }
             Self::DeclineUntold => {
                 "The card was declined. An agent is still to tell whoever asked for it."
             }
             Self::AwaitsYes => {
                 "The card waits for an engineer's yes. Work begins once an engineer accepts it."
             }
+            Self::HasItsYes => {
+                "The card has its yes, and stands before the work. An engineer moves it on, and an agent starts."
+            }
             Self::NoYes => {
-                "The card has no yes, so no agent builds it. An engineer moves it back to waiting for a yes, and accepts it."
+                "The card has no yes, so no agent builds it. An engineer accepts it where it stands."
             }
             Self::PutToAPerson => {
                 "The card waits for a person, and no comment brings an agent. An engineer moves it on once it has its yes, where it needs one."

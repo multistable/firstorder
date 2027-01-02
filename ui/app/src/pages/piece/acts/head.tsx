@@ -1,79 +1,93 @@
 // SPDX-License-Identifier: Apache-2.0
 // The acts at the head of a piece's page: a button each at a desk, and the menu that More opens, which on
 // a phone holds them all.
-import { Button, Floats, LinkPress, Menu, MenuAct } from "firstorder-kit/action";
+import { ActLine, Button, Floats, LinkPress, Menu, MenuAct, Off } from "firstorder-kit/action";
 import type { ReactElement, ReactNode } from "react";
 
-import { because, Buttons, Presses, takes, turns } from "../../../shell/holding.tsx";
-import type { Answer, Done } from "../../../shell/port.ts";
-import { BUTTONS, type Drawn } from "../drawn.ts";
+import {
+  asButtons,
+  because,
+  does,
+  heldUp,
+  isAway,
+  meanwhile,
+  Presses,
+  takes,
+  turns,
+  unheldAll,
+  withReasons,
+} from "../../../shell/holding.tsx";
+import type { Answer } from "../../../shell/port.ts";
+import { BUTTONS, type Drawn, where } from "../drawn.ts";
 import { unheld } from "../words.ts";
 
-/** Returns the acts that a piece takes where it stands: buttons at a desk, and the first of the menu on a phone. */
+/** The acts that say who works on a piece and whether anybody does, in their order, each with its word. */
+const STEERS = [
+  ["pause", "Pause"],
+  ["resume", "Resume"],
+  ["takeOver", "Take over"],
+  ["handBack", "Hand back"],
+] as const;
+
+/** Returns those of them that the port gives, which are those that the piece takes as it stands: buttons at a desk, and the first of the menu on a phone. */
 function actsOf({ port, holding }: Drawn): readonly Answer[] {
-  const offer = (word: string, act: "pause" | "resume" | "takeOver" | "handBack"): Answer => {
-    const named = word.toLowerCase();
-    return {
-      word,
-      look: "quiet",
-      press: takes(holding, "head", { named, send: port.acts[act] }),
-      off: unheld(port, act, named),
-    };
-  };
-  switch (port.piece.standing.kind) {
-    case "working":
-    case "question":
-    case "waiting":
-    case "brief":
-      return [offer("Pause", "pause"), offer("Take over", "takeOver")];
-    case "paused":
-      return [offer("Resume", "resume"), offer("Take over", "takeOver")];
-    case "taken-over":
-      return [offer("Pause", "pause"), offer("Hand back", "handBack")];
-    case "quarantined":
-      return [offer("Take over", "takeOver")];
-    case "answered":
-      return [];
-  }
+  return STEERS.flatMap(([act, word]) =>
+    where(port.acts[act], (send) => {
+      const named = word.toLowerCase();
+      return {
+        word,
+        look: "quiet",
+        press: takes(holding, "head", { named, send }),
+        off: unheld(port, act, named) ?? heldUp(holding, named),
+        out: isAway(port),
+      };
+    }),
+  );
 }
 
-/** Opens nothing: a restart cannot be undone, and no signed board draws the second step that it takes first (DS-KIT-006). */
-function restarts(): void {
-  // the port's `restart` is what that step will take
+/** Opens nothing, since no signed board draws the step that the act takes first: of Restart, which cannot be undone (DS-KIT-006), and of Reopen, whose reason is written nowhere yet. */
+function opensNothing(): void {
+  // the port's `restart` and `reopen` are what those steps will take
 }
 
-/** Returns what the menu offers, each with what it does once the menu is shut: the acts that the head does not draw, which on a phone is every one, then Restart, and Close, which opens its second step. */
-function offered(drawn: Drawn): readonly Answer[] {
+/** Returns what the menu offers, each with what it does once the menu is shut: the acts that the head does not draw, which on a phone is every one, then Restart, and Close, which opens its second step, each where the port gives it. */
+export function offered(drawn: Drawn): readonly Answer[] {
   const { port, width, holding } = drawn;
-  const restart: Answer = {
-    word: "Restart",
-    look: "quiet",
-    press: restarts,
-    off: unheld(port, "restart", "restart"),
-  };
   return [
     ...(width === "phone" ? actsOf(drawn) : []),
-    ...(port.acts.restart === undefined ? [] : [restart]),
-    {
+    ...where(port.acts.restart, () => ({
+      word: "Restart",
+      look: "quiet",
+      press: opensNothing,
+      off: unheld(port, "restart", "restart"),
+    })),
+    ...where(port.acts.close, () => ({
       word: "Close",
       look: "quiet",
       press: turns(holding, { closing: true }, "closing"),
       off: unheld(port, "close", "close"),
-    },
+    })),
   ];
 }
 
-/** The press More, and the menu that it opens. */
-function More(drawn: Drawn): ReactElement {
-  const { width, holding } = drawn;
+/** The press More, and the menu that it opens. That the focus leaves the menu shuts it, and is no press. */
+function More({
+  acts,
+  width,
+  holding,
+}: Omit<Drawn, "port"> & { readonly acts: readonly Answer[] }): ReactElement {
   const { menu } = holding.held;
-  const chosen = (then: () => void) => () => {
+  const shuts = (): void => {
     holding.change({ menu: false });
-    then();
   };
+  const chosen = (then: () => void): (() => void) =>
+    does(holding, () => {
+      shuts();
+      then();
+    });
   const unfolded = menu ? "open" : "shut";
   return (
-    <Floats onShut={menu ? turns(holding, { menu: false }) : undefined}>
+    <Floats onShut={menu ? shuts : undefined}>
       {width === "desk" ? (
         <Button look="quiet" size="small" menu={unfolded} onPress={turns(holding, { menu: !menu })}>
           More
@@ -84,9 +98,9 @@ function More(drawn: Drawn): ReactElement {
         </LinkPress>
       )}
       {menu ? (
-        <Menu label="More">
-          {offered(drawn).map(({ word, press, off }, at) => (
-            <MenuAct key={word} at={at} off={because(off)} onPress={chosen(press)}>
+        <Menu label="More" wide={width === "desk" && acts.some(({ off }) => off !== undefined)}>
+          {acts.map(({ word, press, off, out = false }, at) => (
+            <MenuAct key={word} at={at} off={because(off)} out={out} onPress={chosen(press)}>
               {word}
             </MenuAct>
           ))}
@@ -96,39 +110,50 @@ function More(drawn: Drawn): ReactElement {
   );
 }
 
-/** Returns the one act of a closed piece, Reopen, which takes the words of the comment's box for its reason. */
+/** Returns the act of a closed piece, Reopen, where the port gives it. */
 function reopens({ port, holding }: Drawn): readonly Answer[] {
-  const { words } = holding.held;
-  const send = (): Done => port.acts.reopen(words);
-  return [
-    {
-      word: "Reopen",
-      look: "quiet",
-      press: takes(holding, "head", { named: "reopen", send, spent: { words: "" } }),
-      off: unheld(port, "reopen", "reopen"),
-    },
-  ];
+  return where(port.acts.reopen, () => ({
+    word: "Reopen",
+    look: "quiet",
+    press: opensNothing,
+    off: unheld(port, "reopen", "reopen") ?? heldUp(holding, "reopen"),
+  }));
 }
 
-/** The acts that the head offers: of a closed piece Reopen alone. */
-function Offers(drawn: Drawn): ReactNode {
-  const { port, width, holding } = drawn;
-  return port.piece.standing.kind === "answered" ? (
-    <Buttons acts={reopens(drawn)} size={BUTTONS[width]} across />
-  ) : (
-    <>
-      {width === "desk" ? <Buttons acts={actsOf(drawn)} size="small" across /> : null}
-      <More port={port} width={width} holding={holding} />
-    </>
-  );
+/** Returns the acts that the head draws as buttons: on a phone Reopen alone. */
+function buttonsOf(drawn: Drawn): readonly Answer[] {
+  return [...(drawn.width === "desk" ? actsOf(drawn) : []), ...reopens(drawn)];
 }
 
-/** The acts of the head, or the mark of one while it is sending. */
-export function HeadActs(drawn: Drawn): ReactElement {
-  const { port, width, holding } = drawn;
-  return (
-    <Presses at="head" sending={holding.sending}>
-      <Offers port={port} width={width} holding={holding} />
-    </Presses>
+/**
+ * The acts of the head, or the mark of one while it is sending; nothing where it offers none. Each press is one element
+ * while an act goes out elsewhere on the page and as it ends, so that More is there to be given the focus back. Where
+ * the reader may take none of its buttons they are one part with their reason and More, as the signed board has them,
+ * which holds them one element deeper: they are others then than where the reader may take one.
+ */
+export function HeadActs(drawn: Drawn): ReactNode {
+  const { width, holding } = drawn;
+  const buttons = buttonsOf(drawn);
+  const under = offered(drawn);
+  const size = BUTTONS[width];
+  const more =
+    under.length === 0 ? [] : [<More key="More" acts={under} width={width} holding={holding} />];
+  const isSending = holding.sending.has("head");
+  const unheldWhy = unheldAll(buttons);
+  if (unheldWhy !== undefined && !isSending) {
+    return (
+      <Off why={unheldWhy} across>
+        {asButtons(buttons, { size })}
+        {more}
+      </Off>
+    );
+  }
+  const line = [...withReasons(buttons, { size, across: true }), ...more];
+  return line.length === 0 ? null : (
+    <ActLine many={line.length} why={isSending ? undefined : meanwhile(buttons)}>
+      <Presses at="head" sending={holding.sending}>
+        {line}
+      </Presses>
+    </ActLine>
   );
 }

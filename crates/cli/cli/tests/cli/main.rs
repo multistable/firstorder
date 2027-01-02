@@ -42,6 +42,12 @@ mod org_create;
 mod permission;
 #[cfg(test)]
 mod policy;
+/// The command that runs a pool's runner (of a pool), whose leaf's file stands in `src/pool/`, and the lines that the pool's chart passes it.
+#[cfg(test)]
+mod pool {
+    mod charted;
+    mod run;
+}
 #[cfg(test)]
 mod read;
 #[cfg(test)]

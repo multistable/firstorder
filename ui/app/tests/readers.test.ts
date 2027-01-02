@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Whose a page is: one person's in one organisation. What tells an open page that another reader signed in
 // beside it, and what becomes of the page then.
+import { createElement, useState } from "react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
-import { EVERY, PAGES, type Whose } from "../src/shell/again.ts";
+import { Again, EVERY, ForEachReader, PAGES, type Whose } from "../src/shell/server/again.ts";
 import { listening, said, says } from "./helpers/channel.ts";
+import { does, drawing, meanwhile } from "./helpers/hook.ts";
 import { ADA, gone, open, type Page, passes, stands } from "./helpers/open.ts";
 
 let page: Page;
@@ -155,4 +157,72 @@ test("a hidden page that hears of another reader asks nothing until it is shown"
   await passes(0);
 
   expect(another).toHaveBeenCalledTimes(1);
+});
+
+/** What a page of these tests is drawn from: whose it is, by their actor's id. */
+interface Facts {
+  readonly of: string;
+}
+
+/** Does nothing, of what no test here calls. */
+function nothing(): void {
+  // nobody is signed out, and no page is asked to be read again
+}
+
+/** Returns what a page is drawn from for somebody. */
+function factsOf({ actor }: Whose): Facts {
+  return { of: actor };
+}
+
+/** Returns what reads a page for whoever `signedIn` says. */
+function readsFor(signedIn: () => Whose): (another: () => void) => Again<Facts> {
+  return (another) => {
+    const calls = {
+      who: () => Promise.resolve({ whose: signedIn(), facts: factsOf(signedIn()) }),
+      whole: () => Promise.resolve({ kind: "read", facts: factsOf(signedIn()), place: 1 } as const),
+      place: () => Promise.resolve(1),
+      looksAgain: nothing,
+      signedOut: nothing,
+      another,
+    };
+    return new Again(calls, { of: "nobody" });
+  };
+}
+
+/**
+ * A page is made anew for another reader, with nothing that it held for the last.
+ *
+ * Scenario: Ada has a page open and wrote something in it, which the page holds. Ben signs in in another window, and
+ * a page of his says so.
+ *
+ * Expected behavior:
+ * - Ada's page is hers, with her words;
+ * - then a page of Ben's stands in its place, which holds no words.
+ */
+test("a page is made anew for another reader, and holds nothing of the last", async () => {
+  let whose = ADA;
+  const drawn: { of: string; words: string }[] = [];
+  const write: ((words: string) => void)[] = [];
+  /** Keeps what it is drawn from and what it holds, and draws nothing. */
+  function Writes({ port }: { readonly port: Facts }): null {
+    const [words, setWords] = useState("");
+    drawn.push({ of: port.of, words });
+    write.push(setWords);
+    return null;
+  }
+  await drawing()(
+    createElement(ForEachReader<Facts>, { reads: readsFor(() => whose), page: Writes }),
+  );
+  await meanwhile(() => passes(0));
+  await does(() => write.at(-1)?.("Mind the lag."));
+  const adas = drawn.at(-1);
+  whose = BEN;
+  says(PAGES, BEN);
+  await meanwhile(() => passes(0));
+  await meanwhile(() => passes(0));
+
+  expect([adas, drawn.at(-1)]).toEqual([
+    { of: "a-ada", words: "Mind the lag." },
+    { of: "a-ben", words: "" },
+  ]);
 });

@@ -3,25 +3,23 @@
 // refuses a mark `@ts-expect-error` whose line has no error.
 import { expect, test } from "vitest";
 
-import { pieceOf } from "../src/pages/piece/adapter/adapter.ts";
-import { sender } from "../src/shell/calls.ts";
 import { addressOf, type WordsOf } from "../src/shell/link.ts";
 
 /**
- * A link leads to a page that is built, and none to the page of a piece while its adapter lacks a fact or an act.
+ * A link leads to a page that is built, as that of a piece is, and none to one that is not.
  *
- * Scenario: the address of Overview is asked for, and that of a piece's page, in code that the compiler is to
- * refuse.
+ * Scenario: the address of Overview is asked for, and that of a piece's page, and that of a project's, in code that
+ * the compiler is to refuse.
  *
  * Expected behavior:
- * - the compiler takes the first, and refuses the second, since the page's folder gives it as not built;
- * - the address itself is filled as the table has it, its key escaped, for the day that the page is
- *   built.
+ * - the compiler takes the first two, and refuses the third, since the page's folder gives it as not built;
+ * - each address is filled as the table has it, its key escaped, the third for the day that its page is built.
  */
 test("no link leads to a page that is not built", () => {
   expect(addressOf("/", {})).toBe("/");
-  // @ts-expect-error -- the page of a piece is not built, so its pattern is none that a link may take
   expect(addressOf("/pieces/:piece", { piece: "PLT 28" })).toBe("/pieces/PLT%2028");
+  // @ts-expect-error -- the page of a project is not built, so its pattern is none that a link may take
+  expect(addressOf("/projects/:project", { project: "b 7" })).toBe("/projects/b%207");
 });
 
 /**
@@ -46,29 +44,4 @@ test("an address with a word missing does not compile", () => {
     ["plan"],
     ["key"],
   ]);
-});
-
-/**
- * The piece's adapter gives no port without what the server does not answer.
- *
- * Scenario: it is called as a page built for a reader would call it, with nothing for what it lacks, in code that
- * the compiler is to refuse. No server is there to answer it.
- *
- * Expected behavior:
- * - the compiler refuses the call, so that no page can be drawn by it until it lacks nothing;
- * - the call that is made all the same is refused, in the words of the TypeScript client.
- */
-test("the adapter gives no port while it lacks something", async () => {
-  const nowhere = { url: "nowhere" };
-  const at = { org: "quillmoor", piece: "PLT-28", now: "2026-12-10T14:20:00Z" };
-  const refused = {
-    kind: "refused",
-    refused: {
-      message:
-        "The call holds what no request of HTTP can carry to its endpoint, so nothing was sent.",
-    },
-  };
-
-  // @ts-expect-error -- it lacks facts and acts, which the app has no value for
-  await expect(pieceOf(nowhere, at, sender())).resolves.toEqual(refused);
 });

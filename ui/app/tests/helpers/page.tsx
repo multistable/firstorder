@@ -26,7 +26,11 @@ function none(): void {
 
 /** How the last act of a page stands, at the place where it was taken, and the card that it is about where the page has several: it is sending, or was refused, or neither where none is given. */
 export interface Last<ActPlace extends string> {
-  readonly sending?: { readonly at: ActPlace; readonly act: string; readonly of?: string };
+  readonly sending?: {
+    readonly at: ActPlace;
+    readonly act: string;
+    readonly of?: string | undefined;
+  };
   readonly refusal?: { readonly at: ActPlace; readonly refused: RefusalDrawn };
 }
 
@@ -46,7 +50,9 @@ export function unchanged<Held, ActPlace extends string>(
       sending === undefined ? [] : [[sending.at, { act: sending.act, of: sending.of }]],
     ),
     refusal: new Map(
-      refusal === undefined ? [] : [[refusal.at, { refused: refusal.refused, of: undefined }]],
+      refusal === undefined
+        ? []
+        : [[refusal.at, { act: refusal.at, of: undefined, refused: refusal.refused }]],
     ),
     press: pressed,
     change: none,

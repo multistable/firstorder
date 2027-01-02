@@ -14,9 +14,13 @@ use crate::asked::{list::ASK_LIST, show::ASK_SHOW};
 use crate::automation::create::AUTOMATION_CREATE;
 use crate::database::DATABASE_LOGIN;
 use crate::feed::page::FEED;
-use crate::org::{create::ORG_CREATE, invite::ORG_INVITE, list::ORG_LIST, migrate::MIGRATE};
+use crate::org::{
+    create::ORG_CREATE, invite::ORG_INVITE, list::ORG_LIST, migrate::MIGRATE, state::show::ORG_SHOW,
+};
 use crate::permission::PERMISSION_LIST;
 use crate::policy::show::POLICY_SHOW;
+use crate::pool::run::POOL_RUN;
+use crate::read::guards::DEV_GUARDS;
 use crate::repository::{get::REPOSITORY_GET, list::REPOSITORY_LIST};
 use crate::serve::ListenFlag;
 use crate::serving::{doctor::DOCTOR, smoke::SMOKE, up::UP};
@@ -25,7 +29,7 @@ use crate::token::{end::TOKEN_END, list::TOKEN_LIST};
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
 use crate::{card, cases, describe, policy, read, replay, serve};
 
-/// How a command is run: with the parts of the program, what its form read of the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only a command that goes on, `serve`, `up` or `smoke`, says before it answers; the sayer answers whether the line went out.
+/// How a command is run: with the parts of the program, what its form read of the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only a command that goes on, `serve`, `up`, `smoke` or `pool run`, says before it answers; the sayer answers whether the line went out.
 pub(crate) type Run = fn(
     &Program<'_>,
     &Given<'_>,
@@ -86,7 +90,7 @@ impl Command {
                 let mut words = given.places.iter();
                 if words.all(|word| place.values.says_back(word)) {
                     let words = Value::from(given.places.clone());
-                    args.insert(format!("{}s", place.name), words);
+                    args.insert(several(place.name), words);
                 }
             }
             Places::Command(place, _) => {
@@ -179,17 +183,25 @@ impl Command {
     }
 }
 
+/// Returns the name under which an answer lists several of what `name` names: `pulls` of `pull`, and `repositories` of `repository`.
+pub(crate) fn several(name: &str) -> String {
+    name.strip_suffix('y')
+        .map_or_else(|| format!("{name}s"), |stem| format!("{stem}ies"))
+}
+
 /// Every command, in the order in which they are told. No two commands' words open one another, by whole words, so that a line names one command at most.
 pub const COMMANDS: &[Command] = &[
     DESCRIBE,
     SEARCH,
     DEV_CASES,
     DEV_READ,
+    DEV_GUARDS,
     DEV_REPLAY,
     MIGRATE,
     ORG_CREATE,
     ORG_INVITE,
     ORG_LIST,
+    ORG_SHOW,
     AUTOMATION_CREATE,
     TOKEN_LIST,
     TOKEN_END,
@@ -202,6 +214,7 @@ pub const COMMANDS: &[Command] = &[
     SKILL_INSTALL,
     SERVE,
     UP,
+    POOL_RUN,
     DOCTOR,
     SMOKE,
     FEED,

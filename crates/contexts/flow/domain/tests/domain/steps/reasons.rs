@@ -128,7 +128,7 @@ fn turns_run_while_paused() -> Vec<Case> {
             going.clone().by(Via::Engine, 60, claimed(1, 1)),
             paused(offered),
             stop(Some(seq(40))),
-            Reason::Paused,
+            Reason::OrganisationPaused,
         ),
         (
             "a going turn on a held card, in a paused organisation",
@@ -345,7 +345,7 @@ const fn number(reason: Reason) -> usize {
         Reason::RoleGivesNoTurn => 15,
         Reason::NothingNew => 16,
         Reason::NoAnswer => 17,
-        Reason::Paused => 18,
+        Reason::OrganisationPaused => 18,
     }
 }
 

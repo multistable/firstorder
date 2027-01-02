@@ -27,10 +27,12 @@ pub struct Situation {
     pub holder: Open<Holder>,
     /// Whether the card is closed, as the board reads it.
     pub closed: bool,
+    /// Whether the card's sign-off is open, as the board reads it: it has one, which nobody has settled. No step reads it, since the board offers no move that it bars; why the card waits is told by it.
+    pub signoff_open: bool,
     /// The tags in effect on the card whose hold stops its turns, by their ids, in their order. A hold of turns stands on the card where there is one.
     pub turns_held_by: Vec<TagId>,
     /// The line (of the log) by which the card's organisation is paused, by its number. None where it is not paused.
-    pub paused: Option<Seq>,
+    pub organisation_paused: Option<Seq>,
     /// What was decided of the card.
     pub decided: Decided,
     /// The card's word on the gate.
@@ -84,24 +86,8 @@ impl Situation {
     }
 
     /// Returns that the card's organisation is paused, where it is.
-    pub(crate) fn paused(&self) -> Option<Reason> {
-        self.paused.map(|_| Reason::Paused)
-    }
-}
-
-/// Returns whether `role` is one of an open card's: each but done and dropped, and none that the program does not know. Flow restates from board's page the two roles that close a card, to read whether a move leaves a last merge to follow.
-pub(crate) const fn of_an_open_card(role: &Open<Role>) -> bool {
-    match role {
-        Open::Known(
-            Role::Intake
-            | Role::WaitingForYes
-            | Role::WaitingToStart
-            | Role::Working
-            | Role::NeedsPerson
-            | Role::AwaitingSignoff
-            | Role::Landing,
-        ) => true,
-        Open::Known(Role::Done | Role::Dropped) | Open::Unknown(_) => false,
+    pub(crate) fn organisation_paused(&self) -> Option<Reason> {
+        self.organisation_paused.map(|_| Reason::OrganisationPaused)
     }
 }
 

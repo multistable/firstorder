@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-// A card as the server answers it, its lines, and what the piece's adapter lacks, all invented: for the
-// tests of the adapter, with a browser and without.
+// A card as the server answers it, and all that it says beside it, its lines among that, all invented: for
+// the tests of the adapter, with a browser and without.
 import type { CallerView } from "firstorder/contracts/caller";
-import type { AskPut, AskView, CardView, CommentView } from "firstorder/contracts/card-view";
-import type { FeedItem } from "firstorder/contracts/feed";
+import type { Waiting } from "firstorder/contracts/asks-page";
+import type {
+  AskPut,
+  AskView,
+  CardView,
+  CommentView,
+  MayView,
+  OnCard,
+} from "firstorder/contracts/card-view";
+import type { CardWhy } from "firstorder/contracts/card-why";
+import type { FeedItem, NamedActor } from "firstorder/contracts/feed";
 import { PERMISSION_VALUES } from "firstorder/contracts/permissions";
 
-import type { Lacking } from "../../src/pages/piece/adapter/lacking.ts";
+import { answerOf, refusalOf } from "./envelope.ts";
 
 /** The card's people and its agent, each by their actor's id. Two of the people have one name. */
 export const PEOPLE = {
@@ -17,11 +26,19 @@ export const PEOPLE = {
   agent: "a-agent",
 };
 
-const NAMES: Readonly<Record<string, string>> = {
-  [PEOPLE.mira]: "Mira Okafor",
-  [PEOPLE.jun]: "Jun Hale",
-  [PEOPLE.namesake]: "Jun Hale",
-  [PEOPLE.tomas]: "Tomás Reyes",
+/** The people as the card names them: two have no part in it. */
+const ON_CARD: OnCard[] = [
+  { actor: PEOPLE.jun, name: "Jun Hale", parts: ["engineer"] },
+  { actor: PEOPLE.namesake, name: "Jun Hale", parts: [] },
+  { actor: PEOPLE.mira, name: "Mira Okafor", parts: ["reporter", "owner", "creator"] },
+  { actor: PEOPLE.tomas, name: "Tomás Reyes", parts: [] },
+];
+
+/** What a reader may do on the card who may do everything, and answer each of its asks. */
+export const EVERYTHING: MayView = {
+  role: "member",
+  holds: [...PERMISSION_VALUES],
+  answers: ["k-1", "k-2", "k-3", "k-4", "k-5"],
 };
 
 /** Returns the door that an actor's acts come through: a turn for the agent, and the page for a person. */
@@ -72,6 +89,19 @@ export const CARD: CardView = {
   asks: [],
   checks: [],
   brief: { comment: "m-brief", revision: 3, at: "2026-12-10T09:00:00Z" },
+  people: ON_CARD,
+  may: EVERYTHING,
+};
+
+/** What a card has that somebody paused while a person holds it. */
+export const STOPPED: Pick<CardView, "holder"> & Required<Pick<CardView, "paused">> = {
+  paused: { by: PEOPLE.mira, via: "page", at: "2026-12-10T09:07:00Z" },
+  holder: { who: "person", actor: PEOPLE.jun } as CardView["holder"],
+};
+
+/** What a card has that was closed with nothing done. */
+export const CLOSED: Partial<CardView> = {
+  closed: { at: "2026-12-10T09:06:00Z", how: "not_planned" },
 };
 
 /** The line that made the card. */
@@ -131,26 +161,14 @@ export const CALLER: CallerView = {
   ends: "2026-12-17T14:20:00Z",
 };
 
-/** What the adapter lacks, invented: for a reader who may do everything, but for what is given of that. */
-export function lacking(may: Partial<Lacking["may"]> = {}): Lacking {
-  return {
-    may: {
-      role: "member",
-      holds: PERMISSION_VALUES,
-      answers: ["k-1", "k-2", "k-3", "k-4"],
-      ...may,
-    },
-    name: (actor) => NAMES[actor] ?? actor,
-    within: [{ name: "Platform", href: "#platform" }],
-    spend: 110,
-    limit: 120,
-    saved: "saved/PLT-28",
-    evidence: ["queries/refunds.sql"],
-    // the ask `k-1` and the comment `m-5` reached the agent, and nothing else did
-    reached: (words) => (["k-1", "m-5"].includes(words) ? "2026-12-10T09:30:00Z" : undefined),
-    search: () => Promise.resolve([]),
-  };
-}
+/** Where a card stands, as the server says it: the code of it, the sentence, and the tag that decides it, where one does. */
+export type Why = Pick<CardWhy, "code" | "says" | "policy">;
+
+/** That a card waits for a slot, in the server's words. */
+export const IN_LINE: Why = {
+  code: "in_line",
+  says: "The card is in line. An agent starts as soon as there is room for one.",
+};
 
 /** A request that was made: its method and its path, with its query; its body; and its key where it is a command. */
 export interface Asked {
@@ -163,53 +181,85 @@ export interface Asked {
 export type Answers = (asked: Asked) => object | readonly object[] | "nothing";
 
 /** A refusal as the server writes one: of a card that a hold stops from being taken over. */
-export const REFUSED = {
-  ok: false,
-  command: "take",
-  error: {
-    code: "held",
-    class: "conflict",
-    message: "A hold on the card stops it.",
-    retryable: false,
-  },
-  fix: "Clear the hold first.",
-  next_actions: [],
-};
+export const REFUSED = refusalOf({
+  code: "held",
+  class: "conflict",
+  message: "A hold on the card stops it.",
+});
 
 /** What the server answers where its store went as a command was being kept: nobody knows whether it was. */
-export const BUSY = {
-  ok: false,
-  command: "comment",
-  error: {
-    code: "busy",
-    class: "transient",
-    message: "The connection to the store went. Send the same command again under its key.",
-    retryable: true,
-  },
-  fix: "Send the same request again, under the same key, once the store answers.",
-  next_actions: [],
-};
+export const BUSY = refusalOf({
+  code: "busy",
+  class: "transient",
+  message: "The connection to the store went. Send the same command again under its key.",
+  retryable: true,
+});
 
-/** Returns what gives each answer once, in their order, and none after them. */
-export function inTurn(...answers: readonly ReturnType<Answers>[]): Answers {
-  const left = [...answers];
-  return () => left.shift() ?? "nothing";
+/** Where the server answers of the reader's organisation. */
+export const ORG = "GET /v1/orgs/quillmoor";
+
+/** Returns the open asks of a card as the list of them tells each: one whose words the card leaves out without them, and without its kind. */
+function listed({ asks, ...card }: CardView, lines: readonly FeedItem[]): Waiting[] {
+  const { id, key, title, board, revision } = card;
+  return asks
+    .filter(({ settled }) => settled === undefined)
+    .map(({ ask: named, to, private: isPrivate, put }) => {
+      const at = lines.find(
+        ({ kind, payload }) => kind === "ask.put" && payload?.["ask"] === named,
+      );
+      const words = put === undefined ? {} : { kind: put.kind, question: put.question };
+      const recommend = put?.recommend === undefined ? {} : { recommend: put.recommend };
+      return {
+        ask: {
+          line: at?.seq ?? 1,
+          ask: named,
+          to,
+          asked: at?.at ?? "2026-12-10T09:00:00Z",
+          private: isPrivate,
+          options: put?.options ?? [],
+          card: { id, key, title, board, revision },
+          ...words,
+          ...recommend,
+        },
+      };
+    });
 }
 
-/** Returns what answers a reading of a card with its lines, `most` to a page of the feed, for a `caller`, who is `CALLER` where none is given, and every command as done. */
+/** What the server says beside a card and its lines: who reads, who is `CALLER` where none is given; where the card stands; how many lines a page of the feed has, and whom it names; and what answers a call in place of all this. */
+export interface Beside {
+  readonly caller?: CallerView;
+  readonly why?: Why;
+  readonly most?: number;
+  readonly named?: readonly NamedActor[];
+  readonly instead?: (to: string) => object | undefined;
+}
+
+/** Returns what answers a reading of a card with its lines, and every command as done. */
 export function reading(
   card: CardView,
   lines: readonly FeedItem[],
-  { most = 500, caller = CALLER }: { readonly most?: number; readonly caller?: CallerView } = {},
+  { caller = CALLER, why = IN_LINE, most = 500, named = [], instead }: Beside = {},
 ): Answers {
+  const asks = listed(card, lines);
+  const results = new Map<string, object>([
+    ["GET /v1/caller", caller],
+    [`${ORG}/asks?limit=1`, { items: [], place: 40 }],
+    [`${ORG}/asks?card=${card.id}`, { items: asks, place: 41 }],
+    [`${ORG}/cards/${card.id}/why`, { ...why, since: { at: "2026-12-10T09:00:00Z" } }],
+    [`${ORG}/boards/${card.board}`, { id: card.board, spec: { name: "Platform" } }],
+  ]);
   return ({ to }) => {
-    if (to.startsWith("GET /v1/orgs/quillmoor/feed")) {
+    const other = instead?.(to);
+    if (other !== undefined) {
+      return other;
+    }
+    if (to.startsWith(`${ORG}/feed`)) {
       const after = Number(/after=(\d+)/u.exec(to)?.[1] ?? 0);
       const page = lines.slice(after, after + most);
-      const why = after + most < lines.length ? "limit" : "closed";
-      return [...page.map((item) => ({ item })), { end: { why, after: after + page.length } }];
+      const ends = after + most < lines.length ? "limit" : "closed";
+      const end = { why: ends, after: after + page.length, people: named };
+      return [...page.map((item) => ({ item })), { end }];
     }
-    const result = to === "GET /v1/caller" ? caller : card;
-    return { ok: true, command: "read", result, next_actions: [] };
+    return answerOf(results.get(to) ?? card);
   };
 }

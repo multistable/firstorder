@@ -10,6 +10,7 @@ mod listed;
 mod opened;
 mod parameters;
 mod repositories;
+mod state;
 mod turns;
 mod why;
 
@@ -26,7 +27,7 @@ use crate::contracts::{API, schema};
 /// Each endpoint but those of a turn's commands and the forge's, by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, but for `caller.read`, whose path names no organisation; and each permission that it asks, in the order in which it asks them.
 ///
 /// It repeats by hand what the rows say, on purpose: whoever opens an endpoint and whoever publishes it read the row, so that this list, and the credentials of each in the test that holds them, are what a wrong row is caught by.
-const ROWS: [(&str, &str, &str, &[&str]); 55] = [
+const ROWS: [(&str, &str, &str, &[&str]); 57] = [
     ("caller.read", "GET", "", &[]),
     ("cards.list", "GET", "", &["card.read"]),
     ("cards.create", "POST", "", &["card.create"]),
@@ -74,6 +75,7 @@ const ROWS: [(&str, &str, &str, &[&str]); 55] = [
         "/{card}/withdraw-comment",
         &["card.comment"],
     ),
+    ("cards.pass", "POST", "/{card}/pass", &["card.pass"]),
     ("cards.note", "POST", "/{card}/note", &["card.note"]),
     ("cards.tag", "POST", "/{card}/tag", &["card.tag"]),
     ("cards.untag", "POST", "/{card}/untag", &["card.tag"]),
@@ -122,6 +124,7 @@ const ROWS: [(&str, &str, &str, &[&str]); 55] = [
             "settings.read",
         ],
     ),
+    ("state.read", "GET", "", &["board.read"]),
     ("tokens.list", "GET", "", &["token.read"]),
     ("tokens.end", "DELETE", "/{token}", &["token.manage"]),
     ("pools.make", "PUT", "/{pool}", &["pool.manage"]),

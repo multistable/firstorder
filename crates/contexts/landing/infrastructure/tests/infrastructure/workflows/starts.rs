@@ -2,7 +2,9 @@
 //! What starts a workflow, as its file says it.
 
 use firstorder_landing_infrastructure::workflows::Unreadable;
-use landing_domain::workflows::{BranchFilter, BranchPattern, FileFilter, OutsiderStart, Start};
+use landing_domain::workflows::{
+    BranchFilter, BranchPattern, CodeStart, FileFilter, OutsiderStart, Start,
+};
 
 use super::read_text;
 
@@ -58,7 +60,7 @@ fn starts_are_read_in_each_form() {
 /// Scenario: a workflow for each start that the forge's documentation names, but a push.
 ///
 /// Expected behavior:
-/// - a pull request and its reviews are a pull, a made branch is one, a deployment and what is told of one are a deployment, each start that people from outside have is that one, and the rest are other starts;
+/// - a pull request and its reviews are a pull, a made branch is one, a deployment and what is told of one are a deployment, a published package, a release, a run by hand and a merge queue are each that one, each start that people from outside have is that one, and the rest are other starts;
 /// - a workflow that no push starts has no push among its starts.
 #[test]
 fn each_start_is_read_as_what_it_is() {
@@ -87,21 +89,21 @@ fn each_start_is_read_as_what_it_is() {
         ("check_run", Start::Other),
         ("check_suite", Start::Other),
         ("delete", Start::Other),
-        ("deployment", Start::Deployed),
-        ("deployment_status", Start::Deployed),
+        ("deployment", Start::OfCode(CodeStart::Deployment)),
+        ("deployment_status", Start::OfCode(CodeStart::Deployment)),
         ("image_version", Start::Other),
         ("label", Start::Other),
-        ("merge_group", Start::Other),
+        ("merge_group", Start::OfCode(CodeStart::Queue)),
         ("milestone", Start::Other),
         ("page_build", Start::Other),
         ("public", Start::Other),
-        ("registry_package", Start::Other),
-        ("release", Start::Other),
+        ("registry_package", Start::OfCode(CodeStart::Package)),
+        ("release", Start::OfCode(CodeStart::Release)),
         ("repository_dispatch", Start::Other),
         ("schedule", Start::Other),
         ("status", Start::Other),
         ("workflow_call", Start::Other),
-        ("workflow_dispatch", Start::Other),
+        ("workflow_dispatch", Start::OfCode(CodeStart::ByHand)),
     ] {
         assert_eq!(starts(&format!("on: {word}")), Ok(vec![start]), "{word}");
     }

@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // The presses of a part of a page, by the words on each, so that a test takes one with no browser; its
-// field and its form, in the same way; and the keys of a list. The part is walked as React's elements, so
-// it and all that it holds may use no hook.
-import { isValidElement, type ReactNode } from "react";
+// field and its form, in the same way; what takes the focus as it comes; the keys of a list; and where each button
+// stands, by which React draws it as the same element again. The part is walked as React's elements, so it and all
+// that it holds may use no hook.
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+
+import { STILL } from "../../src/shell/holding.tsx";
+import { meanwhile } from "./hook.ts";
+import { passes } from "./open.ts";
 
 /** What an element is given. */
 type Given = Readonly<Record<string, unknown>> & { readonly children?: ReactNode };
@@ -19,20 +24,41 @@ const EVENT = {
   currentTarget: { closest: (): null => null },
 };
 
-/** Returns every element that a part draws. */
-function drawn(part: ReactNode): { readonly props: Given }[] {
-  if (Array.isArray(part)) {
-    return part.flatMap((one: ReactNode) => drawn(one));
-  }
-  if (!isValidElement<Given>(part)) {
-    return [];
-  }
-  const { type, props } = part;
-  if (typeof type === "function") {
+/** An element that a part draws: what it is given, its kind, and where it stands. */
+interface Drawn {
+  readonly props: Given;
+  readonly type: unknown;
+  /** The kind of each element and part that holds it and its own, each with its key or, where it has none, its place among those beside it. */
+  readonly at: string;
+}
+
+/** Returns an element that stands there with every one in it, or of one that is a part of the app those that the part draws. */
+function drawnBy({ type, props }: ReactElement<Given>, at: string): Drawn[] {
+  const kind: unknown = type;
+  if (typeof kind === "function") {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a part of the app is a function, and never a class
-    return drawn((type as (props: unknown) => ReactNode)(props));
+    return drawn((kind as (props: unknown) => ReactNode)(props), `${at}:${kind.name}`);
   }
-  return [{ props }, ...drawn(props.children)];
+  const own = `${at}:${String(kind)}`;
+  return [{ props, type: kind, at: own }, ...drawn(props.children, own)];
+}
+
+/** Returns every element that is drawn there, or from the root where no place is given. */
+function drawn(part: ReactNode, at = ""): Drawn[] {
+  const beside: readonly ReactNode[] = Array.isArray(part) ? part : [part];
+  return beside.flatMap((one, place) => {
+    if (Array.isArray(one)) {
+      return drawn(one, `${at} ${String(place)}`);
+    }
+    return isValidElement<Given>(one) ? drawnBy(one, `${at} ${one.key ?? String(place)}`) : [];
+  });
+}
+
+/** Returns where each button of a part with one of these words stands, in their order. React keeps the element of one that stands at the same place as the part is drawn again, and the focus with it, and makes any other anew. */
+export function pathsOf(part: ReactNode, words: readonly string[]): string[] {
+  return drawn(part)
+    .filter(({ type, props }) => type === "button" && words.includes(textOf(props.children)))
+    .map(({ at }) => at);
 }
 
 /** Returns the key of each element that a page lists in the one of a class, by which React tells them apart. */
@@ -48,6 +74,26 @@ export function focusedIn(part: ReactNode, name: string): boolean[] {
   return drawn(part)
     .filter(({ props }) => props["className"] === name)
     .map(({ props }) => props["ref"] !== undefined);
+}
+
+/** Gives each element of a part that asks for it what React gives it as it comes, as if every one had just come, and returns the words of those that took the focus then. */
+export function takenIn(part: ReactNode): string[] {
+  const taken: string[] = [];
+  for (const { props } of drawn(part)) {
+    if (typeof props["ref"] === "function") {
+      const element = {
+        tabIndex: 0,
+        ownerDocument: { activeElement: null },
+        focus: (): void => {
+          taken.push(textOf(props.children));
+        },
+        querySelector: (): object => element,
+      };
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a function, as it was just found, and what is given under this name takes an element
+      (props["ref"] as (element: object) => void)(element);
+    }
+  }
+  return taken;
 }
 
 /** Returns the words on every press of a part, in their order. */
@@ -100,4 +146,18 @@ export function press(part: ReactNode, words: string): void {
   }
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a function, as it was just found, and what takes a press takes its event
   (found.props["onClick"] as (event: typeof EVENT) => void)(EVENT);
+}
+
+/** Takes the press of a page with these words on it once as many milliseconds passed: where none are given, once the page has stood still, whatever moved on it last. */
+export type Takes = (words: string, after?: number) => Promise<void>;
+
+/** Returns what takes the presses of a page that React runs, by the clock of the test's, and waits for what answers at once. */
+export function taking(now: () => ReactNode): Takes {
+  return async (words, after = STILL) => {
+    await passes(after);
+    await meanwhile(async () => {
+      press(now(), words);
+      await passes(0);
+    });
+  };
 }

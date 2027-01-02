@@ -59,7 +59,7 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<CardWhy>> {
     )
 }
 
-/// Returns what may bring `card` on, or show how it goes, where it is as `code` says: a command that takes the line as it stands, once a placeholder is filled where it has one. None where the card waits on the program alone, or on an admin, whose acts no command does yet. A yes to a card, its sign-off, and the removal of a tag that the policy declares, but for `paused`, are a person's own act, in a session of theirs, which the board refuses to a laptop's token, whoever its person is. The end of a pause, of a take and of a close, by `card resume`, `card hand-back` and `card reopen`, may be refused too: the board takes each of a laptop only where its own person made the stop, and the answer does not say who did. So the card is shown in each of these cases, and no command is offered that an engineer's laptop would be refused for either reason. Nor is one whose taking depends on what else the answer does not say: a card that was put to a person is shown, since whether it may go on to its work depends on the yes that it has or lacks, which the card's view does not say either; and a close as a duplicate, which needs the card's link to the one that stays, is left out. A reporter's may be refused one, as it is where it takes a card: the answer does not say the role of who asks, so no command is chosen by it.
+/// Returns what may bring `card` on, or show how it goes, where it is as `code` says: a command that takes the line as it stands, once a placeholder is filled where it has one. None where the card waits on the program alone, or on an admin, whose acts no command does yet. A yes to a card, where it waits for one or stands past the gate without it, its sign-off, and the removal of a tag that the policy declares, but for `paused`, are a person's own act, in a session of theirs, which the board refuses to a laptop's token, whoever its person is. The end of a pause, of a take and of a close, by `card resume`, `card hand-back` and `card reopen`, may be refused too: the board takes each of a laptop only where its own person made the stop, and the answer does not say who did. So the card is shown in each of these cases, and no command is offered that an engineer's laptop would be refused for either reason. Nor is one whose taking depends on what else the answer does not say: a card that was put to a person is shown, since whether it may go on to its work depends on the yes that it has or lacks, which the card's view does not say either, while one that is told to have its yes is offered the move into working; and a close as a duplicate, which needs the card's link to the one that stays, is left out. A reporter's may be refused one, as it is where it takes a card: the answer does not say the role of who asks, so no command is chosen by it.
 fn onward(card: &str, code: StateCode) -> Vec<NextAction> {
     match code {
         StateCode::Calling
@@ -72,6 +72,7 @@ fn onward(card: &str, code: StateCode) -> Vec<NextAction> {
         | StateCode::AnotherCalled
         | StateCode::GoneQuiet
         | StateCode::Stopping
+        | StateCode::OrganisationPaused
         | StateCode::DeclineUntold
         | StateCode::Late
         | StateCode::StoodStill
@@ -81,11 +82,12 @@ fn onward(card: &str, code: StateCode) -> Vec<NextAction> {
         | StateCode::Paused
         | StateCode::HeldByTag
         | StateCode::AwaitsYes
+        | StateCode::NoYes
         | StateCode::PutToAPerson
         | StateCode::AwaitsSignoff
         | StateCode::Closed => vec![show(card)],
         StateCode::NobodyAccepts => vec![whole(&CARD_TAKE, &[card])],
-        StateCode::NoYes => vec![whole(&CARD_MOVE, &[card, "waiting_for_yes"])],
+        StateCode::HasItsYes => vec![whole(&CARD_MOVE, &[card, "working"])],
         StateCode::Asked => vec![whole(&ASK_LIST, &["--card", card])],
         StateCode::HandedOn => vec![commenting(card), whole(&CARD_TAKE, &[card])],
         StateCode::NothingNew => vec![commenting(card)],

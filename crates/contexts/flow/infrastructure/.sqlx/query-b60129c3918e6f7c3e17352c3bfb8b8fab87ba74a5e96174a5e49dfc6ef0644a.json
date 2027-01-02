@@ -1,0 +1,66 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (extract(epoch FROM paused_since) * 1000000)::bigint AS since,\n                paused_by, paused_why, paused_line,\n                (SELECT count(*) FROM attempts WHERE org = $1 AND runner IS NOT NULL) AS \"stopping!\"\n            FROM organisation_flow WHERE org = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "since",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "paused_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "organisation_flow",
+            "name": "paused_by"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "paused_why",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "organisation_flow",
+            "name": "paused_why"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "paused_line",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "organisation_flow",
+            "name": "paused_line"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "stopping!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      true,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "b60129c3918e6f7c3e17352c3bfb8b8fab87ba74a5e96174a5e49dfc6ef0644a"
+}

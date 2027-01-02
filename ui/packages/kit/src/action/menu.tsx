@@ -2,6 +2,7 @@
 // A small menu of acts, open over the page under the press that opens it (DS-OVER-004), and walked by
 // keyboard. The signed boards draw each act as a link, so it is one here, which acts and goes nowhere.
 import type {
+  CSSProperties,
   FocusEventHandler,
   KeyboardEvent,
   KeyboardEventHandler,
@@ -102,18 +103,30 @@ function walk(event: KeyboardEvent<HTMLElement>): void {
   event.preventDefault();
 }
 
-/** An open menu, named for a screen reader by the press that opens it. It holds each `MenuAct`. */
+/** How wide a menu is that holds the reasons of acts that are off: as each in one line, and a column at the least. */
+const WIDE: CSSProperties = { width: "max-content", minWidth: "var(--column-width)" };
+
+/** An open menu, named for a screen reader by the press that opens it. It holds each `MenuAct`. At a desk it is `wide` where one of them is off. */
 export function Menu({
   label,
+  wide = false,
   children,
 }: {
   readonly label: string;
+  readonly wide?: boolean;
   readonly children: ReactNode;
 }): ReactElement {
   return (
     <div className="float float-end">
       {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- the focus stands on one of its acts, never on the menu itself */}
-      <div ref={enter} className="k-chooser" role="menu" aria-label={label} onKeyDown={walk}>
+      <div
+        ref={enter}
+        className="k-chooser"
+        role="menu"
+        aria-label={label}
+        style={wide ? WIDE : undefined}
+        onKeyDown={walk}
+      >
         {children}
       </div>
     </div>
@@ -129,37 +142,52 @@ function taken(onPress: () => void): MouseEventHandler {
   };
 }
 
-/** Goes nowhere, and leaves the menu open: what the reader pressed is off, and says why where it stands. */
+/** Goes nowhere, and leaves the menu open: what the reader pressed is off, and says why where it stands, or cannot be sent. */
 function stays(event: MouseEvent): void {
   event.preventDefault();
 }
 
+/** The room that an act which cannot be taken has round its word and what stands under that, for the ring of the focus. */
+const ROOM: CSSProperties = { paddingBlock: "var(--space-8)" };
+
+/** Returns the word of a menu's act as it is drawn: over its reason where it is off, and hatched where it cannot be sent. */
+function worded(word: ReactElement, off: string | undefined, out: boolean): ReactElement {
+  if (off !== undefined) {
+    return <Off why={off}>{word}</Off>;
+  }
+  return out ? <span className="k-out">{word}</span> : word;
+}
+
 /**
  * An act of a menu, by its place there from 0. One that its reader may not take is `off` for the reason given,
- * which stands beneath it (DS-KIT-002): the arrow keys go to it still, so that whoever hears the menu hears why.
+ * which stands beneath it (DS-KIT-002). One that cannot be sent, since the server is `out` of reach, is hatched as a
+ * button is then (DS-COND-001). The arrow keys go to either still, so that whoever hears the menu hears it.
  */
 export function MenuAct({
   at,
   off,
+  out = false,
   onPress,
   children,
 }: {
   readonly at: number;
   readonly off?: string | undefined;
+  readonly out?: boolean;
   readonly onPress: () => void;
   readonly children: ReactNode;
 }): ReactElement {
-  const word = <span className={styled("s")}>{children}</span>;
+  const isHeld = out || off !== undefined;
   return (
     <a
       className="k-chooser-option"
       href={`#menu-${String(at)}`}
       role="menuitem"
-      aria-disabled={off === undefined ? undefined : true}
-      onClick={off === undefined ? taken(onPress) : stays}
+      aria-disabled={isHeld ? true : undefined}
+      style={isHeld ? ROOM : undefined}
+      onClick={isHeld ? stays : taken(onPress)}
     >
       <span />
-      {off === undefined ? word : <Off why={off}>{word}</Off>}
+      {worded(<span className={styled("s")}>{children}</span>, off, out)}
     </a>
   );
 }

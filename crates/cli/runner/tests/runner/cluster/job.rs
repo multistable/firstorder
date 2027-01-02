@@ -46,6 +46,7 @@ fn pod_of_the_job() -> Value {
                 {"name": "FIRSTORDER_URL", "value": "https://cells.example"},
                 {"name": "FIRSTORDER_ORDER_KEY", "value": "the public half of the engine's key"},
                 {"name": "FIRSTORDER_ATTEMPT", "value": "00000000-0000-0000-0000-000000000001/1/1"},
+                {"name": "FIRSTORDER_TOKEN_FILE", "value": "/work/token"},
             ],
             "resources": {"limits": {"cpu": "2", "memory": "8Gi", "ephemeral-storage": "20Gi"}},
             "securityContext": {

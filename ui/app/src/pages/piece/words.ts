@@ -3,24 +3,24 @@
 // says, the money. The page's other words stand in the parts that draw them.
 import type { Off } from "../../shell/port.ts";
 import { clock, joined } from "../../shell/when.ts";
-import type { Acts, Author, Entry, Person, PiecePort, Standing, Turn } from "./port.ts";
+import { askOf } from "./drawn.ts";
+import type { Acts, Author, Entry, Money, Person, Piece, PiecePort, Turn } from "./port.ts";
 
 /** Returns who a person is to the reader: `you`, or their name. */
 export function named({ name, you }: Person): string {
   return you ? "you" : name;
 }
 
-/** Returns why the reader may not take an act, which the page calls by a word, or nothing where they may: their role, and the act that it does not hold (DS-KIT-002). */
+/** Returns why the reader may not take an act, which the page calls by a word, or nothing where they may: their role, where they have one, and the act that it does not hold (DS-KIT-002). */
 export function unheld({ may }: PiecePort, act: keyof Acts, word: string): Off | undefined {
-  return may.holds[act] ? undefined : { cause: `Your role, ${may.role}, does not hold`, act: word };
+  const { role, holds } = may;
+  const cause = role === undefined ? "No role of yours holds" : `Your role, ${role}, does not hold`;
+  return holds[act] === true ? undefined : { cause, act: word };
 }
 
 /** Returns what a piece has spent of what it may, as `$6 of $30`. */
-export function money({ piece }: PiecePort): string {
-  const [spend, limit] = [piece.spend, piece.limit].map((dollars) =>
-    dollars.toLocaleString("en-US"),
-  );
-  return joined(`$${String(spend)}`, "of", `$${String(limit)}`);
+export function spent({ spend, limit }: Money): string {
+  return joined(`$${spend.toLocaleString("en-US")}`, "of", `$${limit.toLocaleString("en-US")}`);
 }
 
 /** When a comment's words will reach an agent whose turn stands so. */
@@ -31,22 +31,27 @@ const REACHES: Readonly<Record<Turn["stands"], string>> = {
   lost: "Your words reach the agent when it next works.",
 };
 
-/** Returns when a comment's words will reach the agent. A closed piece has none to reach, and says nothing. */
-export function help(standing: Standing): string {
+/** Returns when a comment's words will reach the agent, or nothing where none comes to read them. */
+export function help(piece: Piece): string {
+  const { standing } = piece;
   switch (standing.kind) {
     case "working":
       return REACHES[standing.turn.stands];
-    case "question":
-      return "Your words reach the agent when it next works.";
+    case "said":
+      if (standing.quiet === true) {
+        return "";
+      }
+      return askOf(piece)?.kind === "brief"
+        ? "Your words reach the agent when it starts."
+        : "Your words reach the agent when it next works.";
     case "waiting":
-    case "brief":
       return "Your words reach the agent when it starts.";
     case "paused":
       return "Your words reach the agent when it resumes.";
+    case "held":
+      return "Your words reach the agent when nothing holds it.";
     case "taken-over":
       return "Your words reach the agent when you hand it back.";
-    case "quarantined":
-      return "Your words reach the agent when it is cleared.";
     case "answered":
       return "";
   }
@@ -55,12 +60,12 @@ export function help(standing: Standing): string {
 /** An entry that holds what someone wrote. */
 export type Words = Extract<Entry, { readonly kind: "asked" | "answered" | "comment" }>;
 
-/** Returns who wrote words: a person's name, or whose agent it was. */
+/** Returns who wrote words: a person, by their name or their part, or whose agent it was. */
 function writer(by: Author): string {
-  if (by.kind === "person") {
-    return by.name;
+  if (by.kind === "agent") {
+    return by.of === undefined ? "The agent" : `${by.of}'s agent`;
   }
-  return by.of === undefined ? "The agent" : `${by.of}'s agent`;
+  return by.name;
 }
 
 /** Returns what stands over what someone wrote: who wrote it, and whether they asked or answered. */
@@ -90,24 +95,22 @@ export function line(entry: Line): {
     case "created":
       return { kind: "act", says: `${entry.by} asked for it` };
     case "unstarted":
-      return { kind: "nothing", says: "No agent has started it yet." };
+      return { kind: "nothing", says: entry.says };
     case "paused":
       return { kind: "act", says: `${entry.by} paused it` };
     case "taken-over":
       return { kind: "act", says: `${entry.by} took it over` };
     case "saved":
       return { kind: "act", says: `The agent's last work is saved on the branch ${entry.branch}.` };
-    case "quarantined":
-      return { kind: "act", says: `${entry.by} put it aside` };
   }
 }
 
-/** Returns whether what a person wrote reached the agent, and when; nothing of a question, nor of an agent's own words. */
+/** Returns whether what a person wrote reached the agent, and when; nothing of a question, nor where that is not known. */
 export function reached(entry: Words, zone: string): string | undefined {
-  if (entry.kind === "asked" || entry.by.kind === "agent") {
+  if (entry.kind === "asked" || entry.reached === undefined) {
     return undefined;
   }
-  return entry.reached === undefined
+  return entry.reached === false
     ? "not yet reached"
     : `reached the agent at ${clock(entry.reached, zone)}`;
 }

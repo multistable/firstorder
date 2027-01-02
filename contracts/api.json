@@ -1163,6 +1163,76 @@
         }
       }
     },
+    "/v1/orgs/{org}/cards/{card}/pass": {
+      "post": {
+        "operationId": "cards.pass",
+        "description": "Passes an agent's held words on, by a comment of the caller's own. It sends them as they were held or changed, for whom the agent meant them where it does not say. The first that does settles the ask to pass them on.",
+        "security": [
+          {
+            "laptop": [
+              "card.pass"
+            ]
+          },
+          {
+            "automation": [
+              "card.pass"
+            ]
+          },
+          {
+            "sign-in": [
+              "card.pass"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/card"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          },
+          {
+            "$ref": "#/components/parameters/expect"
+          }
+        ],
+        "requestBody": {
+          "description": "The command's arguments, in 262144 bytes at most: a longer body is refused before it is read whole.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "commands.json#/$defs/pass"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "committed.json#/$defs/Answered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "committed.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orgs/{org}/cards/{card}/note": {
       "post": {
         "operationId": "cards.note",
@@ -2934,6 +3004,56 @@
         }
       }
     },
+    "/v1/orgs/{org}/state": {
+      "get": {
+        "operationId": "state.read",
+        "description": "Reads how an organisation stands: its pause, while one stands, with since when, by whom, why, and how many turns are still to stop; whether its policy names a repository; and whether a turn was ever begun. The permission is asked at the organisation itself: whoever holds it on single boards alone, or by the role `member` alone, is refused.",
+        "security": [
+          {
+            "laptop": [
+              "board.read"
+            ]
+          },
+          {
+            "automation": [
+              "board.read"
+            ]
+          },
+          {
+            "sign-in": [
+              "board.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "organisation-state.json#/$defs/Answered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "organisation-state.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orgs/{org}/tokens": {
       "get": {
         "operationId": "tokens.list",
@@ -4392,6 +4512,67 @@
             "application/json": {
               "schema": {
                 "$ref": "commands.json#/$defs/withdraw-comment"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "committed.json#/$defs/Answered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "committed.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org}/turns/{card}/{turn}/commands/pass": {
+      "post": {
+        "operationId": "turns.pass",
+        "description": "Passes an agent's held words on, by a comment of the caller's own. It sends them as they were held or changed, for whom the agent meant them where it does not say. The first that does settles the ask to pass them on. The attempt's turn host alone calls it, and the turn sends the command: on its own card, which the path names, or, where the command makes a card, on that card's board. It is judged as the same command to a card is, by the permission that one asks and by who may act on the card. A turn is always refused it: no kind of session declares that its turns may send it.",
+        "security": [
+          {
+            "attempt": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/turns-card"
+          },
+          {
+            "$ref": "#/components/parameters/turn"
+          },
+          {
+            "$ref": "#/components/parameters/key"
+          },
+          {
+            "$ref": "#/components/parameters/expect"
+          }
+        ],
+        "requestBody": {
+          "description": "The command's arguments, in 262144 bytes at most: a longer body is refused before it is read whole.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "commands.json#/$defs/pass"
               }
             }
           }

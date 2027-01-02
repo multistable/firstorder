@@ -3,8 +3,8 @@
 
 use std::num::NonZeroU16;
 
-use firstorder_flow_processes::{Beat, Calls, NotWorked, Rotation, Tried, beat};
-use flow_application::{Advanced, Failed, Failure, Following, Performed, Rest};
+use firstorder_flow_processes::{Memory, NotWorked, Tried, beat};
+use flow_application::{Advanced, Failed, Following, Performed, Rest};
 use wire::access::OrganisationId;
 use wire::board::CardId;
 
@@ -20,11 +20,6 @@ fn numbered(n: u32) -> OrganisationId {
 /// Returns the organisations numbered 1 to `many`, each with one card due, the card of its number.
 fn each_with_a_card(many: u32) -> impl Iterator<Item = (OrganisationId, Vec<CardId>)> {
     (1..=many).map(|n| (numbered(n), vec![card(n)]))
-}
-
-/// Beats once for `engine`, with no lease and no call in flight before, and the organisations taking their portions in the order of `rotation`.
-async fn once(engine: &StandIn, rotation: &mut Rotation) -> Result<Beat, Failure> {
-    beat(engine, &mut None, &mut Calls::default(), rotation).await
 }
 
 /// Each organisation that has work has an equal part of the beat's lines and of its cards, rounded down and at least one, and 50 organisations at most have one.
@@ -47,7 +42,7 @@ async fn a_beat_is_divided_in_equal_parts_among_the_organisations_that_have_work
 
     for (working, taking, lines, cards) in table {
         let engine = StandIn::among(each_with_a_card(working));
-        let beaten = once(&engine, &mut Rotation::default()).await;
+        let beaten = beat(&engine, &mut Memory::default()).await;
 
         assert_eq!(each(beaten).len(), taking, "of {working}");
         let limits: Vec<Call> = engine
@@ -95,7 +90,7 @@ async fn one_organisations_work_does_not_starve_anothers() {
         (numbered(2), vec![card(61), card(62)]),
     ]);
 
-    let beaten = once(&engine, &mut Rotation::default()).await;
+    let beaten = beat(&engine, &mut Memory::default()).await;
 
     let advanced: Vec<(OrganisationId, Vec<CardId>)> = each(beaten)
         .into_iter()
@@ -123,10 +118,10 @@ async fn one_organisations_work_does_not_starve_anothers() {
 #[tokio::test]
 async fn the_organisations_past_a_beats_cards_come_first_in_the_next() {
     let engine = StandIn::among(each_with_a_card(51));
-    let mut rotation = Rotation::default();
+    let mut memory = Memory::default();
 
-    let first = once(&engine, &mut rotation).await;
-    let second = once(&engine, &mut rotation).await;
+    let first = beat(&engine, &mut memory).await;
+    let second = beat(&engine, &mut memory).await;
 
     let names = |beaten| -> Vec<_> { each(beaten).into_iter().map(|(name, _)| name).collect() };
     let one_to = |last| (1..=last).map(numbered);
@@ -145,11 +140,11 @@ async fn the_organisations_past_a_beats_cards_come_first_in_the_next() {
 #[tokio::test]
 async fn after_a_beat_that_ends_early_the_organisation_after_comes_first() {
     let engine = StandIn::among(each_with_a_card(3)).superseded_at(card(2));
-    let mut rotation = Rotation::default();
+    let mut memory = Memory::default();
 
-    let first = each(once(&engine, &mut rotation).await);
+    let first = each(beat(&engine, &mut memory).await);
     let followed = engine.followed();
-    let _ = once(&engine, &mut rotation).await;
+    let _ = beat(&engine, &mut memory).await;
 
     let answers: Vec<_> = first
         .into_iter()
@@ -177,7 +172,7 @@ async fn after_a_beat_that_ends_early_the_organisation_after_comes_first() {
 async fn a_follow_that_finds_the_lease_anothers_ends_the_beat_for_every_organisation() {
     let engine = StandIn::among(each_with_a_card(3)).superseded_in(numbered(2));
 
-    let beaten = once(&engine, &mut Rotation::default()).await;
+    let beaten = beat(&engine, &mut Memory::default()).await;
 
     let answers: Vec<_> = each(beaten)
         .into_iter()
@@ -218,12 +213,12 @@ async fn a_beats_calls_are_divided_and_those_that_had_none_come_first_in_the_nex
     let twelve = (1..=12).fold(StandIn::among(each_with_a_card(12)), |engine, n| {
         engine.owing(&numbered(n), n, Ok(Performed::Settled), 0)
     });
-    let (mut calls, mut rotation) = (Calls::default(), Rotation::default());
+    let mut memory = Memory::default();
 
-    let of_two = handed(once(&two, &mut Rotation::default()).await);
-    let first = handed(beat(&twelve, &mut None, &mut calls, &mut rotation).await);
-    let came = back(&mut calls).await;
-    let second = handed(beat(&twelve, &mut None, &mut calls, &mut rotation).await);
+    let of_two = handed(beat(&two, &mut Memory::default()).await);
+    let first = handed(beat(&twelve, &mut memory).await);
+    let came = back(&mut memory).await;
+    let second = handed(beat(&twelve, &mut memory).await);
 
     assert_eq!(of_two, [1, 2, 3, 4, 7, 8, 9, 10].map(card));
     assert_eq!(first, [1, 2, 3, 4, 5, 6, 7, 8].map(card));
@@ -249,9 +244,9 @@ async fn a_forge_that_fails_one_organisations_effect_rests_for_every_other() {
         .owing(&numbered(2), 2, Ok(Performed::Settled), 0)
         .taking(card(2), 1)
         .resting(1, rest);
-    let mut calls = Calls::default();
+    let mut memory = Memory::default();
 
-    let beaten = beat(&engine, &mut None, &mut calls, &mut Rotation::default()).await;
+    let beaten = beat(&engine, &mut memory).await;
 
     assert_eq!(handed(beaten), [card(1)]);
     let tried = Tried {
@@ -259,7 +254,7 @@ async fn a_forge_that_fails_one_organisations_effect_rests_for_every_other() {
         became: Ok(again),
         rest: Some(rest),
     };
-    assert_eq!(back(&mut calls).await, [tried]);
+    assert_eq!(back(&mut memory).await, [tried]);
     let advances = engine.calls().into_iter().filter(|call| call.is_advance());
     assert_eq!(advances.count(), 2);
 }
@@ -282,13 +277,13 @@ async fn an_organisation_that_owes_readings_alone_has_no_work_while_the_forge_re
     let engine = StandIn::among([(numbered(1), cards), (numbered(2), Vec::new())])
         .owing(&numbered(2), 61, Ok(Performed::Again { at: at(60) }), 0)
         .resting(61, rest);
-    let (mut calls, mut rotation) = (Calls::default(), Rotation::default());
+    let mut memory = Memory::default();
 
     let mut worked = Vec::new();
     for seconds in [0, 1, 60] {
         engine.at(seconds);
-        let beaten = beat(&engine, &mut None, &mut calls, &mut rotation).await;
-        let _ = back(&mut calls).await;
+        let beaten = beat(&engine, &mut memory).await;
+        let _ = back(&mut memory).await;
         let did = each(beaten.clone())
             .into_iter()
             .map(|(organisation, did)| (organisation, did.unwrap().advanced.len()));
@@ -316,7 +311,7 @@ async fn an_organisation_that_owes_readings_alone_has_no_work_while_the_forge_re
 async fn a_portion_that_fails_stops_no_other_organisations() {
     let engine = StandIn::among(each_with_a_card(3)).shut_in(numbered(2));
 
-    let beaten = once(&engine, &mut Rotation::default()).await;
+    let beaten = beat(&engine, &mut Memory::default()).await;
 
     let answers: Vec<_> = each(beaten)
         .into_iter()

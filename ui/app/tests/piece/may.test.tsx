@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// What the reader may not do on a piece: how its page draws an act that their role does not hold, and the
-// permission by which its adapter says so of each act.
-import { PERMISSION_VALUES } from "firstorder/contracts/permissions";
-import type { KnownPermission } from "firstorder/contracts/permissions";
+// What the reader may not do on a piece: how its page draws an act that their role does not hold, and who may take
+// none, or the answer of an ask alone. By which permission each act goes stands in `given.test.ts`.
 import { afterEach, expect, test, vi } from "vitest";
 
 import { Body } from "../../src/pages/piece/body.tsx";
@@ -14,10 +12,10 @@ import {
   takenOver,
   waiting,
 } from "../../src/pages/piece/invented.ts";
-import type { Acts, PiecePort } from "../../src/pages/piece/port.ts";
+import type { PiecePort } from "../../src/pages/piece/port.ts";
 import { ask, CARD, CREATED, line, PEOPLE } from "../helpers/card.ts";
 import { partsAs, wordsOf } from "../helpers/markup.ts";
-import { still } from "../helpers/piece.tsx";
+import { still, without } from "../helpers/piece.tsx";
 import { pressesOf } from "../helpers/presses.ts";
 import { read } from "../helpers/read.ts";
 
@@ -25,11 +23,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** Returns a port whose reader's role does not hold some acts. */
-function without(port: PiecePort, ...acts: readonly (keyof Acts)[]): PiecePort {
-  const off = Object.fromEntries(acts.map((act) => [act, false]));
-  return { ...port, may: { role: "member", holds: { ...port.may.holds, ...off } } };
-}
+/** Whether a line of a part is a word of it, but for More, which is no act and stands beside those that are off. */
+const SAYS = /^"(?!More"$)/u;
 
 /** Each act, on a piece that offers it, at a width and with what is open: the presses of the act, and what the page calls it. */
 const ACTS = [
@@ -62,7 +57,8 @@ const ACTS = [
  *
  * Expected behavior:
  * - the two pages say the same words in the same order, but for the reason, which stands once, right after
- *   the act's own words, or after the last of them where the act has several;
+ *   the act's own words, or after the last of them where the act has several, and after More where that stands
+ *   beside them;
  * - the act has no press of its own but one of the menu's, which the kit takes nowhere, and every other act
  *   has the press that it had;
  * - the second page says no such thing.
@@ -75,7 +71,7 @@ test.for(ACTS)("%s is off where the role does not hold it", ([act, port, width, 
   );
   const off = partsAs(less, "k-off");
 
-  expect(off.map((lines) => lines.filter((one) => one.startsWith('"')))).toEqual([
+  expect(off.map((lines) => lines.filter((one) => SAYS.test(one)))).toEqual([
     [...words, why].map((one) => `"${one}"`),
   ]);
   expect(wordsOf(less).replace(` ${why}`, "")).toBe(wordsOf(all));
@@ -99,7 +95,7 @@ function offIn(port: PiecePort, width: "desk" | "phone", menu = false): string[]
  * with its menu open; and a brief whose two answers they may not give.
  *
  * Expected behavior:
- * - the head has one reason for the two, which names both and stands between them and More, and so has the
+ * - the head has one reason for the two, which names both and stands beneath them and More, and so has the
  *   ask for its answers;
  * - in the menu, where each act is heard by itself, each has its own.
  */
@@ -107,10 +103,9 @@ test("acts that are off for one cause say it once", () => {
   const held = without(question, "pause", "takeOver");
   const cause = "Your role, member, does not hold";
 
-  expect(offIn(held, "desk")).toEqual([["Pause", "Take over", `${cause} pause or take over.`]]);
-  expect(wordsOf(Body({ port: held, width: "desk", holding: still() }))).toContain(
-    `Pause Take over ${cause} pause or take over. More`,
-  );
+  expect(offIn(held, "desk")).toEqual([
+    ["Pause", "Take over", "More", `${cause} pause or take over.`],
+  ]);
   expect(offIn(without(brief, "accept", "askForChanges"), "desk")).toEqual([
     ["Accept", "Ask for changes", `${cause} accept or ask for changes.`],
   ]);
@@ -118,6 +113,24 @@ test("acts that are off for one cause say it once", () => {
     ["Pause", `${cause} pause.`],
     ["Take over", `${cause} take over.`],
   ]);
+});
+
+/**
+ * An act that is on its way says so until it ends, though its reader may take it no more by then.
+ *
+ * Scenario: a piece is paused from its head, and while that is on its way a reading says that its reader may neither
+ * pause nor take over.
+ *
+ * Expected behavior:
+ * - the mark of the pause stands in the head, and no act there that is off.
+ */
+test("an act that is on its way says so, though its reader may take it no more", () => {
+  const port = without(waiting, "pause", "takeOver");
+  const sending = { at: "head", act: "pause", of: undefined } as const;
+  const page = Body({ port, width: "desk", holding: still({}, { sending }) });
+
+  expect(partsAs(page, "k-sent")).toHaveLength(1);
+  expect(partsAs(page, "k-off")).toEqual([]);
 });
 
 /** Returns whether a comment's field and its Send are off, and the words of its box, of the box's lines. */
@@ -150,57 +163,35 @@ test.for(["desk", "phone"] as const)("a comment that may not be written, on a %s
   ]);
 });
 
-/** Each permission that an act of the page's asks, with the acts that a reader without it may not take, on a card that waits to start and on one that waits for a yes. */
-const ASKS: readonly (readonly [KnownPermission, readonly string[], readonly string[]])[] = [
-  ["card.accept", ["accept"], ["accept"]],
-  ["card.comment", ["askForChanges", "comment"], ["askForChanges", "comment"]],
-  ["card.pause", ["pause", "resume"], ["pause", "resume"]],
-  ["card.take", ["takeOver", "handBack"], ["takeOver", "handBack"]],
-  ["card.close", ["close"], []],
-  ["card.decline", [], ["close"]],
-  ["card.reopen", ["reopen"], ["reopen"]],
-];
-
 /** The permissions of a role that reads what there is and may act on none of it. */
-const READS: readonly KnownPermission[] = ["card.read", "board.read", "lake.read", "policy.read"];
+const READS = ["card.read", "board.read", "lake.read", "policy.read"];
 
-/** Returns the acts of the page that a reader may not take, but the restart, which no permission is published of, so that nobody may. */
+/** Returns the acts of the page that a reader may not take. */
 function lacks({ may }: PiecePort): string[] {
-  const acts = Object.entries(may.holds).filter(([act]) => act !== "restart");
-  return acts.flatMap(([act, holds]) => (holds ? [] : [act]));
+  return Object.entries(may.holds).flatMap(([act, holds]) => (holds ? [] : [act]));
 }
 
 /**
- * Whether the reader may take an act is said by the permission that the server asks for it.
+ * Whoever holds nothing on a card may do nothing on it, and the page says that no role of theirs holds it.
  *
- * Scenario: a card that waits to start, and one that waits for a yes to its brief, are each read by someone
- * who holds every permission but one, in turn, and by someone who holds them all.
+ * Scenario: a card that waits to start is read by somebody to whom no grant gives a role there; and a card of a
+ * server that does not say what its reader may do is read.
  *
  * Expected behavior:
- * - each lacks the acts whose command asks that permission, and no other: Close asks for that of a decline
- *   on the card that waits for a yes, and for that of a close on the other;
- * - whoever holds them all lacks none but the restart, and the page names the role that the reader has.
+ * - both may take no act of the page's, and the page names no role.
  */
-test.for(ASKS)("whoever does not hold %s lacks the acts that ask it", async (row) => {
-  const [permission, toStart, forAYes] = row;
-  const waits = {
-    ...CARD,
-    role: "waiting_for_yes",
-    asks: [ask("k-1", "acceptance", "It is small.")],
-  };
-  const put = line(2, PEOPLE.agent, "ask.put", { ask: "k-1" });
-  const may = { role: "viewer", holds: PERMISSION_VALUES.filter((one) => one !== permission) };
-  const starting = await read(CARD, [CREATED], { may });
-  const pending = await read(waits, [put], { may });
-  const all = await read(CARD, [CREATED]);
+test("whoever has no role may take no act", async () => {
+  const { may: _may, ...silent } = CARD;
+  const granted = await read({ ...CARD, may: { holds: [], answers: [] } }, [CREATED]);
+  const untold = await read(silent, [CREATED]);
 
-  expect([lacks(starting.port), lacks(pending.port), lacks(all.port)]).toEqual([
-    toStart,
-    forAYes,
-    [],
-  ]);
-  expect(all.port.may.holds.restart).toBe(false);
-  expect(starting.port.may.role).toBe("viewer");
+  for (const { port } of [granted, untold]) {
+    expect(port.may.role).toBeUndefined();
+    expect(lacks(port)).toEqual(Object.keys(port.acts));
+    expect(offIn(port, "desk")).toEqual([
+      ["Pause", "Take over", "More", "No role of yours holds pause or take over."],
+    ]);
+  }
 });
 
 /**
@@ -222,10 +213,10 @@ test("whoever a question is put to may answer it, whatever their role holds", as
     may: { role: "member", holds: READS, answers: ["k-2"] },
   });
 
-  const { answer, restart, ...others } = port.may.holds;
-  expect([answer, restart]).toEqual([true, false]);
+  const { answer, ...others } = port.may.holds;
+  expect(answer).toBe(true);
   expect(lacks(port)).toEqual(Object.keys(others));
-  expect(port.piece.standing).toMatchObject({ kind: "question", question: "When?" });
+  expect(port.piece.asks).toMatchObject({ kind: "question", question: "When?" });
 });
 
 /**

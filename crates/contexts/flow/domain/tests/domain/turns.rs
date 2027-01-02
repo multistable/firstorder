@@ -22,7 +22,7 @@ use crate::fixtures::{
 /// An attempt that the program asked to go, the line of its claim not written.
 const UNCLAIMED: LoggedAttempt = LoggedAttempt::Leaving(ClaimLine::Unwritten);
 
-/// Returns turn `n` of the tests as its start makes it, which is the line (of the log) numbered `start`: going in session 1 at its first attempt, which no pool claimed.
+/// Returns turn `n` of the tests as its start makes it, which is the line (of the log) numbered `start`: going in session 1 at its first attempt, which no pool claimed, and asked at noon, when each line of the tests is written.
 fn begun(n: u32, start: u64) -> Running {
     Running {
         turn: turn(n),
@@ -31,6 +31,7 @@ fn begun(n: u32, start: u64) -> Running {
         is: LoggedAttempt::Offered,
         session: session(1),
         occasion: Open::Known(Occasion::First),
+        asked: at(0),
         counted: 0,
         spent: UsdMicros::default(),
         first_claim: None,
@@ -49,13 +50,14 @@ fn running(a: u32, is: LoggedAttempt, counted: u32, phase: Phase) -> Turn {
     })
 }
 
-/// Returns the tests' first turn, which ran in session 1 as the card's first of its kind, ended as `how` says.
+/// Returns the tests' first turn, which ran in session 1 as the card's first of its kind and which no pool claimed, ended as `how` says: where that is a stop, it keeps that it asked at noon.
 fn settled(how: Ending) -> Turn {
     Turn::Settled(Some(Ended {
         turn: turn(1),
         session: session(1),
         occasion: Open::Known(Occasion::First),
         how: Open::Known(how),
+        unclaimed_since: (how == Ending::Stopped).then(|| at(0)),
     }))
 }
 

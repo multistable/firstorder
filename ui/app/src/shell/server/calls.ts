@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the adapter of every page calls the server with, by the TypeScript client: the lines about a card,
-// what a reading gives, what a refusal and a fault become, the sender of the page's commands, and what more
-// than one page reads of an ask or sends about a card.
+// what a refusal and a fault become, the sender of the page's commands, and what more than one page reads of
+// an ask or sends about a card.
 import * as cards from "firstorder/api/cards";
 import * as feed from "firstorder/api/feed";
 import type { AskPut, CardView } from "firstorder/contracts/card-view";
 import type { Answered, Committed, Refused } from "firstorder/contracts/committed";
-import type { FeedItem } from "firstorder/contracts/feed";
+import type { FeedItem, NamedActor } from "firstorder/contracts/feed";
 import type { Refusal } from "firstorder/contracts/refusal";
 import { type Credentials, Unanswered } from "firstorder/send";
 import type { RefusalDrawn } from "firstorder-kit/refusal";
 
-import type { Done, Option } from "./port.ts";
-
-/** What a reading gives: the page's port, the refusal of a call, or that what was read stands in a way that no signed board draws, or that boards draw and no endpoint answers whole yet. */
-export type Reading<Port> =
-  | { readonly kind: "drawn"; readonly port: Port }
-  | { readonly kind: "refused"; readonly refused: RefusalDrawn }
-  | { readonly kind: "undrawn" };
+import type { Done, Option } from "../port.ts";
 
 /** Returns a detail of a refusal in one line: a text as it is, several things one after the other, and anything else as JSON. */
 function lined(detail: unknown): string {
@@ -69,6 +63,72 @@ export async function inTime<Given>(call: Promise<Given>): Promise<Given> {
   }
 }
 
+/** Returns what a call gives, or its refusal where nothing answered it. */
+export async function answered<Given>(call: Promise<Given>): Promise<Given | RefusalDrawn> {
+  try {
+    return await call;
+  } catch (error) {
+    return unanswered(error);
+  }
+}
+
+/** Returns whether what a call gave is its refusal. */
+export function isRefused(given: unknown): given is RefusalDrawn {
+  return typeof given === "object" && given !== null && "message" in given;
+}
+
+/** A page of one of the server's lists, and what the next one begins after, where another stands after it. */
+interface ListPage {
+  readonly items: readonly unknown[];
+  readonly after?: string;
+}
+
+/** Reads a list to its end, a page at a time, each after where the one before it ended; and gives all that its pages hold, with the first of them. Or it gives the refusal of the page that was refused. */
+export async function everyPage<Page extends ListPage>(
+  list: (
+    after: string | undefined,
+  ) => Promise<{ readonly ok: true; readonly result: Page } | Refused>,
+): Promise<
+  { readonly items: readonly Page["items"][number][]; readonly first: Page } | RefusalDrawn
+> {
+  const items: Page["items"][number][] = [];
+  let first: Page | undefined;
+  let after: string | undefined;
+  for (;;) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- a page says where the next one begins
+    const page = await inTime(list(after));
+    if (!page.ok) {
+      return written(page);
+    }
+    first ??= page.result;
+    items.push(...page.result.items);
+    ({ after } = page.result);
+    if (after === undefined) {
+      return { items, first };
+    }
+  }
+}
+
+/** The refusals that are of whoever reads, whichever call they answer. */
+const OF_THE_READER = new Set<string | undefined>(["not_signed_in", "no_organisation"]);
+
+/** Returns whether a refusal is of the one card that was asked for, as of one that a newer server wrote: not where the server is away for now, or the reader is signed in there no more. */
+export function isOfTheCard({ retryable, code }: RefusalDrawn): boolean {
+  return retryable !== true && !OF_THE_READER.has(code);
+}
+
+/** Reads one thing that holds up nothing else of its page: gives it, or nothing where the server refuses that thing alone; or gives a refusal of any other sort. */
+export async function alone<Result>(
+  call: Promise<{ readonly ok: true; readonly result: Result } | Refused>,
+): Promise<{ readonly read?: Result } | RefusalDrawn> {
+  const answer = await inTime(call);
+  if (answer.ok) {
+    return { read: answer.result };
+  }
+  const refused = written(answer);
+  return isOfTheCard(refused) ? {} : refused;
+}
+
 /** Where in the feed a page of it is read, and whether it is the lines about one card or every line. */
 interface FeedAt {
   readonly org: string;
@@ -79,6 +139,8 @@ interface FeedAt {
 /** A page of the feed, as far as it was read. */
 interface FeedRead {
   readonly lines: readonly FeedItem[];
+  /** Whoever did what the lines say, and has a name. */
+  readonly people: readonly NamedActor[];
   /** Whether it was read to a line that is enough, and no further. */
   readonly isEnough: boolean;
   /** Whether another page stands after it, and the line after which that one begins. */
@@ -97,38 +159,45 @@ async function feedPage(
     return written(page);
   }
   const lines: FeedItem[] = [];
+  const people: NamedActor[] = [];
   let [isMore, next] = [false, after];
   for await (const { item, end } of page) {
     if (item !== undefined) {
       lines.push(item);
       if (enough(item)) {
-        return { lines, isEnough: true, isMore, after: next };
+        return { lines, people, isEnough: true, isMore, after: next };
       }
     }
     if (end !== undefined) {
       [isMore, next] = [end.why === "limit", end.after];
+      people.push(...(end.people ?? []));
     }
   }
-  return { lines, isEnough: false, isMore, after: next };
+  return { lines, people, isEnough: false, isMore, after: next };
 }
+
+/** The lines about a card, the oldest first, with whoever did what they say and has a name. */
+export type Lines = Pick<FeedRead, "lines" | "people">;
 
 /** Reads every line about a card, or gives the refusal of the page that was refused. */
 export async function linesOf(
   credentials: Credentials,
   org: string,
   card: string,
-): Promise<FeedItem[] | RefusalDrawn> {
+): Promise<Lines | RefusalDrawn> {
   const lines: FeedItem[] = [];
+  const people: NamedActor[] = [];
   let after: number | undefined;
   for (;;) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- a page says where the next one begins
     const page = await inTime(feedPage(() => false, credentials, { org, ofCard: card, after }));
-    if ("message" in page) {
+    if (isRefused(page)) {
       return page;
     }
     lines.push(...page.lines);
+    people.push(...page.people);
     if (!page.isMore) {
-      return lines;
+      return { lines, people };
     }
     ({ after } = page);
   }
@@ -156,7 +225,7 @@ export function asksWhetherNew(
     while (isMore && !wasWork) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- as above
       const page = await inTime(feedPage(isWork, credentials, { org, after }));
-      if ("message" in page) {
+      if (isRefused(page)) {
         return page;
       }
       wasWork = page.isEnough;
@@ -194,17 +263,17 @@ interface At {
 /**
  * The card that a command is sent to, as the page read it. A kept key is remembered with the revision,
  * which is not sent: once the card was read at another, the same act is meant anew, as a pause is that
- * somebody undid meanwhile, and the server judges it as the card then stands. A command that is the same
- * one at `any` revision is a comment: its key is its id, and the card's own agent moves the revision.
+ * somebody undid meanwhile, and the server judges it as the card then stands. A comment's key is its id, and the
+ * card's own agent moves the revision: of a comment it is told whether the card `has` one of an id, and its key is
+ * kept until it has that, since the same words are another comment then.
  */
-export interface To extends At {
-  readonly revision: number | "any";
-}
+export type To = At &
+  ({ readonly revision: number } | { readonly has: (comment: string) => boolean });
 
 /**
  * Sends a command to a card, under a key made for it. The command's name, the card, its revision and every
  * argument that is `sent` tell it from another, so `call` makes the client's call with these, but for the
- * revision, and with nothing else but the key.
+ * revision, and with nothing else but the key. A refusal under which the key is kept says the key.
  */
 export type Send = <Sent extends object>(
   command: string,
@@ -246,22 +315,28 @@ function lastOf({ seqs }: Committed): number {
 export function sender(shows?: (line: number) => Promise<void>): Send {
   const kept = new Map<string, string>();
   return async (command, to, sent, call) => {
+    let key: string | undefined;
     try {
-      const { org, card, revision } = to;
+      const { org, card } = to;
+      const revision = "revision" in to ? to.revision : undefined;
       const says = JSON.stringify([command, org, card, revision, sent]);
-      const key = kept.get(says) ?? keyed();
+      const before = kept.get(says);
+      const isOver = before === undefined || ("has" in to && to.has(before));
+      key = isOver ? keyed() : before;
       kept.set(says, key);
       const answer = await call({ org, card, key }, sent);
-      if (answer.ok || !answer.error.retryable) {
-        kept.delete(says);
+      if (!answer.ok && answer.error.retryable) {
+        return { ...written(answer), key };
       }
+      kept.delete(says);
       if (!answer.ok) {
         return written(answer);
       }
       await shows?.(lastOf(answer.result));
       return "done";
     } catch (error) {
-      return { message: error instanceof Error ? error.message : String(error) };
+      const message = error instanceof Error ? error.message : String(error);
+      return key === undefined ? { message } : { message, key };
     }
   };
 }

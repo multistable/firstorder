@@ -22,9 +22,19 @@ pub struct Committed {
     /// That the words of the command are held, in a sentence for the agent that sent them: they are kept private, for the card's engineer, and the command is done. Absent where they are kept as they were sent, and of a note, which is held too and waits for nobody.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub held: Option<String>,
+    /// What stands of the card's asks once the command passed held words on, in a sentence for whoever sent it: that the ask to pass them on is settled, and whether another ask on the card still waits, or that the card is closed. Absent of any other command.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub passed: Option<String>,
 }
 
 impl Committed {
+    /// What [`Committed::passed`] says where nothing else on the card waits.
+    pub const PASSED: &str = "The ask to pass these words on is settled, and no other ask on the card waits. The card stays where it is until it is moved.";
+    /// What [`Committed::passed`] says where another ask on the card still waits, whomever it waits for.
+    pub const PASSED_BESIDE_ANOTHER: &str = "The ask to pass these words on is settled. Another ask on the card still waits, and the card stays where it is until it is moved.";
+    /// What [`Committed::passed`] says where the card is closed, whatever else waits on it.
+    pub const PASSED_ONCE_CLOSED: &str =
+        "The ask to pass these words on is settled, and the card is closed already.";
     /// What [`Committed::held`] says to an agent whose words are held. It says no more than that, not who the engineer is, nor what stands on the card.
     pub const HELD: &str = "Kept, and held for the card's engineer, who decides whether to pass it on: this is no refusal, so do not write it again.";
 }
@@ -91,7 +101,7 @@ impl TryFrom<Answer> for Receipt {
 }
 
 impl Sample for Committed {
-    /// Returns a command that wrote two lines, at the card's revision 3; and one that wrote two more, whose words are held.
+    /// Returns a command that wrote two lines, at the card's revision 3; one that wrote two more, whose words are held; and one that passed those on.
     fn samples() -> Vec<Self> {
         vec![
             Self {
@@ -99,12 +109,21 @@ impl Sample for Committed {
                 revision: NonZeroU32::MIN.saturating_add(2),
                 seqs: [7, 8].into_iter().filter_map(Seq::new).collect(),
                 held: None,
+                passed: None,
             },
             Self {
                 card: CardId::numbered(1),
                 revision: NonZeroU32::MIN.saturating_add(4),
                 seqs: [9, 10].into_iter().filter_map(Seq::new).collect(),
                 held: Some(Self::HELD.to_owned()),
+                passed: None,
+            },
+            Self {
+                card: CardId::numbered(1),
+                revision: NonZeroU32::MIN.saturating_add(5),
+                seqs: Seq::new(11).into_iter().collect(),
+                held: None,
+                passed: Some(Self::PASSED.to_owned()),
             },
         ]
     }

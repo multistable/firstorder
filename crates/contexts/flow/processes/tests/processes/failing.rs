@@ -3,7 +3,7 @@
 
 use std::future::ready;
 
-use firstorder_flow_processes::{Calls, NotAdvanced, Rotation, Told, beat, run};
+use firstorder_flow_processes::{Memory, NotAdvanced, Told, beat, run};
 use flow_application::{Advanced, Failing, Failure, Performed};
 use wire::board::CardId;
 
@@ -29,13 +29,7 @@ async fn a_failure_whose_keeping_finds_the_lease_anothers_ends_the_beat_for_ever
     .failing_at(card(1))
     .keeping(Ok(Failing::Superseded));
 
-    let beaten = beat(
-        &engine,
-        &mut None,
-        &mut Calls::default(),
-        &mut Rotation::default(),
-    )
-    .await;
+    let beaten = beat(&engine, &mut Memory::default()).await;
 
     let answered = advanced(beaten);
     let why = NotAdvanced {
@@ -66,13 +60,7 @@ async fn a_failure_that_is_not_kept_stops_no_other_card() {
     )
     .keeping(Err(BUSY));
 
-    let beaten = beat(
-        &engine,
-        &mut None,
-        &mut Calls::default(),
-        &mut Rotation::default(),
-    )
-    .await;
+    let beaten = beat(&engine, &mut Memory::default()).await;
 
     let why = NotAdvanced {
         failure: Failure::NoSuchCard(card(2)),
@@ -168,13 +156,7 @@ async fn a_busy_head_passes_over_the_rest_of_its_organisations_cards_and_no_othe
     for (engine, failure, rest, calls) in cases {
         let engine = engine.failing_with(card(2), failure.clone());
 
-        let beaten = beat(
-            &engine,
-            &mut None,
-            &mut Calls::default(),
-            &mut Rotation::default(),
-        )
-        .await;
+        let beaten = beat(&engine, &mut Memory::default()).await;
 
         let answered = advanced(beaten);
         let first = vec![
@@ -211,13 +193,7 @@ async fn a_busy_head_whose_keeping_finds_the_lease_anothers_passes_over_no_card(
     .failing_with(card(1), Failure::HeadBusy)
     .keeping(Ok(Failing::Superseded));
 
-    let beaten = beat(
-        &engine,
-        &mut None,
-        &mut Calls::default(),
-        &mut Rotation::default(),
-    )
-    .await;
+    let beaten = beat(&engine, &mut Memory::default()).await;
 
     let answered = advanced(beaten);
     let why = NotAdvanced {
@@ -244,13 +220,7 @@ async fn an_advance_that_panics_is_kept_as_a_failure_and_the_next_card_is_advanc
     let engine = StandIn::new(&[Some(lease(1))], &[card(1), card(2), card(3)], None)
         .panicking_at(Part::Advance, card(2));
 
-    let beaten = beat(
-        &engine,
-        &mut None,
-        &mut Calls::default(),
-        &mut Rotation::default(),
-    )
-    .await;
+    let beaten = beat(&engine, &mut Memory::default()).await;
 
     assert_eq!(
         worked(beaten).advanced,

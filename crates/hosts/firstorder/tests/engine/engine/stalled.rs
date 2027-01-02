@@ -15,11 +15,11 @@ use board_application::{Read, read_card};
 use board_infrastructure::PostgresCell as BoardCell;
 use board_ports::Store as _;
 use flow_application::{
-    Cell as _, CellParts, EffectKey, Engine, Failure, InOrganisation as _, KeptEffect, LeaseNumber,
-    Performed,
+    Cell as _, CellParts, EffectKey, Engine as _, Failure, InOrganisation as _, KeptEffect,
+    LeaseNumber, Performed,
 };
 use flow_infrastructure::PostgresCell as FlowCell;
-use flow_processes::{Calls, Rotation, beat};
+use flow_processes::Memory;
 use landing_application::testing::Scripted;
 use wire::Open;
 use wire::board::{CardId, Role};
@@ -28,7 +28,7 @@ pub(super) use self::stores::Stop;
 use self::stores::{Stall, Stalled};
 use super::advance::accepted;
 use super::organisations::{Outside, Within};
-use super::{Both, MANY, back};
+use super::{Both, MANY, beats_through};
 
 /// A time, in seconds after the tests' epoch, that is after every time of a test: a card due at any time is due by it.
 const EVER: u32 = 1_000_000;
@@ -146,16 +146,9 @@ const FINISHED: Kept = Kept {
     unfollowed: 0,
 };
 
-/// Has `engine`, whose lease is numbered `mine` or that has none, beat once, beside `calls`, and waits for the calls in flight then, those that the beat handed out among them: what the engine does of its own is done once this ends. What the beat answers is not asked, but that it did not fail.
-async fn beats_through<E: Engine<Within: 'static>>(
-    engine: &E,
-    mine: &mut Option<LeaseNumber>,
-    calls: &mut Calls,
-    rotation: &mut Rotation,
-) -> Result<(), Failure> {
-    let beaten = beat(engine, mine, calls, rotation).await;
-    back(calls).await;
-    beaten.map(drop)
+/// Returns what an engine keeps whose lease is numbered `mine`, or that has none.
+fn keeping(mine: Option<LeaseNumber>) -> Memory {
+    mine.map_or_else(Memory::default, Memory::holding)
 }
 
 impl Both {
@@ -243,18 +236,17 @@ impl Both {
     /// Has one engine beat as [`Both::works`] does, over `outside`, and returns the calls that its last beat made of its stores, with those of what it handed out.
     pub(super) async fn works_over(
         &self,
-        mut mine: Option<LeaseNumber>,
+        mine: Option<LeaseNumber>,
         beats: &[u32],
         outside: impl Into<Outside>,
     ) -> Vec<&'static str> {
         let outside = outside.into();
-        let (handed, rotation) = (&mut Calls::default(), &mut Rotation::default());
+        let mut memory = keeping(mine);
         let mut calls = Vec::new();
         for &seconds in beats {
             let stall = Stall::at(Stop::Nowhere);
             let engine = self.stalled_over(seconds, &stall, &outside);
-            let beating = Box::pin(beats_through(&engine, &mut mine, handed, rotation));
-            beating.await.unwrap();
+            drop(beats_through(&engine, &mut memory).await.0.unwrap());
             calls = stall.calls();
         }
         calls
@@ -305,11 +297,8 @@ impl Both {
     ) -> Option<&'static str> {
         let stall = Stall::at(stop);
         let engine = self.stalled_over(seconds, &stall, outside);
-        // The calls are the beat's own here, so that they die with it.
-        let living = async {
-            let (mut calls, mut rotation) = (Calls::default(), Rotation::default());
-            Box::pin(beats_through(&engine, &mut None, &mut calls, &mut rotation)).await
-        };
+        // What the engine keeps is the beat's own here, so that the calls in flight die with it.
+        let living = async { beats_through(&engine, &mut Memory::default()).await };
         let last = tokio::select! {
             biased;
             () = stall.reached() => stall.calls().pop(),
@@ -344,15 +333,15 @@ impl Both {
     pub(super) async fn frozen_over<T>(
         &self,
         seconds: u32,
-        mut mine: Option<LeaseNumber>,
+        mine: Option<LeaseNumber>,
         stop: Stop,
         outside: impl Into<Outside>,
         meanwhile: impl Future<Output = T>,
     ) -> T {
         let stall = Stall::at(stop);
         let engine = self.stalled_over(seconds, &stall, outside);
-        let (calls, rotation) = (&mut Calls::default(), &mut Rotation::default());
-        let mut beating = Box::pin(beats_through(&engine, &mut mine, calls, rotation));
+        let mut memory = keeping(mine);
+        let mut beating = Box::pin(beats_through(&engine, &mut memory));
         tokio::select! {
             biased;
             () = stall.reached() => {}

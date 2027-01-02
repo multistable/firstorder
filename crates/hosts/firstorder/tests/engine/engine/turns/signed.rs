@@ -3,11 +3,12 @@
 
 use board_ports::Store as _;
 use flow_application::{
-    Advanced, Attempt, Attempts as _, EngineParts, Failure, LeaseNumber, Looking, Store as _,
-    advance, hold_lease, make_unsigned_due,
+    Advanced, Attempt, Attempts as _, EngineParts, Failure, Looking, Store as _, advance,
+    hold_lease, make_unsigned_due,
 };
 use flow_infrastructure::PostgresCell;
-use flow_processes::{Calls, NotAdvanced, Rotation, beat};
+use flow_ports::KeptOffer;
+use flow_processes::{Memory, NotAdvanced};
 use landing_application::testing::Scripted;
 use wire::access::{KeyId, KnownKeys, Signature, Signatures, Unsigned};
 use wire::board::CardId;
@@ -17,7 +18,7 @@ use super::whole::{Program, handed, kinds};
 use crate::engine::arrivals::reference;
 use crate::engine::claims::begun;
 use crate::engine::offers::{EngineKey, signed_order};
-use crate::engine::{MANY, at, each};
+use crate::engine::{MANY, at, beats_through, each};
 
 /// How long after its offer an attempt may be started, in seconds: a day.
 const DAY: u32 = 86_400;
@@ -74,6 +75,16 @@ impl Program {
         advance(&parts, self.lease, card).await
     }
 
+    /// Returns the offer (of an attempt) of `card`, as the store keeps it.
+    pub(in crate::engine) async fn offer(&self, card: CardId) -> KeptOffer {
+        let unit = self.both.locked(0, &[card]).await;
+        let read = self.both.attempts().offer_of(unit, card).await;
+        let (unit, offer) = read.unwrap();
+        // Finished, and not dropped, as `Program::kept` says.
+        self.both.board(0).finish(unit).await.unwrap();
+        offer.unwrap()
+    }
+
     /// Returns the claims that a call of the runner `one`, which says that its pool holds nothing, is handed.
     async fn handed_out(&mut self) -> Vec<HandedClaim> {
         self.claims(&[]).await.claims
@@ -92,12 +103,11 @@ impl Program {
         self.both.board(seconds).finish(unit).await.unwrap();
     }
 
-    /// Has the engine that signs, whose lease is numbered `mine` or that has none, beat at `seconds`, from which the program goes on, and returns each card that it advanced, with what the advance answered.
-    async fn beats(&mut self, seconds: u32, mine: &mut Option<LeaseNumber>) -> Answers {
+    /// Has the engine that signs, which keeps `memory`, beat at `seconds`, from which the program goes on, and returns each card that it advanced, with what the advance answered.
+    async fn beats(&mut self, seconds: u32, memory: &mut Memory) -> Answers {
         self.seconds = seconds;
         let engine = self.both.engine(seconds, &Scripted::default());
-        let (mut calls, rotation) = (Calls::default(), &mut Rotation::default());
-        let beaten = beat(&engine, mine, &mut calls, rotation).await;
+        let (beaten, _) = beats_through(&engine, memory).await;
         let worked = each(beaten).into_iter();
         worked.flat_map(|(_, did)| did.advanced).collect()
     }
@@ -196,7 +206,7 @@ async fn an_offer_that_is_not_signed_is_claimed_by_no_pool_until_a_later_advance
 ///
 /// Expected behavior:
 /// - the card is due an hour before the order's last time, and not a second before; and, once the order is written anew, an hour before the new one's;
-/// - the first of the two advances changes nothing, and the second answers as any that waits;
+/// - the first of the two advances changes nothing, and the second answers as any that waits, and leaves when the turn asked as it was;
 /// - the claim is handed the first card's attempt, whose order is signed, and is the first in all but its last time, a day after it was written anew.
 #[tokio::test]
 async fn an_offer_whose_last_time_nears_is_written_anew_and_signed_again_in_its_place() {
@@ -206,22 +216,16 @@ async fn an_offer_whose_last_time_nears_is_written_anew_and_signed_again_in_its_
     program.advances(card).await;
     let offered = program.seconds;
     program.advances(other).await;
-    let read = async |program: &Program| {
-        let unit = program.both.locked(0, &[card]).await;
-        let read = program.both.attempts().offer_of(unit, card).await;
-        let (unit, offer) = read.unwrap();
-        program.both.board(0).finish(unit).await.unwrap();
-        offer.unwrap()
-    };
 
-    let first = read(&program).await;
+    let first = program.offer(card).await;
     program.seconds = offered + ANEW - 2;
     let early = program.both.due(program.seconds + 1).await;
     let mut waits = vec![program.advances(card).await];
-    let same = read(&program).await;
+    let same = program.offer(card).await;
     let due = program.both.due(program.seconds + 1).await;
     waits.push(program.advances(card).await);
     let written = program.seconds;
+    let queued = program.offer(card).await.queued;
     let again = [
         program.both.due(written + ANEW - 1).await,
         program.both.due(written + ANEW).await,
@@ -233,6 +237,7 @@ async fn an_offer_whose_last_time_nears_is_written_anew_and_signed_again_in_its_
     assert_eq!((early, due), (vec![], vec![card]));
     assert_eq!(waits, [(); 2].map(|()| Advanced::Waits { until: None }));
     assert_eq!((same.is_signed, &same), (true, &first));
+    assert_eq!((queued, queued.asked), (first.queued, at(offered)));
     assert_eq!(first.order.not_after, at(offered + DAY));
     let anew = WorkOrder {
         not_after: at(written + DAY),
@@ -287,7 +292,7 @@ async fn an_offer_that_no_engine_signed_is_signed_in_the_first_beat_of_one_that_
     program.leaves_unsigned(card).await;
     let before = (program.both.due(10 * DAY).await, program.handed_out().await);
 
-    let advanced = program.beats(100, &mut None).await;
+    let advanced = program.beats(100, &mut Memory::default()).await;
     let claims = program.handed_out().await;
     program.both.remove().await;
 
@@ -338,13 +343,13 @@ async fn each_lease_that_an_engine_claims_has_it_sign_what_no_engine_signed() {
     let card = program.waiting().await;
     program.leaves_unsigned(card).await;
 
-    let mut mine = None;
-    let first = program.beats(100, &mut mine).await;
+    let mut memory = Memory::default();
+    let first = program.beats(100, &mut memory).await;
     program.seconds = 200;
     program.lease = program.both.hold(200, None).await.unwrap().number;
     let other = program.waiting().await;
     program.leaves_unsigned(other).await;
-    let second = program.beats(300, &mut mine).await;
+    let second = program.beats(300, &mut memory).await;
     let claims = program.handed_out().await;
     program.both.remove().await;
 

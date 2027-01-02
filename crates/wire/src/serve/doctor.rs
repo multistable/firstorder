@@ -40,7 +40,7 @@ pub struct DoctorLine {
     pub next: Option<NextAction>,
 }
 
-/// How a thing that `doctor` looked at stands, from a set that may grow.
+/// How a thing that was looked at stands, as `doctor` and `dev guards` each say it, from a set that may grow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
@@ -51,7 +51,7 @@ pub enum LineLevel {
     Warn,
     /// It is at fault.
     Fail,
-    /// It could not be read, which is no sign that all is well.
+    /// What decides it could not be read, or was not judged, which is no sign that all is well.
     NotKnown,
 }
 

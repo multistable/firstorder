@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`standing`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints, the one that makes a pool, those of a pool's runner (of a pool), those of a turn host and the one that says why a card waits, which answer for each organisation of the database, the one that the forge sends its deliveries to, as [`deliveries`] says, the addresses at which a person signs in from a browser, as [`sign_in`] says, its pages, as [`pages`] says, its one answer to any other path, the front's metrics at an address of their own, as [`metrics`] says, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat and calls in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
+//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`standing`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints, the one that makes a pool, those of a pool's runner (of a pool), those of a turn host, the one that says why a card waits and the one that says how an organisation stands, which answer for each organisation of the database, the one that the forge sends its deliveries to, as [`deliveries`] says, the addresses at which a person signs in from a browser, as [`sign_in`] says, its pages, as [`pages`] says, its one answer to any other path, the front's metrics at an address of their own, as [`metrics`] says, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat and calls in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
 
 mod cards;
 mod deliveries;
@@ -46,7 +46,11 @@ use crate::refusals::{OpenedBy, unasked, unserved};
 use crate::tables;
 
 use looped::{beside, looped};
+pub(crate) use ready::{BUILD, of_a_runner};
 pub(crate) use sign_in::SigningIn;
+pub(crate) use signing::order_key;
+#[cfg(test)]
+pub(crate) use signing::tests::{Folder, signed};
 use signing::{Keys, Signer};
 use socket::{bound, listening, listens};
 
@@ -347,7 +351,7 @@ async fn ended(
     }
 }
 
-/// Returns the router that the server serves: the two paths of its health; the endpoint at which a caller asks who they are, those of the organisation's tokens, and the board's endpoints, which ask `stores` for each request; the making of a pool and those of its runner (of a pool), which ask `calls`; those of a turn host, which know a token by `keys` and ask `hosts`; the one that says why a card waits, which asks `cards`; the endpoint of the forge's deliveries, which hands each to `receiving`, where there is one; the addresses of `signing_in`, at which a person signs in from a browser, and whose sign-in the endpoints take where `public` is the address at which browsers reach the program; the program's pages; and the one answer to any other path, and to any other method of a path of these. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
+/// Returns the router that the server serves: the two paths of its health; the endpoint at which a caller asks who they are, those of the organisation's tokens, and the board's endpoints, which ask `stores` for each request; the making of a pool and those of its runner (of a pool), which ask `calls`; those of a turn host, which know a token by `keys` and ask `hosts`; the one that says why a card waits and the one that says how an organisation stands, which ask `cards`; the endpoint of the forge's deliveries, which hands each to `receiving`, where there is one; the addresses of `signing_in`, at which a person signs in from a browser, and whose sign-in the endpoints take where `public` is the address at which browsers reach the program; the program's pages; and the one answer to any other path, and to any other method of a path of these. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
 fn router(
     stores: impl Fn(
         &OrganisationId,
@@ -363,7 +367,7 @@ fn router(
     receiving: Option<impl Receiving + 'static>,
     (signing_in, public): (Router, Option<PublicAddress>),
 ) -> Router<Database> {
-    let [access, board, pool, runner, reader] = std::array::from_fn(|_| public.clone());
+    let [access, board, pool, runner, reader, member] = std::array::from_fn(|_| public.clone());
     Router::new()
         .route(HEALTH, get(healthz))
         .route(READY, get(readyz))
@@ -372,7 +376,8 @@ fn router(
         .merge(flow_api::making(calls.clone(), pool).with_state::<Database>(()))
         .merge(flow_api::endpoints(calls, runner).with_state::<Database>(()))
         .merge(flow_api::turn_endpoints(keys, hosts, public).with_state::<Database>(()))
-        .merge(flow_api::card_endpoints(cards, reader).with_state::<Database>(()))
+        .merge(flow_api::card_endpoints(cards.clone(), reader).with_state::<Database>(()))
+        .merge(flow_api::state_endpoint(cards, member).with_state::<Database>(()))
         .merge(landing_api::endpoint(receiving).with_state::<Database>(()))
         .merge(signing_in.with_state::<Database>(()))
         .merge(pages::pages())

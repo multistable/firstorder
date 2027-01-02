@@ -8,7 +8,7 @@ import type { CardsPage } from "firstorder/contracts/cards-page";
 import type { Credentials } from "firstorder/send";
 import type { RefusalDrawn } from "firstorder-kit/refusal";
 
-import { inTime, written } from "../../../shell/calls.ts";
+import { everyPage, inTime, isRefused, written } from "../../../shell/server/calls.ts";
 
 /** How many open cards of a list stand in each role that one stands in, over all of its pages. */
 export type Columns = CardsPage["columns"];
@@ -31,20 +31,10 @@ export async function shownBoards(
   credentials: Credentials,
   org: string,
 ): Promise<readonly Board[] | RefusalDrawn> {
-  const all: Board[] = [];
-  let after: string | undefined;
-  do {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- a page says after which board the next one begins
-    const page = await inTime(
-      boards.list(credentials, { org, ...(after === undefined ? {} : { afterId: after }) }),
-    );
-    if (!page.ok) {
-      return written(page);
-    }
-    all.push(...page.result.items);
-    ({ after } = page.result);
-  } while (after !== undefined);
-  return all.filter((board) => !isHidden(board));
+  const listed = await everyPage((after) =>
+    boards.list(credentials, { org, ...(after === undefined ? {} : { afterId: after }) }),
+  );
+  return isRefused(listed) ? listed : listed.items.filter((board) => !isHidden(board));
 }
 
 /** Reads the counts of a board's open cards, or gives the refusal. They stand beside each page of the list, so that no more than one card is read. */
