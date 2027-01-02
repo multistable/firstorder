@@ -3,12 +3,12 @@
 
 use std::collections::BTreeMap;
 
-use wire::Open;
 use wire::access::Kind;
 use wire::board::{ActorId, CardMoved, LinkId, Role, Seq, TagId, Why};
 use wire::flow::{Occasion, SessionNumber, UsdMicros};
 use wire::landing::PullState;
 use wire::log::Entry;
+use wire::{Open, Time};
 
 use crate::news::{News, Wake, news};
 use crate::said::{Said, closes, declines};
@@ -44,6 +44,32 @@ pub struct Run {
     pub reporter: Option<ActorId>,
     /// The card's owner, as the line (of the log) that created the card names them, else its reporter, until a `card.owner_set` names another.
     pub owner: Option<ActorId>,
+}
+
+impl Run {
+    /// Returns when the turn asked that begins at `at` in `session` for `occasion`: when the turn did that it is begun again in the place of, where a stop ended that one before any pool claimed it; else `at`. A turn that the card owes anew is begun in the place of none, so this is asked before its start is folded, which pays what is owed.
+    #[must_use]
+    pub fn asked(&self, session: SessionNumber, occasion: &Open<Occasion>, at: Time) -> Time {
+        let owed = [
+            self.owed.map(Owed::occasion),
+            self.unanswered.then_some(Occasion::Unanswered),
+        ];
+        if (owed.into_iter().flatten()).any(|owed| *occasion == Open::Known(owed)) {
+            return at;
+        }
+        let last = match &self.turn {
+            Turn::Settled(ended) => ended.as_ref(),
+            Turn::Running(_) => None,
+        };
+        // An answering turn is the last and never the one that acted last, so a card may have one
+        // of each to begin again.
+        [last, self.acted_last.as_ref()]
+            .into_iter()
+            .flatten()
+            .filter(|ended| ended.session == session && ended.occasion == *occasion)
+            .find_map(|ended| ended.unclaimed_since)
+            .unwrap_or(at)
+    }
 }
 
 /// The platform's move that a line (of the log) calls for, by its code, which follows that line, as the run's definition on the flow's page says. Where it goes, and whether it stands, the board's offer says.
@@ -330,8 +356,16 @@ fn acted_last(turn: &Turn) -> Option<Ended> {
 
 /// Folds a turn's `event`, of the line (of the log) `entry`, into `run`. The end of an answering turn leaves the turn that acted last as it was, and its session where it stood: what the card's log gained while no turn looked at the card is news to it still.
 fn turned(run: Run, event: TurnEvent<'_>, entry: &Entry) -> Run {
-    let seq = entry.seq;
-    let (turn, moved) = run.turn.after(event, seq, entry.at);
+    let (seq, at) = (entry.seq, entry.at);
+    let asked = match event {
+        TurnEvent::Started(started) => run.asked(started.session, &started.occasion, at),
+        TurnEvent::Lost(_)
+        | TurnEvent::Stopping(_)
+        | TurnEvent::Ended(_)
+        | TurnEvent::Claimed(_)
+        | TurnEvent::Heard(_) => at,
+    };
+    let (turn, moved) = run.turn.after(event, seq, at, asked);
     match moved {
         Moved::Began(started) => Run {
             sessions: opened(run.sessions, started, seq),

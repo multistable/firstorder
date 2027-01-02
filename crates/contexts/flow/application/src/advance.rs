@@ -176,7 +176,7 @@ where
     let step = judge(&run, &situation, at).step;
     let retires = step == Step::Retire;
     let (unit, due, advanced) = stepping.take(unit, step).await?;
-    let (unit, to_sign) = signing::settled(parts, unit, card, at, &kept, due).await?;
+    let (unit, to_sign) = signing::settled(parts, unit, &held, at, &kept, due).await?;
     let unit = if retires {
         disowned(effects, unit, reading.as_ref()).await?
     } else {

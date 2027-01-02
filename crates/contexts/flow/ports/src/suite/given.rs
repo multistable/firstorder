@@ -4,11 +4,13 @@
 use std::fmt::Debug;
 use std::num::{NonZeroU32, NonZeroU64};
 
-use flow_domain::{KeptAttempt, KeptPool, Lease, LeaseNumber, Pause, Pool, Proof, Runner, Slots};
+use flow_domain::{
+    KeptAttempt, KeptPool, Lease, LeaseNumber, Pause, Pool, Proof, Queued, Runner, Slots,
+};
 use jiff::Timestamp;
 use wire::access::OrganisationId;
-use wire::board::{ActorId, CardId, Seq};
-use wire::flow::{AttemptNumber, SignedOrder, TurnNumber, WorkOrder};
+use wire::board::{ActorId, CardId, Priority, Seq};
+use wire::flow::{AttemptNumber, AttemptRef, SignedOrder, TurnNumber, WorkOrder};
 use wire::object::Id;
 use wire::{Sample, Time};
 
@@ -275,6 +277,30 @@ pub(super) fn order(org: &str, card_number: u8, turn_number: u32, attempt: u32) 
     }
 }
 
+/// Returns what an offer (of an attempt) is ordered by whose card has `priority`, 0 where nobody said one, and whose turn asked at `asked`. A store's own tests take it too.
+#[must_use]
+pub fn queued(priority: u8, asked: Time) -> Queued {
+    Queued {
+        priority: sure(Priority::try_from(priority), "a priority"),
+        asked,
+    }
+}
+
+/// Locks in `unit` the offers (of an attempt) that wait for the pool `id` of `pools`, no more of each kind of session than `free` has slots, in the order in which the store reads them, and returns them. A store's own tests take it too.
+pub async fn found<P: Pools>(
+    pools: &P,
+    unit: P::Unit,
+    id: &Id,
+    free: Slots,
+) -> (P::Unit, Vec<AttemptRef>) {
+    let (unit, queue) = sure(pools.queue(unit, id).await, "queue");
+    let read: Vec<_> = queue.offers.iter().map(|(attempt, _)| *attempt).collect();
+    sure(
+        pools.lock_offers(unit, id, free, &read).await,
+        "lock_offers",
+    )
+}
+
 /// Returns `order` as its engine signed it, in the text that a store keeps it in, by a key and with a signature that are none: a store asks neither what it says. A store's own tests take it too.
 #[must_use]
 pub fn signed(order: &WorkOrder) -> SignedOrder {
@@ -299,7 +325,7 @@ pub(super) async fn ready<S: Stores>(
     sure(stores.store_of(id).fence(unit, number).await, "fence")
 }
 
-/// Offers `order`'s attempt in the organisation `id`, in a unit at `at` fenced for the lease numbered `number`, keeps the unit where the attempt is kept, and returns whether it is.
+/// Offers `order`'s attempt in the organisation `id`, of a card of which nobody said a priority and of a turn that asked at `at`, in a unit at that time fenced for the lease numbered `number`, keeps the unit where the attempt is kept, and returns whether it is.
 pub(super) async fn offer<S: Stores>(
     stores: &S,
     id: &OrganisationId,
@@ -308,7 +334,8 @@ pub(super) async fn offer<S: Stores>(
     order: &WorkOrder,
 ) -> bool {
     let unit = ready(stores, id, at, number, order.card).await;
-    let offered = stores.attempts_of(id).keep_offer(unit, order, at).await;
+    let attempts = stores.attempts_of(id);
+    let offered = attempts.keep_offer(unit, order, at, queued(0, at)).await;
     let Some(unit) = sure(offered, "keep_offer") else {
         return false;
     };

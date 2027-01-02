@@ -117,9 +117,18 @@
           "$ref": "#/definitions/secretKey"
         },
         "clientSecret": {
-          "description": "The forge's app's client secret, which the engine alone is given, to trade a consent's code. Where it is not given, the engine is passed none.",
+          "description": "The forge's app's client secret, which the engine alone is given, to trade a consent's code. It is given with `appClient`, or neither is, since the engine does not start where it is told one without the other. Where it is not given, the engine is passed neither.",
           "$ref": "#/definitions/secretKey"
+        },
+        "appClient": {
+          "description": "The client id by which the forge knows the app whose client secret `clientSecret` names, and without which it is not given. It is no secret.",
+          "type": "string",
+          "pattern": "^[!-~]+$"
         }
+      },
+      "dependencies": {
+        "clientSecret": ["appClient"],
+        "appClient": ["clientSecret"]
       }
     },
     "migrate": {

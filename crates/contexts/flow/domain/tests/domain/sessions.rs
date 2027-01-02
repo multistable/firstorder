@@ -8,7 +8,7 @@ use wire::Open;
 use wire::access::Kind;
 use wire::flow::{Ending, Occasion};
 
-use crate::fixtures::{begun, ended, folded, newer_end, seq, session, started, turn};
+use crate::fixtures::{at, begun, ended, folded, newer_end, seq, session, started, turn};
 
 /// A start opens the session that it names, of the kind that it names, where the run has none of that number, and marks it by its `seq`; the run keeps each session by its number.
 ///
@@ -102,7 +102,7 @@ fn an_answering_turn_leaves_its_session_where_it_stood() {
 ///
 /// Expected behavior:
 /// - the end of the attempt that never ran leaves the turn running, and the session having read nothing;
-/// - the turn is settled, stopped, and the session has read nothing, after both ends that follow it.
+/// - the turn is settled, stopped, with when it asked, since no pool claimed it, and the session has read nothing, after both ends that follow it.
 #[test]
 fn the_first_end_settles_the_turn_and_a_later_end_changes_nothing() {
     let early = folded(&[started(1, 1, Kind::Build), newer_end(1, 2, 3)]);
@@ -122,6 +122,7 @@ fn the_first_end_settles_the_turn_and_a_later_end_changes_nothing() {
             session: session(1),
             occasion: Open::Known(Occasion::First),
             how: Open::Known(Ending::Stopped),
+            unclaimed_since: Some(at(0)),
         }))
     );
     assert_eq!(late.sessions[&session(1)].read_through, None);

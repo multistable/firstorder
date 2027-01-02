@@ -6,7 +6,7 @@ use flow_domain::Attempt;
 use crate::suite::Stores;
 use crate::suite::given::{
     ORGANISATION, OTHER, at, attempts_in, card, case, engine, fenced, offer, order, organisation,
-    ready, signed, sure, turn,
+    queued, ready, signed, sure, turn,
 };
 use crate::{Attempts, Failure, NOT_THE_ATTEMPTS_ORGANISATIONS, Store};
 
@@ -62,10 +62,10 @@ pub async fn one_turn_has_an_attempt_in_each_of_two_organisations_apart<S: Store
 
 /// A unit bound to another organisation than the store's, or to none, is misused by each call of the attempts' side, by the port's one sentence for it, and keeps nothing.
 ///
-/// Scenario: `acme` and `beta` each keep as offered the attempt of their card 1's turn 1, and a pool of each claims that of their turn 2. `acme`'s store is handed a unit of `beta` for each of its eleven calls, then a unit bound to none for each: to lock the card 1's attempts, to say where an offer goes and by which line the organisation is paused, to read the card's offer, to read the cards whose offers are not signed, to keep one of the turn 3 as offered, to keep a signature of that of the turn 1 and to remove it, to stop that of the turn 2, to keep that its claim lapsed and to remove that as gone. None of the units took a lock, so that six of the calls would refuse one for its order too, were its organisation not asked first. Last, each organisation's attempts are read.
+/// Scenario: `acme` and `beta` each keep as offered the attempt of their card 1's turn 1, and a pool of each claims that of their turn 2. `acme`'s store is handed a unit of `beta` for each of its twelve calls, then a unit bound to none for each: to lock the card 1's attempts, to say where an offer goes and by which line the organisation is paused, to read the card's offer, to read the cards whose offers are not signed, to keep one of the turn 3 as offered, to keep the priority of that of the turn 1's card, to keep a signature of it and to remove it, to stop that of the turn 2, to keep that its claim lapsed and to remove that as gone. None of the units took a lock, so that seven of the calls would refuse one for its order too, were its organisation not asked first. Last, each organisation's attempts are read.
 ///
 /// Expected behavior:
-/// - each of the twenty-two calls is `Misused` of [`NOT_THE_ATTEMPTS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
+/// - each of the twenty-four calls is `Misused` of [`NOT_THE_ATTEMPTS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
 /// - each organisation has its two attempts, as they were.
 ///
 /// # Panics
@@ -95,6 +95,7 @@ pub async fn a_unit_that_is_not_the_attempts_organisations_is_misused<S: Stores>
             }
         };
         let (card, since) = (card(1), at(2, 0));
+        let asked = queued(1, since);
         met.push(attempts.lock_attempts(begun().await, card).await.err());
         met.push(attempts.offer_to(begun().await).await.err());
         met.push(attempts.pause_line(begun().await).await.err());
@@ -103,12 +104,10 @@ pub async fn a_unit_that_is_not_the_attempts_organisations_is_misused<S: Stores>
         let offered = order(ORGANISATION, 1, 1, 1).attempt_ref();
         let written = attempts.keep_signature(begun().await, offered, &first);
         met.push(written.await.err());
-        met.push(
-            attempts
-                .keep_offer(begun().await, &third, since)
-                .await
-                .err(),
-        );
+        let moved = attempts.keep_priority(begun().await, offered, asked.priority);
+        met.push(moved.await.err());
+        let kept = attempts.keep_offer(begun().await, &third, since, asked);
+        met.push(kept.await.err());
         met.push(
             attempts
                 .remove_offer(begun().await, card, turn(1))
@@ -129,13 +128,13 @@ pub async fn a_unit_that_is_not_the_attempts_organisations_is_misused<S: Stores>
     }
 
     let refused = Some(Failure::Misused(NOT_THE_ATTEMPTS_ORGANISATIONS));
-    assert_eq!(met, vec![refused; 22]);
+    assert_eq!(met, vec![refused; 24]);
     assert_eq!(read, vec![vec![Attempt::Offered, Attempt::Claimed]; 2]);
 }
 
 /// A call of the attempts' side out of the unit's order, or of what the store does not keep so, is `Misused`, and the order that the port states is not.
 ///
-/// Scenario: the attempts of the card 1's turns 1 and 2 are kept as offered, and a pool claims that of the turn 2. Fresh units each make one call out of order: of the six that write, the one that keeps an offer, the one that keeps its signature, the one that withdraws it, the one that keeps an attempt as stopped or the one that keeps that a claim lapsed, and not the one that removes an attempt as gone, which `an_attempt_that_is_gone_is_removed_by_its_number` makes, in a unit fenced with no lock of a card's attempts, then in one fenced with the lock of the card 2's alone, then in one that locked the card 1's with no fence; the lock of the card 1's attempts after that of the card 2's, and after the fence. Fresh units that locked the card 1's and are fenced then each ask what the store does not keep so: `beta`'s work order kept, the claimed attempt removed, one of no turn removed, the offered one stopped and lapsed, and one of no turn stopped and lapsed. Last, one unit locks the card 1's attempts, twice, then the card 2's, is fenced, removes that of the turn 1, keeps its attempt 2 as offered, and its signature, stops that of the turn 2 and keeps that its claim lapsed.
+/// Scenario: the attempts of the card 1's turns 1 and 2 are kept as offered, and a pool claims that of the turn 2. Fresh units each make one call out of order: of the seven that write, the one that keeps an offer, the one that keeps its card's priority, the one that keeps its signature, the one that withdraws it, the one that keeps an attempt as stopped or the one that keeps that a claim lapsed, and not the one that removes an attempt as gone, which `an_attempt_that_is_gone_is_removed_by_its_number` makes, in a unit fenced with no lock of a card's attempts, then in one fenced with the lock of the card 2's alone, then in one that locked the card 1's with no fence; the lock of the card 1's attempts after that of the card 2's, and after the fence. Fresh units that locked the card 1's and are fenced then each ask what the store does not keep so: `beta`'s work order kept, the claimed attempt removed, one of no turn removed, the offered one stopped and lapsed, and one of no turn stopped and lapsed. Last, one unit locks the card 1's attempts, twice, then the card 2's, is fenced, removes that of the turn 1, keeps its attempt 2 as offered, its card's priority and its signature, stops that of the turn 2 and keeps that its claim lapsed.
 ///
 /// Expected behavior:
 /// - each call but the last unit's is `Misused`;
@@ -153,6 +152,7 @@ pub async fn a_call_of_the_attempts_out_of_order_is_misused<S: Stores>(stores: &
     }
     stores.take_attempt(&ours, card(1), turn(2)).await;
     let (time, third) = (at(2, 0), order(ORGANISATION, 1, 3, 1));
+    let asked = queued(1, time);
     let [first, next] = [1, 2].map(|n| order(ORGANISATION, 1, 1, n));
     let [first_signed, next_signed] = [&first, &next].map(signed);
     let locked = |n| {
@@ -173,9 +173,12 @@ pub async fn a_call_of_the_attempts_out_of_order_is_misused<S: Stores>(stores: &
                 _ => locked(1).await,
             }
         };
-        met.push(attempts.keep_offer(begun().await, &third, time).await.err());
+        let kept = attempts.keep_offer(begun().await, &third, time, asked);
+        met.push(kept.await.err());
         let (unit, first) = (begun().await, first.attempt_ref());
-        let written = attempts.keep_signature(unit, first, &first_signed);
+        let moved = attempts.keep_priority(unit, first, asked.priority);
+        met.push(moved.await.err());
+        let written = attempts.keep_signature(begun().await, first, &first_signed);
         met.push(written.await.err());
         let removed = attempts.remove_offer(begun().await, card(1), turn(1));
         met.push(removed.await.err());
@@ -188,12 +191,8 @@ pub async fn a_call_of_the_attempts_out_of_order_is_misused<S: Stores>(stores: &
     let unit = fenced(stores, at(2, 0), number).await;
     met.push(attempts.lock_attempts(unit, card(1)).await.err());
     let theirs = order(OTHER, 1, 3, 1);
-    met.push(
-        attempts
-            .keep_offer(whole().await, &theirs, time)
-            .await
-            .err(),
-    );
+    let kept = attempts.keep_offer(whole().await, &theirs, time, asked);
+    met.push(kept.await.err());
     for n in [2, 3] {
         let removed = attempts.remove_offer(whole().await, card(1), turn(n));
         met.push(removed.await.err());
@@ -212,9 +211,11 @@ pub async fn a_call_of_the_attempts_out_of_order_is_misused<S: Stores>(stores: &
     let unit = sure(stores.store().fence(unit, number).await, "fence");
     let unit = attempts.remove_offer(unit, card(1), turn(1)).await;
     let unit = attempts
-        .keep_offer(sure(unit, "remove_offer"), &next, time)
+        .keep_offer(sure(unit, "remove_offer"), &next, time, asked)
         .await;
     let unit = sure(sure(unit, "keep_offer").ok_or("kept already"), "keep_offer");
+    let moved = attempts.keep_priority(unit, next.attempt_ref(), asked.priority);
+    let unit = sure(moved.await, "keep_priority");
     let written = attempts.keep_signature(unit, next.attempt_ref(), &next_signed);
     let unit = sure(written.await, "keep_signature");
     let unit = attempts.keep_stopped(unit, card(1), turn(2), time).await;
@@ -223,5 +224,5 @@ pub async fn a_call_of_the_attempts_out_of_order_is_misused<S: Stores>(stores: &
     stores.finish(sure(unit, "keep_lapsed")).await;
 
     let cases: Vec<_> = met.iter().map(|met| case(met.as_ref())).collect();
-    assert_eq!(cases, [Some("Misused"); 24], "{met:?}");
+    assert_eq!(cases, [Some("Misused"); 27], "{met:?}");
 }

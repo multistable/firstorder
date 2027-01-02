@@ -101,7 +101,10 @@ fn engine(test: &TestDatabase, folder: &Folder) -> Serving {
     let [order_signing_key, _] = folder.key("engine");
     Serving {
         database: by_password(address_as(test, TestDatabase::ROLES.platform)),
-        part: Part::Engine { order_signing_key },
+        part: Part::Engine {
+            order_signing_key,
+            app: None,
+        },
     }
 }
 
@@ -378,7 +381,7 @@ async fn a_server_on_port_zero_answers_the_port_that_the_system_chose() {
         front(&test, &folder),
         &opener(),
         QUICK,
-        || Ok(nowhere()),
+        |_| Ok((nowhere(), None)),
         || Ok(async {}),
         &mut |saying| {
             said.push(heard(saying));
@@ -416,8 +419,8 @@ async fn the_server_says_where_it_listens_once_its_signals_are_taken() {
         true
     };
     let alone = front(&test, &folder);
-    let landing = || Ok(nowhere());
-    let alone = served(alone, &opener(), QUICK, landing, stops, &mut saying).await;
+    let forge = |_: Option<&_>| Ok((nowhere(), None));
+    let alone = served(alone, &opener(), QUICK, forge, stops, &mut saying).await;
     let together = both(&test, QUICK, stops, &mut saying).await;
     test.remove().await.unwrap();
 
@@ -443,8 +446,8 @@ async fn a_server_whose_line_did_not_go_out_ends_before_it_serves() {
         false
     };
     let alone = front(&test, &folder);
-    let (opener, landing) = (opener(), || Ok(nowhere()));
-    let alone = served(alone, &opener, QUICK, landing, stops, &mut saying);
+    let (opener, forge) = (opener(), |_: Option<&_>| Ok((nowhere(), None)));
+    let alone = served(alone, &opener, QUICK, forge, stops, &mut saying);
     let alone = tokio::time::timeout(WAIT, alone).await;
     let together = tokio::time::timeout(WAIT, both(&test, QUICK, stops, &mut saying)).await;
     test.remove().await.unwrap();

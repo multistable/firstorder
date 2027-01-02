@@ -6,12 +6,12 @@ mod turn_hosts;
 
 use std::num::NonZeroU32;
 
-use flow_domain::{Attempt, KeptAttempt};
+use flow_domain::{Attempt, KeptAttempt, Queued};
 use flow_ports::{Attempts, Failure, KeptOffer, NOT_THE_ATTEMPTS_ORGANISATIONS, OfferTo};
 use pg::{Bound, Failure as Postgres, Transaction};
 use uuid::Uuid;
 use wire::Time;
-use wire::board::{CardId, Seq};
+use wire::board::{CardId, Priority, Seq};
 use wire::flow::{AttemptNumber, AttemptRef, SignedOrder, TurnNumber, UsdMicros, WorkOrder};
 
 use crate::columns::{pause_line, time, written};
@@ -128,6 +128,7 @@ impl Attempts for PostgresAttempts {
         mut unit: Transaction,
         order: &WorkOrder,
         at: Time,
+        queued: Queued,
     ) -> Result<Option<Transaction>, Failure> {
         let org = self.ours(&unit)?;
         if order.org.as_str() != org {
@@ -135,36 +136,31 @@ impl Attempts for PostgresAttempts {
                 "`keep_offer` came with a work order of another organisation than the store's.",
             ));
         }
-        locked(
+        guarded(
             &unit,
             order.card,
             "`keep_offer` came in a unit that has not locked the card's attempts.",
+            "`keep_offer` came in a unit that was not fenced.",
         )?;
-        fenced(&unit, "`keep_offer` came in a unit that was not fenced.")?;
-        let at = written(at)?;
-        let unwritten = |_| Failure::Corrupt("A work order does not write.".to_owned());
-        let text = serde_json::to_string(order).map_err(unwritten)?;
-        // A kind is a text, one that this program does not know too.
-        let kind = serde_json::to_value(&order.kind).map_err(unwritten)?;
-        let kept = sqlx::query!(
-            "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7::text::json,
-                timestamptz 'epoch' + $8::bigint * interval '1 second' + $9::bigint * interval '1 microsecond')
-            ON CONFLICT (org, card, turn) DO NOTHING",
-            org,
-            order.card.as_uuid(),
-            i64::from(order.turn.get().get()),
-            i64::from(order.attempt.get().get()),
-            kind.as_str(),
-            order.pool.as_str(),
-            text,
-            at.seconds,
-            at.micros
-        )
-        .execute(unit.connection())
-        .await
-        .map_err(|error| of(&error))?;
-        Ok((kept.rows_affected() > 0).then_some(unit))
+        let kept = offers::keep_offer(&mut unit, org, order, at, queued).await?;
+        Ok(kept.then_some(unit))
+    }
+
+    async fn keep_priority(
+        &self,
+        mut unit: Transaction,
+        attempt: AttemptRef,
+        priority: Priority,
+    ) -> Result<Transaction, Failure> {
+        let org = self.ours(&unit)?;
+        guarded(
+            &unit,
+            attempt.card,
+            "`keep_priority` came in a unit that has not locked the card's attempts.",
+            "`keep_priority` came in a unit that was not fenced.",
+        )?;
+        offers::keep_priority(&mut unit, org, attempt, priority).await?;
+        Ok(unit)
     }
 
     async fn offer_of(
