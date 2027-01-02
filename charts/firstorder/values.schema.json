@@ -116,19 +116,19 @@
           "description": "The private half of the key that the engine signs each work order with, which the engine alone is given, and which is never the front's. It is always given, since the engine does not start without one.",
           "$ref": "#/definitions/secretKey"
         },
-        "clientSecret": {
+        "appSecret": {
           "description": "The forge's app's client secret, which the engine alone is given, to trade a consent's code. It is given with `appClient`, or neither is, since the engine does not start where it is told one without the other. Where it is not given, the engine is passed neither.",
           "$ref": "#/definitions/secretKey"
         },
         "appClient": {
-          "description": "The client id by which the forge knows the app whose client secret `clientSecret` names, and without which it is not given. It is no secret.",
+          "description": "The client id by which the forge knows the app whose client secret `appSecret` names, and without which it is not given. It is no secret.",
           "type": "string",
           "pattern": "^[!-~]+$"
         }
       },
       "dependencies": {
-        "clientSecret": ["appClient"],
-        "appClient": ["clientSecret"]
+        "appSecret": ["appClient"],
+        "appClient": ["appSecret"]
       }
     },
     "migrate": {

@@ -67,7 +67,7 @@ engine:
   orderSigningKey:
     secret: firstorder-engine
     key: order-signing-key.pem
-  # `clientSecret`, where it is given, names the forge's app's client secret, as the `secret` and
+  # `appSecret`, where it is given, names the forge's app's client secret, as the `secret` and
   # the `key` of a Secret that exists: the engine alone is given it, to trade a consent's code.
   # `appClient` is given with it, and never without: the client id by which the forge knows the
   # app, which is no secret. Where the two are not given, the engine is passed neither.

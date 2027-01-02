@@ -125,19 +125,19 @@ fn the_program_takes_the_line_that_gives_its_front_the_secret_of_the_forges_app(
 ///
 /// Expected behavior:
 /// - the program takes all three lines of each;
-/// - the engine's line, and no other, gives `--client-secret` with the file that the chart mounts, `/etc/firstorder/secrets/client-secret`, and `--app-client` with the client id of the cell's values: `made-up-client-id` of the first, and `1` of the second, which YAML would read as a number;
+/// - the engine's line, and no other, gives `--app-secret` with the file that the chart mounts, `/etc/firstorder/secrets/app-secret`, and `--app-client` with the client id of the cell's values: `made-up-client-id` of the first, and `1` of the second, which YAML would read as a number;
 /// - the program takes no engine's line that lacks either flag, or that gives either by another name;
 /// - no line of the first gives one of the issuer's three flags, and of the second the front's alone gives each.
 #[test]
 fn the_program_takes_each_line_of_a_cell_that_tells_its_engine_of_the_forges_app() {
     let copies = BY_SECRETS.map(passed);
-    let file = "/etc/firstorder/secrets/client-secret";
+    let file = "/etc/firstorder/secrets/app-secret";
     let clients = ["made-up-client-id", "1"];
 
     for (lines, client) in copies.iter().zip(clients) {
         assert_eq!(taken(lines), [true; 3], "{lines:?}");
         let engine = &lines[0];
-        for given in [["--client-secret", file], ["--app-client", client]] {
+        for given in [["--app-secret", file], ["--app-client", client]] {
             let [flag, _] = given;
             assert_eq!(holding(lines, flag), [0], "{flag}");
             let pairs = engine.windows(2);

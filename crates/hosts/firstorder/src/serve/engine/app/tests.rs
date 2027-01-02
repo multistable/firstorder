@@ -55,7 +55,7 @@ fn a_client_secrets_file_that_others_may_read_is_refused_with_how_to_mend_it() {
     let shared = (
         Open::Known(Code::Usage),
         format!(
-            "What `--client-secret` names, `{path}`, may be read or written by others than its owner."
+            "What `--app-secret` names, `{path}`, may be read or written by others than its owner."
         ),
         format!(
             "Let its owner alone read it, as `chmod 600 '{path}'`; then, where others may have read it, give the app another client secret, and write that one to the file."
@@ -73,9 +73,9 @@ fn a_client_secrets_file_that_others_may_read_is_refused_with_how_to_mend_it() {
         (
             Open::Known(Code::Usage),
             format!(
-                "What `--client-secret` names, `{itself}`, is a folder, a pipe or a device, and no file."
+                "What `--app-secret` names, `{itself}`, is a folder, a pipe or a device, and no file."
             ),
-            "Give `--client-secret` the path of the client secret's own file.".to_owned(),
+            "Give `--app-secret` the path of the client secret's own file.".to_owned(),
             json!({ "path": itself }),
         )
     );
@@ -83,9 +83,9 @@ fn a_client_secrets_file_that_others_may_read_is_refused_with_how_to_mend_it() {
         nowhere,
         (
             Open::Known(Code::Usage),
-            "What `--client-secret` names cannot be read: No such file or directory (os error 2).".to_owned(),
-            "Give `--client-secret` the path of a file, and never the client secret's own text: a file that the user who runs this program owns, or root, and that this user may read.".to_owned(),
-            json!({ "argument": "--client-secret" }),
+            "What `--app-secret` names cannot be read: No such file or directory (os error 2).".to_owned(),
+            "Give `--app-secret` the path of a file, and never the client secret's own text: a file that the user who runs this program owns, or root, and that this user may read.".to_owned(),
+            json!({ "argument": "--app-secret" }),
         )
     );
 }
@@ -107,7 +107,7 @@ fn a_file_that_holds_no_client_secret_is_refused_with_none_of_it() {
         let expected = (
             Open::Known(Code::Usage),
             format!(
-                "What `--client-secret` names, `{path}`, holds no client secret: it is empty, or holds what is no visible character of ASCII, as a space."
+                "What `--app-secret` names, `{path}`, holds no client secret: it is empty, or holds what is no visible character of ASCII, as a space."
             ),
             "Write to the file the client secret that the forge gave its app, and nothing else: it is taken as it stands there, but for one end of a line after it.".to_owned(),
             json!({ "path": path }),
