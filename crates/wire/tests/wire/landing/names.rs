@@ -79,16 +79,18 @@ fn a_repositorys_number_is_one_that_every_reader_holds_exactly() {
 
 /// A card's branch is named `fo/` and the card's key, as it is written: a person reads the card in it, and it is one name in every repository.
 ///
-/// Scenario: the branch of card `FO-12`, and of card `OPS-3`, is asked for.
+/// Scenario: the branch of card `FO-12`, and of card `OPS-3`, is asked for; and then the one that stands for any card's.
 ///
 /// Expected behavior:
-/// - they are `fo/FO-12` and `fo/OPS-3`, the key's capitals kept.
+/// - they are `fo/FO-12` and `fo/OPS-3`, the key's capitals kept;
+/// - the one that stands for any card's is that of `FO-1`.
 #[test]
 fn a_cards_branch_is_named_by_its_key() {
     let branch = |key: &str| BranchName::of_card(&key.parse().unwrap()).to_string();
 
     assert_eq!(branch("FO-12"), "fo/FO-12");
     assert_eq!(branch("OPS-3"), "fo/OPS-3");
+    assert_eq!(BranchName::of_a_card().to_string(), branch("FO-1"));
 }
 
 /// A commit is named by its id, forty lowercase hexadecimal digits, and by nothing else.

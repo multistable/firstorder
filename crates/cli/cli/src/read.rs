@@ -4,12 +4,14 @@
 //! This crate reads the pulls that the command's words name, each held by its form to the way that a pull is written, so that a word that names none is refused before the forge is asked. It knows no forge: the [`DevRead`] that it is handed asks it, once for each pull.
 
 use wire::landing::{ForgeAnswer, ForgeAnswers, ForgeFailure, PullFound, PullRef};
-use wire::{Envelope, NextAction};
+use wire::{Envelope, NextAction, Time};
 
 use crate::answers::misread;
 use crate::commands::{DEV_READ, PULL};
 use crate::refused::Refused;
 use crate::words::Given;
+
+pub(crate) mod guards;
 
 /// The variable of the program's environment that holds the token that says who asks the forge; with none, the forge is asked by no account.
 pub const FORGE_TOKEN_VARIABLE: &str = "FIRSTORDER_FORGE_TOKEN";
@@ -60,10 +62,9 @@ fn mend(failure: &ForgeFailure) -> Option<String> {
             "Ask again for the pulls whose asking the forge refused, once `{FORGE_TOKEN_VARIABLE}` holds a token that it takes."
         )),
         ForgeFailure::Limited { until } => {
-            let until = serde_json::to_value(until).unwrap_or_default();
+            let until = written(until);
             Some(format!(
-                "Ask again for the pulls that the forge's limit kept, after {}.",
-                until.as_str().unwrap_or_default()
+                "Ask again for the pulls that the forge's limit kept, after {until}."
             ))
         }
         ForgeFailure::Unreachable => {
@@ -71,6 +72,12 @@ fn mend(failure: &ForgeFailure) -> Option<String> {
         }
         ForgeFailure::Unreadable => None,
     }
+}
+
+/// Returns `time` as the published language writes it, for a sentence.
+fn written(time: &Time) -> String {
+    let time = serde_json::to_value(time).unwrap_or_default();
+    time.as_str().unwrap_or_default().to_owned()
 }
 
 /// Returns `dev read` for the pulls of each failure (of the forge) that asking again may mend, one line for each sentence of [`mend`], in the order of the first pull that each holds, each pull one word of a shell.

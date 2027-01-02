@@ -63,10 +63,25 @@ pub enum Start {
     BranchMade,
     /// Something that people who may not write to the repository can do.
     Outsiders(OutsiderStart),
-    /// Something was deployed, or what became of a deployment was told. The run has the code that is deployed, with the repository's secrets and its token, and the file does not say whose that is: where a team deploys each branch that is pushed, for people to look at, it is an agent's too. So whether a branch starts the workflow is not judged.
-    Deployed,
+    /// Something whose run has code that the file does not name, with the repository's secrets and its token: whose that code is, an agent's or not, is not judged.
+    OfCode(CodeStart),
     /// Anything else that the program knows, such as a timer or a call by another workflow: no branch starts it by itself, and nobody from outside does.
     Other,
+}
+
+/// A start whose run has the code that something else picks, which the workflow's file does not name. In the order in which they are said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum CodeStart {
+    /// Something is deployed, or what became of a deployment is told: the run has the code that is deployed. Where a team deploys each branch that is pushed, for people to look at, that is an agent's too.
+    Deployment,
+    /// A package is published: the run has the code that it was published from.
+    Package,
+    /// A release is made or changed: the run has the code that its tag names.
+    Release,
+    /// Somebody who may write to the repository starts it by hand: the run has the code of the branch that they pick.
+    ByHand,
+    /// A merge queue tries pull requests: the run has their code, merged with the branch that they go to.
+    Queue,
 }
 
 /// Whether a workflow narrows a start by the files that are changed.

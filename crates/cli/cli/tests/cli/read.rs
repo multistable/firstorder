@@ -10,6 +10,8 @@ use wire::{Code, Time};
 
 use firstorder_cli::testing::{answered_json, next_lines, program, words};
 
+mod guards;
+
 /// A forge that answers what it was given, and keeps the pulls that it was asked.
 struct Answering {
     /// What it answers, or why it cannot be asked.

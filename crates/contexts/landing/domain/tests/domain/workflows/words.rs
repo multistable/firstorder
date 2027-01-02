@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use firstorder_landing_domain::EnvironmentName;
 use firstorder_landing_domain::workflows::{
-    OutsiderStart, Secret, Unjudged, Warning, Words, Writes,
+    CodeStart, OutsiderStart, Secret, Unjudged, Warning, Words, Writes,
 };
 
 use super::{at, job_name, rights, secrets, unjudged};
@@ -255,7 +255,7 @@ fn what_a_job_reads_is_said_with_what_mends_it() {
 
 /// What was not judged is said in one sentence, with the workflow, and the job where it is of one.
 ///
-/// Scenario: a file that did not read, branches that could not be judged, a deployment, files that narrow every start, a job that checks out what is worked out as it runs, in a workflow that a comment starts and in one that the run of another does, and a job that calls another workflow.
+/// Scenario: a file that did not read, branches that could not be judged, a deployment alone and every start whose code the file does not name, files that narrow every start, a job that checks out what is worked out as it runs, in a workflow that a comment starts and in one that the run of another does, and a job that calls another workflow.
 ///
 /// Expected behavior:
 /// - each says its sentence, whole.
@@ -271,8 +271,18 @@ fn what_was_not_judged_is_said_in_one_sentence() {
             "Whether a push to an agent's branch starts the workflow `.github/workflows/build.yml` is not known, since the branches that it names could not be made out; if one does, it may be given a secret, or a token that may write.",
         ),
         (
-            Unjudged::Deployed,
-            "Whether an agent's branch starts the workflow `.github/workflows/build.yml` is not known, since a deployment starts it (`deployment` or `deployment_status`) and its file does not say what is deployed; if an agent's branch is, as where each branch that is pushed is deployed for people to look at, it may be given a secret, or a token that may write.",
+            Unjudged::Code(BTreeSet::from([CodeStart::Deployment])),
+            "The workflow `.github/workflows/build.yml` starts on a deployment, with the code that is deployed (`deployment` or `deployment_status`). Its file does not say whose code that is, so whether it is an agent's was not judged; where it is, the run may be given a secret, or a token that may write.",
+        ),
+        (
+            Unjudged::Code(BTreeSet::from([
+                CodeStart::Deployment,
+                CodeStart::Package,
+                CodeStart::Release,
+                CodeStart::ByHand,
+                CodeStart::Queue,
+            ])),
+            "The workflow `.github/workflows/build.yml` starts on a deployment, with the code that is deployed (`deployment` or `deployment_status`), a published package, with the code that it was published from (`registry_package`), a release, with the code that is released (`release`), a run by hand, with the code of the branch that is picked (`workflow_dispatch`) and a merge queue, with the code of the pull requests in it (`merge_group`). Its file does not say whose code that is, so whether it is an agent's was not judged; where it is, the run may be given a secret, or a token that may write.",
         ),
         (
             Unjudged::Files,
