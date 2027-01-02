@@ -17,9 +17,9 @@ import { PiecePage } from "./piece.tsx";
 
 /**
  * Every state of the page, each with its board. Two signed boards are none of them, and its tests hold the page to
- * the one. `piece-80-held-by-a-tag` draws two lines of what happened on a phone, where the page draws three, as on
- * the other boards. `piece-34-quarantined` asks the reader to clear a piece that was put aside, which is an act on
- * the piece's tag and none of the page's: the page draws a tag that holds it as the former does.
+ * the one. `piece-80-held-by-a-tag` draws the last two of three lines of what happened on a phone, where the page
+ * draws the three. `piece-34-quarantined` asks the reader to clear a piece that was put aside, which is an act on the
+ * piece's tag and none of the page's: the page draws a tag that holds it as the former does.
  */
 export const states: readonly State[] = [
   {
