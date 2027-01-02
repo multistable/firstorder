@@ -73,10 +73,15 @@ export function openedAt(asks: readonly Asking[], name: string | undefined): Ask
 /** The doors that a person's acts come through, those of the agent on their own laptop among them. */
 const PERSONS: readonly KnownVia[] = ["page", "cli", "laptop", "linear", "slack"];
 
+/** Returns whether an act came through one of them. */
+function isPersons(via: string | undefined): boolean {
+  return PERSONS.some((known) => known === via);
+}
+
 /** Returns each pause by which a card stands paused, the first first; none where one of them is no person's, as the program's own, which no board draws. */
 export function pausesOf({ paused }: CardView): readonly AlsoPausedView[] {
   const pauses = paused === undefined ? [] : [paused, ...(paused.also ?? [])];
-  return pauses.every(({ via }) => PERSONS.some((known) => known === via)) ? pauses : [];
+  return pauses.every(({ via }) => isPersons(via)) ? pauses : [];
 }
 
 /** Returns whether a person holds a card. */
@@ -91,6 +96,17 @@ function pausedOf({ card, names, reader }: PieceRead): Standing | undefined {
     at,
   }));
   return first === undefined ? undefined : { kind: "paused", ...first, also };
+}
+
+/** Returns that a tag holds a piece, as its board draws it, by the last line that put the tag on; or nothing where the reader is told of none, or not by what person's name. */
+function heldOf({ why, lines, names, reader }: PieceRead): Standing | undefined {
+  const tag = why?.policy?.key;
+  const put = lines.findLast((one) => one.kind === "tag.added" && textOf(one, "tag") === tag);
+  const { actor, at, via } = put ?? {};
+  const name = actor === undefined || !isPersons(via) ? undefined : names.given(actor);
+  return tag === undefined || at === undefined || name === undefined
+    ? undefined
+    : { kind: "held", tag, by: { name, you: actor === reader }, at };
 }
 
 /** Returns that a piece closed with an answer, or nothing where it closed otherwise, or where the reader may not read the answer. */
@@ -121,16 +137,26 @@ function isOfThis({ why, asks }: PieceRead, drawn: Asking | undefined): boolean 
   }
 }
 
+/** What a piece waits for to which no comment brings an agent: a person's sign-off, and its landing. */
+const QUIET: readonly KnownStateCode[] = ["awaits_signoff", "landing"];
+
 /**
- * Returns where a piece stands: by the server's own code for it, and by no second rule. Six of the codes have a
+ * Returns where a piece stands: by the server's own code for it, and by no second rule. Seven of the codes have a
  * signed board, each where the rest of what the board says is known. Two of these are about an ask, and where the
  * page draws that ask nothing is said beside it, as on their boards. Of every other piece the page says the server's
  * sentence as it comes, or none where the server would not say where the piece stands.
  */
 export function standingOf(read: PieceRead, drawn: Asking | undefined): Standing {
   const { card, why, reader } = read;
-  const said: Standing = { kind: "said", says: isOfThis(read, drawn) ? undefined : why?.says };
+  const isQuiet = card.closed !== undefined || QUIET.some((known) => known === why?.code);
+  const said: Standing = {
+    kind: "said",
+    says: isOfThis(read, drawn) ? undefined : why?.says,
+    ...(isQuiet ? { quiet: true } : {}),
+  };
   switch (why?.code ?? "") {
+    case "held_by_tag" satisfies KnownStateCode:
+      return heldOf(read) ?? said;
     case "paused" satisfies KnownStateCode:
       return pausedOf(read) ?? said;
     case "taken" satisfies KnownStateCode:

@@ -63,6 +63,20 @@ export function focusOf({ brought }: Held, what: Brought["what"]): Follows | und
 /** Where on the page an act is taken. An ask has a place of its own, by its id: what became of its answer is never said of the ask that the next port brings. */
 export type ActPlace = "head" | "closing" | "comment" | `ask ${Asking["ask"]}`;
 
+/** Returns where on the page an act can be taken now: what became of one that was taken elsewhere is told under the head. */
+export function placesOf({ port, holding }: Omit<Drawn, "width">): readonly ActPlace[] {
+  const { piece, acts } = port;
+  const ask = askOf(piece);
+  const places: ActPlace[] = ["head"];
+  if (holding.held.closing && acts.close !== undefined) {
+    places.push("closing");
+  }
+  if (acts.comment !== undefined) {
+    places.push("comment");
+  }
+  return ask === undefined ? places : [...places, `ask ${ask.ask}`];
+}
+
 /** What each part of the page is drawn from. */
 export interface Drawn {
   readonly port: PiecePort;

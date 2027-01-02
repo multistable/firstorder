@@ -283,9 +283,9 @@ test("the answer goes to the ask that the page was opened at", async () => {
   const paused = { by: PEOPLE.mira, via: "page", at: "2026-12-10T09:07:00Z" };
   const card = { ...RESTS, paused };
   const first = await read(card, PUT, { why, ask: "k-1" });
-  await first.port.acts.answer("night");
+  await first.port.acts.answer?.("night");
   const second = await read(card, PUT, { why, ask: "k-5" });
-  await second.port.acts.accept();
+  await second.port.acts.accept?.();
 
   expect(first.port.piece.standing).toMatchObject({ kind: "paused" });
   expect(second.port.piece.opened).toMatchObject({ kind: "brief", why: "It is small." });

@@ -263,11 +263,12 @@ interface At {
 /**
  * The card that a command is sent to, as the page read it. A kept key is remembered with the revision,
  * which is not sent: once the card was read at another, the same act is meant anew, as a pause is that
- * somebody undid meanwhile, and the server judges it as the card then stands. A command that is the same
- * one at `any` revision is a comment: its key is its id, and the card's own agent moves the revision.
+ * somebody undid meanwhile, and the server judges it as the card then stands. A comment's key is its id, and the
+ * card's own agent moves the revision: it is remembered with how often its writer has `said` the same there, so that
+ * the same words are meant anew once a reading shows them.
  */
 export interface To extends At {
-  readonly revision: number | "any";
+  readonly revision: number | { readonly said: number };
 }
 
 /**

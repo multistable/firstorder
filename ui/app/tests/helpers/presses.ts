@@ -57,6 +57,7 @@ export function takenIn(part: ReactNode): string[] {
     if (typeof props["ref"] === "function") {
       const element = {
         tabIndex: 0,
+        ownerDocument: { activeElement: null },
         focus: (): void => {
           taken.push(textOf(props.children));
         },

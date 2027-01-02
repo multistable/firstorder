@@ -2,6 +2,7 @@
 // A small menu of acts, open over the page under the press that opens it (DS-OVER-004), and walked by
 // keyboard. The signed boards draw each act as a link, so it is one here, which acts and goes nowhere.
 import type {
+  CSSProperties,
   FocusEventHandler,
   KeyboardEvent,
   KeyboardEventHandler,
@@ -102,18 +103,30 @@ function walk(event: KeyboardEvent<HTMLElement>): void {
   event.preventDefault();
 }
 
-/** An open menu, named for a screen reader by the press that opens it. It holds each `MenuAct`. */
+/** How wide a menu is that holds the reasons of acts that are off: as each in one line, and a column at the least. */
+const WIDE: CSSProperties = { width: "max-content", minWidth: "var(--column-width)" };
+
+/** An open menu, named for a screen reader by the press that opens it. It holds each `MenuAct`. At a desk it is `wide` where one of them is off. */
 export function Menu({
   label,
+  wide = false,
   children,
 }: {
   readonly label: string;
+  readonly wide?: boolean;
   readonly children: ReactNode;
 }): ReactElement {
   return (
     <div className="float float-end">
       {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- the focus stands on one of its acts, never on the menu itself */}
-      <div ref={enter} className="k-chooser" role="menu" aria-label={label} onKeyDown={walk}>
+      <div
+        ref={enter}
+        className="k-chooser"
+        role="menu"
+        aria-label={label}
+        style={wide ? WIDE : undefined}
+        onKeyDown={walk}
+      >
         {children}
       </div>
     </div>
@@ -133,6 +146,9 @@ function taken(onPress: () => void): MouseEventHandler {
 function stays(event: MouseEvent): void {
   event.preventDefault();
 }
+
+/** The room that an act which is off has round its word and its reason, for the ring of the focus. */
+const ROOM: CSSProperties = { paddingBlock: "var(--space-8)" };
 
 /**
  * An act of a menu, by its place there from 0. One that its reader may not take is `off` for the reason given,
@@ -156,6 +172,7 @@ export function MenuAct({
       href={`#menu-${String(at)}`}
       role="menuitem"
       aria-disabled={off === undefined ? undefined : true}
+      style={off === undefined ? undefined : ROOM}
       onClick={off === undefined ? taken(onPress) : stays}
     >
       <span />

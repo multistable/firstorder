@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // What a page holds whatever port it is given, and how it takes an act: `useHolding`, as React runs it; and the
 // acts that stand together as buttons, in their places. How a page whose rows move takes one is held apart.
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { type Act, Buttons, type Holding, useHolding } from "../src/shell/holding.tsx";
+import {
+  type Act,
+  Buttons,
+  Displaced,
+  heldUp,
+  type Holding,
+  useHolding,
+} from "../src/shell/holding.tsx";
 import type { Answer, Done, Off } from "../src/shell/port.ts";
 import { does, running } from "./helpers/hook.ts";
 import { partsAs, wordsOf } from "./helpers/markup.ts";
+import { takenIn } from "./helpers/presses.ts";
 
 /** A page that holds the words of a box, and a step that opens on it with a reason of its own. */
 interface Held {
@@ -146,7 +155,7 @@ test("an act is sending until its answer, and nothing follows before it", async 
     [[["step", { act: "close", of }]], true, []],
     [[], false, []],
     [[["box", { act: "comment", of }]], false, []],
-    [[], false, [["box", { refused: REFUSED, of }]]],
+    [[], false, [["box", { act: "comment", of, refused: REFUSED }]]],
   ]);
 });
 
@@ -207,7 +216,7 @@ test("one act at a time is taken of each card, and not of the page", async () =>
     ["box", { act: "comment", of: "c-2" }],
     ["step", { act: "close", of: "c-5" }],
   ]);
-  expect(refusal).toEqual([[["box", { refused: REFUSED, of: "c-2" }]], []]);
+  expect(refusal).toEqual([[["box", { act: "comment", of: "c-2", refused: REFUSED }]], []]);
 });
 
 /**
@@ -290,7 +299,7 @@ test("a refusal goes as the step that it stands in is shut", async () => {
   await change({ step: true }, "step");
   stood.push([...now().refusal]);
 
-  expect(stood).toEqual([[["step", { refused: REFUSED, of: undefined }]], [], []]);
+  expect(stood).toEqual([[["step", { act: "close", of: undefined, refused: REFUSED }]], [], []]);
   expect(now().held).toEqual({ words: "Mind the lag", step: true, why: "" });
 });
 
@@ -323,6 +332,60 @@ test("a step is not shut while its act is under way", async () => {
     [open, undefined],
     [open, REFUSED],
     [{ ...open, step: false }, undefined],
+  ]);
+});
+
+/**
+ * What became of an act is told though its place has gone from the page, and once.
+ *
+ * Scenario: the act of an open step is taken, and is then refused. Each time it is drawn what became of the acts
+ * whose place is gone: where the page draws the step and the box still, and where it draws the box alone.
+ *
+ * Expected behavior:
+ * - where the step is drawn nothing is told here;
+ * - where it is not, its mark stands here while it is sending, and then its refusal, which is read out, takes the
+ *   focus where nothing has it, and says which act it is of beside what the server wrote.
+ */
+test("what became of an act is told where its place is gone", async () => {
+  const { now, change, take } = await opened();
+  const close = slow();
+  const told = (...places: ActPlace[]): string => wordsOf(Displaced({ places, holding: now() }));
+  await change({ step: true }, "step");
+  await take("step", close.act, { step: false });
+  const words = [told("box", "step"), told("box")];
+  await close.ends(REFUSED);
+  words.push(told("box", "step"), told("box"));
+
+  expect(words).toEqual([
+    "",
+    "close\u00A0· sending",
+    "",
+    "A hold on the card stops it. held act: close",
+  ]);
+  const stands = Displaced({ places: ["box"], holding: now() });
+  expect(renderToStaticMarkup(stands)).toMatch(/^<div role="alert">/u);
+  expect(takenIn(stands)).toEqual(["A hold on the card stops it.heldact: close"]);
+});
+
+/**
+ * While an act on a card is on its way no other can be taken there, and the page says so of each.
+ *
+ * Scenario: a comment is sent from a page of one card, in a lane of its own, and then an act on the card.
+ *
+ * Expected behavior:
+ * - while the words alone are on their way every act on the card can be taken;
+ * - then an act on it cannot, for a cause that names what is on its way, and by its own word.
+ */
+test("an act is held up by another on its card, and not by words", async () => {
+  const { now, take } = await opened();
+  await take("box", slow().act, {}, { of: "comment" });
+  const held = [heldUp(now(), "pause")];
+  await take("step", slow().act);
+  held.push(heldUp(now(), "pause"));
+
+  expect(held).toEqual([
+    undefined,
+    { cause: "Another act on this piece is on its way. Once it has ended you can", act: "pause" },
   ]);
 });
 

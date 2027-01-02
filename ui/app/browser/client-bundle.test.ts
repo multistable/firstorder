@@ -69,9 +69,9 @@ interface Opened {
 }
 
 /**
- * Opens the built app at an address whose page is not built, and draws in its document the page of a piece with
- * every act, as the client reads it: the app's own page of a piece is given none yet. A command to take the piece
- * over is refused, and any other is done. Returns the page, what was asked, and what went wrong.
+ * Opens the built app at an address whose page is not built, and draws in its document the page of a piece as the
+ * client reads it, with Restart in its menu, which the app's own page has not. A command to take the piece over is
+ * refused, and any other is done. Returns the page, what was asked, and what went wrong.
  */
 async function drawn({
   width = 1440,

@@ -58,8 +58,8 @@ test("every comment is drawn as the signed boards draw it", () => {
   expect(drawn).toEqual(boards("k-comment"));
 });
 
-/** Each box that the boards draw at both widths: its piece, what it says of the agent, and Send's look. */
-const BOXES = [
+/** Each box that the boards draw at both widths: its piece, what it says of the agent, and Send's look; and why no comment can be written, where that is so. */
+const BOXES: readonly (readonly [string, string, "primary" | "quiet", string?])[] = [
   ["INS-12", "Your words reach the agent when it next works.", "quiet"],
   ["INS-12", "", "primary"],
   ["PLT-30", "Your words reach the agent when it starts.", "primary"],
@@ -68,7 +68,9 @@ const BOXES = [
   ["PLT-28", "Your words reach the agent before it acts again.", "primary"],
   ["PLT-28", "Your words reach the agent before it acts again.", "quiet"],
   ["STO-19", "Your words reach the agent when it is cleared.", "quiet"],
-] as const;
+  ["STO-19", "Your words reach the agent when nothing holds it.", "primary"],
+  ["PLT-28", "", "primary", "Your role, member, does not hold comment."],
+];
 
 /**
  * Every box of a comment that the signed boards draw is the kit's.
@@ -77,18 +79,19 @@ const BOXES = [
  * which was signed at a desk alone, at that size.
  *
  * Expected behavior:
- * - the kit's seventeen boxes and the boards' are the same.
+ * - the kit's twenty-one boxes and the boards' are the same.
  */
 test("every box of a comment is drawn as the signed boards draw it", () => {
   const sizes = ["small", "regular"] as const;
   const drawn = parts([
-    ...BOXES.flatMap(([piece, help, send]) =>
+    ...BOXES.flatMap(([piece, help, send, off]) =>
       sizes.map((size) => (
         <CommentBox
           key={piece + help + send + size}
           piece={piece}
           help={help}
           send={send}
+          off={off}
           size={size}
           value=""
           onChange={changed}
@@ -108,7 +111,7 @@ test("every box of a comment is drawn as the signed boards draw it", () => {
     />,
   ]);
 
-  expect(drawn).toHaveLength(17);
+  expect(drawn).toHaveLength(21);
   expect(drawn).toEqual(boards("k-comment-box"));
 });
 

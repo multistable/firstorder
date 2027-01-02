@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // A button: an act of a person's, by its look, at the size of a desk or of a phone; the acts that their
 // reader may not take; and a link that is drawn as a button.
-import type { ReactElement, ReactNode } from "react";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
 
 import { opensMenu, type Unfolded } from "./opens.ts";
 
@@ -62,10 +62,15 @@ export function Button({
   return out && !off ? <span className="k-out">{button}</span> : button;
 }
 
+/** How acts that are off in one line stand in their head; the line, which stays one; and their reason beneath it, which asks for no room of its own. */
+const IN_A_HEAD: CSSProperties = { flex: "none", gap: "var(--space-8)" };
+const ONE_LINE: CSSProperties = { flexWrap: "nowrap" };
+const BENEATH: CSSProperties = { alignSelf: "stretch", contain: "inline-size" };
+
 /**
  * Acts that their reader may not take, each in its place, with the one reason of them all beneath
  * (DS-KIT-002). It holds each `Button`, which is `off`: one under the other, as the answers of an ask, or
- * `across` in one line, which the reason makes no longer.
+ * `across` in one line, which the reason makes no longer, and which may hold what stands at the line's end.
  */
 export function Off({
   why,
@@ -76,9 +81,18 @@ export function Off({
   readonly across?: boolean;
   readonly children: ReactNode;
 }): ReactElement {
-  return (
+  return across ? (
+    <div className="k-off" style={IN_A_HEAD}>
+      <span className="row" style={ONE_LINE}>
+        {children}
+      </span>
+      <span className="k-off-why" style={BENEATH}>
+        {why}
+      </span>
+    </div>
+  ) : (
     <span className="k-off">
-      {across ? <span className="row">{children}</span> : children}
+      {children}
       <span className="k-off-why">{why}</span>
     </span>
   );

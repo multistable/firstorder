@@ -308,7 +308,8 @@ test("whoever is not signed in is brought to the sign-in", async () => {
  * - the page has the piece's title, what it asks for and its question, and comes to say where it stands in the
  *   sentence that the program said of it last;
  * - the comment, and that the piece is paused and by whom, come to it with no press of the reader's;
- * - it has no press that acts on the piece;
+ * - it has the acts that the piece takes as it then stands, and no answer to the question, which the page does not
+ *   give yet;
  * - all of it is in the document that was opened, and nothing goes wrong in it.
  */
 test("a piece opens from Overview, and its page follows what happens to it", async () => {
@@ -347,10 +348,90 @@ test("a piece opens from Overview, and its page follows what happens to it", asy
   const found = [...wrong];
   await context.close();
 
-  expect(presses).toEqual([]);
+  expect(presses).toEqual(["Resume", "Take over", "More", "Send"]);
   expect(kept).toBe("yes");
   expect(found).toEqual([]);
 }, 150_000);
+
+/** How long a test may take that waits for several acts to be shown, each by a reading. */
+const LONG = { timeout: 150_000 };
+
+/** Takes an act in the head of a piece's page: by its button at a desk, and on a phone, whose head has none, in the menu that More opens. */
+async function takes(page: Page, width: number, act: string): Promise<void> {
+  if (width === 390) {
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: act, exact: true }).click();
+  } else {
+    await page.getByRole("button", { name: act, exact: true }).click();
+  }
+}
+
+/**
+ * Whoever is signed in steers a piece from its page.
+ *
+ * Scenario: a laptop makes a piece, and the person who signed in opens its page at a desk, and on a phone. They pause
+ * it, and let it go on; take it over, and hand it back; and write a comment.
+ *
+ * Expected behavior:
+ * - the page says that the piece is paused by its reader, and taken over by them, as each is so, and no more once
+ *   it is not;
+ * - the program says one thing of the piece while it is paused, and another once it goes on;
+ * - the box is empty once the comment stands on the page;
+ * - all of it is in the document that was opened, and nothing goes wrong in it.
+ */
+test.for([
+  ["at a desk", 1440],
+  ["on a phone", 390],
+] as const)(
+  "whoever is signed in steers a piece from its page, %s",
+  LONG,
+  async ([where, width]) => {
+    const wrong: string[] = [];
+    const context = await browser.newContext({
+      serviceWorkers: "block",
+      storageState: signIn,
+      viewport: { width, height: 900 },
+    });
+    watched(context, wrong, new Map());
+    const laptop = running.laptop();
+    const piece = await laptop.makes(`Weigh the parcels ${where}`);
+    const key = await laptop.keyOf(piece);
+    const page = await open(context, `${origin}/pieces/${key}`);
+    await page.getByRole("heading", { name: `Weigh the parcels ${where}` }).waitFor();
+    await page.evaluate(() => {
+      document.body.dataset["kept"] = "yes";
+    });
+
+    const paused = page.getByText("Paused by you");
+    await takes(page, width, "Pause");
+    await paused.waitFor(SHOWN);
+    const meanwhile = await laptop.standing(piece);
+    await takes(page, width, "Resume");
+    await paused.waitFor({ state: "detached", ...SHOWN });
+    const after = await laptop.standing(piece);
+
+    const taken = page.getByText("Taken over by you");
+    await takes(page, width, "Take over");
+    await taken.waitFor(SHOWN);
+    await takes(page, width, "Hand back");
+    await taken.waitFor({ state: "detached", ...SHOWN });
+
+    const box = page.getByRole("textbox", { name: `Comment on ${key}` });
+    await box.fill("Mind the heavy ones.");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect.poll(() => box.inputValue(), SHOWN).toBe("");
+    const words = await page.getByText("Mind the heavy ones.").count();
+    const kept = await page.evaluate(() => document.body.dataset["kept"]);
+    // read before the close, which ends what the page is asking
+    const found = [...wrong];
+    await context.close();
+
+    expect(after).not.toBe(meanwhile);
+    expect(words).toBe(1);
+    expect(kept).toBe("yes");
+    expect(found).toEqual([]);
+  },
+);
 
 /**
  * A piece that is not there is told so in the program's words.

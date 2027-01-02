@@ -24,10 +24,10 @@ export interface NoPiece extends FramePort {
 
 /** What the reader may do on the piece, by their role, and by what is asked of them. An act that they may not take is drawn in its place, off, and says why (DS-KIT-002). */
 export interface May {
-  /** The name of their role. */
-  readonly role: string;
-  /** Whether they may take each act of the page's as the piece stands. */
-  readonly holds: Readonly<Record<keyof Acts, boolean>>;
+  /** The name of their role, or nothing where no grant gives them one. */
+  readonly role?: string | undefined;
+  /** Whether they may take each act that the port gives. One that it says nothing of they may not. */
+  readonly holds: Readonly<Partial<Record<keyof Acts, boolean>>>;
 }
 
 /** What the page says of a piece. */
@@ -146,8 +146,10 @@ export type Standing =
       /** Where its agent keeps one. */
       readonly checklist: Checklist | undefined;
     }
-  /** As the server says it, in its own sentence: that of a piece which stands as no signed board draws. In none where the server gives none, and where the sentence is about the very ask that the page draws, whose signed boards have nothing beside it. */
-  | { readonly kind: "said"; readonly says: string | undefined }
+  /** As the server says it, in its own sentence: that of a piece which stands as no signed board draws. In none where the server gives none, and where the sentence is about the very ask that the page draws, whose signed boards have nothing beside it. It is `quiet` where no comment brings an agent to it, as while it waits for a sign-off or to land, and once it is closed. */
+  | { readonly kind: "said"; readonly says: string | undefined; readonly quiet?: true }
+  /** A tag keeps agents off it, as its id says: who put it on last, and when. */
+  | { readonly kind: "held"; readonly tag: string; readonly by: Person; readonly at: string }
   /** It waits for its work to begin. */
   | { readonly kind: "waiting" }
   /** It was paused, by one person, and by each of the `also` after them while it stood so: a line of the page says each. */
@@ -223,7 +225,7 @@ export interface Acts {
   readonly handBack: () => Done;
   /** Starts its work again, which cannot be undone. The page offers it only where it is given, and does not call it yet: no signed board draws the step that is to come before. */
   readonly restart?: () => Done;
-  /** Closes it, saying why where the words are not empty. One that waits for a yes is told no, which the server refuses without a reason. */
+  /** Closes it, saying why where the words are not empty. It is not given of one that waits for a yes, which ends by a no. */
   readonly close: (why: string) => Done;
   /** Opens it again, for the reason given. */
   readonly reopen: (why: string) => Done;

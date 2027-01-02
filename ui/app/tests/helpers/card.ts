@@ -93,6 +93,17 @@ export const CARD: CardView = {
   may: EVERYTHING,
 };
 
+/** What a card has that somebody paused while a person holds it. */
+export const STOPPED: Pick<CardView, "holder"> & Required<Pick<CardView, "paused">> = {
+  paused: { by: PEOPLE.mira, via: "page", at: "2026-12-10T09:07:00Z" },
+  holder: { who: "person", actor: PEOPLE.jun } as CardView["holder"],
+};
+
+/** What a card has that was closed with nothing done. */
+export const CLOSED: Partial<CardView> = {
+  closed: { at: "2026-12-10T09:06:00Z", how: "not_planned" },
+};
+
 /** The line that made the card. */
 export const CREATED = line(1, PEOPLE.mira, "card.created", {});
 
@@ -150,8 +161,8 @@ export const CALLER: CallerView = {
   ends: "2026-12-17T14:20:00Z",
 };
 
-/** Where a card stands, as the server says it: the code of it, and the sentence. */
-export type Why = Pick<CardWhy, "code" | "says">;
+/** Where a card stands, as the server says it: the code of it, the sentence, and the tag that decides it, where one does. */
+export type Why = Pick<CardWhy, "code" | "says" | "policy">;
 
 /** That a card waits for a slot, in the server's words. */
 export const IN_LINE: Why = {

@@ -50,6 +50,7 @@ function Writes({ port, width, holding }: Drawn): ReactNode {
         onChange={writes(holding, (written) => ({ words: written }))}
         onSend={takes(holding, "comment", {
           named: "comment",
+          of: "comment",
           send: () => write(words),
           spent: { words: "" },
         })}

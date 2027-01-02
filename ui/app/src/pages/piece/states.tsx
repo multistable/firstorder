@@ -2,6 +2,7 @@
 // The page of a piece in each state that a signed board draws, for the check `screens`.
 import type { State } from "../../states/state.ts";
 import {
+  actsOff,
   answered,
   atWork,
   brief,
@@ -15,10 +16,10 @@ import {
 import { PiecePage } from "./piece.tsx";
 
 /**
- * Every state of the page, each with its board. One signed board is none of them, `piece-34-quarantined`: it
- * asks the reader to clear a piece that was put aside, which is an act on the piece's tag and none of the
- * page's. The page says in the server's words that the tag keeps agents off, and asks for nothing; its tests
- * hold the rest of it to that board.
+ * Every state of the page, each with its board. Two signed boards are none of them, and its tests hold the page to
+ * the one. `piece-80-held-by-a-tag` draws two lines of what happened on a phone, where the page draws three, as on
+ * the other boards. `piece-34-quarantined` asks the reader to clear a piece that was put aside, which is an act on
+ * the piece's tag and none of the page's: the page draws a tag that holds it as the former does.
  */
 export const states: readonly State[] = [
   {
@@ -30,6 +31,11 @@ export const states: readonly State[] = [
     name: "piece/comment-sent",
     board: "piece-22-comment-sent",
     draw: () => <PiecePage port={commentSent} />,
+  },
+  {
+    name: "piece/acts-off",
+    board: "piece-74-acts-off",
+    draw: () => <PiecePage port={actsOff} />,
   },
   {
     name: "piece/question",

@@ -6,6 +6,7 @@
 import type { KnownClass } from "firstorder/contracts/refusal";
 import { Button, Off as WhyOff, Sent, type Size } from "firstorder-kit/action";
 import { Refusal, type RefusalDrawn } from "firstorder-kit/refusal";
+import { takenUp } from "firstorder-kit/text";
 import { type ChangeEventHandler, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
 import type { Answer, Done, FramePort, Off } from "./port.ts";
@@ -19,20 +20,26 @@ export interface Act<Held> {
   readonly spent?: Partial<Held>;
   /** Gives what the page holds once the act is done, whatever changed since it was taken, as what has the focus then. It is called once for each act that is done. */
   readonly leaves?: () => Partial<Held>;
-  /** The card that it is about, by its id. A page of one card leaves it out. */
+  /** What it is about, of which one act is under way at a time: a card, by its id, which a page of one card leaves out; or the reader's own words, which wait for nothing else. */
   readonly of?: string;
 }
 
-/** The card that an act is about, or nothing on a page of one card. */
+/** What an act is about, or nothing for the one card of a page. */
 type Of = string | undefined;
+
+/** An act that was taken: what the page calls it, and what it is about. */
+interface Taken {
+  readonly act: string;
+  readonly of: Of;
+}
 
 /** What a page holds, the acts that are sending, the refusals that stand, and what changes each. `ActPlace` names where on the page an act is taken. */
 export interface Holding<Held, ActPlace extends string> {
   readonly held: Held;
   /** The act that is sending at each place where one is: from its press until its answer. */
-  readonly sending: ReadonlyMap<ActPlace, { readonly act: string; readonly of: Of }>;
+  readonly sending: ReadonlyMap<ActPlace, Taken>;
   /** The refusal at each place where one stands. It stands until its reader takes another act on its card, or what stood there is gone, whatever port the page is given meanwhile. */
-  readonly refusal: ReadonlyMap<ActPlace, { readonly refused: RefusalDrawn; readonly of: Of }>;
+  readonly refusal: ReadonlyMap<ActPlace, Taken & { readonly refused: RefusalDrawn }>;
   /** Does what a press is for; and nothing where the rows of the page moved a moment ago, since the press was meant for what stood there before. What a reader writes is no press. */
   readonly press: (what: () => void) => void;
   /**
@@ -130,7 +137,8 @@ export function useHolding<Held extends object, ActPlace extends string>(
         const left = act.leaves?.();
         setHeld((now) => ({ ...used(now, held, act.spent ?? {}), ...left }));
       } else {
-        setRefusal((before) => new Map([...before, [at, { refused: ended, of: act.of }]]));
+        const { named, of } = act;
+        setRefusal((before) => new Map([...before, [at, { act: named, of, refused: ended }]]));
       }
     } finally {
       busy.delete(act.of);
@@ -208,6 +216,39 @@ export function Presses<ActPlace extends string>({
   return own === undefined ? children : <Sent act={own.act} />;
 }
 
+/** Returns a refusal as it says which act it is of, where nothing beside it does. */
+function withAct({ act, refused }: Taken & { readonly refused: RefusalDrawn }): RefusalDrawn {
+  return { ...refused, details: { act, ...refused.details } };
+}
+
+/**
+ * What became of each act whose place is gone from the page, as the second step of Close is once somebody else
+ * closed the piece: its mark while it is sending, and then its refusal, which says which act it is of. What had the
+ * focus went with the place, so that the refusal takes it where nothing has it. `places` are those that are drawn.
+ */
+export function Displaced<ActPlace extends string>({
+  places,
+  holding: { sending, refusal },
+}: {
+  readonly places: readonly ActPlace[];
+  readonly holding: Pick<Holding<unknown, ActPlace>, "sending" | "refusal">;
+}): ReactNode {
+  return (
+    <>
+      {[...without(sending, (_act, at) => places.includes(at))].map(([at, { act }]) => (
+        <div key={at}>
+          <Sent act={act} />
+        </div>
+      ))}
+      {[...without(refusal, (_act, at) => places.includes(at))].map(([at, one]) => (
+        <div key={at} role="alert" ref={takenUp}>
+          <Refusal refused={withAct(one)} />
+        </div>
+      ))}
+    </>
+  );
+}
+
 /** Writes words as `pause or take over`. */
 const EITHER = new Intl.ListFormat("en-GB", { type: "disjunction" });
 
@@ -232,19 +273,27 @@ function together(acts: readonly Answer[]): readonly (readonly Answer[])[] {
   return all;
 }
 
-/** Acts that stand together, each a button, in the order given. One that the reader may not take is off, in its place, and those side by side that are off for one cause have one reason beneath them: in a head, where they stand `across`, it wraps there and moves none of them. */
+/** Returns whether acts are all off for one cause, so that they are one part of the page with the reason of them all. */
+export function areOff(acts: readonly Answer[]): boolean {
+  return acts[0]?.off !== undefined && together(acts).length === 1;
+}
+
+/** Acts that stand together, each a button, in the order given, and after them what is none of them, as More. One that the reader may not take is off, in its place, and those side by side that are off for one cause have one reason beneath them: in a head, where they stand `across`, it wraps there and moves none of them, nor what stands after them. */
 export function Buttons({
   acts,
   size,
   across = false,
   out = false,
+  children,
 }: {
   readonly acts: readonly Answer[];
   readonly size: Size;
   readonly across?: boolean;
   readonly out?: boolean;
+  readonly children?: ReactNode;
 }): ReactNode {
-  return together(acts).map((beside) => {
+  const last = acts.at(-1);
+  const all = together(acts).map((beside) => {
     const why = because(...beside.map(({ off }) => off));
     const buttons = beside.map(({ word, look, press }) => (
       <Button key={word} look={look} size={size} out={out} off={why !== undefined} onPress={press}>
@@ -256,9 +305,16 @@ export function Buttons({
     ) : (
       <WhyOff key={beside[0]?.word} why={why} across={across}>
         {buttons}
+        {beside.at(-1) === last ? children : null}
       </WhyOff>
     );
   });
+  return (
+    <>
+      {all}
+      {last?.off === undefined ? children : null}
+    </>
+  );
 }
 
 /** Returns what refused the act that was taken at a place, where it was refused. */
@@ -295,28 +351,31 @@ function reads<ActPlace extends string>(
   return [{ word: "Read it again", look: "quiet", press: again }];
 }
 
-/** Why no answer can be given to one ask of a card while the answer to another is on its way. */
-const ON_ITS_WAY: Off = {
-  cause: "Another act on this piece is on its way. Once it has ended you can",
-  act: "answer",
-};
+/** Returns why an act, by its word, cannot be taken on a card while another is on its way there; or nothing where none is. */
+export function heldUp(
+  { sending }: Pick<Holding<unknown, string>, "sending">,
+  act: string,
+  card?: string,
+): Off | undefined {
+  return [...sending.values()].some(({ of }) => of === card)
+    ? { cause: "Another act on this piece is on its way. Once it has ended you can", act }
+    : undefined;
+}
 
 /** Returns the answers of an ask as they can be given now: off while another act on its card is on its way. */
-function givable<ActPlace extends string>(
+function givable(
   answers: readonly Answer[],
-  { sending }: Pick<Holding<unknown, ActPlace>, "sending">,
+  holding: Pick<Holding<unknown, string>, "sending">,
   card: Of,
 ): readonly Answer[] {
-  const isHeldUp = card !== undefined && [...sending.values()].some(({ of }) => of === card);
-  return isHeldUp
-    ? answers.map((answer) => ({ ...answer, off: answer.off ?? ON_ITS_WAY }))
-    : answers;
+  const held = heldUp(holding, "answer", card);
+  return held === undefined ? answers : answers.map((one) => ({ ...one, off: one.off ?? held }));
 }
 
 /**
  * The answers of an ask, each a button; the mark of one while it is sending; and, once the ask is over, the
  * one press that reads the page again. The place of an ask's answers is its own, by the ask's id. A page whose
- * asks are of several cards says which one's it is, `of`: its answers are off while another act on that card is
+ * asks are of several cards says which one's it is, `of`: the answers are off while another act on their card is
  * on its way, and those of the other cards are not.
  */
 export function Answers<ActPlace extends string>({

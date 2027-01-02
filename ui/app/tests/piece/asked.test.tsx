@@ -10,8 +10,8 @@ import { type ActPlace, askOf, type Held, opening } from "../../src/pages/piece/
 import {
   atWork,
   brief,
+  held,
   paused,
-  quarantined,
   question,
   takenOver,
   waiting,
@@ -20,7 +20,7 @@ import { does } from "../helpers/hook.ts";
 import { partsAs } from "../helpers/markup.ts";
 import { told } from "../helpers/page.tsx";
 import { framed, LATE, open, recorded, still } from "../helpers/piece.tsx";
-import { focusedIn, press } from "../helpers/presses.ts";
+import { focusedIn, press, pressesOf } from "../helpers/presses.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -33,7 +33,7 @@ const ASKED = [
 ] as const;
 
 /** A piece in each state beside which an ask may stand open. */
-const BESIDE = [atWork, question, waiting, brief, paused, takenOver, quarantined];
+const BESIDE = [atWork, question, waiting, brief, paused, takenOver, held];
 
 /**
  * The ask that the page was opened at is drawn as the signed board of its own state draws it, wherever the
@@ -67,6 +67,32 @@ test.for(ASKED)("the %s that the page was opened at takes the focus", ([, board,
   }
 });
 
+/**
+ * An act that an ask offers stands in the ask alone while the ask is open.
+ *
+ * Scenario: a piece in each state that an open one has is drawn at both widths with its menu open, and asks a
+ * question, or for the yes to its brief.
+ *
+ * Expected behavior:
+ * - each answer of the ask is one press of the page's, in the ask: neither the head has it, nor the menu, which on a
+ *   phone holds every act of the head.
+ */
+test.for(ASKED)("what the %s offers stands in the ask alone", ([, board]) => {
+  for (const width of ["desk", "phone"] satisfies Width[]) {
+    for (const ever of BESIDE) {
+      const port = { ...ever, piece: { ...ever.piece, opened: askOf(board.piece) } };
+      const page = Body({ port, width, holding: still({ menu: true }) });
+      const offers = partsAs(page, "k-item-acts")
+        .flat()
+        .filter((line) => line.startsWith('"'));
+      const presses = pressesOf(page).map((word) => `"${word}"`);
+
+      expect(offers).toHaveLength(2);
+      expect(presses.filter((word) => offers.includes(word))).toEqual(offers);
+    }
+  }
+});
+
 /** The question of its board, on a page that can be read again, whose answers end when the test says so, one after the other. */
 function late(): { port: typeof question; ends: () => Promise<void> } {
   const ends: (() => void)[] = [];
@@ -87,9 +113,9 @@ function askIn(page: ReturnType<typeof Body>): string[] {
   return partsAs(page, "k-item").flat();
 }
 
-/** Returns the ask of a page that was just opened from a port. */
-function fresh(port: typeof question): string[] {
-  return askIn(Body({ port, width: "desk", holding: still() }));
+/** Returns the ask of a page that was just opened from a port, or as its last act stands. */
+function fresh(port: typeof question, holding = still()): string[] {
+  return askIn(Body({ port, width: "desk", holding }));
 }
 
 /**
@@ -100,8 +126,9 @@ function fresh(port: typeof question): string[] {
  *
  * Expected behavior:
  * - while its ask is there the refusal stands in it;
- * - the other ask is drawn with its own words and its own answers, as on a page that was just opened, both
- *   while the answer to the first is on its way and once that was refused.
+ * - the other ask is drawn with its own words and its own answers, as on a page that was just opened; while the
+ *   answer to the first is on its way its own are off, and say so;
+ * - once that was refused on the second page, the refusal stands under the head, by the name of the act.
  */
 test("a refusal goes as its ask is gone, and is never said of the next", async () => {
   const [{ port, ends }, slow] = [late(), late()];
@@ -118,11 +145,19 @@ test("a refusal goes as its ask is gone, and is never said of the next", async (
     press(second.now(), "By the day they settled");
   });
   await second.give(another);
-  const stood = [first, second].map(({ now }) => askIn(now()));
+  const meanwhile = askIn(second.now());
   await slow.ends();
-  stood.push(askIn(second.now()));
+  const sending = { at: "ask refunds-day", act: "answer" } as const;
 
-  expect(stood).toEqual(Array.from({ length: 3 }, () => fresh(another)));
+  expect(askIn(first.now())).toEqual(fresh(another));
+  expect(meanwhile).toEqual(fresh(another, still({}, { sending })));
+  expect(meanwhile).toContain(
+    '"Another act on this piece is on its way. Once it has ended you can answer."',
+  );
+  expect(askIn(second.now())).toEqual(fresh(another));
+  expect(partsAs(second.now(), "k-problem").flat()).toEqual(
+    expect.arrayContaining([`"${LATE.message}"`, '"act: answer"']),
+  );
 });
 
 /**

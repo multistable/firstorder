@@ -11,9 +11,11 @@ export function named({ name, you }: Person): string {
   return you ? "you" : name;
 }
 
-/** Returns why the reader may not take an act, which the page calls by a word, or nothing where they may: their role, and the act that it does not hold (DS-KIT-002). */
+/** Returns why the reader may not take an act, which the page calls by a word, or nothing where they may: their role, where they have one, and the act that it does not hold (DS-KIT-002). */
 export function unheld({ may }: PiecePort, act: keyof Acts, word: string): Off | undefined {
-  return may.holds[act] ? undefined : { cause: `Your role, ${may.role}, does not hold`, act: word };
+  const { role, holds } = may;
+  const cause = role === undefined ? "No role of yours holds" : `Your role, ${role}, does not hold`;
+  return holds[act] === true ? undefined : { cause, act: word };
 }
 
 /** Returns what a piece has spent of what it may, as `$6 of $30`. */
@@ -29,13 +31,16 @@ const REACHES: Readonly<Record<Turn["stands"], string>> = {
   lost: "Your words reach the agent when it next works.",
 };
 
-/** Returns when a comment's words will reach the agent. A closed piece has none to reach, and says nothing. */
+/** Returns when a comment's words will reach the agent, or nothing where none comes to read them. */
 export function help(piece: Piece): string {
   const { standing } = piece;
   switch (standing.kind) {
     case "working":
       return REACHES[standing.turn.stands];
     case "said":
+      if (standing.quiet === true) {
+        return "";
+      }
       return askOf(piece)?.kind === "brief"
         ? "Your words reach the agent when it starts."
         : "Your words reach the agent when it next works.";
@@ -43,6 +48,8 @@ export function help(piece: Piece): string {
       return "Your words reach the agent when it starts.";
     case "paused":
       return "Your words reach the agent when it resumes.";
+    case "held":
+      return "Your words reach the agent when nothing holds it.";
     case "taken-over":
       return "Your words reach the agent when you hand it back.";
     case "answered":

@@ -6,11 +6,11 @@ import type { FeedItem } from "firstorder/contracts/feed";
 import { vi } from "vitest";
 
 import { overviewOf } from "../../src/pages/overview/adapter/adapter.ts";
-import { actsOf } from "../../src/pages/piece/adapter/acts.ts";
-import { type Acting, pieceOf } from "../../src/pages/piece/adapter/adapter.ts";
-import type { Acts, PiecePort } from "../../src/pages/piece/port.ts";
+import type { Sent } from "../../src/pages/piece/adapter/acts.ts";
+import { pieceOf } from "../../src/pages/piece/adapter/adapter.ts";
+import type { PiecePort } from "../../src/pages/piece/port.ts";
 import { type Send, sender } from "../../src/shell/server/calls.ts";
-import { type Asked, type Beside, CALLER, EVERYTHING, reading } from "./card.ts";
+import { type Asked, type Beside, EVERYTHING, reading } from "./card.ts";
 import { serve } from "./serve.ts";
 
 /** A server that no test reaches. */
@@ -27,9 +27,13 @@ export function opensOverview(
   return overviewOf(CREDENTIALS, send, leave);
 }
 
-/** Opens the page of the piece that the tests read in the same way, at an ask where one is named. */
-export function opensPiece(ask?: string, acting?: Acting): ReturnType<typeof pieceOf> {
-  return pieceOf(CREDENTIALS, { piece: "PLT-28", ask }, vi.fn<Leave>(), acting);
+/** Opens the page of the piece that the tests read in the same way, at an ask where one is named, with these acts beside those that the piece takes. */
+export function opensPiece(
+  ask?: string,
+  send: Send = sender(),
+  also?: readonly Sent[],
+): ReturnType<typeof pieceOf> {
+  return pieceOf(CREDENTIALS, { piece: "PLT-28", ask }, send, vi.fn<Leave>(), also);
 }
 
 /** When the tests read a piece. */
@@ -49,30 +53,23 @@ interface Given extends Beside {
   readonly ask?: string;
 }
 
-/** The port of a page that takes each act, as the app gives none of them yet. */
-type Taking = PiecePort & { readonly acts: Acts };
+/** What answers an ask of a piece, which the app gives the page none of yet. */
+const ANSWERS: readonly Sent[] = ["answer", "accept", "askForChanges"];
 
-/** Reads a card with its lines, as a page that takes each act does, and returns its port and what was asked. */
+/** Reads a card with its lines, as a page does that takes the answers of an ask too, and returns its port and what was asked. */
 export async function read(
   card: CardView,
   lines: readonly FeedItem[],
   { send = sender(), may, ask, ...given }: Given = {},
-): Promise<{ port: Taking; asked: Asked[] }> {
+): Promise<{ port: PiecePort; asked: Asked[] }> {
   const { role = "member", holds = EVERYTHING.holds, answers = EVERYTHING.answers } = may ?? {};
   const mays = { may: { role, holds: [...holds], answers: [...answers] } };
   const asked = serve(reading(may === undefined ? card : { ...card, ...mays }, lines, given));
-  const { zone } = (given.caller ?? CALLER).organisation;
-  const taken: Acts[] = [];
-  const { calls } = opensPiece(ask, (was, drawn) => {
-    const acts = actsOf(CREDENTIALS, { org: "quillmoor", now: NOW, zone, ask: drawn }, was, send);
-    taken.push(acts);
-    return acts;
-  });
+  const { calls } = opensPiece(ask, send, ANSWERS);
   await calls.who();
   const piece = await calls.whole();
-  const [acts] = taken;
-  if (piece.kind === "refused" || piece.facts.piece === undefined || acts === undefined) {
+  if (piece.kind === "refused" || piece.facts.piece === undefined) {
     throw new NotDrawn(piece.kind);
   }
-  return { port: { ...piece.facts, now: NOW, acts }, asked };
+  return { port: { ...piece.facts, now: NOW }, asked };
 }

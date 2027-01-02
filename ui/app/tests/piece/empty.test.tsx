@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the page of a piece leaves out where it holds nothing: a region that has a name, the column beside the
-// work, and the paragraph of the brief.
+// work, the paragraph of the brief, and when an agent reads the reader's words.
 import type { Width } from "firstorder-kit/text";
 import { expect, test } from "vitest";
 
 import { waiting } from "../../src/pages/piece/invented.ts";
 import type { Piece, PiecePort, Standing } from "../../src/pages/piece/port.ts";
-import { pageAs } from "../helpers/markup.ts";
+import { pageAs, partsAs } from "../helpers/markup.ts";
 import { framed } from "../helpers/piece.tsx";
 
 /** A piece in line of which nothing is known but its title: no brief, nobody who answers for it, no check, no money and nothing that happened. */
@@ -103,4 +103,25 @@ test("a piece with no brief has no empty paragraph", () => {
     expect(paragraphs(BARE, width)).toEqual(['"Waiting"']);
     expect(paragraphs({ ...BARE, brief }, width)).toEqual(['"Waiting"', '"Move the writes."']);
   }
+});
+
+/**
+ * Words that no agent comes to read are promised nothing.
+ *
+ * Scenario: a piece that the server says something of is drawn, and the same one where no comment brings an agent to it.
+ *
+ * Expected behavior:
+ * - beside the comment's box of the first stands when its agent reads the words, and beside that of the second nothing.
+ */
+test("words that no agent comes to read are promised nothing", () => {
+  const said = { kind: "said", says: "It waits." } as const;
+  const helps = [said, { ...said, quiet: true } as const].map((standing) => {
+    const page = framed({ ...waiting, piece: { ...waiting.piece, standing } }, "desk");
+    return partsAs(page, "k-field-help");
+  });
+
+  expect(helps).toEqual([
+    [["span .cell .k-field-help", '"Your words reach the agent when it next works."']],
+    [["span .cell .k-field-help"]],
+  ]);
 });

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // The page of a piece as the built app draws it at its address in the pinned browser, for whoever is signed in: that
 // it is another reader's with nothing of the last, that it takes the focus from nothing as it is read again, and
-// that no word makes it wider than a phone. What its acts do stands in `client-bundle.test.ts`, since the app gives
-// it none yet. `pnpm --dir ui run screens` runs it.
+// that no word makes it wider than a phone. What its acts do stands in `client-bundle.test.ts`, by answers that are
+// written there, and in `program.test.ts`, by the program's own. `pnpm --dir ui run screens` runs it.
 import { type Browser, open, ORIGIN, type Page, started } from "firstorder-ui-tools/browser";
 import { afterAll, beforeAll, expect, test } from "vitest";
 

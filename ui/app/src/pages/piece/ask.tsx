@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import {
   Answers,
   Buttons,
+  heldUp,
   isOver,
   Presses,
   RefusedAt,
@@ -129,7 +130,7 @@ function closes({ port, holding }: Drawn, close: Acts["close"]): readonly Answer
       word: "Close",
       look: "stop",
       press: takes(holding, "closing", closing),
-      off: unheld(port, "close", "close"),
+      off: unheld(port, "close", "close") ?? heldUp(holding, "close"),
     },
     { word: "Cancel", look: "quiet", press: turns(holding, { closing: false }, "closing") },
   ];
