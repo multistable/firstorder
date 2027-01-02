@@ -80,7 +80,7 @@ pub enum Uncovered {
     NoKey,
     /// The key (of the app) signed no proof, so the forge was asked nothing: the same may be asked again.
     Unsigned,
-    /// The installation does not cover the repository: it was not chosen at the forge, or is not there, or is named under another account's name. The forge may say the same where it was asked too often, so that asking again may answer.
+    /// The installation does not cover the repository: it was not chosen at the forge, or is not there, or is named under another account's name. The forge may say the same where it was asked too often, so that asking again may answer. One that is named under another account's name meets the same until the name or the account's is changed.
     NotCovered,
     /// The forge no longer lets the app use the installation: it was suspended, or taken away. The same meets the same until a person changes it at the forge.
     InstallationRefused,

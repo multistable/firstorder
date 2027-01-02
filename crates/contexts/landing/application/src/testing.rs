@@ -246,7 +246,7 @@ impl Exchange for ScriptedExchange {
 /// What a [`ScriptedTokens`] was asked of a repository with: the installation, its account's name, the repository, and the time.
 type AskedOf = (InstallationId, Login, AskedRepository, Time);
 
-/// A stand-in for the forge as the program's app asks it, scripted by its test: it says whether an installation covers each repository as scripted, by the name or the number that it is asked by, and that it is not covered where it is not scripted; and it keeps what it was asked, in order. It mints no token, as a forge that lets the app do nothing else, and takes each that it is to revoke for gone. A clone keeps the same script and the same askings.
+/// A stand-in for the forge as the program's app asks it, scripted by its test: it says whether an installation covers each repository as scripted, by the name or the number that it is asked by, and that it is not covered where it is not scripted; and it keeps what it was asked, in order. It compares a name letter by letter, and holds no owner against the account: a test of whoever asks looks at the account in what it was asked. It mints no token, as a forge that lets the app do nothing else, and takes each that it is to revoke for gone. A clone keeps the same script and the same askings.
 #[derive(Clone, Debug, Default)]
 pub struct ScriptedTokens {
     /// What it answers of each repository.
