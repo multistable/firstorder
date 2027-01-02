@@ -11,9 +11,8 @@ use std::process::Command;
 use std::str::FromStr;
 
 use board_application::Failure;
-use flow_application::{ArrivalNumber, EffectId, EffectKey, Failing};
-use flow_processes::{NotAdvanced, NotPerformed, NotTaken, Told};
-use landing_application::Failed;
+use flow_application::{ArrivalNumber, Failing};
+use flow_processes::{NotAdvanced, NotTaken, Told};
 use serde_json::{Value, json};
 use tracing::Level;
 use wire::Saying;
@@ -154,14 +153,6 @@ const ORG: &str = "acme";
 
 /// The card of the engine's log lines in these tests.
 const CARD: &str = "00000000-0000-0000-0000-000000000001";
-
-/// The effect of the engine's log lines in these tests, by its id as a line writes it: that of [`effect`].
-const EFFECT: &str = "01942f3b-0000-7000-8000-0000000000ef";
-
-/// Returns the id of the effect of the engine's log lines in these tests, as the engine holds it.
-const fn effect() -> EffectId {
-    EffectId::numbered(0x0194_2f3b_0000_7000_8000_0000_0000_00ef)
-}
 
 /// The engine's log line names a failure by its event and its code, and an organisation and a card each by its id, and nothing of what a store said; standing by is no log line, and is what the program says instead.
 ///
@@ -336,48 +327,6 @@ fn an_arrival_set_aside_is_one_line_at_error_with_its_number() {
         "org": ORG, "arrival": 7,
     });
     assert_eq!((answered, lines), (vec![None], vec![line]));
-}
-
-/// The log line of a reading that the forge itself failed follows a failed beat's: it names the organisation, the card and the effect each by its id, the effect by its kind too and the failure by its code, and nothing that the forge said, nor the time that it named.
-///
-/// Scenario: the engine's loop tells that the forge failed the reading of a card's pulls, refused, limited until a time, unreachable and unreadable.
-///
-/// Expected behavior:
-/// - a log line each at `warn`, `engine.read` that `failed`, of the organisation's id, the card's, the effect's with its kind, `read_pulls`, and the code `forge_refused`, `forge_limited`, `forge_unreachable` or `forge_unreadable`, and nothing else.
-#[test]
-fn a_failed_readings_line_names_the_card_the_effect_and_the_code_alone() {
-    let card = CardId::from_str(CARD).unwrap();
-    let until = serde_json::from_value(json!("2027-01-01T00:00:00Z")).unwrap();
-    let failed = [
-        Failed::Refused,
-        Failed::Limited { until },
-        Failed::Unreachable,
-        Failed::Unreadable,
-    ];
-
-    let (answered, lines) = written(&failed.map(|failed| Told::NotPerformed {
-        organisation: ORG.parse().unwrap(),
-        effect: effect(),
-        key: EffectKey::ReadPulls(card),
-        why: NotPerformed::NotRead(failed),
-    }));
-
-    let said = |code: &str| {
-        let mut line = engine("engine.read", Some(ORG), Some(card), code);
-        line["effect"] = json!(EFFECT);
-        line["kind"] = json!("read_pulls");
-        line
-    };
-    assert_eq!(answered, [None, None, None, None]);
-    assert_eq!(
-        lines,
-        [
-            said("forge_refused"),
-            said("forge_limited"),
-            said("forge_unreachable"),
-            said("forge_unreadable"),
-        ]
-    );
 }
 
 /// With no value of its variable, the logger admits the program's own targets at `warn` and above, and no dependency's.

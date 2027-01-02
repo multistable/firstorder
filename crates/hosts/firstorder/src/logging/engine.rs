@@ -145,27 +145,36 @@ fn called(
         EffectKey::ReadPulls(card) => (Some(display(card)), None),
         EffectKey::BindInstallation(consent) => (None, Some(display(consent))),
     };
-    let (event, outcome, code, unkept) = match why {
+    let (effect, kind) = (display(Uuid::from_u128(effect.number())), key.kind().word());
+    let (outcome, code, unkept) = match why {
         Some(NotPerformed::NotRead(failed)) => {
-            ("engine.read", "failed", Some(read_code(*failed)), None)
+            tracing::warn!(
+                event = "engine.read",
+                outcome = "failed",
+                org = %organisation,
+                card,
+                consent,
+                effect,
+                kind,
+                code = read_code(*failed)
+            );
+            return;
         }
-        Some(NotPerformed::Failed(failed)) => (
-            "engine.perform",
-            "failed",
-            Some(failed.failure.code()),
-            failed.unkept.as_ref().map(Failure::code),
-        ),
-        Some(NotPerformed::Late) => ("engine.perform", "late", None, None),
-        None => ("engine.perform", "left", None, None),
+        Some(NotPerformed::Failed(failed)) => {
+            let unkept = failed.unkept.as_ref().map(Failure::code);
+            ("failed", Some(failed.failure.code()), unkept)
+        }
+        Some(NotPerformed::Late) => ("late", None, None),
+        None => ("left", None, None),
     };
     tracing::warn!(
-        event,
+        event = "engine.perform",
         outcome,
         org = %organisation,
         card,
         consent,
-        effect = %Uuid::from_u128(effect.number()),
-        kind = key.kind().word(),
+        effect,
+        kind,
         code,
         unkept
     );
