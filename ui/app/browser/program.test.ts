@@ -334,11 +334,13 @@ test("a piece opens from Overview, and its page follows what happens to it", asy
  * A piece that waits for its yes is accepted from its page by whoever is signed in, and then says so.
  *
  * Scenario: a laptop makes a piece, and asks for the yes to its brief. The person who signed in opens its page, and
- * accepts.
+ * accepts. The program has no place where agents run, so what it says of the piece may be the same once it has the
+ * yes, and the piece goes no further than to wait for its start.
  *
  * Expected behavior:
+ * - the program has the yes: the piece comes to wait for its start, which a yes alone does;
  * - the ask goes, with no press of the reader's after that, and no Accept is left on the page;
- * - the program says another thing of the piece than before, and the page says it too;
+ * - the page comes to say where the piece stands in the sentence that the program said of it last;
  * - nothing goes wrong in the page.
  */
 test("a piece that waits for its yes is accepted from its page, and then says so", async () => {
@@ -348,22 +350,26 @@ test("a piece that waits for its yes is accepted from its page, and then says so
   const laptop = running.laptop();
   const piece = await laptop.makes("Sort the stamps", "Say which are left.");
   await laptop.asks(piece, "acceptance", "Is this brief right?");
-  const before = await laptop.standing(piece);
   const page = await open(context, `${origin}/pieces/${await laptop.keyOf(piece)}`);
   const ask = row(page, "Is this brief right?");
   await ask.waitFor();
   await page.waitForTimeout(2 * STILL);
   await ask.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect.poll(() => laptop.role(piece), SHOWN).toBe("waiting_to_start");
   await ask.waitFor({ state: "detached", ...SHOWN });
-  const after = await laptop.standing(piece);
-  await expect.poll(() => page.locator("main").innerText(), STOOD).toContain(after);
-  const left = await page.getByRole("button", { name: "Accept", exact: true }).count();
+  const accept = page.getByRole("button", { name: "Accept", exact: true });
+  await expect.poll(() => accept.count(), SHOWN).toBe(0);
+  await expect
+    .poll(async () => {
+      const says = await laptop.standing(piece);
+      const words = await page.locator("main").innerText();
+      return words.includes(says);
+    }, STOOD)
+    .toBe(true);
   // read before the close, which ends what the page is asking
   const found = [...wrong];
   await context.close();
 
-  expect(after).not.toBe(before);
-  expect(left).toBe(0);
   expect(found).toEqual([]);
 }, 150_000);
 

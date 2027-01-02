@@ -90,7 +90,7 @@ function briefed(opens: string, ...rest: readonly string[]): PiecePort {
  *
  * Expected behavior:
  * - the first ask says that the brief holds 1 character that does not show, and its press shows or hides it;
- * - the second says 3, and once they are shown each paragraph names its own.
+ * - the second says 3, while no paragraph names any, and once they are shown each names its own.
  */
 test("the ask counts what the whole brief hides, and one in the singular", () => {
   const one = briefed("Move\u200B it.");
@@ -101,9 +101,9 @@ test("the ask counts what the whole brief hides, and one in the singular", () =>
     "The brief holds 1 character that does not show. Show it",
   );
   expect(textOf(framed(one, "phone", shown))).toContain("does not show. Hide it");
-  expect(textOf(framed(three, "phone", shut))).toContain(
-    "The brief holds 3 characters that do not show. Show them",
-  );
+  const unnamed = textOf(framed(three, "phone", shut));
+  expect(unnamed).toContain("The brief holds 3 characters that do not show. Show them");
+  expect(unnamed).toContain("Move it.Undo it.Keep it.");
   expect(textOf(framed(three, "phone", shown))).toContain(
     "MoveU+200B it.UndoU+2066 it.KeepU+E0041 it.",
   );

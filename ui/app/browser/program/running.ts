@@ -31,6 +31,8 @@ export interface Laptop {
   readonly pauses: (card: string) => Promise<void>;
   /** Returns a piece's key. */
   readonly keyOf: (card: string) => Promise<string>;
+  /** Returns the role of a piece: what the column that it stands in means to the program. */
+  readonly role: (card: string) => Promise<string>;
   /** Returns the sentence by which the program says where a piece stands. */
   readonly standing: (card: string) => Promise<string>;
   /** Returns what the program says of a piece that it does not show. */
@@ -116,6 +118,7 @@ function laptopOf(url: string, file: string): Laptop {
       taken(await cards.pause(credentials, at(card), {}));
     },
     keyOf: async (card) => read(await cards.read(credentials, { org: ORG, card })).key,
+    role: async (card) => read(await cards.read(credentials, { org: ORG, card })).role,
     standing: async (card) => read(await cards.why(credentials, { org: ORG, card })).says,
     refusal: async (card) => {
       const answer = await cards.read(credentials, { org: ORG, card });
