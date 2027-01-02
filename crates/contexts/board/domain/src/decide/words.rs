@@ -47,7 +47,7 @@ pub(super) fn comment(
     }
 }
 
-/// Decides that an engineer passes a held comment on, as themselves: a comment of their own that names it, for whom they say, or else for whom the agent meant the words and private where the agent sent them so. Whether the words are as they were held is said by nothing. A comment that was passed on already, or whose ask was withdrawn, is passed on as any other; its ask is settled as the line folds, where it still waits.
+/// Decides that an engineer passes a held comment on, as themselves: a comment of their own that names it, for whom they say, or else for whom the agent meant the words; and private as they say, or else where the agent sent the words so, whoever it is for, but for everyone, for whom no words are private. Whether the words are as they were held is said by nothing. A comment that was passed on already, or whose ask was withdrawn, is passed on as any other; its ask is settled as the line folds, where it still waits.
 pub(super) fn pass(card: &Card, command: &Pass, caller: &Caller) -> Result<Vec<Event>, Refused> {
     may(Who::of(caller), &[Who::Engineer], "pass held words on")?;
     new(card, command.comment)?;
@@ -70,14 +70,20 @@ pub(super) fn pass(card: &Card, command: &Pass, caller: &Caller) -> Result<Vec<E
         ));
     }
     words(&command.body, "comment")?;
-    let (to, said) = match (command.to, &meant.to) {
-        (Some(to), _) => (to, command.private),
-        (None, Open::Known(to)) => (*to, command.private.or(Some(meant.private))),
+    let to = match (command.to, &meant.to) {
+        (Some(to), _) => to,
+        (None, Open::Known(to)) => *to,
         (None, Open::Unknown(_)) => {
             return Err(refuse(
                 Code::BadRequest,
                 "The words were meant for somebody whom this program does not know: say whom the comment is for.",
             ));
+        }
+    };
+    let said = match to {
+        Addressee::Everyone => command.private,
+        Addressee::Reporter | Addressee::Engineer | Addressee::DuplicateReporters => {
+            command.private.or(Some(meant.private))
         }
     };
     Ok(vec![Event::CommentAdded(CommentAdded {

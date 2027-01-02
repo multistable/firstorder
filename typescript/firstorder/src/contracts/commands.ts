@@ -656,7 +656,7 @@ export interface Pass {
    */
   to?: Addressee;
   /**
-   * Whether the new comment is private, as `comment` takes it. Absent where it is not, and where `to` is absent too, where it is private if the agent sent the words so.
+   * Whether the new comment is private. Absent where it is as the agent sent the words: private where they were, but for everyone, for whom no words are.
    */
   private?: boolean;
 }

@@ -83,15 +83,16 @@ fn by_act(by: ActorId) -> Settled {
     Settled { by, at: now(), how }
 }
 
-/// Words that are passed on are for whom the agent meant them, and private where it sent them so, unless the engineer says whom they are for: then they are for those, and private where the engineer says so alone.
+/// Words that are passed on are for whom the agent meant them, and private where it sent them so, unless the engineer says otherwise of either; for everyone on the card they are never private.
 ///
-/// Scenario: ada passes on the comment 63, which was meant for everyone, and 65, which was meant for the reporter alone, with words of her own: first saying nothing of whom they are for; then for the reporter, and of 65 once more for the engineer privately; and 65 as no private words, naming nobody.
+/// Scenario: ada passes on the comment 63, which was meant for everyone, and 65, which was meant for the reporter alone, with words of her own: first saying nothing of whom they are for; then for the reporter, with no word on private; then 65 for the engineer privately, and for everyone with no word on private; and last 65 as no private words, naming nobody and then the reporter.
 ///
 /// Expected behavior:
 /// - each writes one line, `comment.added`, which names the held comment and holds ada's words, and nothing says that they were held, nor that they were changed;
 /// - the first two are for everyone, and for the reporter and private;
-/// - the next two are for the reporter and not private, whatever the agent meant, and the fifth for the engineer and private;
-/// - the last is for the reporter and not private.
+/// - the next two are for the reporter, 63 not private and 65 private, as the agent sent each;
+/// - the fifth is for the engineer and private, and the sixth for everyone and not private;
+/// - the last two are for the reporter and not private.
 #[test]
 fn words_are_passed_on_to_whom_the_agent_meant_them_unless_the_engineer_says() {
     let card = holding();
@@ -106,9 +107,14 @@ fn words_are_passed_on_to_whom_the_agent_meant_them_unless_the_engineer_says() {
         (pass(63, None, None), passed(63, (all, false))),
         (pass(65, None, None), passed(65, (theirs, true))),
         (pass(63, Some(theirs), None), passed(63, (theirs, false))),
-        (pass(65, Some(theirs), None), passed(65, (theirs, false))),
+        (pass(65, Some(theirs), None), passed(65, (theirs, true))),
         (pass(65, Some(ours), Some(true)), passed(65, (ours, true))),
+        (pass(65, Some(all), None), passed(65, (all, false))),
         (pass(65, None, Some(false)), passed(65, (theirs, false))),
+        (
+            pass(65, Some(theirs), Some(false)),
+            passed(65, (theirs, false)),
+        ),
     ] {
         let command = Command::Pass(command);
         let written = met(Some(&card), &command, &engineer(), &team);
@@ -195,11 +201,11 @@ fn a_comment_passed_on_again_is_one_more_comment_and_its_ask_tells_the_first() {
 
 /// What is not held, what was taken back and what the card does not have is not passed on, nor words for somebody whom this program does not know; each refusal says what to do. The words are held to what every comment's are.
 ///
-/// Scenario: ada passes on the comment 99, which the card does not have; her own 30, which is not held; 63 once the investigation withdrew it; and 63 as a newer program's agent meant it for somebody of a sort that this one does not know, naming nobody and then the reporter. Then she passes 63 on with no words, and privately for everyone.
+/// Scenario: ada passes on the comment 99, which the card does not have; her own 30, which is not held; 63 once the investigation withdrew it; and 65, which was sent privately, as a newer program's agent meant it for somebody of a sort that this one does not know, naming nobody and then the reporter. Then she passes 63 on with no words, and privately for everyone.
 ///
 /// Expected behavior:
 /// - the first is refused `no_comment`, and the next three `bad_request`, each in the sentence that this test writes out;
-/// - the one that names the reporter is taken;
+/// - the one that names the reporter is taken, for the reporter and private, as the agent sent the words;
 /// - no words are `empty_words`, and private words for everyone `bad_request`, as of a comment that passes nothing on.
 #[test]
 fn what_is_not_held_or_was_withdrawn_is_not_passed_on() {
@@ -209,7 +215,7 @@ fn what_is_not_held_or_was_withdrawn_is_not_passed_on() {
     let gone = met(Some(&card), &withdraw, &investigation(), &team).unwrap();
     let withdrawn = folded(card.clone(), &gone);
     let mut newer = card.clone();
-    let meant = newer.comments.get_mut(&id::<CommentId>(63)).unwrap();
+    let meant = newer.comments.get_mut(&id::<CommentId>(65)).unwrap();
     meant.held_for.as_mut().unwrap().to = Open::Unknown(json!("the_night_shift"));
     let to = |card: &Card, command: Pass| {
         let command = Command::Pass(command);
@@ -239,7 +245,7 @@ fn what_is_not_held_or_was_withdrawn_is_not_passed_on() {
         ),
         (
             &newer,
-            63,
+            65,
             "bad_request",
             "The words were meant for somebody whom this program does not know: say whom the comment is for.",
         ),
@@ -247,8 +253,9 @@ fn what_is_not_held_or_was_withdrawn_is_not_passed_on() {
         let refused = to(card, pass(passes, None, None));
         assert_eq!(refused, (json!(code), json!(sentence)));
     }
-    let named = Command::Pass(pass(63, Some(Addressee::Reporter), None));
-    assert!(met(Some(&newer), &named, &engineer(), &team).is_ok());
+    let named = Command::Pass(pass(65, Some(Addressee::Reporter), None));
+    let written = met(Some(&newer), &named, &engineer(), &team);
+    assert_eq!(written, Ok(vec![passed(65, (Addressee::Reporter, true))]));
     let empty = Pass {
         body: " ".to_owned(),
         ..pass(63, None, None)

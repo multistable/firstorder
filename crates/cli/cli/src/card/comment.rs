@@ -19,7 +19,7 @@ use crate::words::{Chosen, Either, Flag, Form, Given, Place, Places, Unread};
 /// Words put on a card, on the server. Nothing takes them off it whole: a comment withdrawn stands on the card as withdrawn.
 pub(crate) const CARD_COMMENT: Command = Command {
     words: "card comment",
-    says: "Comment on the card named after these words, by its id or the card's key, with the words of `--body`; or, with `--pass`, send on as a comment of your own an agent's words that are held for the card's engineer, in the comment of that id, as `card show` of the card gives them or as the file of `--file` has them. It is for everyone on the card or for whom `--to` names, or, with `--pass` and no `--to`, for whom the agent meant the words, and shown with `--private` to nobody but them, whoever wrote it and whoever holds `private.read` on the card's board, in reply to the comment of `--reply-to` where it is given, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the comment wrote. To pass words on is a person's own act: an engineer does it in a session of their own, and an agent never does, so a laptop's token is refused it, whoever its person is.",
+    says: "Comment on the card named after these words, by its id or the card's key, with the words of `--body`; or, with `--pass`, send on as a comment of your own an agent's words that are held for the card's engineer, in the comment of that id, as `card show` of the card gives them or as the file of `--file` has them. It is for everyone on the card or for whom `--to` names, or, with `--pass` and no `--to`, for whom the agent meant the words, and shown with `--private` to nobody but them, whoever wrote it and whoever holds `private.read` on the card's board, in reply to the comment of `--reply-to` where it is given, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the comment wrote. With `--pass` it is private where the agent sent the words so, without `--private` too, and `--to everyone` opens them. To pass words on is a person's own act: an engineer does it in a session of their own, and an agent never does, so a laptop's token is refused it, whoever its person is.",
     effect: Effect::Writes,
     reversible: false,
     external: false,
@@ -102,7 +102,7 @@ fn written(given: &Given<'_>, comment: CommentId, body: &str) -> Result<Comment,
     })
 }
 
-/// Returns the comment `comment` that passes on the held comment that `held`, the value of `--pass`, names: with the words of the file of `--file`, or else as the card's view gives them to the caller, for whom the line says. Where it names nobody it says so of `--private` alone, since whom the agent meant the words for the board knows.
+/// Returns the comment `comment` that passes on the held comment that `held`, the value of `--pass`, names: with the words of the file of `--file`, or else as the card's view gives them to the caller, for whom the line says, and private where it says so. What the line leaves out the board knows: whom the agent meant the words for, and whether it sent them privately.
 ///
 /// # Errors
 ///

@@ -116,7 +116,7 @@ pub struct Pass {
     /// Whom the new comment is for. Absent where it is for whom the agent meant the words.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to: Option<Addressee>,
-    /// Whether the new comment is private, as `comment` takes it. Absent where it is not, and where `to` is absent too, where it is private if the agent sent the words so.
+    /// Whether the new comment is private. Absent where it is as the agent sent the words: private where they were, but for everyone, for whom no words are.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub private: Option<bool>,
 }
