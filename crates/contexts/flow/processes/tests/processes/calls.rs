@@ -8,7 +8,7 @@ use firstorder_flow_processes::{
     CALLS_AT_ONCE, FailedTry, KEEP_SECONDS, Memory, NotPerformed, STOP_SECONDS, Told, Tried, beat,
     run,
 };
-use flow_application::{EffectKind, Failure, LEASE_SECONDS, Performed, TRY_SECONDS};
+use flow_application::{Failure, LEASE_SECONDS, Performed, TRY_SECONDS};
 use tokio::task::yield_now;
 use tokio::time::{Instant, advance, sleep, timeout};
 use wire::access::OrganisationId;
@@ -279,7 +279,8 @@ async fn a_stop_waits_for_the_calls_in_flight_and_then_gives_the_lease_back() {
 
     let failed = Told::NotPerformed {
         organisation: acme(),
-        effect: effect(1).key,
+        effect: effect(1).id,
+        key: effect(1).key,
         why: NotPerformed::Failed(FailedTry {
             failure: BUSY,
             unkept: None,
@@ -290,7 +291,7 @@ async fn a_stop_waits_for_the_calls_in_flight_and_then_gives_the_lease_back() {
     assert_eq!(last, Some(Call::GiveBack(lease(1).number)));
 }
 
-/// A stop leaves the calls that have not come back after its eight seconds, and tells each, by its organisation, its effect's id and its kind, before it gives the lease back.
+/// A stop leaves the calls that have not come back after its eight seconds, and tells each, by its organisation and its effect's id and key, before it gives the lease back.
 ///
 /// Scenario: an engine beats once and is stopped; `acme` owes an effect whose call takes two seconds and one whose call takes 170, and `beta` another such one.
 ///
@@ -308,7 +309,7 @@ async fn each_call_left_at_a_stop_is_told_before_the_lease_is_given_back() {
     let left = |n, of: &OrganisationId| Told::Left {
         organisation: of.clone(),
         effect: effect(n).id,
-        kind: EffectKind::ReadPulls,
+        key: effect(n).key,
     };
     assert_eq!(told, [(left(2, &of[0]), false), (left(3, &of[1]), false)]);
     assert_eq!(seconds, u64::from(STOP_SECONDS));
@@ -339,7 +340,7 @@ async fn a_beat_that_outlasts_a_stops_seconds_is_cut_and_the_calls_beside_it_tol
     let left = Told::Left {
         organisation: acme(),
         effect: effect(1).id,
-        kind: EffectKind::ReadPulls,
+        key: effect(1).key,
     };
     assert_eq!(told, [left]);
     let last = engine.0.calls().last().copied();

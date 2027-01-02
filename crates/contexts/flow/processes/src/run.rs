@@ -8,8 +8,8 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use flow_application::{
-    Advanced, ArrivalNumber, Dropped, EffectId, EffectKey, EffectKind, Engine, Failed, Failure,
-    Performed, Taking,
+    Advanced, ArrivalNumber, Dropped, EffectId, EffectKey, Engine, Failed, Failure, Performed,
+    Taking,
 };
 use tokio::time::{Instant, timeout_at};
 use wire::access::OrganisationId;
@@ -17,7 +17,7 @@ use wire::board::{CardId, Seq};
 use wire::landing::EventName;
 
 use crate::beat::{Beat, FailedTaking, HandedOut, NotAdvanced, NotWorked, Worked, beat};
-use crate::calls::{Back, Calls, FailedTry, Tried};
+use crate::calls::{Back, Calls, FailedTry};
 use crate::holding::Unrenewed;
 use crate::memory::Memory;
 use crate::ticks::{ASKS_EVERY, Every, Next, Ticks};
@@ -120,8 +120,10 @@ pub enum Told {
     NotPerformed {
         /// The organisation.
         organisation: OrganisationId,
-        /// The effect, by its key, which names who owes it.
-        effect: EffectKey,
+        /// The effect, by its row's id.
+        effect: EffectId,
+        /// Its key, which says its kind and names who owes it.
+        key: EffectKey,
         /// Why it was not.
         why: NotPerformed,
     },
@@ -131,8 +133,8 @@ pub enum Told {
         organisation: OrganisationId,
         /// The effect, by its row's id.
         effect: EffectId,
-        /// Its kind.
-        kind: EffectKind,
+        /// Its key, which says its kind and names who owes it.
+        key: EffectKey,
     },
     /// The engine's lease was not given back as the loop ended, for the failure given: told once, the last that the loop tells. The loop does not try again, and another engine claims a lease once this one runs out.
     NotGivenBack(Failure),
@@ -220,7 +222,7 @@ async fn wind_down(mut calls: Calls, ends: Instant, tell: &mut impl FnMut(Told))
         tell(Told::Left {
             organisation,
             effect: effect.id,
-            kind: effect.key.kind(),
+            key: effect.key,
         });
     }
 }
@@ -333,21 +335,23 @@ fn tell_work(
 
 /// Tells `tell` what a person reads of the call that came back, `back`: first the failure of the forge that began its rest, where its try met one, and then that its try failed or was late, where it did.
 fn tell_back(back: Back, tell: &mut impl FnMut(Told)) {
-    let Tried {
+    let Back {
+        organisation,
         effect,
-        became,
-        rest,
-    } = back.tried;
-    let not_read = rest.map(|began| NotPerformed::NotRead(began.failed));
-    let failed = match became {
+        tried,
+        quiets: _,
+    } = back;
+    let not_read = tried.rest.map(|began| NotPerformed::NotRead(began.failed));
+    let failed = match tried.became {
         Err(why) => Some(NotPerformed::Failed(why)),
         Ok(Performed::Late) => Some(NotPerformed::Late),
         Ok(Performed::Settled | Performed::Again { at: _ } | Performed::Overtaken) => None,
     };
     for why in not_read.into_iter().chain(failed) {
         tell(Told::NotPerformed {
-            organisation: back.organisation.clone(),
+            organisation: organisation.clone(),
             effect,
+            key: tried.effect,
             why,
         });
     }

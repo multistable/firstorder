@@ -48,7 +48,9 @@ pub struct FailedTry {
 pub struct Back {
     /// The organisation that owes the effect.
     pub organisation: OrganisationId,
-    /// The effect, with what became of it.
+    /// The effect, by its row's id.
+    pub effect: EffectId,
+    /// The effect, by its key, with what became of it.
     pub tried: Tried,
     /// Whether it makes its organisation quiet: it is the last to come back of the effects that one beat handed out there, none of them finished, and that beat finished nothing else there.
     pub(crate) quiets: bool,
@@ -201,6 +203,7 @@ impl Calls {
         let quiets = handed.alone.is_some_and(|alone| self.quiets(alone, &tried));
         self.came.push_back(Back {
             organisation: handed.organisation,
+            effect: handed.effect.id,
             tried,
             quiets,
         });

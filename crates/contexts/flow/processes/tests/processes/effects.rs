@@ -157,7 +157,8 @@ async fn an_effect_that_fails_stops_no_other_and_keeps_nothing_of_its_card() {
         assert!(last.ends_with(&kept), "{calls:?}");
         let not_performed = Told::NotPerformed {
             organisation: acme(),
-            effect: effect(2).key,
+            effect: effect(2).id,
+            key: effect(2).key,
             why: NotPerformed::Failed(why),
         };
         assert_eq!(told, [not_performed]);
@@ -186,7 +187,8 @@ async fn a_try_that_takes_longer_than_it_may_is_cut_and_told_as_late() {
         told,
         [Told::NotPerformed {
             organisation: acme(),
-            effect: effect(1).key,
+            effect: effect(1).id,
+            key: effect(1).key,
             why: NotPerformed::Late,
         }]
     );
@@ -379,7 +381,7 @@ async fn of_two_rests_the_one_that_ends_later_holds() {
     assert_eq!(memory.rest(), Some(at(60)));
 }
 
-/// The loop tells the failure that began each rest once, with its organisation and its card, and nothing of the beats that the rest holds back.
+/// The loop tells the failure that began each rest once, with its organisation and its effect, and nothing of the beats that the rest holds back.
 ///
 /// Scenario: an engine holding lease 1 loops for 25 seconds, by the store's time at the tests' first instant throughout; `acme` owes the effect of card 1, which the forge refuses, and rests until 60 s after that instant.
 ///
@@ -400,7 +402,8 @@ async fn the_loop_tells_the_failure_that_began_a_rest_once() {
         told,
         [Told::NotPerformed {
             organisation: acme(),
-            effect: effect(1).key,
+            effect: effect(1).id,
+            key: effect(1).key,
             why: NotPerformed::NotRead(Failed::Refused),
         }]
     );
@@ -449,7 +452,8 @@ async fn the_rest_that_a_try_began_is_kept_whatever_became_of_the_try() {
             .chain(after)
             .map(|why| Told::NotPerformed {
                 organisation: acme(),
-                effect: effect(1).key,
+                effect: effect(1).id,
+                key: effect(1).key,
                 why,
             })
             .collect();

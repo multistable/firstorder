@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The log lines of what the engine's loop tells: each failure is one, by its `event`, its organisation and its card where it has one, and its code, with since when the card has failed where that was kept, or, where keeping a card's failure, an arrival's or an effect's failed, the code of that second failure, and never by what a store or the forge said; an arrival of a kind that the program does not know, or whose card holds a newer program's line, is one, by its number, and neither kind is ever written; so is one that the engine set aside; the deliveries (of the forge) that the engine took in a beat and that bring nothing forward are one, by how many of an organisation there were, and where their bodies could not be read by the names of their events and the paths of the fields at fault, and never by a word of a body or by a repository; so is an unread line of an organisation's log that the engine went past, by its number and the card that it names, and never by its kind or a word of it; and each card passed over, and each effect (an act owed outside) whose try was late, is one, by its `event`, its organisation and its card, with no code; and so is each call of an effect that was left as the engine stopped, by its organisation and by the effect's id and its kind, and never by what it asked.
+//! The log lines of what the engine's loop tells: each failure is one, by its `event`, its organisation and its card where it has one, and its code, with since when the card has failed where that was kept, or, where keeping a card's failure, an arrival's or an effect's failed, the code of that second failure, and never by what a store or the forge said; an arrival of a kind that the program does not know, or whose card holds a newer program's line, is one, by its number, and neither kind is ever written; so is one that the engine set aside; the deliveries (of the forge) that the engine took in a beat and that bring nothing forward are one, by how many of an organisation there were, and where their bodies could not be read by the names of their events and the paths of the fields at fault, and never by a word of a body or by a repository; so is an unread line of an organisation's log that the engine went past, by its number and the card that it names, and never by its kind or a word of it; and each card passed over is one, by its `event`, its organisation and its card, with no code; and so is each call of an effect (an act owed outside) that failed, was late or was left as the engine stopped, by its organisation, the card or the consent that owes the effect, and the effect's id and its kind, with a code where it failed, and never by what it asked.
 
 use std::collections::BTreeSet;
 
-use flow_application::{EffectId, EffectKey, EffectKind, Failing, Failure, read_code};
+use flow_application::{EffectId, EffectKey, Failing, Failure, read_code};
 use flow_processes::{NotAdvanced, NotPerformed, NotTaken, Told};
 use tracing::field::display;
 use uuid::Uuid;
@@ -79,13 +79,14 @@ pub(crate) fn told(told: &Told) -> Option<Saying> {
         Told::NotPerformed {
             organisation,
             effect,
+            key,
             why,
-        } => not_performed(organisation, *effect, why),
+        } => called(organisation, *effect, *key, Some(why)),
         Told::Left {
             organisation,
             effect,
-            kind,
-        } => left(organisation, *effect, *kind),
+            key,
+        } => called(organisation, *effect, *key, None),
         Told::NotGivenBack(failure) => tracing::warn!(
             event = "engine.give_back",
             outcome = "failed",
@@ -133,52 +134,40 @@ fn not_advanced(organisation: &OrganisationId, card: CardId, why: &NotAdvanced) 
     );
 }
 
-/// Writes the log line, at `warn`, of `effect`, which `organisation` owes and which was not performed, for `why`: it names the card that owes it, or the consent, and has no field of the other. One whose try was late has no code, since nothing failed that has one. A failure that was to be kept and was not is one line too, which holds the code of that second failure as `unkept`.
-fn not_performed(organisation: &OrganisationId, effect: EffectKey, why: &NotPerformed) {
-    let (card, consent) = match effect {
+/// Writes the log line, at `warn`, of a call of `effect`, of `key`, which `organisation` owes: of one that did not perform it, for `why`, or of one that was in flight still as the engine stopped, where that is none. Each line names the effect alike, so that two of one effect can be joined: by its id, by the word of its kind, and by the card that owes it, or the consent, with no field of the other. One whose try was late, or that was left, has no code, since nothing failed that has one. A failure that was to be kept and was not is one line too, which holds the code of that second failure as `unkept`.
+fn called(
+    organisation: &OrganisationId,
+    effect: EffectId,
+    key: EffectKey,
+    why: Option<&NotPerformed>,
+) {
+    let (card, consent) = match key {
         EffectKey::ReadPulls(card) => (Some(display(card)), None),
         EffectKey::BindInstallation(consent) => (None, Some(display(consent))),
     };
-    match why {
-        NotPerformed::NotRead(failed) => tracing::warn!(
-            event = "engine.read",
-            outcome = "failed",
-            org = %organisation,
-            card,
-            consent,
-            code = read_code(*failed)
+    let (event, outcome, code, unkept) = match why {
+        Some(NotPerformed::NotRead(failed)) => {
+            ("engine.read", "failed", Some(read_code(*failed)), None)
+        }
+        Some(NotPerformed::Failed(failed)) => (
+            "engine.perform",
+            "failed",
+            Some(failed.failure.code()),
+            failed.unkept.as_ref().map(Failure::code),
         ),
-        NotPerformed::Failed(failed) => tracing::warn!(
-            event = "engine.perform",
-            outcome = "failed",
-            org = %organisation,
-            card,
-            consent,
-            code = failed.failure.code(),
-            unkept = failed.unkept.as_ref().map(Failure::code)
-        ),
-        NotPerformed::Late => tracing::warn!(
-            event = "engine.perform",
-            outcome = "late",
-            org = %organisation,
-            card,
-            consent
-        ),
-    }
-}
-
-/// Writes the log line, at `warn`, of the call of `effect`, of `kind`, which `organisation` owes and which was in flight still as the engine stopped. It names the kind as a line (of a card's log) names the act.
-fn left(organisation: &OrganisationId, effect: EffectId, kind: EffectKind) {
-    let kind = match kind {
-        EffectKind::ReadPulls => "read_pulls",
-        EffectKind::BindInstallation => "bind_installation",
+        Some(NotPerformed::Late) => ("engine.perform", "late", None, None),
+        None => ("engine.perform", "left", None, None),
     };
     tracing::warn!(
-        event = "engine.perform",
-        outcome = "left",
+        event,
+        outcome,
         org = %organisation,
+        card,
+        consent,
         effect = %Uuid::from_u128(effect.number()),
-        kind
+        kind = key.kind().word(),
+        code,
+        unkept
     );
 }
 
