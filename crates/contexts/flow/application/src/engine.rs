@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's use cases as two values, which the engine's loop calls each beat: [`Engine`], the whole cell's, which holds the lease, renews it and gives it back, reads where an engine has a place and which organisations have work, and gives the value of one of them; and [`InOrganisation`], that one's, on whose stores alone the engine looks for what no engine signed, takes, follows, advances and performs. Neither holds a policy: each advance reads the one in force.
+//! The engine's use cases as two values, which the engine's loop calls each beat: [`Engine`], the whole cell's, which holds the lease, renews it and gives it back, reads where an engine has a place and which organisations have work, and gives the value of one of them; and [`InOrganisation`], that one's, on whose stores alone the engine looks for what no engine signed, takes, follows, advances and performs. Neither holds a policy: each advance reads the one in force. Beside them stands the one function by which each of these use cases fences a unit for the engine's lease.
 
 use std::future::Future;
 use std::num::NonZeroU16;
@@ -20,6 +20,23 @@ use crate::{
     keep_untried, make_unsigned_due, organisations_followed, organisations_with_work, perform,
     renew_lease, take_once,
 };
+
+/// Fences `unit` for the lease numbered `lease`, by the flow's store, and returns it, or none where the lease is another's, since an engine claimed a later one: each use case that writes then says so in an answer of its own, and keeps nothing.
+///
+/// # Errors
+///
+/// [`Failure::Flow`] where the flow's store fails for any other reason.
+pub(crate) async fn fenced<F: flow_ports::Store>(
+    flow: &F,
+    unit: F::Unit,
+    lease: LeaseNumber,
+) -> Result<Option<F::Unit>, Failure> {
+    match flow.fence(unit, lease).await {
+        Ok(unit) => Ok(Some(unit)),
+        Err(flow_ports::Failure::Superseded) => Ok(None),
+        Err(failure) => Err(Failure::Flow(failure)),
+    }
+}
 
 /// The engine's use cases of the whole cell, as one value that holds what they run on: the loop calls it, and knows no store. What the engine does in an organisation goes through the value that [`Engine::in_organisation`] gives of that one, so that no call mixes two organisations' stores.
 pub trait Engine: Send + Sync {
