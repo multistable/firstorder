@@ -32,6 +32,7 @@ impl Serve for Noting {
             } => self.0.borrow_mut().push(pool_issuers),
             Part::Engine {
                 order_signing_key: _,
+                app: _,
             } => {}
         }
         Err(Refused::new(Code::Away, "It is away.", "Start it."))

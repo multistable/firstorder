@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The keys of the built program's two parts, as a line names their files: the one that every test's front signs with, with the secret of the forge's app that it is given beside, and that of every test's engine; and a part that is given none, one whose file is not there, or a key's own text in its file's place.
+//! The keys of the built program's two parts, as a line names their files: the one that every test's front signs with, with the secret of the forge's app that it is given beside, and that of every test's engine; and a part that is given none, one whose file is not there, or a key's own text in its file's place. And an engine whose line names a client secret's file of the app that is not there.
 
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write as _};
@@ -163,6 +163,24 @@ fn an_engine_with_no_key_to_sign_by_is_refused_before_it_asks_its_database() {
             "{answer}"
         );
     }
+}
+
+/// An engine whose line names the forge's app does not start without the app's client secret, and is told so before its database is asked anything.
+///
+/// Scenario: the program's engine is run with a made-up client id and a `--client-secret` that names a file that is not there, on a database that cannot be reached.
+///
+/// Expected behavior:
+/// - it exits 2 with one line, which the committed schema admits: the refusal `usage`, which names the flag `--client-secret` under `argument`, and not `away`.
+#[test]
+fn an_engine_whose_client_secret_cannot_be_read_is_refused_before_it_asks_its_database() {
+    let app = ["--client-secret", NO_FILE, "--app-client", "made-up-id"];
+    let (exit, answer) = ended(engine().args(app).env(VARIABLE, NOWHERE));
+
+    assert_eq!(exit, Some(2), "{answer}");
+    assert!(admitted(SCHEMA, &answer), "{answer}");
+    assert_eq!(answer["error"]["code"], "usage", "{answer}");
+    let details = &answer["error"]["details"];
+    assert_eq!(*details, json!({"argument": "--client-secret"}), "{answer}");
 }
 
 /// A front that is given the public half of one more key to check by takes it: it starts by none that it cannot read.

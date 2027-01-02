@@ -285,6 +285,7 @@ async fn unready_starts(test: &TestDatabase, own: &Serving) -> [Start; 4] {
         } => TestDatabase::ROLES.callers,
         Part::Engine {
             order_signing_key: _,
+            app: _,
         } => TestDatabase::ROLES.platform,
     };
     let on = |database: String| Serving {
@@ -351,7 +352,7 @@ async fn started(serving: Serving) -> (u32, Result<Served, Box<Refused>>) {
         serving,
         &opener(),
         QUICK,
-        || Ok(Landing::new(Scripted::default())),
+        |_| Ok((Landing::new(Scripted::default()), None)),
         || Ok(async {}),
         &mut |_| {
             said += 1;

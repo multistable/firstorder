@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `serve`: one of the program's two parts, the front, which serves the API, or the engine, run on a database until a signal stops it. A line names one address, which logs in as one database role, and each part runs as its own, so a line names one part; `up` runs both.
 //!
-//! This crate reads which part to run, the address to listen on, that of the front's metrics, the files of each part's keys and of the secret of the forge's app, the issuer that people sign in at, the issuers of pools, the database's address and the login there, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It opens none of those files, so it says none of their names back: the host that opens one says it where the file is refused. It reads nothing of an issuer either, since what one is belongs to who asks it: it hands the host the three texts of the one, and the text of each of the others, and says none of them back. And it knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
+//! This crate reads which part to run, the address to listen on, that of the front's metrics, the files of each part's keys and of the two secrets of the forge's app, that app's client id, the issuer that people sign in at, the issuers of pools, the database's address and the login there, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It opens none of those files, so it says none of their names back: the host that opens one says it where the file is refused. It reads nothing of an issuer either, nor of a client id, since what one is belongs to who asks it: it hands the host the three texts of the one, the text of each of the others, and the id, and says none of them back. And it knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -93,6 +93,17 @@ pub(crate) const ORDER_SIGNING_KEY: Flag = Flag::valued("--order-signing-key")
     .withheld()
     .not_with("--part", FRONT);
 
+/// The flag that names the file of the client secret of the forge's app, which the engine takes where a line gives it, beside the app's client id: a line gives the two or neither. So the bar beside the front stands on this one alone, and holds the other. Its value is never said back, since the secret itself may be given to it.
+pub(crate) const CLIENT_SECRET: Flag = Flag::valued(AppGiven::SECRET)
+    .withheld()
+    .together_with(AppGiven::CLIENT)
+    .not_with("--part", FRONT);
+
+/// The flag that gives the client id of the forge's app. The id is no secret, and is not said back all the same, since the client secret may be given to it.
+pub(crate) const APP_CLIENT: Flag = Flag::valued(AppGiven::CLIENT)
+    .withheld()
+    .together_with(AppGiven::SECRET);
+
 /// The flag that names the issuer that people sign in at. A line gives the three flags of an issuer or none: each names the next as the one that it stands together with, and the last the first. So the bar beside the engine stands on this one alone, and holds the other two.
 pub(crate) const ISSUER: Flag = Flag::valued(IssuerGiven::NAME)
     .withheld()
@@ -156,6 +167,23 @@ impl IssuerGiven {
     pub const PUBLIC_ADDRESS: &str = "--public-address";
 }
 
+/// The forge's app, as the two flags of a line give it to the engine: two texts, which nothing here read. They are never printed, and no refusal of this crate says one back, since each may be the client secret's own text, given to the wrong flag or in its file's place.
+#[derive(Clone)]
+pub struct AppGiven {
+    /// The client id by which the forge knows the app.
+    pub client: String,
+    /// The file of the client secret that the forge gave the app, which is not opened here.
+    pub secret: PathBuf,
+}
+
+impl AppGiven {
+    /// The flag that gives [`client`](Self::client), as a caller writes it.
+    pub const CLIENT: &str = "--app-client";
+
+    /// The flag that gives [`secret`](Self::secret).
+    pub const SECRET: &str = "--client-secret";
+}
+
 /// Which of the program's two parts `serve` runs, each with what it alone needs: only a part that listens holds an address, or two, each signs by a key of its own, and only the front signs people in. It is never printed, since what names the file of a key, or of a secret, may be its own text.
 #[derive(Clone)]
 pub enum Part {
@@ -180,6 +208,8 @@ pub enum Part {
     Engine {
         /// The file of the private key that it signs its work orders with, which is not opened here.
         order_signing_key: PathBuf,
+        /// The forge's app, where the line names it: an engine that is told of none binds no installation (of the forge's app).
+        app: Option<AppGiven>,
     },
 }
 
@@ -205,7 +235,7 @@ pub trait Serve {
     ) -> Result<Served, Box<Refused>>;
 }
 
-/// Answers `serve` with what its form read of the words after its own: once a signal stops it, the address that it listened on, or none of the engine; or the refusal that says why it did not serve, or, where it served and then ended by a fault of its own, as where its engine's loop ended before its stop, the refusal that says so. Each line that the server says before, it hands to `saying`. A line is refused before anything connects, by the first of these that is so: an address to listen on, the front's own or that of its metrics, does not read; it gives some of an issuer's three flags and not all; the two are one address, as [`apart`] says; it names no key for its part to sign with; or the database's address, or the login there, is wrong. It prints the address to listen on where the line gives none too, since that is where it listens, and that of the metrics only where the line gives one; and none of the engine.
+/// Answers `serve` with what its form read of the words after its own: once a signal stops it, the address that it listened on, or none of the engine; or the refusal that says why it did not serve, or, where it served and then ended by a fault of its own, as where its engine's loop ended before its stop, the refusal that says so. Each line that the server says before, it hands to `saying`. A line is refused before anything connects, by the first of these that is so: an address to listen on, the front's own or that of its metrics, does not read; it gives some of an issuer's three flags and not all, or one of the app's two and not the other; the two are one address, as [`apart`] says; it names no key for its part to sign with; or the database's address, or the login there, is wrong. It prints the address to listen on where the line gives none too, since that is where it listens, and that of the metrics only where the line gives one; and none of the engine.
 pub(crate) fn answer(
     named: &dyn Addresses,
     serve: &dyn Serve,
@@ -225,6 +255,10 @@ pub(crate) fn answer(
     };
     let issuer = match issuer(given) {
         Ok(issuer) => issuer,
+        Err(unread) => return misread(&SERVE, &unread),
+    };
+    let app = match app(given) {
+        Ok(app) => app,
         Err(unread) => return misread(&SERVE, &unread),
     };
     let mut args = SERVE.args(given);
@@ -261,6 +295,7 @@ pub(crate) fn answer(
             };
             Part::Engine {
                 order_signing_key: signing.into(),
+                app,
             }
         }
         Some(_) => return misread(&SERVE, &PARTS.unread(PART.name)),
@@ -292,6 +327,24 @@ fn issuer(given: &Given<'_>) -> Result<Option<IssuerGiven>, Unread> {
         [Some(_), None, _] => Err(Unread::Apart(ISSUER.name, CLIENT.name)),
         [_, Some(_), None] => Err(Unread::Apart(CLIENT.name, PUBLIC_ADDRESS.name)),
         [None, _, Some(_)] => Err(Unread::Apart(PUBLIC_ADDRESS.name, ISSUER.name)),
+    }
+}
+
+/// Returns the forge's app that `given` names, by its two flags; none where the line gives neither of them.
+///
+/// # Errors
+///
+/// A line that gives one of the two, which the reader of words refused already.
+fn app(given: &Given<'_>) -> Result<Option<AppGiven>, Unread> {
+    let flags = [CLIENT_SECRET, APP_CLIENT].map(|flag| given.value(flag.name));
+    match flags {
+        [Some(secret), Some(client)] => Ok(Some(AppGiven {
+            client: client.to_owned(),
+            secret: secret.into(),
+        })),
+        [None, None] => Ok(None),
+        [Some(_), None] => Err(Unread::Apart(CLIENT_SECRET.name, APP_CLIENT.name)),
+        [None, Some(_)] => Err(Unread::Apart(APP_CLIENT.name, CLIENT_SECRET.name)),
     }
 }
 
