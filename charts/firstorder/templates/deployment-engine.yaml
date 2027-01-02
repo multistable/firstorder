@@ -45,6 +45,8 @@ spec:
             {{- if .Values.engine.clientSecret }}
             - --client-secret
             - {{ printf "%s/client-secret" (include "firstorder.secrets" .) }}
+            - --app-client
+            - {{ .Values.engine.appClient | quote }}
             {{- end }}
             {{- include "firstorder.database.args" (dict "root" . "role" .Values.database.roles.engine) | nindent 12 }}
           {{- include "firstorder.resources" .Values.engine.resources | nindent 10 }}

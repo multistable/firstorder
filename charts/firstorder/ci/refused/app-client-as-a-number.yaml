@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# The client id of the forge's app written as a bare number, which may be written back in another
+# form: the forge knows the app by a text, and by no other.
+# Helm says: at '/engine/appClient': got number, want string
+engine:
+  clientSecret:
+    secret: firstorder-engine
+    key: client-secret
+  appClient: 1234567890
