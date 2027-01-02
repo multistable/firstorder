@@ -19,12 +19,13 @@ use board_application::{
     read_judging, still_in_force,
 };
 use flow_domain::{EffectKey, KeptEffect, LeaseNumber, Run, Step, fold, judge};
-use flow_ports::{Attempts, Effects, Failure as Flow};
+use flow_ports::{Attempts, Effects};
 use wire::Time;
 use wire::access::Signatures;
 use wire::board::{CardId, ConsultId, Role, Why};
 use wire::flow::{AttemptRef, Ending, TurnNumber};
 
+use crate::engine::fenced;
 use crate::perform::owe;
 use crate::{EngineParts, Failure};
 
@@ -148,10 +149,8 @@ where
     let (unit, reading) = effect.map_err(Failure::Flow)?;
     let attempts = parts.attempts.lock_attempts(unit, card).await;
     let (unit, kept) = attempts.map_err(Failure::Flow)?;
-    let unit = match flow.fence(unit, lease).await {
-        Ok(unit) => unit,
-        Err(Flow::Superseded) => return Ok(Advanced::Superseded),
-        Err(failure) => return Err(Failure::Flow(failure)),
+    let Some(unit) = fenced(flow, unit, lease).await? else {
+        return Ok(Advanced::Superseded);
     };
     let held = match locked(read, card)? {
         Locked::Card(held) => held,

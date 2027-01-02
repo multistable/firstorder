@@ -11,10 +11,7 @@ export function focused(element: HTMLElement, how?: FocusOptions): void {
   element.focus(how);
 }
 
-/**
- * Puts the focus on what a press brought in. That stands where the press stood, so the page is not moved
- * to it: a page that is laid out anew, as its window turns, draws it again and stays where it is.
- */
+/** Puts the focus on what a press brought in. That stands where the press stood, so the page is not moved to it. */
 export function brought(element: HTMLElement | null): void {
   if (element !== null) {
     focused(element, { preventScroll: true });
@@ -35,25 +32,35 @@ export function takenUp(element: HTMLElement | null): void {
   }
 }
 
-/** What gives words the focus that an act of the reader's took away with what it was taken on. */
+/** What gives words the focus after a press or an act of the reader's: words that it brought in, or words that follow what it took away. */
 export type Follows = (element: HTMLElement | null) => void;
 
 /**
- * Returns what gives the focus once, for one act, to the words that it is given to first, where nothing has it
- * by then. React gives an element to a function that it was not given before alone, so words that took the focus
- * after an earlier act take it again only by a function that is this act's own.
+ * Returns what gives the focus once, to the words that it is given to first. React gives an element to a function
+ * that it was not given before alone, so words that took the focus after an earlier press take it again only by a
+ * function that is this press's own; and words that come anew as a page is read again never take it by an old one.
  */
-export function following(): Follows {
+function once(gives: Follows): Follows {
   let isGiven = false;
   return (element) => {
     if (element !== null && !isGiven) {
       isGiven = true;
-      takenUp(element);
+      gives(element);
     }
   };
 }
 
-/** How words may take the focus: as a press brought them in, or as what stood before them is gone by an act of the reader's, which gives what `follows` it. */
+/** Returns what gives the focus once, for one act, to what follows the words that the act took away, where nothing has it by then. */
+export function following(): Follows {
+  return once(takenUp);
+}
+
+/** Returns what gives the focus once, for one press, to what the press brought in, wherever it was. */
+export function bringing(): Follows {
+  return once(brought);
+}
+
+/** How the words of an ask may take the focus: as they stand where a press brought them in, or by what a press or an act of the reader's gives them once. */
 export interface Arrives {
   readonly broughtIn: boolean;
   readonly follows: Follows | undefined;

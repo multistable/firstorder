@@ -16,12 +16,11 @@ import {
   comment,
   CREATED,
   inTurn,
-  lacking,
   line,
   PEOPLE,
   REFUSED,
 } from "../helpers/card.ts";
-import { AT, CREDENTIALS, read } from "../helpers/read.ts";
+import { CREDENTIALS, read } from "../helpers/read.ts";
 import { serve } from "../helpers/serve.ts";
 import { askedCard, listed, waiting, working } from "../helpers/work.ts";
 
@@ -86,7 +85,7 @@ test("each act is one command of its own", async () => {
  * Close on a piece that waits for a yes is the no that the server asks for there.
  *
  * Scenario: Close is taken with a reason on a card that waits for its brief to be accepted, and on one
- * that was paused where it came in, before it had a brief.
+ * that stands where it came in, before it had a brief.
  *
  * Expected behavior:
  * - the first declines the brief, by the revision that was read, for the reason given;
@@ -102,8 +101,8 @@ test("Close on a piece that waits for a yes declines it", async () => {
       lines: [line(2, PEOPLE.agent, "ask.put", { ask: "k-1" })],
     },
     {
-      card: { ...unbriefed, role: "intake", tags: [{ tag: "paused", plain: false }] },
-      lines: [line(2, PEOPLE.mira, "tag.added", { tag: "paused", plain: false })],
+      card: { ...unbriefed, role: "intake" },
+      lines: [CREATED],
     },
   ]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- each card has a server of its own
@@ -123,7 +122,7 @@ test("Close on a piece that waits for a yes declines it", async () => {
  * A refusal is given as the server wrote it, and a call that nothing answers in the client's words.
  *
  * Scenario: a card is taken over three times: nothing answers the first, the second is refused, and the
- * third is refused again; then the card itself cannot be read, once refused and once not answered.
+ * third is refused again; then the page cannot be read for anybody, once refused and once not answered.
  *
  * Expected behavior:
  * - the refusals have the server's message, code and class, not a word changed, and not its mend, which
@@ -134,12 +133,13 @@ test("Close on a piece that waits for a yes declines it", async () => {
 test("a refusal is the server's own, and a call with no answer keeps its key", async () => {
   const { port } = await read(CARD, [CREATED]);
   const asked = serve(inTurn("nothing", REFUSED, REFUSED, REFUSED, "nothing"));
+  const { calls } = pieceOf(CREDENTIALS, { piece: "PLT-28" }, vi.fn<() => void>());
   const ended = [
     await port.acts.takeOver(),
     await port.acts.takeOver(),
     await port.acts.takeOver(),
-    await pieceOf(CREDENTIALS, AT, sender(), lacking()),
-    await pieceOf(CREDENTIALS, AT, sender(), lacking()),
+    await calls.who(),
+    await calls.who(),
   ];
 
   const refused = {
@@ -149,13 +149,7 @@ test("a refusal is the server's own, and a call with no answer keeps its key", a
     retryable: false,
   };
   const silent = { message: "Nothing answered the call." };
-  expect(ended).toEqual([
-    silent,
-    refused,
-    refused,
-    { kind: "refused", refused },
-    { kind: "refused", refused: silent },
-  ]);
+  expect(ended).toEqual([silent, refused, refused, refused, silent]);
   const [first, second, third] = asked.map(({ key }) => key);
   expect(second).toBe(first);
   expect(third).not.toBe(second);

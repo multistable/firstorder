@@ -16,7 +16,7 @@ interface Dated<One extends Entry | Now> {
   readonly zone: string;
 }
 
-/** What someone wrote: a person's words under their initials, and an agent's under none. */
+/** What someone wrote: a person's words under their initials, and under none those of an agent, or of a person whom nobody named. */
 function Wrote({ entry, at, zone }: Dated<Words>): ReactElement {
   const { by, says } = entry;
   const reaches = reached(entry, zone);
@@ -46,8 +46,7 @@ export function Entered({ entry, at, zone }: Dated<Entry | Now>): ReactElement {
     case "unstarted":
     case "paused":
     case "taken-over":
-    case "saved":
-    case "quarantined": {
+    case "saved": {
       const { kind, says } = line(entry);
       return at === undefined ? (
         <Event kind={kind} says={says} />

@@ -40,7 +40,7 @@ const ACTS = [
 /**
  * Every event of the signed boards is the kit's.
  *
- * Scenario: each note, each act, the two lines with no instant and what an agent does now, with its lamp,
+ * Scenario: each note, each act, the three lines with no instant and what an agent does now, with its lamp,
  * are drawn.
  *
  * Expected behavior:
@@ -56,6 +56,11 @@ test("every event is drawn as the signed boards draw it", () => {
       says="The agent's last work is saved on the branch saved/PLT-32."
     />,
     <Event key="none" kind="nothing" says="No agent has started it yet." />,
+    <Event
+      key="why"
+      kind="nothing"
+      says="The piece is in line. An agent starts as soon as there is room for one."
+    />,
     <Event key="now" kind="running" says="Rehearsing the lock plan on staging" at="14:02" />,
   ]);
 

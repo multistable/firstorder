@@ -10,6 +10,7 @@ use wire::Time;
 use wire::board::{CardId, Seq};
 
 use crate::Failure;
+use crate::engine::fenced;
 
 /// The kind of the line that pauses an organisation, as the log writes it.
 const PAUSED: &str = "org.paused";
@@ -68,10 +69,8 @@ where
     F: flow_ports::Store<Unit = B::Unit>,
 {
     let unit = begin(board).await.map_err(Failure::Board)?;
-    let unit = match flow.fence(unit, lease).await {
-        Ok(unit) => unit,
-        Err(Flow::Superseded) => return Ok(Following::Superseded),
-        Err(failure) => return Err(Failure::Flow(failure)),
+    let Some(unit) = fenced(flow, unit, lease).await? else {
+        return Ok(Following::Superseded);
     };
     let (unit, place) = flow.place(unit).await.map_err(Failure::Flow)?;
     let followed = follow(board, place, limit).await.map_err(Failure::Board)?;

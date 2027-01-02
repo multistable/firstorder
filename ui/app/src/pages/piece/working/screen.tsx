@@ -50,9 +50,7 @@ export function OneScreen(drawn: Drawn): ReactElement {
           </div>
           <Work {...parts} style={REST} />
         </div>
-        <aside className="col">
-          <PieceFacts {...parts} />
-        </aside>
+        <PieceFacts {...parts} />
       </div>
     </div>
   ) : (

@@ -3,9 +3,7 @@
 
 use std::future::ready;
 
-use firstorder_flow_processes::{
-    CARDS_A_BEAT, Calls, LINES_A_BEAT, Rotation, Told, Unrenewed, beat, run,
-};
+use firstorder_flow_processes::{CARDS_A_BEAT, LINES_A_BEAT, Memory, Told, Unrenewed, beat, run};
 use flow_application::{Advanced, Lease};
 
 use crate::stand_in::{
@@ -33,15 +31,9 @@ async fn a_beat_that_runs_long_renews_its_lease_between_two_cards() {
         .taking(card(2), 1)
         .taking(card(3), 9)
         .renewing(Ok(Some(renewed)));
-    let mut mine = None;
+    let mut memory = Memory::default();
 
-    let beaten = beat(
-        &engine,
-        &mut mine,
-        &mut Calls::default(),
-        &mut Rotation::default(),
-    )
-    .await;
+    let beaten = beat(&engine, &mut memory).await;
 
     let number = lease(1).number;
     assert_eq!(
@@ -60,7 +52,7 @@ async fn a_beat_that_runs_long_renews_its_lease_between_two_cards() {
     );
     let (held, _, unrenewed) = held(beaten);
     assert_eq!((held, unrenewed), (renewed, None));
-    assert_eq!(mine, Some(number));
+    assert_eq!(memory.mine, Some(number));
 }
 
 /// A beat renews its lease between two organisations' portions, before it follows the second's log.
@@ -77,13 +69,7 @@ async fn a_beat_that_runs_long_renews_its_lease_between_two_organisations() {
     ])
     .taking(card(1), 10);
 
-    let beaten = beat(
-        &engine,
-        &mut None,
-        &mut Calls::default(),
-        &mut Rotation::default(),
-    )
-    .await;
+    let beaten = beat(&engine, &mut Memory::default()).await;
 
     let (held, _, unrenewed) = held(beaten);
     assert_eq!((held, unrenewed), (lease(1), None));
@@ -109,13 +95,7 @@ async fn a_beat_that_runs_long_renews_its_lease_between_two_organisations() {
 async fn a_slow_follow_has_the_lease_renewed_before_the_first_card() {
     let engine = StandIn::new(&[Some(lease(1))], &[card(1)], None).following_takes(10);
 
-    let beaten = beat(
-        &engine,
-        &mut None,
-        &mut Calls::default(),
-        &mut Rotation::default(),
-    )
-    .await;
+    let beaten = beat(&engine, &mut Memory::default()).await;
 
     let (_, _, unrenewed) = held(beaten);
     assert_eq!(unrenewed, None);
@@ -147,13 +127,7 @@ async fn a_renewal_is_due_ten_seconds_after_the_lease_was_asked_for_and_not_answ
         .taking(card(1), 6)
         .taking(card(2), 6);
 
-    let beaten = beat(
-        &engine,
-        &mut None,
-        &mut Calls::default(),
-        &mut Rotation::default(),
-    )
-    .await;
+    let beaten = beat(&engine, &mut Memory::default()).await;
 
     let (_, _, unrenewed) = held(beaten);
     assert_eq!(unrenewed, None);
@@ -193,15 +167,9 @@ async fn a_beat_that_cannot_renew_its_lease_takes_up_nothing_more() {
                     .taking(card(1), 10)
                     .panicking_at(Part::Advance, card(2))
                     .renewing(answer.clone());
-            let mut mine = None;
+            let mut memory = Memory::default();
 
-            let beaten = beat(
-                &engine,
-                &mut mine,
-                &mut Calls::default(),
-                &mut Rotation::default(),
-            )
-            .await;
+            let beaten = beat(&engine, &mut memory).await;
 
             let (_, _, unrenewed) = held(beaten.clone());
             assert_eq!(
@@ -212,7 +180,11 @@ async fn a_beat_that_cannot_renew_its_lease_takes_up_nothing_more() {
             let last = [Call::Advance(number, card(1)), Call::Renew(number)];
             assert!(engine.calls().ends_with(&last), "{:?}", engine.calls());
             assert_eq!(engine.followed(), [acme()], "{why:?} {due:?}");
-            assert_eq!((unrenewed, mine), (Some(why.clone()), after), "{due:?}");
+            assert_eq!(
+                (unrenewed, memory.mine),
+                (Some(why.clone()), after),
+                "{due:?}"
+            );
         }
     }
 }

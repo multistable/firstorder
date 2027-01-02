@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The presses of a part of a page, by the words on each, so that a test takes one with no browser; its
-// field and its form, in the same way; and the keys of a list. The part is walked as React's elements, so
+// field and its form, in the same way; what takes the focus as it comes; and the keys of a list. The part is walked as React's elements, so
 // it and all that it holds may use no hook.
 import { isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -48,6 +48,25 @@ export function focusedIn(part: ReactNode, name: string): boolean[] {
   return drawn(part)
     .filter(({ props }) => props["className"] === name)
     .map(({ props }) => props["ref"] !== undefined);
+}
+
+/** Gives each element of a part that asks for it what React gives it as it comes, as if every one had just come, and returns the words of those that took the focus then. */
+export function takenIn(part: ReactNode): string[] {
+  const taken: string[] = [];
+  for (const { props } of drawn(part)) {
+    if (typeof props["ref"] === "function") {
+      const element = {
+        tabIndex: 0,
+        focus: (): void => {
+          taken.push(textOf(props.children));
+        },
+        querySelector: (): object => element,
+      };
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a function, as it was just found, and what is given under this name takes an element
+      (props["ref"] as (element: object) => void)(element);
+    }
+  }
+  return taken;
 }
 
 /** Returns the words on every press of a part, in their order. */
