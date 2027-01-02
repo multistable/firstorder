@@ -51,7 +51,7 @@ export function addressee(card: CardView, to: string): string | undefined {
   }
 }
 
-/** Returns whose an ask is, of one that the server lets its reader not answer; and nothing of one that is put to them alone and that their role does not hold, since the page says then what their role lacks. */
+/** Returns whose an ask is, of one that the server lets its reader not answer; and nothing of one that is put to them, or to everyone, and that their role does not hold, since the page says then what their role lacks. */
 function whoseOf(
   { card, names, reader }: PieceRead,
   { ask, kind, to }: ListedAsk,
@@ -60,7 +60,8 @@ function whoseOf(
   const asks: KnownPermission =
     kind === ("acceptance" satisfies KnownAskKind) ? "card.accept" : "card.answer";
   const whose = addressee(card, to);
-  if (answers.includes(ask) || (whose === reader && !holds.includes(asks))) {
+  const isAnothers = whose !== undefined && whose !== reader;
+  if (answers.includes(ask) || (!isAnothers && !holds.includes(asks))) {
     return undefined;
   }
   return whose === undefined ? "everyone" : { name: names.said(whose), you: whose === reader };

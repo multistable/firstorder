@@ -294,22 +294,24 @@ test.for(WHOSE)("a %s for %s that is not the reader's to answer", async (asked) 
 });
 
 /**
- * Whose an ask is comes before what the reader's role holds, but where the ask is theirs alone.
+ * What the reader's role lacks is said of an ask that is theirs, alone or with everyone else.
  *
  * Scenario: the same cards are read by the engineer, whose role holds no act that answers, and whom the server tells
  * that they may answer nothing.
  *
  * Expected behavior:
- * - an ask for everyone says that it is everyone's, and nothing of the role, and no answer can be pressed;
- * - the question that is put to the engineer has its answers off too, and says that the role does not hold them, since
- *   that it is theirs would not say why.
+ * - no answer can be pressed, and beneath them stands that the role does not hold them, since that the ask is
+ *   everyone's, or theirs, would not say why.
  */
 test.for(WHOSE)("a %s for %s that the reader's role does not hold either", async (asked) => {
-  const [, to, answers, says] = asked;
+  const [kind, , answers] = asked;
   const port = await askedOf(asked, { holds: READS, answers: [] });
-  const why = { everyone: says, engineer: "Your role, member, does not hold answer." }[to];
+  const named = { question: "answer", acceptance: "accept or ask for changes" }[kind];
 
-  expect(askIn(port)).toEqual({ ...offFor(...answers, why), lit: to === "engineer" });
+  expect(askIn(port)).toEqual({
+    ...offFor(...answers, `Your role, member, does not hold ${named}.`),
+    lit: true,
+  });
 });
 
 /** Returns a piece that asks its reader something, as one whose ask is this person's to answer. */
