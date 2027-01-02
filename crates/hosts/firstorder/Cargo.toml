@@ -124,7 +124,7 @@ board-infrastructure = { workspace = true, features = ["testing"] }
 cli = { workspace = true, features = ["testing"] }
 client = { workspace = true, features = ["testing"] }
 # The program that stands in for this one in a runner's tests is held to flow's own table of
-# an attempt.
+# an attempt, and a test that offers an attempt by hand says what orders the offer.
 flow-domain.workspace = true
 # Each refusal's fix that a test of an endpoint reads is held to what is true at both doors.
 firstorder-http = { workspace = true, features = ["testing"] }

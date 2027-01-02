@@ -8,6 +8,8 @@ use std::num::NonZeroU32;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::may::MayView;
+use super::people::OnCard;
 use crate::board::{
     ActorId, Addressee, AskId, AskPut, BoardId, CardCreated, CardId, CardKey, CardType, ChannelId,
     CheckSet, Closing, CommentId, ConsultView, FileAttached, HeldFor, Holder, LinkAdded, OptionKey,
@@ -96,6 +98,12 @@ pub struct CardView {
     /// Who answers for what it asks, and for whether the outcome is right. Absent from the answer of an earlier program, which said none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub owner: Option<ActorId>,
+    /// What whoever reads it may do on it. Absent from the card that a turn is told, whose kind says what it may do, and from the answer of an earlier program, which did not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub may: Option<MayView>,
+    /// Everyone whom this view names by their actor, each once, in the order of their actors' ids. Absent from the card that a turn is told, which has them beside it, and from the answer of an earlier program, which did not say.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub people: Vec<OnCard>,
 }
 
 /// Whether a card's work waits for a person's yes, as its board judges it, from a set that may grow.
@@ -287,6 +295,8 @@ impl Sample for CardView {
             brief: None,
             channel: None,
             owner: None,
+            may: None,
+            people: Vec::new(),
         };
         let closed = Self {
             title: "Export the log\u{e0041}".to_owned(),
@@ -326,6 +336,8 @@ impl Sample for CardView {
             }),
             channel: Some(ChannelId::direct()),
             owner: Some(ActorId::numbered(5)),
+            may: MayView::samples().into_iter().next(),
+            people: OnCard::samples(),
             ..open.clone()
         };
         vec![closed, open]

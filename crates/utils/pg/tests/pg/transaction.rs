@@ -299,6 +299,41 @@ async fn a_transactions_time_is_read_once_from_the_servers_clock() {
     assert!(asked[0] <= later, "{asked:?} {later}");
 }
 
+/// A transaction's clock is read anew until its time is, and is its time from then on; where its handle fixed a time, it is that one.
+///
+/// Scenario: a transaction reads its clock, waits 20 ms on the server, reads its time, and reads its clock again; one of a handle that is fixed at 1 January 2000, 00:00:00.000001 UTC reads its clock.
+///
+/// Expected behavior:
+/// - the time is at least 20 ms after the clock that was read first, and the clock read after it is the time;
+/// - the fixed handle's answers that time, 946,684,800,000,001 µs since 1970.
+#[tokio::test]
+async fn a_transactions_clock_leaves_its_time_unread() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let mut transaction = test.database().begin().await.unwrap();
+
+    let before = transaction.clock().await.unwrap();
+    sqlx::query("SELECT pg_sleep(0.02)")
+        .execute(transaction.connection())
+        .await
+        .unwrap();
+    let time = transaction.time().await.unwrap();
+    let after = transaction.clock().await;
+    let mut fixed = test
+        .database()
+        .fixed(946_684_800_000_001)
+        .begin()
+        .await
+        .unwrap();
+    let told = fixed.clock().await;
+    drop((transaction, fixed));
+    test.remove().await.unwrap();
+
+    assert!(time - before >= 20_000, "{before} {time}");
+    assert_eq!(after, Ok(time));
+    assert_eq!(told, Ok(946_684_800_000_001));
+}
+
 /// A handle whose clock is fixed gives each of its transactions that time, asked or not of the server, and the handle that it came from still reads the server's clock.
 ///
 /// Scenario: a handle is fixed at 1 January 2000, 00:00:00.000001 UTC; two of its transactions each ask their time twice, the second after a statement that divides by zero; a transaction of the first handle asks its time.

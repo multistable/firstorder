@@ -11,16 +11,16 @@ use wire::flow::{AttemptNumber, AttemptRef, TurnNumber, WorkOrder};
 
 use crate::empty::{DatabaseRole, Empty, ours, texts};
 
-/// The offers (of an attempt) that wait for a pool are found by their kind, those that were offered first before the rest, and each that is claimed is held from then on.
+/// The offers (of an attempt) that wait for a pool are found by their kind, in the order that the unit gives, and each that is claimed is held from then on.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the callers' database role.
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists.
 #[tokio::test]
-async fn a_pool_claims_the_offers_first_made_of_each_kind() {
+async fn a_pool_claims_the_offers_of_each_kind_in_the_order_that_it_is_given() {
     let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
-    suite::a_pool_claims_the_offers_first_made_of_each_kind(&empty).await;
+    suite::a_pool_claims_the_offers_of_each_kind_in_the_order_that_it_is_given(&empty).await;
     empty.remove().await.unwrap();
 }
 
@@ -157,7 +157,7 @@ async fn units_that_share_the_organisations_row_wait_for_a_pause_alone() {
 }
 
 /// Returns the attempt 1 of the turn 1 of the card numbered `n`.
-fn first(n: u8) -> AttemptRef {
+pub(crate) fn first(n: u8) -> AttemptRef {
     AttemptRef {
         card: card(n),
         turn: TurnNumber::FIRST,
@@ -172,7 +172,7 @@ async fn locking_offers(empty: &Empty) -> Transaction {
     let (unit, _) = pools.lock_pool(unit, &main).await.unwrap();
     let (unit, _) = pools.lock_claims(unit, &main).await.unwrap();
     let slots = by_token("main", 9).slots;
-    pools.lock_offers(unit, &main, slots).await.unwrap().0
+    suite::found(&pools, unit, &main, slots).await.0
 }
 
 /// A claim's row keeps the runner (of a pool) that claimed it, whichever is handed it again, and when it was last heard of, each time that it is handed or listed, and what is claimed or listed of one turn changes no row of another turn of the card; and a runner that is heard keeps its row, with what it says of itself then and when it was heard, and is made active by none of it.
@@ -319,7 +319,7 @@ async fn a_claims_row_that_does_not_read_is_corrupt() {
 
 /// A lock of a pool's claims that waits for a unit that waits for it, as one that locked its attempts out of their order does, answers one of the two that it is busy, and the other goes on. An offer (of an attempt) that another unit has locked is passed over, and waited for by none.
 ///
-/// Scenario: the pool `main` claimed the attempts of the cards 1 and 2, and the attempts of the cards 3 and 4 are offered to it, all made by hand. A transaction of the test's own locks the attempt of the card 2; a unit is asked to lock the pool's claims, and once it waits, the transaction locks the attempt of the card 1. Both end. Then another transaction locks the attempt of the card 3, and is held open while a unit is asked for 2 offers of a build, the claims once locked.
+/// Scenario: the pool `main` claimed the attempts of the cards 1 and 2, and the attempts of the cards 3 and 4 are offered to it, all made by hand. A transaction of the test's own locks the attempt of the card 2; a unit is asked to lock the pool's claims, and once it waits, the transaction locks the attempt of the card 1. Both end. Then another transaction locks the attempt of the card 3, and is held open while a unit is asked for 1 offer of a build, the claims once locked.
 ///
 /// Expected behavior:
 /// - Postgres ends one of the first two, the unit as `Busy` or the transaction with the code of a deadlock, `40P01`, and the other is given its lock;
@@ -366,10 +366,10 @@ async fn a_lock_of_claims_that_waits_for_one_that_waits_for_it_is_busy() {
     let (unit, _) = pools.lock_pool(unit, &main).await.unwrap();
     let (unit, _) = pools.lock_claims(unit, &main).await.unwrap();
     let slots = Slots {
-        build: 2,
+        build: 1,
         investigate: 0,
     };
-    let (_, offers) = pools.lock_offers(unit, &main, slots).await.unwrap();
+    let (_, offers) = suite::found(&pools, unit, &main, slots).await;
     other.finish().await.unwrap();
     empty.remove().await.unwrap();
 

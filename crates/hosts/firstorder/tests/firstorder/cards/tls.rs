@@ -395,7 +395,7 @@ fn no_token_goes_over_plain_http_but_to_a_loopback_address() {
     }
 }
 
-/// Runs `card show` of the built program against a server over TLS that answers the card of the samples, with `SSL_CERT_FILE` naming a file in `home` that holds what `holds` makes of the certificate of the authority that vouches for that server, or that is not there. Returns the server's address, what it heard, and what the program printed.
+/// Runs `card show --detail full` of the built program, which prints a card as its server wrote it, against a server over TLS that answers the card of the samples, with `SSL_CERT_FILE` naming a file in `home` that holds what `holds` makes of the certificate of the authority that vouches for that server, or that is not there. Returns the server's address, what it heard, and what the program printed.
 fn shown(home: &PathBuf, holds: impl FnOnce(String) -> Option<String>) -> (String, String, Value) {
     let (served, own) = vouched_for(card().1);
     let file = home.join("authorities.pem");
@@ -403,7 +403,7 @@ fn shown(home: &PathBuf, holds: impl FnOnce(String) -> Option<String>) -> (Strin
         fs::write(&file, holds).unwrap();
     }
     let output = run_with(
-        &["card", "show", "ABC-1"],
+        &["card", "show", "ABC-1", "--detail", "full"],
         home,
         Some(&served.address),
         Some(TOKEN),
@@ -418,10 +418,10 @@ fn shown(home: &PathBuf, holds: impl FnOnce(String) -> Option<String>) -> (Strin
 
 /// The built program believes the authorities of the file that `SSL_CERT_FILE` names, and no other.
 ///
-/// Scenario: `card show` runs with `FIRSTORDER_URL` naming a server over TLS, and `SSL_CERT_FILE` naming a file of the authority that vouches for that server; and then with a file of another authority.
+/// Scenario: `card show --detail full` runs with `FIRSTORDER_URL` naming a server over TLS, and `SSL_CERT_FILE` naming a file of the authority that vouches for that server; and then with a file of another authority.
 ///
 /// Expected behavior:
-/// - the first prints the card, and its server hears the token;
+/// - the first prints the card whole, and its server hears the token;
 /// - the second is `usage`, for a certificate that no authority trusted by the machine vouches for, with its fix, and its server hears nothing.
 #[test]
 fn the_program_believes_the_authorities_that_the_environment_names() {
@@ -445,7 +445,7 @@ fn the_program_believes_the_authorities_that_the_environment_names() {
 
 /// Where no authority is found that the machine trusts, the built program calls no server over TLS, and says so, with why where a file could not be read.
 ///
-/// Scenario: `card show` runs with `FIRSTORDER_URL` naming a server over TLS, and `SSL_CERT_FILE` naming a file that is not there; and then one that holds no certificate.
+/// Scenario: `card show --detail full` runs with `FIRSTORDER_URL` naming a server over TLS, and `SSL_CERT_FILE` naming a file that is not there; and then one that holds no certificate.
 ///
 /// Expected behavior:
 /// - neither server hears anything;

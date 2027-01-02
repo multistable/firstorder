@@ -159,6 +159,10 @@ export interface FeedEnd {
    * How far the log was read for this page, as a line's number, after which the next page is asked for: the last line read, whether it was shown or passed over; where no line was read, the `after` that the request named; and, of a page of one card that ended for `closed`, how far the whole log had come, where that is further. It says nothing of what the log holds. Absent where the request named no line and the log holds none.
    */
   after?: Seq;
+  /**
+   * Whoever did what an item of the page says and has a name, each once, in the order of their actors' ids. Absent where none of them has one, and from the answer of an earlier program, which did not say.
+   */
+  people?: NamedActor[];
 }
 
 /**
@@ -178,6 +182,20 @@ export const FEED_WHY_VALUES = [
  * A value of `FeedWhy` that its contract knows.
  */
 export type KnownFeedWhy = (typeof FEED_WHY_VALUES)[number];
+
+/**
+ * Whoever acted in a line of the feed, with their name.
+ */
+export interface NamedActor {
+  /**
+   * Their actor, as the line names them.
+   */
+  actor: ActorId;
+  /**
+   * Their name, as the policy in force gives it.
+   */
+  name: string;
+}
 
 /**
  * The answer of a command that did not do what was asked.

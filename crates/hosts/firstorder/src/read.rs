@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The forge that `dev read` and `dev guards` ask through landing, as the engine does, and that `serve` hands the engine: GitHub at the address that the program's composition gives, asked by the account whose token the program's environment holds.
+//! The forge that `dev read` and `dev guards` ask through landing, as the engine does, and that `serve` hands the engine: GitHub at the address that the program's composition gives, asked by the account whose token the program's environment holds. And the exchange (of a code) there for the program's app, which `serve` hands the engine beside it where its line names the app.
 
 use std::ffi::OsString;
 
 use cli::{DevRead, FORGE_TOKEN_VARIABLE, Refused};
 use landing_application::Landing;
-use landing_infrastructure::{GitHub, Unbuilt};
+use landing_infrastructure::{AppClient, ClientSecret, GitHub, GitHubExchange, SITE, Unbuilt};
 use outward::{NoRoots, Outward};
 use wire::Code;
 use wire::landing::{ForgeFailure, PullFound, PullRef};
@@ -40,19 +40,41 @@ impl OnGitHub<'_> {
                 )
             })?),
         };
-        let outward = (self.outward)().map_err(|none| {
-            Refused::new(
-                Code::Bug,
-                &format!("GitHub's client could not be made: {none}."),
-                "Give the machine the roots of trust that its system keeps, and run it again.",
-            )
-        })?;
-        GitHub::new(outward, self.address, token).map_err(|unbuilt| match unbuilt {
+        GitHub::new(self.client()?, self.address, token).map_err(|unbuilt| match unbuilt {
             Unbuilt::Token => Refused::usage(
                 &format!("`{FORGE_TOKEN_VARIABLE}` holds a character that no header may hold, as a control character or a line's end, and a token holds none."),
                 &format!("Set `{FORGE_TOKEN_VARIABLE}` to the token alone, with no line's end after it, or unset it to ask by no account."),
             ),
             Unbuilt::Address => Refused::bug(&format!("{unbuilt}.")),
+        })
+    }
+
+    /// Returns the exchange (of a code) at GitHub for the app whose client id is `client` and whose client secret is `secret`: a code is exchanged at GitHub's own site, and the rest is asked at the address. It is built, and asked nothing, and no account's token is in it.
+    ///
+    /// # Errors
+    ///
+    /// `bug` where this machine has no roots of trust for a client, or where the address, which is the program's own, may not be asked.
+    pub(crate) fn exchange(
+        &self,
+        client: AppClient,
+        secret: ClientSecret,
+    ) -> Result<GitHubExchange, Box<Refused>> {
+        GitHubExchange::new(self.client()?, SITE, self.address, client, secret)
+            .map_err(|unbuilt| Refused::bug(&format!("{unbuilt}.")))
+    }
+
+    /// Returns a client that asks GitHub.
+    ///
+    /// # Errors
+    ///
+    /// `bug` where this machine has no roots of trust for one.
+    fn client(&self) -> Result<Outward, Box<Refused>> {
+        (self.outward)().map_err(|none| {
+            Refused::new(
+                Code::Bug,
+                &format!("GitHub's client could not be made: {none}."),
+                "Give the machine the roots of trust that its system keeps, and run it again.",
+            )
         })
     }
 }

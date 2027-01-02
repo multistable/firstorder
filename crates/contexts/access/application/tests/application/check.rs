@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The one log line of a refused check, as the giving and the revoking of a grant, and a command, ask it.
+//! The one log line of a refused check, as the giving and the revoking of a grant, and a command, ask it; and none where a caller is told what they hold.
 
 use std::collections::BTreeMap;
 
-use firstorder_access_application::{NotGiven, NotRevoked, Place};
+use access_ports::Failure;
+use access_ports::suite::Stores as _;
+use firstorder_access_application::{DefaultRole, NotGiven, NotRevoked, Place, holding};
 use serde_json::{Value, json};
-use wire::access::{Permission, Role};
+use wire::access::{Caller, Permission, Role};
 
-use crate::given::{actor, ours};
+use crate::given::{actor, organisation, ours};
 use crate::logged::Logged;
 use crate::people::{
     ADMIN, ENGINEER, EVERY_BOARDS, MAINTAINER, NOBODY, board, gave, new, people, person, took,
@@ -109,4 +111,72 @@ async fn a_command_refused_two_permissions_writes_one_decision_line() {
     let refused = answer.unwrap().unwrap_err();
     assert_eq!(refused.permission, Permission::CardEdit);
     assert_eq!(lines, [decision(NOBODY, "card.edit", "given")]);
+}
+
+/// A caller is told what they hold as the check says it of a command of theirs, whatever it is, by one read of their grants; and, asked nothing and refused nothing, they write no log line.
+///
+/// Scenario: while the log lines of access's crates are kept, at every level, three callers are told what they hold on a card at `factory` that another reported: `factory`'s engineer, at the page and by their laptop's token, and a person whom the policy lists as a reporter, who holds no grant. Each is told of every permission of the program's list, and of their role there; and then each asks the check for each of those permissions. Last, a caller of another organisation asks what they hold.
+///
+/// Expected behavior:
+/// - each is told that they hold exactly the permissions that the check then gives them, and the engineer's laptop fewer than the engineer;
+/// - their roles are `engineer`, `engineer` and `reporter`;
+/// - not one line is written while they are told, and one for each refusal of the check after it;
+/// - the other organisation's caller fails as `Misused`.
+#[tokio::test]
+async fn what_a_caller_holds_is_what_the_check_says_and_writes_no_line() {
+    let empty = people().await;
+    let (acme, beta) = (ours(), organisation("beta"));
+    let listed = BTreeMap::from([(actor(NOBODY), Role::Reporter)]);
+    let (store, card) = (empty.store_of(&acme), reported_by(ADMIN));
+    let laptop = Caller::Laptop {
+        actor: actor(ENGINEER),
+        role: Role::Guest,
+    };
+    let callers = [person(ENGINEER), laptop, person(NOBODY)];
+    let logged = Logged::begin();
+
+    let (mut told, mut roles) = (Vec::new(), Vec::new());
+    for caller in &callers {
+        let unit = empty.begin_now(&acme).await.unwrap();
+        let asker = asker(&acme, caller, &listed);
+        let (_, holding) = holding(&store, unit, &asker).await.unwrap();
+        let held = Permission::ALL.iter().map(|one| holding.holds(*one, &card));
+        told.push(held.collect::<Vec<_>>());
+        roles.push(holding.role(&card));
+    }
+    let quiet = logged.lines();
+    let mut given = Vec::new();
+    for caller in &callers {
+        let asker = asker(&acme, caller, &listed);
+        let mut held = Vec::new();
+        for one in Permission::ALL {
+            let answer = judged(&empty, &asker, &[*one], &card).await.unwrap();
+            held.push(answer.is_ok());
+        }
+        given.push(held);
+    }
+    let refusals = logged.lines().len();
+    drop(logged);
+    let unit = empty.begin_now(&acme).await.unwrap();
+    let misused = holding(&store, unit, &asker(&beta, &callers[0], &listed)).await;
+    empty.remove().await.unwrap();
+
+    let count = |held: &Vec<bool>| held.iter().filter(|held| **held).count();
+    let held: Vec<usize> = told.iter().map(count).collect();
+    assert_eq!(told, given);
+    assert!(held[1] < held[0], "{held:?}");
+    assert_eq!(
+        roles,
+        [
+            Some(DefaultRole::Engineer),
+            Some(DefaultRole::Engineer),
+            Some(DefaultRole::Reporter),
+        ]
+    );
+    assert_eq!(quiet, Vec::<Value>::new());
+    assert_eq!(
+        refusals,
+        3 * Permission::ALL.len() - held.iter().sum::<usize>()
+    );
+    assert!(matches!(misused, Err(Failure::Misused(_))));
 }

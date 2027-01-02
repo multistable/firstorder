@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, priority, asked_at)\n        VALUES ($1, $2, $3, $4, $5, $6, $7::text::json,\n            timestamptz 'epoch' + $8::bigint * interval '1 second' + $9::bigint * interval '1 microsecond', $10,\n            timestamptz 'epoch' + $11::bigint * interval '1 second' + $12::bigint * interval '1 microsecond')\n        ON CONFLICT (org, card, turn) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int2",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c6025204a56592077ee6212cd5af7b2e3409e0f5b02026ce1544ece58bbcd183"
+}

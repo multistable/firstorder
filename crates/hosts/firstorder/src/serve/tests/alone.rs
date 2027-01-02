@@ -93,7 +93,7 @@ async fn outcome(
             engine(test, folder),
             &opener(),
             QUICK,
-            || Ok(nowhere()),
+            |_| Ok((nowhere(), None)),
             || Ok(stop),
             &mut |line| {
                 said.push(line.clone());

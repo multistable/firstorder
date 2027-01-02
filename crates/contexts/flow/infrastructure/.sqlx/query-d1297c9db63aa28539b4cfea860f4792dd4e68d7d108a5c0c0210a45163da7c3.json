@@ -1,0 +1,57 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT work_order::text AS \"text!\", signature IS NOT NULL AS \"is_signed!\",\n            (extract(epoch FROM offered_at) * 1000000)::bigint AS \"offered!\", priority,\n            (extract(epoch FROM coalesce(asked_at, offered_at)) * 1000000)::bigint AS \"asked!\"\n        FROM attempts WHERE org = $1 AND card = $2 AND runner IS NULL\n        ORDER BY turn DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "text!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "is_signed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "offered!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "priority",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "attempts",
+            "name": "priority"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "asked!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "d1297c9db63aa28539b4cfea860f4792dd4e68d7d108a5c0c0210a45163da7c3"
+}

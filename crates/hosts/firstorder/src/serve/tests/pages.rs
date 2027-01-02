@@ -22,7 +22,7 @@ const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; f
 /// - each answer is 200, with the bytes of its file;
 /// - its type is its ending's: HTML, CSS, JavaScript and Markdown in UTF-8, and a font;
 /// - a file under `/assets/`, whose name is a digest of what it holds, is kept for a year; the index and the notices are asked for again each time;
-/// - each carries the one content policy, and says that its type is not to be guessed;
+/// - each carries the one content policy, says that its type is not to be guessed, and shares no window's handle with a page of another origin;
 /// - no answer carries any other header, but for those of the connection, the length and the time.
 #[tokio::test]
 async fn each_page_and_file_is_answered_whole_with_its_headers() {
@@ -57,6 +57,7 @@ async fn each_page_and_file_is_answered_whole_with_its_headers() {
                 ("cache-control", kept),
                 ("content-security-policy", POLICY),
                 ("content-type", media_type),
+                ("cross-origin-opener-policy", "same-origin"),
                 ("x-content-type-options", "nosniff"),
             ]
             .map(|(name, value)| (name.to_owned(), value.to_owned())),
