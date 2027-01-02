@@ -274,10 +274,18 @@ test("an ask has no link where its thing has no page, and no room for a press wh
 /** The refusal of an answer that came too late. */
 const LATE = { message: "The ask is settled already.", code: "already_settled" };
 
-/** Returns an ask whose answer was refused so, or was not, and that is over or not. */
-function asking(refused?: typeof LATE, over = false): string {
+/** Returns an ask whose answer was refused so, or was not, that is over or not, and that says something besides its question or nothing. */
+function asking(refused?: typeof LATE, over = false, also?: string): string {
   return parts([
-    <Ask key="ask" wants="Your answer" waited="8 min" says="By day?" refused={refused} over={over}>
+    <Ask
+      key="ask"
+      wants="Your answer"
+      waited="8 min"
+      says="By day?"
+      also={also}
+      refused={refused}
+      over={over}
+    >
       By day
     </Ask>,
   ]).join("");
@@ -300,4 +308,39 @@ test("the refusal of an answer stands beneath its question, or in its place once
   expect(asking()).toContain(question);
   expect(asking(LATE)).toBe(asking().replace(question, question + refusal));
   expect(asking(LATE, true)).toBe(asking().replace(question, refusal));
+});
+
+/** An ask that says nothing besides its question, as the kit drew one before an ask could say more. */
+const PLAIN = [
+  '<li class="k-item"><svg aria-hidden="true" class="k-mark k-tone-person" viewBox="0 0 16 16">',
+  '<path class="d" d="M8 1.2 L14.8 8 L8 14.8 L1.2 8 Z"></path></svg>',
+  '<div class="k-item-body"><div class="k-text-m"><span data-facts=""><span>',
+  '<span><span aria-hidden="true" data-sep="">·</span><span><b>Your answer</b></span></span>',
+  '<span><span aria-hidden="true" data-sep="">·</span><span><span class="note">8 min</span></span></span>',
+  '</span></span></div><p class="k-text-s now">By day?</p></div>',
+  '<div class="k-item-acts">By day</div></li>',
+].join("");
+
+/**
+ * What a reader is also to know before they answer is a paragraph after the question, and an ask that says
+ * nothing of the kind is drawn with no trace of it.
+ *
+ * Scenario: an ask is drawn with such words and with none; and with them once its answer was refused, while
+ * another may be given, and once it takes none any more.
+ *
+ * Expected behavior:
+ * - with none the markup is, to the letter, what the kit gave before an ask could say more;
+ * - with them it is that with one paragraph more, after the question and in its type;
+ * - a refusal stands beneath them, and they stay where it has the question's place.
+ */
+test("what an ask also says is a paragraph after its question, and leaves no trace where it says none", () => {
+  const question = '<p class="k-text-s now">By day?</p>';
+  const more = '<p class="k-text-s now">A day is in UTC.</p>';
+  const refusal = parts([<RefusalLine key="refusal" refused={LATE} />]).join("");
+  const says = "A day is in UTC.";
+
+  expect(asking()).toBe(PLAIN);
+  expect(asking(undefined, false, says)).toBe(PLAIN.replace(question, question + more));
+  expect(asking(LATE, false, says)).toBe(PLAIN.replace(question, question + more + refusal));
+  expect(asking(LATE, true, says)).toBe(PLAIN.replace(question, more + refusal));
 });
