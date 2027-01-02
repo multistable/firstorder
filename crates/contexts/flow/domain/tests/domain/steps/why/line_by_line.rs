@@ -155,16 +155,35 @@ fn is_first_of_two(card: &Card, id: &str) -> bool {
     card.situation.decided == Decided::Yes && put.len() == 2 && first
 }
 
-/// Returns the act by which the program takes its next step of `card`, where that is to stop its turn, to hand it on or to say that its consult went unanswered: it takes each at once.
-fn at_once(card: &Card) -> Option<Act> {
-    let step = judge(&card.log.run(), &card.situation, at(NOW)).step;
-    [
-        (Stops, matches!(step, Step::Stop { .. })),
-        (HandsOn, matches!(step, Step::HandOn { .. })),
-        (SaysUnanswered, matches!(step, Step::Unanswered { .. })),
-    ]
-    .into_iter()
-    .find_map(|(act, next)| next.then_some(act))
+/// Returns the act by which the program takes its next step of `card`, with the line (of the log) that it writes; or none where that is to wait, or a step that no card of the walk owes, or to begin a turn that a pause of the organisation keeps back.
+fn next_of(card: &Card) -> Option<(Act, Event)> {
+    match judge(&card.log.run(), &card.situation, at(NOW)).step {
+        Step::Begin(_) if card.unlogged.paused_since.is_some() => None,
+        Step::Begin(begin) => {
+            let started = TurnStarted {
+                turn: begin.turn,
+                session: begin.session,
+                kind: begin.kind.into(),
+                occasion: begin.occasion.into(),
+                may_read: None,
+            };
+            Some((Begins, Event::TurnStarted(started)))
+        }
+        Step::Stop {
+            turn: _,
+            attempt: _,
+            cause: _,
+        } => turn_of(card).map(|n| (Stops, ended(n, 1, Ending::Stopped))),
+        Step::HandOn { turn: _ } => Some((HandsOn, sample("card.handed_on"))),
+        Step::Unanswered { consult: _ } => Some((SaysUnanswered, sample("consult.unanswered"))),
+        Step::End {
+            turn: _,
+            attempt: _,
+        }
+        | Step::Move { to: _, why: _ }
+        | Step::Wait { until: _ }
+        | Step::Retire => None,
+    }
 }
 
 /// Returns the line (of the log) that a person writes on `card` by `act`, or none where the board would not take it of the card as it stands, or it is an act of the program's.
@@ -200,37 +219,20 @@ fn by_people(card: &Card, act: Act) -> Option<Event> {
 /// Returns the line (of the log) that the program or an agent writes on `card` by `act`, or none where neither would, or it is an act of a person's.
 fn by_the_program(card: &Card, act: Act) -> Option<Event> {
     let turn = turn_of(card);
-    let next = at_once(card) == Some(act);
     match act {
         Asks => {
             let first = card.detail.asks.is_empty() && card.detail.settled.is_empty();
             (first && !card.situation.closed).then(|| asked(21))
         }
-        Begins => {
-            let step = judge(&card.log.run(), &card.situation, at(NOW)).step;
-            let Step::Begin(begin) = step else {
-                return None;
-            };
-            if card.unlogged.paused_since.is_some() {
-                return None;
-            }
-            Some(Event::TurnStarted(TurnStarted {
-                turn: begin.turn,
-                session: begin.session,
-                kind: begin.kind.into(),
-                occasion: begin.occasion.into(),
-                may_read: None,
-            }))
-        }
+        Begins | Stops | HandsOn | SaysUnanswered => next_of(card)
+            .filter(|(next, _)| *next == act)
+            .map(|(_, event)| event),
         Claims => turn
             .filter(|_| keeps(card, Attempt::Offered))
             .map(|n| claimed(n, 1)),
         Ends(how) => turn
             .filter(|_| keeps(card, Attempt::Claimed))
             .map(|n| ended(n, 1, how)),
-        Stops => turn.filter(|_| next).map(|n| ended(n, 1, Ending::Stopped)),
-        HandsOn => next.then(|| sample("card.handed_on")),
-        SaysUnanswered => next.then(|| sample("consult.unanswered")),
         Comments | Takes | HandsBack | Accepts | Closes | OpensAgain | MovesInto(_) | Puts(_)
         | TakesOff(_) | Withdraws | Pauses => None,
     }
@@ -247,7 +249,8 @@ fn settle(card: &mut Card) {
 
 /// Returns `card` once `act` came to it, `s` seconds after noon, by the line (of the log) numbered `n`, with what the board and the store tell of it then; or none where `act` does not come to it as it stands. Where the program's next step is to stop its turn, to hand it on or to say that its consult went unanswered, nothing comes before that but a comment.
 fn after(card: &Card, act: Act, (s, n): (u32, u64)) -> Option<Card> {
-    if at_once(card).is_some_and(|next| act != next && act != Comments) {
+    let at_once = next_of(card).filter(|(next, _)| *next != Begins);
+    if at_once.is_some_and(|(next, _)| act != next && act != Comments) {
         return None;
     }
     let (via, event) = match by_people(card, act) {
