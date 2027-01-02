@@ -181,7 +181,7 @@ impl Call<'_> {
                 "List the tokens again once the server answers.".to_owned()
             }
             Self::EndToken { token: _ } => {
-                "End the token again once the server answers: one that has ended is answered as it stands."
+                "End the token again once the server answers: one that has ended is answered as it stands, and where it was the one that you call by, the refusal `token_ended` says that it was ended."
                     .to_owned()
             }
             Self::Create { create: _, key }

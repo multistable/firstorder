@@ -83,7 +83,7 @@ async fn ended<C: TokenCalls, M: Fn(&OrganisationId) -> C>(
         let unsaid = Stop::new(
             Code::Busy,
             "The store did not say that the token was ended: it did not answer in time, the connection to it went, or a policy was kept meanwhile.",
-            "Send the same request again: a token that was ended is answered as it stands, and one that was not is ended then.",
+            "Send the same request again: a token that was ended is answered as it stands, and one that was not is ended then; and where it was the one that you call by, the refusal `token_ended` says that it was ended.",
         );
         not_told(&failure, unsaid)
     })?;
