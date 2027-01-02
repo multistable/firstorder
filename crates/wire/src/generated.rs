@@ -81,14 +81,8 @@ pub fn generated() -> Vec<Generated> {
         Generated::of("contracts/dev-guards.json", guarded()),
         Generated::of("contracts/events.json", entries()),
         Generated::of("contracts/commands.json", commands()),
-        Generated {
-            path: "contracts/policy-check.json",
-            text: written(checked()),
-        },
-        Generated {
-            path: "contracts/receipt.json",
-            text: written(receipt()),
-        },
+        Generated::of("contracts/policy-check.json", checked()),
+        Generated::of("contracts/receipt.json", receipt()),
         Generated::of("contracts/serve.json", served()),
         Generated::of("contracts/serve-sayings.json", sayings()),
         Generated::of("contracts/up.json", answered::<Up>()),
