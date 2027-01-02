@@ -61,11 +61,14 @@ test("the press of the ask names what the brief hides, and takes the names away"
   const { port, calls } = recorded(hiding);
   const page = await open(port);
   const first = page.now();
+
+  expect(textOf(first)).toContain("The brief holds 3 characters that do not show. Show them");
+  expect(textOf(first)).not.toContain("U+");
+
   await page.takes("Show them");
   const shown = page.now();
   await page.takes("Hide them");
 
-  expect(textOf(first)).not.toContain("U+");
   expect(textOf(shown)).toBe(
     textOf(Body({ port, width: "desk", holding: still({ hidden: true }) })),
   );

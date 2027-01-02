@@ -91,7 +91,10 @@ test.for(WAYS)("a yes is to what its reader was first shown, by %s", async ([, f
   card = { ...first, revision: 6, brief };
   await page.reads();
   await page.takes("Accept");
-  const said = wordsOf(page.now());
+
+  expect(sent(page)).toEqual([["accept?expect=4", { brief_revision: 3 }]]);
+  expect(wordsOf(page.now())).toContain("The card is at revision 6, and the command expected 4.");
+
   await page.takes("Read it again");
   await page.reads();
   await page.takes("Accept");
@@ -100,7 +103,6 @@ test.for(WAYS)("a yes is to what its reader was first shown, by %s", async ([, f
     ["accept?expect=4", { brief_revision: 3 }],
     ["accept?expect=6", { brief_revision: 5 }],
   ]);
-  expect(said).toContain("The card is at revision 6, and the command expected 4.");
   expect(refusals(page)).toBe(0);
 });
 
