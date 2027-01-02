@@ -104,7 +104,7 @@ const fn look(what: &Unjudged) -> Option<&'static str> {
             "Look at the file by hand: a run that an agent's branch or somebody from outside can start should be given no secret, and no token that may write."
         }
         Unjudged::Branches => {
-            "Look at the branches that it names: none of them should match an agent's branch, which is named as `fo/FO-1` is."
+            "Look at the branches that it names and at those that it leaves out: a push to an agent's branch, which is named as `fo/FO-1` is, should not start it."
         }
         Unjudged::Code(_) => {
             "Look at who or what makes that start. Where it can run an agent's branch, keep each secret in an environment whose rules let in only branches and tags that no agent makes, and leave only rights to read in `permissions`. Where it never does, there is nothing to change."
@@ -119,7 +119,7 @@ const fn look(what: &Unjudged) -> Option<&'static str> {
     })
 }
 
-/// Returns where `warned`, of one of the workflows `all`, is told: warned of where the file shows the risk, and not known where what decides it was not read. That people who may not write to the repository can start a workflow is a risk by what the workflow is given.
+/// Returns where `warned`, of one of the workflows `all`, is told: warned of where the file shows the risk, and not known where what decides it was not read or not judged. That people who may not write to the repository can start a workflow is a risk by what the workflow is given.
 fn place<'a>(warned: &'a Warned, all: &[WorkflowRead]) -> Place<'a> {
     match &warned.warning {
         Warning::OutsidersStart(starts) => match given(all, &warned.path) {

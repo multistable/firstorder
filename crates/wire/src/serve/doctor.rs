@@ -51,7 +51,7 @@ pub enum LineLevel {
     Warn,
     /// It is at fault.
     Fail,
-    /// It could not be read, which is no sign that all is well.
+    /// What decides it could not be read, or was not judged, which is no sign that all is well.
     NotKnown,
 }
 

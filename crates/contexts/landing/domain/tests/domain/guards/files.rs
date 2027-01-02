@@ -226,7 +226,7 @@ fn what_outsiders_start_is_told_beside_other_lines_too() {
     );
 }
 
-/// A warning is told as a warning where the workflow's file shows the risk, and as not known where what decides it was not read, in the sentences that the warning has.
+/// A warning is told as a warning where the workflow's file shows the risk, and as not known where what decides it was not read or not judged, in the sentences that the warning has.
 ///
 /// Scenario: a repository of one workflow that gives one warning, in turn: an outsider's comment starts a job that takes a pull request's code, and one that fills the cache; and a pull request starts one whose token may write everything, one that may write `packages`, one whose token is not said, and a job that reads a secret, that hands one on, and that reads one in an environment.
 ///
@@ -389,7 +389,7 @@ fn what_was_not_judged_of_a_workflow_says_what_to_look_at() {
         (
             workflow(&[unread], &[reading()]),
             Some(
-                "Look at the branches that it names: none of them should match an agent's branch, which is named as `fo/FO-1` is.",
+                "Look at the branches that it names and at those that it leaves out: a push to an agent's branch, which is named as `fo/FO-1` is, should not start it.",
             ),
         ),
         (

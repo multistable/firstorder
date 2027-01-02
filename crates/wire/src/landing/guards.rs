@@ -32,7 +32,7 @@ pub struct GuardLine {
     pub level: LineLevel,
     /// What was found, in words.
     pub says: String,
-    /// What to change where something is to be changed, or what to look at by hand where it could not be read, in words. Absent where there is neither.
+    /// What to change where something is to be changed, or what to look at by hand where it is not known, in words. Absent where there is neither.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(with = "String")]
     pub mend: Option<String>,
