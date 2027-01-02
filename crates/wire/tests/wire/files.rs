@@ -13,7 +13,7 @@ use crate::contracts::{
     LISTING, MIGRATE, ORG_CREATE, ORG_INVITE, ORG_LIST, ORGANISATION_ID, ORGANISATION_STATE,
     PERMISSION_LIST, PERMISSIONS, PLAN, POLICY, POLICY_CHECK, POOL_RUN, POOL_RUNNER, POOL_SESSIONS,
     POOLS, READY, RECEIPT, REFUSAL, REPOSITORIES, SERVE, SERVE_SAYINGS, SETTINGS, SKILL_INSTALL,
-    SKILL_SHOW, SMOKE, TAGS, TURN_HOST, UP, WORK_ORDER, admits, schema,
+    SKILL_SHOW, SMOKE, TAGS, TOKENS, TURN_HOST, UP, WORK_ORDER, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -115,6 +115,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/turn-host.json", TURN_HOST),
         ("contracts/attempt-arrivals.json", ATTEMPT_ARRIVALS),
         ("contracts/pool-sessions.json", POOL_SESSIONS),
+        ("contracts/tokens.json", TOKENS),
         ("contracts/delivery-arrival.json", DELIVERY_ARRIVAL),
         ("contracts/consent-arrival.json", CONSENT_ARRIVAL),
         ("contracts/deliveries.json", DELIVERIES),

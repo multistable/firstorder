@@ -7,6 +7,7 @@ import type * as cardsPage from "../contracts/cards-page.ts";
 import type * as commands from "../contracts/commands.ts";
 import type * as feed from "../contracts/feed.ts";
 import type * as organisationId from "../contracts/organisation-id.ts";
+import type * as tokens from "../contracts/tokens.ts";
 import type * as workOrder from "../contracts/work-order.ts";
 
 /** The organisation, by its id: the one that the caller's credential names. */
@@ -52,6 +53,11 @@ export interface App {
 /** The repository, by its id, and never by its name at the forge. */
 export interface Repository {
   repository: string;
+}
+
+/** The token, by its id, as the list of the tokens gives it, and never by its text. */
+export interface Token {
+  token: tokens.TokenId;
 }
 
 /** The command's key, which the caller makes at random for each command: 1 to 255 visible ASCII characters. The same command sent again under it is answered as it was the first time, and writes nothing. */

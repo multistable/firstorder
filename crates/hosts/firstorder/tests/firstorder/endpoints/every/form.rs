@@ -38,9 +38,10 @@ impl Shown {
     /// Returns the one that an endpoint takes that asks `asks` of its caller, and none for the one that a forge calls.
     fn to(&self, asks: Asks) -> Option<&str> {
         match asks {
-            Asks::Permissions { first: _, also: _ } | Asks::Connector | Asks::Themselves => {
-                Some(&self.laptop)
-            }
+            Asks::Permissions { first: _, also: _ }
+            | Asks::OwnOr(_)
+            | Asks::Connector
+            | Asks::Themselves => Some(&self.laptop),
             Asks::Pool => Some(&self.pool),
             Asks::Attempt => Some(&self.attempt),
             Asks::Signature => None,
@@ -198,7 +199,8 @@ fn queries(endpoint: &Endpoint) -> Vec<(String, String)> {
             Query::After | Query::AfterCard | Query::AfterAsk => (AFTER, "1"),
             Query::OfCard | Query::AsksOfCard => (OF_CARD, CARD),
             Query::Limit => (PAGE_LIMIT, "1"),
-            Query::AfterId => (AFTER, "paused"),
+            // A slug and a UUID both, since a list names by the one or by the other what it lists.
+            Query::AfterId => (AFTER, "a0000000-0000-4000-8000-000000000001"),
             Query::OfBoard => (OF_BOARD, "fo"),
             Query::OfRole => (OF_ROLE, "intake"),
             Query::OfOwner => (OF_OWNER, OTHER),

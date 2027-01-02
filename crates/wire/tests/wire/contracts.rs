@@ -146,6 +146,9 @@ pub(crate) const POOL_RUNNER: &str = include_str!("../../../../contracts/pool-ru
 /// The definitions of what a turn host is answered, as the repository holds them.
 pub(crate) const TURN_HOST: &str = include_str!("../../../../contracts/turn-host.json");
 
+/// The definitions of what the two endpoints of the tokens answer, as the repository holds them.
+pub(crate) const TOKENS: &str = include_str!("../../../../contracts/tokens.json");
+
 /// The definitions of the bodies of an attempt's arrivals, as the repository holds them.
 pub(crate) const ATTEMPT_ARRIVALS: &str =
     include_str!("../../../../contracts/attempt-arrivals.json");

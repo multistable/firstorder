@@ -27,7 +27,7 @@ use crate::contracts::{API, schema};
 /// Each endpoint but those of a turn's commands and the forge's, by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, but for `caller.read`, whose path names no organisation; and each permission that it asks, in the order in which it asks them.
 ///
 /// It repeats by hand what the rows say, on purpose: whoever opens an endpoint and whoever publishes it read the row, so that this list, and the credentials of each in the test that holds them, are what a wrong row is caught by.
-const ROWS: [(&str, &str, &str, &[&str]); 55] = [
+const ROWS: [(&str, &str, &str, &[&str]); 57] = [
     ("caller.read", "GET", "", &[]),
     ("cards.list", "GET", "", &["card.read"]),
     ("cards.create", "POST", "", &["card.create"]),
@@ -125,6 +125,8 @@ const ROWS: [(&str, &str, &str, &[&str]); 55] = [
         ],
     ),
     ("state.read", "GET", "", &["board.read"]),
+    ("tokens.list", "GET", "", &["token.read"]),
+    ("tokens.end", "DELETE", "/{token}", &["token.manage"]),
     ("pools.make", "PUT", "/{pool}", &["pool.manage"]),
     (
         "pools.runner-register",
@@ -161,6 +163,7 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
                 Method::Get => "GET",
                 Method::Post => "POST",
                 Method::Put => "PUT",
+                Method::Delete => "DELETE",
             };
             let asks = json!(endpoint.asks.permissions());
             (endpoint.name(), method, endpoint.path(), asks)
@@ -217,11 +220,12 @@ fn every_path_but_two_names_its_organisation() {
     assert_eq!(none, ["caller.read", "deliveries.receive"]);
 }
 
-/// Every endpoint asks a permission but those that one sort of caller alone calls, and the one by which each caller asks of themselves, which are named here, so that another that asks none is seen.
+/// Every endpoint asks a permission of each caller but those that one sort of caller alone calls, the one by which each caller asks of themselves, and those that ask none for what is the caller's own, which are named here, so that another that asks none is seen.
 ///
-/// Scenario: the endpoints of the table that ask no permission are listed, each with the one sort of caller that it says calls it.
+/// Scenario: the endpoints of the table that ask no permission, or none of some callers, are listed, each with the one sort of caller that it says calls it, or with what it asks none for.
 ///
 /// Expected behavior:
+/// - `tokens.list` and `tokens.end` ask none for the caller's own, and nothing else so;
 /// - whoever calls `caller.read` asks of themselves, and of nothing else so;
 /// - a connector alone calls `cards.confirm-shown`, and nothing else;
 /// - a pool's runner alone calls the four of a pool, and nothing else;
@@ -232,6 +236,7 @@ fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
     let none: Vec<(String, &str)> = declared()
         .filter_map(|endpoint| match endpoint.asks {
             Asks::Permissions { first: _, also: _ } => None,
+            Asks::OwnOr(_) => Some((endpoint.name(), "own")),
             Asks::Connector => Some((endpoint.name(), "connector")),
             Asks::Pool => Some((endpoint.name(), "runner")),
             Asks::Attempt => Some((endpoint.name(), "turn host")),
@@ -243,6 +248,8 @@ fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
     let alone = [
         ("caller.read", "themselves"),
         ("cards.confirm-shown", "connector"),
+        ("tokens.list", "own"),
+        ("tokens.end", "own"),
         ("pools.runner-register", "runner"),
         ("pools.runner-claim", "runner"),
         ("pools.runner-return", "runner"),
@@ -331,7 +338,7 @@ fn the_read_of_the_whole_policy_names_each_permission_that_it_asks() {
     );
     assert!(
         document.contains(
-            "the permissions that the endpoint asks, as `permissions.json` publishes them, in the order in which it asks them. An endpoint's own description says where another permission is asked in the place of one of these, and where a person who lacks one is answered with what they may read and is not refused."
+            "the permissions that the endpoint asks, as `permissions.json` publishes them, in the order in which it asks them. An endpoint's own description says where another permission is asked in the place of one of these, where one is asked only for what is not the caller's own, and where a caller who lacks one is answered with what they may read and is not refused."
         ),
         "{document}"
     );

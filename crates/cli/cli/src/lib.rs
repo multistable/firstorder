@@ -62,6 +62,11 @@ mod skill {
 }
 #[cfg(feature = "testing")]
 pub mod testing;
+/// The commands of an organisation's tokens, whose leaves' files stand in `src/token/`: `token list`, a page of them, and `token end`, which ends one before its time.
+mod token {
+    pub(crate) mod end;
+    pub(crate) mod list;
+}
 mod words;
 
 pub use answers::{LOG_VARIABLE, Program, run, takes};

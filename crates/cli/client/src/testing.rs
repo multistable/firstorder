@@ -113,7 +113,7 @@ impl Answering {
         }
     }
 
-    /// Returns each call that it was given, in their order, written as JSON: a create's `create` and `key`; a send's `card`, `command`, `key` and `expect`; a read's `read`; `why` for a read of why a card waits; for a read of the list of cards, `list`, with each thing that may narrow it, its `after` and its `limit`; for one of the list of asks, `asks`, with its `card`, its `after` and its `limit`; for a read of the feed, `feed`, with its `after` and its `card`; for the read of the policy, which carries nothing, the text `policy` alone, as `state` is for that of how the organisation stands, and `ready` and `caller` are for the two that `doctor` alone makes; for a read of the list of repositories, `repositories`, with its `after` and its `limit`, and for one of a repository, its `repository`; for a call of a pool, `pool`, and what it says under its name, `register`, `claim`, `return` or `retire`; and, for a call of a turn, its `card` and its `turn`, and what it says under its name, `report` or `end`.
+    /// Returns each call that it was given, in their order, written as JSON: a create's `create` and `key`; a send's `card`, `command`, `key` and `expect`; a read's `read`; `why` for a read of why a card waits; for a read of the list of cards, `list`, with each thing that may narrow it, its `after` and its `limit`; for one of the list of asks, `asks`, with its `card`, its `after` and its `limit`; for a read of the feed, `feed`, with its `after` and its `card`; for the read of the policy, which carries nothing, the text `policy` alone, as `state` is for that of how the organisation stands, and `ready` and `caller` are for the two that `doctor` alone makes; for a read of the list of repositories, `repositories`, with its `after` and its `limit`, and for one of a repository, its `repository`; for a read of the list of tokens, `tokens`, with its `after` and its `limit`, and for the end of one, its `end_token`; for a call of a pool, `pool`, and what it says under its name, `register`, `claim`, `return` or `retire`; and, for a call of a turn, its `card` and its `turn`, and what it says under its name, `report` or `end`.
     #[must_use]
     pub fn calls(&self) -> Vec<Value> {
         self.calls.borrow().clone()
@@ -153,6 +153,10 @@ impl Transport for Answering {
                 json!({"repositories": {"after": after, "limit": limit}})
             }
             Call::Repository { repository } => json!({"repository": repository}),
+            Call::Tokens { after, limit } => {
+                json!({"tokens": {"after": after, "limit": limit}})
+            }
+            Call::EndToken { token } => json!({"end_token": token}),
             Call::Register { pool, call } => json!({"pool": pool, "register": call}),
             Call::Claim { pool, call } => json!({"pool": pool, "claim": call}),
             Call::Return { pool, call } => json!({"pool": pool, "return": call}),

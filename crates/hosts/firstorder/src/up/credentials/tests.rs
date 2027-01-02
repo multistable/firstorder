@@ -325,7 +325,7 @@ async fn asked(name: &str, ends: Ends) -> Asked {
 fn live(found: &Found) -> bool {
     match found {
         Found::Live(Bearer::Laptop(_)) => true,
-        Found::Live(Bearer::Pool(_) | Bearer::Automation(_)) | Found::Ended | Found::NotKept => {
+        Found::Live(Bearer::Pool(_) | Bearer::Automation(_)) | Found::Ended(_) | Found::NotKept => {
             false
         }
     }

@@ -212,7 +212,7 @@ async fn a_request_that_shows_no_live_token_of_an_attempt_is_refused_by_one_answ
     let ended = refused(
         "token_ended",
         "unauthenticated",
-        "The request's token has ended.",
+        "The request's token ran out at 2027-01-01T00:30:00Z.",
         "End what runs the attempt: the answer to a report gives another token only before the one that it shows has ended.",
     );
     let mut expected = vec![(401, unknown); 6];

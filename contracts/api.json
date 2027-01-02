@@ -3,7 +3,7 @@
   "info": {
     "title": "firstorder",
     "version": "v1",
-    "description": "The endpoints that the program answers for an organisation. The `security` of each says which credentials open it, each by a scheme of its own, and every other is refused. The list under each scheme is the same: the permissions that the endpoint asks, as `permissions.json` publishes them, in the order in which it asks them. An endpoint's own description says where another permission is asked in the place of one of these, and where a person who lacks one is answered with what they may read and is not refused. Where the list is empty it names none, and the description says who alone calls it, or that whoever calls asks of themselves alone; a command that a turn sends is judged by the permission of the same command to a card. Each command is judged by its permission, and so is the making of a pool, and each read but a caller's of themselves, the feed's line by line: `docs/spec/access.md` says what else judges who may act on a card. One endpoint that a credential opens names no organisation in its path, since it answers for the credential's own. And no credential opens one, which is no organisation's: a forge sends its deliveries there and signs each, and the program finds whose it is. A shape that another contract of this folder publishes is referred to there, by the contract's file."
+    "description": "The endpoints that the program answers for an organisation. The `security` of each says which credentials open it, each by a scheme of its own, and every other is refused. The list under each scheme is the same: the permissions that the endpoint asks, as `permissions.json` publishes them, in the order in which it asks them. An endpoint's own description says where another permission is asked in the place of one of these, where one is asked only for what is not the caller's own, and where a caller who lacks one is answered with what they may read and is not refused. Where the list is empty it names none, and the description says who alone calls it, or that whoever calls asks of themselves alone; a command that a turn sends is judged by the permission of the same command to a card. Each command is judged by its permission, and so is the making of a pool, the end of a token that is not the caller's own, and each read but a caller's of themselves, the feed's line by line: `docs/spec/access.md` says what else judges who may act on a card. One endpoint that a credential opens names no organisation in its path, since it answers for the credential's own. And no credential opens one, which is no organisation's: a forge sends its deliveries there and signs each, and the program finds whose it is. A shape that another contract of this folder publishes is referred to there, by the contract's file."
   },
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "paths": {
@@ -3054,6 +3054,115 @@
         }
       }
     },
+    "/v1/orgs/{org}/tokens": {
+      "get": {
+        "operationId": "tokens.list",
+        "description": "Lists a page of an organisation's tokens that have not ended, in the order of their ids: the laptops', the pools' and the automations', each with its id, its type, whose it is, when it was made and when it ends, and never its text, which was shown once, as it was made. An attempt's token is none of them. A caller who lacks the permission is answered with their own alone. Where more follow, the page's `after` says after which token the next begins. What is the caller's own asks no permission.",
+        "security": [
+          {
+            "laptop": [
+              "token.read"
+            ]
+          },
+          {
+            "automation": [
+              "token.read"
+            ]
+          },
+          {
+            "sign-in": [
+              "token.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/after-id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "tokens.json#/$defs/ListAnswered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "tokens.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org}/tokens/{token}": {
+      "delete": {
+        "operationId": "tokens.end",
+        "description": "Ends a token before its time, by its id, and answers it as it then stands: each request that shows it afterwards is refused, and one that it had opened is carried out, but for a pool's `claim` that waits, which is handed nothing by a try that begins after the end. A person's own is each of their laptops', and an automation's is the one that it was given. One that has ended already is answered as it stands, and nothing is written. Whoever asks again by the very token that they ended is refused `token_ended`, which says that it was ended, and when. A pool is given one token, as it is made, and no request gives it another yet: once that one is ended, each later call of its runner is refused, and where the pool is the first that the organisation made, no turn is claimed there from then on, since every turn is offered to that one. No request gives a person another laptop's token either: where people do not sign in from a browser, whoever ends their last one is let in no more, unless `up` runs the server, which writes them another once it is run again. A caller who lacks the permission is refused in the same words whether the id is another's token's or no token's. It reads no query, and is refused with one, so that no token is ended for whoever asks what its end would do. What is the caller's own asks no permission.",
+        "security": [
+          {
+            "laptop": [
+              "token.manage"
+            ]
+          },
+          {
+            "automation": [
+              "token.manage"
+            ]
+          },
+          {
+            "sign-in": [
+              "token.manage"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/token"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "tokens.json#/$defs/EndAnswered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "tokens.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orgs/{org}/pools/{pool}": {
       "put": {
         "operationId": "pools.make",
@@ -5551,6 +5660,15 @@
         "description": "The repository, by its id, and never by its name at the forge.",
         "schema": {
           "type": "string"
+        }
+      },
+      "token": {
+        "name": "token",
+        "in": "path",
+        "required": true,
+        "description": "The token, by its id, as the list of the tokens gives it, and never by its text.",
+        "schema": {
+          "$ref": "tokens.json#/$defs/TokenId"
         }
       },
       "key": {

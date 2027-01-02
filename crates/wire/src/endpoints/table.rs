@@ -5,7 +5,8 @@
 
 use std::fmt::{self, Display, Formatter};
 
-use super::caller::{self, CALLER_AT};
+use super::access::caller::{self, CALLER_AT};
+use super::access::tokens;
 use super::cards::{CARDS, listed};
 use super::deliveries::{self, DELIVERY_AT};
 use super::pools::{self, runners};
@@ -25,6 +26,7 @@ const TABLE: &[&[Endpoint]] = &[
     repositories::ROWS,
     policy::ROWS,
     state::ROWS,
+    tokens::ROWS,
     pools::ROWS,
     runners::ROWS,
     turns::ROWS,
@@ -39,9 +41,9 @@ pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
 /// One endpoint, as the table declares it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Endpoint {
-    /// The collection that it is of, as its path says it: `caller`, `cards`, `asks`, `feed`, `settings`, `boards`, `tags`, `repositories`, `policy`, `state`, `pools`, `turns` or `deliveries`.
+    /// The collection that it is of, as its path says it: `caller`, `cards`, `asks`, `feed`, `settings`, `boards`, `tags`, `repositories`, `policy`, `state`, `tokens`, `pools`, `turns` or `deliveries`.
     pub collection: &'static str,
-    /// What it does there: a command's name, `read`, `why`, `list`, `make`, `runner-` and the name of a call that a pool's runner (of a pool) makes, or, of a turn host's, `card`, `report`, `end` or the name of a command that its turn sends, or `receive`. No two rows of a collection have one act.
+    /// What it does there: a command's name, `read`, `why`, `list`, `make`, `runner-` and the name of a call that a pool's runner (of a pool) makes, or, of a turn host's, `card`, `report`, `end` or the name of a command that its turn sends, `end` again of a token, or `receive`. No two rows of a collection have one act.
     pub act: &'static str,
     /// Where a router mounts it, which the endpoints of a card's commands share, and those of a turn's.
     pub address: Address,
@@ -109,6 +111,7 @@ impl Display for Address {
             Method::Get => "GET",
             Method::Post => "POST",
             Method::Put => "PUT",
+            Method::Delete => "DELETE",
         };
         write!(formatter, "{method} {}", self.path)
     }
@@ -123,6 +126,8 @@ pub enum Method {
     Post,
     /// `PUT`: it writes the object that its path names.
     Put,
+    /// `DELETE`: it ends what its path names.
+    Delete,
 }
 
 /// What a caller needs to call an endpoint: each permission that it asks whatever its caller sends, or to be the one sort of caller that sends it, or, for who they are themselves, nothing but a credential that opens it. Each command is judged by it, and so is each write of an object, and each read but a caller's of themselves, the feed's line by line: access's page says what else judges who may act. By which credentials a caller may show who they are is said beside it, as [`Endpoint::opened_by`]; the one that a forge calls takes none.
@@ -135,6 +140,8 @@ pub enum Asks {
         /// Those that are asked after it.
         also: &'static [Permission],
     },
+    /// Nothing for what is the caller's own, and this permission for anything else. A caller who lacks it reaches what is their own alone, and is told the same of another's as of what is not there.
+    OwnOr(Permission),
     /// No permission: a connector alone sends it, for the person whom it reached, or the platform.
     Connector,
     /// No permission: a pool's runner (of a pool) alone sends it, and shows the token of the pool that its path names.
@@ -156,13 +163,14 @@ impl Asks {
         }
     }
 
-    /// Returns the permissions that are asked, in the order in which they are; none where who calls is known by something else.
+    /// Returns the permissions that are asked, in the order in which they are, that of [`OwnOr`](Self::OwnOr) among them; none where who calls is known by something else.
     #[must_use]
     pub fn permissions(self) -> Vec<Permission> {
         match self {
             Self::Permissions { first, also } => {
                 [first].into_iter().chain(also.iter().copied()).collect()
             }
+            Self::OwnOr(permission) => vec![permission],
             Self::Connector | Self::Pool | Self::Attempt | Self::Themselves | Self::Signature => {
                 Vec::new()
             }

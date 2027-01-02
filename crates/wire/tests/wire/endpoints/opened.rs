@@ -73,6 +73,7 @@ fn an_endpoint_answers_by_its_act_but_for_those_named_here() {
             ("repositories.read", "repository"),
             ("policy.read", "policy"),
             ("state.read", "state"),
+            ("tokens.list", "tokens"),
             ("pools.runner-register", "register"),
             ("pools.runner-claim", "claim"),
             ("pools.runner-return", "return"),

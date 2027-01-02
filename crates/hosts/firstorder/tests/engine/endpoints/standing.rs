@@ -5,7 +5,7 @@ use std::future::{pending, ready};
 use std::net::SocketAddr;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use access_domain::TokenType;
+use access_domain::{TokenEnding, TokenType};
 use flow_api::endpoints;
 use flow_application::{Failure, NoBearer, PoolCalls, Proving, Token};
 use serde_json::{Value, json};
@@ -16,13 +16,18 @@ use wire::flow::{
 };
 use wire::object::Id;
 
-use crate::asking::{served, token};
+use crate::asking::{served, time, token};
 
 /// The pools whose live tokens the stand-in keeps, each with the byte that its token is made of.
 const KEPT: [(&str, u8); 3] = [("main", 1), ("other", 2), ("gone", 3)];
 
 /// The byte that `main`'s ended token is made of.
 const ENDED: u8 = 4;
+
+/// Returns why whoever shows that token is nobody: it was ended before its time.
+fn over() -> NoBearer {
+    NoBearer::Ended(TokenEnding::EndedSooner(time("2027-01-01T00:30:00Z")))
+}
 
 /// A text of the form that an issuer signs, which proves `local`'s pool `main`.
 pub(crate) const SIGNED: &str = "signed.for.main";
@@ -58,6 +63,8 @@ pub(crate) enum Does {
     KnowsNobody(Failure),
     /// It panics, with the marked words.
     Panics,
+    /// It finds that the pool's token that a `claim` showed has ended since, and answers any other call.
+    Ends,
     /// It never ends, and says when it is given up.
     Waits,
 }
@@ -97,7 +104,7 @@ impl Standing {
             return Ok(None);
         }
         match &self.does {
-            Does::Answers => Ok(Some(answer)),
+            Does::Answers | Does::Ends => Ok(Some(answer)),
             Does::Fails(failure) | Does::KnowsNobody(failure) => Err(failure.clone()),
             Does::Panics => panic!("{WORDS}"),
             Does::Waits => {
@@ -122,7 +129,7 @@ impl PoolCalls for Standing {
         ready(match (&self.does, own) {
             (Does::KnowsNobody(failure), _) => Err(failure.clone()),
             (_, Some((pool, _))) => Ok(Ok(pool.parse().unwrap())),
-            (_, None) if is(ENDED) => Ok(Err(NoBearer::Ended)),
+            (_, None) if is(ENDED) => Ok(Err(over())),
             (_, None) => Ok(Err(NoBearer::Unknown)),
         })
     }
@@ -137,11 +144,13 @@ impl PoolCalls for Standing {
         let mains = (org.to_string().as_str(), id.as_str()) == ("local", "main");
         ready(match &self.does {
             Does::KnowsNobody(failure) => Err(failure.clone()),
-            Does::Answers | Does::Fails(_) | Does::Panics | Does::Waits => Ok(match shown {
-                SIGNED if mains => Proving::Proven,
-                WHILE_AWAY => Proving::Away,
-                _ => Proving::Refused,
-            }),
+            Does::Answers | Does::Fails(_) | Does::Panics | Does::Ends | Does::Waits => {
+                Ok(match shown {
+                    SIGNED if mains => Proving::Proven,
+                    WHILE_AWAY => Proving::Away,
+                    _ => Proving::Refused,
+                })
+            }
         })
     }
 
@@ -150,13 +159,22 @@ impl PoolCalls for Standing {
         self.played("register", id, json!(call), taken).await
     }
 
-    async fn claim(&self, id: &Id, call: &ClaimCall) -> Result<Option<ClaimAnswer>, Failure> {
+    async fn claim(
+        &self,
+        id: &Id,
+        shown: Option<&Token>,
+        call: &ClaimCall,
+    ) -> Result<Result<Option<ClaimAnswer>, NoBearer>, Failure> {
+        if let (Does::Ends, Some(shown)) = (&self.does, shown) {
+            assert_eq!(shown.written(), self::shown("main"));
+            return Ok(Err(over()));
+        }
         let removes = ClaimAnswer::Claims(Claims {
             claims: Vec::new(),
             stopped: call.attempts.clone().unwrap_or_default(),
             lapsed: Vec::new(),
         });
-        self.played("claim", id, json!(call), removes).await
+        self.played("claim", id, json!(call), removes).await.map(Ok)
     }
 
     async fn take_return(
