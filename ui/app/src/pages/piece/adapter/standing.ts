@@ -18,7 +18,7 @@ import type { Asking, Standing, Whose } from "../port.ts";
 import { type PieceRead, textOf } from "./read.ts";
 
 /** Returns whether a card waits for a person's yes. Until it has one it ends by a decline, and the server refuses to close it as not planned. */
-export function waitsForYes({ role }: CardView): boolean {
+export function waitsForYes({ role }: Pick<CardView, "role">): boolean {
   const roles: readonly KnownRole[] = ["intake", "waiting_for_yes"];
   return roles.some((known) => known === role);
 }

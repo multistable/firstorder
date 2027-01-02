@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// Which acts a piece takes as it stands, which of them answer what it asks, and what a yes to it is to.
-import type { CardView } from "firstorder/contracts/card-view";
+// Which acts a piece takes as it stands, which of them answer what it asks, what it is owed still, and what a yes to
+// it is to.
+import type { KnownRole } from "firstorder/contracts/card-view";
 import type { KnownStateCode } from "firstorder/contracts/card-why";
+import type { FeedItem } from "firstorder/contracts/feed";
 
 import { revisionOf } from "../../../shell/server/calls.ts";
 import type { AskedAt, AskedIn } from "../../../shell/server/rows.ts";
 import type { Acts, Asking } from "../port.ts";
-import type { PieceRead } from "./read.ts";
+import { type PieceRead, textOf } from "./read.ts";
 import { waitsForYes } from "./standing.ts";
 
 /** The acts that a command is sent for: not the two that the page offers and does not call yet. */
@@ -53,13 +55,50 @@ export function answersOf({ asks, why }: PieceRead, ask: Asking | undefined): re
   }
 }
 
-/** Returns what a yes to a card is to, as the card was read. */
-function stands(card: CardView): AskedAt {
-  return { card: card.id, revision: card.revision, brief: revisionOf(card) };
+/** Whether a card that leaves a role which waits for a yes has one then, by the role that it goes into. Into any other it goes as it was. */
+const LEAVES: ReadonlyMap<string | undefined, boolean> = new Map<KnownRole, boolean>([
+  ["waiting_to_start", true],
+  ["dropped", false],
+]);
+
+/** Returns whether a line of a card's gives it a yes or a no, and nothing of one that gives neither. A move is either, whoever made it: a person's says it, and the program's follows what was said; and the one that withdraws a card, which says neither, closes it. */
+function isYes(line: FeedItem): boolean | undefined {
+  switch (line.kind) {
+    case "card.accepted":
+      return true;
+    case "card.declined":
+      return false;
+    case "card.moved":
+      return waitsForYes({ role: textOf(line, "from") ?? "" })
+        ? LEAVES.get(textOf(line, "to"))
+        : undefined;
+    default:
+      return undefined;
+  }
 }
 
-/** Returns what the page's yes is to as the card was read, by the place where the page takes it: the ask for it, or the head. Nothing where it takes none, so that what its reader is shown begins as the yes comes to be offered. */
-export function yesOf(read: PieceRead, ask: Asking | undefined): AskedIn {
+/** Returns what a piece is owed still, by the places where its page takes that: at the head its yes, while it is open and has none; and at each open ask the answer, whichever of them the page draws. */
+export function owedTo({ card, asks, lines }: PieceRead): readonly string[] {
+  const hasYes = lines.flatMap((line) => isYes(line) ?? []).at(-1) === true;
+  const yes = card.closed === undefined && !hasYes ? ["head"] : [];
+  return [...yes, ...asks.map(({ ask }) => `ask ${ask}`)];
+}
+
+/**
+ * Returns what the page's yes is to: what its reader was first `shown`, or nothing where the page takes no yes. What
+ * they are shown begins as the page first offers the yes at a place, the ask for it or the head, and stays while that
+ * is owed there. The server's code says for a while that a piece waits for something else, as its news gathers or it
+ * is paused, and that is when its brief may be written anew.
+ */
+export function yesOf(
+  read: PieceRead,
+  ask: Asking | undefined,
+  shown: (read: AskedIn, owed: AskedIn) => AskedIn,
+): AskedAt | undefined {
+  const { card } = read;
   const at = ask === undefined ? "head" : `ask ${ask.ask}`;
-  return new Map(answersOf(read, ask).includes("accept") ? [[at, stands(read.card)]] : []);
+  const now = { card: card.id, revision: card.revision, brief: revisionOf(card) };
+  const offered = answersOf(read, ask).includes("accept") ? [at] : [];
+  const as = (places: readonly string[]): AskedIn => new Map(places.map((one) => [one, now]));
+  return shown(as(offered), as(owedTo(read))).get(at);
 }

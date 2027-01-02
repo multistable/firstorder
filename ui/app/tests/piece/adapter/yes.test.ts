@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // What becomes of a yes and of an answer that a reader gives on the page of a piece, over the page as the app mounts
 // it, by a server that answers in the test and a clock of the test's: that a yes is to what they were first shown, by
-// each way in; that an answer is done once a reading holds it, and not before; and that nothing is left of an act whose
-// answer was lost, once the piece takes it no more.
+// each way in and whatever the piece waited for since; that an answer is done once a reading holds it, and not before;
+// and that an act whose answer was lost stays said until the piece has what it was to give, and no longer.
 import type { CardView } from "firstorder/contracts/card-view";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test } from "vitest";
@@ -14,6 +14,8 @@ import {
   CLOSED,
   CREATED,
   IN_LINE,
+  line,
+  PEOPLE,
   reading,
   REFUSED,
   STOPPED,
@@ -24,7 +26,7 @@ import { does } from "../../helpers/hook.ts";
 import { partsAs, wordsOf } from "../../helpers/markup.ts";
 import { type Mounted, mounted } from "../../helpers/mounted.ts";
 import { gone, stands } from "../../helpers/open.ts";
-import { write } from "../../helpers/presses.ts";
+import { pressesOf, write } from "../../helpers/presses.ts";
 
 beforeEach(() => {
   stands();
@@ -34,9 +36,11 @@ afterEach(() => {
   gone();
 });
 
-/** What the server says of a card that waits for a yes to its brief, and of one that was let go on with none. */
+/** What the server says of a card that waits for a yes to its brief, of one that was let go on with none, of one that has its yes, and of one that is closed. */
 const AWAITS: Why = { code: "awaits_yes", says: "The card waits for a yes to its brief." };
 const NONE: Why = { code: "no_yes", says: "The card was let go on with no yes to its brief." };
+const HAS: Why = { code: "has_its_yes", says: "The card has its yes." };
+const SHUT: Why = { code: "closed", says: "The card is closed." };
 
 /** The ask for that yes, and a question; and the card with each. */
 const RIGHT = ask("k-3", "acceptance", "It is small.");
@@ -66,32 +70,116 @@ function but(command: string, answer: ReturnType<Answers>, others: Answers): Ans
   return (one) => (one.to.endsWith(`/${command}`) ? answer : others(one));
 }
 
-/** Each place where a yes to the brief is given: the card that has it there, and what the server says of that. */
-const WAYS: readonly (readonly [string, CardView, Why])[] = [
-  ["the ask for it", { ...WANTED, asks: [RIGHT] }, AWAITS],
-  ["the head, of a piece that waits for one", WANTED, AWAITS],
-  ["the head, of a piece that was let go on with none", { ...CARD, role: "working" }, NONE],
+/** Returns what answers every command so, and each reading as `others` do. */
+function commanded(answer: ReturnType<Answers>, others: Answers): Answers {
+  return (one) => (one.key === null ? others(one) : answer);
+}
+
+/** What the server tells of a card: the card, what that waits for, and the lines about it where there are more than the one that made it. */
+interface Told {
+  readonly card: CardView;
+  readonly why: Why;
+  readonly lines?: readonly ReturnType<typeof line>[];
+}
+
+/** A page that was mounted; what has its server tell this of its card from then on; and what has the page read again by itself besides. */
+type Follows = Mounted & {
+  readonly tells: (told: Told) => void;
+  readonly next: (told: Told) => Promise<void>;
+};
+
+/** Mounts the page of a card of which the server tells this, and answers a command so where that is given. */
+async function follows(
+  first: Told,
+  answers = (others: Answers): Answers => others,
+): Promise<Follows> {
+  let told = first;
+  const others: Answers = (one) => {
+    const { card, why, lines = [CREATED] } = told;
+    return reading(card, lines, { why })(one);
+  };
+  const page = await mounted(answers(others));
+  const tells = (by: Told): void => {
+    told = by;
+  };
+  const next = async (by: Told): Promise<void> => {
+    tells(by);
+    await page.reads();
+  };
+  return { ...page, tells, next };
+}
+
+/** Returns whether a page has an Accept that can be pressed. */
+function takesYes({ now }: Mounted): boolean {
+  return pressesOf(now()).includes("Accept");
+}
+
+/** What is told of a piece that waits for a yes, and then of it while it waits for something else: its news gathers, an agent works at it, and somebody paused it. */
+const FIRST: Told = { card: WANTED, why: AWAITS };
+const GATHERS: Told = {
+  card: { ...WANTED, revision: 5 },
+  why: { code: "gathering", says: "The card's news gathers." },
+};
+const WORKS: Told = {
+  card: { ...WANTED, revision: 5 },
+  why: { code: "at_work", says: "An agent works on the card." },
+};
+const PAUSED: Told = {
+  card: { ...WANTED, revision: 5, paused: STOPPED.paused },
+  why: { code: "paused", says: "The card is paused." },
+};
+
+/** What is told of it while a question is asked first, which the page draws in the place of the ask for the yes. */
+const ASKED: Told = {
+  card: { ...WANTED, revision: 5, asks: [WHEN, RIGHT] },
+  why: { code: "asked", says: "An ask on the card is open." },
+};
+
+/** Each way in which a yes to the brief is given: what is told of the card that has it there, and of it meanwhile, until that is told again. */
+const WAYS: readonly (readonly [string, Told, readonly Told[]])[] = [
+  ["the ask for it", { card: { ...WANTED, asks: [RIGHT] }, why: AWAITS }, []],
+  [
+    "the ask for it, in whose place a question stood",
+    { card: { ...WANTED, asks: [RIGHT] }, why: AWAITS },
+    [ASKED],
+  ],
+  ["the head, of a piece whose brief an agent wrote anew", FIRST, [GATHERS, WORKS]],
+  ["the head, of a piece that was paused and let go on", FIRST, [PAUSED]],
+  [
+    "the head, of a piece that was let go on with none",
+    { card: { ...CARD, role: "working" }, why: NONE },
+    [WORKS],
+  ],
 ];
 
+/** The brief as it was written anew. */
+const ANEW = { comment: "m-brief", revision: 5, at: "2026-12-10T09:20:00Z" };
+
 /**
- * A yes is to the piece and its brief as its reader was first shown them, and never to what was written since.
+ * A yes is to the piece and its brief as its reader was first shown them, and never to what was written since, also
+ * where the page took no yes for a while.
  *
- * Scenario: a piece is opened whose card is at revision 4, and its brief at 3. Somebody writes the brief anew, so that
- * they are at 6 and 5, and the page is read again by itself. The reader accepts; reads it again, by the press that the
- * page then has; and accepts.
+ * Scenario: a piece is opened whose card is at revision 4, and its brief at 3, and the page is read again by itself as
+ * the piece waits for something else. Somebody writes the brief anew, so that they are at 6 and 5, and the piece waits
+ * for its yes as it did. The reader accepts; reads it again, by the press that the page then has; and accepts.
  *
  * Expected behavior:
+ * - the page has Accept as it is opened, and none while the piece waits for something else;
  * - the first yes names 4 and 3, and is refused in the server's words;
  * - the second names 6 and 5, which they looked at.
  */
-test.for(WAYS)("a yes is to what its reader was first shown, by %s", async ([, first, why]) => {
-  let card = first;
-  const page = await mounted((one) => reading(card, [CREATED], { why })(one));
-  const brief = { comment: "m-brief", revision: 5, at: "2026-12-10T09:20:00Z" };
-  card = { ...first, revision: 6, brief };
-  await page.reads();
+test.for(WAYS)("a yes is to what its reader was first shown, by %s", async ([, first, others]) => {
+  const page = await follows(first);
+  const offers = [takesYes(page)];
+  for (const told of others) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- each reading follows the one before it
+    await page.next(told);
+    offers.push(takesYes(page));
+  }
+  await page.next({ ...first, card: { ...first.card, revision: 6, brief: ANEW } });
   await page.takes("Accept");
 
+  expect(offers).toEqual([true, ...others.map(() => false)]);
   expect(sent(page)).toEqual([["accept?expect=4", { brief_revision: 3 }]]);
   expect(wordsOf(page.now())).toContain("The card is at revision 6, and the command expected 4.");
 
@@ -107,10 +195,42 @@ test.for(WAYS)("a yes is to what its reader was first shown, by %s", async ([, f
 });
 
 /**
- * A comment of the reader's own moves their yes over its own line, and over no other.
+ * A yes that its reader has read again, as the piece waits for something else by then, is to what that reading shows.
  *
- * Scenario: a piece waits for a yes, at revision 4. The reader writes a comment, which leaves it at 5; and on a second
- * page at 6, since somebody else wrote before it. The page is read again, and they accept.
+ * Scenario: a piece waits for a yes at revision 4, and then at 6, with its brief at 5. The reader accepts, which is
+ * refused, and reads it again; by then its news gathers. Somebody writes the brief anew once more, so that the piece
+ * waits for a yes at 8, with its brief at 7, and the reader accepts.
+ *
+ * Expected behavior:
+ * - the second yes names 6 and 5, which the page showed them as they looked again, and is refused.
+ */
+test("a yes that is read again while the page takes none is to what that shows", async () => {
+  const card = { ...WANTED, revision: 6, brief: ANEW };
+  const page = await follows(FIRST);
+  await page.next({ card, why: AWAITS });
+  await page.takes("Accept");
+  page.tells({ card, why: GATHERS.why });
+  await page.takes("Read it again");
+  await page.reads();
+  await page.next({
+    card: { ...card, revision: 8, brief: { ...ANEW, revision: 7 } },
+    why: AWAITS,
+  });
+  await page.takes("Accept");
+
+  expect(sent(page)).toEqual([
+    ["accept?expect=4", { brief_revision: 3 }],
+    ["accept?expect=6", { brief_revision: 5 }],
+  ]);
+  expect(refusals(page)).toBe(1);
+});
+
+/**
+ * A comment of the reader's own moves their yes over its own line, and over no other, also while the page takes none.
+ *
+ * Scenario: a piece waits for a yes, at revision 4, and then its news gathers. The reader writes a comment, which
+ * leaves it at 5; and on a second page at 6, since somebody else wrote before it. The piece waits for its yes again,
+ * and they accept.
  *
  * Expected behavior:
  * - where nobody else wrote the yes names 5, and is done;
@@ -120,19 +240,58 @@ test.for([
   ["is done where nobody else wrote", 5, "accept?expect=5", 0],
   ["is refused where somebody else wrote before it", 6, "accept?expect=4", 1],
 ] as const)("a yes after a comment of the reader's own %s", async ([, leaves, yes, refused]) => {
-  let card = WANTED;
-  const others: Answers = (one) => reading(card, [CREATED], { why: AWAITS })(one);
-  const page = await mounted(but("comment", wrote(leaves, [40]), others));
+  const page = await follows(FIRST, (others) => but("comment", wrote(leaves, [40]), others));
+  await page.next({ ...GATHERS, card: WANTED });
   await does(() => {
     write(page.now(), "Mind the lag");
   });
   await page.takes("Send");
-  card = { ...card, revision: leaves };
-  await page.reads();
+  await page.next({ ...FIRST, card: { ...WANTED, revision: leaves } });
   await page.takes("Accept");
 
   expect(sent(page).map(([to]) => to)).toEqual(["comment", yes]);
   expect(refusals(page)).toBe(refused);
+});
+
+/** The lines of a yes to a card, and of a no: by the act for each, and by a move that means it. */
+const ACCEPTED = line(2, PEOPLE.jun, "card.accepted", { brief_revision: 3 });
+const DECLINED = line(3, PEOPLE.jun, "card.declined", { reason: "It is too large." });
+const ONWARD = { from: "waiting_for_yes", to: "waiting_to_start" };
+const MOVED_ON = line(2, PEOPLE.jun, "card.moved", ONWARD);
+const DROPPED = line(3, PEOPLE.jun, "card.moved", { ...ONWARD, to: "dropped" });
+
+/** What ends that a piece waits for the yes which its reader was asked for, and what is told of it then; and the lines about it once it waits for another. */
+const ENDS: readonly (readonly [string, Told, readonly ReturnType<typeof line>[]])[] = [
+  [
+    "was accepted and then declined",
+    { card: CARD, why: HAS, lines: [CREATED, ACCEPTED] },
+    [CREATED, ACCEPTED, DECLINED],
+  ],
+  [
+    "was moved on and then dropped",
+    { card: CARD, why: HAS, lines: [CREATED, MOVED_ON] },
+    [CREATED, MOVED_ON, DROPPED],
+  ],
+  ["was closed and then opened", { card: { ...WANTED, ...CLOSED }, why: SHUT }, [CREATED]],
+];
+
+/**
+ * A yes that a piece waits for after it had one, or after it was closed, is to what stands there as it comes to.
+ *
+ * Scenario: a piece waits for a yes, at revision 4. It has one, or is closed, and the page is read again. Then it has
+ * none any more, or is open, and waits for a yes at revision 7, with its brief at 5. The reader accepts.
+ *
+ * Expected behavior:
+ * - the yes names 7 and 5, which the page shows by then, and is done.
+ */
+test.for(ENDS)("a piece that %s is accepted as it then stands", async ([, over, lines]) => {
+  const page = await follows(FIRST);
+  await page.next(over);
+  await page.next({ card: { ...WANTED, revision: 7, brief: ANEW }, why: AWAITS, lines });
+  await page.takes("Accept");
+
+  expect(sent(page)).toEqual([["accept?expect=7", { brief_revision: 5 }]]);
+  expect(refusals(page)).toBe(0);
 });
 
 /**
@@ -214,10 +373,12 @@ async function left(
   [before, after]: readonly [CardView, CardView],
 ): Promise<number[]> {
   let card = before;
-  const page = await mounted((one) => {
-    const why = card.role === "waiting_for_yes" ? AWAITS : IN_LINE;
-    return one.key === null ? reading(card, [CREATED], { why })(one) : ends;
-  });
+  const others: Answers = (one) => {
+    const [why, lines] =
+      card.role === "waiting_for_yes" ? [AWAITS, [CREATED]] : [IN_LINE, [CREATED, ACCEPTED]];
+    return reading(card, lines, { why })(one);
+  };
+  const page = await mounted(commanded(ends, others));
   for (const word of presses) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- a press is taken on the page that the one before it left
     await page.takes(word);
@@ -255,4 +416,65 @@ test.for(LOST)("nothing is left of %s once it was written", async ([, presses, .
     [1, 0],
     [1, 1],
   ]);
+});
+
+/** What an act that no answer came to was to give, which the piece is owed still while the page does not take it: the press, what is told of the piece as it is taken, then, and once it has that; and the act's name. */
+const OWED: readonly (readonly [string, string, readonly [Told, Told, Told], string])[] = [
+  [
+    "a yes, while the piece waits for something else",
+    "Accept",
+    [FIRST, GATHERS, { card: CARD, why: HAS, lines: [CREATED, ACCEPTED] }],
+    "accept",
+  ],
+  [
+    "a yes that was given in its ask, once nobody asks for it",
+    "Accept",
+    [
+      { card: { ...WANTED, asks: [RIGHT] }, why: AWAITS },
+      GATHERS,
+      { card: CARD, why: HAS, lines: [CREATED, ACCEPTED] },
+    ],
+    "accept",
+  ],
+  [
+    "a yes, until the piece is closed",
+    "Accept",
+    [FIRST, GATHERS, { card: { ...WANTED, ...CLOSED }, why: SHUT }],
+    "accept",
+  ],
+  [
+    "an answer, while another question stands before its ask",
+    "At night",
+    [
+      { card: ASKS, why: ASKED.why },
+      { card: { ...ASKS, asks: [ask("k-1", "question", "Which name?"), WHEN] }, why: ASKED.why },
+      { card: { ...ASKS, asks: [ask("k-1", "question", "Which name?")] }, why: ASKED.why },
+    ],
+    "At night",
+  ],
+];
+
+/**
+ * A yes or an answer that was lost stays said for as long as the piece is owed it.
+ *
+ * Scenario: the reader accepts a piece, or answers its question, and nothing answers. The page is read again, and takes
+ * that act no more, though the piece has no yes, or the question is open still. Then the piece has its yes, or is
+ * closed, or the question is answered, and the page is read once more.
+ *
+ * Expected behavior:
+ * - until then the page says that nothing answered: where the act was taken first, and then under the head, with the
+ *   act's name;
+ * - after that it says nothing of it.
+ */
+test.for(OWED)("what became of %s stays said", async ([, press, [first, then, over], act]) => {
+  const page = await follows(first, (others) => commanded("nothing", others));
+  await page.takes(press);
+  const stood = refusals(page);
+  await page.next(then);
+  const under = partsAs(page.now(), "k-problem").flat();
+  await page.next(over);
+
+  expect(stood).toBe(1);
+  expect(under).toEqual(expect.arrayContaining(['"Nothing answered the call."', `"act: ${act}"`]));
+  expect(refusals(page)).toBe(0);
 });

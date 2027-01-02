@@ -8,8 +8,8 @@ import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { Displaced, RefusedAt } from "../../shell/holding.tsx";
 import { withKeys } from "../../shell/keys.ts";
 import { dated, joined, listed } from "../../shell/when.ts";
-import { HeadActs } from "./acts/head.tsx";
-import { type Drawn, namedIn, placesOf } from "./drawn.ts";
+import { HeadActs, isGiven } from "./acts/head.tsx";
+import { type ActPlace, type Drawn, namedIn, placesOf } from "./drawn.ts";
 import { named } from "./words.ts";
 import { AtWork } from "./working/at-work.tsx";
 
@@ -60,9 +60,17 @@ function Stands({ port }: Pick<Drawn, "port">): ReactNode {
   }
 }
 
+/** Returns the places at which a refusal is said by what stands there. The head is none of them for a yes that was refused there while the piece takes none there now: that is told as what became of an act whose place is gone, by its name. */
+function saidAt(drawn: Drawn): readonly ActPlace[] {
+  const act = drawn.holding.refusal.get("head")?.act;
+  const isGone = act === "accept" && !isGiven(drawn, "head", act);
+  return placesOf(drawn).filter((at) => at !== "head" || !isGone);
+}
+
 /** The head of the page. */
 export function Head({ port, width, holding }: Drawn): ReactElement {
   const { key, title, within } = port.piece;
+  const places = saidAt({ port, width, holding });
   return (
     <header className="col">
       <Where within={within} piece={key} />
@@ -71,8 +79,8 @@ export function Head({ port, width, holding }: Drawn): ReactElement {
         <HeadActs port={port} width={width} holding={holding} />
       </div>
       <Stands port={port} />
-      <RefusedAt at="head" refusal={holding.refusal} />
-      <Displaced places={placesOf({ port, holding })} holding={holding} />
+      {places.includes("head") ? <RefusedAt at="head" refusal={holding.refusal} /> : null}
+      <Displaced places={places} holding={holding} />
     </header>
   );
 }

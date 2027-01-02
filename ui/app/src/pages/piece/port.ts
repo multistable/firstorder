@@ -16,6 +16,8 @@ export interface PiecePort extends FramePort {
   readonly acts: Partial<Acts>;
   /** The ids of the comments on the piece, where they are known. By its own the page tells that a comment was written whose answer was lost. */
   readonly comments?: readonly string[];
+  /** What the piece is owed still, where that is known, by the places where the page takes it: `head` for the yes of one that is open and has none, and `ask` with the id of each open ask, whether the page draws that now or not. Until then what became of an act that was to give it stays said, where no answer came to that. */
+  readonly owed?: readonly string[];
 }
 
 /** The page's port where it has no piece to draw: it was not read yet, or the server refused it, as one that is not there. */

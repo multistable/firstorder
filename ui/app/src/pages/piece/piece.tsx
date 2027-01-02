@@ -25,12 +25,17 @@ export function Without({ port }: { readonly port: NoPiece }): ReactNode {
   return isAway(port) ? null : <Paragraph quiet>Reading</Paragraph>;
 }
 
-/** Takes away the refusal of each act that no answer came to, where the piece takes that act no more: it was written, or is moot. A refusal with no key is the server's no, and stays; and a comment's words are done by the reading that shows them. */
+/** Returns whether a piece is owed still what an act was to give at a place: the answer there, while its ask is open; and the yes, wherever it was given, while the piece has none. */
+function isOwed({ owed = [] }: PiecePort, at: ActPlace, act: string): boolean {
+  return (at !== "head" && owed.includes(at)) || (act === "accept" && owed.includes("head"));
+}
+
+/** Takes away the refusal of each act that no answer came to, where the piece takes that act no more and is not owed what it was to give: it was written, or is moot. A refusal with no key is the server's no, and stays; and a comment's words are done by the reading that shows them. */
 function forgets(drawn: Drawn): void {
   const { port, holding } = drawn;
   for (const [at, { act, refused }] of holding.refusal) {
     const isLost = refused.key !== undefined && port.comments?.includes(refused.key) !== true;
-    if (isLost && !isGiven(drawn, at, act)) {
+    if (isLost && !isGiven(drawn, at, act) && !isOwed(port, at, act)) {
       holding.change({}, at);
     }
   }

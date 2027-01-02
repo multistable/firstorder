@@ -18,10 +18,11 @@ export type AskedIn = ReadonlyMap<string, AskedAt>;
  * Keeps what the reader was asked about in each row of a page, for as long as the page is theirs: a yes is to
  * what stood there as they were asked. A page that is read again by itself draws the same row, whatever was
  * written about its card meanwhile, so a yes that took up the revision of the last reading would be to what they
- * never saw. The row takes another in two cases alone. Where the reader asked to read it again, it takes what the
- * reading after that gives. Where an act of their own on its card was written, it moves over the lines that this
- * wrote, and over no other: one before which somebody else wrote stays where its reader was shown it, and the server
- * refuses a yes that is sent from there.
+ * never saw. A row begins as the page first offers its yes, and stays for as long as that yes is owed, through each
+ * reading at which the page offers none too, as while an agent writes the brief anew. Until then it takes another in
+ * two cases alone. Where the reader asked to read it again, it takes what the reading after that gives. Where an act
+ * of their own on its card was written, it moves over the lines that this wrote, and over no other: one before which
+ * somebody else wrote stays where its reader was shown it, and the server refuses a yes that is sent from there.
  */
 export class Rows {
   #rows: AskedIn = new Map();
@@ -56,12 +57,13 @@ export class Rows {
     );
   }
 
-  /** Begins a reading, and returns what takes the rows once they were read, and gives each with what the reader was asked about. A row that they ask to read again after the reading began is left for the next. */
-  readonly reading = (): ((read: AskedIn) => AskedIn) => {
+  /** Begins a reading, and returns what takes the rows once they were read, and gives each with what the reader was asked about: each that was `read`, and, of those that the page offers no yes in now and whose yes is `owed` still, each that began before. A row that they ask to read again after the reading began is left for the next. */
+  readonly reading = (): ((read: AskedIn, owed?: AskedIn) => AskedIn) => {
     const again = new Set(this.#again);
-    return (read) => {
+    return (read, owed = new Map()) => {
+      const begun = [...owed].filter(([name]) => this.#rows.has(name));
       this.#rows = new Map(
-        [...read].map(([name, at]) => {
+        [...begun, ...read].map(([name, at]) => {
           const before = again.has(name) ? undefined : this.#rows.get(name);
           return [name, { ...at, ...before, brief: before?.brief ?? at.brief }];
         }),

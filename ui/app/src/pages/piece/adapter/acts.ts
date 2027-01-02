@@ -11,27 +11,27 @@ import type { AskedIn } from "../../../shell/server/rows.ts";
 import type { Acts, Asking, PiecePort } from "../port.ts";
 import type { PieceRead } from "./read.ts";
 import { pausedAs } from "./refused.ts";
-import { answersOf, type Sent, takenBy, yesOf } from "./taken.ts";
+import { answersOf, owedTo, type Sent, takenBy, yesOf } from "./taken.ts";
 
-/** What the acts are sent for: the organisation, and the zone of its instants; the ask that the page draws; and what gives, for what its yes is to by this reading, what the reader was first shown. */
+/** What the acts are sent for: the organisation, and the zone of its instants; the ask that the page draws; and what gives, for what its yes is to by this reading and what is owed still, what the reader was first shown. */
 interface Page extends Pick<PiecePort, "zone"> {
   readonly org: string;
   readonly ask: Asking | undefined;
-  readonly shown: (read: AskedIn) => AskedIn;
+  readonly shown: (read: AskedIn, owed: AskedIn) => AskedIn;
 }
 
-/** Returns the acts on a card as it was read for a page, each sent by the page's one sender, and whether the reader may take each: those that it takes as it stands, and those that answer its ask. */
+/** Returns the acts on a card as it was read for a page, each sent by the page's one sender, and whether the reader may take each: those that it takes as it stands, and those that answer its ask; and what the piece is owed still. */
 export function actsOf(
   credentials: Credentials,
   { org, zone, ask, shown }: Page,
   read: PieceRead,
   send: Send,
-): Pick<PiecePort, "acts" | "may"> {
+): Pick<PiecePort, "acts" | "may" | "owed"> {
   const { card, names } = read;
   const { role, holds = [], answers = [] } = card.may ?? {};
   const held = (permission: KnownPermission): boolean => holds.includes(permission);
   const isAsked = ask !== undefined && answers.includes(ask.ask);
-  const [yes] = shown(yesOf(read, ask)).values();
+  const yes = yesOf(read, ask, shown);
   const to = { org, card: card.id, revision: card.revision };
   const { answer, accept, takeOver } = actsOn(credentials, to, send);
   const has = (id: string): boolean => card.comments.some(({ comment: one }) => one === id);
@@ -77,5 +77,6 @@ export function actsOf(
   return {
     acts: Object.fromEntries(given.map((act) => [act, every[act][1]])),
     may: { role, holds: Object.fromEntries(given.map((act) => [act, every[act][0]])) },
+    owed: owedTo(read),
   };
 }

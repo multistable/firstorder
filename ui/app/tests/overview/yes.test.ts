@@ -99,6 +99,26 @@ test("a sign-off names the revision at which its row first came", async () => {
 });
 
 /**
+ * A row that went from the page begins anew as it comes back.
+ *
+ * Scenario: a sign-off waits while its card is at revision 49. Somebody else gives it, and the page is read again by
+ * itself with nothing that waits. A patch comes in, so that a sign-off waits once more, at 51, and the reader signs off.
+ *
+ * Expected behavior:
+ * - the sign-off names 51, at which the row came the second time, and is done.
+ */
+test("a sign-off that went from the page is of what stood there as it came back", async () => {
+  const { ticks, sent } = await opened();
+  await ticks(at(49));
+  await ticks({ asks: [] });
+  const { acts } = await ticks(at(51));
+  const done = await acts.signOff("9");
+
+  expect(done).toBe("done");
+  expect(sent().map(([to]) => to)).toEqual([expecting(51)]);
+});
+
+/**
  * An acceptance is of the brief that stood there when the reader was asked, and not of one that was written since.
  *
  * Scenario: an acceptance waits while the brief is at revision 3. It is written anew, which ends no ask, and the page
