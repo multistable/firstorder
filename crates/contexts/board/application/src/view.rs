@@ -211,6 +211,8 @@ fn viewed(card: Card, judging: &Judging, reader: Reader) -> Result<CardView, Box
         closed: card.closed.map(|closed| published::ClosedView {
             at: closed.stop.at,
             how: closed.how,
+            by: Some(closed.stop.by),
+            via: Some(closed.stop.via),
         }),
         pieces: card.pieces,
         tags: card.tags.into_values().collect(),

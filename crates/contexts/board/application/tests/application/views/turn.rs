@@ -13,8 +13,9 @@ use serde_json::{Value, json};
 use wire::Sample;
 use wire::access::{Caller, Kind, Role, Surface, Turn};
 use wire::board::{
-    ActorId, Addressee, Answer, Ask, AskAnswered, AskId, AskPut, AskWithdrawn, Assign, Command,
-    Comment, CommentAdded, NoteAdded, OnCard, Part, Pause, Take, TurnCard, Via, WithdrawAsk,
+    ActorId, Addressee, Answer, Ask, AskAnswered, AskId, AskPut, AskWithdrawn, Assign, Close,
+    Closing, Command, Comment, CommentAdded, NoteAdded, OnCard, Part, Pause, Take, TurnCard, Via,
+    WithdrawAsk,
 };
 use wire::log::Event;
 
@@ -38,6 +39,9 @@ const PAUSER: ActorId = ActorId::numbered(0xe005);
 
 /// An engineer who pauses it as well, and is nobody to it else.
 const SECOND_PAUSER: ActorId = ActorId::numbered(0xe006);
+
+/// An engineer who closes it, and is nobody to it else.
+const CLOSER: ActorId = ActorId::numbered(0xe007);
 
 /// Returns `actor` on the page, with the role `role`.
 const fn on_page(actor: ActorId, role: Role) -> Caller {
@@ -82,6 +86,7 @@ fn reading() -> Judging {
         (ENGINEER, "Enzo"),
         (PAUSER, "Pia"),
         (SECOND_PAUSER, "Piet"),
+        (CLOSER, "Cleo"),
     ]
     .map(|(actor, name)| (actor, name.to_owned()))
     .into();
@@ -105,11 +110,11 @@ async fn told(store: &impl Store, kind: Kind) -> TurnCard {
 
 /// A turn is told of its card all that an engineer is, where no word on it is private, and whoever the card names, once each, with their name and each of their parts.
 ///
-/// Scenario: a guest creates the card 1, whose owner is the first owner; it is assigned to an engineer; a writer comments on it for everyone, asks its engineer something and withdraws that ask; another engineer takes it; and two more pause it, one after the other. Then, under a policy that no longer names the writer, a build reads it, an investigation, and that other engineer, as a person does.
+/// Scenario: a guest creates the card 1, whose owner is the first owner; it is assigned to an engineer; a writer comments on it for everyone, asks its engineer something and withdraws that ask; another engineer takes it; two more pause it, one after the other; and one more closes it. Then, under a policy that no longer names the writer, a build reads it, an investigation, and that other engineer, as a person does.
 ///
 /// Expected behavior:
 /// - each turn is told the card as the engineer views it, whole;
-/// - the people are the owner, the holder, the guest as its reporter and its creator, the writer, its engineer, and the two who paused it, in the order of their ids: each with their name, but the writer, who has none; and the writer and the two who paused it with no part.
+/// - the people are the owner, the holder, the guest as its reporter and its creator, the writer, its engineer, the two who paused it and the one who closed it, in the order of their ids: each with their name, but the writer, who has none; and the writer, the two who paused it and the one who closed it with no part.
 #[tokio::test]
 async fn a_turn_is_told_its_card_whole_and_whoever_it_names_by_name_and_part() {
     let empty = kept(&["main"]).await;
@@ -131,10 +136,18 @@ async fn a_turn_is_told_its_card_whole_and_whoever_it_names_by_name_and_part() {
     let mut pausing = judging(&["main"]);
     pausing.tags = [given::paused_tag()].into();
     let pause = Command::Pause(Pause { reason: None });
-    for (actor, key) in [(PAUSER, "pause"), (SECOND_PAUSER, "pause-as-well")] {
+    let close = Command::Close(Close {
+        how: Closing::Answer,
+        words: None,
+    });
+    for (actor, key, command) in [
+        (PAUSER, "pause", &pause),
+        (SECOND_PAUSER, "pause-as-well", &pause),
+        (CLOSER, "close", &close),
+    ] {
         pausing.listed.insert(actor, Role::Engineer);
-        let (pauser, key) = (on_page(actor, Role::Engineer), given::key(key));
-        commit(&store, &pausing, card(1), &pause, &pauser, &key, None)
+        let (engineer, key) = (on_page(actor, Role::Engineer), given::key(key));
+        commit(&store, &pausing, card(1), command, &engineer, &key, None)
             .await
             .unwrap();
     }
@@ -162,6 +175,7 @@ async fn a_turn_is_told_its_card_whole_and_whoever_it_names_by_name_and_part() {
         on_card(ENGINEER, Some("Enzo"), &[Part::Engineer]),
         on_card(PAUSER, Some("Pia"), &[]),
         on_card(SECOND_PAUSER, Some("Piet"), &[]),
+        on_card(CLOSER, Some("Cleo"), &[]),
     ];
     for told in turns {
         assert_eq!(told.card, viewed);
