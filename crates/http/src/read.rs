@@ -3,13 +3,17 @@
 
 use std::future::poll_fn;
 use std::pin::Pin;
+use std::str::FromStr;
+use std::time::Duration;
 
 use axum::body::{Body, Bytes, HttpBody as _};
 use axum::http::{HeaderMap, header};
 use axum::routing::MethodFilter;
 use percent_encoding::percent_decode_str;
-use wire::Code;
-use wire::endpoints::{ABSENT, IF_NONE_MATCH, Method};
+use tokio::task::yield_now;
+use tokio::time::timeout;
+use wire::endpoints::{ABSENT, AFTER, IF_NONE_MATCH, Method, PAGE_LIMIT, page_limit};
+use wire::{Code, Page};
 
 use crate::answer::Stop;
 
@@ -20,6 +24,7 @@ pub const fn filter(method: Method) -> MethodFilter {
         Method::Get => MethodFilter::GET,
         Method::Post => MethodFilter::POST,
         Method::Put => MethodFilter::PUT,
+        Method::Delete => MethodFilter::DELETE,
     }
 }
 
@@ -100,6 +105,34 @@ pub fn query_among<const N: usize, E>(
     given(query, names, Others::PassedOver, refused)
 }
 
+/// Returns what `asked`, the query of a read that lists a collection, asks for: the id after which the page begins, as `after=<id>`, which is a slug or a UUID and so holds only what a query writes as itself, and the most objects that it holds, as `limit=<number>`; none of each that it leaves out.
+///
+/// # Errors
+///
+/// `bad_request` where the query holds any other name, holds one of the two more than once, or gives `after` a value that is no id of `T`'s, or `limit` one that is no whole number from 1 to [`Page::MOST`], written in decimal digits alone.
+pub fn listed<T: FromStr>(asked: Option<&str>) -> Result<(Option<T>, Option<usize>), Stop> {
+    let most = Page::<()>::MOST;
+    let refused = |what: &str| {
+        Stop::new(
+            Code::BadRequest,
+            &format!(
+                "The list's query {what}: it holds `{AFTER}`, with an object's id, and `{PAGE_LIMIT}`, with a whole number from 1 to {most}, each at most once, and nothing else."
+            ),
+            &format!(
+                "Ask for the first page with no query; for the next, with `?{AFTER}=<id>`, the `after` of the last; and for a page of fewer than {most}, with `{PAGE_LIMIT}=<number>`."
+            ),
+        )
+    };
+    let (mut last, mut limit) = (None, None);
+    let most_of = "number of objects that a page holds";
+    let names = [
+        Named::new(AFTER, "object's id", |id| id.parse().ok(), &mut last),
+        Named::new(PAGE_LIMIT, most_of, page_limit, &mut limit),
+    ];
+    query(asked, names, refused)?;
+    Ok((last, limit))
+}
+
 /// What becomes of a name that whoever reads a query does not read.
 #[derive(Clone, Copy)]
 enum Others {
@@ -148,14 +181,40 @@ pub fn decoded(value: &str) -> Option<String> {
     Some(text.into_owned())
 }
 
-/// Returns `body`, which `headers` came with, as its bytes came, read whole where it holds `limit` bytes at most, which the endpoint that asks says. A body that states a greater length is refused before any of it is read, or asked for, and one that does not is refused at its first byte past the limit. What the bytes say is the endpoint's to read.
+/// The longest that an endpoint waits for the whole of a body, in seconds, from when it asks for it, whatever comes of it meanwhile. What opened a request was read before its body, and may end while the body is waited for: so this is how long after the end of a token a body that the token opened the way for may still come.
+pub const BODY_SECONDS: u64 = 10;
+
+/// Returns `body`, which `headers` came with, as its bytes came, read whole where it holds `limit` bytes at most, which the endpoint that asks says, and comes whole within [`BODY_SECONDS`]. A body that states a greater length is refused before any of it is read, or asked for, and one that does not is refused at its first byte past the limit. What the bytes say is the endpoint's to read.
 ///
 /// What a caller has the program hold is the bytes that it sent, however small the pieces that it sent them in: each frame of the body is copied into one buffer, and let go before the next is asked for, since a frame keeps the whole read buffer that it was cut from. The buffer grows as the bytes come and never past `limit`, so that a caller who states a length and sends nothing has nothing held for it. As it grows, which waits for nothing, the smaller one that it takes the place of stands beside it.
 ///
 /// # Errors
 ///
-/// `bad_request` where the body is past the limit, or did not arrive whole, with a fix that says the limit.
-pub async fn body(headers: &HeaderMap, mut body: Body, limit: usize) -> Result<Bytes, Stop> {
+/// `bad_request` where the body is past the limit, or ended before it was whole, with a fix that says the limit; `busy` where it did not come whole in that time, since the same request, sent again, may: nothing of it was done.
+pub async fn body(headers: &HeaderMap, body: Body, limit: usize) -> Result<Bytes, Stop> {
+    let time = Duration::from_secs(BODY_SECONDS);
+    if let Ok(read) = timeout(time, read_whole(headers, body, limit)).await {
+        return read;
+    }
+    // An endpoint that holds the whole of a request to the same time, as the forge's does,
+    // began to count before this, so its own end has come too: it answers by that one, where
+    // this gives way to it once.
+    yield_now().await;
+    Err(Stop::new(
+        Code::Busy,
+        &format!(
+            "The body did not arrive whole within {BODY_SECONDS} seconds, the longest that this endpoint waits for one, so nothing that the request asks was done."
+        ),
+        "Send the same request again, with the whole of its body at once, or a shorter one where the line is too slow for it.",
+    ))
+}
+
+/// Returns `body` as [`body()`] does, however long it takes to come.
+///
+/// # Errors
+///
+/// `bad_request`, as [`body()`] says.
+async fn read_whole(headers: &HeaderMap, mut body: Body, limit: usize) -> Result<Bytes, Stop> {
     let stated = headers
         .get(header::CONTENT_LENGTH)
         .and_then(|value| value.to_str().ok())

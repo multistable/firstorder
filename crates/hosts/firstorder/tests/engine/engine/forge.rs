@@ -73,14 +73,19 @@ impl Stands {
 }
 
 impl Both {
-    /// Makes the actor `n` a member of the organisation who may manage its installations, by the grant numbered `n` of the role `admin`.
+    /// Makes the actor `n` a member of the organisation who may manage its installations, by the role `admin`, as [`Both::gives`] does.
     pub(super) async fn admits(&self, n: u8) {
+        self.gives(n, "admin").await;
+    }
+
+    /// Makes the actor `n` a member of the organisation, and gives them the role `role` there, by the grant numbered `n`.
+    pub(super) async fn gives(&self, n: u8, role: &str) {
         self.empty.kept(LISTED).await.unwrap();
         let (board, access, member) = (self.board(0), self.access(), actor(n));
         let given = GrantGiven {
             grant: GrantId::numbered(n.into()),
             to: To::Member(member).into(),
-            role: "admin".parse().unwrap(),
+            role: role.parse().unwrap(),
             at: At::Organisation.into(),
         };
         let unit = board.begin().await.unwrap();

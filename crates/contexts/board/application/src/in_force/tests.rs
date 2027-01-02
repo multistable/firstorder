@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the policy in force gives: a declared tag's hold, as the policy writes it, each person's role with an owner's for each admin, and as the policy alone gives it, their name, the first owner, the round robin's engineers and so whom a card may be assigned to, and what each kind of a turn may read. Held here since a caller reads the policy in force through `judging`, which needs access's store beside the board's, and this crate's tests can make no store of access's.
+//! What the policy in force gives: a declared tag's hold, as the policy writes it, each person's role with an owner's for each admin, and as the policy alone gives it, their name, the first owner, the round robin's engineers and so whom a card may be assigned to, what each kind of a turn may read, and whether it names a repository. Held here since a caller reads the policy in force through `judging`, which needs access's store beside the board's, and this crate's tests can make no store of access's.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
@@ -10,7 +10,7 @@ use board_ports::Facts;
 use wire::access::{Caller, Classification, Role, Surface};
 use wire::board::{ActorId, Assign, Command, PolicyNumber};
 use wire::log::Entry;
-use wire::policy::{Hold, Kinds, People, Person, Policy, Stops, Tag};
+use wire::policy::{Hold, Kinds, People, Person, Policy, Repositories, Stops, Tag};
 use wire::{Code, Open, Sample};
 
 use super::{first_owner, judging_of, one};
@@ -359,4 +359,27 @@ fn what_each_kind_may_read_is_what_the_policy_says() {
         under(lowered),
         may_read(Classification::Internal, Classification::Internal)
     );
+}
+
+/// A policy that names no repository says that it names none, and one that names some says so, whatever else it states.
+///
+/// Scenario: a policy that names no repository is taken in force, and then the same one with three.
+///
+/// Expected behavior:
+/// - under the first, no repository is named;
+/// - under the second, one is.
+#[test]
+fn a_policy_with_no_repository_says_so() {
+    let told = Repositories::samples().into_iter().map(|repositories| {
+        let policy = Policy {
+            repositories,
+            ..Policy::samples().remove(0)
+        };
+        let number = PolicyNumber::new(NonZeroU32::MIN);
+        let named = policy.repositories.repository.len();
+        let judging = judging_of(number, &policy, &BTreeMap::new(), &[]);
+        (named, judging.has_repository)
+    });
+
+    assert_eq!(told.collect::<Vec<_>>(), [(0, false), (3, true)]);
 }

@@ -11,8 +11,8 @@ import type { FeedItem } from "firstorder/contracts/feed";
 import type { Credentials } from "firstorder/send";
 import type { RefusalDrawn } from "firstorder-kit/refusal";
 
-import { alone, isRefused, type Lines, linesOf } from "../../../shell/calls.ts";
-import { type Reader, waitingOf } from "../../../shell/reader.ts";
+import { alone, isRefused, type Lines, linesOf } from "../../../shell/server/calls.ts";
+import { type Reader, waitingOf } from "../../../shell/server/reader.ts";
 
 /** How the page says who somebody is, by their actor's id: as the server names them, or else by their part in the piece, and never by the id. */
 export interface Names {
@@ -43,7 +43,7 @@ export interface PieceRead {
 /** Returns how the page names the people of a card, and those who did what its lines say. */
 function namesOf({ people = [] }: CardView, acted: Lines["people"]): Names {
   const names = new Map(
-    [...acted, ...people].map(({ actor, name }): [string, string | undefined] => [actor, name]),
+    [...acted, ...people].flatMap(({ actor, name }) => (name === undefined ? [] : [[actor, name]])),
   );
   const part = (actor: string): string | undefined =>
     people.find((one) => one.actor === actor)?.parts[0];

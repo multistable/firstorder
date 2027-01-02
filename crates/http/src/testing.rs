@@ -4,7 +4,7 @@
 use serde_json::Value;
 
 /// What a fix names HTTP's door alone by: a header, a method or a path.
-const OF_HTTP: [&str; 8] = [
+const OF_HTTP: [&str; 9] = [
     "Idempotency-Key",
     "Authorization",
     "Bearer",
@@ -12,6 +12,7 @@ const OF_HTTP: [&str; 8] = [
     "GET ",
     "POST ",
     "PUT ",
+    "DELETE ",
     "/v1/",
 ];
 

@@ -115,6 +115,10 @@ pub(crate) const PERMISSION_LIST: &str = include_str!("../../../../contracts/per
 /// The schema of what `GET /v1/orgs/{org}/policy` answers, the whole policy, as the repository holds it.
 pub(crate) const POLICY: &str = include_str!("../../../../contracts/policy.json");
 
+/// The schema of what `GET /v1/orgs/{org}/state` answers, how the organisation stands, as the repository holds it.
+pub(crate) const ORGANISATION_STATE: &str =
+    include_str!("../../../../contracts/organisation-state.json");
+
 /// The definitions of what the reads of the boards answer, as the repository holds them.
 pub(crate) const BOARDS: &str = include_str!("../../../../contracts/boards.json");
 
@@ -141,6 +145,9 @@ pub(crate) const POOL_RUNNER: &str = include_str!("../../../../contracts/pool-ru
 
 /// The definitions of what a turn host is answered, as the repository holds them.
 pub(crate) const TURN_HOST: &str = include_str!("../../../../contracts/turn-host.json");
+
+/// The definitions of what the two endpoints of the tokens answer, as the repository holds them.
+pub(crate) const TOKENS: &str = include_str!("../../../../contracts/tokens.json");
 
 /// The definitions of the bodies of an attempt's arrivals, as the repository holds them.
 pub(crate) const ATTEMPT_ARRIVALS: &str =

@@ -64,7 +64,12 @@ fn ever_a_turns(asks: Asks) -> bool {
             let asked = asks.permissions();
             asked.iter().all(|permission| declared.contains(permission))
         }),
-        Asks::Connector | Asks::Pool | Asks::Attempt | Asks::Themselves | Asks::Signature => false,
+        Asks::OwnOr(_)
+        | Asks::Connector
+        | Asks::Pool
+        | Asks::Attempt
+        | Asks::Themselves
+        | Asks::Signature => false,
     }
 }
 

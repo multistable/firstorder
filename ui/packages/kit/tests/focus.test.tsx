@@ -20,6 +20,8 @@ interface Page {
 /** What stands for an element of the browser's, as far as the focus asks of one. */
 class Stand {
   tabIndex = 0;
+  /** Whether it stands on the page still. */
+  isConnected = true;
   parentElement: Stand | null = null;
   readonly ownerDocument: Page;
   readonly #holds: readonly Stand[];
@@ -108,6 +110,42 @@ test("a second step takes the focus as it opens, and gives it back as it goes", 
     { opened, back: false, stays: true },
   ]);
   expect(step.tabIndex).toBe(-1);
+});
+
+/**
+ * A second step whose press is gone gives the focus to what holds the step.
+ *
+ * Scenario: a step opens twice and goes with the focus on its Cancel: from More, which is gone by then, as once the
+ * page was laid out anew for another width; and while nothing but the page as a whole had the focus.
+ *
+ * Expected behavior:
+ * - the focus is on what held the step, though the tab key passes over it and the page is not moved there.
+ */
+test("a second step whose press is gone gives the focus to what holds it", () => {
+  const page: Page = { activeElement: null, moved: [] };
+  const [more, cancel] = [new Stand(page), new Stand(page)];
+  const step = new Stand(page, cancel);
+  const column = new Stand(page, step);
+  page.body = new Stand(page, column, more);
+  const stood = [more, page.body].map((opener) => {
+    opener.focus();
+    const goes = comes(
+      <Preview act="Close" says="Closing ends its agent's work; Reopen brings it back.">
+        Cancel
+      </Preview>,
+      step,
+    );
+    more.isConnected = false;
+    cancel.focus();
+    goes();
+    return [page.activeElement === column, page.moved.at(-1) === cancel];
+  });
+
+  expect(stood).toEqual([
+    [true, true],
+    [true, true],
+  ]);
+  expect(column.tabIndex).toBe(-1);
 });
 
 /**

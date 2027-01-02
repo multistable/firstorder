@@ -22,13 +22,16 @@ mod describe;
 mod feed {
     pub(crate) mod page;
 }
-/// The commands of organisations, which those who run the program run on a database: the leaf's file of each stands in `src/org/`, but that of the one whose group is `automation`; and the part of the program that answers them all.
+/// The commands of organisations: those which whoever runs the program runs on a database, the leaf's file of each of which stands in `src/org/`, but that of the one whose group is `automation`, with the part of the program that answers them all; and, in `src/org/state/`, the one by which a member reads how their own organisation stands, which the server answers.
 mod org {
     pub(crate) mod create;
     pub(crate) mod invite;
     pub(crate) mod list;
     pub(crate) mod migrate;
     pub(crate) mod operate;
+    pub(crate) mod state {
+        pub(crate) mod show;
+    }
 }
 mod permission;
 mod policy;
@@ -59,6 +62,11 @@ mod skill {
 }
 #[cfg(feature = "testing")]
 pub mod testing;
+/// The commands of an organisation's tokens, whose leaves' files stand in `src/token/`: `token list`, a page of them, and `token end`, which ends one before its time.
+mod token {
+    pub(crate) mod end;
+    pub(crate) mod list;
+}
 mod words;
 
 pub use answers::{LOG_VARIABLE, Program, run, takes};

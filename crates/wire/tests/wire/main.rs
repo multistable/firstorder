@@ -19,6 +19,7 @@ mod files;
 mod flow {
     mod arrival;
     mod order;
+    mod organisation;
     mod pool;
     mod report;
     mod sessions;

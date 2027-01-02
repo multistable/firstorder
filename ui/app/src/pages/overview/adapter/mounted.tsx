@@ -3,8 +3,8 @@
 // reader that it has meanwhile, since another person may sign in beside it.
 import type { ReactElement } from "react";
 
-import { Again, ForEachReader } from "../../../shell/again.ts";
-import { sender } from "../../../shell/calls.ts";
+import { Again, ForEachReader } from "../../../shell/server/again.ts";
+import { sender } from "../../../shell/server/calls.ts";
 import { leave } from "../../sign-in/adapter/came.ts";
 import { OverviewPage } from "../overview.tsx";
 import { type Facts, overviewOf } from "./adapter.ts";

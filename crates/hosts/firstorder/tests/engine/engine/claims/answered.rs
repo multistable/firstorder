@@ -15,6 +15,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
 use access_infrastructure::{ClusterIssuers, PostgresStore as AccessStore};
+use access_ports::{Store as _, Tokens as _};
 use board_infrastructure::PostgresStore as BoardStore;
 use board_ports::{ArrivalKind, Store as _};
 use flow_application::{
@@ -22,7 +23,7 @@ use flow_application::{
 };
 use flow_infrastructure::PostgresPools;
 use serde_json::{Value, json};
-use wire::access::{KeyId, KnownKeys, Signature, Signatures, Unsigned};
+use wire::access::{KeyId, KnownKeys, Signature, Signatures, TokenId, Unsigned};
 use wire::board::Seconds;
 use wire::flow::{
     Acknowledged, AttemptRef, ClaimAnswer, ClaimCall, ClaimedArrival, Claims, GoneArrival,
@@ -48,6 +49,8 @@ enum Meanwhile {
     Registered,
     /// The program means to stop.
     Stopping,
+    /// The pool's token of this id is ended, by the database's clock, and then the attempt of the card 1 is offered.
+    TokenEnded(TokenId),
 }
 
 /// What a `claim`, and the making of a pool, take of their program, as a test gives it: seconds that pass at once, as one of which something may come, bytes that are the count of the draws, and signatures each of whose bytes is the count of those asked for.
@@ -110,6 +113,14 @@ impl Means for &Given<'_> {
                     assert!(registered(both, &both.pools(), 5, POOL, "two").await);
                 }
                 Meanwhile::Stopping => return Waited::Stopping,
+                Meanwhile::TokenEnded(id) => {
+                    let (board, access) = (BoardStore::new(both.bound()), both.access());
+                    let unit = board.begin().await.unwrap();
+                    let unit = access.lock_tokens(unit).await.unwrap();
+                    let (unit, _) = access.end_token(unit, *id).await.unwrap();
+                    board.finish(unit).await.unwrap();
+                    assert!(offered(both, &both.attempts(), 5, lease, &order(both, 1, 1)).await);
+                }
             },
             Some(_) | None => {}
         }
@@ -173,14 +184,15 @@ pub(in crate::engine) fn calls<'a>(
     }
 }
 
-/// Answers `call` of the pool `main`, in units at 6 s.
+/// Answers `call` of the pool `main`, in units at 6 s, with no token that it reads again.
 async fn answered(
     both: &Both,
     given: &Given<'_>,
     call: &ClaimCall,
 ) -> Result<Option<ClaimAnswer>, Failure> {
     let main = POOL.parse().unwrap();
-    calls(both, 6, given).claim(&main, call).await
+    let answer = calls(both, 6, given).claim(&main, None, call).await;
+    answer.map(Result::unwrap)
 }
 
 /// Answers the `return` of `attempt` as [`tried`] does, where no store fails.
@@ -324,8 +336,9 @@ async fn each_claim_and_each_attempt_that_is_gone_is_told_the_inbox_once() {
     let named = [vec![], vec![], vec![one, two, three], last.clone(), last];
     for (seconds, names) in [6, 7, 7, 7, 7].into_iter().zip(named) {
         let call = claiming("one", Some(&names), 1);
-        let answer = calls(&both, seconds, &given).claim(&main, &call).await;
-        answers.push(answer.unwrap());
+        let calls = calls(&both, seconds, &given);
+        let answer = calls.claim(&main, None, &call).await;
+        answers.push(answer.unwrap().unwrap());
     }
     let mut taken = vec![returning(&given, "one", two).await];
     taken.push(returning(&given, "one", two).await);

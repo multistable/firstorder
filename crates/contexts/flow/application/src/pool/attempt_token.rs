@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The attempt token: what a claim hands, and the answer to a report gives anew, by which what runs an attempt calls the program. The program signs it and keeps nothing of it, so that the check of one asks no store: its text says whose it is, and its signature that the program said so.
 
-use access_application::{NoBearer, Token};
+use access_application::{NoBearer, Token, TokenEnding};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use wire::access::{Kind, OrganisationId, Signatures, Unsigned};
@@ -55,7 +55,7 @@ impl SignedAttempt {
     /// [`NoAttempt::Ended`], from the token's end on.
     pub fn lasting(self, at: Time) -> Result<AttemptBearer, NoAttempt> {
         if at >= self.bearer.ends {
-            return Err(NoAttempt::Ended);
+            return Err(NoAttempt::Ended(self.bearer.ends));
         }
         Ok(self.bearer)
     }
@@ -72,8 +72,8 @@ pub enum NoAttempt {
     Elsewhere,
     /// Its signature is not that of a key that the program knows.
     NotSigned,
-    /// It has ended.
-    Ended,
+    /// It ran out, then: nothing ends one sooner.
+    Ended(Time),
 }
 
 impl From<NoAttempt> for NoBearer {
@@ -82,7 +82,7 @@ impl From<NoAttempt> for NoBearer {
         match why {
             NoAttempt::NotOurs | NoAttempt::AnotherType | NoAttempt::NotSigned => Self::Unknown,
             NoAttempt::Elsewhere => Self::Elsewhere,
-            NoAttempt::Ended => Self::Ended,
+            NoAttempt::Ended(at) => Self::Ended(TokenEnding::RanOut(at)),
         }
     }
 }
@@ -93,7 +93,7 @@ impl From<NoAttempt> for NoBearer {
 ///
 /// It does not tell whether the attempt still lives: one that was stopped, that lapsed or that is gone has a token that lasts to its end all the same. Whoever acts for the attempt asks the store that, with what it acts on.
 ///
-/// A token is judged once, as its call arrives: a call that waits, for 30 seconds at the most, is answered though its token ends meanwhile.
+/// A token is judged once, as its request arrives: a request whose body comes late, within the time that its endpoint waits for one, is answered though its token ends meanwhile.
 ///
 /// A token has more than one text that says its attempt: beside a signature (r, s), (r, n − s) holds too, where n is the order of the curve, and whoever holds the one can write the other. So no caller of this may know a token again, or bar one, by its text or by a hash of it.
 ///

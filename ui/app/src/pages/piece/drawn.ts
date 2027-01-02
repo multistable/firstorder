@@ -4,7 +4,7 @@ import { bringing, type Follows, type Width } from "firstorder-kit/text";
 
 import type { Holding } from "../../shell/holding.tsx";
 import type { Answer } from "../../shell/port.ts";
-import type { Asking, Piece, PiecePort } from "./port.ts";
+import type { Acts, Asking, NoPiece, Piece, PiecePort } from "./port.ts";
 
 /** A part takes the size of its buttons at each width with the rest of what it is drawn from. */
 export { BUTTONS } from "../../shell/fit.ts";
@@ -62,6 +62,33 @@ export function focusOf({ brought }: Held, what: Brought["what"]): Follows | und
 
 /** Where on the page an act is taken. An ask has a place of its own, by its id: what became of its answer is never said of the ask that the next port brings. */
 export type ActPlace = "head" | "closing" | "comment" | `ask ${Asking["ask"]}`;
+
+/** Returns what moves the presses of the page as it comes, goes or changes: the line under the bar, which stands over them all, each act that the piece takes, by its name, and the ask. */
+export function rowsOf(port: PiecePort | NoPiece): readonly string[] {
+  const line = port.inForce?.kind ?? "";
+  return port.piece === undefined
+    ? [line]
+    : [line, ...Object.keys(port.acts), askOf(port.piece)?.ask ?? ""];
+}
+
+/** Returns what closes the piece, while the second step of Close is drawn; and nothing while it is not, as where the port gives no Close. */
+export function closingOf({ port, holding }: Omit<Drawn, "width">): Acts["close"] | undefined {
+  return holding.held.closing ? port.acts.close : undefined;
+}
+
+/** Returns where on the page an act can be taken now: what became of one that was taken elsewhere is told under the head. */
+export function placesOf({ port, holding }: Omit<Drawn, "width">): readonly ActPlace[] {
+  const { piece, acts } = port;
+  const ask = askOf(piece);
+  const places: ActPlace[] = ["head"];
+  if (closingOf({ port, holding }) !== undefined) {
+    places.push("closing");
+  }
+  if (acts.comment !== undefined) {
+    places.push("comment");
+  }
+  return ask === undefined ? places : [...places, `ask ${ask.ask}`];
+}
 
 /** What each part of the page is drawn from. */
 export interface Drawn {

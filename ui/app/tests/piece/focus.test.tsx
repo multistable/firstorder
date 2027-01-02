@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // What takes the focus on a piece's page: what a press of its reader's opened, or the ask that its address names,
-// and each of them once. What React gives an element as it comes is given here by hand, and each time the page is
-// drawn every element of it has just come: the page as the built app draws it is held in a browser too.
-import { afterEach, expect, test, vi } from "vitest";
+// and each of them once; and that a press keeps the focus while what stands beside it comes to be off. What React
+// gives an element as it comes is given here by hand, and each time the page is drawn every element of it has just
+// come: the page as the built app draws it is held in a browser too.
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { Body } from "../../src/pages/piece/body.tsx";
 import { opening } from "../../src/pages/piece/drawn.ts";
-import { answered, paused, question } from "../../src/pages/piece/invented.ts";
+import { answered, brief, paused, question, waiting } from "../../src/pages/piece/invented.ts";
 import type { Piece, PiecePort } from "../../src/pages/piece/port.ts";
-import { does } from "../helpers/hook.ts";
-import { open } from "../helpers/piece.tsx";
-import { press, takenIn } from "../helpers/presses.ts";
+import { open, still, without } from "../helpers/piece.tsx";
+import { pathsOf, takenIn } from "../helpers/presses.ts";
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -68,11 +74,9 @@ const BROUGHT = [
  * - with the next port nothing does, so that the focus stands where its reader has it by then.
  */
 test.for(BROUGHT)("%s takes the focus once", async ([, word, port, next, words]) => {
-  const { now, give } = await open(port);
+  const { now, give, takes } = await open(port);
   const taken = [takenIn(now())];
-  await does(() => {
-    press(now(), word);
-  });
+  await takes(word);
   taken.push(takenIn(now()));
   await give(next);
   taken.push(takenIn(now()));
@@ -101,4 +105,68 @@ test("the ask that an address names takes the focus once", async () => {
   taken.push(takenIn(ever.now()));
 
   expect(taken.map((all) => all.map((one) => one.endsWith(words)))).toEqual([[true], [], []]);
+});
+
+/** An act of the second step of Close, and one of the head, as each is on its way. */
+const CLOSES = { at: "closing", act: "close", of: undefined } as const;
+const PAUSES = { at: "head", act: "pause", of: undefined } as const;
+
+/** What stands in the head while the piece is closed from the second step: who reads it, at which width, and each press that the head draws the whole time. */
+const HEADS = [
+  ["at a desk", waiting, "desk", ["Pause", "Take over", "More"]],
+  [
+    "at a desk, for whoever may not pause",
+    without(waiting, "pause"),
+    "desk",
+    ["Take over", "More"],
+  ],
+  ["on a phone", waiting, "phone", ["More"]],
+] as const;
+
+/**
+ * Each press of the head is one element for as long as the head draws it, so that it keeps the focus, and can be given
+ * it back.
+ *
+ * Scenario: the second step of Close is open, whose press was More, and the piece is closed from it: the page is drawn
+ * before, while that is on its way, and once it has ended.
+ *
+ * Expected behavior:
+ * - each press of the head stands the second time where it stands the first and the third, though the acts are off then
+ *   and say why.
+ */
+test.for(HEADS)("a press of the head is one element while an act goes out, %s", ([, ...given]) => {
+  const [port, width, presses] = given;
+  const held = { closing: true };
+  const [before, meanwhile] = [{}, { sending: CLOSES }].map((last) =>
+    pathsOf(Body({ port, width, holding: still(held, last) }), presses),
+  );
+
+  expect(before).toHaveLength(presses.length);
+  expect(meanwhile).toEqual(before);
+});
+
+/** A press that can be taken, beside one that comes to be off: how the page is drawn before, and then. */
+const BESIDE = [
+  ["Cancel", "another act is on its way", [waiting, {}], [waiting, { sending: PAUSES }]],
+  ["Cancel", "the reader may not close", [waiting, {}], [without(waiting, "close"), {}]],
+  ["Ask for changes", "the reader may not accept", [brief, {}], [without(brief, "accept"), {}]],
+] as const;
+
+/**
+ * A press that can be taken is one element, whichever of those beside it comes to be off.
+ *
+ * Scenario: a press is drawn beside one that can be taken, and then as that one is off: Cancel in the second step of
+ * Close while the piece is paused from the head, and as a reading says that its reader may not close it; and the wish
+ * for changes, as its reader may not accept.
+ *
+ * Expected behavior:
+ * - it stands the second time where it stands the first.
+ */
+test.for(BESIDE)("%s is one element as %s", ([word, , ...drawings]) => {
+  const [before, then] = drawings.map(([port, last]) =>
+    pathsOf(Body({ port, width: "desk", holding: still({ closing: true }, last) }), [word]),
+  );
+
+  expect(before).toHaveLength(1);
+  expect(then).toEqual(before);
 });

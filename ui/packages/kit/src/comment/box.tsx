@@ -13,7 +13,8 @@ const AT_THE_END: CSSProperties = { justifyContent: "flex-end" };
  * Send is the page's filled button, or a quiet one where an ask of the page's holds the answer. While the
  * words are on their way, `sending` is what the mark in its place calls them. Where the reader may not
  * comment, the field is `off` and Send with it, and the reason given stands in the place of `help`, which
- * is not so for them (DS-KIT-002).
+ * is not so for them (DS-KIT-002). While the server is `out` of reach Send alone cannot be pressed
+ * (DS-COND-001): the words are written, and wait in the field.
  */
 export function CommentBox({
   piece,
@@ -21,6 +22,7 @@ export function CommentBox({
   send,
   sending,
   off,
+  out = false,
   size,
   value,
   onChange,
@@ -31,6 +33,7 @@ export function CommentBox({
   readonly send: "primary" | "quiet";
   readonly sending?: string | undefined;
   readonly off?: string | undefined;
+  readonly out?: boolean;
   readonly size: Size;
   readonly value: string;
   readonly onChange: ChangeEventHandler<HTMLTextAreaElement>;
@@ -43,7 +46,7 @@ export function CommentBox({
       <span className="row" style={AT_THE_END}>
         <Help>{off ?? help}</Help>
         {sending === undefined ? (
-          <Button look={send} size={size} off={closed} onPress={onSend}>
+          <Button look={send} size={size} off={closed} out={out} onPress={onSend}>
             Send
           </Button>
         ) : (

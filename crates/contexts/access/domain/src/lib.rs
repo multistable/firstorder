@@ -11,7 +11,7 @@ mod people;
 mod relation;
 mod role;
 pub mod sign_in;
-mod token;
+pub mod token;
 pub mod workload;
 
 pub use automation::{automation_holds, automations_grant};
@@ -19,4 +19,4 @@ pub use consent::ConsentOutcome;
 pub use people::{Email, owners, role, roles};
 pub use relation::Relation;
 pub use role::DefaultRole;
-pub use token::{Bearer, Hash, NotAToken, Token, TokenType};
+pub use token::{Bearer, Hash, NotAToken, Token, TokenEnding, TokenType};

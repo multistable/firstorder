@@ -206,7 +206,7 @@ pub enum Permission {
     /// Read the organisation's tokens, never their texts.
     #[serde(rename = "token.read")]
     TokenRead,
-    /// Make and revoke the organisation's tokens.
+    /// Make and end the organisation's tokens.
     #[serde(rename = "token.manage")]
     TokenManage,
     /// Read the organisation's settings.

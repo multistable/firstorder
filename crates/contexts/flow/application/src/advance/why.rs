@@ -54,15 +54,15 @@ pub trait CardCalls: Send + Sync {
     ) -> impl Future<Output = Result<Result<CardWhy, Box<Refusal>>, Failure>> + Send;
 }
 
-/// What the answers to the readers of one organisation's cards run on: its stores, each bound to it. The program fills it.
+/// What the answers to the readers of one organisation's cards run on, and those to whoever asks how it stands: its stores, each bound to it. The program fills it.
 pub struct CardParts<A, B, R> {
     /// The organisation.
     pub organisation: OrganisationId,
     /// Access's store, which says whose a token or a browser's sign-in is, and reads the grants of whoever reads.
     pub access: A,
-    /// The board's store, in whose unit everything of the card is read.
+    /// The board's store, in whose unit everything that is told is read.
     pub board: B,
-    /// The flow's store, of what no line (of the log) says of a card.
+    /// The flow's store, of what no line (of the log) says of a card, and of the organisation's pause.
     pub readers: R,
 }
 

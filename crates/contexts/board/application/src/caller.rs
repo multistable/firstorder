@@ -2,28 +2,15 @@
 //! Who sends a request: the token that it shows, held to what opens the endpoint and to the organisation that its address names, and the token's actor; or the person whom the browser that sends it is signed in as; either read before the board is touched; and, of a person, their role under the policy in force.
 
 use access_application::{
-    NoBearer, NoSignIn, SignInSecret, SignIns, Token, TokenType, actor_of, automation_of, role,
-    signed_in_as,
+    NoBearer, NoSignIn, SignInSecret, SignIns, SignedIn, Token, role, signed_in_as, signed_in_by,
 };
 use wire::Refusal;
 use wire::access::{Caller, Surface};
-use wire::board::ActorId;
 use wire::endpoints::Credential;
 
 use crate::failed::{Doing, met};
 use crate::in_force::access_failed;
 use crate::judging::Judging;
-
-/// Who a request is known to come from at one of the board's endpoints, before the policy in force is read.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SignedIn {
-    /// The person whose laptop's token it shows, by their actor.
-    Laptop(ActorId),
-    /// The automation whose token it shows, by its own actor.
-    Automation(ActorId),
-    /// The person whose browser sent it from a page, by their actor.
-    Page(ActorId),
-}
 
 /// Returns the token that a request shows as `shown`, of a type that `opened_by` holds, what opens the request's endpoint, as its row of the table says, and whose organisation is the one that `org`, the text of the request's address, names. It asks no store, so whose stores to ask is known from the token that it returns.
 ///
@@ -38,7 +25,7 @@ pub fn token_at(
     access_application::token_at(org, shown, opened_by).map_err(refused)
 }
 
-/// Returns whose token `token` is, where it is live: an automation's by its own actor, as access's `automation_of` reads it, and a laptop's by its person's, as access's `actor_of` does, which knows a pool's for nobody's. It reads the token alone, by its hash, outside any unit, and touches nothing of the board.
+/// Returns whose token `token` is, where it is live, as access's [`signed_in_by`] reads it. It touches nothing of the board.
 ///
 /// # Errors
 ///
@@ -48,15 +35,7 @@ pub async fn bearer<A: access_application::Store>(
     token: &Token,
     doing: Doing,
 ) -> Result<SignedIn, Box<Refusal>> {
-    let found = match token.r#type() {
-        TokenType::Laptop | TokenType::Pool => actor_of(access, token)
-            .await
-            .map(|found| found.map(SignedIn::Laptop)),
-        TokenType::Automation => automation_of(access, token)
-            .await
-            .map(|found| found.map(SignedIn::Automation)),
-    };
-    match found {
+    match signed_in_by(access, token).await {
         Ok(signed_in) => signed_in.map_err(refused),
         Err(failure) => Err(met(access_failed(failure), doing)),
     }

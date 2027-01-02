@@ -4,8 +4,9 @@ import { ButtonLink } from "firstorder-kit/action";
 import { Paragraph } from "firstorder-kit/text";
 import type { ReactElement, ReactNode } from "react";
 
+import { isAway } from "../../shell/holding.tsx";
 import { NeedsYou } from "./asks.tsx";
-import { type Drawn, isAway, waits } from "./drawn.ts";
+import { type Drawn, waits } from "./drawn.ts";
 import type { Stands } from "./port.ts";
 import { Projects } from "./projects.tsx";
 

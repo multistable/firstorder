@@ -220,10 +220,13 @@ impl Transport for Server {
                 limit: _,
             }
             | Call::Policy
+            | Call::State
             | Call::Ready
             | Call::Caller
             | Call::Repositories { after: _, limit: _ }
             | Call::Repository { repository: _ }
+            | Call::Tokens { after: _, limit: _ }
+            | Call::EndToken { token: _ }
             | Call::Register { pool: _, call: _ }
             | Call::Claim { pool: _, call: _ }
             | Call::Return { pool: _, call: _ }

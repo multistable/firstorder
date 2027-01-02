@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! How long a `claim` that is answered whole waits, by a clock of the test's own, and what it is handed then.
 
+use access_domain::{Bearer, Token, TokenEnding, TokenType};
+use access_ports::Store as _;
+use board_infrastructure::PostgresStore as BoardStore;
+use board_ports::Store as _;
+use flow_application::{NoBearer, PoolCalls as _};
 use wire::flow::{AttemptRef, ClaimAnswer, Claims, NotActive};
 
 use super::super::{LAPSE, stopped};
 use super::{
-    Given, Meanwhile, answered, begun, claimed, claiming, handing, hands, inbox, offered, order,
+    Given, Meanwhile, POOL, answered, begun, calls, claimed, claiming, handing, hands, inbox,
+    offered, order,
 };
 
 /// Returns the answer that hands nothing, and says that `stopped` and `lapsed` are to be removed.
@@ -89,6 +95,50 @@ async fn a_claim_that_waits_is_judged_again_with_what_it_named() {
     assert_eq!(answer, Ok(Some(hands(vec![handing(&second, 2)]))));
     assert_eq!(waited, 3);
     assert_eq!(held, [claimed(&first), claimed(&second)]);
+}
+
+/// A `claim` that waits reads its pool's token again before it is judged again: where that was ended meanwhile, it is handed nothing, and is answered as a call that shows an ended token is.
+///
+/// Scenario: the pool `main` has a token, by the database's clock. A call that showed it waits 30 seconds, and finds no offer; as its third second passes the token is ended, and an attempt is offered.
+///
+/// Expected behavior:
+/// - the call is answered that the token was ended before its time, once 3 seconds passed;
+/// - the inbox holds nothing, so that the pool has claimed nothing.
+#[tokio::test]
+async fn a_claim_that_waits_claims_nothing_once_its_pools_token_was_ended() {
+    let (both, lease) = begun(1).await;
+    let main = POOL.parse().unwrap();
+    let token = Token::made(TokenType::Pool, &both.organisation, &[7; 32]);
+    let (board, access) = (BoardStore::new(both.bound()), both.access());
+    let unit = board.begin().await.unwrap();
+    let unit = access.lock_tokens(unit).await.unwrap();
+    let whose = Bearer::Pool(POOL.parse().unwrap());
+    let (unit, id) = access
+        .keep_token(unit, &token.hash(), &whose)
+        .await
+        .unwrap();
+    board.finish(unit).await.unwrap();
+    let given = Given {
+        meanwhile: Some((3, Meanwhile::TokenEnded(id))),
+        ..Given::new(&both, lease)
+    };
+
+    let call = claiming("one", Some(&[]), 30);
+    let answer = calls(&both, 6, &given)
+        .claim(&main, Some(&token), &call)
+        .await;
+    let (waited, held) = (given.waited(), inbox(&both).await);
+    both.remove().await;
+
+    assert!(
+        matches!(
+            answer,
+            Ok(Err(NoBearer::Ended(TokenEnding::EndedSooner(_))))
+        ),
+        "{answer:?}"
+    );
+    assert_eq!(waited, 3);
+    assert_eq!(held, []);
 }
 
 /// A stop that comes while a `claim` waits has it judged no sooner, and is told at its pool's next call.

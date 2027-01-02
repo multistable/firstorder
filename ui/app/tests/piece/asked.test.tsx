@@ -2,16 +2,15 @@
 // What a piece's page asks its reader. Once it was opened at the address of one of its asks it shows that ask,
 // with the focus on its words, and does nothing else: the answer is a press there, and the address is none.
 // And what became of an answer stays that ask's, whatever port the page is given next.
-import type { Width } from "firstorder-kit/text";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { Body } from "../../src/pages/piece/body.tsx";
 import { type ActPlace, askOf, type Held, opening } from "../../src/pages/piece/drawn.ts";
 import {
   atWork,
   brief,
+  held,
   paused,
-  quarantined,
   question,
   takenOver,
   waiting,
@@ -20,9 +19,14 @@ import { does } from "../helpers/hook.ts";
 import { partsAs } from "../helpers/markup.ts";
 import { told } from "../helpers/page.tsx";
 import { framed, LATE, open, recorded, still } from "../helpers/piece.tsx";
-import { focusedIn, press } from "../helpers/presses.ts";
+import { focusedIn, press, pressesOf } from "../helpers/presses.ts";
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -33,7 +37,7 @@ const ASKED = [
 ] as const;
 
 /** A piece in each state beside which an ask may stand open. */
-const BESIDE = [atWork, question, waiting, brief, paused, takenOver, quarantined];
+const BESIDE = [atWork, question, waiting, brief, paused, takenOver, held];
 
 /**
  * The ask that the page was opened at is drawn as the signed board of its own state draws it, wherever the
@@ -48,7 +52,7 @@ const BESIDE = [atWork, question, waiting, brief, paused, takenOver, quarantined
  * - what is drawn calls nothing of the port: the first call is that of a press.
  */
 test.for(ASKED)("the %s that the page was opened at takes the focus", ([, board, answer]) => {
-  for (const width of ["desk", "phone"] satisfies Width[]) {
+  for (const width of ["desk", "phone"] as const) {
     const asks = partsAs(framed(board, width), "k-items");
     for (const ever of BESIDE) {
       const piece = { ...ever.piece, opened: askOf(board.piece) };
@@ -64,6 +68,32 @@ test.for(ASKED)("the %s that the page was opened at takes the focus", ([, board,
     }
     const asEver = Body({ port: board, width, holding: still(opening()) });
     expect(focusedIn(asEver, "k-item-body")).toEqual([false]);
+  }
+});
+
+/**
+ * An act that an ask offers stands in the ask alone while the ask is open.
+ *
+ * Scenario: a piece in each state that an open one has is drawn at both widths with its menu open, and asks a
+ * question, or for the yes to its brief.
+ *
+ * Expected behavior:
+ * - each answer of the ask is one press of the page's, in the ask: neither the head has it, nor the menu, which on a
+ *   phone holds every act of the head.
+ */
+test.for(ASKED)("what the %s offers stands in the ask alone", ([, board]) => {
+  for (const width of ["desk", "phone"] as const) {
+    for (const ever of BESIDE) {
+      const port = { ...ever, piece: { ...ever.piece, opened: askOf(board.piece) } };
+      const page = Body({ port, width, holding: still({ menu: true }) });
+      const offers = partsAs(page, "k-item-acts")
+        .flat()
+        .filter((line) => line.startsWith('"'));
+      const presses = pressesOf(page).map((word) => `"${word}"`);
+
+      expect(offers).toHaveLength(2);
+      expect(presses.filter((word) => offers.includes(word))).toEqual(offers);
+    }
   }
 });
 
@@ -87,9 +117,9 @@ function askIn(page: ReturnType<typeof Body>): string[] {
   return partsAs(page, "k-item").flat();
 }
 
-/** Returns the ask of a page that was just opened from a port. */
-function fresh(port: typeof question): string[] {
-  return askIn(Body({ port, width: "desk", holding: still() }));
+/** Returns the ask of a page that was just opened from a port, or as its last act stands. */
+function fresh(port: typeof question, holding = still()): string[] {
+  return askIn(Body({ port, width: "desk", holding }));
 }
 
 /**
@@ -100,29 +130,37 @@ function fresh(port: typeof question): string[] {
  *
  * Expected behavior:
  * - while its ask is there the refusal stands in it;
- * - the other ask is drawn with its own words and its own answers, as on a page that was just opened, both
- *   while the answer to the first is on its way and once that was refused.
+ * - the other ask is drawn with its own words and its own answers, as on a page that was just opened; while the
+ *   answer to the first is on its way its own are off, and say so;
+ * - on the first page the refusal stands under the head then, by the name of the act, and on the second once the
+ *   answer was refused.
  */
-test("a refusal goes as its ask is gone, and is never said of the next", async () => {
+test("a refusal moves under the head as its ask is gone, and is never said of the next", async () => {
   const [{ port, ends }, slow] = [late(), late()];
   const another = { ...port, piece: { ...brief.piece, key: port.piece.key } };
   const first = await open(port);
-  await does(() => {
-    press(first.now(), "By the day they settled");
-  });
+  await first.takes("By the day they settled");
   await ends();
   expect(askIn(first.now())).toContain(`"${LATE.message}"`);
   await first.give(another);
   const second = await open(slow.port);
-  await does(() => {
-    press(second.now(), "By the day they settled");
-  });
+  await second.takes("By the day they settled");
   await second.give(another);
-  const stood = [first, second].map(({ now }) => askIn(now()));
+  const meanwhile = askIn(second.now());
   await slow.ends();
-  stood.push(askIn(second.now()));
+  const sending = { at: "ask refunds-day", act: "answer" } as const;
 
-  expect(stood).toEqual(Array.from({ length: 3 }, () => fresh(another)));
+  expect(askIn(first.now())).toEqual(fresh(another));
+  expect(meanwhile).toEqual(fresh(another, still({}, { sending })));
+  expect(meanwhile).toContain(
+    '"Another act on this piece is on its way. Once it has ended you can answer."',
+  );
+  expect(askIn(second.now())).toEqual(fresh(another));
+  for (const { now } of [first, second]) {
+    expect(partsAs(now(), "k-problem").flat()).toEqual(
+      expect.arrayContaining([`"${LATE.message}"`, '"act: answer"']),
+    );
+  }
 });
 
 /**
@@ -141,19 +179,14 @@ test("a refusal goes as its ask is gone, and is never said of the next", async (
  */
 test("a refusal stands as the same ask is read again, until the next press", async () => {
   const { port, ends } = late();
-  const { now, give } = await open(port);
-  const answer = (): Promise<void> =>
-    does(() => {
-      press(now(), "By the day they settled");
-    });
+  const { now, give, takes } = await open(port);
+  const answer = (): Promise<void> => takes("By the day they settled");
   await answer();
   await ends();
   const refused = askIn(now());
   await give({ ...port });
   expect(askIn(now())).toEqual(refused);
-  await does(() => {
-    press(now(), "Read it again");
-  });
+  await takes("Read it again");
   const again = askIn(now());
   await answer();
   const sending = askIn(now());

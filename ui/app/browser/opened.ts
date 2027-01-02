@@ -6,6 +6,7 @@ import { type Browser, open, ORIGIN, type Page } from "firstorder-ui-tools/brows
 import { expect } from "vitest";
 
 import type { Answers, Asked } from "../tests/helpers/card.ts";
+import { refusalOf } from "../tests/helpers/envelope.ts";
 import { listed, waiting, type Work, working } from "../tests/helpers/work.ts";
 import { served } from "./served.ts";
 
@@ -146,6 +147,5 @@ export function commands(answer: object, sent: unknown[] = []): Server["instead"
 
 /** Returns the envelope of a refusal. */
 export function refusal(code: string, kind: string, message: string): object {
-  const error = { code, class: kind, message, retryable: false };
-  return { ok: false, command: "read", error, fix: "Look again.", next_actions: [] };
+  return refusalOf({ code, class: kind, message });
 }

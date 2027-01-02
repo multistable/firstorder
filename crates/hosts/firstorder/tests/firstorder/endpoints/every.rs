@@ -12,7 +12,7 @@ use wire::access::Permission;
 use wire::endpoints::{Asks, Credential, Endpoint, Shape, Takes, declared};
 
 use super::runners;
-use crate::calls::table::{Asked, asked};
+use crate::calls::table::{Asked, asked, token_held};
 use crate::calls::{
     BETA, CARD, attempts, automations_token, beta, by, cards_of, http, pairs, parsed, read, served,
     settings_of,
@@ -224,7 +224,7 @@ fn lines(answer: &str) -> Vec<&str> {
 
 /// A live token of another organisation is refused at every endpoint that the table declares, before the database is asked anything: one of each type that the endpoint takes in the same bytes at each, and one of any other type as no token is. At the one that takes a token and whose path names no organisation, no token is another organisation's, and each is answered for its own. One takes no token at all, the one that a forge sends its deliveries to, and is named here, so that another is seen.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the organisation `beta` is made, with a laptop's live token of its own, which reads `beta`'s settings; the card 1, a pool `main` and an automation are made in each of the two, each with a live token of its own, and an attempt is offered to each pool, whose claim is handed the attempt's token; in `beta` the pool's registers a runner, the automation's reads the settings and the attempt's its card; for each row of the table of the endpoints, one request that the endpoint reads is made from the row, at the address of `local` and of what it holds; `beta`'s token of each type that the endpoint takes, a laptop's and an automation's, a laptop's alone, a pool's, an attempt's or none, sends each, and then its token of each other type does, and the card 1 is read; then `local`'s of each type that the endpoint takes sends each; last, the test database is removed, and `beta`'s send each again, and then `local`'s.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the organisation `beta` is made, with a laptop's live token of its own, which reads `beta`'s settings; the card 1, a pool `main` and an automation are made in each of the two, each with a live token of its own, a token more of each pool is kept, and an attempt is offered to each pool, whose claim is handed the attempt's token; in `beta` the pool's registers a runner, the automation's reads the settings and the attempt's its card; for each row of the table of the endpoints, one request that the endpoint reads is made from the row, at the address of `local` and of what it holds; `beta`'s token of each type that the endpoint takes, a laptop's and an automation's, a laptop's alone, a pool's, an attempt's or none, sends each, and then its token of each other type does, and the card 1 is read; then `local`'s of each type that the endpoint takes sends each; last, the test database is removed, and `beta`'s send each again, and then `local`'s.
 ///
 /// Expected behavior:
 /// - a request is made for every row of the table, and there is one row at least;
@@ -244,6 +244,7 @@ async fn a_live_token_of_another_organisation_is_refused_alike_at_every_endpoint
     let ours = Tokens::made(&test, at, LOCAL, server.token.clone(), 1).await;
     let laptop = beta(&test, &policy).await;
     let theirs = Tokens::made(&test, at, BETA, laptop, 2).await;
+    token_held(&test).await;
     let [(register, body), ..] = runners::calls();
     let live = [
         settings_of(BETA, listen, &theirs.laptop),

@@ -57,6 +57,8 @@ export interface Option {
 export interface Off {
   readonly cause: string;
   readonly act: string;
+  /** Said of a cause that goes by itself, as another act that is on its way. */
+  readonly passes?: true;
 }
 
 /** An answer as a page draws it, or another act: the word on its press, its look and what the press does. The recommended answer is drawn as the person's own. */
@@ -66,7 +68,15 @@ export interface Answer {
   readonly press: () => void;
   /** Why the reader may not take it, where they may not: it is drawn in its place, off, with this beneath (DS-KIT-002). */
   readonly off?: Off | undefined;
+  /** Whether it cannot be sent now, since the server is out of reach: it is drawn in its place, hatched (DS-COND-001). What sends nothing, as what opens or shuts a step, says none. */
+  readonly out?: boolean;
 }
 
-/** How an act of a port ends: done, or refused, as the server wrote it. It never throws. */
-export type Done = Promise<"done" | RefusalDrawn>;
+/** The refusal of an act, as the server wrote it. */
+export interface Refused extends RefusalDrawn {
+  /** The key that the act was sent under, where it may have been written all the same, since no answer came or the one that came says to try again. A comment's is its id too, so that a page which shows that comment tells by it that the act is done. */
+  readonly key?: string;
+}
+
+/** How an act of a port ends: done, or refused. It never throws. */
+export type Done = Promise<"done" | Refused>;

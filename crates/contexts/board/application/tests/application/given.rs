@@ -135,6 +135,7 @@ pub(crate) fn judging(boards: &[&str]) -> Judging {
     Judging {
         policy: PolicyNumber::new(NonZeroU32::MIN),
         people: policy.people,
+        has_repository: false,
         names: BTreeMap::new(),
         boards: policy.boards.in_force(default_board()),
         tags: BTreeMap::new(),

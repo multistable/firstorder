@@ -9,8 +9,8 @@ import type { Credentials } from "firstorder/send";
 import type { RefusalDrawn } from "firstorder-kit/refusal";
 
 import type { Calls } from "./again.ts";
-import { answered, inTime, isRefused, written } from "./calls.ts";
-import type { FramePort } from "./port.ts";
+import { answered, everyPage, inTime, isRefused, written } from "./calls.ts";
+import type { FramePort } from "../port.ts";
 
 /** Reads who reads the page, or gives the refusal. */
 async function readCaller(credentials: Credentials): Promise<CallerView | RefusalDrawn> {
@@ -34,22 +34,10 @@ export async function waitingOf(
 ): Promise<
   { readonly waiting: readonly Waiting[]; readonly place: number | undefined } | RefusalDrawn
 > {
-  const first = await inTime(asks.list(credentials, at));
-  if (!first.ok) {
-    return written(first);
-  }
-  const waiting = [...first.result.items];
-  let { after } = first.result;
-  while (after !== undefined) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- a page says after which ask the next one begins
-    const page = await inTime(asks.list(credentials, { ...at, afterAsk: after }));
-    if (!page.ok) {
-      return written(page);
-    }
-    waiting.push(...page.result.items);
-    ({ after } = page.result);
-  }
-  return { waiting, place: first.result.place };
+  const listed = await everyPage((after) =>
+    asks.list(credentials, { ...at, ...(after === undefined ? {} : { afterAsk: after }) }),
+  );
+  return isRefused(listed) ? listed : { waiting: listed.items, place: listed.first.place };
 }
 
 /** What the bar says of whoever reads a page. */

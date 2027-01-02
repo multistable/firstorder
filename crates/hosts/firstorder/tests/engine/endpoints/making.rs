@@ -6,7 +6,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use access_domain::TokenType;
+use access_domain::{TokenEnding, TokenType};
 use axum::http::Uri;
 use board_application::SignedIn;
 use firstorder_http::PublicAddress;
@@ -20,7 +20,7 @@ use wire::object::{Id, PoolSpec};
 use wire::{Code, Refusal};
 
 use super::{LIMIT, refusal};
-use crate::asking::{MAKES, before_its_body, put, put_saying, served, stating, token};
+use crate::asking::{MAKES, before_its_body, put, put_saying, served, stating, time, token};
 
 /// The byte that the live laptop's token of `local` is made of.
 const LIVE: u8 = 1;
@@ -69,7 +69,8 @@ impl PoolMaker for Standing {
         let bearer = if is(LIVE) {
             Ok(SignedIn::Laptop(ActorId::numbered(1)))
         } else if is(ENDED) {
-            Err(NoBearer::Ended)
+            let end = time("2027-01-31T00:00:00Z");
+            Err(NoBearer::Ended(TokenEnding::RanOut(end)))
         } else {
             Err(NoBearer::Unknown)
         };

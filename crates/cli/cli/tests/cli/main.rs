@@ -70,6 +70,11 @@ mod skill {
 }
 #[cfg(test)]
 mod smoke;
+/// The commands of an organisation's tokens, whose leaves' files stand in `src/token/`.
+#[cfg(test)]
+mod token {
+    mod lines;
+}
 #[cfg(test)]
 mod up;
 #[cfg(test)]
