@@ -25,13 +25,13 @@ use board_infrastructure::PostgresStore as BoardStore;
 use board_infrastructure::testing::{Empty, bound_to};
 use board_ports::{Line, Store as _};
 use flow_application::{
-    Engine as _, Failure, Following, LEASE_SECONDS, Lease, LeaseNumber, Store as _, follow_once,
+    Engine, Failure, Following, LEASE_SECONDS, Lease, LeaseNumber, Store as _, follow_once,
     hold_lease,
 };
 use flow_infrastructure::{
     PostgresAttempts, PostgresCell as FlowCell, PostgresPools, PostgresStore as FlowStore,
 };
-use flow_processes::{Beat, Calls, Tried, Worked};
+use flow_processes::{Beat, Memory, Tried, Worked, beat};
 use landing_application::testing::Scripted;
 use offers::{POOL, offered, order, stopped};
 use pg::{Bound, TestDatabase, Timeouts, Transaction};
@@ -241,13 +241,17 @@ fn each(beaten: Result<Beat, Failure>) -> Vec<(OrganisationId, Worked)> {
     }
 }
 
-/// Waits for each of `calls` that is in flight, and returns what each brought back, in the order that they came.
-async fn back(calls: &mut Calls) -> Vec<Tried> {
+/// Has `engine`, which keeps `memory`, beat once, and waits for the calls in flight then, those that the beat handed out among them: what the engine does of its own is done once this ends. Returns what the beat answered, and what each call brought back, in the order that they came. A test that does something between two beats of one engine hands each of them the same `memory`.
+async fn beats_through<E: Engine<Within: 'static>>(
+    engine: &E,
+    memory: &mut Memory,
+) -> (Result<Beat, Failure>, Vec<Tried>) {
+    let beaten = Box::pin(beat(engine, memory)).await;
     let mut tried = Vec::new();
-    while let Some(back) = calls.back().await {
+    while let Some(back) = memory.back().await {
         tried.push(back.tried);
     }
-    tried
+    (beaten, tried)
 }
 
 /// Returns the instant `seconds` after the tests' epoch, in microseconds since the Unix epoch, as a database's clock is fixed at it.

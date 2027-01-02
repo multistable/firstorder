@@ -2,14 +2,14 @@
 //! When the reading is due that a delivery (of the forge) brings forward: once the deliveries that come together have gathered, counted from the first of them, so that however many come a card costs one reading; no later than it was due without them; and not at all by a delivery that comes while a try of it runs.
 
 use flow_application::{EffectKey, Performed};
-use flow_processes::{Calls, Rotation, Tried, beat};
+use flow_processes::{Memory, Tried};
 use landing_application::testing::{found, pull};
 use wire::landing::PullState;
 
 use super::delivered::{LATEST, commented, over};
 use super::taken;
 use crate::engine::effects::{Held, again, link, scripted};
-use crate::engine::{Both, at, back, card, each};
+use crate::engine::{Both, at, beats_through, card, each};
 
 /// Deliveries that come together cost one reading of each card: the first makes it due a minute on, those that are taken in that minute change nothing, and the next one after the reading begins another minute.
 ///
@@ -121,13 +121,13 @@ async fn a_beat_hands_out_the_reading_that_a_delivery_brought_forward() {
     let mut forge = commented();
     forge.script(pull(1), Ok(found(1, merged.clone())));
 
-    let (mut mine, mut calls, mut rotation) = (Some(lease), Calls::default(), Rotation::default());
+    let mut memory = Memory::holding(lease);
     let mut beats = Vec::new();
     for seconds in [20, 79, 80] {
         let engine = both.engine(seconds, &forge);
-        let beaten = beat(&engine, &mut mine, &mut calls, &mut rotation).await;
+        let (beaten, came) = beats_through(&engine, &mut memory).await;
         let took = each(beaten).pop().map(|(_, did)| did.taken);
-        beats.push((took.unwrap_or_default(), back(&mut calls).await));
+        beats.push((took.unwrap_or_default(), came));
     }
     let lines = both.pull_lines(made).await;
     both.remove().await;

@@ -5,8 +5,8 @@ use std::future::ready;
 use std::time::Duration;
 
 use firstorder_flow_processes::{
-    CALLS_AT_ONCE, Calls, FailedTry, KEEP_SECONDS, NotPerformed, Rotation, STOP_SECONDS, Told,
-    Tried, beat, run,
+    CALLS_AT_ONCE, FailedTry, KEEP_SECONDS, Memory, NotPerformed, STOP_SECONDS, Told, Tried, beat,
+    run,
 };
 use flow_application::{EffectKind, Failure, LEASE_SECONDS, Performed, TRY_SECONDS};
 use tokio::task::yield_now;
@@ -66,16 +66,16 @@ async fn the_calls_at_once_are_bounded_in_every_organisation_together() {
     let engine = (0..36).fold(among(&of), |engine, n: u32| {
         slow(engine, &of[usize::try_from(n / 12).unwrap()], n + 1)
     });
-    let (mut calls, mut rotation) = (Calls::default(), Rotation::default());
+    let mut memory = Memory::default();
 
     let mut made = Vec::new();
     for _ in 0..2 {
         for _ in 0..5 {
-            let _ = beat(&engine, &mut None, &mut calls, &mut rotation).await;
+            let _ = beat(&engine, &mut memory).await;
             yield_now().await;
         }
         made.push(engine.tried().len());
-        let _ = back(&mut calls).await;
+        let _ = back(&mut memory).await;
     }
 
     assert_eq!(made, [8, 16]);
@@ -94,11 +94,11 @@ async fn an_organisation_with_a_hundred_effects_due_takes_no_others_place() {
     let of = ["acme", "beta", "gamma"].map(organisation);
     let engine = (1..=100).fold(among(&of), |engine, n| slow(engine, &of[0], n));
     let engine = slow(slow(engine, &of[1], 101), &of[2], 102);
-    let (mut calls, mut rotation) = (Calls::default(), Rotation::default());
+    let mut memory = Memory::default();
 
     let mut came = Vec::new();
     for _ in 0..2 {
-        let beaten = beat(&engine, &mut None, &mut calls, &mut rotation).await;
+        let beaten = beat(&engine, &mut memory).await;
         came.push(handed(beaten));
     }
 
@@ -134,15 +134,15 @@ async fn an_effect_that_a_call_performs_is_handed_out_to_no_other() {
     let engine = (1..=7).fold(among(&of), |engine, n| {
         engine.owing(&of[usize::from(n == 7)], n, Ok(Performed::Settled), 0)
     });
-    let (mut calls, mut rotation) = (Calls::default(), Rotation::default());
+    let mut memory = Memory::default();
 
-    let first = beat(&engine, &mut None, &mut calls, &mut rotation).await;
-    let second = beat(&engine, &mut None, &mut calls, &mut rotation).await;
+    let first = beat(&engine, &mut memory).await;
+    let second = beat(&engine, &mut memory).await;
 
     assert_eq!(handed(first), [1, 2, 3, 4, 7].map(card));
     assert_eq!(handed(second), [card(5)]);
     let once = [1, 2, 3, 4, 7, 5];
-    assert_eq!(back(&mut calls).await, once.map(settled));
+    assert_eq!(back(&mut memory).await, once.map(settled));
     assert_eq!(engine.tried(), once.map(card));
 }
 
@@ -157,13 +157,13 @@ async fn a_call_begins_no_try_once_its_engines_lease_has_ended() {
     let lasts = u64::from(LEASE_SECONDS);
     for (seconds, came) in [(lasts - 1, vec![settled(1)]), (lasts, vec![])] {
         let engine = among(&[acme()]).owing(&acme(), 1, Ok(Performed::Settled), 0);
-        let mut calls = Calls::default();
+        let mut memory = Memory::default();
 
-        let beaten = beat(&engine, &mut None, &mut calls, &mut Rotation::default()).await;
+        let beaten = beat(&engine, &mut memory).await;
         advance(Duration::from_secs(seconds)).await;
 
         assert_eq!(handed(beaten), [card(1)]);
-        assert_eq!(back(&mut calls).await, came, "after {seconds} s");
+        assert_eq!(back(&mut memory).await, came, "after {seconds} s");
         assert_eq!(engine.tried().len(), came.len(), "after {seconds} s");
     }
 }
@@ -177,16 +177,16 @@ async fn a_call_begins_no_try_once_its_engines_lease_has_ended() {
 #[tokio::test(start_paused = true)]
 async fn a_lease_that_is_lost_ends_no_call_that_runs() {
     let engine = slow(StandIn::new(&[Some(lease(1)), None], &[], None), &acme(), 1);
-    let (mut mine, mut calls) = (None, Calls::default());
+    let mut memory = Memory::default();
     let start = Instant::now();
 
     for _ in 0..2 {
-        let _ = beat(&engine, &mut mine, &mut calls, &mut Rotation::default()).await;
+        let _ = beat(&engine, &mut memory).await;
         yield_now().await;
     }
 
-    assert_eq!(mine, None);
-    assert_eq!(back(&mut calls).await, [settled(1)]);
+    assert_eq!(memory.mine, None);
+    assert_eq!(back(&mut memory).await, [settled(1)]);
     assert_eq!(start.elapsed().as_secs(), SLOW);
 }
 
@@ -200,14 +200,14 @@ async fn a_lease_that_is_lost_ends_no_call_that_runs() {
 async fn a_keeping_that_never_comes_back_is_cut_and_its_effect_handed_out_again() {
     let engine = among(&[acme()]).owing(&acme(), 1, Err(BUSY), 0);
     let engine = engine.never_untried();
-    let (mut calls, mut rotation) = (Calls::default(), Rotation::default());
+    let mut memory = Memory::default();
     let most = Duration::from_secs(TRY_SECONDS.into());
 
     let mut came = Vec::new();
     for _ in 0..2 {
         let start = Instant::now();
-        let beaten = beat(&engine, &mut None, &mut calls, &mut rotation).await;
-        let tried = timeout(most, back(&mut calls)).await;
+        let beaten = beat(&engine, &mut memory).await;
+        let tried = timeout(most, back(&mut memory)).await;
         came.push((handed(beaten), tried.ok(), start.elapsed().as_secs()));
     }
 

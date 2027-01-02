@@ -2,7 +2,7 @@
 //! One beat: its order, a failed advance among others, an advance that finds the lease another's, the lease kept by a beat that fails, and standing by.
 
 use firstorder_flow_processes::{
-    Beat, CARDS_A_BEAT, Calls, HandedOut, LINES_A_BEAT, Rotation, Worked, beat,
+    Beat, CARDS_A_BEAT, HandedOut, LINES_A_BEAT, Memory, Worked, beat,
 };
 use flow_application::{Advanced, Failure, Following};
 
@@ -19,13 +19,7 @@ use crate::stand_in::{BUSY, Call, StandIn, Step, acme, card, lease, not_advanced
 async fn a_beat_holds_then_follows_then_advances_each_card_due_in_order() {
     let engine = StandIn::new(&[Some(lease(1))], &[card(1), card(2), card(3)], None);
 
-    let beaten = beat(
-        &engine,
-        &mut None,
-        &mut Calls::default(),
-        &mut Rotation::default(),
-    )
-    .await;
+    let beaten = beat(&engine, &mut Memory::default()).await;
 
     let number = lease(1).number;
     assert_eq!(
@@ -81,13 +75,7 @@ async fn a_failed_advance_does_not_stop_the_others() {
         Some(card(2)),
     );
 
-    let beaten = beat(
-        &engine,
-        &mut Some(lease(1).number),
-        &mut Calls::default(),
-        &mut Rotation::default(),
-    )
-    .await;
+    let beaten = beat(&engine, &mut Memory::holding(lease(1).number)).await;
 
     let advanced = worked(beaten).advanced;
     assert_eq!(
@@ -111,13 +99,7 @@ async fn an_advance_that_finds_the_lease_anothers_ends_the_beat() {
     let engine =
         StandIn::new(&[Some(lease(1))], &[card(1), card(2), card(3)], None).superseded_at(card(2));
 
-    let beaten = beat(
-        &engine,
-        &mut Some(lease(1).number),
-        &mut Calls::default(),
-        &mut Rotation::default(),
-    )
-    .await;
+    let beaten = beat(&engine, &mut Memory::holding(lease(1).number)).await;
 
     let advanced = worked(beaten).advanced;
     assert_eq!(
@@ -139,23 +121,11 @@ async fn an_advance_that_finds_the_lease_anothers_ends_the_beat() {
 #[tokio::test]
 async fn a_beat_that_fails_after_its_hold_keeps_the_lease() {
     let engine = StandIn::new(&[Some(lease(1))], &[], None).failing_in(&[Some(Step::Working)]);
-    let mut mine = None;
+    let mut memory = Memory::default();
 
-    let failed = beat(
-        &engine,
-        &mut mine,
-        &mut Calls::default(),
-        &mut Rotation::default(),
-    )
-    .await;
-    let kept = mine;
-    let _ = beat(
-        &engine,
-        &mut mine,
-        &mut Calls::default(),
-        &mut Rotation::default(),
-    )
-    .await;
+    let failed = beat(&engine, &mut memory).await;
+    let kept = memory.mine;
+    let _ = beat(&engine, &mut memory).await;
 
     assert_eq!(failed, Err(BUSY));
     assert_eq!(kept, Some(lease(1).number));
@@ -178,13 +148,7 @@ async fn a_beat_that_fails_after_its_hold_keeps_the_lease() {
 async fn an_engine_without_the_lease_stands_by_and_does_nothing_more() {
     let engine = StandIn::new(&[None], &[card(1)], None);
 
-    let beaten = beat(
-        &engine,
-        &mut Some(lease(1).number),
-        &mut Calls::default(),
-        &mut Rotation::default(),
-    )
-    .await;
+    let beaten = beat(&engine, &mut Memory::holding(lease(1).number)).await;
 
     assert_eq!(beaten, Ok(Beat::StandsBy));
     assert_eq!(engine.calls(), [Call::Hold(Some(lease(1).number))]);

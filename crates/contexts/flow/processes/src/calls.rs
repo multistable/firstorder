@@ -79,7 +79,7 @@ struct Handed {
 ///
 /// It is the loop's alone, and a task reaches none of it: what a task learns, a rest among it, the loop takes back with it, as a beat hands out more and as it waits between two beats.
 #[derive(Default)]
-pub struct Calls {
+pub(crate) struct Calls {
     /// The tasks. One that began no try brings back none.
     running: JoinSet<Option<Tried>>,
     /// What each task performs, in the order that they were handed out.
@@ -96,7 +96,7 @@ pub struct Calls {
 
 impl Calls {
     /// Returns the next call that came back, in the order that they came, once there is one, or none where no call is in flight. Nothing is lost where the wait is dropped.
-    pub async fn back(&mut self) -> Option<Back> {
+    pub(crate) async fn back(&mut self) -> Option<Back> {
         loop {
             if let Some(back) = self.came.pop_front() {
                 return Some(back);
@@ -107,8 +107,7 @@ impl Calls {
     }
 
     /// Returns when the forge's rest ends, by the calls that came back, or none where none of them began one. It holds back each effect whose kind waits for it, and nothing else that the engine does.
-    #[must_use]
-    pub const fn rest(&self) -> Option<Time> {
+    pub(crate) const fn rest(&self) -> Option<Time> {
         self.rest
     }
 

@@ -4,7 +4,7 @@
 use std::num::NonZeroU64;
 
 use firstorder_flow_processes::{
-    Beat, Calls, HandedOut, NotAdvanced, NotWorked, Tried, Unrenewed, Worked,
+    Beat, HandedOut, Memory, NotAdvanced, NotWorked, Tried, Unrenewed, Worked,
 };
 use flow_application::{
     Advanced, EffectId, EffectKey, Failing, Failure, KeptEffect, Lease, LeaseNumber, Performed,
@@ -81,10 +81,10 @@ pub(crate) fn handed(beaten: Result<Beat, Failure>) -> Vec<CardId> {
     .collect()
 }
 
-/// Returns what became of each effect that `calls` performed, in the order that they came back, once none is in flight.
-pub(crate) async fn back(calls: &mut Calls) -> Vec<Tried> {
+/// Returns what became of each effect that the calls of the engine that keeps `memory` performed, in the order that they came back, once none is in flight.
+pub(crate) async fn back(memory: &mut Memory) -> Vec<Tried> {
     let mut tried = Vec::new();
-    while let Some(back) = calls.back().await {
+    while let Some(back) = memory.back().await {
         tried.push(back.tried);
     }
     tried
