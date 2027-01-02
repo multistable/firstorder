@@ -152,7 +152,7 @@ impl Told<'_> {
                 "Write the file `.github/CODEOWNERS`, and give every path an owner in its first line: `*`, and then who owns it."
             }
             Self::SomeOwners(_) => {
-                "Give every path an owner in the file's first line: `*`, and then who owns it; and leave no later line without one."
+                "Give every path an owner in the file's first line: `*`, and then who owns it; and leave no later line without one. Write each owner as `@name`, `@organisation/team` or an address of mail, parted by spaces alone: GitHub passes over a line of any other form."
             }
             Self::SomeTeams => {
                 "Ask for the team's approval of `**/*`, or for a code owner's approval too."
@@ -167,7 +167,7 @@ impl Told<'_> {
                 "Look at who may bypass each ruleset of the branch: firstorder's app must not be among them."
             }
             Self::NoAccount => {
-                "Set `FIRSTORDER_FORGE_TOKEN` to a token of firstorder's app, or of an administrator, and ask again."
+                "Look at who may bypass each ruleset of the branch: firstorder's app must not be among them. Or set `FIRSTORDER_FORGE_TOKEN` to a token of firstorder's app, and ask again."
             }
             Self::RulesNotRead => {
                 "Look at the rulesets of the repository and of its organisation: one of them must ask for a pull request, and for a code owner's approval, or a named team's."

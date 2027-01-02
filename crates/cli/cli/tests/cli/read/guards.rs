@@ -86,7 +86,7 @@ fn not_known(name: &str, why: &str, mend: &str) -> Value {
 ///
 /// Expected behavior:
 /// - exit 0, the part asked once for the six in their order, and `args` lists them;
-/// - the result says when it was asked, and each repository's lines are as the part gave them, or the one below, at `not_known`, with its own mend, of which the first two name the variable of the token;
+/// - the result says when it was asked, and each repository's lines are as the part gave them, or the one below, at `not_known`, with its own mend, of which the first three name the variable of the token;
 /// - one next action: `dev guards` of those of which nothing was read, in their order.
 #[test]
 fn each_repository_is_told_in_the_order_named_and_none_is_left_out() {
@@ -119,7 +119,7 @@ fn each_repository_is_told_in_the_order_named_and_none_is_left_out() {
             told("acme/r1"),
             not_known(
                 "acme/r2",
-                "GitHub does not show it to the account that asked, or it holds no commit yet",
+                "GitHub does not show it to this command, or it holds no commit yet",
                 "Name each repository as GitHub does, and set `FIRSTORDER_FORGE_TOKEN` to a token that may read its contents."
             ),
             not_known(
@@ -129,8 +129,8 @@ fn each_repository_is_told_in_the_order_named_and_none_is_left_out() {
             ),
             not_known(
                 "acme/r4",
-                "GitHub takes no more questions from the account that asked until 2027-01-01T10:00:00Z",
-                "Ask again after 2027-01-01T10:00:00Z."
+                "GitHub takes no more questions from this command until 2027-01-01T10:00:00Z",
+                "Ask again after 2027-01-01T10:00:00Z. Where `FIRSTORDER_FORGE_TOKEN` is not set, set it: GitHub takes far fewer questions with no token."
             ),
             not_known("acme/r5", "GitHub did not answer", "Ask again later."),
             told("acme/r6"),
@@ -267,13 +267,15 @@ fn a_line_that_names_no_repository_is_refused_before_the_forge_is_asked() {
     assert_eq!(part.asked.borrow().len(), 1);
 }
 
-/// The sentence of `dev guards` names the variable that the program reads, and says for whom the command is.
+/// The sentence of `dev guards` names the variable that the program reads, and says for whom the command is, whom a workflow may serve and what it means that a thing is not known.
 ///
 /// Scenario: the list's entry of `dev guards` is read.
 ///
 /// Expected behavior:
 /// - it holds `FORGE_TOKEN_VARIABLE`, as code;
-/// - it says that it is a tool of whoever sets firstorder up, and that what the forge did not show is no sign that all is well.
+/// - it says that it is a tool of whoever sets firstorder up;
+/// - it says that a workflow may hand something to an agent's branch, or to people who may not write to the repository;
+/// - it says that what is not known could not be read, or was not judged, which is no sign that all is well.
 #[test]
 fn dev_guards_sentence_names_the_variable_that_the_program_reads() {
     let entry = COMMANDS.iter().find(|entry| entry.words == "dev guards");
@@ -281,5 +283,6 @@ fn dev_guards_sentence_names_the_variable_that_the_program_reads() {
 
     assert!(says.contains(&format!("`{FORGE_TOKEN_VARIABLE}`")));
     assert!(says.contains("It is a tool of whoever sets firstorder up"));
-    assert!(says.contains("is no sign that all is well"));
+    assert!(says.contains("It tells what each workflow would hand to an agent's branch, or to people who may not write to the repository."));
+    assert!(says.contains("`not_known`: what decides it could not be read, or was not judged, which is no sign that all is well."));
 }

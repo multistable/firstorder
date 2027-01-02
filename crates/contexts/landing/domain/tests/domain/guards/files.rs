@@ -6,8 +6,8 @@ use std::collections::BTreeSet;
 use firstorder_landing_domain::EnvironmentName;
 use firstorder_landing_domain::guards::{GuardsRead, OlderProtection, RulesRead, guard_lines};
 use firstorder_landing_domain::workflows::{
-    CacheAccess, Checkout, CodeStart, Job, JobEnvironment, OutsiderStart, Secret, Start,
-    TokenRights, Workflow, WorkflowRead, Workflows,
+    BranchFilter, CacheAccess, Checkout, CodeStart, FileFilter, Job, JobEnvironment, OutsiderStart,
+    Secret, Start, TokenRights, Workflow, WorkflowRead, Workflows,
 };
 use wire::LineLevel;
 use wire::landing::{BranchName, GuardLine};
@@ -318,8 +318,8 @@ fn a_token_that_writes_contents_alone_gives_an_agent_nothing_new() {
 ///
 /// Expected behavior:
 /// - the first is told by the line below;
-/// - of the second, the file that was not read is the one line, by its path;
-/// - of the third, that it was not judged whose code the run has is the one line.
+/// - of the second, the file that was not read is the one line, by its path, with what to look at in it;
+/// - of the third, that it was not judged whose code the run has is the one line, with what to look at.
 #[test]
 fn what_was_not_read_of_the_workflows_is_never_told_as_well() {
     let reading = Job {
@@ -350,14 +350,61 @@ fn what_was_not_read_of_the_workflows_is_never_told_as_well() {
         ])),
         [not_known(
             "The workflow `.github/workflows/release.yml` could not be read, so nothing is known of what it gives to a branch.",
-            None
+            Some(
+                "Look at the file by hand: a run that an agent's branch or somebody from outside can start should be given no secret, and no token that may write."
+            )
         )]
     );
     assert_eq!(
         of(&[by_hand]),
         [not_known(
             "The workflow `.github/workflows/build.yml` starts on a run by hand, with the code of the branch that is picked (`workflow_dispatch`). Its file does not say whose code that is, so whether it is an agent's was not judged; where it is, the run may be given a secret, or a token that may write.",
-            None
+            Some(
+                "Look at who or what makes that start. Where it can run an agent's branch, keep each secret in an environment whose rules let in only branches and tags that no agent makes, and leave only rights to read in `permissions`. Where it never does, there is nothing to change."
+            )
         )]
     );
+}
+
+/// Each thing of a workflow that was not judged says what to look at by hand, but for the files that start it: the warnings that it speaks of say that.
+///
+/// Scenario: a repository of one workflow, of which one thing is not judged: the branches that a push starts it for, which did not read, where its job reads a secret; what a job checks out that a comment starts; what a workflow does that a job calls; and, where its job reads a secret, the files that a pull request has to change to start it.
+///
+/// Expected behavior:
+/// - each of the first three is one line at `not_known`, with the mend below;
+/// - so is the last, with none.
+#[test]
+fn what_was_not_judged_of_a_workflow_says_what_to_look_at() {
+    let unread = Start::Push(BranchFilter::Unread, FileFilter::Every);
+    let narrowed = Start::Pull(FileFilter::Narrowed);
+    let worked_out = Job {
+        checkout: Checkout::WorkedOut,
+        ..job("test")
+    };
+    let calling = Job {
+        calls: true,
+        ..job("release")
+    };
+    for (one, look) in [
+        (
+            workflow(&[unread], &[reading()]),
+            Some(
+                "Look at the branches that it names: none of them should match an agent's branch, which is named as `fo/FO-1` is.",
+            ),
+        ),
+        (
+            workflow(&[comment()], &[worked_out]),
+            Some("Look at what the job checks out: it should never be the code of a pull request."),
+        ),
+        (
+            workflow(&[PULL], &[calling]),
+            Some("Look at the workflow that it calls: it can use whatever it is given here."),
+        ),
+        (workflow(&[narrowed], &[reading()]), None),
+    ] {
+        let told = of(std::slice::from_ref(&one));
+        let not_known = told.iter().filter(|line| line.level == LineLevel::NotKnown);
+        let looks: Vec<Option<&str>> = not_known.map(|line| line.mend.as_deref()).collect();
+        assert_eq!(looks, [look], "{told:?}");
+    }
 }

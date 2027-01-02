@@ -20,7 +20,7 @@ In every shape but Hosted, the team runs the data plane, where its sessions do t
 
 - **its cluster and its cloud account:** the nodes, their patches, who may reach the cluster's API, and the network that the pool's chart asks for;
 - **its access:** who may read the lake, who holds the pool's keys, and the roles that it grants a session's identity in its own systems;
-- **its repositories' rules at the forge:** the rules that bind firstorder's app, and the secrets that its workflows give a branch, of which [`dev guards`](../spec/landing.md#laws) tells what the default branch asks of a change, whether the account that asks may bypass it, and what the workflows give a branch; it does not tell whether firstorder's app may, and mends nothing;
+- **its repositories' rules at the forge:** the rules that bind firstorder's app, and the secrets that its workflows give a branch, of which [`dev guards`](../spec/landing.md#laws) tells whose approval the default branch asks for, whether the account that asks may bypass its rules, and what the workflows give a branch or people from outside; it tells whether firstorder's app may only where the app's own token asks, and it mends nothing;
 - **what it gives each kind of session:** model credentials, session secrets and grants, each a power that a hijacked session holds;
 - **landing with no person:** a policy that lets a change land with no person's go is the team's own choice, and its own risk.
 

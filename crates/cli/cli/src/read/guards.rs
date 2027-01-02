@@ -16,7 +16,7 @@ use super::{FORGE_TOKEN_VARIABLE, written};
 /// What guards each repository named.
 pub(crate) const DEV_GUARDS: Command = Command {
     words: "dev guards",
-    says: "Tell what guards each repository named after these words, as `owner/name`, from a change that none of its owners was asked about. It tells whether the default branch takes a change by a pull request alone, whose approval that needs, whether the approval still counts after a later push, and whether the account that asks may bypass the branch's rules. It tells what each workflow would hand to an agent's branch. It is a tool of whoever sets firstorder up: run it before agents work on a repository, and when its rules have changed. It asks the forge, writes nothing, and changes no rule. Each thing is a line, at one of three levels. `ok`: the forge showed that it is well. `warn`: the forge showed a risk, which is the team's own to act on or to leave, and refuses nothing. `not_known`: the forge did not show it, which is no sign that all is well. A repository that the forge does not show hides no other's lines. Where none was read, the command refuses, and the refusal's details hold every line. The token in `FIRSTORDER_FORGE_TOKEN`, where it is set, says who asks.",
+    says: "Tell what guards each repository named after these words, as `owner/name`, from a change that none of its owners was asked about. It tells whether the default branch takes a change by a pull request alone, whose approval that needs, whether the approval still counts after a later push, and whether the account that asks may bypass the branch's rules. It tells what each workflow would hand to an agent's branch, or to people who may not write to the repository. It is a tool of whoever sets firstorder up: run it before agents work on a repository, and when its rules have changed. It asks the forge, writes nothing, and changes no rule. Each thing is a line, at one of three levels. `ok`: the forge showed that it is well. `warn`: the forge showed a risk, which is the team's own to act on or to leave, and refuses nothing. `not_known`: what decides it could not be read, or was not judged, which is no sign that all is well. A repository that the forge does not show hides no other's lines. Where none was read, the command refuses, and the refusal's details hold every line. The token in `FIRSTORDER_FORGE_TOKEN`, where it is set, says who asks.",
     effect: Effect::Reads,
     reversible: true,
     external: true,
@@ -118,8 +118,7 @@ fn unread(told: &[Result<Vec<GuardLine>, ForgeFailure>]) -> Option<Refusal> {
 fn not_known(repository: &RepositoryName, failure: &ForgeFailure) -> GuardLine {
     let (why, mend) = match failure {
         ForgeFailure::Missing => (
-            "GitHub does not show it to the account that asked, or it holds no commit yet"
-                .to_owned(),
+            "GitHub does not show it to this command, or it holds no commit yet".to_owned(),
             format!(
                 "Name each repository as GitHub does, and set `{FORGE_TOKEN_VARIABLE}` to a token that may read its contents."
             ),
@@ -131,8 +130,10 @@ fn not_known(repository: &RepositoryName, failure: &ForgeFailure) -> GuardLine {
         ForgeFailure::Limited { until } => {
             let until = written(until);
             (
-                format!("GitHub takes no more questions from the account that asked until {until}"),
-                format!("Ask again after {until}."),
+                format!("GitHub takes no more questions from this command until {until}"),
+                format!(
+                    "Ask again after {until}. Where `{FORGE_TOKEN_VARIABLE}` is not set, set it: GitHub takes far fewer questions with no token."
+                ),
             )
         }
         ForgeFailure::Unreachable => (

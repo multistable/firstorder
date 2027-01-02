@@ -7,8 +7,8 @@ use wire::LineLevel;
 use wire::landing::{BranchName, Commit, FilePath, GuardLine, RepositoryName};
 
 use crate::workflows::{
-    Job, OutsiderStart, TokenRights, Warned, Warning, Warnings, Workflow, WorkflowRead, Workflows,
-    Writes, warnings,
+    Job, OutsiderStart, TokenRights, Unjudged, Warned, Warning, Warnings, Workflow, WorkflowRead,
+    Workflows, Writes, warnings,
 };
 
 /// The one right to write that an agent's own session holds too, by its name: a workflow that gives it to an agent's branch gives that branch nothing new.
@@ -67,7 +67,7 @@ pub(super) fn told(
     told.extend(not_judged.iter().map(|one| GuardLine {
         level: LineLevel::NotKnown,
         says: one.words(),
-        mend: None,
+        mend: look(&one.what).map(str::to_owned),
     }));
     let count = all.len();
     let opens = if told.is_empty() {
@@ -95,6 +95,28 @@ fn line(warned: &Warned, level: LineLevel) -> GuardLine {
         says: format!("{} {}", words.found, words.lets),
         mend: Some(words.mend.to_owned()),
     }
+}
+
+/// Returns what to look at by hand where `what` of a workflow was not judged; none of the files that start it, since the warnings that it speaks of each have a mend of their own.
+const fn look(what: &Unjudged) -> Option<&'static str> {
+    Some(match what {
+        Unjudged::Whole => {
+            "Look at the file by hand: a run that an agent's branch or somebody from outside can start should be given no secret, and no token that may write."
+        }
+        Unjudged::Branches => {
+            "Look at the branches that it names: none of them should match an agent's branch, which is named as `fo/FO-1` is."
+        }
+        Unjudged::Code(_) => {
+            "Look at who or what makes that start. Where it can run an agent's branch, keep each secret in an environment whose rules let in only branches and tags that no agent makes, and leave only rights to read in `permissions`. Where it never does, there is nothing to change."
+        }
+        Unjudged::Files => return None,
+        Unjudged::Checkout(_, _) => {
+            "Look at what the job checks out: it should never be the code of a pull request."
+        }
+        Unjudged::Called(_) => {
+            "Look at the workflow that it calls: it can use whatever it is given here."
+        }
+    })
 }
 
 /// Returns where `warned`, of one of the workflows `all`, is told: warned of where the file shows the risk, and not known where what decides it was not read. That people who may not write to the repository can start a workflow is a risk by what the workflow is given.

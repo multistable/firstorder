@@ -177,7 +177,7 @@ fn what_a_branch_asks_of_a_change_is_told_in_one_line() {
             vec![owned(OwnersFile::SomePaths(owners))],
             warn(
                 "`main` of `acme/core` asks for a code owner's approval, and `.github/CODEOWNERS` does not plainly name an owner for every path. A change to a path that it leaves out can be merged with no owner asked.",
-                "Give every path an owner in the file's first line: `*`, and then who owns it; and leave no later line without one.",
+                "Give every path an owner in the file's first line: `*`, and then who owns it; and leave no later line without one. Write each owner as `@name`, `@organisation/team` or an address of mail, parted by spaces alone: GitHub passes over a line of any other form.",
             ),
         ),
         (vec![owned(OwnersFile::EveryPath)], owner_line()),
@@ -308,7 +308,7 @@ fn who_may_bypass_the_rules_is_never_taken_for_nobody() {
     let no_account = line(
         LineLevel::NotKnown,
         "Who may bypass the rules of `main` of `acme/core` is not known: the command asked with no token, so GitHub answered for no account. This is no sign that all is well.",
-        "Set `FIRSTORDER_FORGE_TOKEN` to a token of firstorder's app, or of an administrator, and ask again.",
+        "Look at who may bypass each ruleset of the branch: firstorder's app must not be among them. Or set `FIRSTORDER_FORGE_TOKEN` to a token of firstorder's app, and ask again.",
     );
     for (one, other, said) in [
         (Bypass::Never, Bypass::Never, owner_line()),
