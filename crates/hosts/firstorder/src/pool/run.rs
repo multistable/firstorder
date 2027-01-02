@@ -148,7 +148,7 @@ struct Goes<'a> {
 }
 
 impl Goes<'_> {
-    /// Asks the cluster for the pool's list once, and then registers and goes round until something ends the runner; between two calls it rests by `timer`, which tells it of a signal. It hands `saying` its one line once the server took it.
+    /// Asks the cluster for the pool's list once, and then registers and goes round until something ends the runner; after the `register` and after each round it rests by `timer`, which tells it of a signal. It hands `saying` its one line once the server took it.
     ///
     /// # Errors
     ///

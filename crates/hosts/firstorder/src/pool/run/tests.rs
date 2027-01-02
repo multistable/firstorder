@@ -340,7 +340,7 @@ fn a_runner_rests_only_after_what_failed() {
     assert_eq!(rested, [0, 0, 5, 0]);
 }
 
-/// A signal is looked for between any two calls, after one that went well too: once it came, the runner makes one call, `retire`, and claims nothing more.
+/// A signal is looked for after the `register` and after each round, one that went well too: once it came, the runner makes one call, `retire`, and claims nothing more.
 ///
 /// Scenario: a program that hands nothing is called by a runner for which a signal comes as it rests after its first round, in which nothing failed; and then again by one whose `retire` the program refuses as `busy`.
 ///
