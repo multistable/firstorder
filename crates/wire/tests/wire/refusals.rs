@@ -451,8 +451,7 @@ fn each_contract_refers_to_the_one_refusal() {
             continue;
         }
 
-        let referred: Vec<Value> = shared.iter().map(|(_, to)| to.clone()).collect();
-        assert_eq!(held, referred, "{}", file.path);
+        assert_eq!(held, shared.clone().map(|(_, to)| to), "{}", file.path);
         holding.push(file.path);
     }
     assert_eq!(

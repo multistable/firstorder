@@ -36,7 +36,7 @@ The crate `client/`, the package `firstorder-client`, of the row `cli`, whose [h
 Owns:
 
 - **client**: what makes each call of a command, of a pool's runner and of a scripted turn, `Client`, and reads its answer: the result, as read and as written, or the refusal whole.
-- **call**: one asking of the server, `Call`: a create, a send, a read of a card, of the list of cards or of the asks, of the feed, the policy, how the organisation stands or the repositories, of readiness or of its caller, one of the four calls of a pool, or the report or the end of a turn's attempt, at its endpoint, with what it carries, as any revision that a send expects.
+- **call**: one asking of the server, `Call`: a create, a send, a read, that of readiness and that of its caller among them, one of the four calls of a pool, or the report or the end of a turn's attempt, at its endpoint, with what it carries, as any revision that a send expects.
 - **response**: what answered a call, `Response`: its status, its body as it came, and what the client says where that is no envelope and no page of the feed.
 - **transport**: what carries one call to the server once, `Transport`, and says what answered it where that is no envelope and no page of the feed, and which server it calls, and by which attempt, if any; `Http` is the one. Another sense than `api`'s transport, which an endpoint adapts.
 - **stop (of a call)**: why a caller of the client did not get what it asked, `Stop`: a refusal and what to do about it, as the server wrote them, or as the client says them where the server wrote none, so its fix may be absent. It is the client's sense of the command line's **refused (by a part)**, whose fix a part always gives.
