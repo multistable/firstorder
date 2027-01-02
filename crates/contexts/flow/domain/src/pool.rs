@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A pool, where turns run: its room for each kind of session, how it proves itself, the audience of a token that proves it, and the runner (of a pool) whose calls the program acts on; and, below it, its claim of an attempt, and the pause of an organisation, which stands over all of its pools.
+//! A pool, where turns run: its room for each kind of session, how it proves itself, the audience of a token that proves it, and the runner (of a pool) whose calls the program acts on; and, below it, its claim of an attempt, the order in which the offers (of an attempt) that wait for it go, and the pause of an organisation, which stands over all of its pools.
 
 mod claim;
 mod pause;
+mod queue;
 
 use wire::access::{Kind, OrganisationId};
 use wire::flow::{RunnerBuild, RunnerId, RunnerVersion};
@@ -14,6 +15,7 @@ pub use claim::{
     free_slots, judge_claim, lapses_at,
 };
 pub use pause::Pause;
+pub use queue::{Queued, claim_order};
 
 /// How many turns of each kind of session a pool runs at once: its slots.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

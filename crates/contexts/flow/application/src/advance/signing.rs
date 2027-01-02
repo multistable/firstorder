@@ -3,12 +3,11 @@
 //!
 //! An offer is kept in the unit of the card's advance, unsigned, and signed once that unit is kept, in no unit, so that whatever holds the key is never waited for while a unit is open. Its signature is kept by a second unit. No claim finds the offer between the two.
 
-use board_application::{Store, begin, finish};
+use board_application::{Card, Store, begin, finish};
 use flow_domain::{KeptAttempt, LeaseNumber};
 use flow_ports::{Attempts, Failure as Flow, KeptOffer};
 use wire::Time;
 use wire::access::{Signatures, Unsigned};
-use wire::board::CardId;
 use wire::flow::{AttemptRef, SignedOrder, WorkOrder};
 
 use super::Advanced;
@@ -29,7 +28,7 @@ pub(super) struct ToSign {
     due: Option<Time>,
 }
 
-/// Keeps in `unit`, at its time `at`, what makes `card` due again: `due`, as its step says; or, where an offer of the card stands, which has its pool, the time of `due`, or a sooner one, where the offer's work order is to be written anew before that. An order whose time to be written anew has come is written so here: the same order, to the same pool, with a last time counted from `at`, offered since it first was, so that it loses no place in the queue.
+/// Keeps in `unit`, at its time `at`, what makes `card` due again: `due`, as its step says; or, where an offer of the card stands, which has its pool, the time of `due`, or a sooner one, where the offer's work order is to be written anew before that. An order whose time to be written anew has come is written so here: the same order, to the same pool, with a last time counted from `at`, offered since it first was and ordered by when its turn asked, so that it loses no place in the queue. A priority of `card` that is another than the offer waits with is kept with it first, and its work order, which holds none, stays as it is.
 ///
 /// It returns the work order of an offer that is not signed. The card is then due at `at`, so that the next beat signs the order where this one ends before it does; but where the unit found the offer unsigned, as an advance whose signature failed left it, the card stays due, and failing since, as it was, so that it is tried again less and less often. `kept` is the attempts of the card that the unit found.
 ///
@@ -39,7 +38,7 @@ pub(super) struct ToSign {
 pub(super) async fn settled<B, F, T, E, A, S>(
     parts: &EngineParts<B, F, T, E, A, S>,
     unit: B::Unit,
-    card: CardId,
+    card: &Card,
     at: Time,
     kept: &[KeptAttempt],
     due: Due,
@@ -50,12 +49,20 @@ where
     T: Attempts<Unit = B::Unit>,
 {
     let (attempts, flow) = (&parts.attempts, &parts.flow);
+    let (card, priority) = (card.id, card.priority);
     let offer = attempts.offer_of(unit, card).await;
     let (unit, offer) = offer.map_err(Failure::Flow)?;
-    let Some(offer) = offer else {
+    let Some(mut offer) = offer else {
         let unit = due.keep(flow, unit, card, at).await;
         return Ok((unit.map_err(Failure::Flow)?, None));
     };
+    let mut unit = unit;
+    if offer.queued.priority != priority {
+        let attempt = offer.order.attempt_ref();
+        let moved = attempts.keep_priority(unit, attempt, priority).await;
+        unit = moved.map_err(Failure::Flow)?;
+        offer.queued.priority = priority;
+    }
     let found = kept
         .iter()
         .any(|found| found.attempt == offer.order.attempt_ref());
@@ -101,7 +108,9 @@ async fn written_anew<U: Send, T: Attempts<Unit = U>>(
     };
     let removed = attempts.remove_offer(unit, order.card, order.turn).await;
     let unit = removed.map_err(Failure::Flow)?;
-    let written = attempts.keep_offer(unit, &order, offer.offered).await;
+    let written = attempts
+        .keep_offer(unit, &order, offer.offered, offer.queued)
+        .await;
     // The unit removed the attempt of the turn under the card's lock and writes this one, so
     // neither of the two is ever none.
     let gone = Failure::Flow(Flow::Busy);

@@ -60,7 +60,8 @@ pub use attempts_apart::{
 };
 pub use cell::the_cells_side_reads_every_organisations_place_and_which_hold_cards_due;
 pub use claims::{
-    a_call_of_the_claims_out_of_order_is_misused, a_pool_claims_the_offers_first_made_of_each_kind,
+    a_call_of_the_claims_out_of_order_is_misused,
+    a_pool_claims_the_offers_of_each_kind_in_the_order_that_it_is_given,
     a_pool_could_claim_an_offer_that_it_has_a_free_slot_for,
     every_kind_of_session_has_its_slots_and_its_offers,
     one_turns_attempt_is_claimed_in_each_of_two_organisations_apart,
@@ -87,7 +88,7 @@ pub use failing::{
     a_card_keeps_since_when_it_failed_beside_when_it_is_due,
     a_due_time_kept_clears_since_when_the_card_failed,
 };
-pub use given::{ORGANISATION, at, by_token, card, lease, runner, signed};
+pub use given::{ORGANISATION, at, by_token, card, found, lease, queued, runner, signed};
 pub use lease::{
     a_lease_given_back_is_claimed_at_once_under_a_greater_number,
     a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_before,
@@ -98,6 +99,10 @@ pub use lease::{
 };
 pub use order::a_call_out_of_the_units_order_is_misused;
 pub use pools::proof::a_pools_proof_is_read_by_itself_with_the_time;
+pub use pools::queue::{
+    the_priority_of_an_offer_changes_while_no_pool_claimed_it,
+    what_orders_an_offer_is_kept_with_it_and_read_as_its_queue,
+};
 pub use pools::{
     a_pause_is_kept_whole_until_it_is_resumed, a_pool_is_kept_once_by_its_id,
     a_pool_kept_with_none_active_has_none_until_one_is_kept,

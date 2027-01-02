@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The statements of the attempts' side that read where an offer (of an attempt) goes, read one back whole, read which cards have one that no engine signed and keep its engine's signature, each in a unit of the board's store of the organisation: [`PostgresAttempts`](crate::PostgresAttempts) calls them, once it has checked that the unit is its organisation's.
+//! The statements of the attempts' side that read where an offer (of an attempt) goes, keep one, and its card's priority, read one back whole, read which cards have one that no engine signed and keep its engine's signature, each in a unit of the board's store of the organisation: [`PostgresAttempts`](crate::PostgresAttempts) calls them, once it has checked that the unit is its organisation's.
 
-use flow_domain::Slots;
+use flow_domain::{Queued, Slots};
 use flow_ports::{Failure, KeptOffer, OfferTo};
 use pg::Transaction;
-use wire::board::CardId;
-use wire::flow::{AttemptRef, SignedOrder};
+use wire::Time;
+use wire::board::{CardId, Priority};
+use wire::flow::{AttemptRef, SignedOrder, WorkOrder};
 use wire::object::Id;
 
-use crate::columns::{slots, time};
+use crate::columns::{queued, slots, time, written};
 use crate::failures::of;
 
 /// Reads in `unit` where an offer (of an attempt) of the organisation `org` goes, as the port's `offer_to` says, and locks none.
@@ -50,6 +51,79 @@ pub(crate) async fn offer_to(unit: &mut Transaction, org: &str) -> Result<OfferT
     Ok(OfferTo::Pool { id, slots })
 }
 
+/// Writes in `unit` the attempt that `order` names as offered (of an attempt) at `at` by the organisation `org`, with `queued` as what it is ordered by, and answers whether it did: it did not where the store keeps an attempt of that turn.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] where `at` or when its turn asked is before the least time that the store keeps; [`Failure::Corrupt`] where `order` does not write; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn keep_offer(
+    unit: &mut Transaction,
+    org: &str,
+    order: &WorkOrder,
+    at: Time,
+    queued: Queued,
+) -> Result<bool, Failure> {
+    let (at, asked) = (written(at)?, written(queued.asked)?);
+    let unwritten = |_| Failure::Corrupt("A work order does not write.".to_owned());
+    let text = serde_json::to_string(order).map_err(unwritten)?;
+    // A kind is a text, one that this program does not know too.
+    let kind = serde_json::to_value(&order.kind).map_err(unwritten)?;
+    let kept = sqlx::query!(
+        "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, priority, asked_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7::text::json,
+            timestamptz 'epoch' + $8::bigint * interval '1 second' + $9::bigint * interval '1 microsecond', $10,
+            timestamptz 'epoch' + $11::bigint * interval '1 second' + $12::bigint * interval '1 microsecond')
+        ON CONFLICT (org, card, turn) DO NOTHING",
+        org,
+        order.card.as_uuid(),
+        i64::from(order.turn.get().get()),
+        i64::from(order.attempt.get().get()),
+        kind.as_str(),
+        order.pool.as_str(),
+        text,
+        at.seconds,
+        at.micros,
+        i16::from(queued.priority.get()),
+        asked.seconds,
+        asked.micros
+    )
+    .execute(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    Ok(kept.rows_affected() > 0)
+}
+
+/// Writes in `unit` that the card of `attempt`, which the organisation `org` keeps and no pool claimed, has `priority`.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] where the store keeps no such attempt that no pool claimed; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn keep_priority(
+    unit: &mut Transaction,
+    org: &str,
+    attempt: AttemptRef,
+    priority: Priority,
+) -> Result<(), Failure> {
+    let kept = sqlx::query!(
+        "UPDATE attempts SET priority = $5
+        WHERE org = $1 AND card = $2 AND turn = $3 AND attempt = $4 AND runner IS NULL",
+        org,
+        attempt.card.as_uuid(),
+        i64::from(attempt.turn.get().get()),
+        i64::from(attempt.attempt.get().get()),
+        i16::from(priority.get())
+    )
+    .execute(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    if kept.rows_affected() == 0 {
+        return Err(Failure::Misused(
+            "`keep_priority` came for an attempt that the store does not keep as one that no pool claimed.",
+        ));
+    }
+    Ok(())
+}
+
 /// Reads in `unit` the offer (of an attempt) of `card` that the organisation `org` keeps and that no pool claimed, that of its last turn where there are more, and locks none.
 ///
 /// # Errors
@@ -62,7 +136,8 @@ pub(crate) async fn offer_of(
 ) -> Result<Option<KeptOffer>, Failure> {
     let row = sqlx::query!(
         r#"SELECT work_order::text AS "text!", signature IS NOT NULL AS "is_signed!",
-            (extract(epoch FROM offered_at) * 1000000)::bigint AS "offered!"
+            (extract(epoch FROM offered_at) * 1000000)::bigint AS "offered!", priority,
+            (extract(epoch FROM coalesce(asked_at, offered_at)) * 1000000)::bigint AS "asked!"
         FROM attempts WHERE org = $1 AND card = $2 AND runner IS NULL
         ORDER BY turn DESC LIMIT 1"#,
         org,
@@ -83,6 +158,7 @@ pub(crate) async fn offer_of(
         order,
         text: row.text,
         offered: time(row.offered)?,
+        queued: queued(row.priority, row.asked)?,
         is_signed: row.is_signed,
     }))
 }
