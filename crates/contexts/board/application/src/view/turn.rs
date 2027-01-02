@@ -99,11 +99,13 @@ fn people(card: &CardView, judging: &Judging) -> Vec<OnCard> {
         let also = paused.also.iter().map(|pause| pause.by);
         once(paused.by).chain(also)
     });
+    let closed = card.closed.iter().filter_map(|closed| closed.by);
     let mut named: BTreeMap<ActorId, Vec<Open<Part>>> = wrote
         .chain(asked)
         .chain(consulted)
         .chain(set)
         .chain(paused)
+        .chain(closed)
         .map(|actor| (actor, Vec::new()))
         .collect();
     for (actor, part) in [

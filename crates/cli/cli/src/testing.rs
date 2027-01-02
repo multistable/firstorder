@@ -328,6 +328,27 @@ pub fn next_lines(said: &Value) -> Vec<&str> {
         .collect()
 }
 
+/// Returns each line that `action`, a next action, stands for once its placeholder is filled: one for each value that the action says its placeholder takes, one with a word of the caller's where it says none, and the line itself where it has no placeholder. What is no text is filled in as an empty one, so that a test which runs each line sees it.
+#[must_use]
+pub fn filled(action: &Value) -> Vec<String> {
+    let line = action.get("command").and_then(Value::as_str);
+    let line = line.unwrap_or_default();
+    let params = action.get("params").and_then(Value::as_object);
+    let Some((name, param)) = params.and_then(|params| params.iter().next()) else {
+        return vec![line.to_owned()];
+    };
+    let with = |value: &str| line.replace(&format!("<{name}>"), value);
+    match param.get("enum").and_then(Value::as_array) {
+        Some(values) => {
+            let values = values.iter();
+            values
+                .map(|value| with(value.as_str().unwrap_or_default()))
+                .collect()
+        }
+        None => vec![with("words")],
+    }
+}
+
 /// Returns how long `smoke` waits for `step` at the most, from when the step before it came. The program's tests hold it to the times of the flow, which the command line cannot read.
 #[must_use]
 pub const fn longest_wait(step: Step) -> Duration {

@@ -195,7 +195,7 @@
     "PolicyRow": {
       "type": "object",
       "properties": {
-        "rule": {
+        "key": {
           "type": "string",
           "description": "The id of the tag, or the name of the type of card, that decides it, as the code says which."
         },
@@ -205,7 +205,7 @@
         }
       },
       "required": [
-        "rule",
+        "key",
         "number"
       ],
       "description": "What in the policy in force decides why a card waits."

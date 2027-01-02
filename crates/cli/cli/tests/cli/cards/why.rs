@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `card why`: the one read that it makes, what it prints of the answer, and what it offers to run for each state (of a card).
 
-use std::collections::BTreeMap;
-
 use client::testing::Answering;
-use firstorder_cli::testing::{next_lines, words};
+use firstorder_cli::testing::{filled, next_lines, words};
 use firstorder_cli::{COMMANDS, takes};
 use serde_json::{Value, json};
 use wire::Sample;
@@ -71,7 +69,7 @@ const OFFERS: [(&str, &[&str]); 28] = [
     ("awaits_yes", &["card show ABC-1"]),
     ("nobody_accepts", &["card take ABC-1"]),
     ("no_yes", &["card move ABC-1 waiting_for_yes"]),
-    ("put_to_a_person", &["card move ABC-1 <role>"]),
+    ("put_to_a_person", &["card show ABC-1"]),
     ("asked", &["ask list --card ABC-1"]),
     (
         "handed_on",
@@ -85,22 +83,6 @@ const OFFERS: [(&str, &[&str]); 28] = [
     ("next_step_owed", &[]),
     ("closed", &["card show ABC-1"]),
 ];
-
-/// Returns each line that `action`, a next action, stands for once its placeholder is filled: one for each value that the action says its placeholder takes, one with a word of the caller's where it says none, and the line itself where it has no placeholder.
-fn filled(action: &Value) -> Vec<String> {
-    let line = action["command"].as_str().unwrap();
-    let params: BTreeMap<String, Value> =
-        serde_json::from_value(action["params"].clone()).unwrap_or_default();
-    let Some((name, param)) = params.first_key_value() else {
-        return vec![line.to_owned()];
-    };
-    let own = [json!("words")];
-    let values = param["enum"].as_array().map_or(&own[..], Vec::as_slice);
-    values
-        .iter()
-        .map(|value| line.replace(&format!("<{name}>"), value.as_str().unwrap()))
-        .collect()
-}
 
 /// For each state, `card why` offers the one or two commands that may bring the card on or show how it goes, each a line that runs once its one placeholder is filled, and none where no command of the caller's would.
 ///
@@ -136,6 +118,21 @@ fn each_state_offers_what_brings_the_card_on() {
             }
         }
     }
+}
+
+/// A card that waits to land is offered each way to close it but as a duplicate, since that one needs the card's link to the one that stays, and the answer does not say whether it has one.
+///
+/// Scenario: `card why ABC-1` runs against a server that answers that the card waits to land.
+///
+/// Expected behavior:
+/// - its one offer, to close the card, takes for `how` the values `merged`, `data`, `answer` and `not_planned`, and no other.
+#[test]
+fn a_card_that_waits_to_land_is_offered_no_close_as_a_duplicate() {
+    let (_, said) = answered("card why ABC-1", &telling(&why("landing")));
+
+    let ways = json!(["merged", "data", "answer", "not_planned"]);
+    let offered = &said["next_actions"][0]["params"]["how"]["enum"];
+    assert_eq!(*offered, ways, "{said}");
 }
 
 /// A card that the server does not hold for its caller is refused as the server refuses it, whole.
