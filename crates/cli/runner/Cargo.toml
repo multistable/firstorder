@@ -70,14 +70,14 @@ wire.workspace = true
 [dev-dependencies]
 # The language of a cluster's rules of admission, by which a test judges the Job that is made as
 # a cluster that has the chart's rule would: `regex`, its `matches`. Left out: `chrono`, its times.
-cel = { version = "0.14.5", default-features = false, features = ["regex"] }
+cel = { version = "0.16.1", default-features = false, features = ["regex"] }
 # The crate itself, with the feature `testing` for its own tests, under its own name: cargo
 # links a crate's dependency on itself by that name alone.
 firstorder-runner = { path = ".", features = ["testing"] }
 # The tests draw orders of events for a runner and its pool.
 proptest.workspace = true
 # The strict schema of a Job at each kept version, which judges the one that is made.
-jsonschema = { version = "0.64.1", default-features = false }
+jsonschema = { version = "0.66.1", default-features = false }
 # The chart's values, what it renders with them and its trial's Job, read as data.
 serde-saphyr.workspace = true
 # The tests write a work order as a newer or another program would, read log lines, and say
