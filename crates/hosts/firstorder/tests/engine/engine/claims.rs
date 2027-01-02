@@ -3,6 +3,7 @@
 
 pub(super) mod answered;
 mod meeting;
+mod queue;
 mod walk;
 
 use board_ports::Store as _;

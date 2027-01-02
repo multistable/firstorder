@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the host takes from the machine that it runs on, each in one place: a runtime for the parts that wait on a socket, the clock by which a command rests, until a signal asks it to end, and the bytes that the host itself draws at random, with the ids made of them, each refused `bug` where the machine does not give it; and the folders of the person who runs the program, each of which may be missing. A file that others may not read, or not write, is read in [`private`]. The salts of the log's lines are drawn elsewhere, by the board's store as it appends each line.
+//! What the host takes from the machine that it runs on, each in one place: a runtime for the parts that wait on a socket, the clock by which a command rests, until a signal asks it to end, and the bytes that the host itself draws at random, with the ids made of them, each refused `bug` where the machine does not give it; and the folders of the person who runs the program, each of which may be missing. A file that others may not read, or not write, is read in [`private`], and that of a secret of the forge's app, by it, in [`secret`]. The salts of the log's lines are drawn elsewhere, by the board's store as it appends each line.
 
 pub(crate) mod private;
+pub(crate) mod secret;
 
 use std::ffi::OsString;
 use std::path::PathBuf;

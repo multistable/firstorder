@@ -61,6 +61,7 @@ pub(super) fn settled(log: &[Event]) -> (Open<Ending>, UsdMicros) {
             session: _,
             occasion: _,
             how,
+            unclaimed_since: _,
         })) => (how, run.spent),
         Turn::Settled(None) | Turn::Running(_) => panic!("the turn has not ended"),
     }

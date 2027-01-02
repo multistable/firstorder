@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT card, turn, attempt FROM attempts\n            WHERE org = $1 AND pool = $2 AND kind = $3 AND runner IS NULL AND signature IS NOT NULL\n            ORDER BY offered_at, card, turn LIMIT $4 FOR UPDATE SKIP LOCKED",
+  "query": "SELECT attempts.card, attempts.turn, attempts.attempt\n            FROM unnest($4::uuid[], $5::bigint[], $6::bigint[]) WITH ORDINALITY AS named (card, turn, attempt, place)\n            JOIN attempts ON attempts.card = named.card AND attempts.turn = named.turn AND attempts.attempt = named.attempt\n            WHERE attempts.org = $1 AND attempts.pool = $2 AND attempts.kind = $3\n                AND attempts.runner IS NULL AND attempts.signature IS NOT NULL\n            ORDER BY named.place LIMIT $7 FOR UPDATE OF attempts SKIP LOCKED",
   "describe": {
     "columns": [
       {
@@ -42,6 +42,9 @@
         "Text",
         "Text",
         "Text",
+        "UuidArray",
+        "Int8Array",
+        "Int8Array",
         "Int8"
       ]
     },
@@ -51,5 +54,5 @@
       false
     ]
   },
-  "hash": "deed9db8a5b1bce09e769b67676570765dd56245ef586d383daa8228ac3a22b8"
+  "hash": "5ce387cdfff0614c57e98644ceaca304bb8d3b5ff0f48569706258c340f164d4"
 }
