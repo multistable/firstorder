@@ -8,7 +8,7 @@ use std::path::Path;
 use cli::Refused;
 use client::quoted;
 
-use super::private::{Others, Unfit, Unread, refused, unread};
+use super::private::{Others, Unfit, Unread, line, refused, unread};
 
 /// One secret of the forge's app, as a refusal of its file says it.
 #[derive(Clone, Copy)]
@@ -82,11 +82,4 @@ impl AppSecret {
             ),
         )
     }
-}
-
-/// Returns `text` without the end of its last line, where it has one: one line feed, with the carriage return before it where there is one, and no more.
-fn line(text: &str) -> &str {
-    text.strip_suffix("\r\n")
-        .or_else(|| text.strip_suffix('\n'))
-        .unwrap_or(text)
 }

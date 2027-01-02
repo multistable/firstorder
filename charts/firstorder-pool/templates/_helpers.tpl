@@ -68,6 +68,12 @@ resources:
 /etc/firstorder/orders/order-key
 {{- end -}}
 
+{{- /* Where the pool's runner finds what the Job of each session is made of: the key
+`sessions.json` of the ConfigMap `<release>-sessions`. */ -}}
+{{- define "firstorder-pool.sessions.file" -}}
+/etc/firstorder/sessions/sessions.json
+{{- end -}}
+
 {{- /* Where the pool's runner finds the token by which it proves whose pool it is of: the one that
 the cluster issues to its service account, or the pool token. */ -}}
 {{- define "firstorder-pool.identity" -}}

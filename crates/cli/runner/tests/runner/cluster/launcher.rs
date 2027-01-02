@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use firstorder_runner::suite::{Fault, PoolUnderTest as _};
+use firstorder_runner::suite::{End, Fault, PoolUnderTest as _};
 use firstorder_runner::testing::{ClusterInMemory, ClusterPlay, EngineKey};
 use firstorder_runner::{Held, Launcher as _, Standing};
 use serde_json::{Value, json};
@@ -361,4 +361,44 @@ fn an_attempt_is_removed_once_nothing_of_it_runs() {
         lists.map(|(method, last)| (method.into(), last.into()))
     );
     assert_eq!(over, Ok(()));
+}
+
+/// An attempt whose Job was removed and made again is not gone while a pod of the Job before still runs, though the Job that stands is removed: no claim of its card may start beside that pod.
+///
+/// Scenario: card 1's attempt runs. Somebody removes its Job, whose Secret goes with it, and leaves its pod; and its claim is started again, so that the attempt has a Job anew, whose own pod crashed. The attempt is removed; and, once the pod of the Job before is over, it is removed again.
+///
+/// Expected behavior:
+/// - before the first removal the pool holds the attempt once, as one that runs;
+/// - the first removal takes the Job that stands, and fails, and the pool holds the attempt still;
+/// - the second succeeds, and the pool holds nothing.
+#[test]
+fn an_attempt_beside_a_pod_of_the_job_before_is_not_gone() {
+    let pool = OverACluster::default();
+    pool.launcher.start(&claim(1)).unwrap();
+    for path in pool.cluster.paths() {
+        pool.cluster.take(&path);
+    }
+    let left = |status: Value| {
+        let owner = json!([{"apiVersion": "batch/v1", "kind": "Job", "name": NAME, "uid": "gone"}]);
+        let metadata = json!({"name": "left", "labels": labels(1), "ownerReferences": owner});
+        let pod = json!({"metadata": metadata, "status": status});
+        pool.cluster.put(&format!("{PODS}/left"), pod);
+    };
+    left(running());
+    pool.launcher.start(&claim(1)).unwrap();
+    pool.end(attempt(1), End::Crashed);
+
+    let before = pool.launcher.held();
+    let removal = pool.launcher.remove(attempt(1));
+    let after = pool.launcher.held();
+    let stands = pool.cluster.object(&format!("{JOBS}/{NAME}"));
+    left(json!({"phase": "Succeeded"}));
+    let again = pool.launcher.remove(attempt(1));
+
+    assert_eq!(before, Ok(the_first()));
+    assert!(removal.is_err(), "a pod of the Job before runs");
+    assert_eq!(after, Ok(the_first()));
+    assert_eq!(stands, None);
+    assert_eq!(again, Ok(()));
+    assert_eq!(pool.launcher.held(), Ok(Vec::new()));
 }

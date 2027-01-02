@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a command that goes on, `serve`, `up` or `smoke`, says before its answer.
+//! What a command that goes on, `serve`, `up`, `smoke` or `pool run`, says before its answer.
 
 use std::fmt::{self, Debug, Formatter};
 
@@ -7,6 +7,8 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::access::OrganisationId;
+use crate::flow::RunnerId;
+use crate::object::Id;
 use crate::policy::Email;
 use crate::{Sample, Time, Walked};
 
@@ -38,7 +40,7 @@ impl Debug for OpenAt {
     }
 }
 
-/// A line that a command that goes on, `serve`, `up` or `smoke`, says before its answer, one whole JSON object on a line of its own, sorted by what it says, which is written under the key `said`, from a set that may grow.
+/// A line that a command that goes on, `serve`, `up`, `smoke` or `pool run`, says before its answer, one whole JSON object on a line of its own, sorted by what it says, which is written under the key `said`, from a set that may grow.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(tag = "said", rename_all = "snake_case")]
 pub enum Saying {
@@ -59,10 +61,21 @@ pub enum Saying {
     Step(Walked),
     /// `up` says where the person who runs it signs in from a browser. Said once, right after `listening`, and only where a terminal reads what it says: a pipe or a file is told nothing in its place, and a program that gives `up` a terminal of its own making is taken for the person who runs it.
     Opens(OpenAt),
+    /// `pool run` registered as its pool's active runner (of a pool), and the pool takes attempts by it from this line until it answers, or until another registers. Said once, as its one line. Another program that says it of the same pool took this one's place, and two that say it in turn are one pool that is installed twice.
+    Registered {
+        /// The organisation whose pool it is.
+        organisation: OrganisationId,
+        /// The pool, by its id.
+        pool: Id,
+        /// The namespace of its cluster in which each attempt is started.
+        namespace: String,
+        /// The id that it gave itself, drawn as it started, so that one that starts again is told from the one before.
+        runner: RunnerId,
+    },
 }
 
 impl Sample for Saying {
-    /// Returns the line of each command that listens on a port of the loopback, `serve`'s and then `up`'s, which says whom it serves, the line that an engine which runs alone beats, the line that an engine stands by, the line of the first step of a walk, and the line that says where the person who runs `up` signs in.
+    /// Returns the line of each command that listens on a port of the loopback, `serve`'s and then `up`'s, which says whom it serves, the line that an engine which runs alone beats, the line that an engine stands by, the line of the first step of a walk, the line that says where the person who runs `up` signs in, and the line that a pool's runner registered.
     fn samples() -> Vec<Self> {
         vec![
             Self::Listening {
@@ -83,6 +96,12 @@ impl Sample for Saying {
                 address: "http://127.0.0.1:54321/sign-in?org=local#AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdE".to_owned(),
                 ends: Time::sample(),
             }),
+            Self::Registered {
+                organisation: OrganisationId::named("acme"),
+                pool: Id::named("default"),
+                namespace: "acme-default-sessions".to_owned(),
+                runner: RunnerId::named("7f9c2b1e-4a53-4d0e-9c1b-2f6a8d3e5b70"),
+            },
         ]
     }
 }

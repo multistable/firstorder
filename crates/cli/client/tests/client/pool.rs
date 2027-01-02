@@ -88,17 +88,22 @@ fn no_debug_of_an_answer_writes_what_the_server_wrote() {
     assert!(handed.written.to_string().contains("an-attempt-token"));
 }
 
-/// A server whose address and token are given as values is judged as one that is found, and a refusal names the place that its caller had them from, and no variable and no command.
+/// A server whose address and token are given as values is judged as one that is found, and a refusal of either names the place that its caller had that one from, and no command.
 ///
-/// Scenario: a caller that names its place `the pool's file` gives an address and a pool's token of `acme`; then an address with no port, with that token; then the address with a text that names no organisation, `d3bug`.
+/// Scenario: a caller that had the address from `the pool's variable` and the token from `the pool's file` gives an address and a pool's token of `acme`; then an address with no port, with that token; then the address with a text that names no organisation, `d3bug`.
 ///
 /// Expected behavior:
-/// - the first is the server at that address, of the organisation `acme`, given from that place;
-/// - the two others are `usage`, for the address and for the token, each naming the place in its sentence and in its fix, whole;
+/// - the first is the server at that address, of the organisation `acme`, given from the first place;
+/// - the two others are `usage`, for the address and for the token, each naming the place of its own in its sentence and in its fix, whole;
 /// - nothing written of any of the three holds the token's text.
 #[test]
 fn a_server_that_is_given_is_judged_and_named_by_its_place() {
-    let given = |url, token: &str| Server::given(url, token.to_owned(), "the pool's file");
+    let given = |url, token: &str| {
+        Server::given(
+            (url, "the pool's variable"),
+            (token.to_owned(), "the pool's file"),
+        )
+    };
 
     let server = given("http://127.0.0.1:7171/", "fo_pool_acme_d3bug").unwrap();
     let refused = [
@@ -112,14 +117,14 @@ fn a_server_that_is_given_is_judged_and_named_by_its_place() {
         (
             "http://127.0.0.1:7171",
             "fo_pool_acme_d3bug",
-            &Source::Given("the pool's file".to_owned())
+            &Source::Given("the pool's variable".to_owned())
         )
     );
     assert_eq!(server.organisation().as_str(), "acme");
     let expected = [
         (
-            "The address that the pool's file holds is neither `https://<host>`, with a port or without, nor `http://<loopback address>:<port>`.",
-            "Give the pool's file the server's address, as `https://<host>`, or, where it runs on this machine, as `http://127.0.0.1:7171`: ask whoever runs the server for it.",
+            "The address that the pool's variable holds is neither `https://<host>`, with a port or without, nor `http://<loopback address>:<port>`.",
+            "Give the pool's variable the server's address, as `https://<host>`, or, where it runs on this machine, as `http://127.0.0.1:7171`: ask whoever runs the server for it.",
         ),
         (
             "The token that the pool's file holds is no token of ours: its text names no organisation.",
