@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why a card waits, asked just before the engine advances the card or its pool claims: what is told is what then happens. Every state (of a card) is asked for here on the program's own tables, through the use case that an endpoint calls, and the domain's own tests ask the same of whatever card may be; here the two reads are held to each other, the one that the engine's unit makes and the one that a reader's does. The states that wait for people are in `people`, and what is told while an attempt is waited for to be gone in `gone`.
+//! Why a card waits, asked just before the engine advances the card or its pool claims: what is told is what then happens. Every state (of a card) is asked for here on the program's own tables, through the use case that an endpoint calls, and the domain's own tests ask the same of whatever card may be; here the two reads are held to each other, the one that the engine's unit makes and the one that a reader's does. The states that wait for people are in `people`, what is told while an attempt is waited for to be gone in `gone`, and since when, where the board or the policy says what a line (of the log) ended, in `since`.
 
 mod gone;
 mod people;
+mod since;
 
 use std::collections::BTreeMap;
 
@@ -23,7 +24,7 @@ use wire::log::Event;
 use wire::{Open, Sample, policy};
 
 use super::whole::{LIMIT, Program};
-use crate::engine::advance::{accepted, investigation};
+use crate::engine::advance::{accepted, investigation, kept_back};
 use crate::engine::arrivals::reference;
 use crate::engine::claims::begun;
 use crate::engine::offers::LAPSES_AFTER;
@@ -32,8 +33,8 @@ use crate::engine::{Both, POOL, at, line};
 use crate::policy::typed;
 use StateCode::{
     AnotherCalled, AtWork, Calling, Closed, DeclineUntold, Gathering, GoneQuiet, InLine,
-    LastNotGone, Late, NextStepOwed, NoRoom, NowhereToRun, Offline, Paused, StoodStill, Stopping,
-    Taken,
+    LastNotGone, Late, NextStepOwed, NoRoom, NowhereToRun, Offline, OrganisationPaused, Paused,
+    StoodStill, Stopping, Taken,
 };
 
 /// Grace, whom the policy lists as its owner, so that she reads every card.
@@ -307,6 +308,38 @@ async fn where_agents_run_is_told_as_a_claim_then_finds_it() {
     assert_eq!(silent.waits_on.map(known), AN_ADMIN);
     assert_eq!(handed, [reference(2, 1)]);
     assert_eq!((again, last), (vec![reference(2, 2)], [NoRoom, AtWork]));
+}
+
+/// A card whose turn the pause of its organisation keeps back is told so, and waits on an admin, for as long as the engine leaves that turn for the pause; once the organisation is resumed, its agent is called.
+///
+/// Scenario: a card waits to start, and its organisation is paused. Grace asks why the card waits, and the engine advances it; the organisation is resumed, and both do so once more.
+///
+/// Expected behavior:
+/// - first its organisation is paused, since the line that paused it, and the engine leaves the beginning of its turn for that;
+/// - then an agent is being called, and the turn begins.
+#[tokio::test]
+async fn a_card_that_a_pause_keeps_back_is_an_admins_until_the_organisation_is_resumed() {
+    let (both, lease) = begun(2).await;
+    let mut program = both.read_by_grace(lease, 1).await;
+    let card = program.waiting().await;
+
+    let pause = program.paused().await;
+    let since = program.why(card).await.since;
+    let mut seen = vec![program.told_then_advanced(card).await];
+    program.resumed().await;
+    seen.push(program.told_then_advanced(card).await);
+    program.both.remove().await;
+
+    assert_eq!((since.at, since.line), (pause.since, Some(pause.line)));
+    let left = kept_back(TurnNumber::FIRST, Kind::Build);
+    let begins = Advanced::Turned(Turned::Began(reference(1, 1)));
+    assert_eq!(
+        seen,
+        [
+            (OrganisationPaused, AN_ADMIN, left),
+            (Calling, THE_PROGRAM, begins),
+        ]
+    );
 }
 
 /// A step that begins no turn is told as the program's own next step, and the engine then takes it: a turn's end at its limit, a hand-on, and each move of the platform's; and the turn that comes after is told as called only once it can begin.

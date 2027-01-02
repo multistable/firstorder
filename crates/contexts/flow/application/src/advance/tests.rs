@@ -4,11 +4,11 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 
-use board_application::{Declared, Read};
+use board_application::{Acceptance, Declared, Read};
 use wire::board::{CardId, TagAdded, TagId};
 use wire::policy::{Hold, Stops};
 
-use super::filling::{turns_held_by, turns_stopped_by};
+use super::filling::{barring_the_yes, turns_held_by, turns_stopped_by};
 use super::{Advanced, Locked, locked};
 use crate::Failure;
 
@@ -117,4 +117,34 @@ fn a_cards_turns_are_held_by_the_tags_in_effect_whose_hold_stops_turns() {
         turns_stopped_by(&policy),
         ids(&["paused", "spent", "waiting", "zeal"])
     );
+}
+
+/// The policy's tags that say that nobody accepts a card are those that it declares so, whatever card carries them, and no tag that lets somebody accept one or says nothing of it.
+///
+/// Scenario: a policy declares `area-log`, which says nothing of a yes; `frozen` and `shut`, by which nobody accepts a card; and `night`, by which the creator of a card accepts it where they are one of none.
+///
+/// Expected behavior:
+/// - the tags that bar a yes are `frozen` and `shut`, in that order.
+#[test]
+fn the_tags_that_bar_a_yes_are_those_by_which_nobody_accepts() {
+    let accepts = |id, by| {
+        let (tag, says) = declared(id, None);
+        let says = Declared {
+            acceptance: Some(by),
+            ..says
+        };
+        (tag, says)
+    };
+    let policy = BTreeMap::from([
+        declared("area-log", None),
+        accepts("shut", Acceptance::Nobody),
+        accepts("night", Acceptance::Creator(vec![])),
+        accepts("frozen", Acceptance::Nobody),
+    ]);
+
+    let barring: Vec<String> = barring_the_yes(&policy)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(barring, ["frozen", "shut"]);
 }

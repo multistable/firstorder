@@ -8,7 +8,7 @@ use wire::board::{
 use wire::log::Event;
 use wire::{Code, Open, Time};
 
-use super::decision::{AWAITS_SIGNOFF, accepted, judge_yes, past_a_yes, signoff};
+use super::decision::{AWAITS_SIGNOFF, accepted, judge_yes, past_a_yes};
 use super::who::{Refused, Who, actor, lets_go_on, may, refuse};
 use crate::card::{Card, Decision};
 use crate::given::Given;
@@ -210,7 +210,7 @@ fn follows(card: &Card, to: Role, why: Why, gate: Gate) -> Result<(), Refused> {
     if why == Why::Duplicate {
         super::card::duplicate_link(card)?;
     }
-    if why == Why::SignedOff && signoff(card).is_none() {
+    if why == Why::SignedOff && card.signoff().is_none() {
         return Err(refuse(
             Code::PersonSignoff,
             "The card carries no sign-off for the platform to follow into landing: a person signs its work off.",
@@ -226,7 +226,7 @@ fn facts(card: &Card, given: &Given, attempt: Attempt) -> AgentFacts {
         attempt,
         holder: card.holder.clone(),
         brief: card.brief.map(|brief| brief.revision),
-        signoff: signoff(card).cloned(),
+        signoff: card.signoff().cloned(),
         closed_at: card.closed.as_ref().map(|closed| closed.stop.at),
         reopen_within_days: given.board.reopen_within_days,
     }

@@ -9,14 +9,16 @@ use std::num::NonZeroU32;
 use wire::access::Caller;
 use wire::board::{
     ActorId, Addressee, AskId, AskKind, AskPut, BoardId, CardId, CardType, ChannelId, CheckSet,
-    Closing, CommentId, ConsultId, FileAttached, FileId, HeldFor, Holder, LinkAdded, LinkId,
-    OptionKey, Priority, ProofGiven, Role, Seq, TagAdded, TagId, UnansweredWhy, Via,
+    CheckState, Closing, CommentId, ConsultId, FileAttached, FileId, HeldFor, Holder, LinkAdded,
+    LinkId, OptionKey, Priority, ProofGiven, Role, SIGNOFF, Seq, Subject, TagAdded, TagId,
+    UnansweredWhy, Via,
 };
 use wire::flow::TurnNumber;
 use wire::{Open, Time};
 
 use crate::decide::turn;
 use crate::given::MayRead;
+use crate::moves::settled;
 use crate::withdrawers::Withdrawers;
 
 /// A card, as the log folds it.
@@ -325,6 +327,20 @@ impl Card {
             .iter()
             .find(|(_, consult)| consult.settled.is_none())
             .map(|(id, _)| *id)
+    }
+
+    /// Returns whether the card's sign-off is open: it has the check [`SIGNOFF`], in a state that settles none, so that no move takes the card into landing or done.
+    #[must_use]
+    pub fn signoff_open(&self) -> bool {
+        self.signoff().is_some_and(|state| !settled(state))
+    }
+
+    /// Returns the state of the card's check [`SIGNOFF`], which is its sign-off's one home. None where the card has no such check.
+    pub(crate) fn signoff(&self) -> Option<&Open<CheckState>> {
+        let signoff = self.checks.iter().find(|on| {
+            on.set.check.as_str() == SIGNOFF && on.set.subject == Open::Known(Subject::Card)
+        });
+        signoff.map(|on| &on.set.state)
     }
 
     /// Returns whether a person holds the card.

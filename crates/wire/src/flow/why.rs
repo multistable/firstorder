@@ -106,7 +106,7 @@ pub enum StateCode {
     LastNotGone,
     /// Its turn is offered, and no pool has claimed it.
     InLine,
-    /// No runner (of a pool) calls for the pool that its turn is offered to, or that claimed an attempt of the card which is not known to be gone.
+    /// No runner (of a pool) calls for the pool that its turn is offered to, or that claimed an attempt of the card which is not known to be gone, and which nobody has just heard of.
     Offline,
     /// Its turn is offered to a pool that has no slot of its kind.
     NoRoom,
@@ -124,12 +124,16 @@ pub enum StateCode {
     Paused,
     /// Another tag of the policy holds its turns, and `paused` does not.
     HeldByTag,
+    /// It owes a turn, which the pause of its organisation keeps back.
+    OrganisationPaused,
     /// It was declined, and its reporter was not told yet.
     DeclineUntold,
     /// It was looked at, stands short of the gate and carries no yes, which an engineer gives it.
     AwaitsYes,
     /// It waits for a yes, and a tag of the policy says that nobody gives it one.
     NobodyAccepts,
+    /// It has its yes and stands short of the gate, and nothing new was said since it was looked at: an engineer moves it on.
+    HasItsYes,
     /// It is past the gate, and carries no yes.
     NoYes,
     /// It was put to a person, and its last turn gives its next no kind.
