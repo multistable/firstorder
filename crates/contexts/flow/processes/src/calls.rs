@@ -48,7 +48,9 @@ pub struct FailedTry {
 pub struct Back {
     /// The organisation that owes the effect.
     pub organisation: OrganisationId,
-    /// The effect, with what became of it.
+    /// The effect, by its row's id.
+    pub effect: EffectId,
+    /// The effect, by its key, with what became of it.
     pub tried: Tried,
     /// Whether it makes its organisation quiet: it is the last to come back of the effects that one beat handed out there, none of them finished, and that beat finished nothing else there.
     pub(crate) quiets: bool,
@@ -79,7 +81,7 @@ struct Handed {
 ///
 /// It is the loop's alone, and a task reaches none of it: what a task learns, a rest among it, the loop takes back with it, as a beat hands out more and as it waits between two beats.
 #[derive(Default)]
-pub struct Calls {
+pub(crate) struct Calls {
     /// The tasks. One that began no try brings back none.
     running: JoinSet<Option<Tried>>,
     /// What each task performs, in the order that they were handed out.
@@ -96,7 +98,7 @@ pub struct Calls {
 
 impl Calls {
     /// Returns the next call that came back, in the order that they came, once there is one, or none where no call is in flight. Nothing is lost where the wait is dropped.
-    pub async fn back(&mut self) -> Option<Back> {
+    pub(crate) async fn back(&mut self) -> Option<Back> {
         loop {
             if let Some(back) = self.came.pop_front() {
                 return Some(back);
@@ -107,8 +109,7 @@ impl Calls {
     }
 
     /// Returns when the forge's rest ends, by the calls that came back, or none where none of them began one. It holds back each effect whose kind waits for it, and nothing else that the engine does.
-    #[must_use]
-    pub const fn rest(&self) -> Option<Time> {
+    pub(crate) const fn rest(&self) -> Option<Time> {
         self.rest
     }
 
@@ -202,6 +203,7 @@ impl Calls {
         let quiets = handed.alone.is_some_and(|alone| self.quiets(alone, &tried));
         self.came.push_back(Back {
             organisation: handed.organisation,
+            effect: handed.effect.id,
             tried,
             quiets,
         });

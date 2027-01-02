@@ -3,10 +3,11 @@
 
 use board_application::{ArrivalNumber, Inbox, access, begin, finish, read_judging};
 use flow_domain::LeaseNumber;
-use flow_ports::{Failure as Flow, Taken};
+use flow_ports::Taken;
 
 use super::taking::next;
 use crate::Failure;
+use crate::engine::fenced;
 
 /// How often the engine fails to take one arrival before it sets it aside: at the failure of this number.
 const FAILURES: u32 = 3;
@@ -37,10 +38,8 @@ where
         return Ok(None);
     };
     let number = next.number.get();
-    let unit = match flow.fence(unit, lease).await {
-        Ok(unit) => unit,
-        Err(Flow::Superseded) => return Ok(None),
-        Err(failure) => return Err(Failure::Flow(failure)),
+    let Some(unit) = fenced(flow, unit, lease).await? else {
+        return Ok(None);
     };
     let counted = flow.count_failure(unit, number).await;
     let (unit, failures) = counted.map_err(Failure::Flow)?;

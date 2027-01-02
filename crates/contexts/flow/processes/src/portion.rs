@@ -20,7 +20,7 @@ pub(crate) struct Portion {
 
 /// The order in which the organisations take their portions of a beat, and the calls that there is room for, which the loop keeps from one beat to the next: the organisations that had a portion before, and those whose portion held a call, each in the order that they last had one, the longest ago first. Empty as the engine starts, so that the first beat goes by the organisations' ids.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Rotation {
+pub(crate) struct Rotation {
     /// The organisations that had a portion.
     portions: Vec<OrganisationId>,
     /// The organisations whose portion held a call.
