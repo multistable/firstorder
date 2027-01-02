@@ -25,11 +25,11 @@ pub enum CardState {
     DeclineUntold,
     /// It stands short of the gate and carries no yes, its news is read, and its type, or that it has none, asks one.
     AwaitsYes,
-    /// It awaits a yes, and this tag says that nobody accepts it.
+    /// It carries no yes, where it would await one or a build would begin, and this tag says that nobody accepts it.
     NobodyAccepts(TagId),
     /// It stands short of the gate with its yes, which its type, or that it has none, asks; its news is read, and no tag says that nobody accepts it.
     HasItsYes,
-    /// Its role gives a build, which a card with no yes never has.
+    /// Its role gives a build, which a card with no yes never has, and no tag says that nobody accepts it.
     NoYes,
     /// It needs a person, and its last turn gives its next no kind.
     PutToAPerson,

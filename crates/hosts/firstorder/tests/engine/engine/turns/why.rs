@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why a card waits, asked just before the engine advances the card or its pool claims: what is told is what then happens. Every state (of a card) is asked for here on the program's own tables, through the use case that an endpoint calls, and the domain's own tests ask the same of whatever card may be; here the two reads are held to each other, the one that the engine's unit makes and the one that a reader's does. The states that wait for people are in `people`, and what is told while an attempt is waited for to be gone in `gone`.
+//! Why a card waits, asked just before the engine advances the card or its pool claims: what is told is what then happens. Every state (of a card) is asked for here on the program's own tables, through the use case that an endpoint calls, and the domain's own tests ask the same of whatever card may be; here the two reads are held to each other, the one that the engine's unit makes and the one that a reader's does. The states that wait for people are in `people`, what is told while an attempt is waited for to be gone in `gone`, and since when, where the board or the policy says what a line (of the log) ended, in `since`.
 
 mod gone;
 mod people;
+mod since;
 
 use std::collections::BTreeMap;
 

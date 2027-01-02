@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What is told of a card by the tags on it that say that nobody accepts it, and since when: as one of them is put on it or taken off, whether its sentence names that tag or none.
+//! What is told of a card by the tags on it that say that nobody accepts it, short of the gate and past it, and since when: as one of them is put on it or taken off, whether its sentence names that tag or none.
 
 use firstorder_flow_domain::Decided;
 use wire::access::Kind;
-use wire::board::{Role, Via};
-use wire::flow::{Ending, Occasion, StateCode};
+use wire::board::{Grounds, Role, Via};
+use wire::flow::{Ending, Occasion, StateCode, WaitsOn};
 
-use super::ended::{Then, gone, hand_back, offered_next, tags, take, the_same, told_along};
+use super::ended::{Comes, Then, gone, hand_back, offered_next, tags, take, the_same, told_along};
 use super::{Card, line, over, tagged, untagged};
-use crate::fixtures::{begun, ended, sample};
+use crate::fixtures::{begun, ended, moved, sample};
 
 /// Returns a card in intake that an agent looked at, under a policy whose tags `frozen` and `shut` say that nobody accepts a card.
 fn looked_at() -> Card {
@@ -110,5 +110,59 @@ fn a_second_tag_that_bars_a_yes_moves_no_time_of_a_card_that_has_one() {
     assert_eq!(
         (why.state.code(), why.since),
         (StateCode::NothingNew, line(80, 5))
+    );
+}
+
+/// A card past the gate with no yes, on which a tag says that nobody accepts it, is told so as one short of the gate is, and not that an engineer accepts it where it stands, which the board would refuse; and the taking off of that tag is counted for what it kept from being told.
+///
+/// Scenario: a card in intake that was looked at, with no yes, under a policy whose tags `frozen` and `shut` say that nobody accepts it. An engineer moves it into working 40 seconds after noon. `frozen` is put on it at 50, and `shut` at 55; `frozen` is taken off at 60, and `shut` at 70; `frozen` is put on again at 80, and the card is moved on into landing at 90. It is asked about after each line, an hour after noon; and so is a card that was moved into working and has `frozen` on it since.
+///
+/// Expected behavior:
+/// - it waits for its yes, and carries none since it was moved; nobody accepts it since `frozen` was put on, which `shut` does not change, and then, by `shut`, since `frozen` was taken off; it carries none since `shut` was taken off; and nobody accepts it since `frozen` was put on again, and then since it was moved on;
+/// - the second names `frozen` as what decides it, and waits on an engineer, in the sentence that this test writes out.
+#[test]
+fn a_card_past_the_gate_that_nobody_accepts_is_told_so() {
+    let page = Via::Page;
+    let (on, off) = (tagged, untagged);
+    let past = |from, to| moved(from, to, Grounds::Own);
+    let working: Then = |card| card.situation.role = Role::Working.into();
+    let landing: Then = |card| card.situation.role = Role::Landing.into();
+    let none = Some(StateCode::NoYes);
+    let nobody = Some(StateCode::NobodyAccepts);
+    let comes: Vec<Comes> = vec![
+        (40, page, past(Role::Intake, Role::Working), working, none),
+        (50, page, on("frozen"), by_frozen, nobody),
+        (55, page, on("shut"), the_same, None),
+        (60, page, off("frozen"), by_shut, nobody),
+        (70, page, off("shut"), by_none, none),
+        (80, page, on("frozen"), by_frozen, nobody),
+        (
+            90,
+            page,
+            past(Role::Working, Role::Landing),
+            landing,
+            nobody,
+        ),
+    ];
+    let first = (StateCode::AwaitsYes, line(10, 1));
+    let (told, ruled) = told_along((looked_at().undecided(), first), comes);
+    assert_eq!(told, ruled);
+
+    let mut card = looked_at().undecided();
+    card.log = (card.log.person(40, past(Role::Intake, Role::Working))).person(50, on("frozen"));
+    working(&mut card);
+    by_frozen(&mut card);
+    let why = card.why().unwrap();
+    assert_eq!(
+        (
+            why.state.says().as_str(),
+            why.state.waits_on(),
+            why.key.as_deref()
+        ),
+        (
+            "The tag \"frozen\" says that nobody accepts this card. An engineer takes it over, or takes the tag off.",
+            Some(WaitsOn::Engineer),
+            Some("frozen")
+        )
     );
 }

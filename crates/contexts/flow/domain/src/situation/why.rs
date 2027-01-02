@@ -218,7 +218,7 @@ impl<'a> Known<'a> {
                 Some(tag) => CardState::HeldByTag(tag.clone()),
                 None => return Err(Unsaid::AtOdds),
             },
-            Reason::NoYes => CardState::NoYes,
+            Reason::NoYes => return Ok(self.with_no_yes()),
             Reason::NeedsAPerson => CardState::PutToAPerson,
             Reason::AwaitsSignoff => CardState::AwaitsSignoff(AfterSignoff::Move),
             // Each of these comes with a step of its own, which is no wait.

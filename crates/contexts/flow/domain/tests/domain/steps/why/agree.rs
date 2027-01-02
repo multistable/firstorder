@@ -252,7 +252,7 @@ proptest! {
     /// - a card that waits for an attempt to be claimed, or to be gone, is told that the pool is offline where it is and nobody heard of the attempt for as long, and nowhere else, and then waits on an admin;
     /// - a card that is told as closed would be retired though the program held it, so that no hand-back brings anything; and of the closed cards one alone that a person holds is told as taken;
     /// - an open card that a person holds is told to wait for its sign-off only where that is open and a last merge still owes the card its end, and as taken only where one of the two is not so;
-    /// - no card that carries its yes is told that it waits for one, or that nobody accepts it; and that it has its yes is told of none but one that carries it, with no tag by which nobody accepts it;
+    /// - no card that carries its yes is told that it waits for one, or that nobody accepts it; and that it has its yes is told of none but one that carries it, and that it has none of none but one that does not, each with no tag by which nobody accepts it;
     /// - since when is never after the moment of the question;
     /// - nothing is unsaid but where the log and the store are at odds.
     #[test]
@@ -302,6 +302,9 @@ proptest! {
                 prop_assert!(!(awaits.contains(&code) && decided == Decided::Yes));
                 if code == StateCode::HasItsYes {
                     prop_assert!(decided == Decided::Yes && card.detail.barred_by.is_none());
+                }
+                if code == StateCode::NoYes {
+                    prop_assert!(decided != Decided::Yes && card.detail.barred_by.is_none());
                 }
                 prop_assert!(why.since.at <= at(NOW));
             }

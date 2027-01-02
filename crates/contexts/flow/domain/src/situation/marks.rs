@@ -145,7 +145,7 @@ impl Marks {
     }
 }
 
-/// Returns what `moved`, a move by `actor` of the card whose run stood as `before`, says of the card besides that it moved, where it says more: that the platform made it, that it opened the card again, or that it said a no. No move says two of them, since the platform's says no no, and a card is declined short of the gate, where none is closed.
+/// Returns what `moved`, a move by `actor` of the card whose run stood as `before`, says of the card besides that it moved, where it says more: that the platform made it, that it opened the card again, or that it said a no. One move says two of them: the platform's of a closed card whose merged pull was reverted opens the card again too, and is kept as the platform's alone, which counts for every state from a person's hold on; no program makes that move yet. No other does, since the platform's says no no, and a card is declined short of the gate, where none is closed.
 fn moved_too(moved: &CardMoved, before: &Run, actor: &ActorId) -> Option<Marked> {
     let (reporter, owner) = (before.reporter.as_ref(), before.owner.as_ref());
     match &moved.grounds {

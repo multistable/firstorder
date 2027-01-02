@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What is told of a card by its yes short of the gate, and since when: that it waits for one or has it, or that a tag says that nobody accepts it.
+//! What is told of a card by its yes, and since when: short of the gate, that it waits for one or has it, and past the gate, where a build would begin, that it has none; and on either side, that a tag says that nobody accepts it.
 
 use wire::board::TagId;
 use wire::flow::Since;
@@ -33,6 +33,15 @@ impl Known<'_> {
                 (CardState::HasItsYes, since)
             }
         }
+    }
+
+    /// Returns the state (of a card) of one that stands past the gate with no yes, where a build would begin, and since when: that an engineer accepts it where it stands; or, where a tag says that nobody accepts it, that, since the board takes no yes then of a card that the program holds.
+    pub(super) fn with_no_yes(&self) -> (CardState, Since) {
+        if let Some(tag) = &self.detail.barred_by {
+            return self.nobody_accepts(tag, &Place::Due);
+        }
+        let since = self.in_its_column(self.untagged(None), &Place::Due);
+        (CardState::NoYes, since)
     }
 
     /// Returns that `tag`, the first by its id of those on the card that say so, says that nobody accepts it, and since when, which stands at `place`: one before it was told in its stead until that was taken off.
