@@ -107,6 +107,29 @@ fn a_create_kept_with_no_channel_is_the_same_command_sent_again() {
     assert_eq!(serde_json::to_value(&read).unwrap(), kept);
 }
 
+/// A card view that an earlier program answered, which says neither whom it names, by name and part, nor what its reader may do, is read, and nothing of either is made up.
+///
+/// Scenario: the sample view that says both is written, both are taken out of it, and it is held to the committed schema, read, and written again.
+///
+/// Expected behavior:
+/// - the schema admits it;
+/// - it is written as it was read.
+#[test]
+fn a_card_view_that_says_nothing_of_its_people_or_its_reader_is_read_as_it_came() {
+    let mut view = serde_json::to_value(CardView::samples().remove(0)).unwrap();
+    for field in ["people", "may"] {
+        let taken = view.as_object_mut().unwrap().remove(field);
+        assert!(taken.is_some(), "{field}");
+    }
+    let read: CardView = serde_json::from_value(view.clone()).unwrap();
+
+    assert!(
+        admits(&definition(&schema(CARD_VIEW), "CardView"), &view),
+        "{view}"
+    );
+    assert_eq!(serde_json::to_value(&read).unwrap(), view);
+}
+
 /// A card view that an earlier program answered, which names no channel and no owner, is read, and neither is made up.
 ///
 /// Scenario: the sample view that gives both is written, both are taken out of it, and it is held to the committed schema, read, and written again.

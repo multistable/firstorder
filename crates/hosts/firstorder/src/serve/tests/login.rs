@@ -173,8 +173,8 @@ async fn seen() -> Seen {
                 let _ = stopped.await;
             })
         };
-        let landing = || Ok(nowhere());
-        served(serving, &opener, QUICK, landing, stops, &mut |saying| {
+        let forge = |_: Option<&_>| Ok((nowhere(), None));
+        served(serving, &opener, QUICK, forge, stops, &mut |saying| {
             tell.take().unwrap().send(saying.clone()).is_ok()
         })
         .await

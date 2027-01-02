@@ -241,7 +241,7 @@ async fn an_engine_that_cannot_read_what_is_due_keeps_its_lease_and_its_count_of
     let platform = test.as_role(TestDatabase::ROLES.platform).unwrap();
     let platform = platform.fixed(1_797_760_800_000_000);
     let key = Keys::drawn(Signer::Engine).unwrap();
-    let engine = engine(&platform, nowhere(), key);
+    let engine = engine(&platform, nowhere(), None, key);
     let (waits, mut waited) = mpsc::unbounded_channel();
     let (begin, begins) = mpsc::unbounded_channel();
     let mut ticks = Asked { waits, begins };

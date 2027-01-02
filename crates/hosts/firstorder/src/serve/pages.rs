@@ -38,6 +38,12 @@ const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; f
 /// A browser takes each file as the type that it is sent with, and never guesses another from its bytes, so that no file runs as a script that is not sent as one.
 const AS_SENT: &str = "nosniff";
 
+/// The header by which a page says which pages may share a window's handle with it.
+const OPENER: HeaderName = HeaderName::from_static("cross-origin-opener-policy");
+
+/// A page of another origin that opens one of the program's, or that one of the program's opens, holds no handle on it: so it can neither watch where that window goes nor send it elsewhere. Signing in needs none, since it goes by redirects of the whole page.
+const OWN_ALONE: &str = "same-origin";
+
 /// Returns the router of the pages: the index at each of [`ADDRESSES`], and every other file at its own path, each by `GET`. It has no fallback of its own, so that a router which takes it in keeps its own answer to a wrong address.
 pub(super) fn pages<S: Clone + Send + Sync + 'static>() -> Router<S> {
     FILES.iter().fold(Router::new(), |router, file| {
@@ -59,11 +65,12 @@ fn answer(file: &'static File) -> impl IntoResponse {
     } else {
         ASKED_AGAIN
     };
-    let headers: [(HeaderName, &str); 4] = [
+    let headers: [(HeaderName, &str); 5] = [
         (header::CONTENT_TYPE, file.media_type),
         (header::CACHE_CONTROL, kept),
         (header::CONTENT_SECURITY_POLICY, POLICY),
         (header::X_CONTENT_TYPE_OPTIONS, AS_SENT),
+        (OPENER, OWN_ALONE),
     ];
     (headers, file.bytes)
 }

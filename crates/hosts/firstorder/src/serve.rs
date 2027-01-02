@@ -27,10 +27,10 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::get;
 use board_infrastructure::PostgresStore;
-use cli::{ListenFlag, Part, Refused, Serve, Serving};
+use cli::{AppGiven, ListenFlag, Part, Refused, Serve, Serving};
 use firstorder_http::PublicAddress;
 use flow_infrastructure::PostgresFleet;
-use landing_application::{Landing, Receiving};
+use landing_application::{AppExchange, Landing, Receiving};
 use landing_infrastructure::deliveries::Secret;
 use pg::{Address, Bound, Database, Reading};
 use tokio::net::TcpListener;
@@ -98,21 +98,21 @@ impl Serve for Server<'_> {
         saying: &mut dyn FnMut(&Saying) -> bool,
     ) -> Result<Served, Box<Refused>> {
         runtime(tokio::runtime::Builder::new_multi_thread())?.block_on(async {
-            let landing = || self.forge.forge().map(Landing::new);
+            let forge = |app: Option<&AppGiven>| engine::asked(&self.forge, app);
             let (opener, settings) = (&self.opener, self.settings);
-            served(serving, opener, settings, landing, signals, saying).await
+            served(serving, opener, settings, forge, signals, saying).await
         })
     }
 }
 
 /// Listens where `serving` says, where its part listens, and at the address of its metrics too, where the line gives one, opens the part's database, by `opener`, reads by [`standing`] whether the part may run on it, and then runs the part, by [`part::front`] or [`part::engine`], until what `stops` gives ends, and answers where it listened, where it did. It writes nothing before it serves: it runs no migration and makes no organisation, so that a database that is not of the program's tables is refused and left as it was, and one that holds no organisation is served, with none.
 ///
-/// It calls `landing`, which builds the forge and so judges its token, only where it runs the engine, and before it listens or connects, so that a token that is refused is refused first; and it reads there the files of the keys that its front signs with and checks by, and of the secret of the forge's app, where the line names one, and the issuers that its line names, of people and of pools, or the file of the key that its engine signs with. It listens before it connects, so that an address that it cannot take is refused before anything connects, by the flag that gave it.
+/// It calls `forge`, which builds the forge and so judges its token, and then the exchange (of a code) for the app that the line names, whose client secret it reads from its file, only where it runs the engine, and before it listens or connects, so that a token that is refused is refused first; and it reads there the files of the keys that its front signs with and checks by, and of the secret of the forge's app, where the line names one, and the issuers that its line names, of people and of pools, or the file of the key that its engine signs with. It listens before it connects, so that an address that it cannot take is refused before anything connects, by the flag that gave it.
 async fn served<S, F>(
     serving: Serving,
     opener: &Opener,
     settings: Settings,
-    landing: impl FnOnce() -> Result<Landing, Box<Refused>>,
+    forge: impl FnOnce(Option<&AppGiven>) -> Result<(Landing, Option<AppExchange>), Box<Refused>>,
     stops: S,
     saying: &mut dyn FnMut(&Saying) -> bool,
 ) -> Result<Served, Box<Refused>>
@@ -162,11 +162,14 @@ where
             part::front(&line, answers, stops, saying).await?;
             Some(listened)
         }
-        Part::Engine { order_signing_key } => {
-            let landing = landing()?;
+        Part::Engine {
+            order_signing_key,
+            app,
+        } => {
+            let (landing, exchange) = forge(app.as_ref())?;
             let keys = Keys::read_engines(&order_signing_key)?;
             let database = opening(ENGINE).await?;
-            let engine = engine::engine(&database, landing, keys);
+            let engine = engine::engine(&database, landing, exchange, keys);
             part::engine(engine, settings.stop, stops, saying).await?;
             None
         }
@@ -233,7 +236,7 @@ pub(crate) struct Ready {
     pub(crate) settings: Settings,
 }
 
-/// Serves what `ready` holds on the front's database, and runs the engine's loop beside on the engine's, until what `stops` gives ends, and says to `saying` the lines of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. Its front signs by a key that it draws as it starts, by [`Keys::drawn`], and its engine by another, so that one machine needs none; and its front takes no delivery of the forge's app, whose secret it is not given, asks no issuer of pools, since it is told of none, and signs people in as `ready` says.
+/// Serves what `ready` holds on the front's database, and runs the engine's loop beside on the engine's, until what `stops` gives ends, and says to `saying` the lines of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. Its front signs by a key that it draws as it starts, by [`Keys::drawn`], and its engine by another, so that one machine needs none; and its front takes no delivery of the forge's app, whose secret it is not given, asks no issuer of pools, since it is told of none, and signs people in as `ready` says; and its engine is told of no app either.
 ///
 /// It calls `stops` only once it serves. For `up` on a database that is named, as for a part that `serve` runs alone, the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on; `up` on a Postgres of its own took them as soon as that ran, so that one that comes while the tables are made ends that Postgres too, and `stops` gives the stop that it holds. It says its lines only after that, so that a refusal is its one line, and a stop sent on seeing the first is taken. Where one of them did not go out, it ends at once, before it serves, since nobody would know where.
 ///
@@ -259,7 +262,7 @@ where
         landing,
         settings,
     } = ready;
-    let engine = engine::engine(&engine, landing, Keys::drawn(Signer::Engine)?);
+    let engine = engine::engine(&engine, landing, None, Keys::drawn(Signer::Engine)?);
     let keys = Keys::drawn(Signer::Front)?;
     let believed = Believed {
         secret: None,

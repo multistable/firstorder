@@ -253,18 +253,18 @@ fn a_role_outside_the_declared_choice_is_refused_with_the_roles() {
 
 /// A flag given to a command that takes none is refused with what the command takes, and a word by place that opens with `--` is read as a flag: a path that opens so is given as `./--…`, which only a command that takes a path says.
 ///
-/// Scenario: `policy check --odd` and `card show ABC-1 --brief` are answered by a program whose server keeps each call that it is given; then `policy check ./--odd` is asked whether the program takes it.
+/// Scenario: `policy check --odd` and `repository get core --brief` are answered by a program whose server keeps each call that it is given; then `policy check ./--odd` is asked whether the program takes it.
 ///
 /// Expected behavior:
 /// - `policy check --odd` is refused `usage`, exit 2, as taking no flag `--odd`, none close; its fix says that it takes no flag but its words and one folder, and how to give a path that opens with `--`;
-/// - `card show ABC-1 --brief` is refused with the fix that it takes nothing but its words and one card, and nothing of a path, since it takes none;
+/// - `repository get core --brief` is refused with the fix that it takes nothing but its words and one repository, and nothing of a path, since it takes none;
 /// - `policy check ./--odd` is taken; the server is never called.
 #[test]
 fn a_flag_given_to_a_command_that_takes_none_is_refused_with_what_it_takes() {
     let server = Answering::new(Vec::new());
 
     let (exit, odd) = answered("policy check --odd", &server);
-    let (_, brief) = answered("card show ABC-1 --brief", &server);
+    let (_, brief) = answered("repository get core --brief", &server);
 
     let refused = json!({
         "ok": false,
@@ -282,7 +282,7 @@ fn a_flag_given_to_a_command_that_takes_none_is_refused_with_what_it_takes() {
     assert_eq!((exit, odd), (2, refused));
     assert_eq!(
         brief["fix"],
-        "Give `card show` no flag: it takes nothing but its words and one card."
+        "Give `repository get` no flag: it takes nothing but its words and one repository, by its id."
     );
     assert!(takes(&words("policy check ./--odd")));
     assert_eq!(server.calls(), Vec::<Value>::new());

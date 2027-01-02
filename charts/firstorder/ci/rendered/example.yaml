@@ -312,6 +312,8 @@ spec:
             - /etc/firstorder/secrets/order-signing-key.pem
             - --client-secret
             - /etc/firstorder/secrets/client-secret
+            - --app-client
+            - "made-up-client-id"
             - --database
             - "postgres://firstorder_engine@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
           resources:
