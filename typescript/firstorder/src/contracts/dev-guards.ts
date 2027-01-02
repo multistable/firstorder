@@ -91,13 +91,13 @@ export interface GuardLine {
    */
   says: string;
   /**
-   * What to change where something is to be changed, or what to look at by hand where it could not be read, in words. Absent where there is neither.
+   * What to change where something is to be changed, or what to look at by hand where it is not known, in words. Absent where there is neither.
    */
   mend?: string;
 }
 
 /**
- * How a thing that was looked at stands, as `doctor` and `dev guards` each say it, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `ok`: It is as it should be. `warn`: It works, and somebody should look at it. `fail`: It is at fault. `not_known`: It could not be read, which is no sign that all is well.
+ * How a thing that was looked at stands, as `doctor` and `dev guards` each say it, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `ok`: It is as it should be. `warn`: It works, and somebody should look at it. `fail`: It is at fault. `not_known`: What decides it could not be read, or was not judged, which is no sign that all is well.
  */
 export type LineLevel = string;
 
