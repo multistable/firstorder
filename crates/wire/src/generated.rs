@@ -15,7 +15,7 @@ use crate::board::plan::Plan;
 use crate::board::{
     AskView, AsksPage, CardView, CardsPage, Command, Committed, Receipt, ReplayFound, Replayed,
 };
-use crate::flow::CardWhy;
+use crate::flow::{CardWhy, OrganisationState};
 use crate::landing::{DeliveryAnswer, DeliveryArrival, ForgeAnswers, Guards};
 use crate::log::{Entry, FeedAnswer, FeedPage};
 use crate::open::{FIELD_KEPT, KNOWN, by_case, open_inside, open_tagged, open_within};
@@ -79,19 +79,10 @@ pub fn generated() -> Vec<Generated> {
         },
         Generated::of("contracts/dev-read.json", found()),
         Generated::of("contracts/dev-guards.json", guarded()),
-        Generated {
-            path: "contracts/events.json",
-            text: written(entries()),
-        },
+        Generated::of("contracts/events.json", entries()),
         Generated::of("contracts/commands.json", commands()),
-        Generated {
-            path: "contracts/policy-check.json",
-            text: written(checked()),
-        },
-        Generated {
-            path: "contracts/receipt.json",
-            text: written(receipt()),
-        },
+        Generated::of("contracts/policy-check.json", checked()),
+        Generated::of("contracts/receipt.json", receipt()),
         Generated::of("contracts/serve.json", served()),
         Generated::of("contracts/serve-sayings.json", sayings()),
         Generated::of("contracts/up.json", answered::<Up>()),
@@ -124,6 +115,10 @@ pub fn generated() -> Vec<Generated> {
             answered::<Page<PublishedPermission>>(),
         ),
         Generated::of("contracts/policy.json", answered::<PolicyWhole>()),
+        Generated::of(
+            "contracts/organisation-state.json",
+            answered::<OrganisationState>(),
+        ),
     ];
     files.extend(objects::objects());
     files.push(Generated::of("contracts/plan.json", plan()));

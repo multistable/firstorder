@@ -32,7 +32,7 @@ use crate::serve::{LOCAL, LOOPBACK};
 const WORDS: &str = "Tapirwords";
 
 /// The word by which each endpoint of the table names itself in its answers, beside the endpoint's name. It is written by hand, from no row and no answer, so that an endpoint that is added fails the walk until its word stands here.
-const NAMED: [(&str, &str); 87] = [
+const NAMED: [(&str, &str); 88] = [
     ("caller.read", "caller"),
     ("cards.list", "cards"),
     ("cards.create", "create"),
@@ -69,6 +69,7 @@ const NAMED: [(&str, &str); 87] = [
     ("cards.consult", "consult"),
     ("cards.read", "card"),
     ("cards.why", "why"),
+    ("state.read", "state"),
     ("asks.list", "asks"),
     ("feed.read", "feed"),
     ("settings.read", "settings"),
@@ -217,7 +218,8 @@ pub(super) fn endpoints_over(made: impl Fn() -> ! + Clone + Send + Sync + 'stati
         .merge(flow_api::making(parts.clone(), None))
         .merge(flow_api::endpoints(parts, None))
         .merge(flow_api::turn_endpoints(Credulous, hosts, None))
-        .merge(flow_api::card_endpoints(cards, None))
+        .merge(flow_api::card_endpoints(cards.clone(), None))
+        .merge(flow_api::state_endpoint(cards, None))
         .merge(landing_api::endpoint(Some(unreceived)))
 }
 

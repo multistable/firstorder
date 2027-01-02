@@ -12,7 +12,7 @@ use wire::endpoints::{
     AFTER, ASKS_AT, Address, CALLER_AT, CARD_AT, CARDS_AT, CLAIM_AT, COMMAND_AT, CREATE_AT, END_AT,
     EXPECT, FEED_AT, KEY, LONGEST_ANSWER, Method, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE,
     OF_TAG, OF_TYPE, PAGE_LIMIT, POLICY_AT, REGISTER_AT, REPORT_AT, REPOSITORIES_AT, REPOSITORY_AT,
-    RETIRE_AT, RETURN_AT, TOKEN, TURN_CARD_AT, TURN_COMMAND_AT, WHY_AT, written_holder,
+    RETIRE_AT, RETURN_AT, STATE_AT, TOKEN, TURN_CARD_AT, TURN_COMMAND_AT, WHY_AT, written_holder,
 };
 use wire::flow::{AttemptRef, TurnNumber};
 use wire::object::Id;
@@ -183,6 +183,7 @@ fn sent<'a>(server: &Server, call: &Call<'a>) -> Result<Sent<'a>, Box<Stop>> {
         }
         Call::Feed { after, card } => of_a_list(server, FEED_AT, &asked(after, card, None)),
         Call::Policy => (POLICY_AT.method, of(server, POLICY_AT), None, Vec::new()),
+        Call::State => (STATE_AT.method, of(server, STATE_AT), None, Vec::new()),
         Call::Ready => (Method::Get, Readiness::PATH.to_owned(), None, Vec::new()),
         Call::Caller => (CALLER_AT.method, of(server, CALLER_AT), None, Vec::new()),
         Call::Repositories { after, limit } => {

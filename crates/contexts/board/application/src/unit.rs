@@ -78,6 +78,15 @@ pub async fn lines<S: Store>(
     store.lines(unit, card).await
 }
 
+/// Returns whether the log holds the start of a turn, as [`Store::turn_begun`] says.
+///
+/// # Errors
+///
+/// The store's failure, as [`Store::turn_begun`] says.
+pub async fn turn_begun<S: Store>(store: &S, unit: S::Unit) -> Result<(S::Unit, bool), Failure> {
+    store.turn_begun(unit).await
+}
+
 /// Keeps each of `arrivals` in the organisation's inbox but one that it holds already, as [`Inbox::keep_arrivals`] says.
 ///
 /// # Errors

@@ -14,8 +14,8 @@ use firstorder_wire::board::{
 };
 use firstorder_wire::flow::{
     Acknowledged, CardWhy, ClaimAnswer, ClaimCall, ClaimedArrival, EndCall, EndedArrival,
-    GoneArrival, PoolSessions, RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer,
-    ReturnArrival, ReturnCall, StartedArrival, WorkOrder,
+    GoneArrival, OrganisationState, PoolSessions, RegisterCall, ReportAnswer, ReportCall,
+    RetireCall, ReturnAnswer, ReturnArrival, ReturnCall, StartedArrival, WorkOrder,
 };
 use firstorder_wire::landing::{DeliveryAnswer, DeliveryArrival, ForgeAnswers, Guards};
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
@@ -374,6 +374,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/permissions.json", json_of(Permission::ALL)),
         plain::<Page<PublishedPermission>>("contracts/permission-list.json"),
         plain::<PolicyWhole>("contracts/policy.json"),
+        plain::<OrganisationState>("contracts/organisation-state.json"),
         ("contracts/boards.json", listed::<BoardSpec>()),
         plain::<Object<SettingsSpec>>("contracts/settings.json"),
         ("contracts/tags.json", listed::<Tag>()),

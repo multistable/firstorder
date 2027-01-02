@@ -115,6 +115,10 @@ pub(crate) const PERMISSION_LIST: &str = include_str!("../../../../contracts/per
 /// The schema of what `GET /v1/orgs/{org}/policy` answers, the whole policy, as the repository holds it.
 pub(crate) const POLICY: &str = include_str!("../../../../contracts/policy.json");
 
+/// The schema of what `GET /v1/orgs/{org}/state` answers, how the organisation stands, as the repository holds it.
+pub(crate) const ORGANISATION_STATE: &str =
+    include_str!("../../../../contracts/organisation-state.json");
+
 /// The definitions of what the reads of the boards answer, as the repository holds them.
 pub(crate) const BOARDS: &str = include_str!("../../../../contracts/boards.json");
 
