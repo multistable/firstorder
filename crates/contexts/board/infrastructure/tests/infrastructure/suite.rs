@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres, held to each clause of its port's suite, each on a fresh database of the board's shape, with the store run as the callers' database role, one that a row rule binds, but for a clause whose doc names another. That of a unit begun on a card is held in `begun`.
+//! The store on Postgres, held to each clause of its port's suite, each on a fresh database of the board's shape, with the store run as the callers' database role, one that a row rule binds, but for a clause whose doc names another. That of a unit begun on a card is held in `begun`, and that of whether a turn was ever begun in `starts`.
 
 mod begun;
+mod starts;
 
 use board_ports::suite;
 use firstorder_board_infrastructure::testing::{DatabaseRole, Empty};

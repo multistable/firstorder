@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use super::warnings::{NotJudged, Unjudged, Warned, Warning, Writes};
-use super::{OutsiderStart, RightName, Secret};
+use super::{CodeStart, OutsiderStart, RightName, Secret};
 
 /// The sentences of a warning.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -121,8 +121,9 @@ impl NotJudged {
             Unjudged::Branches => format!(
                 "Whether a push to an agent's branch starts the workflow `{path}` is not known, since the branches that it names could not be made out; if one does, it may be given a secret, or a token that may write."
             ),
-            Unjudged::Deployed => format!(
-                "Whether an agent's branch starts the workflow `{path}` is not known, since a deployment starts it (`deployment` or `deployment_status`) and its file does not say what is deployed; if an agent's branch is, as where each branch that is pushed is deployed for people to look at, it may be given a secret, or a token that may write."
+            Unjudged::Code(starts) => format!(
+                "The workflow `{path}` starts on {}. Its file does not say whose code that is, so whether it is an agent's was not judged; where it is, the run may be given a secret, or a token that may write.",
+                listed(starts.iter().map(|start| start.words()))
             ),
             Unjudged::Files => format!(
                 "The workflow `{path}` starts by the files that are changed, and those that it names were not made out; each warning here that says that an agent's branch starts it holds of a branch that changes a file that starts it."
@@ -136,6 +137,27 @@ impl NotJudged {
                 "The job `{}` of the workflow `{path}` calls another workflow, and what that one does with what it is given was not judged.",
                 job.as_str()
             ),
+        }
+    }
+}
+
+impl CodeStart {
+    /// Returns the start, and the code that its run has, as a sentence says them, with the word that the workflow's file has for it.
+    const fn words(self) -> &'static str {
+        match self {
+            Self::Deployment => {
+                "a deployment, with the code that is deployed (`deployment` or `deployment_status`)"
+            }
+            Self::Package => {
+                "a published package, with the code that it was published from (`registry_package`)"
+            }
+            Self::Release => "a release, with the code that is released (`release`)",
+            Self::ByHand => {
+                "a run by hand, with the code of the branch that is picked (`workflow_dispatch`)"
+            }
+            Self::Queue => {
+                "a merge queue, with the code of the pull requests in it (`merge_group`)"
+            }
         }
     }
 }
@@ -159,7 +181,7 @@ impl OutsiderStart {
     }
 
     /// Returns what has to be so for people who may not write to the repository to make this start, none where they can make it as it is.
-    const fn hangs_on(self) -> Option<&'static str> {
+    pub(crate) const fn hangs_on(self) -> Option<&'static str> {
         match self {
             Self::RunOfAnother => Some(
                 "where they can start the workflow that it follows, and what starts that one was not judged",

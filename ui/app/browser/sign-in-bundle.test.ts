@@ -13,6 +13,8 @@ import {
 } from "firstorder-ui-tools/browser";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
+import { answerOf } from "../tests/helpers/envelope.ts";
+
 const ROOT = new URL("../../../", import.meta.url);
 /** What the app is built into. */
 const FILES = new URL("ui/bundle/files/", ROOT);
@@ -59,9 +61,7 @@ async function drawn(address: string): Promise<Opened> {
       request.postDataJSON() as unknown,
     ]);
     await (request.method() === "POST"
-      ? route.fulfill({
-          json: { ok: true, command: "login", result: { address: NEXT }, next_actions: [] },
-        })
+      ? route.fulfill({ json: answerOf({ address: NEXT }) })
       : route.fulfill({ contentType: "text/html", body: "<title>the issuer</title>" }));
   });
   return { page: await open(context, `${ORIGIN}${address}`), asked, wrong };

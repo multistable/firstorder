@@ -431,20 +431,18 @@ fn each_contract_refers_to_the_one_refusal() {
         let root = schema(&file.text);
         let held: Vec<Value> = shared
             .iter()
-            .filter_map(|(name, _)| root["$defs"].get(*name).cloned())
-            .map(|mut definition| {
-                if let Some(definition) = definition.as_object_mut() {
-                    definition.retain(|key, _| key != "if" && key != "then");
-                }
-                definition
+            .filter_map(|(name, _)| {
+                let mut definition = root["$defs"].get(*name)?.clone();
+                let fields = definition.as_object_mut()?;
+                fields.retain(|key, _| key != "if" && key != "then");
+                Some(definition)
             })
             .collect();
         if held.is_empty() || file.path == "contracts/refusal.json" {
             continue;
         }
 
-        let referred: Vec<Value> = shared.iter().map(|(_, to)| to.clone()).collect();
-        assert_eq!(held, referred, "{}", file.path);
+        assert_eq!(held, shared.clone().map(|(_, to)| to), "{}", file.path);
         holding.push(file.path);
     }
     assert_eq!(
@@ -456,6 +454,7 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/skill-install.json",
             "contracts/dev-cases.json",
             "contracts/dev-read.json",
+            "contracts/dev-guards.json",
             "contracts/policy-check.json",
             "contracts/receipt.json",
             "contracts/serve.json",
@@ -480,6 +479,7 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/caller.json",
             "contracts/permission-list.json",
             "contracts/policy.json",
+            "contracts/organisation-state.json",
             "contracts/boards.json",
             "contracts/settings.json",
             "contracts/tags.json",

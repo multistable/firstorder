@@ -15,8 +15,8 @@ use crate::board::plan::Plan;
 use crate::board::{
     AskView, AsksPage, CardView, CardsPage, Command, Committed, Receipt, ReplayFound, Replayed,
 };
-use crate::flow::CardWhy;
-use crate::landing::{DeliveryAnswer, DeliveryArrival, ForgeAnswers};
+use crate::flow::{CardWhy, OrganisationState};
+use crate::landing::{DeliveryAnswer, DeliveryArrival, ForgeAnswers, Guards};
 use crate::log::{Entry, FeedAnswer, FeedPage};
 use crate::open::{FIELD_KEPT, KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::{Checked, PolicyWhole};
@@ -78,19 +78,11 @@ pub fn generated() -> Vec<Generated> {
             text: written(said(schema::<Envelope<CaseAnswers>>(), KEPT)),
         },
         Generated::of("contracts/dev-read.json", found()),
-        Generated {
-            path: "contracts/events.json",
-            text: written(entries()),
-        },
+        Generated::of("contracts/dev-guards.json", guarded()),
+        Generated::of("contracts/events.json", entries()),
         Generated::of("contracts/commands.json", commands()),
-        Generated {
-            path: "contracts/policy-check.json",
-            text: written(checked()),
-        },
-        Generated {
-            path: "contracts/receipt.json",
-            text: written(receipt()),
-        },
+        Generated::of("contracts/policy-check.json", checked()),
+        Generated::of("contracts/receipt.json", receipt()),
         Generated::of("contracts/serve.json", served()),
         Generated::of("contracts/serve-sayings.json", sayings()),
         Generated::of("contracts/up.json", answered::<Up>()),
@@ -123,6 +115,10 @@ pub fn generated() -> Vec<Generated> {
             answered::<Page<PublishedPermission>>(),
         ),
         Generated::of("contracts/policy.json", answered::<PolicyWhole>()),
+        Generated::of(
+            "contracts/organisation-state.json",
+            answered::<OrganisationState>(),
+        ),
     ];
     files.extend(objects::objects());
     files.push(Generated::of("contracts/plan.json", plan()));
@@ -293,6 +289,16 @@ fn sayings() -> Map<String, Value> {
 fn found() -> Map<String, Value> {
     let mut root = schema::<Envelope<ForgeAnswers>>();
     open_inside(&mut root, "ForgeFailure", "why");
+    own_bounded(&mut root);
+    said(root, KEPT)
+}
+
+/// Returns the schema of what `dev guards` answers, with the `details` of its refusal that says that no repository was read, whatever its code, stated as `Guards`, as its result is, and every definition bounded but the envelope's scalar, as [`own_bounded`] says. Any other refusal of the command's names no repository, and its `details` are not stated.
+fn guarded() -> Map<String, Value> {
+    let mut root = schema::<Envelope<Guards>>();
+    let unread =
+        json!({"properties": {"details": {"required": ["repositories"]}}, "required": ["details"]});
+    detailed(&mut root, &unread, "Guards", schema::<Guards>());
     own_bounded(&mut root);
     said(root, KEPT)
 }

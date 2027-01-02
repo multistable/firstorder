@@ -4,7 +4,7 @@
 import { createElement, useState } from "react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
-import { Again, EVERY, ForEachReader, PAGES, type Whose } from "../src/shell/again.ts";
+import { Again, EVERY, ForEachReader, PAGES, type Whose } from "../src/shell/server/again.ts";
 import { listening, said, says } from "./helpers/channel.ts";
 import { does, drawing, meanwhile } from "./helpers/hook.ts";
 import { ADA, gone, open, type Page, passes, stands } from "./helpers/open.ts";

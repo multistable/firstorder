@@ -3,10 +3,10 @@
 // for a call.
 import { afterEach, expect, test, vi } from "vitest";
 
-import { type Facts, overviewOf } from "../../src/pages/overview/adapter/adapter.ts";
-import type { Read } from "../../src/shell/again.ts";
-import { PATIENCE, sender } from "../../src/shell/calls.ts";
-import { CREDENTIALS } from "../helpers/read.ts";
+import type { Facts } from "../../src/pages/overview/adapter/adapter.ts";
+import type { Read } from "../../src/shell/server/again.ts";
+import { PATIENCE } from "../../src/shell/server/calls.ts";
+import { opensOverview } from "../helpers/read.ts";
 import { serve } from "../helpers/serve.ts";
 import { LINES, listed, waiting, type Work, working } from "../helpers/work.ts";
 
@@ -26,7 +26,7 @@ interface Page {
 
 /** Opens a page of one reader, which nothing was read of yet. */
 function opened(): Page {
-  const { calls } = overviewOf(CREDENTIALS, sender(), vi.fn<() => void>());
+  const { calls } = opensOverview();
   return {
     reads: async (work) => {
       const asked = serve(working(work));
@@ -149,7 +149,7 @@ async function readFor(
 ): Promise<{ given: unknown; asked: string[] }> {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const asked = serve(working({ cards: [listed(7, "platform", "working")] }));
-  const { calls } = overviewOf(CREDENTIALS, sender(), vi.fn<() => void>());
+  const { calls } = opensOverview();
   await calls.who();
   slowly(after);
   const given = vi.fn<(reading: unknown) => void>();

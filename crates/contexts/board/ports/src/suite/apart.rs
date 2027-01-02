@@ -249,7 +249,7 @@ pub async fn a_unit_of_another_organisation_is_misused<S: Stores>(stores: &S) {
 
     let mut refused = Vec::new();
     for bound in [true, false] {
-        for call in 0_u8..16 {
+        for call in 0_u8..17 {
             let unit = if bound {
                 brought(&ours, call, &main, &same).await
             } else {
@@ -280,6 +280,7 @@ pub async fn a_unit_of_another_organisation_is_misused<S: Stores>(stores: &S) {
                     .await
                     .err(),
                 14 => theirs.policy_and_objects(unit, "settings").await.err(),
+                15 => theirs.turn_begun(unit).await.err(),
                 _ => theirs.policy(unit).await.err(),
             };
             refused.push(failure);
@@ -288,7 +289,7 @@ pub async fn a_unit_of_another_organisation_is_misused<S: Stores>(stores: &S) {
     let logs = (logged(&ours).await, logged(&theirs).await);
 
     let not_its = Some(Failure::Misused(NOT_ITS_ORGANISATIONS));
-    assert_eq!(refused, vec![not_its; 32]);
+    assert_eq!(refused, vec![not_its; 34]);
     assert_eq!(logs, ((Vec::new(), None), (Vec::new(), None)));
 }
 

@@ -11,7 +11,7 @@ import type { Refusal } from "firstorder/contracts/refusal";
 import { type Credentials, Unanswered } from "firstorder/send";
 import type { RefusalDrawn } from "firstorder-kit/refusal";
 
-import type { Done, Option } from "./port.ts";
+import type { Done, Option } from "../port.ts";
 
 /** Returns a detail of a refusal in one line: a text as it is, several things one after the other, and anything else as JSON. */
 function lined(detail: unknown): string {
@@ -73,8 +73,40 @@ export async function answered<Given>(call: Promise<Given>): Promise<Given | Ref
 }
 
 /** Returns whether what a call gave is its refusal. */
-export function isRefused(given: object): given is RefusalDrawn {
-  return "message" in given;
+export function isRefused(given: unknown): given is RefusalDrawn {
+  return typeof given === "object" && given !== null && "message" in given;
+}
+
+/** A page of one of the server's lists, and what the next one begins after, where another stands after it. */
+interface ListPage {
+  readonly items: readonly unknown[];
+  readonly after?: string;
+}
+
+/** Reads a list to its end, a page at a time, each after where the one before it ended; and gives all that its pages hold, with the first of them. Or it gives the refusal of the page that was refused. */
+export async function everyPage<Page extends ListPage>(
+  list: (
+    after: string | undefined,
+  ) => Promise<{ readonly ok: true; readonly result: Page } | Refused>,
+): Promise<
+  { readonly items: readonly Page["items"][number][]; readonly first: Page } | RefusalDrawn
+> {
+  const items: Page["items"][number][] = [];
+  let first: Page | undefined;
+  let after: string | undefined;
+  for (;;) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- a page says where the next one begins
+    const page = await inTime(list(after));
+    if (!page.ok) {
+      return written(page);
+    }
+    first ??= page.result;
+    items.push(...page.result.items);
+    ({ after } = page.result);
+    if (after === undefined) {
+      return { items, first };
+    }
+  }
 }
 
 /** The refusals that are of whoever reads, whichever call they answer. */
@@ -159,7 +191,7 @@ export async function linesOf(
   for (;;) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- a page says where the next one begins
     const page = await inTime(feedPage(() => false, credentials, { org, ofCard: card, after }));
-    if ("message" in page) {
+    if (isRefused(page)) {
       return page;
     }
     lines.push(...page.lines);
@@ -193,7 +225,7 @@ export function asksWhetherNew(
     while (isMore && !wasWork) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- as above
       const page = await inTime(feedPage(isWork, credentials, { org, after }));
-      if ("message" in page) {
+      if (isRefused(page)) {
         return page;
       }
       wasWork = page.isEnough;
@@ -231,17 +263,17 @@ interface At {
 /**
  * The card that a command is sent to, as the page read it. A kept key is remembered with the revision,
  * which is not sent: once the card was read at another, the same act is meant anew, as a pause is that
- * somebody undid meanwhile, and the server judges it as the card then stands. A command that is the same
- * one at `any` revision is a comment: its key is its id, and the card's own agent moves the revision.
+ * somebody undid meanwhile, and the server judges it as the card then stands. A comment's key is its id, and the
+ * card's own agent moves the revision: of a comment it is told whether the card `has` one of an id, and its key is
+ * kept until it has that, since the same words are another comment then.
  */
-export interface To extends At {
-  readonly revision: number | "any";
-}
+export type To = At &
+  ({ readonly revision: number } | { readonly has: (comment: string) => boolean });
 
 /**
  * Sends a command to a card, under a key made for it. The command's name, the card, its revision and every
  * argument that is `sent` tell it from another, so `call` makes the client's call with these, but for the
- * revision, and with nothing else but the key.
+ * revision, and with nothing else but the key. A refusal under which the key is kept says the key.
  */
 export type Send = <Sent extends object>(
   command: string,
@@ -283,22 +315,28 @@ function lastOf({ seqs }: Committed): number {
 export function sender(shows?: (line: number) => Promise<void>): Send {
   const kept = new Map<string, string>();
   return async (command, to, sent, call) => {
+    let key: string | undefined;
     try {
-      const { org, card, revision } = to;
+      const { org, card } = to;
+      const revision = "revision" in to ? to.revision : undefined;
       const says = JSON.stringify([command, org, card, revision, sent]);
-      const key = kept.get(says) ?? keyed();
+      const before = kept.get(says);
+      const isOver = before === undefined || ("has" in to && to.has(before));
+      key = isOver ? keyed() : before;
       kept.set(says, key);
       const answer = await call({ org, card, key }, sent);
-      if (answer.ok || !answer.error.retryable) {
-        kept.delete(says);
+      if (!answer.ok && answer.error.retryable) {
+        return { ...written(answer), key };
       }
+      kept.delete(says);
       if (!answer.ok) {
         return written(answer);
       }
       await shows?.(lastOf(answer.result));
       return "done";
     } catch (error) {
-      return { message: error instanceof Error ? error.message : String(error) };
+      const message = error instanceof Error ? error.message : String(error);
+      return key === undefined ? { message } : { message, key };
     }
   };
 }

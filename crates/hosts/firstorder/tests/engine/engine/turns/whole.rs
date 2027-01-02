@@ -199,7 +199,7 @@ impl Program {
     }
 
     /// Returns the attempts of `card` that the store keeps.
-    pub(super) async fn kept(&self, card: CardId) -> Vec<KeptAttempt> {
+    pub(in crate::engine) async fn kept(&self, card: CardId) -> Vec<KeptAttempt> {
         let unit = self.both.locked(0, &[card]).await;
         let read = self.both.attempts().lock_attempts(unit, card).await;
         let (unit, kept) = read.unwrap();

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // The page of a piece as the built app draws it at its address in the pinned browser, for whoever is signed in: that
 // it is another reader's with nothing of the last, that it takes the focus from nothing as it is read again, and
-// that no word makes it wider than a phone. What its acts do stands in `client-bundle.test.ts`, since the app gives
-// it none yet. `pnpm --dir ui run screens` runs it.
+// that no word makes it wider than a phone. What its acts do stands in `client-bundle.test.ts`, by answers that are
+// written there, and in `program.test.ts`, by the program's own. `pnpm --dir ui run screens` runs it.
 import { type Browser, open, ORIGIN, type Page, started } from "firstorder-ui-tools/browser";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
-import { EVERY } from "../src/shell/again.ts";
+import { STILL } from "../src/shell/holding.tsx";
+import { EVERY } from "../src/shell/server/again.ts";
 import {
   ask,
   CALLER,
@@ -32,10 +33,11 @@ afterAll(async () => {
 /** The address of the piece. */
 const AT = "/pieces/PLT-28";
 
-/** Opens the page of the piece for a reader whose server answers so, in a window of this width. */
+/** Opens the page of the piece for a reader whose server answers so, in a window of this width, and waits until it takes presses. */
 async function opens(instead: Server["instead"], width = 1440): Promise<Opened> {
   const piece = await opened(browser, {}, instead, { width, at: AT });
   await piece.page.getByRole("heading", { name: CARD.title }).waitFor();
+  await piece.passes(STILL);
   return piece;
 }
 

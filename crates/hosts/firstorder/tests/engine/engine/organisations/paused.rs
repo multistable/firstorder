@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the engine does as an organisation is paused and resumed: which cards each wakes, what it stops, that it begins nothing meanwhile, that a pause which comes as it judges a card stops the card's turn all the same, that a pause that stands no more stops nothing, whoever follows its line, and that a card's own pause and its organisation's each end by their own word; and that of two pauses at once one is kept.
+//! What the engine does as an organisation is paused and resumed: which cards each wakes, what it stops, that it begins nothing meanwhile, that a pause which comes as it judges a card stops the card's turn all the same, that a pause that stands no more stops nothing, whoever follows its line, and that a card's own pause and its organisation's each end by their own word; that of two pauses at once one is kept; and how the organisation stands meanwhile, as whoever may read its boards is told it, and nobody else.
 
+use access_ports::suite::actor;
+use board_application::SignedIn;
 use board_ports::Store as _;
 use board_ports::suite::Stores as _;
 use flow_application::{Advanced, Pausing, Turned};
@@ -8,7 +10,8 @@ use landing_application::testing::Scripted;
 use pg::TestDatabase;
 use wire::access::Kind;
 use wire::board::CardId;
-use wire::flow::{AttemptRef, Ending, ReturnedLoss, TurnNumber};
+use wire::flow::{AttemptRef, Ending, OrganisationState, ReturnedLoss, StandingPause, TurnNumber};
+use wire::{Code, Open};
 
 use super::super::advance::kept_back;
 use super::super::arrivals::kinds::end;
@@ -21,6 +24,15 @@ use super::super::turns::Program;
 use super::super::{Both, MANY, at, card, following};
 use super::{advanced, organisation};
 use crate::policy::policy;
+
+impl Program {
+    /// Returns whether a turn of the organisation was ever begun, and how many attempts its pause has yet to stop, where it is paused, as Grace is told it now.
+    async fn stands(&self) -> (bool, Option<u32>) {
+        let read = self.both.state(self.seconds, SignedIn::Laptop(actor(1)));
+        let state = read.await.unwrap();
+        (state.had_turn, state.paused.map(|pause| pause.stopping))
+    }
+}
 
 /// Returns the first attempt of the turn 2 of the card `n`.
 fn second_turn(n: u32) -> AttemptRef {
@@ -375,4 +387,102 @@ async fn of_two_pauses_at_once_the_second_waits_and_is_answered_with_the_first()
 
     assert_eq!(already, Some(first));
     assert_eq!(followed, following(1));
+}
+
+/// How an organisation stands is told to whoever access's check lets read its boards, and to all of them alike: to each person whom the policy lists, at a laptop and at a page, and to one whom it does not list and who was given a viewer's role at the organisation. It is told to no other guest, to nobody who was given the role `member` alone, and to no automation.
+///
+/// Scenario: the policy lists Grace, an owner, Alan, an engineer, and Ada, a reporter. Of three more, whom it does not list, the actor 4 is given the role `viewer` at the organisation, the actor 5 nothing, and the actor 6 the role `member`. Grace pauses the organisation at 6 s, for a bill. At 7 s how it stands is asked by the laptop of each of the six, from a page by Grace and by the actor 5, and by an automation.
+///
+/// Expected behavior:
+/// - the three, the actor 4 and Grace at her page are told the same: the pause since 6 s, by Grace, for the bill, with no attempt yet to stop; that the policy names no repository; and that no turn was ever begun;
+/// - the actor 5, at a laptop and at a page, the actor 6 and the automation are refused, `not_permitted`.
+#[tokio::test]
+async fn whoever_reads_its_boards_is_told_how_an_organisation_stands_and_nobody_else() {
+    let both = Both::create().await;
+    both.peopled().await;
+    both.gives(4, "viewer").await;
+    both.gives(6, "member").await;
+    both.paused(6).await;
+
+    let laptops = [1, 2, 3, 4].map(|n| SignedIn::Laptop(actor(n)));
+    let readers = laptops.into_iter().chain([SignedIn::Page(actor(1))]);
+    let others = [
+        SignedIn::Laptop(actor(5)),
+        SignedIn::Page(actor(5)),
+        SignedIn::Laptop(actor(6)),
+        SignedIn::Automation(actor(7)),
+    ];
+    let (mut told, mut refused) = (Vec::new(), Vec::new());
+    for reader in readers {
+        told.push(both.state(7, reader).await);
+    }
+    for reader in others {
+        let read = both.state(7, reader).await;
+        refused.push(read.map_err(|refusal| refusal.code()));
+    }
+    both.remove().await;
+
+    let paused = StandingPause {
+        since: at(6),
+        by: actor(1),
+        name: Some("Grace".to_owned()),
+        reason: Some("A bill.".to_owned()),
+        reason_hides: false,
+        stopping: 0,
+    };
+    let stands = OrganisationState {
+        paused: Some(paused),
+        has_repository: false,
+        had_turn: false,
+    };
+    assert_eq!(told, vec![Ok(stands); 5]);
+    let unpermitted = Err(Open::Known(Code::NotPermitted));
+    assert_eq!(refused, vec![unpermitted; 4]);
+}
+
+/// That a turn was ever begun is read of the log, and so is told for good, of one that ended too and of which the store keeps no attempt any more; and a pause is told with what it has yet to stop, until it is resumed.
+///
+/// Scenario: a card waits to start. Its turn is begun, its attempt claimed, and the claim taken; Grace pauses the organisation; the engine follows that and asks the turn to stop; the pool lets go of the attempt, which ends the turn; and the organisation is resumed. Grace asks how it stands before the turn begins, and after each of these five.
+///
+/// Expected behavior:
+/// - no turn was ever begun before the first, and one was from then on, also once the store keeps no attempt of the card;
+/// - the pause has one attempt yet to stop until it is let go of, once it was asked to stop too, and then none; and once resumed, there is no pause.
+#[tokio::test]
+async fn a_turn_that_ended_was_begun_all_the_same() {
+    let (both, lease) = begun(1).await;
+    both.peopled().await;
+    let mut program = both.driven(lease, 1);
+    let made = program.waiting().await;
+
+    let mut told = vec![program.stands().await];
+    program.advances(made).await;
+    program.claims(&[]).await;
+    program.takes(made).await;
+    told.push(program.stands().await);
+    program.paused().await;
+    told.push(program.stands().await);
+    program.follows().await;
+    program.advances(made).await;
+    told.push(program.stands().await);
+    program.claims(&[]).await;
+    program.takes(made).await;
+    let kept = program.kept(made).await;
+    told.push(program.stands().await);
+    program.resumed().await;
+    told.push(program.stands().await);
+    program.both.remove().await;
+
+    assert_eq!(kept, vec![]);
+    let begun = |stopping| (true, stopping);
+    assert_eq!(
+        told,
+        [
+            (false, None),
+            begun(None),
+            begun(Some(1)),
+            begun(Some(1)),
+            begun(Some(0)),
+            begun(None)
+        ]
+    );
 }

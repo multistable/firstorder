@@ -7,6 +7,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 
 import { STILL } from "../src/shell/holding.tsx";
 import { CALLER } from "../tests/helpers/card.ts";
+import { answerOf } from "../tests/helpers/envelope.ts";
 import { askedCard, waiting } from "../tests/helpers/work.ts";
 import {
   ACCEPTANCE,
@@ -36,8 +37,7 @@ afterAll(async () => {
 
 /** Returns what the server says to a command that wrote the line of this number. */
 function wrote(line: number): object {
-  const result = { card: "c-2", revision: 43, seqs: [line] };
-  return { ok: true, command: "accept", result, next_actions: [] };
+  return answerOf({ card: "c-2", revision: 43, seqs: [line] });
 }
 
 /** Returns the words of the ask whose words have the focus, or nothing where no ask's have it. */

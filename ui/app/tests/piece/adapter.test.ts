@@ -6,9 +6,9 @@ import type { AlsoPausedView, CardView } from "firstorder/contracts/card-view";
 import type { FeedItem } from "firstorder/contracts/feed";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { type Facts, pieceOf } from "../../src/pages/piece/adapter/adapter.ts";
+import type { Facts } from "../../src/pages/piece/adapter/adapter.ts";
 import type { Standing } from "../../src/pages/piece/port.ts";
-import type { Read } from "../../src/shell/again.ts";
+import type { Read } from "../../src/shell/server/again.ts";
 import {
   ask,
   CALLER,
@@ -22,7 +22,8 @@ import {
   reading,
   type Why,
 } from "../helpers/card.ts";
-import { CREDENTIALS, read } from "../helpers/read.ts";
+import { refusalOf } from "../helpers/envelope.ts";
+import { opensPiece, read } from "../helpers/read.ts";
 import { serve } from "../helpers/serve.ts";
 
 afterEach(() => {
@@ -275,8 +276,11 @@ test.for(STANDS)(
   },
 );
 
-/** How a piece stands that no signed board draws, though its card looks like one that a board does: by which code the server says it, and what its card holds. */
-const SAID: readonly (readonly [string, string, Held, readonly FeedItem[]])[] = [
+/** That no comment brings an agent to a piece. */
+const QUIET = { quiet: true };
+
+/** How a piece stands that no signed board draws, though its card looks like one that a board does: by which code the server says it, and what its card holds; and that no comment brings an agent to it, where that is so. */
+const SAID: readonly (readonly [string, string, Held, readonly FeedItem[], object?])[] = [
   ["an agent works on", "at_work", { role: "working" }, []],
   ["has no slot to start in, and whose role is to wait to start", "no_room", {}, []],
   ["another tag holds", "held_by_tag", { tags: [{ tag: "quarantined", plain: false }] }, []],
@@ -293,31 +297,37 @@ const SAID: readonly (readonly [string, string, Held, readonly FeedItem[]])[] = 
     "closed",
     { closed: { at: ANSWER.at ?? "", how: "not_planned" } },
     [],
+    QUIET,
   ],
-  ["closed with an answer that the reader may not read", "closed", CLOSED, []],
+  ["closed with an answer that the reader may not read", "closed", CLOSED, [], QUIET],
+  ["waits for a sign-off", "awaits_signoff", {}, [], QUIET],
+  ["waits to land", "landing", {}, [], QUIET],
+  ["was put to a person", "put_to_a_person", { role: "needs_person" }, [], QUIET],
   ["stands as a newer server alone says", "dreaming", {}, []],
 ];
 
 /**
  * Of a piece that stands as no signed board draws, the page has the server's own sentence, and no word of its own.
  *
- * Scenario: a card is read in each of nine such ways, by nine codes, each with the one sentence that the server
+ * Scenario: a card is read in each of twelve such ways, by eleven codes, each with the one sentence that the server
  * wrote of it: some of the cards hold what a board draws of another standing, as the role of one that waits to start.
  *
  * Expected behavior:
- * - each page has the sentence as it came.
+ * - each page has the sentence as it came; and of a piece that is closed, that waits for a sign-off, that waits to
+ *   land or that was put to a person, that no comment brings an agent to it.
  */
-test.for(SAID)("a piece that %s is said in the server's words", async ([, code, holds, lines]) => {
+test.for(SAID)("a piece that %s is said in the server's words", async (given) => {
+  const [, code, holds, lines, isQuiet = {}] = given;
   const says = "The server says this of it.";
   const { port } = await read({ ...CARD, ...holds }, lines, { why: { code, says } });
 
-  expect(port.piece.standing).toEqual({ kind: "said", says });
+  expect(port.piece.standing).toEqual({ kind: "said", says, ...isQuiet });
 });
 
 /** Returns a refusal as the server writes one, by its code, and as the page draws it. */
 function refusal(code: string, retryable = false): { envelope: object; drawn: object } {
   const drawn = { code, class: "not_found", message: "No card has this key.", retryable };
-  return { envelope: { ok: false, command: "show", error: drawn, next_actions: [] }, drawn };
+  return { envelope: refusalOf(drawn), drawn };
 }
 
 /** Returns what answers one call with this, and no other. */
@@ -328,7 +338,7 @@ function only(call: string, answer: object): (to: string) => object | undefined 
 /** Reads the page of a piece where the server refuses one call so. */
 async function readWhere(call: string, refused: object): Promise<Read<Facts>> {
   serve(reading(CARD, [CREATED], { instead: only(call, refused) }));
-  const { calls } = pieceOf(CREDENTIALS, { piece: "PLT-28" }, vi.fn<() => void>());
+  const { calls } = opensPiece();
   await calls.who();
   return calls.whole();
 }
@@ -421,17 +431,45 @@ test("a refusal of why, or of the board, leaves out that alone", async () => {
   expect(unheld).toEqual({ ...whole, within: [] });
 });
 
+/** The line by which Mira gave a card the tag that holds it. */
+const PUT_IT = line(4, PEOPLE.mira, "tag.added", { tag: "legal", plain: false });
+
+/** The lines of a card that Jun gave that tag, and Mira after it was taken off; and a tag of no effect since. */
+const PUT_ON: readonly FeedItem[] = [
+  line(2, PEOPLE.jun, "tag.added", { tag: "legal", plain: false }),
+  line(3, PEOPLE.jun, "tag.removed", { tag: "legal" }),
+  PUT_IT,
+  line(5, PEOPLE.jun, "tag.added", { tag: "billing", plain: true }),
+];
+
 /**
- * The page of the app is to be read: it is given no act.
+ * A piece that a tag holds says which tag, and who put it on and when, where the server tells that of a person.
  *
- * Scenario: a piece is read as the app mounts its page, by somebody who may do everything.
+ * Scenario: the server says that the tag `legal` holds a card, whose lines tell who put it on last; who put it on, by
+ * an agent's door; and nothing of it, as to a guest.
  *
  * Expected behavior:
- * - the page has no act, and nothing of a search.
+ * - the first says the tag, with whoever put it on last and when;
+ * - the others have the server's own sentence.
  */
-test("the page that the app mounts is given no act", async () => {
-  const given = await readWhere("", {});
+test("a piece that a tag holds says who put it on, where that is told", async () => {
+  const says = 'The tag "legal" keeps agents off the card.';
+  const why: Why = { code: "held_by_tag", says, policy: { key: "legal", number: 3 } };
+  const stood = [];
+  for (const lines of [PUT_ON, [{ ...PUT_IT, via: "engine" }], []]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- each reading has a server of its own
+    const { port } = await read(CARD, lines, { why });
+    stood.push(port.piece.standing);
+  }
 
-  expect(given).toMatchObject({ kind: "read", facts: { ...FRAME, acts: {} } });
-  expect(given).not.toHaveProperty("facts.search");
+  expect(stood).toEqual([
+    {
+      kind: "held",
+      tag: "legal",
+      by: { name: "Mira Okafor", you: false },
+      at: "2026-12-10T09:04:00Z",
+    },
+    { kind: "said", says },
+    { kind: "said", says },
+  ]);
 });

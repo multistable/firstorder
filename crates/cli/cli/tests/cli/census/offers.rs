@@ -10,7 +10,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use wire::access::CallerView;
 use wire::board::{AsksPage, CardView, CardsPage, Committed};
-use wire::flow::CardWhy;
+use wire::flow::{CardWhy, OrganisationState};
 use wire::log::FeedLine;
 use wire::object::{Object, RepositorySpec};
 use wire::policy::PolicyWhole;
@@ -26,7 +26,7 @@ fn told(command: &str, result: impl Serialize) -> serde_json::Result<Vec<u8>> {
     serde_json::to_vec(&Envelope::answered(command, result, Vec::new()))
 }
 
-/// The server that answers every call: a read with a card, one of why a card waits with why one does, a list of the cards or of the asks with a page that more follow, a read of the feed with lines of it, the read of the policy with one, a list of the repositories with a page that more follow, the read of one with a repository, that of its readiness with its build, that of who the caller is with a caller, and any other with what a command committed, where it holds no code; else each with a refusal of its code, but that of its readiness, which no server refuses and which then fails with that code, as where nothing answers.
+/// The server that answers every call: a read with a card, one of why a card waits with why one does, a list of the cards or of the asks with a page that more follow, a read of the feed with lines of it, the read of the policy with one, that of how the organisation stands with how one does, a list of the repositories with a page that more follow, the read of one with a repository, that of its readiness with its build, that of who the caller is with a caller, and any other with what a command committed, where it holds no code; else each with a refusal of its code, but that of its readiness, which no server refuses and which then fails with that code, as where nothing answers.
 struct Server(Option<Code>);
 
 /// The server of these tests, as a credentials file holds the one that `up` brings up.
@@ -79,6 +79,7 @@ impl Server {
                 lines.map(|lines| lines.join("\n").into_bytes())
             }
             Call::Policy => told("policy", PolicyWhole::sample()),
+            Call::State => told("state", OrganisationState::samples().remove(0)),
             Call::Ready => serde_json::to_vec(&Readiness::sample()),
             Call::Caller => told("caller", CallerView::sample()),
             Call::Repositories { after: _, limit: _ } => {

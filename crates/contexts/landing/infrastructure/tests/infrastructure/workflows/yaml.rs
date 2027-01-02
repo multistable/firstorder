@@ -23,17 +23,24 @@ fn given(text: &str) -> Vec<(String, BTreeSet<Secret>)> {
 
 /// A file that is not one map of YAML is not read.
 ///
-/// Scenario: a text that holds nothing, one that holds a remark alone, one that is no YAML, a list, a word, two documents, tags that are not YAML's own, on a value and on a key, and bytes that are no text. Then a map that holds the greatest whole number of 64 bits, the least, one past each of these, and a number of 41 digits; two that are not finite; and a key that is nothing, one that is a list and one that is a map.
+/// Scenario: a text that holds nothing, one that holds a remark alone, one that is no YAML, a list, a word, two documents, tags that are not YAML's own, on a value and on a key, and bytes that are no text. Then a map that holds the greatest whole number of 64 bits, the least, one past each of these, and a number of 41 digits; a whole number in base 16, in base 8 and in base 2 that 128 bits do not hold, and one in base 16 that 64 bits do not and 128 do; two that are not finite; and a key that is nothing, one that is a list and one that is a map.
 ///
 /// Expected behavior:
-/// - a map that holds one of the two numbers of 64 bits is read;
+/// - a map that holds one of the two numbers of 64 bits is read, and so is one that holds a number that 128 bits do not hold, in another base than ten, as its text;
 /// - each of the others is refused as no map.
 #[test]
 fn a_file_that_is_not_one_map_is_not_read() {
     let whole = "on: push\njobs: {test: {}}\n";
     let with = |env: &str| format!("env: {{{env}}}\n{whole}");
     assert!(read_text(whole).is_ok());
-    for number in ["18446744073709551615", "-9223372036854775808"] {
+    let (sixteen, eight, two) = ("f".repeat(33), "7".repeat(44), "1".repeat(129));
+    for number in [
+        "18446744073709551615",
+        "-9223372036854775808",
+        &format!("0x{sixteen}"),
+        &format!("0o{eight}"),
+        &format!("0b{two}"),
+    ] {
         assert!(
             read_text(&with(&format!("A: {number}"))).is_ok(),
             "{number}"
@@ -50,6 +57,7 @@ fn a_file_that_is_not_one_map_is_not_read() {
         "!mine on: push\njobs: {test: {}}\n".to_owned(),
         with("A: 18446744073709551616"),
         with("A: -9223372036854775809"),
+        with("A: 0x1ffffffffffffffff"),
         with("A: 10000000000000000000000000000000000000000"),
         with("A: .inf"),
         with("A: .nan"),

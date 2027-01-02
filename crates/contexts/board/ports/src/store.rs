@@ -102,6 +102,16 @@ pub trait Store: Send + Sync {
         card: CardId,
     ) -> impl Future<Output = Result<(Self::Unit, Vec<Entry>), Failure>> + Send;
 
+    /// Returns whether the log holds the start of a turn, a line of the kind `turn.started`, of whichever card and however long ago. A line is never taken out of the log, so once it holds one it always does. It asks by the kind alone, so a start that this program does not read is one too. It takes no lock and waits for no other unit.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn turn_begun(
+        &self,
+        unit: Self::Unit,
+    ) -> impl Future<Output = Result<(Self::Unit, bool), Failure>> + Send;
+
     /// Returns the unit's time, read from the store's clock at the first call, the database's or one that a test fixed, which comes after the unit's other locks and before the organisation's newest arrival, an arrival that the unit takes and the head, since [`Inbox::take_arrival`](crate::Inbox::take_arrival) and [`Store::append`] need the time before they lock. A later call answers the same time, wherever it comes.
     ///
     /// # Errors

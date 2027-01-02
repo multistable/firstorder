@@ -47,6 +47,7 @@ pub use attempts::shared::{
     units_that_share_an_attempt_wait_for_a_change_of_it_alone,
 };
 pub use attempts::unlogged::{
+    what_has_yet_to_stop_is_what_a_pool_claimed,
     what_no_line_says_of_a_card_is_read_as_the_store_keeps_it,
     what_no_line_says_of_a_card_is_read_in_its_own_organisation_alone,
 };

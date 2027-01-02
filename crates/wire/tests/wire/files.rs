@@ -9,11 +9,11 @@ use serde_json::{Value, json};
 use crate::contracts::{
     API, ASK_VIEW, ASKS_PAGE, ATTEMPT_ARRIVALS, AUTOMATION_CREATE, BOARDS, CALLER, CARD_VIEW,
     CARD_WHY, CARDS_PAGE, COMMANDS, COMMITTED, CONSENT_ARRIVAL, DELIVERIES, DELIVERY_ARRIVAL,
-    DESCRIBE, DEV_CASES, DEV_READ, DEV_REPLAY, DOCTOR, EVENTS, FEED, FEED_PAGE, LISTING, MIGRATE,
-    ORG_CREATE, ORG_INVITE, ORG_LIST, ORGANISATION_ID, PERMISSION_LIST, PERMISSIONS, PLAN, POLICY,
-    POLICY_CHECK, POOL_RUN, POOL_RUNNER, POOL_SESSIONS, POOLS, READY, RECEIPT, REFUSAL,
-    REPOSITORIES, SERVE, SERVE_SAYINGS, SETTINGS, SKILL_INSTALL, SKILL_SHOW, SMOKE, TAGS,
-    TURN_HOST, UP, WORK_ORDER, admits, schema,
+    DESCRIBE, DEV_CASES, DEV_GUARDS, DEV_READ, DEV_REPLAY, DOCTOR, EVENTS, FEED, FEED_PAGE,
+    LISTING, MIGRATE, ORG_CREATE, ORG_INVITE, ORG_LIST, ORGANISATION_ID, ORGANISATION_STATE,
+    PERMISSION_LIST, PERMISSIONS, PLAN, POLICY, POLICY_CHECK, POOL_RUN, POOL_RUNNER, POOL_SESSIONS,
+    POOLS, READY, RECEIPT, REFUSAL, REPOSITORIES, SERVE, SERVE_SAYINGS, SETTINGS, SKILL_INSTALL,
+    SKILL_SHOW, SMOKE, TAGS, TURN_HOST, UP, WORK_ORDER, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -72,6 +72,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/skill-install.json", SKILL_INSTALL),
         ("contracts/dev-cases.json", DEV_CASES),
         ("contracts/dev-read.json", DEV_READ),
+        ("contracts/dev-guards.json", DEV_GUARDS),
         ("contracts/events.json", EVENTS),
         ("contracts/commands.json", COMMANDS),
         ("contracts/policy-check.json", POLICY_CHECK),
@@ -102,6 +103,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/permissions.json", PERMISSIONS),
         ("contracts/permission-list.json", PERMISSION_LIST),
         ("contracts/policy.json", POLICY),
+        ("contracts/organisation-state.json", ORGANISATION_STATE),
         ("contracts/boards.json", BOARDS),
         ("contracts/settings.json", SETTINGS),
         ("contracts/tags.json", TAGS),

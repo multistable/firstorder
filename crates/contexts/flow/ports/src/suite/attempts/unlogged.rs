@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the readers' side: what no line (of the log) says of a card is read as the store keeps it, each organisation's its own, and in a unit of that organisation alone.
+//! The clauses of the readers' side: what no line (of the log) says of a card, and what an organisation's pause has yet to stop, are read as the store keeps them, each organisation's its own, and in a unit of that organisation alone.
 
-use flow_domain::{Attempt, KeptAttempt, LEASE_SECONDS, PoolHeard, Slots, Unlogged};
+use flow_domain::{Attempt, KeptAttempt, LEASE_SECONDS, Pause, PoolHeard, Slots, Unlogged};
 use wire::Time;
 use wire::access::OrganisationId;
 use wire::flow::{Since, WorkOrder};
@@ -177,4 +177,60 @@ pub async fn what_no_line_says_of_a_card_is_read_in_its_own_organisation_alone<S
     assert_eq!(met, [Unlogged::default(), kept]);
     let misused = Some(Failure::Misused(NOT_THE_ATTEMPTS_ORGANISATIONS));
     assert_eq!([another, unbound], [misused.clone(), misused]);
+}
+
+/// Returns the pause that stands in the organisation `id`, with how many attempts it has yet to stop, as a unit of its reader's reads it.
+async fn standing<S: Stores>(stores: &S, id: &OrganisationId) -> Option<(Pause, u64)> {
+    let unit = stores.begin_for_a_host(id).await;
+    let read = stores.readers_of(id).standing(unit).await;
+    let (unit, standing) = sure(read, "standing");
+    stores.finish(unit).await;
+    standing
+}
+
+/// What an organisation's pause has yet to stop is each attempt of its own that a pool claimed and that is not known to be gone, one whose claim lapsed among them, and no offer that no pool claimed; and while it is not paused, nothing is told of either.
+///
+/// Scenario: attempts of the cards 1, 2, 3 and 4 are offered in `acme`, and one of the card 1 in `beta`, and each but that of `acme`'s card 4 is claimed. Then the claim of the card 2's lapses, and the card 3's is known to be gone. The pause of `acme` is read before it is paused, once it is, and once it is resumed; and that of `beta`, which nobody paused, while `acme`'s stands. Then `acme`'s readers' side is asked in a unit of `beta`.
+///
+/// Expected behavior:
+/// - before the pause and after its end `acme` has none, and `beta` has none throughout;
+/// - while it stands it is told whole, with two attempts yet to stop, those of the cards 1 and 2;
+/// - the unit that is not `acme`'s is misused, as no unit of the store's organisation.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn what_has_yet_to_stop_is_what_a_pool_claimed<S: Stores>(stores: &S) {
+    let (ours, theirs) = (organisation(ORGANISATION), organisation(OTHER));
+    let number = engine(stores, at(0, 0)).await;
+    for n in 1..=4 {
+        let order = order(ORGANISATION, n, 1, 1);
+        stores.make_offer(&order, at(1, 0)).await;
+    }
+    stores.make_offer(&order(OTHER, 1, 1, 1), at(1, 0)).await;
+    for (id, n) in [(&ours, 1), (&ours, 2), (&ours, 3), (&theirs, 1)] {
+        stores.take_attempt(id, card(n), turn(1)).await;
+    }
+    let attempts = stores.attempts();
+    let unit = ready(stores, &ours, at(2, 0), number, card(2)).await;
+    let lapsed = attempts.keep_lapsed(unit, card(2), turn(1), at(2, 0)).await;
+    stores.finish(sure(lapsed, "keep_lapsed")).await;
+    let unit = ready(stores, &ours, at(2, 0), number, card(3)).await;
+    let gone = order(ORGANISATION, 3, 1, 1).attempt_ref();
+    let removed = attempts.remove_gone(unit, gone).await;
+    stores.finish(sure(removed, "remove_gone")).await;
+
+    let before = standing(stores, &ours).await;
+    stores.make_pause(&ours, Some(&a_pause())).await;
+    let paused = standing(stores, &ours).await;
+    let beside = standing(stores, &theirs).await;
+    stores.make_pause(&ours, None).await;
+    let after = standing(stores, &ours).await;
+    let another = stores.begin_for_a_host(&theirs).await;
+    let another = stores.readers_of(&ours).standing(another).await.err();
+
+    assert_eq!(paused, Some((a_pause(), 2)));
+    assert_eq!([before, beside, after], [None, None, None]);
+    let misused = Failure::Misused(NOT_THE_ATTEMPTS_ORGANISATIONS);
+    assert_eq!(another, Some(misused));
 }

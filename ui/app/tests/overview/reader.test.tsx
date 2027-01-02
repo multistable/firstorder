@@ -2,13 +2,12 @@
 // Overview as a reader has it: drawn of a day that the app's adapter reads, and not of the boards' own data.
 import { afterEach, expect, test, vi } from "vitest";
 
-import { overviewOf } from "../../src/pages/overview/adapter/adapter.ts";
 import { today, unfolded } from "../../src/pages/overview/invented.ts";
-import { sender } from "../../src/shell/calls.ts";
+import { refusalOf } from "../helpers/envelope.ts";
 import { linksOf, partsAs } from "../helpers/markup.ts";
 import { framed, still } from "../helpers/overview.tsx";
 import { pressesOf } from "../helpers/presses.ts";
-import { CREDENTIALS } from "../helpers/read.ts";
+import { opensOverview } from "../helpers/read.ts";
 import { serve } from "../helpers/serve.ts";
 import { listed, waiting, working } from "../helpers/work.ts";
 
@@ -32,15 +31,14 @@ const answers = working({ asks: EACH, cards: [listed(1, "platform", "needs_perso
 
 /** Answers so too, but for the card of the acceptance, which a newer one wrote on, so that the server does not read it. */
 const unread: typeof answers = (asked) => {
-  const error = { code: "newer_card", class: "conflict", message: "Newer.", retryable: false };
-  const isIts = asked.to === "GET /v1/orgs/quillmoor/cards/c-2";
-  return isIts ? { ok: false, command: "show", error, next_actions: [] } : answers(asked);
+  const newer = refusalOf({ code: "newer_card", class: "conflict", message: "Newer." });
+  return asked.to === "GET /v1/orgs/quillmoor/cards/c-2" ? newer : answers(asked);
 };
 
 /** Returns the page as the app reads it of a server that answers so, with every ask drawn. */
 async function drawn(of: typeof answers): Promise<ReturnType<typeof framed>> {
   serve(of);
-  const { first, calls } = overviewOf(CREDENTIALS, sender(), vi.fn<() => void>());
+  const { first, calls } = opensOverview();
   await calls.who();
   const day = await calls.whole();
   const facts = day.kind === "read" ? day.facts : first;

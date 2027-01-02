@@ -14,10 +14,10 @@ use firstorder_wire::board::{
 };
 use firstorder_wire::flow::{
     Acknowledged, CardWhy, ClaimAnswer, ClaimCall, ClaimedArrival, EndCall, EndedArrival,
-    GoneArrival, PoolSessions, RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer,
-    ReturnArrival, ReturnCall, StartedArrival, WorkOrder,
+    GoneArrival, OrganisationState, PoolSessions, RegisterCall, ReportAnswer, ReportCall,
+    RetireCall, ReturnAnswer, ReturnArrival, ReturnCall, StartedArrival, WorkOrder,
 };
-use firstorder_wire::landing::{DeliveryAnswer, DeliveryArrival, ForgeAnswers};
+use firstorder_wire::landing::{DeliveryAnswer, DeliveryArrival, ForgeAnswers, Guards};
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
 use firstorder_wire::object::{
     BoardSpec, Object, PoolSpec, RepositorySpec, SettingsSpec, Write, Written,
@@ -225,6 +225,16 @@ fn looked() -> Vec<Value> {
     envelopes(found, refused)
 }
 
+/// Returns what `dev guards` answers: each sample of what it found, as its result and as the details of its refusal.
+fn guarded() -> Vec<Value> {
+    let found = Guards::samples();
+    let refused = found
+        .iter()
+        .map(|found| Refusal::new(Code::Away, "None was read.").with_shape(found))
+        .collect();
+    envelopes(found, refused)
+}
+
 /// Returns each sample line of the feed, beside a refusal.
 fn feed() -> Vec<Value> {
     [
@@ -307,12 +317,17 @@ fn checked() -> Vec<Value> {
     envelopes(Checked::samples(), refusals)
 }
 
-/// Returns, for each file that the crate generates but the API's document, by its path, what the program writes of the file's root: each sample of the root, or of the result of its envelope, in an answer beside a refusal that holds the details that the contract states.
-fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
-    let found = ReplayFound::samples()
+/// Returns each sample of what a replay of the log answers, beside each refusal of one.
+fn replayed() -> Vec<Value> {
+    let refusals = ReplayFound::samples()
         .iter()
         .filter_map(ReplayFound::refusal)
         .collect();
+    envelopes(Replayed::samples(), refusals)
+}
+
+/// Returns, for each file that the crate generates but the API's document, by its path, what the program writes of the file's root: each sample of the root, or of the result of its envelope, in an answer beside a refusal that holds the details that the contract states.
+fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
     let details = Map::from_iter([("closest".to_owned(), json!(["describe"]))]);
     let organisation: OrganisationId = "organisation".parse().unwrap();
     vec![
@@ -328,6 +343,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             envelopes(vec![case_answers()], vec![usage()]),
         ),
         plain::<ForgeAnswers>("contracts/dev-read.json"),
+        ("contracts/dev-guards.json", guarded()),
         ("contracts/events.json", json_of(Entry::samples())),
         ("contracts/commands.json", json_of(Command::samples())),
         ("contracts/policy-check.json", checked()),
@@ -347,10 +363,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         plain::<Committed>("contracts/committed.json"),
         ("contracts/feed.json", feed()),
         plain::<FeedPage>("contracts/feed-page.json"),
-        (
-            "contracts/dev-replay.json",
-            envelopes(Replayed::samples(), found),
-        ),
+        ("contracts/dev-replay.json", replayed()),
         plain::<Migrated>("contracts/migrate.json"),
         plain::<OrgCreated>("contracts/org-create.json"),
         plain::<OrgInvited>("contracts/org-invite.json"),
@@ -361,6 +374,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/permissions.json", json_of(Permission::ALL)),
         plain::<Page<PublishedPermission>>("contracts/permission-list.json"),
         plain::<PolicyWhole>("contracts/policy.json"),
+        plain::<OrganisationState>("contracts/organisation-state.json"),
         ("contracts/boards.json", listed::<BoardSpec>()),
         plain::<Object<SettingsSpec>>("contracts/settings.json"),
         ("contracts/tags.json", listed::<Tag>()),

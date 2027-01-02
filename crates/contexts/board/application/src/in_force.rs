@@ -68,6 +68,7 @@ fn judging_of(
     Judging {
         policy: number,
         people: policy.people.clone(),
+        has_repository: !policy.repositories.repository.is_empty(),
         names: names(&policy.people, actors),
         boards: policy.boards.in_force(default_board()),
         tags: declared(policy, actors),

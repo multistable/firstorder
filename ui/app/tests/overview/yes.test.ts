@@ -4,10 +4,10 @@
 import type { Waiting } from "firstorder/contracts/asks-page";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { type Facts, overviewOf } from "../../src/pages/overview/adapter/adapter.ts";
-import { sender } from "../../src/shell/calls.ts";
+import type { Facts } from "../../src/pages/overview/adapter/adapter.ts";
 import type { Answers, Asked } from "../helpers/card.ts";
-import { CREDENTIALS } from "../helpers/read.ts";
+import { answerOf } from "../helpers/envelope.ts";
+import { opensOverview } from "../helpers/read.ts";
 import { serve } from "../helpers/serve.ts";
 import { askedCard, waiting, type Work, working } from "../helpers/work.ts";
 
@@ -33,7 +33,7 @@ interface Page {
 async function opened(): Promise<Page> {
   const server: Page["server"] = { work: {}, instead: vi.fn<() => undefined>() };
   const asked = serve((one) => server.instead(one) ?? working(server.work)(one));
-  const { calls } = overviewOf(CREDENTIALS, sender(), vi.fn<() => void>());
+  const { calls } = opensOverview();
   await calls.who();
   return {
     server,
@@ -129,12 +129,7 @@ const QUESTION = waiting(5, "question", {
   card: askedCard(9),
   options: [{ key: "night", text: "At night" }],
 });
-const ANSWERED = {
-  ok: true,
-  command: "answer",
-  result: { card: "c-9", revision: 51, seqs: [60, 61] },
-  next_actions: [],
-};
+const ANSWERED = answerOf({ card: "c-9", revision: 51, seqs: [60, 61] });
 
 /** Answers the answer of a question so, and nothing else. */
 function answered({ to }: Asked): typeof ANSWERED | undefined {

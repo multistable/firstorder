@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // A field of several lines, named by a label that is drawn or by one that a screen reader alone says.
-import type { ChangeEventHandler, ReactElement } from "react";
+import type { ChangeEventHandler, CSSProperties, ReactElement } from "react";
 
 /** What a field holds, and what is told of each change of it. */
 interface Written {
@@ -10,6 +10,13 @@ interface Written {
 
 /** The classes of a field of several lines. */
 const LINES = "k-input k-input--multi";
+
+/** How a field that is off looks: as a button that is. */
+const OFF: CSSProperties = {
+  color: "var(--ink-muted)",
+  background: "transparent",
+  border: "var(--line-regular) dashed var(--frame)",
+};
 
 /** A field whose name is not drawn, since what stands round it says what it is for. One that is `off` takes no words and no focus. */
 export function Lines({
@@ -25,6 +32,7 @@ export function Lines({
         rows={2}
         aria-label={label}
         disabled={off}
+        style={off ? OFF : undefined}
         value={value}
         onChange={onChange}
       />

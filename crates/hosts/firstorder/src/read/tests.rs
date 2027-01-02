@@ -15,10 +15,10 @@ use crate::refused::parts;
 
 /// The one check of an answer against its committed schema, which the built program's tests make: one file, which both reach.
 #[path = "../../tests/shared/schema.rs"]
-mod schema;
+pub(super) mod schema;
 
 /// The address of the stand-in, which answers whatever the address.
-const GITHUB: &str = "http://127.0.0.1";
+pub(super) const GITHUB: &str = "http://127.0.0.1";
 
 /// Returns a stand-in in memory for GitHub, which answers the first question with the pull that it [`held`] and a second 404, with the runtime that it runs on, so that the test has none around it, and what asks it.
 fn stand_in() -> (Runtime, TestServer, Outward) {
