@@ -78,6 +78,15 @@ impl EffectKind {
         }
     }
 
+    /// Returns the word of what the kind does, by which whoever runs the program reads of it: that by which a line (of the log) says it, where a card owes it, and a word of its own where none does.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::ReadPulls => "read_pulls",
+            Self::BindInstallation => "bind_installation",
+        }
+    }
+
     /// Returns what the kind does, as a line (of the log) says it of a card that owes it: no two kinds say one act, so that of two effects of a card that fail from one time neither is taken for the other's line. None of a kind that no card owes, of which no line is written.
     const fn said(self) -> Option<OwedAct> {
         match self {

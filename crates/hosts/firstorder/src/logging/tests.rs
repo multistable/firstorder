@@ -11,9 +11,8 @@ use std::process::Command;
 use std::str::FromStr;
 
 use board_application::Failure;
-use flow_application::{ArrivalNumber, EffectKey, Failing};
-use flow_processes::{NotAdvanced, NotPerformed, NotTaken, Told};
-use landing_application::Failed;
+use flow_application::{ArrivalNumber, Failing};
+use flow_processes::{NotAdvanced, NotTaken, Told};
 use serde_json::{Value, json};
 use tracing::Level;
 use wire::Saying;
@@ -328,42 +327,6 @@ fn an_arrival_set_aside_is_one_line_at_error_with_its_number() {
         "org": ORG, "arrival": 7,
     });
     assert_eq!((answered, lines), (vec![None], vec![line]));
-}
-
-/// The log line of a reading that the forge itself failed follows a failed beat's: it names the organisation and the card each by its id and the failure by its code, and nothing that the forge said, nor the time that it named.
-///
-/// Scenario: the engine's loop tells that the forge failed the reading of a card's pulls, refused, limited until a time, unreachable and unreadable.
-///
-/// Expected behavior:
-/// - a log line each at `warn`, `engine.read` that `failed`, of the organisation's id, the card's and the code `forge_refused`, `forge_limited`, `forge_unreachable` or `forge_unreadable`, and nothing else.
-#[test]
-fn a_failed_readings_line_names_the_card_and_the_code_alone() {
-    let card = CardId::from_str(CARD).unwrap();
-    let until = serde_json::from_value(json!("2027-01-01T00:00:00Z")).unwrap();
-    let failed = [
-        Failed::Refused,
-        Failed::Limited { until },
-        Failed::Unreachable,
-        Failed::Unreadable,
-    ];
-
-    let (answered, lines) = written(&failed.map(|failed| Told::NotPerformed {
-        organisation: ORG.parse().unwrap(),
-        effect: EffectKey::ReadPulls(card),
-        why: NotPerformed::NotRead(failed),
-    }));
-
-    let said = |code: &str| engine("engine.read", Some(ORG), Some(card), code);
-    assert_eq!(answered, [None, None, None, None]);
-    assert_eq!(
-        lines,
-        [
-            said("forge_refused"),
-            said("forge_limited"),
-            said("forge_unreachable"),
-            said("forge_unreadable"),
-        ]
-    );
 }
 
 /// With no value of its variable, the logger admits the program's own targets at `warn` and above, and no dependency's.

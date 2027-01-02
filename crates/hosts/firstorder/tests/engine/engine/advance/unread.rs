@@ -7,14 +7,12 @@ use std::time::Duration;
 
 use board_ports::suite::ByHand;
 use flow_application::{Advanced, Failing, Failure, Following};
-use flow_processes::{
-    Beat, Calls, Every, HandedOut, NotAdvanced, Rotation, Told, Worked, beat, run,
-};
+use flow_processes::{Beat, Every, HandedOut, Memory, NotAdvanced, Told, Worked, run};
 use landing_application::testing::Scripted;
 use wire::board::{CardId, Seq};
 
 use super::left_investigation;
-use crate::engine::{Both, at, card, fo};
+use crate::engine::{Both, at, beats_through, card, fo};
 
 impl Both {
     /// Spoils the text of the line `seq` in the store, by hand, so that it is no payload of the line's kind.
@@ -67,7 +65,7 @@ async fn a_line_that_does_not_read_stops_its_card_alone() {
     let mut both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
     both.created(5, 2).await;
-    let (mut mine, mut calls, mut rotation) = (Some(lease), Calls::default(), Rotation::default());
+    let mut memory = Memory::holding(lease);
     let mut beats = Vec::new();
     for seconds in [6, 10, 19, 20] {
         if seconds == 10 {
@@ -83,7 +81,7 @@ async fn a_line_that_does_not_read_stops_its_card_alone() {
             both.noted(8, card(2)).await;
         }
         let engine = both.engine(seconds, &Scripted::default());
-        let beaten = beat(&engine, &mut mine, &mut calls, &mut rotation).await;
+        let (beaten, _) = beats_through(&engine, &mut memory).await;
         // The unit that failed the card 1 was dropped, and a later beat looks at the card again.
         both.until_free().await;
         match beaten.unwrap() {

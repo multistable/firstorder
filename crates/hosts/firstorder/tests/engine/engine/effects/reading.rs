@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use board_ports::Store as _;
 use flow_application::{EffectKey, Failed, Failure, Performed};
-use flow_processes::{Calls, HandedOut, Rotation, beat};
+use flow_processes::{HandedOut, Memory};
 use landing_application::testing::{found, pull};
 use pg::Timeouts;
 use wire::Open;
@@ -15,7 +15,7 @@ use wire::landing::{Commit, ForgeFailure, PullRef, PullState};
 use wire::log::Event;
 
 use super::super::advance::{accepted, elsewhere, platform};
-use super::super::{Both, at, back, each, line};
+use super::super::{Both, at, beats_through, each, line};
 use super::resting::rest;
 use super::{Came, FAR, Held, again, card_of, link, linked, scripted, unlinked};
 
@@ -276,7 +276,7 @@ async fn after_a_rest_the_card_left_unread_is_handed_out_before_the_one_that_fai
         (1, Err(ForgeFailure::Unreachable)),
         (2, Ok(found(2, PullState::Open))),
     ]);
-    let (mut mine, mut calls, mut rotation) = (Some(lease), Calls::default(), Rotation::default());
+    let mut memory = Memory::holding(lease);
 
     let (mut handed, mut asked) = (Vec::new(), Vec::new());
     let mut waiting = None;
@@ -289,10 +289,9 @@ async fn after_a_rest_the_card_left_unread_is_handed_out_before_the_one_that_fai
             waiting = Some(made);
         }
         let engine = both.engine(seconds, &forge);
-        let beaten = beat(&engine, &mut mine, &mut calls, &mut rotation).await;
+        let (beaten, _) = beats_through(&engine, &mut memory).await;
         let did = each(beaten).into_iter().map(|(_, did)| did.handed);
         handed.extend(did);
-        back(&mut calls).await;
         asked.push(forge.asked().len());
     }
     let waiting = waiting.unwrap();
@@ -315,5 +314,5 @@ async fn after_a_rest_the_card_left_unread_is_handed_out_before_the_one_that_fai
     );
     assert_eq!(lines, [(link(2), PullState::Open)]);
     assert_eq!(due, [(away, at(132)), (waiting, at(971))]);
-    assert_eq!(calls.rest(), Some(at(131)));
+    assert_eq!(memory.rest(), Some(at(131)));
 }

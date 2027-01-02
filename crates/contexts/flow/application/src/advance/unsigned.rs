@@ -5,9 +5,10 @@
 
 use board_application::{Store, begin, finish, now};
 use flow_domain::LeaseNumber;
-use flow_ports::{Attempts, Failure as Flow};
+use flow_ports::Attempts;
 
 use crate::Failure;
+use crate::engine::fenced;
 
 /// What a look for the offers (of an attempt) that no engine signed did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,10 +43,8 @@ where
         finish(board, unit).await.map_err(Failure::Board)?;
         return Ok(Looking::Looked);
     }
-    let unit = match flow.fence(unit, lease).await {
-        Ok(unit) => unit,
-        Err(Flow::Superseded) => return Ok(Looking::Superseded),
-        Err(failure) => return Err(Failure::Flow(failure)),
+    let Some(unit) = fenced(flow, unit, lease).await? else {
+        return Ok(Looking::Superseded);
     };
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
     let unit = flow.make_due(unit, &cards, at).await;
