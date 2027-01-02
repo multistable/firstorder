@@ -13,7 +13,7 @@ fn refused(code: &str, fix: &str) -> Value {
 
 /// A fix is true at both doors, the command line's and HTTP's, so it names nothing that HTTP alone has, a header, a method or a path, but where the refusal is of a request's form, which no command line meets.
 ///
-/// Scenario: the rule is asked of a refusal `busy` with the fix of a token of another organisation, and with the one that says to report; of one with a fix that names the header of a key, the header of a token, how a token is shown, a header by that word, each of the three methods, and a path; of a refusal `bad_request` with the last; and of a result, which has no fix.
+/// Scenario: the rule is asked of a refusal `busy` with the fix of a token of another organisation, and with the one that says to report; of one with a fix that names the header of a key, the header of a token, how a token is shown, a header by that word, each of the four methods, and a path; of a refusal `bad_request` with the last; and of a result, which has no fix.
 ///
 /// Expected behavior:
 /// - the two that the crate gives name nothing of HTTP's alone, and neither does the result;
@@ -30,6 +30,7 @@ fn a_fix_names_nothing_that_http_alone_has() {
         ("Send a GET of the card.", "GET "),
         ("Send a POST of the command.", "POST "),
         ("Send a PUT of the pool.", "PUT "),
+        ("Send a DELETE of the token.", "DELETE "),
         (path, "/v1/"),
     ];
 

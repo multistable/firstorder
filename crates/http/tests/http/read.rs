@@ -368,7 +368,7 @@ async fn a_body_is_waited_for_ten_seconds_and_no_longer() {
     let refused = Stop::new(
         Code::Busy,
         "The body did not arrive whole within 10 seconds, the longest that this endpoint waits for one, so nothing that the request asks was done.",
-        "Send the same request again, with the whole of its body at once.",
+        "Send the same request again, with the whole of its body at once, or a shorter one where the line is too slow for it.",
     );
     assert_eq!(
         answers,

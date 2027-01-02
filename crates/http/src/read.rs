@@ -205,7 +205,7 @@ pub async fn body(headers: &HeaderMap, body: Body, limit: usize) -> Result<Bytes
         &format!(
             "The body did not arrive whole within {BODY_SECONDS} seconds, the longest that this endpoint waits for one, so nothing that the request asks was done."
         ),
-        "Send the same request again, with the whole of its body at once.",
+        "Send the same request again, with the whole of its body at once, or a shorter one where the line is too slow for it.",
     ))
 }
 

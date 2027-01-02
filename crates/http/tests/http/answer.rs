@@ -14,6 +14,9 @@ use serde_json::json;
 use wire::endpoints::{COMMAND_AT, Endpoint, declared};
 use wire::{Code, Open, Refusal};
 
+/// A token's text, which whoever means its id puts into a path by mistake.
+const TOKEN: &str = "fo_laptop_acme_abcdefghijklmnopqrstuvwxyz";
+
 /// Returns the status of `response`, its media type, and its body as text.
 async fn read(response: Response) -> (u16, String, String) {
     let status = response.status().as_u16();
@@ -156,6 +159,101 @@ async fn a_path_that_no_endpoint_holds_is_refused_in_one_sentence() {
     let answer = read(nowhere(&Method::PUT, &uri, "Send another.")).await;
 
     let body = r#"{"ok":false,"command":"PUT /v1/things/1","error":{"code":"bad_request","class":"invalid","message":"No endpoint answers `PUT /v1/things/1`.","retryable":false},"fix":"Send another.","next_actions":[]}"#;
+    assert_eq!(answer, object(422, body));
+}
+
+/// A path that holds no token's text is said back as it was sent, by each byte of it.
+///
+/// Scenario: a `PUT` of a path that no endpoint holds is answered, one part of which holds `fo_` further in, one is `fo`, one is percent-encoded and opens otherwise once it is read, and the last is empty.
+///
+/// Expected behavior:
+/// - what was asked, and the sentence, hold the path as it was sent.
+#[tokio::test]
+async fn a_path_that_holds_no_token_is_said_back_as_it_was_sent() {
+    let uri = Uri::from_static("/v1/orgs/acme/tokens/info_1/fo/%66o-1/");
+
+    let answer = read(nowhere(&Method::PUT, &uri, "Send another.")).await;
+
+    let body = r#"{"ok":false,"command":"PUT /v1/orgs/acme/tokens/info_1/fo/%66o-1/","error":{"code":"bad_request","class":"invalid","message":"No endpoint answers `PUT /v1/orgs/acme/tokens/info_1/fo/%66o-1/`.","retryable":false},"fix":"Send another.","next_actions":[]}"#;
+    assert_eq!(answer, object(422, body));
+}
+
+/// A token's text in a path whose method no endpoint holds is said back nowhere in the answer.
+///
+/// Scenario: a `GET` of the path of one token, which names it by its text, is answered as one that no endpoint holds.
+///
+/// Expected behavior:
+/// - the text is nowhere in the answer;
+/// - what was asked, and the sentence, hold `{token}` in its place.
+#[tokio::test]
+async fn a_tokens_text_is_not_said_back_where_no_endpoint_holds_the_method() {
+    let uri = format!("/v1/orgs/acme/tokens/{TOKEN}").parse().unwrap();
+
+    let answer = read(nowhere(&Method::GET, &uri, "Send another.")).await;
+
+    assert!(!answer.2.contains(TOKEN), "{}", answer.2);
+    let body = r#"{"ok":false,"command":"GET /v1/orgs/acme/tokens/{token}","error":{"code":"bad_request","class":"invalid","message":"No endpoint answers `GET /v1/orgs/acme/tokens/{token}`.","retryable":false},"fix":"Send another.","next_actions":[]}"#;
+    assert_eq!(answer, object(422, body));
+}
+
+/// A token's text in a path that no endpoint holds, since a `/` follows it, is said back nowhere in the answer.
+///
+/// Scenario: a `DELETE` of the path of one token, which names it by its text and ends with a `/`, is answered as one that no endpoint holds.
+///
+/// Expected behavior:
+/// - the text is nowhere in the answer;
+/// - what was asked, and the sentence, hold `{token}` in its place, and the last `/`.
+#[tokio::test]
+async fn a_tokens_text_that_a_slash_follows_is_not_said_back() {
+    let uri = format!("/v1/orgs/acme/tokens/{TOKEN}/").parse().unwrap();
+
+    let answer = read(nowhere(&Method::DELETE, &uri, "Send another.")).await;
+
+    assert!(!answer.2.contains(TOKEN), "{}", answer.2);
+    let body = r#"{"ok":false,"command":"DELETE /v1/orgs/acme/tokens/{token}/","error":{"code":"bad_request","class":"invalid","message":"No endpoint answers `DELETE /v1/orgs/acme/tokens/{token}/`.","retryable":false},"fix":"Send another.","next_actions":[]}"#;
+    assert_eq!(answer, object(422, body));
+}
+
+/// A token's text that bytes which are no text follow, in the same part of a path, is said back nowhere in the answer.
+///
+/// Scenario: a `DELETE` of the path of one token, which names it by its text and `%FF` after it, is answered as one whose path is no text.
+///
+/// Expected behavior:
+/// - the text is nowhere in the answer;
+/// - what was asked, and the sentence, hold `{token}` in the place of the whole part.
+#[tokio::test]
+async fn a_tokens_text_that_no_text_follows_is_not_said_back() {
+    let uri = format!("/v1/orgs/acme/tokens/{TOKEN}%FF").parse().unwrap();
+
+    let answer = read(unread(
+        &Method::DELETE,
+        &uri,
+        "a `{token}`",
+        "Name it by its id.",
+    ))
+    .await;
+
+    assert!(!answer.2.contains(TOKEN), "{}", answer.2);
+    let body = r#"{"ok":false,"command":"DELETE /v1/orgs/acme/tokens/{token}","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `DELETE /v1/orgs/acme/tokens/{token}`: a `{token}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name it by its id.","next_actions":[]}"#;
+    assert_eq!(answer, object(422, body));
+}
+
+/// A token's text whose first letter is percent-encoded is said back nowhere in the answer, in that form or in its own.
+///
+/// Scenario: a `GET` of the path of one token, which names it by its text with `%66` for its first letter, is answered as one that no endpoint holds.
+///
+/// Expected behavior:
+/// - what follows the first letter, which both forms hold, is nowhere in the answer;
+/// - what was asked, and the sentence, hold `{token}` in its place.
+#[tokio::test]
+async fn a_tokens_text_that_is_percent_encoded_is_not_said_back() {
+    let rest = TOKEN.strip_prefix('f').unwrap();
+    let uri = format!("/v1/orgs/acme/tokens/%66{rest}").parse().unwrap();
+
+    let answer = read(nowhere(&Method::GET, &uri, "Send another.")).await;
+
+    assert!(!answer.2.contains(rest), "{}", answer.2);
+    let body = r#"{"ok":false,"command":"GET /v1/orgs/acme/tokens/{token}","error":{"code":"bad_request","class":"invalid","message":"No endpoint answers `GET /v1/orgs/acme/tokens/{token}`.","retryable":false},"fix":"Send another.","next_actions":[]}"#;
     assert_eq!(answer, object(422, body));
 }
 
