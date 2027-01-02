@@ -75,7 +75,7 @@
         "has_repository",
         "had_turn"
       ],
-      "description": "How an organisation stands, as a member is told it."
+      "description": "How an organisation stands, as whoever may read its boards is told it."
     },
     "StandingPause": {
       "type": "object",

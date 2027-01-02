@@ -40,7 +40,7 @@ export interface Answered {
 }
 
 /**
- * How an organisation stands, as a member is told it.
+ * How an organisation stands, as whoever may read its boards is told it.
  */
 export interface OrganisationState {
   /**

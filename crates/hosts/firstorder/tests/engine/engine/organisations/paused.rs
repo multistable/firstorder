@@ -442,11 +442,11 @@ async fn whoever_reads_its_boards_is_told_how_an_organisation_stands_and_nobody_
 
 /// That a turn was ever begun is read of the log, and so is told for good, of one that ended too and of which the store keeps no attempt any more; and a pause is told with what it has yet to stop, until it is resumed.
 ///
-/// Scenario: a card waits to start. Its turn is begun, its attempt claimed, and the claim taken; Grace pauses the organisation; the engine follows that and stops the turn, and the pool lets go of the attempt, which ends the turn; and the organisation is resumed. Grace asks how it stands before the turn begins, and after each of these four.
+/// Scenario: a card waits to start. Its turn is begun, its attempt claimed, and the claim taken; Grace pauses the organisation; the engine follows that and asks the turn to stop; the pool lets go of the attempt, which ends the turn; and the organisation is resumed. Grace asks how it stands before the turn begins, and after each of these five.
 ///
 /// Expected behavior:
 /// - no turn was ever begun before the first, and one was from then on, also once the store keeps no attempt of the card;
-/// - the pause has one attempt yet to stop until it is let go of, and then none; and once resumed, there is no pause.
+/// - the pause has one attempt yet to stop until it is let go of, once it was asked to stop too, and then none; and once resumed, there is no pause.
 #[tokio::test]
 async fn a_turn_that_ended_was_begun_all_the_same() {
     let (both, lease) = begun(1).await;
@@ -463,6 +463,7 @@ async fn a_turn_that_ended_was_begun_all_the_same() {
     told.push(program.stands().await);
     program.follows().await;
     program.advances(made).await;
+    told.push(program.stands().await);
     program.claims(&[]).await;
     program.takes(made).await;
     let kept = program.kept(made).await;
@@ -478,6 +479,7 @@ async fn a_turn_that_ended_was_begun_all_the_same() {
         [
             (false, None),
             begun(None),
+            begun(Some(1)),
             begun(Some(1)),
             begun(Some(0)),
             begun(None)

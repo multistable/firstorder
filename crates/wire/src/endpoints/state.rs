@@ -27,5 +27,7 @@ pub(super) const ROWS: &[Endpoint] = &[Endpoint {
         definition: "Answered",
     }),
     says: "Reads how an organisation stands: its pause, while one stands, with since when, by whom, why, and how many turns are still to stop; whether its policy names a repository; and whether a turn was ever begun.",
-    sent_by: None,
+    sent_by: Some(
+        "The permission is asked at the organisation itself: whoever holds it on single boards alone, or by the role `member` alone, is refused.",
+    ),
 }];

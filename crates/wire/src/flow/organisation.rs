@@ -24,7 +24,7 @@ pub struct OrgResumed {
     pub reason: Option<String>,
 }
 
-/// How an organisation stands, as a member is told it.
+/// How an organisation stands, as whoever may read its boards is told it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct OrganisationState {
     /// Its pause, while it is paused. Absent while it is not.

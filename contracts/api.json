@@ -2937,7 +2937,7 @@
     "/v1/orgs/{org}/state": {
       "get": {
         "operationId": "state.read",
-        "description": "Reads how an organisation stands: its pause, while one stands, with since when, by whom, why, and how many turns are still to stop; whether its policy names a repository; and whether a turn was ever begun.",
+        "description": "Reads how an organisation stands: its pause, while one stands, with since when, by whom, why, and how many turns are still to stop; whether its policy names a repository; and whether a turn was ever begun. The permission is asked at the organisation itself: whoever holds it on single boards alone, or by the role `member` alone, is refused.",
         "security": [
           {
             "laptop": [
