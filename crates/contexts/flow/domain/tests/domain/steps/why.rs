@@ -2,6 +2,7 @@
 //! Why a card waits: the state (of a card) that is told of it, with its sentence, whom it waits on, its station, what in the policy decides it and since when.
 
 mod agree;
+mod ended;
 mod gone;
 mod holds;
 mod since;

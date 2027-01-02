@@ -13,7 +13,6 @@ use wire::log::Entry;
 use crate::news::{News, Wake, news};
 use crate::said::{Said, closes, declines};
 use crate::session::{Session, opened, read};
-use crate::situation::of_an_open_card;
 use crate::turn::{Ended, Moved, Turn, TurnEvent};
 
 /// What the program keeps of one card's progress, folded from the card's log: its sessions, its turn, how the one that acted last ended, what its turns have cost, its news that wakes, the state (of a pull) that its last pull line (of the log) of each link holds, the line (of the log) that put each of its tags in effect on it, whether it was handed on since its last turn ended, the card's reporter and its owner, and what its lines (of the log) still owe.
@@ -228,7 +227,12 @@ pub fn fold(run: Run, entry: &Entry) -> Run {
         }
         Said::Tagged(tag) => tagged(run, tag, Some(entry.seq)),
         Said::Untagged(tag) => tagged(run, tag, None),
-        Said::Taken | Said::HandedBack | Said::Asked(_) | Said::Consulted | Said::Nothing => run,
+        Said::Taken
+        | Said::HandedBack
+        | Said::Asked(_)
+        | Said::AskSettled(_)
+        | Said::Consulted
+        | Said::Nothing => run,
     }
 }
 
@@ -270,7 +274,11 @@ fn after_a_move(run: Run, moved: &CardMoved, actor: &ActorId) -> Run {
     } else {
         run.owed
     };
-    let follows = if of_an_open_card(&moved.from) && is_further_on(&moved.to) {
+    let known = match &moved.from {
+        Open::Known(_) => true,
+        Open::Unknown(_) => false,
+    };
+    let follows = if known && !closes(&moved.from) && is_further_on(&moved.to) {
         run.follows.once_moved_on()
     } else {
         Follows::default()

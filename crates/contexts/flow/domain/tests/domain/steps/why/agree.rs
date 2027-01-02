@@ -6,11 +6,11 @@ use firstorder_flow_domain::{
     Step, Turn, Unsaid, judge, judge_step,
 };
 use proptest::prelude::*;
-use wire::Open;
 use wire::access::Kind;
 use wire::board::{Addressee, AskId, ConsultId, Grounds, Holder, Role, Via, Why as Code};
 use wire::flow::{Ending, Loss, Occasion, StateCode, WaitsOn};
 use wire::log::Event;
+use wire::{Open, Time};
 
 use super::{Card, NOW, new};
 use crate::fixtures::{
@@ -78,10 +78,12 @@ fn cards() -> impl Strategy<Value = Card> {
         prop::bool::weighted(0.2),
         prop::bool::weighted(0.2),
         prop::bool::weighted(0.3),
+        prop::bool::ANY,
     );
     (logs(), role, holder, decided, gate, offer, marks).prop_map(
-        |(log, role, holder, decided, gate, offer, (paused, asks, barred, consults))| {
+        |(log, role, holder, decided, gate, offer, (paused, asks, barred, consults, signs))| {
             let mut card = Card::new(log, role);
+            card.situation.signoff_open = signs;
             card.situation.holder = Open::Known(holder);
             card.situation.decided = decided;
             card.situation.gate = gate;
@@ -101,7 +103,7 @@ fn cards() -> impl Strategy<Value = Card> {
     )
 }
 
-/// Returns any card with any store: an attempt of its last turn kept or not, heard of or not, stopped or lapsed where it is leaving, and a pool, whose runner (of a pool) calls or not, or none.
+/// Returns any card with any store: an attempt of its last turn kept or not, heard of or not, stopped or lapsed where it is leaving, a pool, whose runner (of a pool) calls or not, or none, and a pause of its organisation or none.
 fn known() -> impl Strategy<Value = Card> {
     let is = prop::sample::select(vec![
         None,
@@ -112,8 +114,9 @@ fn known() -> impl Strategy<Value = Card> {
     ]);
     let called = prop::option::weighted(0.9, 0..240_u32);
     let pool = prop::option::weighted(0.8, (0..2_u16, 0..2_u16, called));
+    let pool = (pool, prop::bool::weighted(0.2));
     let left = (0..1_200_u32, 0..1_200_u32, prop::bool::ANY);
-    (cards(), is, 1..3_u32, left, pool).prop_map(|(mut card, is, a, left, pool)| {
+    (cards(), is, 1..3_u32, left, pool).prop_map(|(mut card, is, a, left, (pool, paused))| {
         let (quiet, asked, stops) = left;
         let leaves = is == Some(Attempt::Leaving);
         let turn = match card.log.run().turn {
@@ -133,12 +136,15 @@ fn known() -> impl Strategy<Value = Card> {
             slots: Slots { build, investigate },
             heard: called.map(|s| at(NOW - s)),
         });
+        if paused {
+            card = card.in_a_paused_organisation();
+        }
         card
     })
 }
 
 /// The codes of which one is told of a card whose next step is to wait.
-const WAITS: [StateCode; 18] = [
+const WAITS: [StateCode; 19] = [
     StateCode::Gathering,
     StateCode::InLine,
     StateCode::Offline,
@@ -150,6 +156,7 @@ const WAITS: [StateCode; 18] = [
     StateCode::Paused,
     StateCode::AwaitsYes,
     StateCode::NobodyAccepts,
+    StateCode::HasItsYes,
     StateCode::NoYes,
     StateCode::PutToAPerson,
     StateCode::Asked,
@@ -178,16 +185,23 @@ const fn told_of(judged: &JudgedStep, turn: &Turn) -> &'static [StateCode] {
         },
         JudgedStep::Taken(step) => match step {
             Step::Begin(begin) => match begin.occasion {
-                Occasion::Declined => &[StateCode::DeclineUntold, StateCode::NowhereToRun],
+                Occasion::Declined => &[
+                    StateCode::DeclineUntold,
+                    StateCode::NowhereToRun,
+                    StateCode::OrganisationPaused,
+                ],
                 // Where its pool has no slot for it, the consult goes unanswered instead.
                 Occasion::Consulted => &[
                     StateCode::Calling,
                     StateCode::NowhereToRun,
                     StateCode::NextStepOwed,
+                    StateCode::OrganisationPaused,
                 ],
-                Occasion::First | Occasion::Reopened | Occasion::News | Occasion::Unanswered => {
-                    &[StateCode::Calling, StateCode::NowhereToRun]
-                }
+                Occasion::First | Occasion::Reopened | Occasion::News | Occasion::Unanswered => &[
+                    StateCode::Calling,
+                    StateCode::NowhereToRun,
+                    StateCode::OrganisationPaused,
+                ],
             },
             Step::Stop {
                 turn: _,
@@ -207,10 +221,12 @@ const fn told_of(judged: &JudgedStep, turn: &Turn) -> &'static [StateCode] {
     }
 }
 
-/// Returns whether nothing calls from the pool of `card`, where it has one: its runner (of a pool) was not heard of for two minutes, or it has no active one.
+/// Returns whether nothing calls from the pool of `card`, where it has one, and nobody heard of an attempt of the card either: for two minutes its runner (of a pool), and any attempt that is kept, was not heard of, or never was.
 fn is_offline(card: &Card) -> bool {
+    let silent = |heard: Option<Time>| heard.is_none_or(|heard| heard <= at(NOW - 120));
     let pool = card.unlogged.pool.as_ref();
-    pool.is_some_and(|pool| pool.heard.is_none_or(|heard| heard <= at(NOW - 120)))
+    let mut kept = card.unlogged.kept.iter();
+    pool.is_some_and(|pool| silent(pool.heard)) && kept.all(|kept| silent(kept.heard))
 }
 
 /// Returns whether a pool has the attempt of the turn that runs on `card`, claimed and not known to be gone.
@@ -229,14 +245,14 @@ fn an_agent_has(card: &Card) -> bool {
 proptest! {
     /// Whatever the engine would do next with a card, what is told of the card says so, and nothing is told that its next step denies.
     ///
-    /// Scenario: any log of up to twelve lines, of turns that begin, are claimed, lost, stopped and end, of a pull that opens and merges, and of what people do; any role, holder, decision, gate, hold, consult and offered move of the board's; and any store: an attempt kept or not, wherever it is, however long unheard of, and stopped or lapsed where it is leaving, and a pool with slots or without, that calls or not, or none. The step is what the engine asks for: `judge`, and then `judge_step` on the attempts that are kept.
+    /// Scenario: any log of up to twelve lines, of turns that begin, are claimed, lost, stopped and end, of a pull that opens and merges, and of what people do; any role, holder, decision, gate, hold, consult, sign-off and offered move of the board's; and any store: an attempt kept or not, wherever it is, however long unheard of, and stopped or lapsed where it is leaving, a pool with slots or without, that calls or not, or none, and a pause of the organisation or none. The step is what the engine asks for: `judge`, and then `judge_step` on the attempts that are kept.
     ///
     /// Expected behavior:
-    /// - the code that is told is one of those that the table above gives the step, and `nowhere_to_run` is told where there is no pool and only there;
-    /// - a card that waits for an attempt to be claimed, or to be gone, is told that the pool is offline where it is, and nowhere else, and then waits on an admin;
+    /// - the code that is told is one of those that the table above gives the step; where that begins a turn in a paused organisation, and only there, the pause is told, and `nowhere_to_run` is told of any other where there is no pool, and only there;
+    /// - a card that waits for an attempt to be claimed, or to be gone, is told that the pool is offline where it is and nobody heard of the attempt for as long, and nowhere else, and then waits on an admin;
     /// - a card that is told as closed would be retired though the program held it, so that no hand-back brings anything; and of the closed cards one alone that a person holds is told as taken;
-    /// - an open card that a person holds is told to wait for its sign-off only where a last merge still owes it its end, and as taken only where none does;
-    /// - no card that carries its yes is told that it waits for one, or that nobody accepts it;
+    /// - an open card that a person holds is told to wait for its sign-off only where that is open and a last merge still owes the card its end, and as taken only where one of the two is not so;
+    /// - no card that carries its yes is told that it waits for one, or that nobody accepts it; and that it has its yes is told of none but one that carries it, with no tag by which nobody accepts it;
     /// - since when is never after the moment of the question;
     /// - nothing is unsaid but where the log and the store are at odds.
     #[test]
@@ -250,7 +266,10 @@ proptest! {
                 let code = why.state.code();
                 let codes = told_of(&judged, &run.turn);
                 prop_assert!(codes.contains(&code), "{judged:?}: {code:?}");
-                if codes.contains(&StateCode::NowhereToRun) {
+                let begins = matches!(judged, JudgedStep::Taken(Step::Begin(_)));
+                let paused = begins && card.unlogged.paused_since.is_some();
+                prop_assert_eq!(code == StateCode::OrganisationPaused, paused);
+                if codes.contains(&StateCode::NowhereToRun) && !paused {
                     prop_assert_eq!(code == StateCode::NowhereToRun, card.unlogged.pool.is_none());
                 }
                 let decided = card.situation.decided;
@@ -272,14 +291,18 @@ proptest! {
                 }
                 let held = card.situation.holder == Open::Known(person());
                 let merged = run.follows.pulled() == Some(Follow::LastMerged);
+                let signs = card.situation.signoff_open;
                 if code == StateCode::Taken {
-                    prop_assert!(held && (card.situation.closed || !merged));
+                    prop_assert!(held && (card.situation.closed || !(merged && signs)));
                 }
                 if code == StateCode::AwaitsSignoff && held {
-                    prop_assert!(merged && !card.situation.closed);
+                    prop_assert!(merged && signs && !card.situation.closed);
                 }
                 let awaits = [StateCode::AwaitsYes, StateCode::NobodyAccepts];
                 prop_assert!(!(awaits.contains(&code) && decided == Decided::Yes));
+                if code == StateCode::HasItsYes {
+                    prop_assert!(decided == Decided::Yes && card.detail.barred_by.is_none());
+                }
                 prop_assert!(why.since.at <= at(NOW));
             }
             Err(unsaid) => prop_assert_eq!(unsaid, Unsaid::AtOdds),

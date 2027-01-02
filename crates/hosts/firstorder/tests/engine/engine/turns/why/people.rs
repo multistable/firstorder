@@ -25,8 +25,8 @@ use crate::engine::claims::begun;
 use crate::engine::effects::{link, linked};
 use crate::engine::{at, line};
 use StateCode::{
-    Asked, AwaitsSignoff, AwaitsYes, Calling, DeclineUntold, HandedOn, HeldByTag, Landing,
-    NextStepOwed, NoYes, NobodyAccepts, NothingNew, Paused, PutToAPerson, Taken,
+    Asked, AwaitsSignoff, AwaitsYes, Calling, DeclineUntold, HandedOn, HasItsYes, HeldByTag,
+    Landing, NextStepOwed, NoYes, NobodyAccepts, NothingNew, Paused, PutToAPerson, Taken,
 };
 
 /// A tag that a team declares for a rule of its own, and that holds turns.
@@ -191,7 +191,7 @@ const SCENES: [Scene; 15] = [
         None,
     ),
     (
-        NothingNew,
+        HasItsYes,
         |card| {
             let closed = Event::CardClosed(CardClosed {
                 how: Closing::NotPlanned.into(),
@@ -202,17 +202,17 @@ const SCENES: [Scene; 15] = [
             });
             back_with_its_yes(card, [closed, reopened], Occasion::Reopened)
         },
-        WaitsOn::Anyone,
+        WaitsOn::Engineer,
         None,
     ),
     (
-        NothingNew,
+        HasItsYes,
         |card| {
             let begun = moves(Role::WaitingToStart, Role::Working);
             let back = moves(Role::Working, Role::WaitingForYes);
             back_with_its_yes(card, [begun, back], Occasion::News)
         },
-        WaitsOn::Anyone,
+        WaitsOn::Engineer,
         None,
     ),
     (
@@ -276,7 +276,7 @@ fn said_at_work(mut lines: Vec<Line>, card: CardId, said: impl Into<Vec<Event>>)
 
 /// A comment of an agent's that is held waits for its engineer as an open ask, and no agent waits for what becomes of it, so a card is never told to wait for that one: it is told by what is so of it beside. A question whose words are held is one that an agent waits for, and is told as any.
 ///
-/// Scenario: a card is brought to each state of [`SCENES`] that is `awaits_yes`, `handed_on` or `nothing_new`, and its agent comments as it works, in words that are held, with the ask of the kind `held` that waits on them, so that one of these is a card that its agent then put to a person, for its engineer to find the comment there; on one more, which waits for its yes, the agent asks its reporter a question that is held. Grace asks why each waits, and the engine advances it.
+/// Scenario: a card is brought to each state of [`SCENES`] that is `awaits_yes`, `has_its_yes`, `handed_on` or `nothing_new`, and its agent comments as it works, in words that are held, with the ask of the kind `held` that waits on them, so that one of these is a card that its agent then put to a person, for its engineer to find the comment there; on one more, which waits for its yes, the agent asks its reporter a question that is held. Grace asks why each waits, and the engine advances it.
 ///
 /// Expected behavior:
 /// - each of the first is told by the code and the role that stand beside its lines in [`SCENES`], as where nothing is held;
@@ -298,7 +298,7 @@ async fn a_card_is_never_told_to_wait_for_what_becomes_of_a_held_comment() {
 
     let (mut seen, mut expected) = (Vec::new(), Vec::new());
     for (code, lines, whom, _) in SCENES {
-        if [AwaitsYes, HandedOn, NothingNew].contains(&code) {
+        if [AwaitsYes, HasItsYes, HandedOn, NothingNew].contains(&code) {
             let held = held.clone();
             let card = program.card_of(|card| said_at_work(lines(card), card, held));
             let card = card.await;

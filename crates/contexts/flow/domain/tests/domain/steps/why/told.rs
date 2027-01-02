@@ -47,7 +47,7 @@ pub(super) const TOLD: [Told; CODES] = [
         Some(WaitsOn::Program),
         Some(Station::Intake),
         None,
-        (30, Some(3)),
+        (60, Some(4)),
     ),
     (
         StateCode::InLine,
@@ -130,12 +130,20 @@ pub(super) const TOLD: [Told; CODES] = [
         (70, Some(4)),
     ),
     (
+        StateCode::OrganisationPaused,
+        "The organisation is paused, so no agent starts. An admin has to resume it.",
+        Some(WaitsOn::Admin),
+        Some(Station::Intake),
+        None,
+        (50, Some(9)),
+    ),
+    (
         StateCode::DeclineUntold,
         "The card was declined. An agent is still to tell whoever asked for it.",
         Some(WaitsOn::Program),
         None,
         None,
-        (70, Some(4)),
+        (71, Some(5)),
     ),
     (
         StateCode::AwaitsYes,
@@ -154,8 +162,16 @@ pub(super) const TOLD: [Told; CODES] = [
         (71, Some(4)),
     ),
     (
+        StateCode::HasItsYes,
+        "The card has its yes, and stands before the work. An engineer moves it on, and an agent starts.",
+        Some(WaitsOn::Engineer),
+        Some(Station::Intake),
+        None,
+        (70, Some(4)),
+    ),
+    (
         StateCode::NoYes,
-        "The card has no yes, so no agent builds it. An engineer moves it back to waiting for a yes, and accepts it.",
+        "The card has no yes, so no agent builds it. An engineer accepts it where it stands.",
         Some(WaitsOn::Engineer),
         Some(Station::Queue),
         None,
@@ -244,7 +260,7 @@ pub(super) const TOLD: [Told; CODES] = [
 ];
 
 /// How many codes there are: one for each arm of [`number`]. A code that is added owes this count, a number there, a row of [`TOLD`], and a card in `states` that reaches it.
-pub(super) const CODES: usize = 28;
+pub(super) const CODES: usize = 30;
 
 /// Returns the number of `code`, from 0. It names each, so that one that is added stops the build here.
 pub(super) const fn number(code: StateCode) -> usize {
@@ -263,19 +279,21 @@ pub(super) const fn number(code: StateCode) -> usize {
         StateCode::Taken => 11,
         StateCode::Paused => 12,
         StateCode::HeldByTag => 13,
-        StateCode::DeclineUntold => 14,
-        StateCode::AwaitsYes => 15,
-        StateCode::NobodyAccepts => 16,
-        StateCode::NoYes => 17,
-        StateCode::PutToAPerson => 18,
-        StateCode::Asked => 19,
-        StateCode::HandedOn => 20,
-        StateCode::NothingNew => 21,
-        StateCode::AwaitsSignoff => 22,
-        StateCode::Landing => 23,
-        StateCode::Late => 24,
-        StateCode::StoodStill => 25,
-        StateCode::NextStepOwed => 26,
-        StateCode::Closed => 27,
+        StateCode::OrganisationPaused => 14,
+        StateCode::DeclineUntold => 15,
+        StateCode::AwaitsYes => 16,
+        StateCode::NobodyAccepts => 17,
+        StateCode::HasItsYes => 18,
+        StateCode::NoYes => 19,
+        StateCode::PutToAPerson => 20,
+        StateCode::Asked => 21,
+        StateCode::HandedOn => 22,
+        StateCode::NothingNew => 23,
+        StateCode::AwaitsSignoff => 24,
+        StateCode::Landing => 25,
+        StateCode::Late => 26,
+        StateCode::StoodStill => 27,
+        StateCode::NextStepOwed => 28,
+        StateCode::Closed => 29,
     }
 }
