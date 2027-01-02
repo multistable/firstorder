@@ -119,7 +119,7 @@ one, `firstorder.database.own-logins` says so. */ -}}
   (list "front.checkingKey" .Values.front.checkingKey)
   (list "front.deliverySecret" .Values.front.deliverySecret)
   (list "engine.orderSigningKey" .Values.engine.orderSigningKey)
-  (list "engine.clientSecret" .Values.engine.clientSecret) -}}
+  (list "engine.appSecret" .Values.engine.appSecret) -}}
 {{- range $at, $later := $given -}}
 {{- $ref := index $later 1 -}}
 {{- if and $ref (ge $at 3) -}}

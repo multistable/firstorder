@@ -160,7 +160,7 @@ fn no_two_arguments_of_a_command_are_printed_under_one_name() {
 /// Scenario: `serve` with each of the flags that its front takes but those of the issuers, the database's first and the part, `front`, last, and then with each that its engine takes; `org create` with a first token's file `it's`, which a shell would part, and its database in the middle; and `dev replay` with its database; each read by its form.
 ///
 /// Expected behavior:
-/// - `serve` prints its part, its address to listen on and that of its metrics, and its line to run again gives the three as they were typed, and then `--signing-key <signing_key> --checking-key <checking_key> --delivery-secret <delivery_secret> --database <database>`; of its engine, it prints the part alone, and its line gives `--order-signing-key <order_signing_key> --client-secret <client_secret> --app-client <app_client> --database <database>` after it;
+/// - `serve` prints its part, its address to listen on and that of its metrics, and its line to run again gives the three as they were typed, and then `--signing-key <signing_key> --checking-key <checking_key> --delivery-secret <delivery_secret> --database <database>`; of its engine, it prints the part alone, and its line gives `--order-signing-key <order_signing_key> --app-secret <app_secret> --app-client <app_client> --database <database>` after it;
 /// - `org create` prints its id, its first admin's address, the first token's file and the server's address; its line to run again gives the four as they were typed, the file between quotes, and then `--database <database>`;
 /// - `dev replay` prints nothing, and its line gives `--database <database>`;
 /// - each line says what running it does, and that each placeholder is what was given before.
@@ -187,16 +187,11 @@ fn the_line_to_run_again_of_a_command_that_opens_a_database_holds_all_but_what_i
         (
             SERVE,
             format!(
-                "{address} --app-client made-up-client --client-secret shared.txt --order-signing-key key.pem --part engine"
+                "{address} --app-client made-up-client --app-secret shared.txt --order-signing-key key.pem --part engine"
             ),
             json!({"part": "engine"}),
-            "firstorder serve --part engine --order-signing-key <order_signing_key> --client-secret <client_secret> --app-client <app_client> --database <database>",
-            placeholders(&[
-                "order_signing_key",
-                "client_secret",
-                "app_client",
-                "database",
-            ]),
+            "firstorder serve --part engine --order-signing-key <order_signing_key> --app-secret <app_secret> --app-client <app_client> --database <database>",
+            placeholders(&["order_signing_key", "app_secret", "app_client", "database"]),
         ),
         (
             ORG_CREATE,

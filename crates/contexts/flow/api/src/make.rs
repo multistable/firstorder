@@ -111,7 +111,7 @@ fn unsigned(none: NoBearer) -> Stop {
     let fix = match none {
         NoBearer::Unknown => NO_LAPTOP,
         NoBearer::Elsewhere => ELSEWHERE,
-        NoBearer::Ended => "Send the request with a laptop's token that has not ended.",
+        NoBearer::Ended(_) => "Send the request with a laptop's token that has not ended.",
     };
     Stop::of(none.refusal(), fix)
 }

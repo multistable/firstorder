@@ -10,10 +10,10 @@ use crate::contracts::{
     API, ASK_VIEW, ASKS_PAGE, ATTEMPT_ARRIVALS, AUTOMATION_CREATE, BOARDS, CALLER, CARD_VIEW,
     CARD_WHY, CARDS_PAGE, COMMANDS, COMMITTED, CONSENT_ARRIVAL, DELIVERIES, DELIVERY_ARRIVAL,
     DESCRIBE, DEV_CASES, DEV_GUARDS, DEV_READ, DEV_REPLAY, DOCTOR, EVENTS, FEED, FEED_PAGE,
-    LISTING, MIGRATE, ORG_CREATE, ORG_INVITE, ORG_LIST, ORGANISATION_ID, PERMISSION_LIST,
-    PERMISSIONS, PLAN, POLICY, POLICY_CHECK, POOL_RUN, POOL_RUNNER, POOL_SESSIONS, POOLS, READY,
-    RECEIPT, REFUSAL, REPOSITORIES, SERVE, SERVE_SAYINGS, SETTINGS, SKILL_INSTALL, SKILL_SHOW,
-    SMOKE, TAGS, TURN_HOST, UP, WORK_ORDER, admits, schema,
+    LISTING, MIGRATE, ORG_CREATE, ORG_INVITE, ORG_LIST, ORGANISATION_ID, ORGANISATION_STATE,
+    PERMISSION_LIST, PERMISSIONS, PLAN, POLICY, POLICY_CHECK, POOL_RUN, POOL_RUNNER, POOL_SESSIONS,
+    POOLS, READY, RECEIPT, REFUSAL, REPOSITORIES, SERVE, SERVE_SAYINGS, SETTINGS, SKILL_INSTALL,
+    SKILL_SHOW, SMOKE, TAGS, TOKENS, TURN_HOST, UP, WORK_ORDER, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -103,6 +103,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/permissions.json", PERMISSIONS),
         ("contracts/permission-list.json", PERMISSION_LIST),
         ("contracts/policy.json", POLICY),
+        ("contracts/organisation-state.json", ORGANISATION_STATE),
         ("contracts/boards.json", BOARDS),
         ("contracts/settings.json", SETTINGS),
         ("contracts/tags.json", TAGS),
@@ -114,6 +115,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/turn-host.json", TURN_HOST),
         ("contracts/attempt-arrivals.json", ATTEMPT_ARRIVALS),
         ("contracts/pool-sessions.json", POOL_SESSIONS),
+        ("contracts/tokens.json", TOKENS),
         ("contracts/delivery-arrival.json", DELIVERY_ARRIVAL),
         ("contracts/consent-arrival.json", CONSENT_ARRIVAL),
         ("contracts/deliveries.json", DELIVERIES),

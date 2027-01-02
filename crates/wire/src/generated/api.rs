@@ -27,6 +27,7 @@ pub(super) fn api() -> Value {
             Method::Get => "get",
             Method::Post => "post",
             Method::Put => "put",
+            Method::Delete => "delete",
         };
         if let Value::Object(path) = paths
             .entry(endpoint.path())
@@ -40,7 +41,7 @@ pub(super) fn api() -> Value {
         "info": {
             "title": "firstorder",
             "version": VERSION,
-            "description": "The endpoints that the program answers for an organisation. The `security` of each says which credentials open it, each by a scheme of its own, and every other is refused. The list under each scheme is the same: the permissions that the endpoint asks, as `permissions.json` publishes them, in the order in which it asks them. An endpoint's own description says where another permission is asked in the place of one of these, and where a person who lacks one is answered with what they may read and is not refused. Where the list is empty it names none, and the description says who alone calls it, or that whoever calls asks of themselves alone; a command that a turn sends is judged by the permission of the same command to a card. Each command is judged by its permission, and so is the making of a pool, and each read but a caller's of themselves, the feed's line by line: `docs/spec/access.md` says what else judges who may act on a card. One endpoint that a credential opens names no organisation in its path, since it answers for the credential's own. And no credential opens one, which is no organisation's: a forge sends its deliveries there and signs each, and the program finds whose it is. A shape that another contract of this folder publishes is referred to there, by the contract's file.",
+            "description": "The endpoints that the program answers for an organisation. The `security` of each says which credentials open it, each by a scheme of its own, and every other is refused. The list under each scheme is the same: the permissions that the endpoint asks, as `permissions.json` publishes them, in the order in which it asks them. An endpoint's own description says where another permission is asked in the place of one of these, where one is asked only for what is not the caller's own, and where a caller who lacks one is answered with what they may read and is not refused. Where the list is empty it names none, and the description says who alone calls it, or that whoever calls asks of themselves alone; a command that a turn sends is judged by the permission of the same command to a card. Each command is judged by its permission, and so is the making of a pool, the end of a token that is not the caller's own, and each read but a caller's of themselves, the feed's line by line: `docs/spec/access.md` says what else judges who may act on a card. One endpoint that a credential opens names no organisation in its path, since it answers for the credential's own. And no credential opens one, which is no organisation's: a forge sends its deliveries there and signs each, and the program finds whose it is. A shape that another contract of this folder publishes is referred to there, by the contract's file.",
         },
         "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
         "paths": paths,
@@ -55,6 +56,7 @@ pub(super) fn api() -> Value {
 fn described(endpoint: &Endpoint) -> String {
     let calls = match endpoint.asks {
         Asks::Permissions { first: _, also: _ } => None,
+        Asks::OwnOr(_) => Some("What is the caller's own asks no permission."),
         Asks::Connector => {
             Some("A connector alone calls it, or the platform, and it asks no permission.")
         }
@@ -155,6 +157,7 @@ fn body(endpoint: &Endpoint) -> Option<Value> {
                 | Asks::Connector
                 | Asks::Themselves
                 | Asks::Permissions { first: _, also: _ }
+                | Asks::OwnOr(_)
                 | Asks::Signature => String::new(),
             };
             (content(JSON, shape), "What the call says", LIMIT, longest)
@@ -322,6 +325,11 @@ fn of_a_path() -> Map<String, Value> {
             "repository",
             "The repository, by its id, and never by its name at the forge.",
             json!({ "type": "string" }),
+        ),
+        (
+            "token",
+            "The token, by its id, as the list of the tokens gives it, and never by its text.",
+            json!({ "$ref": "tokens.json#/$defs/TokenId" }),
         ),
     ]
     .into_iter()

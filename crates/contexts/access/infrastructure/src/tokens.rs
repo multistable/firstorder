@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The statements of the tokens, which the store runs in a unit that it has seen is its organisation's: the tokens' lock, alone or with whether an owner holds a live one, a token kept for its bearer, an actor or a pool, and one found and ended by its id; and a token's row, which it reads outside any unit.
+//! The statements of the tokens, which the store runs in a unit that it has seen is its organisation's: the tokens' lock, alone or with whether an owner holds a live one, a token kept for its bearer, an actor or a pool, one found and ended by its id, and the live ones listed; and a token's row, which it reads outside any unit.
 
-use access_domain::{Bearer, Email, Hash, TokenType};
+use access_domain::token::{lasts, type_of, word};
+use access_domain::{Bearer, Email, Hash, TokenEnding, TokenType};
 use access_ports::{Failure, Found, KeptToken, Tokens};
 use jiff::Timestamp;
 use pg::Transaction;
@@ -142,6 +143,32 @@ impl Tokens for PostgresStore {
         let ended = row.kept(now)?;
         Ok((unit, ended))
     }
+
+    async fn live_tokens(
+        &self,
+        mut unit: Transaction,
+        whose: Option<ActorId>,
+    ) -> Result<(Transaction, Vec<KeptToken>), Failure> {
+        let key = self.ours(&unit)?;
+        let now = unit.time().await.map_err(read)?;
+        let rows = sqlx::query_as!(
+            KeptRow,
+            r#"SELECT id, actor, pool, kind,
+                (extract(epoch FROM made) * 1000000)::bigint AS "made!",
+                (extract(epoch FROM ends) * 1000000)::bigint AS "ends!"
+            FROM tokens WHERE org = $1::text
+            AND ends > timestamptz 'epoch' + $2::bigint * interval '1 microsecond'
+            AND ($3::uuid IS NULL OR actor = $3) ORDER BY id"#,
+            key,
+            now,
+            whose.map(ActorId::as_uuid)
+        )
+        .fetch_all(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        let live = rows.into_iter().map(|row| row.kept(now));
+        Ok((unit, live.collect::<Result<_, _>>()?))
+    }
 }
 
 /// Returns the time of `unit`, in microseconds since the Unix epoch, where it has locked its organisation's tokens, by [`lock`] or by [`live`].
@@ -193,9 +220,9 @@ pub(crate) async fn keep(
         &hash.bytes()[..],
         actor,
         pool,
-        r#type.word(),
+        word(r#type),
         made,
-        i64::from(r#type.lasts())
+        i64::from(lasts(r#type))
     )
     .fetch_one(unit.connection())
     .await
@@ -239,6 +266,10 @@ pub(crate) struct Row {
     pool: Option<String>,
     /// The word of its type, in the column that keeps its first name.
     kind: String,
+    /// When it was made, in microseconds since the Unix epoch.
+    made: i64,
+    /// When it ends, or ended, in the same.
+    ends: i64,
     /// Whether it has not ended, by the database's clock.
     live: bool,
 }
@@ -255,7 +286,10 @@ pub(crate) async fn row(
 ) -> Result<Option<Row>, Failure> {
     sqlx::query_as!(
         Row,
-        r#"SELECT actor, pool, kind, ends > clock_timestamp() AS "live!"
+        r#"SELECT actor, pool, kind,
+            (extract(epoch FROM made) * 1000000)::bigint AS "made!",
+            (extract(epoch FROM ends) * 1000000)::bigint AS "ends!",
+            ends > clock_timestamp() AS "live!"
         FROM tokens WHERE org = $1::text AND hash = $2"#,
         key,
         &hash.bytes()[..]
@@ -270,14 +304,39 @@ impl Row {
     ///
     /// # Errors
     ///
-    /// [`Failure::Corrupt`] where a live token's bearer does not read, as [`bearer`] says.
+    /// [`Failure::Corrupt`] where a live token's bearer does not read, as [`bearer`] says, or an ended one's type or a time of it does not.
     pub(crate) fn found(self) -> Result<Found, Failure> {
         if self.live {
-            bearer(&self.kind, self.actor, self.pool).map(Found::Live)
-        } else {
-            Ok(Found::Ended)
+            return bearer(&self.kind, self.actor, self.pool).map(Found::Live);
         }
+        let (made, ends) = (at(self.made)?, at(self.ends)?);
+        Ok(Found::Ended(TokenEnding::of(
+            typed(&self.kind)?,
+            made,
+            ends,
+        )))
     }
+}
+
+/// Returns the type (of a token) whose word in a token's row is `kind`.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it is no type's.
+fn typed(kind: &str) -> Result<TokenType, Failure> {
+    type_of(kind)
+        .ok_or_else(|| Failure::Corrupt(format!("A token's type, `{kind}`, is no type's word.")))
+}
+
+/// Returns the time that a token's row writes as `micros`, in microseconds since the Unix epoch.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it is past what a time holds.
+fn at(micros: i64) -> Result<Time, Failure> {
+    Timestamp::from_microsecond(micros)
+        .map(Time::from)
+        .map_err(|_| Failure::Corrupt("A token's row holds a time past what one holds.".to_owned()))
 }
 
 /// Returns the bearer that a token's row says: the actor or the pool that it holds, as the word of its type says.
@@ -285,9 +344,8 @@ impl Row {
 /// # Errors
 ///
 /// [`Failure::Corrupt`] where the word is no type's, the pool's id does not read, or the row is not of its type's bearer alone, which the table's checks keep out.
-fn bearer(word: &str, actor: Option<Uuid>, pool: Option<String>) -> Result<Bearer, Failure> {
-    let r#type = TokenType::read(word)
-        .ok_or_else(|| Failure::Corrupt(format!("A token's type, `{word}`, is no type's word.")))?;
+fn bearer(kind: &str, actor: Option<Uuid>, pool: Option<String>) -> Result<Bearer, Failure> {
+    let r#type = typed(kind)?;
     match (r#type, actor, pool) {
         (TokenType::Laptop, Some(actor), None) => Ok(Bearer::Laptop(ActorId::from_uuid(actor))),
         (TokenType::Automation, Some(actor), None) => {
@@ -301,7 +359,7 @@ fn bearer(word: &str, actor: Option<Uuid>, pool: Option<String>) -> Result<Beare
         (TokenType::Laptop | TokenType::Pool | TokenType::Automation, _, _) => {
             Err(Failure::Corrupt(format!(
                 "A token of the type `{}` is not of its type's bearer alone: a laptop's and an automation's are an actor's, and a pool's a pool's.",
-                r#type.word()
+                word(r#type)
             )))
         }
     }
@@ -330,13 +388,6 @@ impl KeptRow {
     ///
     /// [`Failure::Corrupt`] as [`bearer`]'s, or where a time of it does not read.
     fn kept(self, now: i64) -> Result<KeptToken, Failure> {
-        let at = |micros| {
-            Timestamp::from_microsecond(micros)
-                .map(Time::from)
-                .map_err(|_| {
-                    Failure::Corrupt("A token's row holds a time past what one holds.".to_owned())
-                })
-        };
         Ok(KeptToken {
             id: TokenId::from_uuid(self.id),
             bearer: bearer(&self.kind, self.actor, self.pool)?,

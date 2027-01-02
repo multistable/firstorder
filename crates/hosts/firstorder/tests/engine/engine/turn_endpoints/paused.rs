@@ -6,6 +6,7 @@ use std::convert::identity;
 use board_ports::suite::Stores as _;
 use board_ports::{Arrival, Inbox as _, Store as _};
 use flow_application::{Advanced, Turned};
+use flow_ports::Readers as _;
 use pg::Transaction;
 use serde_json::{Value, json};
 use wire::access::Kind;
@@ -19,8 +20,8 @@ use wire::log::Event;
 use super::super::advance::kept_back;
 use super::super::arrivals::ended::over;
 use super::super::arrivals::reference;
-use super::super::card as named;
 use super::super::turns::{Program, kinds};
+use super::super::{at, card as named};
 use super::met::TWO_WAIT;
 use super::{answered, claimed, end, not_live, posted, refusal, report, token_of};
 use crate::asking::Known;
@@ -81,12 +82,13 @@ async fn a_pause_stops_a_running_turn_by_its_next_report_with_no_engine_at_work(
     assert_eq!(handed, [second_turn()]);
 }
 
-/// A report that comes as a pause is being kept waits for it, and is told to stop: no report is told to go on by a read that is older than a pause that was kept.
+/// A report that comes as a pause is being kept waits for it, and is told to stop: no report is told to go on by a read that is older than a pause that was kept. Where it is the attempt's first, the attempt is told as heard by it all the same, since it is kept before the attempt is marked as stopped.
 ///
-/// Scenario: a card's turn is begun and claimed, and the claim taken. A unit pauses the organisation, and stays open; the attempt is reported on, and once that waits, or is answered, the unit is kept.
+/// Scenario: a card's turn is begun and claimed, and the claim taken. A unit pauses the organisation, and stays open; the attempt is reported on for the first time, and once that waits, or is answered, the unit is kept. What is unlogged of the card is read, and the pool calls, naming the attempt.
 ///
 /// Expected behavior:
-/// - the report is told to stop, and its pool is told to remove the attempt, as stopped.
+/// - the report is told to stop, and its pool is told to remove the attempt, as stopped;
+/// - the attempt is told as having reported at that report's time.
 #[tokio::test]
 async fn a_report_that_meets_a_pause_being_kept_is_told_to_stop() {
     let (mut program, _, card, claim) = claimed().await;
@@ -107,12 +109,17 @@ async fn a_report_that_meets_a_pause_being_kept_is_told_to_stop() {
         Some(told) => told,
         None => reporting.await,
     };
+    let reported = at(program.seconds);
+    let unit = program.both.board(program.seconds).begin().await.unwrap();
+    let unlogged = program.both.attempts().unlogged(unit, card).await;
+    let heard = unlogged.unwrap().1.reported.map(|last| last.at);
     let removes = program.claims(&[reference(1, 1)]).await.stopped;
     program.both.remove().await;
 
     assert_eq!(kept, Ok(()));
     assert_eq!(told, stops());
     assert_eq!(removes, [reference(1, 1)]);
+    assert_eq!(heard, Some(reported));
 }
 
 /// Keeps in a unit of `program`'s that the attempt of another card was heard to run, and returns the unit open: until it is finished, no other unit keeps an arrival, so that an attempt's first report waits once it has read all that it reads.

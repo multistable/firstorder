@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The readers' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the callers' database role, as which whoever asks why a card waits is answered; and to what only Postgres shows: the runner (of a pool) that is active and when it was heard of, a row that does not read, and the migration that grants the read of since when a card fails, in whichever order it runs beside those before it.
+//! The readers' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the callers' database role, as which whoever asks why a card waits, or how the organisation stands, is answered; and to what only Postgres shows: the runner (of a pool) that is active and when it was heard of, a row that does not read, and the migration that grants the read of since when a card fails, in whichever order it runs beside those before it.
 
 use firstorder_flow_infrastructure::{HISTORY, migrate};
 use flow_domain::{PoolHeard, Slots};
@@ -47,6 +47,32 @@ async fn what_no_line_says_of_a_card_is_read_in_its_own_organisation_alone_as_th
 {
     let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
     suite::what_no_line_says_of_a_card_is_read_in_its_own_organisation_alone(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// What an organisation's pause has yet to stop is what a pool claimed of its own attempts.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the readers' side run as the callers' database role, and what it reads kept as the platform's.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn what_has_yet_to_stop_is_what_a_pool_claimed() {
+    let empty = Empty::create().await.unwrap();
+    suite::what_has_yet_to_stop_is_what_a_pool_claimed(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// What an organisation's pause has yet to stop is counted in its own organisation alone by the store's own statement, as the migrations' database role runs it, which no row rule binds, so that the store's own filters are what keeps the organisations apart.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with every side of the store run as the migrations' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn what_has_yet_to_stop_is_what_a_pool_claimed_as_the_migrations_role() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::what_has_yet_to_stop_is_what_a_pool_claimed(&empty).await;
     empty.remove().await.unwrap();
 }
 
@@ -99,6 +125,43 @@ async fn a_cards_pool_says_when_its_active_runner_was_last_heard_of() {
         pools,
         [first, pool(2, 0, Some(at(3, 0))), pool(3, 0, None), first]
     );
+}
+
+/// What an attempt's row says that its turn does is told only beside the time of a report that counts as heard; and, beside one, a text that no report says is `Corrupt`, by a sentence that holds none of it.
+///
+/// Scenario: as the migrations' database role, two claimed attempts are made by hand, each of which reported first at 1 s: the card 1's says since then that its turn reads the order, with no time of a last report that counts, as the release before this one leaves it; and the card 2's says a text of 201 characters, with one. What is unlogged of each card is read.
+///
+/// Expected behavior:
+/// - nothing is told as reported of the first;
+/// - the second is `Corrupt`, naming the card.
+#[tokio::test]
+async fn words_that_no_report_kept_are_not_told_and_those_that_do_not_read_are_corrupt() {
+    let empty = Empty::create().await.unwrap();
+    empty
+        .kept(
+            "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, runner, heard_at, spend, started_at, doing_at, reported_at, doing)
+            SELECT 'acme', ('00000000-0000-0000-0000-00000000000' || card)::uuid, 1, 1, 'build', 'main', '{}', now(), 'one', now(), 0, one, one, reported::timestamptz, doing
+            FROM (VALUES
+                (1, NULL, 'Reading the order.'),
+                (2, '2026-12-20 10:00:01+00', repeat('x', 201))
+            ) AS made (card, reported, doing),
+            (SELECT timestamptz '2026-12-20 10:00:01+00' AS one) AS at",
+        )
+        .await
+        .unwrap();
+    let acme = ORGANISATION.parse().unwrap();
+    let readers = empty.readers_of(&acme);
+
+    let mut told = Vec::new();
+    for number in [1, 2] {
+        let unit = empty.begin_for_a_host(&acme).await;
+        let read = readers.unlogged(unit, card(number)).await;
+        told.push(read.map(|(_, unlogged)| unlogged.reported));
+    }
+    empty.remove().await.unwrap();
+
+    let unread = "An attempt of the card `00000000-0000-0000-0000-000000000002` keeps of what its turn does a text that no report says.";
+    assert_eq!(told, [Ok(None), Err(Failure::Corrupt(unread.to_owned()))]);
 }
 
 /// A pool whose slots are no count is `Corrupt`, and so is a fleet whose row is missing: neither reads as a card that nothing is known of.
@@ -213,13 +276,13 @@ async fn the_migration_of_since_when_a_card_fails_runs_before_or_after_one_numbe
     assert_eq!(
         before,
         [
-            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24
         ]
     );
     assert_eq!(
         after,
         [
-            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24
         ]
     );
 }

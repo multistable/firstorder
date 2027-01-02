@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres, held to each clause of a token's end before its time, each on an empty database of access's shape, as the callers' database role; and the clause that keeps organisations apart a second time as the migrations' database role, which no row rule binds. Then a database that the release before shaped, each of whose tokens is given an id.
+//! The store on Postgres, held to each clause of a token's end before its time and to that of the list of the live ones, each on an empty database of access's shape, as the callers' database role; and the clause that keeps organisations apart a second time as the migrations' database role, which no row rule binds. Then a database that the release before shaped, each of whose tokens is given an id.
 
-use access_domain::Bearer;
+use access_domain::{Bearer, TokenEnding};
 use access_ports::suite::{self, actor, token};
 use access_ports::{Found, Store as _, Tokens as _};
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
@@ -22,6 +22,19 @@ use crate::apart::{id, migrated_before};
 async fn a_token_is_ended_by_its_id_and_no_other_is() {
     let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
     suite::a_token_is_ended_by_its_id_and_no_other_is(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// The tokens that are listed are the organisation's own that have not ended by the unit's time, and, of one actor, theirs alone.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the migrations' database role, which no row rule binds, so that it is the store's own statement that leaves out another organisation's.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn the_live_tokens_are_listed_and_an_actors_own_where_one_is_named() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::the_live_tokens_are_listed_and_an_actors_own_where_one_is_named(&empty).await;
     empty.remove().await.unwrap();
 }
 
@@ -83,7 +96,7 @@ async fn a_token_is_neither_found_nor_ended_by_another_organisation_by_the_store
 ///
 /// Expected behavior:
 /// - the three rows say three ids;
-/// - the token 1 has ended, and the other two are live, the automation's.
+/// - the token 1 has ended, before its time, and the other two are live, the automation's.
 #[tokio::test]
 async fn a_database_of_the_release_before_gives_each_of_its_tokens_an_id() {
     let made = StoreDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
@@ -116,7 +129,7 @@ async fn a_database_of_the_release_before_gives_each_of_its_tokens_an_id() {
     let unit = acme.begin().await.unwrap();
     let unit = store.lock_tokens(unit).await.unwrap();
     let first = TokenId::from_uuid(ids[0]);
-    let (unit, _) = store.end_token(unit, first).await.unwrap();
+    let (unit, over) = store.end_token(unit, first).await.unwrap();
     unit.finish().await.unwrap();
     let mut read = Vec::new();
     for n in 1..=3 {
@@ -126,7 +139,8 @@ async fn a_database_of_the_release_before_gives_each_of_its_tokens_an_id() {
 
     assert!(ids[0] != ids[1] && ids[1] != ids[2] && ids[0] != ids[2]);
     let live = Found::Live(Bearer::Automation(actor(1)));
-    assert_eq!(read, [Found::Ended, live.clone(), live]);
+    let sooner = Found::Ended(TokenEnding::EndedSooner(over.ends));
+    assert_eq!(read, [sooner, live.clone(), live]);
 }
 
 /// Keeps the token `n` of the automation's actor 1 in `acme`, by hand, as the release before this one keeps a token, which names no id of it; it ends in 2999.

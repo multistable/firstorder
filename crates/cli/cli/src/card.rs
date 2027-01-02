@@ -89,7 +89,7 @@ pub(crate) const fn an_id<T: UuidId>(found: &'static str) -> Written {
     }
 }
 
-/// Returns the id that `word`, the value of `flag`, gives, where `written`, which [`an_id`] made, holds the flag to it: the one reader of an id that a flag gives a card command.
+/// Returns the id that `word` gives, the value of `flag`, or the word of the place that `flag` names, where `written`, which [`an_id`] made, holds it to one: the one reader of an id that is a UUID.
 ///
 /// # Errors
 ///

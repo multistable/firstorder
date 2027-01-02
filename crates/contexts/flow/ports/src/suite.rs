@@ -23,6 +23,12 @@ pub use apart::{
     one_cards_id_is_due_in_each_of_two_organisations_at_its_own_time,
     the_engine_has_a_place_of_its_own_in_each_organisation,
 };
+pub use attempts::heard::{
+    a_call_of_its_pool_tells_nothing_of_what_an_attempt_reported,
+    a_report_is_told_as_heard_until_its_claim_lapses,
+    an_attempt_that_was_asked_to_go_before_it_was_heard_is_never_told_as_heard,
+    what_a_turn_does_is_told_since_its_reports_say_it_in_the_same_words,
+};
 pub use attempts::marked::{
     a_mark_out_of_its_organisation_or_of_the_units_order_is_misused,
     an_attempt_marked_as_stopped_stays_stopped_since_the_first_mark,
@@ -41,6 +47,7 @@ pub use attempts::shared::{
     units_that_share_an_attempt_wait_for_a_change_of_it_alone,
 };
 pub use attempts::unlogged::{
+    what_has_yet_to_stop_is_what_a_pool_claimed,
     what_no_line_says_of_a_card_is_read_as_the_store_keeps_it,
     what_no_line_says_of_a_card_is_read_in_its_own_organisation_alone,
 };

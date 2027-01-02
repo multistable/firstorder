@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why a card waits, asked just before the engine advances the card or its pool claims: what is told is what then happens. Every state (of a card) is asked for here on the program's own tables, through the use case that an endpoint calls, and the domain's own tests ask the same of whatever card may be; here the two reads are held to each other, the one that the engine's unit makes and the one that a reader's does. The states that wait for people are in `people`, what is told while an attempt is waited for to be gone in `gone`, and since when, where the board or the policy says what a line (of the log) ended, in `since`.
+//! Why a card waits, asked just before the engine advances the card or its pool claims: what is told is what then happens. Every state (of a card) is asked for here on the program's own tables, through the use case that an endpoint calls, and the domain's own tests ask the same of whatever card may be; here the two reads are held to each other, the one that the engine's unit makes and the one that a reader's does. The states that wait for people are in `people`, what is told while an attempt is waited for to be gone in `gone`, what is told of an attempt at work beside it in `heard`, and since when, where the board or the policy says what a line (of the log) ended, in `since`.
 
 mod gone;
+mod heard;
 mod people;
 mod since;
 
@@ -40,6 +41,9 @@ use StateCode::{
 /// Grace, whom the policy lists as its owner, so that she reads every card.
 const GRACE: u128 = 1;
 
+/// Ada, whom the policy lists as a reporter, so that she reads every card of an open board, and no private words of others.
+const ADA: u128 = 0xada;
+
 /// The tags that the tests' policy gains: one more that holds turns, and one that says that nobody accepts a card.
 const TAGS: &str = "\n[tag.night]\nmeans = \"By night.\"\nhold = { what = \"turns\" }\n\n[tag.frozen]\nmeans = \"Frozen.\"\naccept = { by = \"nobody\" }\n";
 
@@ -64,25 +68,27 @@ const AN_ADMIN: Option<WaitsOn> = Some(WaitsOn::Admin);
 /// That a card waits on an engineer.
 const AN_ENGINEER: Option<WaitsOn> = Some(WaitsOn::Engineer);
 
-/// Returns the files of the tests' policy, whose cards of the sample's type ask a yes, with Grace as its one person and with [`TAGS`].
+/// Returns the files of the tests' policy, whose cards of the sample's type ask a yes, with Grace and Ada as its people and with [`TAGS`].
 fn read_by_grace() -> BTreeMap<String, String> {
     let mut files = typed("{ feature = { gated = true } }");
-    let grace = "[[person]]\nemail = \"grace@example.com\"\nname = \"Grace\"\nrole = \"owner\"\n";
-    files.insert("people.toml".to_owned(), grace.to_owned());
+    let people = "[[person]]\nemail = \"grace@example.com\"\nname = \"Grace\"\nrole = \"owner\"\n\n[[person]]\nemail = \"ada@example.com\"\nname = \"Ada\"\nrole = \"reporter\"\n";
+    files.insert("people.toml".to_owned(), people.to_owned());
     files.get_mut("tags.toml").unwrap().push_str(TAGS);
     files
 }
 
 impl Both {
-    /// Returns the program of the organisation, whose cards Grace reads, driven by hand from the second after `seconds` by the engine that has the lease `lease`, for as long as the test lasts.
+    /// Returns the program of the organisation, whose cards Grace and Ada read, driven by hand from the second after `seconds` by the engine that has the lease `lease`, for as long as the test lasts.
     async fn read_by_grace(self, lease: LeaseNumber, seconds: u32) -> Program {
         self.keep(&read_by_grace()).await;
         let (board, access) = (self.board(seconds), self.access());
-        let address: policy::Email = "grace@example.com".parse().unwrap();
-        let address = Email::read(&address);
-        let unit = board.begin().await.unwrap();
-        let grace = access.actor(unit, &address, ActorId::numbered(GRACE));
-        board.finish(grace.await.unwrap().0).await.unwrap();
+        for (address, actor) in [("grace@example.com", GRACE), ("ada@example.com", ADA)] {
+            let address: policy::Email = address.parse().unwrap();
+            let address = Email::read(&address);
+            let unit = board.begin().await.unwrap();
+            let person = access.actor(unit, &address, ActorId::numbered(actor));
+            board.finish(person.await.unwrap().0).await.unwrap();
+        }
         self.empty.kept(LASTS).await.unwrap();
         self.driven(lease, seconds)
     }
@@ -91,14 +97,19 @@ impl Both {
 impl Program {
     /// Returns why `card` waits, as Grace's laptop is told it at the second of the last unit.
     async fn why(&self, card: CardId) -> CardWhy {
+        self.why_to(GRACE, card).await
+    }
+
+    /// Returns why `card` waits, as the laptop of `reader` is told it at the second of the last unit.
+    async fn why_to(&self, reader: u128, card: CardId) -> CardWhy {
         let parts = CardParts {
             organisation: self.both.organisation.clone(),
             access: self.both.access(),
             board: self.both.board(self.seconds),
             readers: self.both.attempts(),
         };
-        let grace = SignedIn::Laptop(ActorId::numbered(GRACE));
-        let why = parts.why(grace, &card.to_string()).await;
+        let reader = SignedIn::Laptop(ActorId::numbered(reader));
+        let why = parts.why(reader, &card.to_string()).await;
         why.unwrap().unwrap()
     }
 

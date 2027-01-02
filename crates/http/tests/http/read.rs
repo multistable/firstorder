@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What is read of a request alike at every endpoint, but for who calls: its method, that it makes an object, its query, by the names that the endpoint reads, and its body up to the endpoint's limit.
+//! What is read of a request alike at every endpoint, but for who calls: its method, that it makes an object, its query, by the names that the endpoint reads, and its body up to the endpoint's limit and within the time that one may take.
 
 use std::convert::Infallible;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::task::{Context, Poll};
+use std::task::{Context, Poll, ready};
+use std::time::Duration;
 use std::vec::IntoIter;
 
 use axum::body::{Body, Bytes};
@@ -13,6 +14,7 @@ use axum::http::{HeaderMap, HeaderValue, header};
 use axum::routing::MethodFilter;
 use firstorder_http::{Named, Stop, body, decoded, filter, makes, query, query_among};
 use http_body::Frame;
+use tokio::time::{Instant, Sleep, sleep};
 use wire::Code;
 use wire::endpoints::Method;
 
@@ -91,6 +93,40 @@ impl http_body::Body for Framed {
     }
 }
 
+/// A body that comes a byte a second.
+struct Slow {
+    /// How many bytes are still to come.
+    left: usize,
+    /// The second that the next is waited for.
+    second: Pin<Box<Sleep>>,
+}
+
+impl Slow {
+    /// Returns the body of `left` bytes, each an `x`.
+    fn of(left: usize) -> Body {
+        let second = Box::pin(sleep(Duration::from_secs(1)));
+        Body::new(Self { left, second })
+    }
+}
+
+impl http_body::Body for Slow {
+    type Data = Bytes;
+    type Error = Infallible;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, Infallible>>> {
+        if self.left == 0 {
+            return Poll::Ready(None);
+        }
+        ready!(self.second.as_mut().poll(context));
+        self.left -= 1;
+        self.second = Box::pin(sleep(Duration::from_secs(1)));
+        Poll::Ready(Some(Ok(Frame::data(Bytes::from_static(b"x")))))
+    }
+}
+
 /// Returns the headers of a request whose header `name` is `value`.
 fn holding(name: header::HeaderName, value: &[u8]) -> HeaderMap {
     HeaderMap::from_iter([(name, HeaderValue::from_bytes(value).unwrap())])
@@ -98,17 +134,22 @@ fn holding(name: header::HeaderName, value: &[u8]) -> HeaderMap {
 
 /// Each method of the published language is matched by the router's own filter of that method, and by no other.
 ///
-/// Scenario: the filter of each of the three methods is asked for.
+/// Scenario: the filter of each of the four methods is asked for.
 ///
 /// Expected behavior:
-/// - they are the router's `GET`, `POST` and `PUT`, in the order of the methods.
+/// - they are the router's `GET`, `POST`, `PUT` and `DELETE`, in the order of the methods.
 #[test]
 fn each_method_is_matched_by_its_own_filter() {
-    let filters = [Method::Get, Method::Post, Method::Put].map(filter);
+    let methods = [Method::Get, Method::Post, Method::Put, Method::Delete];
 
     assert_eq!(
-        filters,
-        [MethodFilter::GET, MethodFilter::POST, MethodFilter::PUT]
+        methods.map(filter),
+        [
+            MethodFilter::GET,
+            MethodFilter::POST,
+            MethodFilter::PUT,
+            MethodFilter::DELETE,
+        ]
     );
 }
 
@@ -306,6 +347,33 @@ async fn a_body_that_states_no_length_is_read_up_to_the_limit() {
         "Send a body of 1024 bytes at most, whole.",
     );
     assert_eq!(read, [Ok(Bytes::from(vec![0xFF; LIMIT])), Err(refused)]);
+}
+
+/// A body is waited for ten seconds at the most, however it comes, so that a request is never carried out long after what opened it has ended: a body that is still coming then is refused, as one that may be sent again.
+///
+/// Scenario: an endpoint reads 1024 bytes at the most, on a clock that jumps to the next end that anything waits for; a body of 9 bytes comes a byte a second, and then one of 1000 bytes does.
+///
+/// Expected behavior:
+/// - the first is returned whole, after 9 seconds;
+/// - the second is refused `busy`, after 10, with the sentence and the fix that this test writes out.
+#[tokio::test(start_paused = true)]
+async fn a_body_is_waited_for_ten_seconds_and_no_longer() {
+    let mut answers = Vec::new();
+    for length in [9, 1_000] {
+        let began = Instant::now();
+        let read = body(&HeaderMap::new(), Slow::of(length), LIMIT).await;
+        answers.push((read, began.elapsed().as_secs()));
+    }
+
+    let refused = Stop::new(
+        Code::Busy,
+        "The body did not arrive whole within 10 seconds, the longest that this endpoint waits for one, so nothing that the request asks was done.",
+        "Send the same request again, with the whole of its body at once, or a shorter one where the line is too slow for it.",
+    );
+    assert_eq!(
+        answers,
+        [(Ok(Bytes::from("x".repeat(9))), 9), (Err(refused), 10)]
+    );
 }
 
 /// A body costs the bytes that it holds, however small the pieces that it comes in: each frame is let go before the next is asked for, and none is asked for once the body is past the limit.

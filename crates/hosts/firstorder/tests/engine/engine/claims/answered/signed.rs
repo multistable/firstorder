@@ -38,7 +38,7 @@ async fn a_claims_token_says_its_attempt_for_thirty_minutes() {
         ends: at(1_806),
     };
     assert_eq!(ATTEMPT_TOKEN_SECONDS, 1_800);
-    assert_eq!(checked, [Ok(bearer), Err(NoAttempt::Ended)]);
+    assert_eq!(checked, [Ok(bearer), Err(NoAttempt::Ended(at(1_806)))]);
 }
 
 /// A claim whose token could not be signed costs its attempt nothing: the call is refused, what it claimed stays claimed, and the pool's next call is handed each attempt again, under a new token.

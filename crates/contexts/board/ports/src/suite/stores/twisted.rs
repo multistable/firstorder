@@ -181,6 +181,10 @@ impl<S: Store> Store for Twisted<S> {
         self.store.lines(unit, card).await
     }
 
+    async fn turn_begun(&self, unit: S::Unit) -> Result<(S::Unit, bool), Failure> {
+        self.store.turn_begun(unit).await
+    }
+
     async fn now(&self, unit: S::Unit) -> Result<(S::Unit, Time), Failure> {
         match &self.twist {
             Twist::FailedAtNow(failure) => Err(failure.clone()),

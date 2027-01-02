@@ -11,9 +11,10 @@ use serde_json::{Value, json};
 use wire::access::OrganisationId;
 use wire::board::{Committed, TurnCard};
 use wire::flow::{Acknowledged, EndCall, ReportAnswer, ReportCall};
-use wire::{Refusal, Sample as _, Time};
+use wire::{Refusal, Sample as _};
 
 use super::NOW;
+use crate::asking::time;
 
 /// What the stand-in does.
 #[derive(Clone)]
@@ -123,9 +124,4 @@ impl TurnCalls for Standing {
             Does::TellsNoTime(failure) | Does::Fails(failure) => Err(failure.clone()),
         })
     }
-}
-
-/// Returns the instant that `text` writes.
-fn time(text: &str) -> Time {
-    serde_json::from_value(json!(text)).unwrap()
 }

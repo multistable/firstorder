@@ -177,20 +177,20 @@ fn an_engine_with_no_key_to_sign_by_is_refused_before_it_asks_its_database() {
 
 /// An engine whose line names the forge's app does not start without the app's client secret, and is told so before its database is asked anything.
 ///
-/// Scenario: the program's engine is run with a made-up client id and a `--client-secret` that names a file that is not there, on a database that cannot be reached.
+/// Scenario: the program's engine is run with a made-up client id and a `--app-secret` that names a file that is not there, on a database that cannot be reached.
 ///
 /// Expected behavior:
-/// - it exits 2 with one line, which the committed schema admits: the refusal `usage`, which names the flag `--client-secret` under `argument`, and not `away`.
+/// - it exits 2 with one line, which the committed schema admits: the refusal `usage`, which names the flag `--app-secret` under `argument`, and not `away`.
 #[test]
 fn an_engine_whose_client_secret_cannot_be_read_is_refused_before_it_asks_its_database() {
-    let app = ["--client-secret", NO_FILE, "--app-client", "made-up-id"];
+    let app = ["--app-secret", NO_FILE, "--app-client", "made-up-id"];
     let (exit, answer) = ended(engine().args(app).env(VARIABLE, NOWHERE));
 
     assert_eq!(exit, Some(2), "{answer}");
     assert!(admitted(SCHEMA, &answer), "{answer}");
     assert_eq!(answer["error"]["code"], "usage", "{answer}");
     let details = &answer["error"]["details"];
-    assert_eq!(*details, json!({"argument": "--client-secret"}), "{answer}");
+    assert_eq!(*details, json!({"argument": "--app-secret"}), "{answer}");
 }
 
 /// A front that is given the public half of one more key to check by takes it: it starts by none that it cannot read.

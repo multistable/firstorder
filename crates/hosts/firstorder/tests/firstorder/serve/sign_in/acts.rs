@@ -236,7 +236,7 @@ async fn what_somebody_else_paused_is_resumed_from_a_page_and_refused_to_a_lapto
 /// Scenario: Grace, the first admin of `acme`, is signed in from a browser, and a laptop's token of hers is kept. From a page she creates the card 1, and asks why it waits; and her laptop asks the same. No engine runs beside the program.
 ///
 /// Expected behavior:
-/// - both are 200, and answer the same: that no engine is running, `stood_still`.
+/// - both are 200, and answer the same but for `now`, the time of each: that no engine is running, `stood_still`.
 #[tokio::test]
 async fn a_person_at_a_page_is_told_why_a_card_waits_as_their_laptop_is() {
     let cell = Cell::of("told why at a page").await;
@@ -246,15 +246,17 @@ async fn a_person_at_a_page_is_told_why_a_card_waits_as_their_laptop_is() {
     let one = card(CARD, "main", &[]);
     let created = sends(&mut browser, &cell, "1", &cards_of("acme"), &one);
 
-    let at_a_page = browser.sends(&cell, "GET", &to("why"), &[OURS], "").json();
+    let mut at_a_page = browser.sends(&cell, "GET", &to("why"), &[OURS], "").json();
     let shown = by(&laptop, None);
-    let by_laptop = http(cell.listen, "GET", &to("why"), &pairs(&shown), "");
+    let mut by_laptop = http(cell.listen, "GET", &to("why"), &pairs(&shown), "");
     cell.told().await;
+    let times = [&mut at_a_page, &mut by_laptop].map(|(_, told)| told["result"]["now"].take());
 
     assert_eq!(created.status(), 200, "{}", created.0);
     assert_eq!(at_a_page.0, 200, "{at_a_page:?}");
     assert_eq!(at_a_page.1["result"]["code"], "stood_still");
     assert_eq!(at_a_page, by_laptop);
+    assert!(times.iter().all(Value::is_string), "{times:?}");
 }
 
 /// Has `browser` ask `cell` for the cards of `acme`, for its feed and for its settings, and send what would create a card with a body that is no JSON, each in six ways that no page of the program's own does; and returns what each is answered. The six are the site `cross-site`, and the site `same-site`, each beside the program's own address; another address alone; neither a site nor an address; and the site `same-origin`, and the program's own address, each said twice. The site `none`, which a browser says of an address that its person types, is judged in the crate `http`'s `browser.rs`.

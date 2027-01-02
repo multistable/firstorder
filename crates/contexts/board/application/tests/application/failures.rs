@@ -53,13 +53,14 @@ async fn a_connection_lost_as_the_unit_finishes_is_busy_and_the_key_keeps_the_co
 /// Scenario: each failure of the store is asked for its code, each that holds a sentence with a sentence of a marked word.
 ///
 /// Expected behavior:
-/// - the codes are those that this test writes out, one for the store's two ways to be busy and one for whatever does not read, and none holds the marked word.
+/// - the codes are those that this test writes out, one for the three ways to be busy and one for whatever does not read, and none holds the marked word.
 #[test]
 fn a_failure_is_told_by_a_word_of_the_programs_own() {
     let said = || "Zebuwords.".to_owned();
     let failures = [
         Failure::Busy(Busy::NotGiven),
         Failure::Busy(Busy::NumberTaken),
+        Failure::Busy(Busy::Overtaken),
         Failure::Lost,
         Failure::Raced,
         Failure::Misused("Zebuwords."),
@@ -79,6 +80,7 @@ fn a_failure_is_told_by_a_word_of_the_programs_own() {
     assert_eq!(
         codes,
         [
+            "board_busy",
             "board_busy",
             "board_busy",
             "board_lost",

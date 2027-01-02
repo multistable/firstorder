@@ -9,11 +9,11 @@ use wire::access::{Kind, OrganisationId};
 use wire::flow::{RunnerBuild, RunnerId, RunnerVersion};
 use wire::object::Id;
 
-pub(crate) use claim::silent;
 pub use claim::{
     ClaimedAttempt, GoneAttempt, JudgedClaim, LAPSES_AFTER_MINUTES, Listing, SILENT_AFTER_MINUTES,
     free_slots, judge_claim, lapses_at,
 };
+pub(crate) use claim::{silent, silent_at};
 pub use pause::Pause;
 pub use queue::{Queued, claim_order};
 

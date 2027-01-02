@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The commands of organisations as the command line reads their words, the file of `migrate`'s organisations and the database's address, and what they answer. The work itself is held by the built program's tests, in `crates/hosts/firstorder/`, which reach a database.
+//! The commands of organisations as the command line reads their words, the file of `migrate`'s organisations and the database's address, and what they answer. The work itself is held by the built program's tests, in `crates/hosts/firstorder/`, which reach a database. `org show`, which a server answers, has a file of its own.
 
 mod automation;
 mod invite;
+mod state {
+    mod show;
+}
 
 use std::cell::RefCell;
 

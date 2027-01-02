@@ -3,7 +3,7 @@
 //!
 //! It is the one endpoint that a credential opens whose path names no organisation: [`Endpoint::names_its_organisation`] says so, and whatever walks the table asks that.
 
-use super::table::{
+use crate::endpoints::table::{
     Address, Answers, Asks, Endpoint, Method, PEOPLE_AND_AUTOMATIONS, Shape, Takes,
 };
 
@@ -14,7 +14,7 @@ pub const CALLER_AT: Address = Address {
 };
 
 /// The rows of the caller's endpoints: the read of who they are.
-pub(super) const ROWS: &[Endpoint] = &[Endpoint {
+pub(in crate::endpoints) const ROWS: &[Endpoint] = &[Endpoint {
     collection: "caller",
     act: "read",
     address: CALLER_AT,

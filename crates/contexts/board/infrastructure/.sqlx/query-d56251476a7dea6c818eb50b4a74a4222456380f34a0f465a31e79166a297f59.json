@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (SELECT seq FROM events WHERE org = $1 AND kind = 'turn.started'\n                ORDER BY seq LIMIT 1) IS NOT NULL AS \"begun!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "begun!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d56251476a7dea6c818eb50b4a74a4222456380f34a0f465a31e79166a297f59"
+}

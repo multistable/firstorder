@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The transport over HTTP: each call made once to the endpoint that it names, of the organisation that the caller's token names, or to the address of the server's readiness, with that token and the command's key in their headers, a command and the read of a card under the token of a turn's attempt to that turn's own endpoints, and in its query the revision that a command expects, where a page of the feed or of the list of asks begins and of which card it is, what narrows a list of cards and which page of it is read, or which page of the repositories is, as `wire::endpoints` publishes them.
+//! The transport over HTTP: each call made once to the endpoint that it names, of the organisation that the caller's token names, or to the address of the server's readiness, with that token and the command's key in their headers, a command and the read of a card under the token of a turn's attempt to that turn's own endpoints, and in its query the revision that a command expects, where a page of the feed or of the list of asks begins and of which card it is, what narrows a list of cards and which page of it is read, or which page of the repositories or of the tokens is, as `wire::endpoints` publishes them.
 
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -12,7 +12,8 @@ use wire::endpoints::{
     AFTER, ASKS_AT, Address, CALLER_AT, CARD_AT, CARDS_AT, CLAIM_AT, COMMAND_AT, CREATE_AT, END_AT,
     EXPECT, FEED_AT, KEY, LONGEST_ANSWER, Method, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE,
     OF_TAG, OF_TYPE, PAGE_LIMIT, POLICY_AT, REGISTER_AT, REPORT_AT, REPOSITORIES_AT, REPOSITORY_AT,
-    RETIRE_AT, RETURN_AT, TOKEN, TURN_CARD_AT, TURN_COMMAND_AT, WHY_AT, written_holder,
+    RETIRE_AT, RETURN_AT, STATE_AT, TOKEN, TOKEN_AT, TOKENS_AT, TURN_CARD_AT, TURN_COMMAND_AT,
+    WHY_AT, written_holder,
 };
 use wire::flow::{AttemptRef, TurnNumber};
 use wire::object::Id;
@@ -122,6 +123,7 @@ impl Transport for Http {
                 .header("content-type", "application/json")
                 .header(TOKEN, &token)
                 .send(&body[..]),
+            Method::Delete => agent.delete(&url).header(TOKEN, &token).call(),
         };
         let bound = self.bound().unwrap_or_default();
         let response = answered.map_err(|error| Box::new(unheard(&error, call, server, bound)))?;
@@ -183,6 +185,7 @@ fn sent<'a>(server: &Server, call: &Call<'a>) -> Result<Sent<'a>, Box<Stop>> {
         }
         Call::Feed { after, card } => of_a_list(server, FEED_AT, &asked(after, card, None)),
         Call::Policy => (POLICY_AT.method, of(server, POLICY_AT), None, Vec::new()),
+        Call::State => (STATE_AT.method, of(server, STATE_AT), None, Vec::new()),
         Call::Ready => (Method::Get, Readiness::PATH.to_owned(), None, Vec::new()),
         Call::Caller => (CALLER_AT.method, of(server, CALLER_AT), None, Vec::new()),
         Call::Repositories { after, limit } => {
@@ -192,6 +195,11 @@ fn sent<'a>(server: &Server, call: &Call<'a>) -> Result<Sent<'a>, Box<Stop>> {
             let repository = segment(repository.as_str());
             let path = of(server, REPOSITORY_AT).replace("{repository}", &repository);
             (REPOSITORY_AT.method, path, None, Vec::new())
+        }
+        Call::Tokens { after, limit } => of_a_list(server, TOKENS_AT, &paged(after, limit)),
+        Call::EndToken { token } => {
+            let path = of(server, TOKEN_AT).replace("{token}", &segment(&token.to_string()));
+            (TOKEN_AT.method, path, None, Vec::new())
         }
         Call::Register { pool, call } => of_a_pool(server, REGISTER_AT, pool, json(call)?),
         Call::Claim { pool, call } => of_a_pool(server, CLAIM_AT, pool, json(call)?),
@@ -296,12 +304,10 @@ fn asked(after: Option<Seq>, card: Option<CardId>, limit: Option<usize>) -> Stri
     ])
 }
 
-/// Returns the query of a read of a list of objects, whose page begins after the object `after` and holds `limit` of them at the most.
-fn paged(after: Option<&Id>, limit: usize) -> String {
-    query([
-        (AFTER, after.map(|after| after.as_str().to_owned())),
-        (PAGE_LIMIT, Some(limit.to_string())),
-    ])
+/// Returns the query of a read of a list in the order of its ids, whose page begins after the one whose id is `after` and holds `limit` of them at the most.
+fn paged(after: Option<impl ToString>, limit: usize) -> String {
+    let after = after.map(|after| after.to_string());
+    query([(AFTER, after), (PAGE_LIMIT, Some(limit.to_string()))])
 }
 
 /// Returns the query of a read of the list of cards that `filter` narrows, whose page begins after the card that the line `after` created and holds `limit` cards at the most.
