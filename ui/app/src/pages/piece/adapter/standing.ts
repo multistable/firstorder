@@ -103,13 +103,33 @@ function answeredOf({ card: { closed }, lines }: PieceRead): Standing | undefine
 }
 
 /**
- * Returns where a piece stands: by the server's own code for it, and by no second rule. Four of the codes have a
- * signed board, each where the rest of what the board says is known. Of every other piece the page says the
- * server's sentence as it comes, or none where the server would not say where the piece stands.
+ * Returns whether the ask that the page draws is the very one that the server's sentence is about. Of a card that
+ * waits for an answer that is the ask which was put first, whatever it asks, and never one of words that are held,
+ * since the server tells of the card as if no such ask were there. Of one that waits for a yes it is the brief's.
  */
-export function standingOf(read: PieceRead): Standing {
+function isOfThis({ why, asks }: PieceRead, drawn: Asking | undefined): boolean {
+  switch (why?.code ?? "") {
+    case "asked" satisfies KnownStateCode:
+      return (
+        drawn !== undefined &&
+        asks.find(({ kind }) => kind !== ("held" satisfies KnownAskKind))?.ask === drawn.ask
+      );
+    case "awaits_yes" satisfies KnownStateCode:
+      return drawn?.kind === "brief";
+    default:
+      return false;
+  }
+}
+
+/**
+ * Returns where a piece stands: by the server's own code for it, and by no second rule. Six of the codes have a
+ * signed board, each where the rest of what the board says is known. Two of these are about an ask, and where the
+ * page draws that ask nothing is said beside it, as on their boards. Of every other piece the page says the server's
+ * sentence as it comes, or none where the server would not say where the piece stands.
+ */
+export function standingOf(read: PieceRead, drawn: Asking | undefined): Standing {
   const { card, why, reader } = read;
-  const said: Standing = { kind: "said", says: why?.says };
+  const said: Standing = { kind: "said", says: isOfThis(read, drawn) ? undefined : why?.says };
   switch (why?.code ?? "") {
     case "paused" satisfies KnownStateCode:
       return pausedOf(read) ?? said;

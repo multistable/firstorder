@@ -7,7 +7,14 @@
 // to the sign-in. A page is one person's in one organisation: each says to the others of its browser whose it
 // is, and one that finds another reader than its own is over, and a new page is opened in its place.
 import type { RefusalDrawn } from "firstorder-kit/refusal";
-import { useSyncExternalStore } from "react";
+import {
+  type ComponentType,
+  createElement,
+  type ReactElement,
+  useReducer,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import type { FramePort } from "./port.ts";
 
@@ -322,4 +329,27 @@ export function useAgain<Facts extends object>(again: Again<Facts>): Facts & Kep
       ? {}
       : { inForce: { kind: "out-of-reach", read: away.read, tryAgain: again.now } }),
   };
+}
+
+/** What a page that is kept right is made of: what reads it for one reader, which is to call `another` once it finds that the page has another; and how it is drawn. */
+interface Made<Facts extends object> {
+  readonly reads: (another: () => void) => Again<Facts>;
+  readonly page: ComponentType<{ readonly port: Facts & Kept }>;
+}
+
+/** The page of one reader, with what was last read of it. */
+function Open<Facts extends object>({
+  reads,
+  page,
+  another,
+}: Made<Facts> & { readonly another: () => void }): ReactElement {
+  const [again] = useState(() => reads(another));
+  const port = useAgain(again);
+  return createElement(page, { port });
+}
+
+/** A page of whoever is signed in, kept right for as long as it is drawn. Once that is another than it was, a new page stands in its place, which has nothing of the last: what waited for a reading, what was refused, each key that was kept, what stood open, and the focus. */
+export function ForEachReader<Facts extends object>({ reads, page }: Made<Facts>): ReactElement {
+  const [reader, another] = useReducer((before: number) => before + 1, 1);
+  return createElement(Open<Facts>, { key: reader, reads, page, another });
 }

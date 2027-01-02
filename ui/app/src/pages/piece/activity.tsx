@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import { turns } from "../../shell/holding.tsx";
 import { withKeys } from "../../shell/keys.ts";
 import { listed } from "../../shell/when.ts";
-import type { Drawn } from "./drawn.ts";
+import { brings, type Drawn, focusOf } from "./drawn.ts";
 import { Entered } from "./entry.tsx";
 import { withNow } from "./working/now.ts";
 
@@ -20,8 +20,8 @@ export function Activity({ port, width, holding }: Drawn): ReactNode {
   const { piece, now, zone } = port;
   const { earlier } = holding.held;
   const all = withNow(piece.activity, piece.standing);
-  const last = all.slice(-LAST[width]);
-  const entries = earlier ? all : last;
+  const entries = earlier ? all : all.slice(-LAST[width]);
+  const isCut = entries.length < all.length;
   const instants = listed(
     entries.map((entry) => ("at" in entry ? entry.at : undefined)),
     now,
@@ -29,14 +29,17 @@ export function Activity({ port, width, holding }: Drawn): ReactNode {
   );
   return all.length === 0 ? null : (
     <div className="col">
-      {piece.earlier || entries.length < all.length ? (
+      {piece.earlier || isCut ? (
         <p className="now">
-          <LinkPress textStyle="s" onPress={turns(holding, { earlier: true })}>
+          <LinkPress
+            textStyle="s"
+            onPress={turns(holding, { earlier: true, ...(isCut ? brings("earlier") : {}) })}
+          >
             earlier
           </LinkPress>
         </p>
       ) : null}
-      <Trace broughtIn={entries.length > last.length}>
+      <Trace follows={focusOf(holding.held, "earlier")}>
         {withKeys(entries).map(([key, entry], at) => (
           <Entered key={key} entry={entry} at={instants[at]} zone={zone} />
         ))}

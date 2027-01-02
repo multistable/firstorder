@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // What each part of a piece's page is drawn from: the port, the page's width and what the page holds.
-import type { Width } from "firstorder-kit/text";
+import { bringing, type Follows, type Width } from "firstorder-kit/text";
 
 import type { Holding } from "../../shell/holding.tsx";
 import type { Answer } from "../../shell/port.ts";
@@ -8,6 +8,12 @@ import type { Asking, Piece, PiecePort } from "./port.ts";
 
 /** A part takes the size of its buttons at each width with the rest of what it is drawn from. */
 export { BUTTONS } from "../../shell/fit.ts";
+
+/** What the reader had the page bring in last, by a press or by the address that they opened, and what gives that the focus, once: a page that is read again gives it to nothing. */
+interface Brought {
+  readonly what: "ask" | "brief" | "earlier";
+  readonly follows: Follows;
+}
 
 /** What the page holds: what stands open, and what the reader wrote and has not sent. */
 export interface Held {
@@ -25,9 +31,10 @@ export interface Held {
   readonly words: string;
   /** Why it is closed. */
   readonly why: string;
+  readonly brought?: Brought;
 }
 
-/** What the page holds at first. */
+/** What the page holds at first, where nobody asked for anything of it. */
 export const AT_FIRST: Held = {
   menu: false,
   brief: false,
@@ -37,6 +44,21 @@ export const AT_FIRST: Held = {
   words: "",
   why: "",
 };
+
+/** Returns what the page is to hold as the reader has it bring in something, which then takes the focus. */
+export function brings(what: Brought["what"]): Pick<Held, "brought"> {
+  return { brought: { what, follows: bringing() } };
+}
+
+/** Returns what the page holds as it is opened, at the ask that its address names, where it names one that waits. */
+export function opening(): Held {
+  return { ...AT_FIRST, ...brings("ask") };
+}
+
+/** Returns what gives a part the focus, where it is what the reader had the page bring in last. */
+export function focusOf({ brought }: Held, what: Brought["what"]): Follows | undefined {
+  return brought?.what === what ? brought.follows : undefined;
+}
 
 /** Where on the page an act is taken. An ask has a place of its own, by its id: what became of its answer is never said of the ask that the next port brings. */
 export type ActPlace = "head" | "closing" | "comment" | `ask ${Asking["ask"]}`;

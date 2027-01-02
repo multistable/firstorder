@@ -144,6 +144,11 @@ test.for(PLACES)(
   },
 );
 
+/** Returns what a press leaves the page to hold of what it brought in, beside that this stands open. */
+function brings(what: string): object {
+  return { brought: { what, follows: expect.any(Function) as unknown } };
+}
+
 /**
  * A press that opens something on the page calls nothing.
  *
@@ -152,7 +157,8 @@ test.for(PLACES)(
  *
  * Expected behavior:
  * - none makes a call of the port;
- * - each changes what the page holds, and nothing else of it;
+ * - each changes what the page holds, and nothing else of it: the rest of the brief, and the earlier lines, come
+ *   with what gives them the focus;
  * - what opens or shuts the second step of Close says so, by the place where that step takes its act.
  */
 test("a press that opens something calls nothing", () => {
@@ -173,8 +179,8 @@ test("a press that opens something calls nothing", () => {
     [[{ menu: false }]],
     [[{ menu: false }], [{ closing: true }, "closing"]],
     [[{ closing: false }, "closing"]],
-    [[{ brief: true }]],
-    [[{ earlier: true }]],
+    [[{ brief: true, ...brings("brief") }]],
+    [[{ earlier: true, ...brings("earlier") }]],
     [[{ proof: true }]],
     [[{ proof: false }]],
   ]);

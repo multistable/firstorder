@@ -2,12 +2,13 @@
 // The work of a piece: what happened, line by line, and the box that a comment is written in.
 import { Side, Two } from "firstorder-kit/action";
 import { CommentBox } from "firstorder-kit/comment";
-import type { CSSProperties, ReactElement, ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { because, RefusedAt, takes, writes } from "../../shell/holding.tsx";
 import { Activity } from "./activity.tsx";
 import { BUTTONS, type Drawn, waits } from "./drawn.ts";
 import { help, unheld } from "./words.ts";
+import { withNow } from "./working/now.ts";
 
 /** Does nothing: Activity already stands, and no signed board draws what Trace opens. */
 function stay(): void {
@@ -58,14 +59,16 @@ function Writes({ port, width, holding }: Drawn): ReactNode {
   );
 }
 
-/** The work, and the comment's box beneath it. Its `style` says how it stands in the page, where that is laid out as one screen. */
+/** The work, and the comment's box beneath it; nothing where there is neither, as for a guest, who is told of nothing that happened. Its `style` says how it stands in the page, where that is laid out as one screen. */
 export function Work({
   port,
   width,
   holding,
   style,
-}: Drawn & { readonly style?: CSSProperties }): ReactElement {
-  return (
+}: Drawn & { readonly style?: CSSProperties }): ReactNode {
+  const { piece, acts } = port;
+  const happened = withNow(piece.activity, piece.standing);
+  return happened.length === 0 && !piece.traced && acts.comment === undefined ? null : (
     <section className="col" style={style} aria-label="The work">
       <Views port={port} width={width} holding={holding} />
       <Activity port={port} width={width} holding={holding} />

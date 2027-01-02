@@ -59,15 +59,20 @@ function facts({ owner, engineer, money }: Piece): readonly NamedFact[] {
   ];
 }
 
-/** What the page says of the piece beside its work. */
-export function PieceFacts({ port, width, holding }: Drawn): ReactElement {
-  const { standing } = port.piece;
-  const named = facts(port.piece);
-  return (
+/** What the page says of the piece beside its work, at a desk in a column of its own; nothing where there is nothing to say. */
+export function PieceFacts({ port, width, holding }: Drawn): ReactNode {
+  const { piece } = port;
+  const answer = piece.standing.kind === "answered" ? piece.standing.answer : undefined;
+  const named = facts(piece);
+  if (named.length === 0 && answer === undefined && proof(piece) === undefined) {
+    return null;
+  }
+  const says = (
     <>
       {named.length === 0 ? null : <NamedFacts width={width} facts={named} />}
-      {standing.kind === "answered" ? <Paragraph>{standing.answer}</Paragraph> : null}
+      {answer === undefined ? null : <Paragraph>{answer}</Paragraph>}
       <Proof port={port} width={width} holding={holding} />
     </>
   );
+  return width === "desk" ? <aside className="col">{says}</aside> : says;
 }

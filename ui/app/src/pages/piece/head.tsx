@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// The head of a piece's page: where the piece stands, its title, the acts that it takes there, and how
-// it stands where nothing waits for the reader.
+// The head of a piece's page: what holds the piece, its title, the acts that it takes there, and how it
+// stands, but where that is said by the very ask that the page draws beneath.
 import { Where } from "firstorder-kit/frame";
 import { Fact, Facts, Paragraph, Title } from "firstorder-kit/text";
 import type { CSSProperties, ReactElement, ReactNode } from "react";

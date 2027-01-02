@@ -8,12 +8,14 @@ body {
   margin: 0;
 }
 
-/* a page's body under the bar, and the grid of three that a desk lays it out in */
+/* a page's body under the bar, and the grid of three that a desk lays it out in; a word that is longer
+   than its line breaks there, which no board has, so that no page is wider than its window */
 .sheet {
   display: flex;
   flex-direction: column;
   gap: var(--space-24);
   padding: var(--space-24) var(--space-32) var(--space-48);
+  overflow-wrap: break-word;
 }
 [data-size="phone"] .sheet {
   gap: var(--space-16);

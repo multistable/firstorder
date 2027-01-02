@@ -92,7 +92,7 @@ const COUNTING: Entry = {
   says: "Counting Monday's and Tuesday's refunds both ways",
 };
 
-/** The agent asks the reader something. */
+/** The agent asks the reader something. The piece waits for that answer and for nothing else, so the page says no sentence beside it. */
 export const question: PiecePort = port("Tomás Reyes", "2026-12-10T14:20:00Z", {
   ...REFUNDS,
   money: { spend: 6, limit: 30 },
@@ -159,7 +159,7 @@ export const inLine: PiecePort = {
   },
 };
 
-/** The brief waits for the reader to accept it. */
+/** The brief waits for the reader to accept it, and the piece for that alone, so the page says no sentence beside it. */
 export const brief: PiecePort = port("Priya Lund", "2026-12-10T14:20:00Z", {
   key: "STO-21",
   title: "A dark theme for the account pages",

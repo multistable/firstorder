@@ -38,14 +38,17 @@ export function headActs(rows: readonly (readonly string[])[]): readonly string[
   return rows.find(([first = ""]) => first.includes("flex: none")) ?? [];
 }
 
-/** Opens the page at a desk as React runs it, and returns the page as it stands, and what gives it its next port. */
-export function open(port: PiecePort): Promise<Running<PiecePort, ReactElement>> {
+/** Opens the page at a desk as React runs it, where it holds this at first, and returns the page as it stands, and what gives it its next port. */
+export function open(
+  port: PiecePort,
+  first: Held = AT_FIRST,
+): Promise<Running<PiecePort, ReactElement>> {
   return running(
     (given) =>
       Body({
         port: given,
         width: "desk",
-        holding: useHolding<Held, ActPlace>(AT_FIRST),
+        holding: useHolding<Held, ActPlace>(first),
       }),
     port,
   );

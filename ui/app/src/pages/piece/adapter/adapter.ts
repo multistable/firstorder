@@ -36,15 +36,17 @@ function none(): Partial<Acts> {
  * one reader. A refusal of the card alone, as of one that is not there, is a fact of the page, and is drawn as the
  * server wrote it; any other ends the reading, and the page keeps what it has. Once nobody is signed in `leave` is
  * called, with the organisation whose page it was, where that was ever known. The page takes the acts that
- * `acting` gives.
+ * `acting` gives. The ask that the address names is looked for until it is found not to wait for the reader: one
+ * that comes to wait for them later comes as any.
  */
 export function pieceOf(
   credentials: Credentials,
-  { piece: key, ask: name }: At,
+  { piece: key, ask: named }: At,
   leave: (organisation: string | undefined) => void,
   acting: Acting = none,
 ): { readonly first: Facts; readonly calls: Omit<Calls<Facts>, "another"> } {
   const { first, reader, calls } = readFor<Facts>(credentials, leave, (_org, frame) => frame);
+  let name = named;
   return {
     first,
     calls: {
@@ -72,6 +74,7 @@ export function pieceOf(
         }
         const waiting = asksOf(read);
         const opened = openedAt(waiting, name);
+        name = opened?.ask;
         const ask = opened ?? waiting[0];
         const piece = pieceFrom(read, { asks: waiting[0], opened });
         const facts = { ...frame, piece, may: mayOf(read.card, ask), acts: acting(read, ask) };

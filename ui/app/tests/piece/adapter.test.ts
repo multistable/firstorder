@@ -41,8 +41,8 @@ const ASKED: Why = { code: "asked", says: "An ask on the card is open. It waits 
  * Expected behavior:
  * - who reads is asked first, then where the log stands, then the card by its key, and after it, by its id, why it
  *   waits, its open asks, its board and its lines;
- * - the port holds what they say of the piece, the server's own sentence of where it stands among it, and has
- *   nothing of its money, which nothing says;
+ * - the port holds what they say of the piece, and has nothing of its money, which nothing says, nor the server's
+ *   sentence, which is about the very question that the page draws;
  * - what happened is told in its order, without the brief, the withdrawn comment and the question that
  *   stands at the head of the page.
  */
@@ -96,7 +96,7 @@ test("a piece is read from its card, its lines and its reader", async () => {
     },
     owner: "Mira Okafor",
     engineer: "Jun Hale",
-    standing: { kind: "said", says: ASKED.says },
+    standing: { kind: "said", says: undefined },
     asks: {
       kind: "question",
       ask: "k-2",

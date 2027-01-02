@@ -20,7 +20,8 @@ export function pieceFrom(
   { asks, opened }: Readonly<Record<"asks" | "opened", Asking | undefined>>,
 ): Piece {
   const { card, board, names } = read;
-  const standing = standingOf(read);
+  const ask = opened ?? asks;
+  const standing = standingOf(read, ask);
   return {
     key: card.key,
     title: card.title,
@@ -31,7 +32,7 @@ export function pieceFrom(
     standing,
     asks,
     opened,
-    activity: activityOf({ read, standing, ask: opened ?? asks }),
+    activity: activityOf({ read, standing, ask }),
     earlier: false,
     traced: false,
     checks: card.checks.map(({ set }) => ({

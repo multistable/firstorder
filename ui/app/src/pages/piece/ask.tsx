@@ -19,7 +19,7 @@ import {
 } from "../../shell/holding.tsx";
 import type { Answer, Done } from "../../shell/port.ts";
 import { between } from "../../shell/when.ts";
-import { type ActPlace, askOf, BUTTONS, type Drawn, where } from "./drawn.ts";
+import { type ActPlace, askOf, BUTTONS, type Drawn, focusOf, where } from "./drawn.ts";
 import type { Acts } from "./port.ts";
 import { unheld } from "./words.ts";
 
@@ -87,7 +87,7 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
   }
 }
 
-/** What waits for the reader, where something does. The words of the ask that the page was opened at take the focus as they come, and nothing else is done of it. */
+/** What waits for the reader, where something does. The words of the ask that the page was opened at take the focus as they come, once, and nothing else is done of it. */
 export function Waits(drawn: Drawn): ReactNode {
   const { port, width, holding } = drawn;
   const waits = waiting(drawn);
@@ -100,7 +100,7 @@ export function Waits(drawn: Drawn): ReactNode {
         says={waits.says}
         refused={refusedAt(holding, waits.at)}
         over={isOver(holding, waits.at, port)}
-        broughtIn={port.piece.opened !== undefined}
+        follows={port.piece.opened === undefined ? undefined : focusOf(holding.held, "ask")}
       >
         {waits.answers.length === 0 ? null : (
           <Answers

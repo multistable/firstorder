@@ -146,7 +146,7 @@ export type Standing =
       /** Where its agent keeps one. */
       readonly checklist: Checklist | undefined;
     }
-  /** As the server says it, in its own sentence, or in none where the server gives none: that of a piece which stands as no signed board draws. */
+  /** As the server says it, in its own sentence: that of a piece which stands as no signed board draws. In none where the server gives none, and where the sentence is about the very ask that the page draws, whose signed boards have nothing beside it. */
   | { readonly kind: "said"; readonly says: string | undefined }
   /** It waits for its work to begin. */
   | { readonly kind: "waiting" }
