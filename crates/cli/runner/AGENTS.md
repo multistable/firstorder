@@ -1,6 +1,6 @@
 The runner of a pool: it claims attempts, starts each that it can where its pool runs turns, and hands back what it cannot run.
 
-The crate `runner/`, the package `firstorder-runner`, of the row `cli`, whose [hub](../AGENTS.md) its rules join. The runner calls `serve` over HTTP, with its pool's token. No command runs a runner or makes a pool.
+The crate `runner/`, the package `firstorder-runner`, of the row `cli`, whose [hub](../AGENTS.md) its rules join. The runner calls `serve` over HTTP, with its pool's token. `pool run` runs one; no command makes a pool.
 
 ## Rules
 

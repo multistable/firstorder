@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The files that the keys of the program's two parts are read from: what others than its owner may do with each, and how one that is not read, or that holds no key, is refused. Which file is read, by what it is, by who owns it and by its rights, [`Others::read`] says, as it does of every such file of the program's. A refusal says nothing of what a file holds.
+//! The files that the keys of the program's two parts, and of a pool's runner (of a pool), are read from: what others than its owner may do with each, and how one that is not read, or that holds no key, is refused. Which file is read, by what it is, by who owns it and by its rights, [`Others::read`] says, as it does of every such file of the program's. A refusal says nothing of what a file holds.
 
 use std::path::Path;
 
@@ -11,10 +11,6 @@ use crate::machine::private::{Others, Unfit, Unread, refused, unread};
 
 #[cfg(test)]
 mod tests;
-
-/// The command that writes the public half of the key in `signing-key.pem` to a file, whole, as the fix that asks for one gives it. It prints nothing, and writes over no file that stands, as [`MAKES_SIGNING_KEY`] says of itself; and its file is one that its owner alone may write, whatever its reader's umask.
-const WRITES_CHECKING_KEY: &str =
-    "(umask 022; set -C; openssl pkey -in signing-key.pem -pubout > checking-key.pem)";
 
 /// Which of the program's two parts signs with a key, each by a flag of its own and in a file of its own name, so that neither is taken for the other's.
 #[derive(Clone, Copy)]
@@ -59,13 +55,44 @@ impl Signer {
     }
 }
 
+/// Who checks signatures by a public half that a file holds, each by a flag of its own and of another key.
+#[derive(Clone, Copy)]
+pub(super) enum Checker {
+    /// The front, which takes the attempt tokens of one key more than its own.
+    Front,
+    /// A pool's runner (of a pool), which starts no work order that the engine's key did not sign.
+    Runner,
+}
+
+impl Checker {
+    /// Returns the flag that names the file of the public half.
+    const fn flag(self) -> &'static str {
+        match self {
+            Self::Front => "--checking-key",
+            Self::Runner => "--order-key",
+        }
+    }
+
+    /// Returns what to do about a file that holds no public half: the whole command that writes one, and what its folder is to hold. The command prints nothing, and writes over no file that stands, as [`MAKES_SIGNING_KEY`] says of itself; and its file is one that its owner alone may write, whatever its reader's umask.
+    const fn writes(self) -> &'static str {
+        match self {
+            Self::Front => {
+                "Write one from the key's own file, as `(umask 022; set -C; openssl pkey -in signing-key.pem -pubout > checking-key.pem)` does in a folder that holds `signing-key.pem` and no `checking-key.pem`, and give what it writes."
+            }
+            Self::Runner => {
+                "Write one from the file of the key that the engine signs work orders with, as `(umask 022; set -C; openssl pkey -in order-signing-key.pem -pubout > order-key.pem)` does in a folder that holds `order-signing-key.pem` and no `order-key.pem`, where that key is kept, and give what it writes."
+            }
+        }
+    }
+}
+
 /// Which half of a key a file holds, as the flag that names the file says.
 #[derive(Clone, Copy)]
 pub(super) enum Half {
     /// The private one, of the key that the part signs with.
     Private(Signer),
-    /// The public one, of a key that signs nothing.
-    Public,
+    /// The public one, by which this checks what the key signed elsewhere.
+    Public(Checker),
 }
 
 impl Half {
@@ -73,7 +100,7 @@ impl Half {
     const fn flag(self) -> &'static str {
         match self {
             Self::Private(signer) => signer.flag(),
-            Self::Public => "--checking-key",
+            Self::Public(checker) => checker.flag(),
         }
     }
 
@@ -81,7 +108,7 @@ impl Half {
     const fn others(self) -> Others {
         match self {
             Self::Private(_) => Others::Nothing,
-            Self::Public => Others::Read,
+            Self::Public(_) => Others::Read,
         }
     }
 
@@ -115,7 +142,7 @@ impl Half {
                 signer.file(),
                 signer.makes()
             ),
-            (Self::Public, Unfit::Anothers) => "The user who runs this program has to own the file, or root, since whoever owns it says which key it holds. As the user who runs this program, copy it to a new file, once you know that it holds the right key, and give the copy; or, where the file is mounted, have it mounted as root's.".to_owned(),
+            (Self::Public(_), Unfit::Anothers) => "The user who runs this program has to own the file, or root, since whoever owns it says which key it holds. As the user who runs this program, copy it to a new file, once you know that it holds the right key, and give the copy; or, where the file is mounted, have it mounted as root's.".to_owned(),
             (Self::Private(signer), Unfit::Shared) => format!(
                 "Let its owner alone read it, as `chmod 600 {shown}`; then, where others may have read it, {}.",
                 another(signer)
@@ -124,7 +151,7 @@ impl Half {
                 "As root, let one group alone read it, as `chmod 440 {shown}`, with the user who runs this program in that group, or have it mounted so; then, where others may have read it, {}.",
                 another(signer)
             ),
-            (Self::Public, Unfit::Shared | Unfit::SharedByRoot) => {
+            (Self::Public(_), Unfit::Shared | Unfit::SharedByRoot) => {
                 format!("Let its owner alone write it, as `chmod 644 {shown}`.")
             }
         };
@@ -144,13 +171,11 @@ impl Half {
                     signer.makes()
                 ),
             ),
-            Self::Public => refused(
+            Self::Public(checker) => refused(
                 self.flag(),
                 path,
                 "holds no public key of P-256 in PEM",
-                &format!(
-                    "Write one from the key's own file, as `{WRITES_CHECKING_KEY}` does in a folder that holds `signing-key.pem` and no `checking-key.pem`, and give what it writes."
-                ),
+                checker.writes(),
             ),
         }
     }

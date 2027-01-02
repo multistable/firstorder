@@ -38,10 +38,10 @@ use crate::serve::{LOCAL, beating, engine_of, fresh, local};
 use crate::served_engine::held;
 
 /// The pool whose runner calls here.
-const POOL: &str = "main";
+pub(super) const POOL: &str = "main";
 
 /// Returns the runner `id` of `local`'s pool `pool`, of the build `build`, each of whose `claim`s waits for a second at most, and which was given no key to check its work orders by.
-fn runner_of(id: &str, build: &str, pool: &str) -> Runner {
+pub(super) fn runner_of(id: &str, build: &str, pool: &str) -> Runner {
     Runner {
         id: id.parse().unwrap(),
         version: "1.2.3".parse().unwrap(),
@@ -57,7 +57,8 @@ fn runner_of(id: &str, build: &str, pool: &str) -> Runner {
 
 /// Returns the program at `address`, called for `local`'s pool `pool` with `token`.
 fn program(address: &str, token: &str, pool: &str) -> ProgramOverHttp {
-    let server = Server::given(address, token.to_owned(), "the pool's file").unwrap();
+    let file = "the pool's file";
+    let server = Server::given((address, file), (token.to_owned(), file)).unwrap();
     ProgramOverHttp::new(server, pool.parse().unwrap())
 }
 

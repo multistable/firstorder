@@ -32,7 +32,7 @@ use crate::running::{Running, WAIT, ended, program};
 use crate::schema::admitted;
 use crate::unreached::NOWHERE;
 
-pub(crate) use keys::{engine, front, signing_key};
+pub(crate) use keys::{engine, front, order_signing_key, signing_key};
 
 /// The schema of `serve`, as the repository holds it.
 pub(crate) const SCHEMA: &str = include_str!("../../../../../contracts/serve.json");

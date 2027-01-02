@@ -359,7 +359,16 @@ async fn an_up_whose_address_did_not_go_out_ends_before_it_serves() {
     };
     let listened: SocketAddr = match first {
         Saying::Listening { address, whom: _ } => address.parse().unwrap(),
-        Saying::Beating | Saying::StandingBy | Saying::Step(_) | Saying::Opens(_) => {
+        Saying::Beating
+        | Saying::StandingBy
+        | Saying::Step(_)
+        | Saying::Opens(_)
+        | Saying::Registered {
+            organisation: _,
+            pool: _,
+            namespace: _,
+            runner: _,
+        } => {
             panic!("it says another thing than where it listens: {first:?}")
         }
     };

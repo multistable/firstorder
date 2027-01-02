@@ -6,6 +6,8 @@ use std::net::SocketAddr;
 
 use pg::TestDatabase;
 use serde_json::{Value, json};
+use wire::AttemptText;
+use wire::flow::SignedOrder;
 
 use super::credentials::held;
 use super::{Folder, empty};
@@ -61,6 +63,39 @@ async fn the_token_of_a_claim_of_ups_opens_the_read_of_its_card_there() {
     assert_eq!(named, (&json!(CARD), &json!("Export the log")), "{answer}");
     assert_eq!(refused.0, 401, "{refused:?}");
     assert_eq!(refused.1["error"]["code"], "not_signed_in", "{refused:?}");
+}
+
+/// The two keys that `up` draws are two: the one that its engine signs a work order by is not the one that its front signs the attempt's token by, so that neither part is believed for the other.
+///
+/// Scenario: `ada` runs `up` on an empty test database. A pool `main` and its live token are kept there by hand, and she creates a card, for which the engine that runs there offers a turn by itself. A runner registers and claims it over HTTP.
+///
+/// Expected behavior:
+/// - the claim is of that card, its order is signed, and its token reads as an attempt's;
+/// - the key that the signed order names is not the one that the token names.
+#[tokio::test]
+async fn up_signs_a_work_order_and_an_attempts_token_by_two_keys() {
+    let (test, folder) = (empty().await, Folder::repository("two-keys"));
+    let mut command = folder.up("ada");
+    test.hand_to(&mut command, VARIABLE);
+    let (running, listen) = started(&mut command);
+    let bound = local(&test);
+    pool(&bound, "main").await;
+    let pools = token(&bound, LOCAL, "main", 1).await;
+    let ada = held(&folder).first.token;
+    let created = create(listen, &ada, "create-1", CARD, "main", "Export the log");
+    assert_eq!(created.0, 200, "{created:?}");
+
+    let claim = claimed(listen, LOCAL, &pools);
+    drop(running);
+    test.remove().await.unwrap();
+
+    assert_eq!(claim["card"], CARD, "{claim}");
+    let (order, _) = serde_json::from_value::<SignedOrder>(claim["signed_order"].clone())
+        .unwrap()
+        .signed_by()
+        .unwrap();
+    let (token, _) = AttemptText::read(claim["attempt_token"].as_str().unwrap()).unwrap();
+    assert_ne!(order, token.key);
 }
 
 /// A turn runs the card commands of the program's, and the board writes what they change as the turn's: the whole way, from the line to the card, by the token that a claim handed. It reads its own card by `card show`, as a person does. A line that names another card is refused.

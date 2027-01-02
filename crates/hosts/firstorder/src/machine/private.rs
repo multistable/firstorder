@@ -101,6 +101,13 @@ impl Others {
     }
 }
 
+/// Returns `text`, what the file of a secret holds, without the end of its last line, where it has one, which an editor or a shell writes and nobody sees: one line feed, with the carriage return before it where there is one, and no more.
+pub(crate) fn line(text: &str) -> &str {
+    text.strip_suffix("\r\n")
+        .or_else(|| text.strip_suffix('\n'))
+        .unwrap_or(text)
+}
+
 /// Refuses what `flag` gives, by which no file could be read, for the system's `error`. It names the flag, and never says what it gives, which may be `text`, such as `a key`, given in its file's place.
 pub(crate) fn unread(flag: &str, text: &str, error: &io::Error) -> Box<Refused> {
     Refused::usage(

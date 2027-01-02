@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-# The sessions' namespace: where the pool's runner is to make a Job for each attempt, and where
-# nothing else of the chart runs. The cluster refuses a pod in it that is not under the `restricted`
+# The sessions' namespace: where the pool's runner makes a Job for each attempt, and where nothing
+# else of the chart runs. The cluster refuses a pod in it that is not under the `restricted`
 # profile of its pod standards, as the version named here has it, so that an upgrade of the cluster
 # changes nothing of what is refused.
 {{- $sessions := dict "root" . "part" "sessions" }}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The keys that the front signs attempt tokens with and checks them by, and the key that the engine signs work orders with, held in the program itself: read from the files that a line of `serve` names, or, for `up`, drawn as it starts. Each is a key of ECDSA over P-256. A private half leaves this module in no answer, no refusal and no log line. Which files are read, and how each other is refused, is in `files`.
+//! The keys that the front signs attempt tokens with and checks them by, the key that the engine signs work orders with, and the public half by which a runner (of a pool) checks those, held in the program itself: read from the files that a line of `serve` or of `pool run` names, or, for `up`, drawn as it starts. Each is a key of ECDSA over P-256. A private half leaves this module in no answer, no refusal and no log line. Which files are read, and how each other is refused, is in `files`.
 
 mod files;
 
@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use cli::Refused;
 use ring::agreement::{self, ECDH_P256, EphemeralPrivateKey, agree_ephemeral};
 use ring::rand::SystemRandom;
@@ -22,8 +22,8 @@ use rustls_pki_types::{PrivatePkcs8KeyDer, SubjectPublicKeyInfoDer};
 use sha2::{Digest, Sha256};
 use wire::access::{KeyId, KnownKeys, Signature, Signatures, Unsigned};
 
-use files::Half;
 pub(super) use files::Signer;
+use files::{Checker, Half};
 
 #[cfg(test)]
 pub(super) mod tests;
@@ -58,7 +58,8 @@ impl Keys {
     /// `usage` where a file is not read, as [`Half::read`] says, or holds no such key.
     pub(super) fn read(signing: &Path, checking: Option<&Path>) -> Result<Self, Box<Refused>> {
         Self::private(Signer::Front, signing, || {
-            checking.map(PublicHalf::read).transpose()
+            let checking = checking.map(|path| PublicHalf::read(Checker::Front, path));
+            checking.transpose()
         })
     }
 
@@ -157,6 +158,17 @@ impl Debug for Keys {
     }
 }
 
+/// Reads the public half of the key that an engine signs its work orders with from the file `path`, which `pool run` names by `--order-key`: what the pool's runner checks each order by before it starts one, and its text, as PEM, which each session is given to check its own by again. The text is written from the key, and is not the file's own, so that nothing else that the file holds, a private half after the public one above all, is given to a session.
+///
+/// # Errors
+///
+/// `usage` where the file is not read, as [`Half::read`] says, or holds no public key of P-256.
+pub(crate) fn order_key(path: &Path) -> Result<(Arc<dyn KnownKeys>, String), Box<Refused>> {
+    let half = PublicHalf::read(Checker::Runner, path)?;
+    let text = half.written();
+    Ok((Arc::new(half), text))
+}
+
 /// The public half of a key, with the id that it gives the key: the one way in which this program checks a signature, for whoever holds no more of the key.
 struct PublicHalf {
     /// The key's id.
@@ -166,18 +178,27 @@ struct PublicHalf {
 }
 
 impl PublicHalf {
-    /// Reads the public key of the file `path`, in PEM.
+    /// Reads the public key of the file `path`, in PEM, for `checker`.
     ///
     /// # Errors
     ///
     /// `usage` where the file is not read, as [`Half::read`] says, or holds no public key of P-256.
-    fn read(path: &Path) -> Result<Self, Box<Refused>> {
-        let held = Half::Public.read(path)?;
+    fn read(checker: Checker, path: &Path) -> Result<Self, Box<Refused>> {
+        let half = Half::Public(checker);
+        let held = half.read(path)?;
         SubjectPublicKeyInfoDer::from_pem_slice(&held)
             .ok()
             .and_then(|der| Self::of(der.strip_prefix(&PUBLIC_HALF)?))
             .filter(Self::is_on_the_curve)
-            .ok_or_else(|| Half::Public.keyless(path))
+            .ok_or_else(|| half.keyless(path))
+    }
+
+    /// Returns the public half as the text of a file of its own, in PEM, as `openssl pkey -pubout` writes it.
+    fn written(&self) -> String {
+        let text = STANDARD.encode([&PUBLIC_HALF[..], &self.point].concat());
+        let lines = text.as_bytes().chunks(64).map(String::from_utf8_lossy);
+        let lines = lines.collect::<Vec<_>>().join("\n");
+        format!("-----BEGIN PUBLIC KEY-----\n{lines}\n-----END PUBLIC KEY-----\n")
     }
 
     /// Returns whether the key's point is one of P-256, which [`Self::of`] does not ask. The library that checks a signature says of a point that is none only that no signature holds by it, so that is asked here, where a file gives the point: a key is agreed with it, which the library does with a point of the curve alone, and is dropped.

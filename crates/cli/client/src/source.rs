@@ -13,7 +13,7 @@ pub enum Source {
     Variables,
     /// In the credentials file at this path.
     File(String),
-    /// In neither: the caller gave both, and names here the place that it had them from, as a refusal says it after "that" or "Give".
+    /// In neither: the caller gave both, and names here the place that it had the address from, as a refusal says it after "that" or "Give".
     Given(String),
 }
 

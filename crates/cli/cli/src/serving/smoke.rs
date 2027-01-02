@@ -56,7 +56,7 @@ pub(crate) const SMOKE: Command = Command {
 };
 
 /// A pool's id, as a word of a line, written as a tag's is.
-const POOL: Written = Written {
+pub(crate) const POOL: Written = Written {
     how: TAG.how,
     reads: |word| word.parse::<Id>().is_ok(),
     found: None,

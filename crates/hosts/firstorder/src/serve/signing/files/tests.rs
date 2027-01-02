@@ -12,7 +12,7 @@ use wire::{Code, Open};
 
 use super::super::tests::{Folder, PUBLISHED, drawn};
 use super::super::{Keys, PUBLIC_HALF};
-use super::{Half, Signer};
+use super::{Checker, Half, Signer};
 use crate::machine::private::Unfit;
 use crate::refused::parts;
 
@@ -24,6 +24,9 @@ const MAKES_ENGINES: &str = "(umask 077; set -C; openssl genpkey -algorithm EC -
 
 /// The private half of the front's key.
 const PRIVATE: Half = Half::Private(Signer::Front);
+
+/// The public half of a key whose signatures the front takes.
+const PUBLIC: Half = Half::Public(Checker::Front);
 
 /// The command that writes a key's public half to a file, written out.
 const WRITES: &str =
@@ -77,14 +80,14 @@ fn a_keys_file_is_read_only_where_it_is_its_owners_alone() {
 
     let of_its_own = read(PRIVATE, &private, USER, USER);
     let of_roots = [USER, 0].map(|user| read(PRIVATE, &private, 0, user));
-    let publics = [(USER, USER), (0, USER), (0, 0)]
-        .map(|(owner, user)| read(Half::Public, &public, owner, user));
+    let publics =
+        [(USER, USER), (0, USER), (0, 0)].map(|(owner, user)| read(PUBLIC, &public, owner, user));
     assert_eq!(of_its_own, [0o600, 0o400]);
     assert_eq!(of_roots, [[0o600, 0o400, 0o640, 0o440]; 2]);
     assert_eq!(publics, [[0o644, 0o444]; 3]);
 
     for user in [USER, 0] {
-        for (half, rights) in [(PRIVATE, &private[..]), (Half::Public, &public)] {
+        for (half, rights) in [(PRIVATE, &private[..]), (PUBLIC, &public)] {
             let told = judged(half, rights, ANOTHER, user);
             assert!(
                 told.iter().all(|(_, why)| *why == Some(Unfit::Anothers)),
@@ -175,7 +178,7 @@ fn a_file_that_another_user_has_to_mend_is_refused_in_words_that_say_who() {
     let path = Path::new("/keys/one.pem");
     let refused = [
         (PRIVATE, Unfit::Anothers),
-        (Half::Public, Unfit::Anothers),
+        (PUBLIC, Unfit::Anothers),
         (PRIVATE, Unfit::SharedByRoot),
     ]
     .map(|(half, why)| parts(&half.barred(path, why)));

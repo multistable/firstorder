@@ -12,7 +12,7 @@ use firstorder_runner::{ClusterLauncher, ClusterPool, Launcher as _, PoolName, S
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 use tokio::runtime::Builder;
-use wire::flow::SessionKind;
+use wire::flow::{SessionKind, SessionKinds};
 
 use crate::made::claim_with;
 
@@ -87,11 +87,11 @@ fn thousandths(quantity: &str) -> i64 {
 }
 
 /// The chart as it renders with one file of its values: each manifest.
-struct Chart(Vec<Value>);
+pub(super) struct Chart(Vec<Value>);
 
 impl Chart {
     /// Returns the chart as it renders with each file of its values, by the file's name.
-    fn each() -> [(&'static str, Self); 3] {
+    pub(super) fn each() -> [(&'static str, Self); 3] {
         RENDERED
             .map(|(name, rendered)| (name, Self(serde_saphyr::from_multiple(rendered).unwrap())))
     }
@@ -103,7 +103,7 @@ impl Chart {
     }
 
     /// Returns the one manifest of `kind`.
-    fn one(&self, kind: &str) -> &Value {
+    pub(super) fn one(&self, kind: &str) -> &Value {
         let mut of_the_kind = self.0.iter().filter(|manifest| manifest["kind"] == kind);
         let one = of_the_kind.next().unwrap();
         assert!(of_the_kind.next().is_none(), "more than one {kind}");
@@ -239,9 +239,9 @@ fn the_job_that_is_made_meets_each_line_of_the_charts_rule() {
 #[test]
 fn each_kind_of_session_is_given_what_the_charts_values_give_it() {
     let values: Value = serde_saphyr::from_str(VALUES).unwrap();
-    let written = Chart::example().sessions().values.kinds;
+    let SessionKinds { build, investigate } = Chart::example().sessions().values.kinds;
 
-    for (kind, written) in KINDS.into_iter().zip([written.build, written.investigate]) {
+    for (kind, written) in KINDS.into_iter().zip([build, investigate]) {
         let given = &values["sessions"]["kinds"][kind];
         let image = ["/image/repository", "/image/digest"].map(|part| text(given, part));
         let expected = SessionKind {
