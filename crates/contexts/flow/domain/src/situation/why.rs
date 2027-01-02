@@ -176,7 +176,8 @@ impl<'a> Known<'a> {
                         | Occasion::Reopened
                         | Occasion::News
                         | Occasion::Consulted
-                        | Occasion::Unanswered => of(AgentState::Calling),
+                        | Occasion::Unanswered
+                        | Occasion::Answered => of(AgentState::Calling),
                     },
                 },
                 Step::Stop {
@@ -223,6 +224,7 @@ impl<'a> Known<'a> {
             },
             Reason::NoYes => return Ok(self.with_no_yes()),
             Reason::NeedsAPerson => CardState::PutToAPerson,
+            Reason::AnswerHeld => CardState::AnswerHeld,
             Reason::AwaitsSignoff => CardState::AwaitsSignoff(AfterSignoff::Move),
             // Each of these comes with a step of its own, which is no wait.
             Reason::LimitReached
@@ -452,6 +454,7 @@ impl<'a> Known<'a> {
             | CardState::HasItsYes
             | CardState::NoYes
             | CardState::PutToAPerson
+            | CardState::AnswerHeld
             | CardState::Asked(_)
             | CardState::HandedOn(_)
             | CardState::NothingNew

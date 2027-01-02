@@ -151,6 +151,8 @@ pub enum StateCode {
     NoYes,
     /// It was put to a person, and its last turn gives its next no kind.
     PutToAPerson,
+    /// An investigation answered what its build asked, and the answer is held for its engineer.
+    AnswerHeld,
     /// An ask on it is open.
     Asked,
     /// The program handed it on, and nothing new was said since.

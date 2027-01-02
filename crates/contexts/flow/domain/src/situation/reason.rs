@@ -40,6 +40,8 @@ pub enum Reason {
     AwaitsSignoff,
     /// The card is open in a role that gives no turn: one that closes a card, or one that a newer program wrote.
     RoleGivesNoTurn,
+    /// The card owes a build for the answer to its consult, whose ask is open, and nothing else owes it a turn.
+    AnswerHeld,
     /// Nothing owes the card a turn: its session has read every line (of the log) that wakes it.
     NothingNew,
 }

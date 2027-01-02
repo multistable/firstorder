@@ -38,3 +38,19 @@ export function consult(
     body,
   });
 }
+
+/** Answers the consult that stands on a card, by a comment. A build of the card goes on once the turn has ended and nothing holds the comment. An investigation's turn sends it, of its own card and while a consult stands there, and nobody else. It asks the permission `card.comment`. */
+export function handover(
+  credentials: Credentials,
+  at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
+  body: commands.Handover,
+): Promise<committed.Answered | committed.Refused> {
+  return send(credentials, {
+    method: "POST",
+    path: "/v1/orgs/{org}/cards/{card}/handover",
+    parts: { org: at.org, card: at.card },
+    headers: { "idempotency-key": at.key },
+    query: { expect: at.expect },
+    body,
+  });
+}

@@ -190,7 +190,7 @@ pub use map::{Context, Layer, Row};
 pub use next::{NextAction, Param, Scalar};
 pub use open::{Grows, Open};
 pub use problem::{Location, Problem, Problems, capital};
-pub use refusal::{CONSULT_STANDS, Class, Code, Refusal};
+pub use refusal::{CONSULT_STANDS, Class, Code, NO_CONSULT_STANDS, Refusal};
 pub use sample::Sample;
 pub use serve::{
     AttemptText, Credentials, CredentialsFile, Doctor, DoctorCheck, DoctorLine, LineLevel, OpenAt,

@@ -11,7 +11,7 @@ use flow_domain::{Decided, Gate, Situation};
 use wire::board::{Seq, TagAdded, TagId};
 use wire::policy::Stops;
 
-/// Returns the situation of `card` as the board reads it under the policy in force, `judging`: its role, its holder, whether it is closed and whether its sign-off is open, the tags that hold its turns, its decision, its word on the gate, the consult that stands on it, and the platform's moves that the board offers on it; with `paused`, the line (of the log) by which its organisation is paused, where it is. None where the policy states no board of the card's.
+/// Returns the situation of `card` as the board reads it under the policy in force, `judging`: its role, its holder, whether it is closed and whether its sign-off is open, the tags that hold its turns, its decision, its word on the gate, the consult that stands on it, those whose answer is held, and the platform's moves that the board offers on it; with `paused`, the line (of the log) by which its organisation is paused, where it is. None where the policy states no board of the card's.
 pub(super) fn situation(card: &Card, judging: &Judging, paused: Option<Seq>) -> Option<Situation> {
     let boards = gate(card, judging)?;
     let gate = match boards {
@@ -34,6 +34,7 @@ pub(super) fn situation(card: &Card, judging: &Judging, paused: Option<Seq>) -> 
         decided,
         gate,
         consult: card.standing_consult(),
+        held_answers: card.held_answers(),
         offered: platform_moves_open(card, boards),
     })
 }

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A consult from its asking until the build goes on, as a turn sends it over HTTP and the engine follows it: the investigation that it begins, which a pool has a slot for or has none, and the one build that begins after; and what a pause of the organisation makes of it.
+//! A consult from its asking until the build goes on, as a turn sends it over HTTP and the engine follows it: the investigation that it begins, which a pool has a slot for or has none, and the one build that begins after; and what a pause of the organisation makes of it. What a build is told that goes on with an answer is in `answered`.
+
+mod answered;
 
 use flow_application::{Advanced, Begin, Pool, Slots, Step, Turned, Unable};
 use serde_json::{Value, json};
@@ -21,6 +23,15 @@ use crate::engine::{Both, POOL, card};
 /// The question that the build asks.
 const QUESTION: &str = "Which table holds the old rows?";
 
+/// What the investigation answers, which names a customer.
+const ANSWER: &str = "The second, and Swordfish's rows stand in it alone.";
+
+/// How each attempt of an answering turn is opened.
+const ASKED: &str = "A build of the card asked an investigation a question, by a consult. While that consult stands on the card, a hand-over answers it, and no comment does.";
+
+/// The fix of a hand-over where no consult stands.
+const NOTHING_TO_ANSWER: &str = "Read the turn's card, and send no hand-over: write what you found in a comment, unless the card holds it from you already. A hand-over answers a consult that stands, and none does.";
+
 impl Program {
     /// Has the pool claim the one offer that waits, and the engine take that, for `card`; and returns the claim.
     async fn claims_next(&mut self, card: CardId) -> HandedClaim {
@@ -35,6 +46,13 @@ impl Program {
         let sent = vec![("consult", "consult-1".to_owned(), args)];
         let answers = self.sends(claim, &token_of(claim), sent).await;
         assert_eq!(answers[0].0, 200, "{answers:?}");
+    }
+
+    /// Sends the hand-over whose comment is numbered `n`, in the words of [`ANSWER`], for the turn whose attempt `claim` hands, and returns what it is answered.
+    async fn hands_over(&mut self, claim: &HandedClaim, n: u128) -> (u16, Value) {
+        let args = json!({ "comment": CommentId::numbered(n), "text": ANSWER });
+        let sent = vec![("handover", format!("handover-{n}"), args)];
+        self.sends(claim, &token_of(claim), sent).await.remove(0)
     }
 
     /// Has the turn whose attempt `claim` hands say that its work is done, and that its session read a line past every one of the log, and the engine take that and advance `card`; and returns what the advance answered.
@@ -135,15 +153,11 @@ async fn a_consult_begins_an_investigation_and_then_the_build_once() {
     assert_eq!(
         [&answering, &goes_on].map(ordered),
         [
-            said(
-                Kind::Investigate,
-                Occasion::Consulted,
-                "A build of the card asked an investigation a question, by a consult that stands on the card."
-            ),
+            said(Kind::Investigate, Occasion::Consulted, ASKED),
             said(
                 Kind::Build,
                 Occasion::Unanswered,
-                "The question that the card's last build asked went unanswered."
+                "A question that a build of the card asked went unanswered: the card's consults say which."
             ),
         ]
     );
@@ -212,6 +226,37 @@ async fn a_second_question_is_told_to_end_the_turn_and_never_to_ask_again() {
         assert!(!fix.contains(round), "{round}");
     }
     assert_eq!((answers.len(), held), (2, 1));
+}
+
+/// A hand-over where no consult stands any more is refused in words that lead its turn on: they tell it to write a comment, unless the card holds its words already, and never to send a hand-over again.
+///
+/// Scenario: the engine begins the build of a card that waits to start, and the pool claims it. The build asks an investigation a question, by a consult, and says that its work is done; the engine begins the investigation, and the pool claims that. It hands its answer over, by the comment 1, and then once more, by the comment 2.
+///
+/// Expected behavior:
+/// - the first is taken, and answered that its words are held;
+/// - the second is 409 `already_settled`, for the reason `no_consult_stands`, with the fix that leads it out;
+/// - the card holds the one comment.
+#[tokio::test]
+async fn a_hand_over_with_nothing_to_answer_is_told_to_write_a_comment() {
+    let (mut program, _, card, build) = claimed().await;
+    program.takes(card).await;
+    program.consults(&build).await;
+    program.completes(&build, card).await;
+    let answering = program.claims_next(card).await;
+
+    let (status, first) = program.hands_over(&answering, 1).await;
+    let second = program.hands_over(&answering, 2).await;
+    let comments = program.both.read(card).await.comments.len();
+    program.both.remove().await;
+
+    assert_eq!(status, 200, "{first}");
+    assert!(first["result"]["held"].is_string(), "{first}");
+    assert_eq!(
+        refusal(&second),
+        (409, "already_settled", "no_consult_stands")
+    );
+    assert_eq!(second.1["fix"], NOTHING_TO_ANSWER);
+    assert_eq!(comments, 1);
 }
 
 /// Returns a program whose organisation's one pool has a slot of a build and none of an investigation; its card, whose build the pool claimed and asked an investigation a question, by the consult 1; and the claim of that build.

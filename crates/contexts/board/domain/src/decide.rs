@@ -118,7 +118,8 @@ fn decided(
             | Command::Check(_)
             | Command::Waive(_)
             | Command::Proof(_)
-            | Command::Consult(_) => Err(who::refuse(Code::NoCard, "No card has this id.")),
+            | Command::Consult(_)
+            | Command::Handover(_) => Err(who::refuse(Code::NoCard, "No card has this id.")),
         };
     };
     who::turn_guard(caller, card)?;
@@ -183,6 +184,7 @@ fn on_card(
         Command::Waive(waive) => checks::waive(card, waive, caller),
         Command::Proof(proof) => proving::proof(proof, caller),
         Command::Consult(consult) => consulting::consult(card, consult, caller),
+        Command::Handover(handover) => consulting::handover(card, handover, caller, given),
     }
 }
 
@@ -220,7 +222,8 @@ fn pieces(card: &Card, command: &Command, given: &Given) -> Vec<Written> {
         | Command::Check(_)
         | Command::Waive(_)
         | Command::Proof(_)
-        | Command::Consult(_) => Vec::new(),
+        | Command::Consult(_)
+        | Command::Handover(_) => Vec::new(),
     }
 }
 

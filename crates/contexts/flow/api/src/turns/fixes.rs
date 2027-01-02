@@ -2,7 +2,7 @@
 //! What a turn does about a refusal of a command that it sent, by the refusal's code: true of a program that acts for no person, holds no role, and names no card but its own. What a person does about the same code is said where the board answers a person's.
 
 use firstorder_http::{BAD_KEY, BAD_REQUEST, EMPTY_WORDS, REPORT};
-use wire::{Code, Open};
+use wire::{CONSULT_STANDS, Code, NO_CONSULT_STANDS, Open};
 
 /// The codes that a turn does nothing about but report, as one pattern: a fault of the program's own, and each that no command of a turn's meets. They stand apart so that the match of every code with its fix is one that a reader takes in.
 macro_rules! reported {
@@ -77,7 +77,10 @@ const A_PERSONS: &str = "Do not send it again: from a turn it is refused, whatev
 const THERE_ALREADY: &str = "Read the turn's card, and send nothing where it holds what was asked already; where the command makes a thing of an id that exists, make a new id for it, and send the command again under a new key.";
 
 /// The fix of a consult that is refused since another stands on its card: nothing that the turn sends gets another question through while it runs, and its end is what begins the investigation.
-pub(super) const ONE_CONSULT_STANDS: &str = "Read the turn's card: a consult stands on it already, and a card has one at a time. Ask no more of an investigation now, and end this turn: the investigation begins once it has ended, and a build of the card goes on after.";
+const ONE_CONSULT_STANDS: &str = "Read the turn's card: a consult stands on it already, and a card has one at a time. Ask no more of an investigation now, and end this turn: the investigation begins once it has ended, and a build of the card goes on after.";
+
+/// The fix of a hand-over that is refused since no consult stands on its card. What the turn found is told by a comment all the same; the card may hold it already, where the same turn, or one before it, handed over first, and shows it to the turn, private or not, since an investigation's turns are one actor.
+const NOTHING_TO_ANSWER: &str = "Read the turn's card, and send no hand-over: write what you found in a comment, unless the card holds it from you already. A hand-over answers a consult that stands, and none does.";
 
 /// The fix of `before_acceptance`: a turn asks once for the yes that its card lacks, by the kind of ask that the yes settles, as [`A_PERSONS`] says of each.
 const BEFORE_ACCEPTANCE: &str = "Read the turn's card. Where its `gate` is `gated` and nobody has said yes to it, put one ask of the kind `acceptance` on it, once, to `engineer`, or to `everyone` where the card has no engineer, and go on with what does not wait for it; otherwise send what its role allows now, under a new key.";
@@ -108,6 +111,15 @@ const NEWER_CARD: &str = "Send it again once the server runs a program as new as
 
 /// The fix of `busy`.
 const BUSY: &str = "Send the same command again, under the same key, once the store answers: nothing is kept of it twice.";
+
+/// Returns what a turn does about a refusal for the finer cause `reason`, where its code is one that many a command is refused by, and this cause asks for something else than that code does: a consult while another stands, and a hand-over where none does. Every other cause gives nothing, so that its code says what to do.
+pub(super) fn reasons_fix(reason: &str) -> Option<&'static str> {
+    match reason {
+        CONSULT_STANDS => Some(ONE_CONSULT_STANDS),
+        NO_CONSULT_STANDS => Some(NOTHING_TO_ANSWER),
+        _ => None,
+    }
+}
 
 /// Returns what a turn does about a refusal of `code` that the board gives a command of its. A code that no turn meets there is reported, as one that this program does not know is. A fix that sends the turn to its card says to read it, by the words `read the turn's card`, by which the program's test holds what the command line offers a turn beside it.
 #[must_use]

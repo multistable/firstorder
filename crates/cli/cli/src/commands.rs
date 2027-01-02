@@ -244,6 +244,7 @@ pub const COMMANDS: &[Command] = &[
     card::evidence::waive::CARD_WAIVE,
     card::evidence::proof::CARD_PROOF,
     card::turns::consult::CARD_CONSULT,
+    card::turns::handover::CARD_HANDOVER,
     card::asks::ask::CARD_ASK,
     card::asks::withdraw_ask::CARD_WITHDRAW_ASK,
     card::asks::answer::CARD_ANSWER,

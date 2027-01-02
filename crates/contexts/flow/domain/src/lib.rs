@@ -33,7 +33,7 @@ pub use pool::{
     Proof, Queued, Runner, SILENT_AFTER_MINUTES, Slots, claim_order, free_slots, judge_claim,
     lapses_at, pool_audience,
 };
-pub use run::{Follow, Follows, Owed, Run, fold};
+pub use run::{AfterConsult, Follow, Follows, Owed, Run, fold};
 pub use session::Session;
 pub use share::{Balance, Balances, Level, Share, allowance, share};
 pub use situation::{

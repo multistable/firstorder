@@ -74,7 +74,7 @@ pub enum Code {
     TagConflict,
     /// A hold on the card stops what was asked.
     Held,
-    /// The ask is settled already: answered, withdrawn or defaulted.
+    /// The ask is settled already: answered, withdrawn or defaulted. Where an investigation's turn hands over while no consult stands on its card, `reason` says so: `no_consult_stands`.
     AlreadySettled,
     /// Whoever asks the pause paused it already, themselves or by an agent of theirs, so it writes nothing; `details` says since when, `since`, by whom, `by`, and why, `reason`, where that pause said it.
     AlreadyPaused,
