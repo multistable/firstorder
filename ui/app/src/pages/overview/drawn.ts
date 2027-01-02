@@ -51,8 +51,3 @@ export function rowsOf(
 export function waits({ stands }: OverviewPort): boolean {
   return stands.kind === "today" && (stands.asks.length > 0 || stands.unsaid === true);
 }
-
-/** Returns whether the server is out of reach. */
-export function isAway({ inForce }: OverviewPort): boolean {
-  return inForce?.kind === "out-of-reach";
-}

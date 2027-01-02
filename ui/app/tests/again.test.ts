@@ -15,7 +15,7 @@ import {
   type Read,
   useAgain,
   type Who,
-} from "../src/shell/again.ts";
+} from "../src/shell/server/again.ts";
 import { running } from "./helpers/hook.ts";
 import { ADA, gone, open, type Page, passes, stands, START } from "./helpers/open.ts";
 

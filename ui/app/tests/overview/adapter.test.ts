@@ -4,12 +4,12 @@
 import type { ListedCard } from "firstorder/contracts/cards-page";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { type Facts, overviewOf } from "../../src/pages/overview/adapter/adapter.ts";
+import type { Facts } from "../../src/pages/overview/adapter/adapter.ts";
 import type { Asked, Stands } from "../../src/pages/overview/port.ts";
-import type { Calls, Read } from "../../src/shell/again.ts";
-import { sender } from "../../src/shell/calls.ts";
+import type { Calls, Read } from "../../src/shell/server/again.ts";
 import { type Answers, CALLER } from "../helpers/card.ts";
-import { CREDENTIALS } from "../helpers/read.ts";
+import { refusalOf } from "../helpers/envelope.ts";
+import { opensOverview } from "../helpers/read.ts";
 import { serve } from "../helpers/serve.ts";
 import { askedCard, boardOf, LINES, listed, waiting, type Work, working } from "../helpers/work.ts";
 
@@ -30,7 +30,7 @@ interface Was {
 /** Reads the whole page from a server that answers so: whose it is, and then all else where that was said. */
 async function read(answers: Answers): Promise<Was> {
   const asked = serve(answers);
-  const { calls } = overviewOf(CREDENTIALS, sender(), vi.fn<() => void>());
+  const { calls } = opensOverview();
   const who = await calls.who();
   const reading: Read<Facts> =
     "message" in who ? { kind: "refused", refused: who } : await calls.whole();
@@ -282,18 +282,12 @@ test.for(READERS)("a reader with %s is told so, and early", async ([, caller, fr
 });
 
 /** The refusal of a list whose store went, as the server writes it. */
-const WENT = {
-  ok: false,
-  command: "cards",
-  error: {
-    code: "busy",
-    class: "transient",
-    message: "The connection to the store went.",
-    retryable: true,
-  },
-  fix: "Ask again once the store answers.",
-  next_actions: [],
-};
+const WENT = refusalOf({
+  code: "busy",
+  class: "transient",
+  message: "The connection to the store went.",
+  retryable: true,
+});
 
 /** What may answer a call in place of what it asks for, and what the reading is then refused with. */
 const FAILS = [
@@ -414,7 +408,7 @@ test("of several calls that are refused the first is the refusal", async () => {
  */
 test("where the log stands is asked for by one call, and the sign-in is that of the page's organisation", async () => {
   const leave = vi.fn<(organisation: string | undefined) => void>();
-  const { calls } = overviewOf(CREDENTIALS, sender(), leave);
+  const { calls } = opensOverview(undefined, leave);
   serve(working({ place: 41 }));
   await calls.who();
   const asked = serve(working({ place: 42, asks: [waiting(1, "signoff"), waiting(2, "signoff")] }));
@@ -424,7 +418,7 @@ test("where the log stands is asked for by one call, and the sign-in is that of 
   serve(() => "nothing");
   places.push(await calls.place());
   calls.signedOut();
-  overviewOf(CREDENTIALS, sender(), leave).calls.signedOut();
+  opensOverview(undefined, leave).calls.signedOut();
 
   expect(places).toEqual([42, ...FAILS.map(([, , refused]) => refused)]);
   expect(asked.map(({ to }) => to)).toEqual([`${ORG}/asks?limit=1`]);

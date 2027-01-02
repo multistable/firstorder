@@ -4,12 +4,12 @@
 import type { Waiting } from "firstorder/contracts/asks-page";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { type Facts, overviewOf } from "../../src/pages/overview/adapter/adapter.ts";
+import type { Facts } from "../../src/pages/overview/adapter/adapter.ts";
 import type { Acts, Asked } from "../../src/pages/overview/port.ts";
-import type { Read } from "../../src/shell/again.ts";
-import { type Send, sender } from "../../src/shell/calls.ts";
-import type { Asked as Request } from "../helpers/card.ts";
-import { CREDENTIALS } from "../helpers/read.ts";
+import type { Read } from "../../src/shell/server/again.ts";
+import { type Send, sender } from "../../src/shell/server/calls.ts";
+import { refusalOf } from "../helpers/envelope.ts";
+import { opensOverview } from "../helpers/read.ts";
 import { serve } from "../helpers/serve.ts";
 import { askedCard, listed, waiting, working } from "../helpers/work.ts";
 
@@ -27,11 +27,11 @@ interface Given {
 /** Reads a day on which one card is open and these asks wait, and returns what the reading gives and what was asked. */
 async function read(
   asks: readonly Waiting[],
-  { most = 100, unbriefed = "", send = sender() }: Given = {},
-): Promise<{ reading: Read<Facts>; asked: Request[] }> {
+  { most = 100, unbriefed = "", send }: Given = {},
+): Promise<{ reading: Read<Facts>; asked: ReturnType<typeof serve> }> {
   const cards = [listed(1, "platform", "working")];
   const asked = serve(working({ cards, asks, most, unbriefed }));
-  const { calls } = overviewOf(CREDENTIALS, send, vi.fn<() => void>());
+  const { calls } = opensOverview(send);
   await calls.who();
   const reading = await calls.whole();
   return { reading, asked };
@@ -184,8 +184,7 @@ test.for(PRESSLESS)("%s is given with its words, and no answer", async ([, asked
 
 /** Returns the refusal of one card, as the server writes it, by its code. */
 function unread(code: string, retryable = false): object {
-  const error = { code, class: "conflict", message: "The card does not read.", retryable };
-  return { ok: false, command: "show", error, fix: "Ask later.", next_actions: [] };
+  return refusalOf({ code, class: "conflict", message: "The card does not read.", retryable });
 }
 
 /** Reads a day on which three asks wait, the second of them for the yes to the brief of a card that is refused so. */
@@ -193,7 +192,7 @@ async function readBeside(refused: object): Promise<Read<Facts>> {
   const asks = [waiting(1, "acceptance"), waiting(2, "acceptance"), waiting(3, "signoff")];
   const answers = working({ asks });
   serve((asked) => (asked.to === "GET /v1/orgs/quillmoor/cards/c-2" ? refused : answers(asked)));
-  const { calls } = overviewOf(CREDENTIALS, sender(), vi.fn<() => void>());
+  const { calls } = opensOverview();
   await calls.who();
   return calls.whole();
 }
@@ -457,7 +456,8 @@ test("an acceptance on a card with no brief names the first revision", async () 
  * sender that the page had from the first, and both are signed off again.
  *
  * Expected behavior:
- * - each is refused in the TypeScript client's words the first time, and done the second;
+ * - each is refused in the TypeScript client's words the first time, with the key that it went under, and done the
+ *   second;
  * - each goes a second time under the key that it had, and the two have not one key.
  */
 test("an act that nothing answered keeps its key when the day is read again", async () => {
@@ -470,11 +470,8 @@ test("an act that nothing answered keeps its key when the day is read again", as
   const { acts } = factsOf(reading);
   const done = [await acts.signOff("3"), await acts.signOff("4")];
 
-  const refused = { message: "Nothing answered the call." };
-  expect([silent, done]).toEqual([
-    [refused, refused],
-    ["done", "done"],
-  ]);
+  const refused = lost.map(({ key }) => ({ message: "Nothing answered the call.", key }));
+  expect([silent, done]).toEqual([refused, ["done", "done"]]);
   expect(asked).toEqual(lost);
   expect(new Set(lost.map(({ key }) => key)).size).toBe(2);
 });

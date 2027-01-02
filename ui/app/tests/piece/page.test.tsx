@@ -6,22 +6,23 @@ import { expect, test, vi } from "vitest";
 import { Body } from "../../src/pages/piece/body.tsx";
 import { type ActPlace, AT_FIRST, type Held } from "../../src/pages/piece/drawn.ts";
 import {
+  actsOff,
   answered,
   atWork,
   brief,
   commentSent,
+  held,
   inLine,
   paused,
-  quarantined,
   question,
   takenOver,
   waiting,
 } from "../../src/pages/piece/invented.ts";
 import { Without } from "../../src/pages/piece/piece.tsx";
 import type { NoPiece, Piece, PiecePort } from "../../src/pages/piece/port.ts";
-import { boardAt, less, pageAs, partsAs, partsAt, wordsOf } from "../helpers/markup.ts";
+import { boardAt, pageAs, partsAs, partsAt, wordsOf } from "../helpers/markup.ts";
 import { DARK, told } from "../helpers/page.tsx";
-import { framed, headActs, LATE, recorded, still } from "../helpers/piece.tsx";
+import { framed, LATE, recorded, still } from "../helpers/piece.tsx";
 import { keysIn, press } from "../helpers/presses.ts";
 
 /**
@@ -39,6 +40,7 @@ function anyHeight(lines: readonly string[]): string[] {
 const STATES = [
   ["piece-10-at-work", atWork],
   ["piece-22-comment-sent", commentSent],
+  ["piece-74-acts-off", actsOff],
   ["piece-16-question", question],
   ["piece-24-waiting", waiting],
   ["piece-50-why", inLine],
@@ -50,8 +52,8 @@ const STATES = [
 /**
  * Each state of a piece's page is drawn as its signed board draws it, at both widths.
  *
- * Scenario: each of the eight states that were signed at a desk and on a phone, but for that of a piece
- * that was put aside, is drawn from the data of its board, at both widths, in light.
+ * Scenario: each of the nine states that were signed at a desk and on a phone, but for those of a piece that was
+ * put aside or that a tag holds, is drawn from the data of its board, at both widths, in light.
  *
  * Expected behavior:
  * - the page has every element and every text of the board, in its order, and no other.
@@ -93,46 +95,26 @@ test("a piece taken over is drawn as its signed board draws it", () => {
   expect(pageAs(framed(takenOver, "desk"))).toEqual(boardAt("piece-32-taken-over", 1440));
 });
 
-/** Returns the board of a piece that was put aside without what a page that is only read has not: its acts, the ask for its reader's word, so that nothing is lit, and the comment's box; and without its last line, which says that the platform stopped it. */
-function unacted(columns: 390 | 1440): string[] {
-  const board = "piece-34-quarantined";
-  return less(
-    boardAt(board, columns),
-    headActs(partsAt(board, columns, "row")),
-    ...partsAt(board, columns, "k-event").slice(-1),
-    ...["k-items", "k-comment-box"].flatMap((part) => partsAt(board, columns, part)),
-  ).map((line) => line.replace("data-lit=yes", "data-lit=no"));
-}
-
 /**
- * A piece that was put aside says so in the server's words, and is drawn as its signed board for the rest.
+ * A piece that a tag holds is drawn as its signed boards draw it.
  *
- * Scenario: the piece is drawn at both widths, from a port that gives no act, with as many lines as its board has
- * there. Its board has the platform stop it, and asks its reader to clear it or to close it.
+ * Scenario: the piece is drawn at both widths from the data of its board, with as many lines of what happened as the
+ * board has there: that of a phone has the last two, where a page draws three.
  *
  * Expected behavior:
- * - under the title stands the server's own sentence, whole;
- * - the rest of the page has every element and every text of the board, in its order, and no other, but for the
- *   acts, what the board asks, and the line that the platform stopped it, which nothing says.
+ * - the page has every element and every text of the board, in its order, and no other.
  */
 test.for([
   ["desk", 1440, 3],
   ["phone", 390, 2],
-] as const)("a piece that was put aside says so in the server's words, on a %s", (given) => {
+] as const)("a piece that a tag holds is drawn as its signed board draws it, on a %s", (given) => {
   const [width, columns, many] = given;
-  const { piece } = quarantined;
+  const { piece } = held;
   const activity = piece.activity.slice(-many);
-  const page = pageAs(framed({ ...quarantined, acts: {}, piece: { ...piece, activity } }, width));
-  const says =
-    'The tag "quarantined" keeps agents off the card. One can work on it again once the tag is taken off.';
-  const at = page.indexOf(`"${says}"`) - 1;
 
-  expect(page.slice(at - 1, at + 2)).toEqual([
-    '"Import the old orders"',
-    "p .k-text-m .now",
-    `"${says}"`,
-  ]);
-  expect(page.toSpliced(at, 2)).toEqual(unacted(columns));
+  expect(pageAs(framed({ ...held, piece: { ...piece, activity } }, width))).toEqual(
+    boardAt("piece-80-held-by-a-tag", columns),
+  );
 });
 
 /** That the server is out of reach, and was from the first. */
@@ -183,30 +165,32 @@ test("a phone opens what the board of the desk draws", () => {
   expect([...lines, ...checks].filter((words) => !opened.includes(words))).toEqual([]);
 });
 
-/** What the menu More and Close open, each by the board that was signed for it alone and the part that draws it there. */
+/** What the menu More and Close open, each by the board that was signed for it alone, the part that draws it there and a port that takes its acts. */
 const OPENED = [
-  ["piece-40-more-open", "floats", { menu: true }],
-  ["piece-42-close-confirm", "k-preview", { closing: true }],
+  ["piece-40-more-open", "floats", question, { menu: true }],
+  ["piece-76-menu-off", "floats", actsOff, { menu: true }],
+  ["piece-42-close-confirm", "k-preview", question, { closing: true }],
 ] as const;
 
 /**
  * The open menu and the second step of Close are drawn as their signed boards draw them, at both widths.
  *
  * Scenario: the piece that asks its reader something, which takes the acts of the boards' piece, is drawn
- * with its menu open, and then with the second step of Close, at both widths.
+ * with its menu open, and then with the second step of Close, at both widths; and one is drawn with its menu open
+ * for a reader whose role holds none of the acts.
  *
  * Expected behavior:
  * - each board draws the part once;
  * - the page's part has every element and every text of the board's, in its order, and no other: the acts
  *   of the menu, More as it stands open, what closing does, and the label of its reason.
  */
-test.for(OPENED)("%s is drawn as its signed board draws it", ([board, part, held]) => {
+test.for(OPENED)("%s is drawn as its signed board draws it", ([board, part, port, opens]) => {
   const desk = partsAt(board, 1440, part);
   const phone = partsAt(board, 390, part);
 
   expect([desk.length, phone.length]).toEqual([1, 1]);
-  expect(partsAs(framed(question, "desk", still(held)), part)).toEqual(desk);
-  expect(partsAs(framed(question, "phone", still(held)), part)).toEqual(phone);
+  expect(partsAs(framed(port, "desk", still(opens)), part)).toEqual(desk);
+  expect(partsAs(framed(port, "phone", still(opens)), part)).toEqual(phone);
 });
 
 /** Returns the paused piece's port, with other facts in the place of its own. */
@@ -490,7 +474,9 @@ test("Read it again reads the page again", () => {
   const reads = vi.fn<(at: string) => void>();
   const { port, calls } = recorded({ ...question, readAgain: reads });
   const { holding, taken, changes } = told<Held, ActPlace>(AT_FIRST);
-  const refusal = new Map([["ask refunds-day" as const, { refused: LATE, of: undefined }]]);
+  const refusal = new Map([
+    ["ask refunds-day" as const, { act: "answer", of: undefined, refused: LATE }],
+  ]);
   press(Body({ port, width: "desk", holding: { ...holding, refusal } }), "Read it again");
 
   expect(reads.mock.calls).toEqual([["ask refunds-day"]]);

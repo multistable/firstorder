@@ -6,10 +6,10 @@ import { Ask, Asks } from "firstorder-kit/ask";
 import { type Follows, following, Paragraph, SectionHead } from "firstorder-kit/text";
 import type { ReactElement } from "react";
 
-import { Answers, does, isOver, refusedAt, takes, turns } from "../../shell/holding.tsx";
+import { Answers, does, isAway, isOver, refusedAt, takes, turns } from "../../shell/holding.tsx";
 import type { Answer, Done } from "../../shell/port.ts";
 import { between } from "../../shell/when.ts";
-import { BUTTONS, type Drawn, FIRST, type Held, isAway } from "./drawn.ts";
+import { BUTTONS, type Drawn, FIRST, type Held } from "./drawn.ts";
 import type { Asked } from "./port.ts";
 import { wanted } from "./words.ts";
 

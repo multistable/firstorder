@@ -4,10 +4,11 @@
 import { Unanswered } from "firstorder/send";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { actsOn, inTime, PATIENCE, sender } from "../src/shell/calls.ts";
-import { inTurn, REFUSED } from "./helpers/card.ts";
+import { actsOn, inTime, PATIENCE, sender } from "../src/shell/server/calls.ts";
+import { REFUSED } from "./helpers/card.ts";
+import { answerOf } from "./helpers/envelope.ts";
 import { CREDENTIALS } from "./helpers/read.ts";
-import { serve } from "./helpers/serve.ts";
+import { inTurn, serve } from "./helpers/serve.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -18,12 +19,7 @@ afterEach(() => {
 const TO = { org: "quillmoor", card: "c-1", revision: 7 };
 
 /** The answer to a command that wrote two lines. */
-const WRITTEN = {
-  ok: true,
-  command: "take",
-  result: { seqs: [41, 42] },
-  next_actions: [],
-};
+const WRITTEN = answerOf({ seqs: [41, 42] });
 
 /**
  * An act is done once the page shows the last line that it wrote, and a refused one waits for nothing.

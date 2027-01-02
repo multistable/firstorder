@@ -6,11 +6,12 @@
 import type { KnownRole } from "firstorder/contracts/cards-page";
 import type { Credentials } from "firstorder/send";
 
-import type { Calls, Kept } from "../../../shell/again.ts";
-import { answered, asksWhetherNew, isRefused, type Send } from "../../../shell/calls.ts";
-import { readFor } from "../../../shell/reader.ts";
+import type { Calls, Kept } from "../../../shell/server/again.ts";
+import { answered, asksWhetherNew, isRefused, type Send } from "../../../shell/server/calls.ts";
+import { readFor } from "../../../shell/server/reader.ts";
+import { Rows } from "../../../shell/server/rows.ts";
 import type { OverviewPort, Project, Stands } from "../port.ts";
-import { actsOf, askedOf, Rows } from "./asks.ts";
+import { actsOf, askedOf, rowsOf } from "./asks.ts";
 import { type BoardRead, type Columns, isAnyOpen } from "./boards.ts";
 import { type DayRead, readDay } from "./read.ts";
 
@@ -76,18 +77,6 @@ function unread(
   return { ...frame, stands: { kind: "reading" }, acts };
 }
 
-/** Returns what sends a page's acts, and tells the page's rows of the revision that each leaves its card at. */
-function telling(send: Send, { wrote }: Rows): Send {
-  return (command, to, sent, call) =>
-    send(command, to, sent, async (at, held) => {
-      const answer = await call(at, held);
-      if (answer.ok) {
-        wrote(to.card, answer.result.revision);
-      }
-      return answer;
-    });
-}
-
 /**
  * Returns the facts of the page while nothing at all is read, and the calls that keep it right, all of them of
  * one reader: another one has a page of their own, which this is called for anew. `send`, the page's one sender,
@@ -101,9 +90,9 @@ export function overviewOf(
 ): { readonly first: Facts; readonly calls: Omit<Calls<Facts>, "another"> } {
   const rows = new Rows();
   const isNew = asksWhetherNew(credentials);
-  const acting = telling(send, rows);
+  const acting = rows.telling(send);
   const { first, reader, calls } = readFor(credentials, leave, (org, frame) =>
-    unread(frame, actsOf(credentials, org, [], acting)),
+    unread(frame, actsOf(credentials, org, [], new Map(), acting)),
   );
   return {
     first,
@@ -116,7 +105,8 @@ export function overviewOf(
         if (isRefused(day)) {
           return { kind: "refused", refused: day };
         }
-        const acts = actsOf(credentials, org, reading(day.waiting), acting);
+        const asked = reading(rowsOf(day.waiting));
+        const acts = actsOf(credentials, org, day.waiting, asked, acting);
         return {
           kind: "read",
           facts: { ...frame, stands: standsOf(day), acts },

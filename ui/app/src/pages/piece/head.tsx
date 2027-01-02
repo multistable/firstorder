@@ -2,14 +2,14 @@
 // The head of a piece's page: what holds the piece, its title, the acts that it takes there, and how it
 // stands, but where that is said by the very ask that the page draws beneath.
 import { Where } from "firstorder-kit/frame";
-import { Fact, Facts, Paragraph, Title } from "firstorder-kit/text";
+import { Fact, Facts, Paragraph, PieceKey, Title } from "firstorder-kit/text";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 
-import { RefusedAt } from "../../shell/holding.tsx";
+import { Displaced, RefusedAt } from "../../shell/holding.tsx";
 import { withKeys } from "../../shell/keys.ts";
 import { dated, joined, listed } from "../../shell/when.ts";
 import { HeadActs } from "./acts/head.tsx";
-import type { Drawn } from "./drawn.ts";
+import { type Drawn, placesOf } from "./drawn.ts";
 import { named } from "./words.ts";
 import { AtWork } from "./working/at-work.tsx";
 
@@ -40,6 +40,19 @@ function Stands({ port }: Pick<Drawn, "port">): ReactNode {
           </Facts>
         </Paragraph>
       ));
+    case "held":
+      return (
+        <Paragraph>
+          <Facts>
+            <Fact>
+              {"Held by the tag "}
+              <PieceKey>{standing.tag}</PieceKey>
+            </Fact>
+            <Fact>{named(standing.by)}</Fact>
+            <Fact>{listed([standing.at], now, zone)[0]}</Fact>
+          </Facts>
+        </Paragraph>
+      );
     case "taken-over":
       return <Paragraph>Taken over by you</Paragraph>;
     case "answered":
@@ -59,6 +72,7 @@ export function Head({ port, width, holding }: Drawn): ReactElement {
       </div>
       <Stands port={port} />
       <RefusedAt at="head" refusal={holding.refusal} />
+      <Displaced places={placesOf({ port, holding })} holding={holding} />
     </header>
   );
 }

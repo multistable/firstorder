@@ -253,12 +253,17 @@ test("the control of two is drawn as the signed boards draw it", () => {
   expect(drawn).toEqual(boards("k-two"));
 });
 
-/** Returns the menu More, open, with these acts. */
-function opened(acts: readonly string[]): ReactElement {
+/** Returns the menu More, open, with these acts: each as it can be taken, or off since the reader's role does not hold it, where the menu of a desk is wide. */
+function opened(acts: readonly string[], off: boolean, wide = false): ReactElement {
   return (
-    <Menu label="More">
+    <Menu label="More" wide={wide}>
       {acts.map((act, at) => (
-        <MenuAct key={act} at={at} onPress={press}>
+        <MenuAct
+          key={act}
+          at={at}
+          off={off ? `Your role, member, does not hold ${act.toLowerCase()}.` : undefined}
+          onPress={press}
+        >
           {act}
         </MenuAct>
       ))}
@@ -270,28 +275,31 @@ function opened(acts: readonly string[]): ReactElement {
  * An open menu is drawn as the signed boards draw it, under its press, at both widths.
  *
  * Scenario: More is drawn open at a desk, with the two acts that the board has there, and on a phone,
- * where the press is drawn as a link and the menu holds four.
+ * where the press is drawn as a link and the menu holds four; each for a reader who may take every act, and for
+ * one who may take none.
  *
  * Expected behavior:
- * - the boards draw two open menus, and the kit's are the same two.
+ * - the boards draw four open menus, and the kit's are the same four.
  */
 test("an open menu is drawn as the signed boards draw it", () => {
-  const drawn = parts([
-    <Floats key="desk" onShut={press}>
-      <Button look="quiet" size="small" menu="open" onPress={press}>
-        More
-      </Button>
-      {opened(["Restart", "Close"])}
-    </Floats>,
-    <Floats key="phone" onShut={press}>
-      <LinkPress textStyle="m" menu="open" onPress={press}>
-        More
-      </LinkPress>
-      {opened(["Pause", "Take over", "Restart", "Close"])}
-    </Floats>,
-  ]);
+  const drawn = parts(
+    [false, true].flatMap((off) => [
+      <Floats key={`desk ${String(off)}`} onShut={press}>
+        <Button look="quiet" size="small" menu="open" onPress={press}>
+          More
+        </Button>
+        {opened(["Restart", "Close"], off, off)}
+      </Floats>,
+      <Floats key={`phone ${String(off)}`} onShut={press}>
+        <LinkPress textStyle="m" menu="open" onPress={press}>
+          More
+        </LinkPress>
+        {opened(["Pause", "Take over", "Restart", "Close"], off)}
+      </Floats>,
+    ]),
+  );
 
-  expect(drawn).toHaveLength(2);
+  expect(drawn).toHaveLength(4);
   expect(drawn).toEqual(boards("floats"));
 });
 

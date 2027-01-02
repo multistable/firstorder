@@ -9,9 +9,9 @@ import { signInOf } from "../../src/pages/sign-in/adapter/adapter.ts";
 import { ORGANISATION_ID } from "../../src/pages/sign-in/adapter/came.ts";
 import type { Choosing, SignInPort } from "../../src/pages/sign-in/port.ts";
 import type { Done } from "../../src/shell/port.ts";
-import { inTurn } from "../helpers/card.ts";
+import { answerOf, refusalOf } from "../helpers/envelope.ts";
 import { wordsOf } from "../helpers/markup.ts";
-import { serve } from "../helpers/serve.ts";
+import { inTurn, serve } from "../helpers/serve.ts";
 import { grounded, type Opened, opened, ORIGIN } from "../helpers/sign-in.tsx";
 
 /** An invitation's code, made up: 43 characters, as the program draws one. */
@@ -55,7 +55,7 @@ function done(): Done {
 
 /** Returns a server's answer that says where the browser goes next. */
 function begun(): object {
-  return { ok: true, command: "login", result: { address: ISSUER }, next_actions: [] };
+  return answerOf({ address: ISSUER });
 }
 
 /**
@@ -121,18 +121,15 @@ test("Join sends the code in the body of its call, and goes where the server say
  * - the third is sent the same code again, and has the browser go on.
  */
 test("a press that is refused, or gets no answer, leaves the page as it is", async () => {
-  const away = {
-    ok: false,
-    command: "login",
-    error: {
+  const away = refusalOf(
+    {
       code: "away",
       class: "transient",
       message: "The issuer that people sign in at cannot be asked now, so nothing began.",
       retryable: true,
     },
-    fix: "Ask to sign in again later; while it stays so, whoever runs the program finds in its log which case it is.",
-    next_actions: [],
-  };
+    "Ask to sign in again later; while it stays so, whoever runs the program finds in its log which case it is.",
+  );
   const asked = serve(inTurn(away, "nothing", begun()));
   const page = opened(LINK);
   const { join } = standing(page, "first-sign-in");

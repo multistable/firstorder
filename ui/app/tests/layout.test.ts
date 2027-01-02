@@ -18,8 +18,8 @@ const CANVAS = new URL("../../design-system/canvases/screens/", import.meta.url)
 /**
  * The rules that the boards do not write: the first is theirs for every run of facts, and here for every
  * one but that which holds the focus, whose ring it would cut; those after it draw the departures' markup,
- * which no board has; those after them are of what is off, acts in one line, an act of a menu and a field,
- * which no board draws; and the last breaks a word that is longer than its line, which no board has.
+ * which no board has; the two after them are of what is off, an act beside one that is not, and a pointer over
+ * a field, which no board draws; and the last breaks a word that is longer than its line, which no board has.
  */
 const DEPARTURES = [
   "[data-facts]:not(:has(:focus-visible)) { overflow: hidden }",
@@ -29,13 +29,6 @@ const DEPARTURES = [
   'header.line .k-tabs a.k-tab[aria-current="page"] { background: var(--tab-on-fill) }',
   'header.line .k-tabs a.k-tab[aria-current="page"] { text-decoration-line: none }',
   ".row:has(> .k-off) { align-items: flex-start }",
-  ".k-off > .row { flex-wrap: nowrap }",
-  ".k-off > .row + .k-off-why { align-self: stretch }",
-  ".k-off > .row + .k-off-why { contain: inline-size }",
-  '.k-chooser-option[aria-disabled="true"] { padding-block: var(--space-8) }',
-  ".k-input:disabled { color: var(--ink-muted) }",
-  ".k-input:disabled { background: transparent }",
-  ".k-input:disabled { border: var(--line-regular) dashed var(--frame) }",
   ".k-input:disabled { cursor: not-allowed }",
   ".sheet { overflow-wrap: break-word }",
 ];
