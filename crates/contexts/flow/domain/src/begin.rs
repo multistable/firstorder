@@ -8,7 +8,7 @@ use wire::{Open, Time};
 
 use crate::news::{Wake, gathered};
 use crate::pool::Slots;
-use crate::run::{Owed, Run};
+use crate::run::{AfterConsult, Owed, Run};
 use crate::session::Session;
 use crate::situation::{Decided, Gate, Reason, Situation};
 use crate::turn::{Ended, Turn};
@@ -39,7 +39,8 @@ impl Begin {
             | Occasion::Declined
             | Occasion::Reopened
             | Occasion::News
-            | Occasion::Unanswered => false,
+            | Occasion::Unanswered
+            | Occasion::Answered => false,
         }
     }
 }
@@ -55,7 +56,7 @@ pub(crate) enum Due {
     Nothing(Reason),
 }
 
-/// Returns the turn that the card of `run` and `situation` owes at `now`: the telling of a decline where one is owed; else the investigation that a standing consult asks for, whatever the card's role; else, of the kind that its role gives, the first of a reopen, the build of a consult that went unanswered, the turn that a stop ended, a first turn, where the card had none but answering turns, and news that wakes. One build pays a reopen and a consult both, for the occasion of the reopen.
+/// Returns the turn that the card of `run` and `situation` owes at `now`: the telling of a decline where one is owed; else the investigation that a standing consult asks for, whatever the card's role; else, of the kind that its role gives, the first of a reopen, the build of a consult that was settled, the turn that a stop ended, a first turn, where the card had none but answering turns, and news that wakes. One build pays a reopen and a consult both, for the occasion of the reopen. Where the answer to the consult is held, the build that asked waits for it, though a stop ended it, and an opening again and news begin a build all the same: whatever build begins first pays it.
 pub(crate) fn due(run: &Run, situation: &Situation, now: Time) -> Due {
     let turn = next_turn(&run.turn);
     if let Some((ended, kind)) = declining(run, situation) {
@@ -94,13 +95,13 @@ pub(crate) fn due(run: &Run, situation: &Situation, now: Time) -> Due {
             occasion,
         })
     };
+    // A consult is a build's: what is owed once it was settled is a build, and waits for the
+    // card's role to give one.
+    let after_consult = run.after_consult.filter(|_| kind == Kind::Build);
+    let held = after_consult.is_some_and(|after| is_held(after, situation));
     let owed = match run.owed {
         Some(Owed::Reopened) => Some(Occasion::Reopened),
-        // A consult is a build's: what is owed once it went unanswered is a build, and waits for
-        // the card's role to give one.
-        Some(Owed::Declined) | None => {
-            (run.unanswered && kind == Kind::Build).then_some(Occasion::Unanswered)
-        }
+        Some(Owed::Declined) | None => after_consult.filter(|_| !held).map(AfterConsult::occasion),
     };
     let through = found.and_then(|(_, session)| session.woken_through());
     match (owed, again(run, kind), through) {
@@ -110,8 +111,17 @@ pub(crate) fn due(run: &Run, situation: &Situation, now: Time) -> Due {
         (None, None, Some(through)) => match gathered(&run.wakes, through) {
             Some(at) if at <= now => begin(own, Occasion::News),
             Some(at) => Due::Gathering(at),
+            None if held => Due::Nothing(Reason::AnswerHeld),
             None => Due::Nothing(Reason::NothingNew),
         },
+    }
+}
+
+/// Returns whether the build that `after` owes waits for a person: it goes on with an answer whose comment an ask of the card still holds.
+fn is_held(after: AfterConsult, situation: &Situation) -> bool {
+    match after {
+        AfterConsult::Unanswered => false,
+        AfterConsult::Answered(consult) => situation.held_answers.contains(&consult),
     }
 }
 
@@ -134,8 +144,12 @@ pub(crate) fn unread<'a>(run: &'a Run, situation: &Situation) -> Option<&'a Wake
     run.wakes.iter().find(|wake| wake.seq > through)
 }
 
-/// Returns the session and the occasion of the card's turn that acted last where a stop ended it and it ran as `kind`, an occasion that the program knows and no decline's telling: that turn is owed again, once nothing that stops a turn stands. A telling that a stop ended is owed by `declining` alone, on a closed card; and an answering turn that a stop ended, by its consult, which stands still.
+/// Returns the session and the occasion of the card's turn that acted last where a stop ended it and it ran as `kind`, an occasion that the program knows and no decline's telling: that turn is owed again, once nothing that stops a turn stands. A telling that a stop ended is owed by `declining` alone, on a closed card; an answering turn that a stop ended, by its consult, where that stands still; and the build that asked, by what its consult owes once it was settled, though its answer is held.
 fn again(run: &Run, kind: Kind) -> Option<(SessionNumber, Occasion)> {
+    // No other build began since that consult, since the start of any pays what it owes.
+    if kind == Kind::Build && run.after_consult.is_some() {
+        return None;
+    }
     let ended = acted_last(run)?;
     let session = run.sessions.get(&ended.session)?;
     match (&ended.how, &ended.occasion) {

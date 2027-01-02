@@ -107,7 +107,7 @@ const NEVER_A_TURNS: [&str; 15] = [
 /// - each is under the attempt's scheme, with no permission, and takes the turn, and the turn's card by its id, beside what the other takes; `create` takes that card too;
 /// - each takes the other's body, and answers what the other does;
 /// - each says what the other does, and nothing of who sends that one, and then that the attempt's turn host alone calls it, and that it is judged as the same command to a card is;
-/// - the fifteen that no kind of session declares say last that a turn is always refused them, and no other says so; and `consult` says last that a build's turn alone sends it: a build may split, check and prove, and consult, an investigation may create, and both may send the rest.
+/// - the fifteen that no kind of session declares say last that a turn is always refused them, and no other says so; `consult` says last that a build's turn alone sends it, and `handover` that an investigation's alone does: a build may split, check and prove, and consult, an investigation may create, and hand over, and both may send the rest.
 #[test]
 fn the_contract_holds_each_command_of_a_turn_as_the_cards_own() {
     let api = schema(API);
@@ -145,6 +145,9 @@ fn the_contract_holds_each_command_of_a_turn_as_the_cards_own() {
         let who = match *act {
             "consult" => {
                 " A build's turn alone sends it: an investigation's is refused it each time, `not_yours`."
+            }
+            "handover" => {
+                " An investigation's turn alone sends it: a build's is refused it each time, `not_yours`."
             }
             act if NEVER_A_TURNS.contains(&act) => {
                 " A turn is always refused it: no kind of session declares that its turns may send it."

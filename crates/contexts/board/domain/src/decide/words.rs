@@ -9,7 +9,7 @@ use wire::board::{
 use wire::log::Event;
 use wire::{Code, Open};
 
-use super::held::{self, Keeping};
+use super::held::{self, Keeping, SentAs};
 use super::who::{Refused, Who, actor, may, private, refuse, words};
 use crate::card::{Card, Comment as Written, Standing};
 use crate::given::Given;
@@ -43,7 +43,7 @@ pub(super) fn comment(
     };
     match Keeping::of(Some(card), caller, given) {
         Keeping::AsSent => Ok(vec![Event::CommentAdded(added)]),
-        Keeping::Held => held::comment(card, added, given),
+        Keeping::Held => held::comment(card, added, SentAs::AComment, given),
     }
 }
 
@@ -98,7 +98,7 @@ pub(super) fn pass(card: &Card, command: &Pass, caller: &Caller) -> Result<Vec<E
 }
 
 /// Refuses a new comment of the id `comment` where `card` has one.
-fn new(card: &Card, comment: CommentId) -> Result<(), Refused> {
+pub(super) fn new(card: &Card, comment: CommentId) -> Result<(), Refused> {
     if card.comments.contains_key(&comment) {
         return Err(refuse(
             Code::Duplicate,

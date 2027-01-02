@@ -831,3 +831,9 @@ engineer owner engineers_laptop investigation connector | card.ask | not_yours |
 reporter reporters_laptop extension platform | card.ask | not_yours | not_permitted | another code
 guest | card.ask | not_yours | no_card | another code
 build | card.ask | ok | ok | -
+
+[handover] on=card owner=reporter addressed=nobody cited=nobody
+engineer owner reporter engineers_laptop reporters_laptop build extension connector | card.comment | not_yours | ok | the check allows, the board refuses
+guest | card.comment | not_yours | no_card | another code
+platform | card.comment | not_yours | not_permitted | another code
+investigation | card.comment | ok | ok | -

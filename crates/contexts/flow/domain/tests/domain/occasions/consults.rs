@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The turns of a consult, by which a build asks an investigation a question: the answering turn, which begins while the consult stands, before every other reason, is not the one that acted last, and leaves what the card owes where it stood; the consult that goes unanswered as that turn ends, or where no pool has a slot for it; and the one build that goes on after.
+//! The turns of a consult, by which a build asks an investigation a question: the answering turn, which begins while the consult stands, before every other reason, is not the one that acted last, and leaves what the card owes where it stood; the consult that goes unanswered as that turn ends, or where no pool has a slot for it; and the one build that goes on after. What becomes of a consult that is answered is in `answers`.
 
-use firstorder_flow_domain::{Begin, Situation, Slots, Step, Turn, start_line};
+use firstorder_flow_domain::{AfterConsult, Begin, Situation, Slots, Step, Turn, start_line};
 use wire::Open;
 use wire::access::{Classification, Kind};
 use wire::board::{ConsultId, Grounds, Role, Via, Why};
@@ -29,7 +29,7 @@ fn asking(log: Log, n: u32, s: u32) -> Log {
 }
 
 /// Returns a log in which an investigation ran its first turn in session 1, and a build its second in session 2, which asked an investigation a question.
-fn built() -> Log {
+pub(super) fn built() -> Log {
     let investigated = Log::default()
         .program(started(1, 1, Kind::Investigate))
         .program(ended(1, 1, Ending::Completed));
@@ -228,8 +228,8 @@ fn a_card_that_was_closed_owes_its_consults_build_no_more() {
     ];
     let back = withdrawn.person(0, moved(Role::Dropped, Role::Working, Grounds::Own));
 
-    assert!(open.run().unanswered);
-    assert_eq!(closed.map(|log| log.run().unanswered), [false; 3]);
+    assert_eq!(open.run().after_consult, Some(AfterConsult::Unanswered));
+    assert_eq!(closed.map(|log| log.run().after_consult), [None; 3]);
     assert_eq!(
         next_step(&back.run(), &situation(Role::Working), at(60)),
         begin(4, 2, Kind::Build, Occasion::News)
@@ -340,6 +340,7 @@ fn a_consults_investigation_alone_begins_nowhere_for_want_of_a_slot() {
         (Occasion::News, false),
         (Occasion::Consulted, true),
         (Occasion::Unanswered, false),
+        (Occasion::Answered, false),
     ] {
         let begin = Begin {
             turn: turn(1),

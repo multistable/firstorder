@@ -4,13 +4,13 @@
 use firstorder_flow_domain::Decided;
 use serde_json::json;
 use wire::access::Kind;
-use wire::board::{AskId, Role, Via};
-use wire::flow::{Ending, StateCode};
+use wire::board::{AskId, Grounds, Role, Via, Why as Code};
+use wire::flow::{Ending, Occasion, StateCode};
 use wire::log::Event;
 
-use super::ended::{Comes, Then, asking, told_along};
+use super::ended::{Comes, Then, asking, gone, offered_next, told_along};
 use super::{Card, asked, line, over};
-use crate::fixtures::sample;
+use crate::fixtures::{begun, ended, into, moved, platform, sample};
 
 /// Returns the line (of the log) that withdraws the ask numbered `n`: the first sample, of that ask.
 pub(super) fn withdrawn(n: u128) -> Event {
@@ -112,6 +112,78 @@ fn a_yes_is_counted_for_what_is_told_after_the_ask_for_it() {
     let first = (StateCode::NothingNew, line(30, 3));
     let along = cases.map(|comes| told_along((put_to_a_person(), first), comes));
     let (told, ruled): (Vec<_>, Vec<_>) = along.into_iter().unzip();
+
+    assert_eq!(told, ruled);
+}
+
+/// Has `card` be closed by the no that was said on it, and the ask for its yes be settled by that no.
+fn drop_it(card: &mut Card) {
+    less_the_yes(card, &[]);
+    card.situation.role = Role::Dropped.into();
+    card.situation.closed = true;
+    card.situation.decided = Decided::No;
+    card.situation.offered.clear();
+}
+
+/// A yes ends no ask that a no settled before it: what is told of a card that was declined and opened again is so since it was opened, or since what came after, whenever it is accepted then.
+///
+/// Scenario: a card with no yes that an agent looked at needs a person. Its yes is asked for 60 seconds after noon; an engineer declines it at 65, and the program drops it at 66. It is opened again at 70, its no standing, and moved to need a person again at 71; an agent looks at it from 75 to 80, and an engineer accepts it where it stands at 90. It is asked about after each line, an hour after noon.
+///
+/// Expected behavior:
+/// - it waits for an answer since its yes was asked for; its next step is owed since the no; and its reporter is still to be told of that since it was dropped;
+/// - an agent is called for it since it was opened again, and then since that move, and its turn is in line since it began;
+/// - nothing new has come to it since that look ended, which the yes does not change.
+#[test]
+fn a_yes_after_a_no_ends_no_ask() {
+    let (page, engine) = (Via::Page, Via::Engine);
+    let asks_for_it: Then = |card| asking(card, &[21], &[]);
+    let declined: Then = |card| {
+        less_the_yes(card, &[]);
+        card.situation.decided = Decided::No;
+        card.situation.offered = vec![into(Role::Dropped, Code::Declined)];
+    };
+    let open: Then = |card| {
+        card.situation.role = Role::Intake.into();
+        card.situation.closed = false;
+    };
+    let to_a_person: Then = |card| card.situation.role = Role::NeedsPerson.into();
+    let accepted: Then = |card| accept(card, &[]);
+    let drops = platform(Role::NeedsPerson, Role::Dropped, Code::Declined);
+    let moves = moved(Role::Intake, Role::NeedsPerson, Grounds::Own);
+    let looks = begun(2, 1, Kind::Investigate, Occasion::Reopened);
+    let calling = Some(StateCode::Calling);
+
+    let (told, ruled) = told_along(
+        (put_to_a_person(), (StateCode::NothingNew, line(30, 3))),
+        vec![
+            (
+                60,
+                Via::Turn,
+                asked(21),
+                asks_for_it,
+                Some(StateCode::Asked),
+            ),
+            (
+                65,
+                page,
+                sample("card.declined"),
+                declined,
+                Some(StateCode::NextStepOwed),
+            ),
+            (66, engine, drops, drop_it, Some(StateCode::DeclineUntold)),
+            (70, page, sample("card.reopened"), open, calling),
+            (71, page, moves, to_a_person, calling),
+            (75, engine, looks, offered_next, Some(StateCode::InLine)),
+            (
+                80,
+                engine,
+                ended(2, 1, Ending::Completed),
+                gone,
+                Some(StateCode::NothingNew),
+            ),
+            (90, page, sample("card.accepted"), accepted, None),
+        ],
+    );
 
     assert_eq!(told, ruled);
 }

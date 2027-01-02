@@ -88,7 +88,7 @@ fn onward(card: &str, code: StateCode) -> Vec<NextAction> {
         | StateCode::Closed => vec![show(card)],
         StateCode::NobodyAccepts => vec![whole(&CARD_TAKE, &[card])],
         StateCode::HasItsYes => vec![whole(&CARD_MOVE, &[card, "working"])],
-        StateCode::Asked => vec![whole(&ASK_LIST, &["--card", card])],
+        StateCode::AnswerHeld | StateCode::Asked => vec![whole(&ASK_LIST, &["--card", card])],
         StateCode::HandedOn => vec![commenting(card), whole(&CARD_TAKE, &[card])],
         StateCode::NothingNew => vec![commenting(card)],
         StateCode::Landing => {

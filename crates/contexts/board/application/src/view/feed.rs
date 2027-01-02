@@ -454,6 +454,7 @@ const fn sort(event: &Event) -> Sort {
         | Event::ProofGiven(_)
         | Event::ConsultAsked(_)
         | Event::ConsultUnanswered(_)
+        | Event::HandoverGiven(_)
         | Event::TurnStarted(_)
         | Event::AttemptLost(_)
         | Event::TurnStopping(_)

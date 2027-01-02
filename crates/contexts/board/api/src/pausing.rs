@@ -48,7 +48,8 @@ pub(crate) fn stopped(command: &Command, refusal: Box<Refusal>) -> Stop {
         | Command::Check(_)
         | Command::Waive(_)
         | Command::Proof(_)
-        | Command::Consult(_) => return refusal.into(),
+        | Command::Consult(_)
+        | Command::Handover(_) => return refusal.into(),
     }
     let code = refusal.code();
     if code == Code::PersonOnly {

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Law 82: what a card's view tells of its consults, to whoever reads the card, a turn among them.
+//! Laws 82 and 83: what a card's view tells of its consults, and of the comments that answer them, to whoever reads the card, a turn among them; and what the feed tells of a hand-over.
 
 use board_ports::Line;
-use firstorder_board_application::{Judging, Store, begin, finish, lock, turn_card};
+use firstorder_board_application::{Judging, Sender, Store, begin, feed, finish, lock, turn_card};
 use serde_json::{Value, json};
-use wire::access::{Caller, Kind, Role, Surface, Turn};
+use wire::access::{Caller, Classification, Kind, Role, Surface, Turn};
 use wire::board::{
-    ActorId, Close, Closing, Command, Consult, ConsultId, ConsultUnanswered, UnansweredWhy, Via,
+    ActorId, Close, Closing, Command, CommentId, Consult, ConsultId, ConsultUnanswered, Handover,
+    UnansweredWhy, Via,
 };
 use wire::log::Event;
 
@@ -82,6 +83,29 @@ async fn sends(store: &impl Store, caller: &Caller, command: &Command, under: &s
     .unwrap();
 }
 
+/// Has an investigation's turn answer the consult that stands on the card 1, by the comment numbered `n` with the words `text`, while an investigation may read the data `reading`.
+async fn hands_over(store: &impl Store, n: u128, text: &str, reading: Classification) {
+    let mut policy = policy();
+    policy.may_read.investigate = reading;
+    let answer = Command::Handover(Handover {
+        comment: CommentId::numbered(n),
+        text: text.to_owned(),
+    });
+    let investigation = Caller::Turn(turn(Kind::Investigate));
+    let under = key(&format!("answer-{n}"));
+    commit(
+        store,
+        &policy,
+        card(1),
+        &answer,
+        &investigation,
+        &under,
+        None,
+    )
+    .await
+    .unwrap();
+}
+
 /// Has the program say that the consult numbered `n` of the card 1 goes unanswered, since its investigation ended, through `engines`, the store run as the platform's database role.
 async fn goes_unanswered(engines: &impl Store, n: u128) {
     let line = Line {
@@ -102,18 +126,18 @@ async fn goes_unanswered(engines: &impl Store, n: u128) {
     finish(engines, unit).await.unwrap();
 }
 
-/// Returns the consults of the card 1 as an engineer, its reporter, a build and an investigation are each told them.
-async fn told(store: &impl Store) -> [Value; 4] {
+/// Returns the part `part` of the card 1, its consults or its comments, as an engineer, its reporter, a build and an investigation are each told it.
+async fn told(store: &impl Store, part: &str) -> [Value; 4] {
     let (access, policy) = (Granted::default(), policy());
     let organisation = ORGANISATION.parse().unwrap();
     let named = card(1).to_string();
     let viewed = async |caller: &Caller| {
         let view = given::viewed(store, (&access, &policy), &named, caller).await;
-        json!(view.unwrap())["consults"].clone()
+        json!(view.unwrap())[part].clone()
     };
     let turns = async |kind| {
         let read = turn_card(store, &access, &policy, &organisation, turn(kind)).await;
-        json!(read.unwrap())["card"]["consults"].clone()
+        json!(read.unwrap())["card"][part].clone()
     };
     [
         viewed(&given::caller()).await,
@@ -121,6 +145,20 @@ async fn told(store: &impl Store) -> [Value; 4] {
         turns(Kind::Build).await,
         turns(Kind::Investigate).await,
     ]
+}
+
+/// Returns the lines of the card 1 as the feed tells them to `caller`, each as it is written there.
+async fn fed(store: &impl Store, caller: &Caller) -> Vec<Value> {
+    let sender = Sender {
+        organisation: &ORGANISATION.parse().unwrap(),
+        caller,
+    };
+    let (access, policy) = (Granted::default(), policy());
+    let page = feed(store, &access, &policy, &sender, None, Some(card(1))).await;
+    let page = page.unwrap();
+    page.iter()
+        .map(|line| json!(line)["item"].clone())
+        .collect()
 }
 
 /// Returns `consult` as [`told`] tells it, without its times, which are the store's: that it was settled no sooner than it was asked is asserted here.
@@ -154,14 +192,14 @@ async fn a_card_tells_each_consult_and_how_it_was_settled_to_whoever_reads_it() 
     });
 
     sends(&store, &reporter(), &untaken(1), "create").await;
-    let none = told(&store).await;
+    let none = told(&store, "consults").await;
     sends(&store, &build, &consult(70, HIDING), "first").await;
-    let first = told(&store).await;
+    let first = told(&store, "consults").await;
     goes_unanswered(&engines, 70).await;
     sends(&store, &build, &consult(71, PLAIN), "second").await;
-    let second = told(&store).await;
+    let second = told(&store, "consults").await;
     sends(&store, &given::caller(), &close, "close").await;
-    let closed = told(&store).await;
+    let closed = told(&store, "consults").await;
     empty.remove().await.unwrap();
 
     let asked = |n: u128| json!({ "consult": ConsultId::numbered(n), "asker": BUILDS });
@@ -191,4 +229,91 @@ async fn a_card_tells_each_consult_and_how_it_was_settled_to_whoever_reads_it() 
             assert_eq!(read.collect::<Vec<_>>(), expected);
         }
     }
+}
+
+/// A card's view tells whoever reads the card that a hand-over answered a consult, when, and by which comment; and the words of that comment only to those who are shown them as of any comment, so that an answer that is held is there for everyone, and its words for few.
+///
+/// Scenario: a reporter creates the card 1. A build asks it the consult 70, and an investigation answers that by the comment 90, while the policy lets it read internal data alone; the build asks the consult 71, and the investigation answers that by the comment 91, while it may read private data. The card is then read by an engineer, by the reporter, by a build and by an investigation.
+///
+/// Expected behavior:
+/// - each of the four is told that 70 was answered, by the comment 90, and 71, by the comment 91, and no why of either;
+/// - each is told both comments; the words of 90 are there for all four, and those of 91 for the engineer and the investigation alone.
+#[tokio::test]
+async fn an_answered_consult_names_its_comment() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let build = Caller::Turn(turn(Kind::Build));
+    let (open, held) = ("It holds two.", "It holds those of Example.");
+
+    sends(&store, &reporter(), &untaken(1), "create").await;
+    sends(&store, &build, &consult(70, PLAIN), "first").await;
+    hands_over(&store, 90, open, Classification::Internal).await;
+    sends(&store, &build, &consult(71, PLAIN), "second").await;
+    hands_over(&store, 91, held, Classification::Restricted).await;
+    let consults = told(&store, "consults").await;
+    let comments = told(&store, "comments").await;
+    empty.remove().await.unwrap();
+
+    let answered = |consult: u128, comment: u128| {
+        json!({
+            "consult": ConsultId::numbered(consult), "asker": BUILDS, "question": PLAIN,
+            "settled": "answered", "comment": CommentId::numbered(comment),
+        })
+    };
+    for read in consults {
+        let read = read.as_array().unwrap().iter().map(timeless);
+        assert_eq!(
+            read.collect::<Vec<_>>(),
+            [answered(70, 90), answered(71, 91)]
+        );
+    }
+    let words = comments.map(|read| {
+        let each = read.as_array().unwrap().iter();
+        each.map(|comment| (comment["comment"].clone(), comment["body"].clone()))
+            .collect::<Vec<_>>()
+    });
+    let [first, second] = [90, 91].map(|n| json!(CommentId::numbered(n)));
+    let shown = vec![(first.clone(), json!(open)), (second.clone(), json!(held))];
+    let kept_back = vec![(first, json!(open)), (second, Value::Null)];
+    assert_eq!(words, [shown.clone(), kept_back.clone(), kept_back, shown]);
+}
+
+/// The line of a hand-over is told in the feed, whole, to whoever reads the card's board, though the answer is held: it says which consult was answered, and by which comment, and holds no word of it. The comment's own line stands before it, and its words are there for few.
+///
+/// Scenario: a reporter creates the card 1. A build asks it the consult 70, and an investigation answers that by the comment 90, while it may read private data. An engineer and the reporter each read the card's lines in the feed.
+///
+/// Expected behavior:
+/// - each is told one line of the kind `handover.given`, whose payload is the consult 70 and the comment 90;
+/// - the line of the comment 90 stands there for both, and holds its words for the engineer alone.
+#[tokio::test]
+async fn the_line_of_a_hand_over_is_told_to_whoever_reads_its_board() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let build = Caller::Turn(turn(Kind::Build));
+    let held = "It holds those of Example.";
+
+    sends(&store, &reporter(), &untaken(1), "create").await;
+    sends(&store, &build, &consult(70, PLAIN), "first").await;
+    hands_over(&store, 90, held, Classification::Restricted).await;
+    let engineers = fed(&store, &given::caller()).await;
+    let reporters = fed(&store, &reporter()).await;
+    empty.remove().await.unwrap();
+
+    let comment = CommentId::numbered(90);
+    let of = |lines: &[Value], kind: &str| {
+        let of_kind = lines.iter().filter(|line| line["kind"] == kind);
+        of_kind
+            .map(|line| line["payload"].clone())
+            .collect::<Vec<_>>()
+    };
+    let given = [json!({ "consult": ConsultId::numbered(70), "comment": comment })];
+    for lines in [&engineers, &reporters] {
+        assert_eq!(of(lines, "handover.given"), given, "{lines:?}");
+    }
+    let words = [&engineers, &reporters].map(|lines| {
+        let comments = of(lines, "comment.added");
+        assert_eq!(comments.len(), 1, "{lines:?}");
+        comments[0]["body"].clone()
+    });
+    assert_eq!(words, [json!(held), Value::Null]);
 }

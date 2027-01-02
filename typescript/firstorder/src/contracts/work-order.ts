@@ -113,7 +113,7 @@ export const KIND_VALUES = [
 export type KnownKind = (typeof KIND_VALUES)[number];
 
 /**
- * Why a turn began, from a set that may grow. A turn begun again after a stop keeps the occasion of the turn that the stop ended. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `first`: It is the card's first turn of its kind, but for those that a consult began, which work on a build's question and not on the card. `declined`: It tells the card's reporter that a person declined the card. `reopened`: The card was opened again after its close. `news`: News woke its session. `consulted`: A build of the card asked an investigation a question, by a consult that stands. `unanswered`: The question that the card's last build asked went unanswered, and the build goes on without an answer.
+ * Why a turn began, from a set that may grow. A turn begun again after a stop keeps the occasion of the turn that the stop ended; a build that had asked an investigation a question goes on for what became of that. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `first`: It is the card's first turn of its kind, but for those that a consult began, which work on a build's question and not on the card. `declined`: It tells the card's reporter that a person declined the card. `reopened`: The card was opened again after its close. `news`: News woke its session. `consulted`: A build of the card asked an investigation a question, by a consult that stood as the turn began. `unanswered`: A question that a build of the card asked went unanswered, and a build goes on without an answer. `answered`: An investigation answered a question that a build of the card asked, by a hand-over, and a build goes on.
  */
 export type Occasion = string;
 
@@ -127,6 +127,7 @@ export const OCCASION_VALUES = [
   "news",
   "consulted",
   "unanswered",
+  "answered",
 ] as const;
 
 /**

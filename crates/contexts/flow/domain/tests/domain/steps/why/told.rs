@@ -186,6 +186,14 @@ pub(super) const TOLD: [Told; CODES] = [
         (70, Some(2)),
     ),
     (
+        StateCode::AnswerHeld,
+        "An agent has answered what the card's build asked, and the answer is held for the card's engineer. The engineer passes it on, as it is or changed, or withdraws the ask that holds it: the build goes on from there.",
+        Some(WaitsOn::Engineer),
+        Some(Station::Build),
+        None,
+        (70, Some(6)),
+    ),
+    (
         StateCode::Asked,
         "The card waits for an answer from its engineer. An agent goes on once the answer is there.",
         Some(WaitsOn::Engineer),
@@ -260,7 +268,7 @@ pub(super) const TOLD: [Told; CODES] = [
 ];
 
 /// How many codes there are: one for each arm of [`number`]. A code that is added owes this count, a number there, a row of [`TOLD`], and a card in `states` that reaches it.
-pub(super) const CODES: usize = 30;
+pub(super) const CODES: usize = 31;
 
 /// Returns the number of `code`, from 0. It names each, so that one that is added stops the build here.
 pub(super) const fn number(code: StateCode) -> usize {
@@ -295,5 +303,6 @@ pub(super) const fn number(code: StateCode) -> usize {
         StateCode::StoodStill => 27,
         StateCode::NextStepOwed => 28,
         StateCode::Closed => 29,
+        StateCode::AnswerHeld => 30,
     }
 }

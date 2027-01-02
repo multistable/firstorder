@@ -107,7 +107,7 @@ pub(super) fn work_order(
     }
 }
 
-/// Returns the platform's sentence for why a turn of `occasion` begins.
+/// Returns the platform's sentence for why a turn of `occasion` began. Each of the turn's attempts is told it, one after the turn's own hand-over among them, and so is a turn that is begun again for an earlier one's occasion, so it says what stays so of each.
 const fn opening(occasion: &Open<Occasion>) -> &'static str {
     match occasion {
         Open::Known(Occasion::First) => "The card's first turn of its kind begins.",
@@ -118,10 +118,15 @@ const fn opening(occasion: &Open<Occasion>) -> &'static str {
         Open::Known(Occasion::News) => "News came on the card.",
         // The question is a build's words: the card holds it as such, and no order does.
         Open::Known(Occasion::Consulted) => {
-            "A build of the card asked an investigation a question, by a consult that stands on the card."
+            "A build of the card asked an investigation a question, by a consult. While that consult stands on the card, a hand-over answers it, and no comment does."
         }
         Open::Known(Occasion::Unanswered) => {
-            "The question that the card's last build asked went unanswered."
+            "A question that a build of the card asked went unanswered: the card's consults say which."
+        }
+        // The answer is an investigation's words, which may be held: the card shows whoever may
+        // read them, and no order holds any.
+        Open::Known(Occasion::Answered) => {
+            "An investigation answered a question that a build of the card asked, in the comment that its consult names. Where that comment shows no words, they are private, and what a person passed on of them, if anything, stands in a comment of that person's own."
         }
         Open::Unknown(_) => "The card's turn goes on.",
     }

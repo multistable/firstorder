@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How a card's consults fold: each stands from the line that asks it until the line that settles it, which says that it went unanswered, or closes the card.
+//! How a card's consults fold: each stands from the line that asks it until the line that settles it, which says that a comment answers it, or that it went unanswered, or closes the card.
 
-use wire::board::{ConsultAsked, ConsultUnanswered};
+use wire::board::{ConsultAsked, ConsultUnanswered, HandoverGiven};
 use wire::log::Entry;
 
 use crate::card::{Card, Consult, ConsultSettled, ConsultSettling};
@@ -22,6 +22,14 @@ pub(super) fn unanswered(card: &mut Card, unanswered: &ConsultUnanswered, entry:
     if let Some(consult) = card.consults.get_mut(&unanswered.consult) {
         let why = unanswered.why.clone();
         settle(consult, entry, ConsultSettling::Unanswered { why });
+    }
+}
+
+/// Folds that a comment answers a consult of the card, as `given`, the payload of `entry`, says. One that is settled already stays as it is.
+pub(super) fn answered(card: &mut Card, given: &HandoverGiven, entry: &Entry) {
+    if let Some(consult) = card.consults.get_mut(&given.consult) {
+        let comment = given.comment;
+        settle(consult, entry, ConsultSettling::Answered { comment });
     }
 }
 

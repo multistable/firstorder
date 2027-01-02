@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A consult, as the command that asks it, the lines about it and the card's view write it.
+//! A consult and the hand-over that answers it, as the commands, the lines about them and the card's view write them.
 
-use firstorder_wire::board::{Command, ConsultAsked, ConsultUnanswered, ConsultView};
+use firstorder_wire::board::{
+    Command, ConsultAsked, ConsultUnanswered, ConsultView, HandoverGiven,
+};
 use firstorder_wire::{Open, Sample};
 use serde_json::{Value, json};
 
@@ -63,7 +65,35 @@ fn a_consults_lines_are_written_in_their_published_forms() {
     assert_eq!(json!(kept), newer);
 }
 
-/// A card's view says of a consult what it asks, who asked it and when, and, once it is settled, how, when and why, each only where it is so.
+/// A hand-over is sent as the answer and the id of its comment, and its line names the consult and the comment and holds no word of the answer.
+///
+/// Scenario: the command `handover` is written out as JSON, held to its committed definition and read; and the sample of `handover.given` is written as JSON, held to the definition of its kind, and read again.
+///
+/// Expected behavior:
+/// - the command takes the comment's id and the answer's words, and no consult;
+/// - the line says the consult's id and the comment's, and nothing else;
+/// - each reads back as it was written.
+#[test]
+fn a_hand_over_names_its_comment_and_its_line_holds_no_word() {
+    let (events, commands) = (schema(EVENTS), schema(COMMANDS));
+
+    let answer = json!({"comment": id(28), "text": "Two exports do, both of March."});
+    let command = json!({"command": "handover", "args": answer});
+    let read: Command = serde_json::from_value(command.clone()).unwrap();
+    assert!(admits(&definition(&commands, "handover"), &answer));
+    assert_eq!(json!(read), command);
+
+    let given = HandoverGiven::samples();
+    let line = json!({"consult": id(70), "comment": id(28)});
+    assert_eq!(json!(given), json!([line]));
+    assert!(admits(&definition(&events, "handover.given"), &line));
+    assert_eq!(
+        serde_json::from_value::<HandoverGiven>(line).unwrap(),
+        given[0]
+    );
+}
+
+/// A card's view says of a consult what it asks, who asked it and when, and, once it is settled, how, when, why and by which comment, each only where it is so.
 ///
 /// Scenario: each sample of a consult on a card's view is written as JSON, and read again.
 ///
@@ -71,6 +101,7 @@ fn a_consults_lines_are_written_in_their_published_forms() {
 /// - one that went unanswered says so, when and why, and that its question hides something;
 /// - one whose card was closed says so and when, and no reason;
 /// - one that stands says none of them, and nothing of hidden text;
+/// - one that was answered says so, when and by which comment, and no reason;
 /// - each reads back as its sample.
 #[test]
 fn a_consult_on_a_cards_view_says_how_it_was_settled_only_once_it_is() {
@@ -92,12 +123,14 @@ fn a_consult_on_a_cards_view_says_how_it_was_settled_only_once_it_is() {
         "why": "turn_ended",
     });
     let closed = json!({"settled": "card_closed", "settled_at": time});
+    let answered = json!({"settled": "answered", "settled_at": time, "comment": id(32)});
     assert_eq!(
         written,
         json!([
             with(stands(70), unanswered),
             with(stands(71), closed),
-            stands(72)
+            stands(72),
+            with(stands(73), answered),
         ])
     );
     assert_eq!(

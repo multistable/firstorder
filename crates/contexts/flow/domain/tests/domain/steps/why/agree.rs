@@ -26,6 +26,7 @@ fn written() -> impl Strategy<Value = (Via, fn(u32) -> Event)> {
         3 => engine(|n| begun(n, 2, Kind::Build, Occasion::News)),
         2 => engine(|n| begun(n, 1, Kind::Investigate, Occasion::Consulted)),
         1 => engine(|_| sample("consult.unanswered")),
+        1 => engine(|_| sample("handover.given")),
         3 => engine(|n| claimed(n, 1)),
         1 => engine(|n| lost(n, 1, Loss::Preempted)),
         1 => engine(|n| stopping(n, 1)),
@@ -79,9 +80,18 @@ fn cards() -> impl Strategy<Value = Card> {
         prop::bool::weighted(0.2),
         prop::bool::weighted(0.3),
         prop::bool::ANY,
+        prop::bool::weighted(0.5),
     );
     (logs(), role, holder, decided, gate, offer, marks).prop_map(
-        |(log, role, holder, decided, gate, offer, (paused, asks, barred, consults, signs))| {
+        |(
+            log,
+            role,
+            holder,
+            decided,
+            gate,
+            offer,
+            (paused, asks, barred, consults, signs, answers),
+        )| {
             let mut card = Card::new(log, role);
             card.situation.signoff_open = signs;
             card.situation.holder = Open::Known(holder);
@@ -91,6 +101,8 @@ fn cards() -> impl Strategy<Value = Card> {
             // The board settles a card's consult as it closes the card.
             let stands = consults && !card.situation.closed;
             card.situation.consult = stands.then(|| ConsultId::numbered(70));
+            let held = answers.then(|| ConsultId::numbered(70));
+            card.situation.held_answers = held.into_iter().collect();
             if paused {
                 card = card.paused();
             }
@@ -144,7 +156,7 @@ fn known() -> impl Strategy<Value = Card> {
 }
 
 /// The codes of which one is told of a card whose next step is to wait.
-const WAITS: [StateCode; 19] = [
+const WAITS: [StateCode; 20] = [
     StateCode::Gathering,
     StateCode::InLine,
     StateCode::Offline,
@@ -159,6 +171,7 @@ const WAITS: [StateCode; 19] = [
     StateCode::HasItsYes,
     StateCode::NoYes,
     StateCode::PutToAPerson,
+    StateCode::AnswerHeld,
     StateCode::Asked,
     StateCode::HandedOn,
     StateCode::NothingNew,
@@ -197,7 +210,11 @@ const fn told_of(judged: &JudgedStep, turn: &Turn) -> &'static [StateCode] {
                     StateCode::NextStepOwed,
                     StateCode::OrganisationPaused,
                 ],
-                Occasion::First | Occasion::Reopened | Occasion::News | Occasion::Unanswered => &[
+                Occasion::First
+                | Occasion::Reopened
+                | Occasion::News
+                | Occasion::Unanswered
+                | Occasion::Answered => &[
                     StateCode::Calling,
                     StateCode::NowhereToRun,
                     StateCode::OrganisationPaused,

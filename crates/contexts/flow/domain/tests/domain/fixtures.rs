@@ -2,6 +2,7 @@
 //! What the tests build their cases from: the numbers of turns, attempts and sessions, the events of a turn, a card's log written one line (of the log) at a time, the run that it folds into, and a card's situation.
 
 use std::num::NonZeroU32;
+use std::sync::LazyLock;
 
 use firstorder_flow_domain::{
     Attempt, Decided, Gate, KeptAttempt, Logged, Run, Situation, Step, fold, judge,
@@ -10,8 +11,8 @@ use serde_json::json;
 use wire::Sample;
 use wire::access::Kind;
 use wire::board::{
-    ActorId, CardId, CardMoved, CardOwnerSet, Grounds, Holder, LinkKind, PlatformCommand,
-    PolicyNumber, Role, Seq, Spot, Via, Why,
+    ActorId, CardId, CardMoved, CardOwnerSet, CommentId, Grounds, Holder, LinkKind,
+    PlatformCommand, PolicyNumber, Role, Seq, Spot, Via, Why,
 };
 use wire::flow::{
     AttemptClaimed, AttemptLost, AttemptNumber, AttemptRef, AttemptStarted, Ending, Loss, Occasion,
@@ -20,6 +21,9 @@ use wire::flow::{
 use wire::log::{Entry, Event};
 use wire::object::Id;
 use wire::{Open, Time};
+
+/// The published language's sample events, which are made once: a test may write a line (of the log) some hundred thousand times.
+static SAMPLES: LazyLock<Vec<Event>> = LazyLock::new(Event::samples);
 
 /// Returns the turn numbered `n`.
 pub(crate) fn turn(n: u32) -> TurnNumber {
@@ -241,10 +245,18 @@ pub(crate) fn at(s: u32) -> Time {
 
 /// Returns the first sample event of `kind`, as the published language gives it.
 pub(crate) fn sample(kind: &str) -> Event {
-    Event::samples()
-        .into_iter()
+    SAMPLES
+        .iter()
         .find(|event| event.kind() == kind)
         .unwrap()
+        .clone()
+}
+
+/// Returns the comment by which a person passes on the words of the comment 28, by which the sample hand-over answers its consult: the first sample comment, which names that one.
+pub(crate) fn passed() -> Event {
+    let mut line = serde_json::to_value(sample("comment.added")).unwrap();
+    line["payload"]["passes"] = json!(CommentId::numbered(28));
+    serde_json::from_value(line).unwrap()
 }
 
 /// Returns a line (of the log) that adds the link numbered `n`, of the kind `duplicate`, to another card: the first sample link, of that kind.
@@ -291,10 +303,15 @@ impl Log {
 
     /// Returns the log with `event` written after its last line (of the log) by `actor`, through `via`, `s` seconds after noon.
     pub(crate) fn acted(mut self, actor: ActorId, via: Via, event: Event, s: u32) -> Self {
-        let n = u64::try_from(self.0.len()).unwrap() + 1;
+        let n = self.lines() + 1;
         self.0
             .push(written_by(n, actor, Open::Known(via), s, event));
         self
+    }
+
+    /// Returns how many lines (of the log) it holds, which is the number of the last.
+    pub(crate) fn lines(&self) -> u64 {
+        u64::try_from(self.0.len()).unwrap()
     }
 
     /// Returns the run that the log folds into.
@@ -313,7 +330,7 @@ pub(crate) const fn into(to: Role, why: Why) -> PlatformCommand {
     PlatformCommand::Move { to, why }
 }
 
-/// Returns the situation of a card in `role`: the program holds it, it is closed where `role` is done or dropped, as the board closes a card, no sign-off of its is open, no hold stands and its organisation is not paused, it carries a yes, its type is gated, no consult stands, and the board offers no move of the platform's on it.
+/// Returns the situation of a card in `role`: the program holds it, it is closed where `role` is done or dropped, as the board closes a card, no sign-off of its is open, no hold stands and its organisation is not paused, it carries a yes, its type is gated, no consult stands, no answer is held, and the board offers no move of the platform's on it.
 pub(crate) fn situation(role: Role) -> Situation {
     let closed = match &role {
         Role::Done | Role::Dropped => true,
@@ -335,6 +352,7 @@ pub(crate) fn situation(role: Role) -> Situation {
         decided: Decided::Yes,
         gate: Gate::Gated,
         consult: None,
+        held_answers: Vec::new(),
         offered: Vec::new(),
     }
 }

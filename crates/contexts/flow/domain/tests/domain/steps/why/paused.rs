@@ -5,8 +5,8 @@ use wire::access::Kind;
 use wire::board::{ConsultId, Role, Via};
 use wire::flow::{Ending, Loss, Since, StateCode, WaitsOn};
 
-use super::{Card, NOW, building, going, heard, line, new, offered, over, took};
-use crate::fixtures::{declined, lost, sample};
+use super::{Card, NOW, answer_held, building, going, heard, line, new, offered, over, took};
+use crate::fixtures::{declined, lost, passed, sample};
 
 /// Returns `card` in an organisation that was paused since `since`.
 fn paused_since(mut card: Card, since: Since) -> Card {
@@ -17,13 +17,14 @@ fn paused_since(mut card: Card, since: Since) -> Card {
 
 /// A pause of the organisation is told of a card whose next turn it keeps back, whatever turn that is and wherever it would go, since the later of the pause and of the card's own lines; a turn that runs has to stop by it, and of a card that owes no turn now nothing is told of it.
 ///
-/// Scenario: an hour after noon, in an organisation that was paused 50 seconds after noon, by its line 9: a card that owes its first turn, where there is a pool and where there is none; one that was declined, looked at and dropped; and one whose consult waits for an investigation, for which the pool has no slot. A card that was commented on 60 seconds after noon, by its fourth line, in an organisation that was paused before that, by its line 2; and the same card five seconds after the comment, and where an attempt of its last turn is not known to be gone. A turn that is offered, one whose next attempt is to be, and one that is claimed, each in the first organisation. A card of its that a person took, and one that has nothing new.
+/// Scenario: an hour after noon, in an organisation that was paused 50 seconds after noon, by its line 9: a card that owes its first turn, where there is a pool and where there is none; one that was declined, looked at and dropped; and one whose consult waits for an investigation, for which the pool has no slot. A card that was commented on 60 seconds after noon, by its fourth line, in an organisation that was paused before that, by its line 2; and the same card five seconds after the comment, and where an attempt of its last turn is not known to be gone. A turn that is offered, one whose next attempt is to be, and one that is claimed, each in the first organisation. A card of its that a person took, and one that has nothing new. One whose build waits for an answer that is held, and the same card once an engineer passed the answer on, 60 seconds after noon, each in the organisation that was paused first of all.
 ///
 /// Expected behavior:
 /// - the first four are told that the organisation is paused, which waits on an admin, since the pause; and the one that was commented on, since the comment;
 /// - its news gathers, or its last agent is not known to be gone, where that is so;
 /// - each of the three turns has to stop, since the line that paused the organisation;
-/// - the last two are told as anywhere: taken, and with nothing new.
+/// - the next two are told as anywhere: taken, and with nothing new;
+/// - and so is the one whose answer is held, which owes no turn yet; once it was passed on, the organisation is paused, since then.
 #[test]
 fn a_pause_of_the_organisation_is_told_of_a_card_whose_turn_it_keeps_back() {
     let owes = || Card::new(new(), Role::Intake);
@@ -81,4 +82,11 @@ fn a_pause_of_the_organisation_is_told_of_a_card_whose_turn_it_keeps_back() {
             (StateCode::NothingNew, Some(WaitsOn::Anyone), line(30, 3)),
         ]
     );
+    let held = paused_since(answer_held(Ending::Completed), line(15, 2));
+    let mut goes_on = held.clone();
+    goes_on.log = goes_on.log.person(60, passed());
+    goes_on.situation.held_answers.clear();
+    let waits = (StateCode::AnswerHeld, Some(WaitsOn::Engineer), line(50, 7));
+    assert_eq!(told(&held, NOW), waits);
+    assert_eq!(told(&goes_on, NOW), paused(line(60, 8)));
 }
