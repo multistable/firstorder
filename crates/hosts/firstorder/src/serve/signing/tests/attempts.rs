@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An attempt token signed by the keys that a front has, as flow's check judges it: the attempt that it says, each reason for which a text says none, and a token of the key that was replaced.
 
-use access_application::{Token, TokenType};
+use access_application::Token;
+use access_domain::token::TYPES;
 use base64::alphabet::URL_SAFE;
 use flow_application::{AttemptBearer, NoAttempt, NoBearer, attempt_of};
 use serde_json::{Value, json};
@@ -77,7 +78,7 @@ async fn a_token_says_its_attempt_or_the_first_reason_why_not() {
     let empty = token("acme", "{}", &own, &own).await;
 
     assert_eq!(bearer, serde_json::from_str::<Value>(SAYS).unwrap());
-    assert_eq!(judged("acme", &good, end), Err(NoAttempt::Ended));
+    assert_eq!(judged("acme", &good, end), Err(NoAttempt::Ended(end)));
     for (shown, at) in [(&good, before), (&good, end), (&forged, before)] {
         assert_eq!(judged("beta", shown, at), Err(NoAttempt::Elsewhere));
     }
@@ -148,7 +149,7 @@ async fn a_token_of_one_type_is_never_taken_for_another() {
 
     assert!(Token::read(&attempt).is_err());
     for org in ["acme", "beta"] {
-        for r#type in TokenType::ALL {
+        for r#type in TYPES {
             let shown = Token::made(r#type, &org.parse().unwrap(), &[7; 32]);
             assert_eq!(judged(shown.written(), &keys), Err(NoAttempt::AnotherType));
         }
@@ -198,5 +199,6 @@ fn a_text_that_says_no_attempt_is_refused_as_any_token_is() {
         code(NoAttempt::Elsewhere),
         Open::Known(Code::NoOrganisation)
     );
-    assert_eq!(code(NoAttempt::Ended), Open::Known(Code::TokenEnded));
+    let end = time("2027-01-01T00:30:00Z");
+    assert_eq!(code(NoAttempt::Ended(end)), Open::Known(Code::TokenEnded));
 }

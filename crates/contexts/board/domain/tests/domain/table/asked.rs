@@ -237,7 +237,9 @@ fn a_command_that_means_no_other_act_asks_its_endpoints_permission_first() {
                 panic!("`{name}`: a command's endpoint takes no person's token")
             }
             Asks::Attempt => panic!("`{name}`: a command's endpoint takes an attempt's token"),
-            Asks::Themselves => panic!("`{name}`: a command's endpoint asks nothing of its caller"),
+            Asks::OwnOr(_) | Asks::Themselves => {
+                panic!("`{name}`: a command's endpoint always asks something of its caller")
+            }
         }
     }
     assert_eq!(permissions, 31);

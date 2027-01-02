@@ -35,7 +35,7 @@ pub(crate) fn unproven(none: NoBearer) -> Stop {
             "Make the call with what proves the pool that the address names: its token, whose text begins with `fo_pool_`; or, where the pool is kept with an issuer and a subject, a token that the issuer signs for that subject and for the audience `firstorder:<organisation>/pool/<pool>`."
         }
         NoBearer::Elsewhere => ELSEWHERE,
-        NoBearer::Ended => {
+        NoBearer::Ended(_) => {
             "Ask whoever runs the server for a new token of the pool's, since no request gives one yet, and make the call with it."
         }
     };

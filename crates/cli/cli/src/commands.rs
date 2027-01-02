@@ -25,6 +25,7 @@ use crate::repository::{get::REPOSITORY_GET, list::REPOSITORY_LIST};
 use crate::serve::ListenFlag;
 use crate::serving::{doctor::DOCTOR, smoke::SMOKE, up::UP};
 use crate::skill::{install::SKILL_INSTALL, show::SKILL_SHOW};
+use crate::token::{end::TOKEN_END, list::TOKEN_LIST};
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
 use crate::{card, cases, describe, policy, read, replay, serve};
 
@@ -202,6 +203,8 @@ pub const COMMANDS: &[Command] = &[
     ORG_LIST,
     ORG_SHOW,
     AUTOMATION_CREATE,
+    TOKEN_LIST,
+    TOKEN_END,
     PERMISSION_LIST,
     POLICY_CHECK,
     POLICY_SHOW,

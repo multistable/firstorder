@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::access::{
     AutomationMade, CallerView, ConsentArrival, Migrated, OrgCreated, OrgInvited, OrganisationId,
-    Organisations, Permission, PublishedPermission,
+    Organisations, Permission, PublishedPermission, TokenView,
 };
 use crate::board::plan::Plan;
 use crate::board::{
@@ -123,6 +123,7 @@ pub fn generated() -> Vec<Generated> {
     files.extend(objects::objects());
     files.push(Generated::of("contracts/plan.json", plan()));
     files.extend(pool::files());
+    files.push(Generated::of("contracts/tokens.json", tokens()));
     files.extend([
         Generated::of(
             "contracts/delivery-arrival.json",
@@ -310,6 +311,20 @@ fn deliveries() -> Map<String, Value> {
         "What the endpoint that the forge sends its deliveries to answers, each a definition: `ReceiveAnswered`, the whole answer of a delivery that the program took, which says what became of it, beside `Refused`, that of one that it refused.",
         [
             pool::answered::<DeliveryAnswer>("ReceiveAnswered"),
+            schema::<Refused>(),
+        ],
+    );
+    said(root, KEPT)
+}
+
+/// Returns the definitions of what the two endpoints of the tokens answer, each in the envelope that its endpoint writes, and a refusal of either.
+fn tokens() -> Map<String, Value> {
+    let root = pool::defined(
+        "Tokens",
+        "What the endpoints of an organisation's tokens answer, each a definition: `ListAnswered`, the whole answer of a page of them, and `EndAnswered`, that of the end of one, beside `Refused`, that of a request that was refused. Neither holds a token's text.",
+        [
+            pool::answered::<Page<TokenView>>("ListAnswered"),
+            pool::answered::<TokenView>("EndAnswered"),
             schema::<Refused>(),
         ],
     );

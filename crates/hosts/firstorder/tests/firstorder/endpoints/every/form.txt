@@ -24,6 +24,8 @@ GET /v1/orgs/{org}/repositories
 GET /v1/orgs/{org}/repositories/{repository}
 GET /v1/orgs/{org}/policy
 GET /v1/orgs/{org}/state
+GET /v1/orgs/{org}/tokens
+DELETE /v1/orgs/{org}/tokens/{token}
 401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The request shows no token of ours that this endpoint takes and the program keeps.","retryable":false},"fix":"Send the request with a live laptop's token of the organisation, whose text begins with `fo_laptop_`: a pool's token makes no pool, and nor does an automation's.","next_actions":[]}
 PUT /v1/orgs/{org}/pools/{pool}
 401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The request shows no token of ours that this endpoint takes and the program keeps.","retryable":false},"fix":"Make the call with what proves the pool that the address names: its token, whose text begins with `fo_pool_`; or, where the pool is kept with an issuer and a subject, a token that the issuer signs for that subject and for the audience `firstorder:<organisation>/pool/<pool>`.","next_actions":[]}
@@ -56,6 +58,8 @@ GET /v1/orgs/{org}/repositories
 GET /v1/orgs/{org}/repositories/{repository}
 GET /v1/orgs/{org}/policy
 GET /v1/orgs/{org}/state
+GET /v1/orgs/{org}/tokens
+DELETE /v1/orgs/{org}/tokens/{token}
 401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The request shows no token of ours that this endpoint takes and the program keeps.","retryable":false},"fix":"Send the request with a live laptop's token of the organisation, whose text begins with `fo_laptop_`: a pool's token makes no pool, and nor does an automation's.","next_actions":[]}
 PUT /v1/orgs/{org}/pools/{pool}
 401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The request shows no token of ours that this endpoint takes and the program keeps.","retryable":false},"fix":"Make the call with what proves the pool that the address names: its token, whose text begins with `fo_pool_`; or, where the pool is kept with an issuer and a subject, a token that the issuer signs for that subject and for the audience `firstorder:<organisation>/pool/<pool>`.","next_actions":[]}
@@ -70,7 +74,7 @@ POST /v1/orgs/{org}/turns/{card}/{turn}/end
 POST /v1/orgs/{org}/turns/{card}/{turn}/commands/{command}
 
 [a token that has ended]
-401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"token_ended","class":"unauthenticated","message":"The request's token has ended.","retryable":false},"fix":"Call with a token of ours that has not ended: on this machine's own server, for the organisation `local`, the one that `up`, run again, writes in place of its own that ended; the first token that an organisation was made with is its first admin's, and no command writes another in its place yet; an automation's is given once, as the automation is made, and one whose token has ended is made anew, under another id, by whoever runs the program on its database; any other is a person's to give: ask whoever runs the server for a token.","next_actions":[]}
+401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"token_ended","class":"unauthenticated","message":"The request's token ran out at 2001-01-31T00:00:00Z.","retryable":false},"fix":"Call with a token of ours that has not ended: on this machine's own server, for the organisation `local`, the one that `up`, run again, writes in place of its own that ended; the first token that an organisation was made with is its first admin's, and no command writes another in its place yet; an automation's is given once, as the automation is made, and one whose token has ended is made anew, under another id, by whoever runs the program on its database; any other is a person's to give: ask whoever runs the server for a token.","next_actions":[]}
 GET /v1/caller
 GET /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards
@@ -88,14 +92,16 @@ GET /v1/orgs/{org}/repositories
 GET /v1/orgs/{org}/repositories/{repository}
 GET /v1/orgs/{org}/policy
 GET /v1/orgs/{org}/state
-401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"token_ended","class":"unauthenticated","message":"The request's token has ended.","retryable":false},"fix":"Send the request with a laptop's token that has not ended.","next_actions":[]}
+GET /v1/orgs/{org}/tokens
+DELETE /v1/orgs/{org}/tokens/{token}
+401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"token_ended","class":"unauthenticated","message":"The request's token ran out at 2001-01-31T00:00:00Z.","retryable":false},"fix":"Send the request with a laptop's token that has not ended.","next_actions":[]}
 PUT /v1/orgs/{org}/pools/{pool}
-401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"token_ended","class":"unauthenticated","message":"The request's token has ended.","retryable":false},"fix":"Ask whoever runs the server for a new token of the pool's, since no request gives one yet, and make the call with it.","next_actions":[]}
+401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"token_ended","class":"unauthenticated","message":"The request's token ran out at 2001-04-01T00:00:00Z.","retryable":false},"fix":"Ask whoever runs the server for a new token of the pool's, since no request gives one yet, and make the call with it.","next_actions":[]}
 POST /v1/orgs/{org}/pools/{pool}/runner/register
 POST /v1/orgs/{org}/pools/{pool}/runner/claim
 POST /v1/orgs/{org}/pools/{pool}/runner/return
 POST /v1/orgs/{org}/pools/{pool}/runner/retire
-401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"token_ended","class":"unauthenticated","message":"The request's token has ended.","retryable":false},"fix":"End what runs the attempt: the answer to a report gives another token only before the one that it shows has ended.","next_actions":[]}
+401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"token_ended","class":"unauthenticated","message":"The request's token ran out at 2001-01-01T00:30:00Z.","retryable":false},"fix":"End what runs the attempt: the answer to a report gives another token only before the one that it shows has ended.","next_actions":[]}
 GET /v1/orgs/{org}/turns/{card}/{turn}/card
 POST /v1/orgs/{org}/turns/{card}/{turn}/report
 POST /v1/orgs/{org}/turns/{card}/{turn}/end
@@ -125,6 +131,9 @@ GET /v1/orgs/{org}/tags/{tag}
 GET /v1/orgs/{org}/repositories
 GET /v1/orgs/{org}/repositories/{repository}
 GET /v1/orgs/{org}/policy
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}` or a `{token}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation by its id, and the token by the id that the list of the tokens gives it, as `GET /v1/orgs/{org}/tokens` and `DELETE /v1/orgs/{org}/tokens/{token}` take them.","next_actions":[]}
+GET /v1/orgs/{org}/tokens
+DELETE /v1/orgs/{org}/tokens/{token}
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}` or a `{pool}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation and the pool each by its id, as `PUT /v1/orgs/{org}/pools/{pool}`, `POST /v1/orgs/{org}/pools/{pool}/runner/register`, `POST /v1/orgs/{org}/pools/{pool}/runner/claim`, `POST /v1/orgs/{org}/pools/{pool}/runner/return` and `POST /v1/orgs/{org}/pools/{pool}/runner/retire` take them.","next_actions":[]}
 PUT /v1/orgs/{org}/pools/{pool}
 POST /v1/orgs/{org}/pools/{pool}/runner/register
@@ -171,6 +180,10 @@ GET /v1/orgs/{org}/tags/{tag}
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{board}`, a `{tag}`, a `{repository}` or a command of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation by its id, the card by its id or its key, the board, the tag and the repository by their ids, and the command by its name, as `GET /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/asks`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `GET /v1/orgs/{org}/boards`, `GET /v1/orgs/{org}/boards/{board}`, `GET /v1/orgs/{org}/tags`, `GET /v1/orgs/{org}/tags/{tag}`, `GET /v1/orgs/{org}/repositories`, `GET /v1/orgs/{org}/repositories/{repository}` and `GET /v1/orgs/{org}/policy` take them.","next_actions":[]}
 GET /v1/orgs/{org}/repositories/{repository}
 
+[a path whose `{token}` is no text]
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}` or a `{token}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation by its id, and the token by the id that the list of the tokens gives it, as `GET /v1/orgs/{org}/tokens` and `DELETE /v1/orgs/{org}/tokens/{token}` take them.","next_actions":[]}
+DELETE /v1/orgs/{org}/tokens/{token}
+
 [a path whose `{pool}` is no text]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}` or a `{pool}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation and the pool each by its id, as `PUT /v1/orgs/{org}/pools/{pool}`, `POST /v1/orgs/{org}/pools/{pool}/runner/register`, `POST /v1/orgs/{org}/pools/{pool}/runner/claim`, `POST /v1/orgs/{org}/pools/{pool}/runner/return` and `POST /v1/orgs/{org}/pools/{pool}/runner/retire` take them.","next_actions":[]}
 PUT /v1/orgs/{org}/pools/{pool}
@@ -204,6 +217,7 @@ GET /v1/orgs/{org}/feed
 GET /v1/orgs/{org}/boards
 GET /v1/orgs/{org}/tags
 GET /v1/orgs/{org}/repositories
+GET /v1/orgs/{org}/tokens
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of cards holds a name that the endpoint does not read: it holds `board`, `role`, `owner`, `holder`, `tag` and `type`, which narrow it, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page with no query, or with what narrows the list: `board=<id>`, `role=<role>`, `owner=<actor's id>`, `holder=<holder>`, which is `program`, `no_one` or an actor's id, `tag=<id>` and `type=<name>`; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`. Write a space in a value as `%20` or `+`, and any other character that an address sets apart as `%` and its two hex digits.","next_actions":[]}
 GET /v1/orgs/{org}/cards
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of asks holds a name that the endpoint does not read: it holds `card`, with a card's id, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page of the asks that wait for you with no query, or for every one that waits on a card with `?card=<id>`, the card's id and not its key; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`.","next_actions":[]}
@@ -228,6 +242,7 @@ GET /v1/orgs/{org}/feed
 GET /v1/orgs/{org}/boards
 GET /v1/orgs/{org}/tags
 GET /v1/orgs/{org}/repositories
+GET /v1/orgs/{org}/tokens
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of cards gives `after` more than once: it holds `board`, `role`, `owner`, `holder`, `tag` and `type`, which narrow it, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page with no query, or with what narrows the list: `board=<id>`, `role=<role>`, `owner=<actor's id>`, `holder=<holder>`, which is `program`, `no_one` or an actor's id, `tag=<id>` and `type=<name>`; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`. Write a space in a value as `%20` or `+`, and any other character that an address sets apart as `%` and its two hex digits.","next_actions":[]}
 GET /v1/orgs/{org}/cards
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of asks gives `after` more than once: it holds `card`, with a card's id, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page of the asks that wait for you with no query, or for every one that waits on a card with `?card=<id>`, the card's id and not its key; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`.","next_actions":[]}
@@ -240,6 +255,7 @@ GET /v1/orgs/{org}/feed
 GET /v1/orgs/{org}/boards
 GET /v1/orgs/{org}/tags
 GET /v1/orgs/{org}/repositories
+GET /v1/orgs/{org}/tokens
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of cards gives `after` a value that is no line's number: it holds `board`, `role`, `owner`, `holder`, `tag` and `type`, which narrow it, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page with no query, or with what narrows the list: `board=<id>`, `role=<role>`, `owner=<actor's id>`, `holder=<holder>`, which is `program`, `no_one` or an actor's id, `tag=<id>` and `type=<name>`; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`. Write a space in a value as `%20` or `+`, and any other character that an address sets apart as `%` and its two hex digits.","next_actions":[]}
 GET /v1/orgs/{org}/cards
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of asks gives `after` a value that is no line's number: it holds `card`, with a card's id, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page of the asks that wait for you with no query, or for every one that waits on a card with `?card=<id>`, the card's id and not its key; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`.","next_actions":[]}
@@ -262,6 +278,7 @@ GET /v1/orgs/{org}/asks
 GET /v1/orgs/{org}/boards
 GET /v1/orgs/{org}/tags
 GET /v1/orgs/{org}/repositories
+GET /v1/orgs/{org}/tokens
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of cards gives `limit` more than once: it holds `board`, `role`, `owner`, `holder`, `tag` and `type`, which narrow it, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page with no query, or with what narrows the list: `board=<id>`, `role=<role>`, `owner=<actor's id>`, `holder=<holder>`, which is `program`, `no_one` or an actor's id, `tag=<id>` and `type=<name>`; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`. Write a space in a value as `%20` or `+`, and any other character that an address sets apart as `%` and its two hex digits.","next_actions":[]}
 GET /v1/orgs/{org}/cards
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of asks gives `limit` more than once: it holds `card`, with a card's id, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page of the asks that wait for you with no query, or for every one that waits on a card with `?card=<id>`, the card's id and not its key; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`.","next_actions":[]}
@@ -272,6 +289,7 @@ GET /v1/orgs/{org}/asks
 GET /v1/orgs/{org}/boards
 GET /v1/orgs/{org}/tags
 GET /v1/orgs/{org}/repositories
+GET /v1/orgs/{org}/tokens
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of cards gives `limit` a value that is no number of cards that a page holds: it holds `board`, `role`, `owner`, `holder`, `tag` and `type`, which narrow it, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page with no query, or with what narrows the list: `board=<id>`, `role=<role>`, `owner=<actor's id>`, `holder=<holder>`, which is `program`, `no_one` or an actor's id, `tag=<id>` and `type=<name>`; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`. Write a space in a value as `%20` or `+`, and any other character that an address sets apart as `%` and its two hex digits.","next_actions":[]}
 GET /v1/orgs/{org}/cards
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of asks gives `limit` a value that is no number of asks that a page holds: it holds `card`, with a card's id, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page of the asks that wait for you with no query, or for every one that waits on a card with `?card=<id>`, the card's id and not its key; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`.","next_actions":[]}

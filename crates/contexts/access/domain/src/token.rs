@@ -3,7 +3,10 @@
 
 use std::fmt::{self, Debug, Formatter};
 
+use wire::Time;
 use wire::access::OrganisationId;
+/// The type (of a token), as the published language says it: whom a token is given to. How a token's text writes it, what it opens and how long it lasts stand here beside it.
+pub use wire::access::TokenType;
 use wire::board::ActorId;
 use wire::endpoints::Credential;
 use wire::object::Id;
@@ -13,53 +16,61 @@ use crate::drawn::{CHARACTERS, Digest, Drawn, url_safe};
 /// What every token opens with, an attempt's among them, which another context writes. No token that an issuer signs opens so, since its first part writes a JSON object, whose first character these three do not write.
 pub(crate) const OPENING: &str = "fo_";
 
-/// The type (of a token): whom a token is given to, which says how long it lasts, and which endpoints take it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum TokenType {
-    /// A person's own machine, which acts as that person: the type that the first token is.
-    Laptop,
-    /// A pool, whose runner (of a pool) shows it: it acts as nobody.
-    Pool,
-    /// An automation, a program of the organisation's own, such as its CI, which acts as itself, and for no person.
-    Automation,
+/// Every type (of a token), in the order in which a token's text is read.
+pub const TYPES: [TokenType; 3] = [TokenType::Laptop, TokenType::Pool, TokenType::Automation];
+
+/// Returns the word of `type`, which a token's text and a store's row write. An automation's is shorter there than in the published language.
+#[must_use]
+pub const fn word(r#type: TokenType) -> &'static str {
+    match r#type {
+        TokenType::Laptop => "laptop",
+        TokenType::Pool => "pool",
+        TokenType::Automation => "auto",
+    }
 }
 
-impl TokenType {
-    /// Every type, in the order in which a token's text is read.
-    pub const ALL: [Self; 3] = [Self::Laptop, Self::Pool, Self::Automation];
+/// Returns the type (of a token) that `written`, a word of a token's text or of a store's row, is; none where it is no type's.
+#[must_use]
+pub fn type_of(written: &str) -> Option<TokenType> {
+    TYPES.into_iter().find(|each| word(*each) == written)
+}
 
-    /// Returns the type's word, which a token's text and a store's row write.
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::Laptop => "laptop",
-            Self::Pool => "pool",
-            Self::Automation => "auto",
-        }
+/// Returns the credential that a token of `type` is, as a row of the table of the endpoints names it.
+#[must_use]
+pub const fn credential(r#type: TokenType) -> Credential {
+    match r#type {
+        TokenType::Laptop => Credential::Laptop,
+        TokenType::Pool => Credential::Pool,
+        TokenType::Automation => Credential::Automation,
     }
+}
 
-    /// Returns the type that `word` writes; none where it is no type's.
-    #[must_use]
-    pub fn read(word: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|each| each.word() == word)
+/// Returns how many seconds a token of `type` lasts from when it is made: a laptop's, 30 days, and a pool's and an automation's, 90.
+#[must_use]
+pub const fn lasts(r#type: TokenType) -> u32 {
+    match r#type {
+        TokenType::Laptop => 30 * 24 * 60 * 60,
+        TokenType::Pool | TokenType::Automation => 90 * 24 * 60 * 60,
     }
+}
 
-    /// Returns the credential that a token of the type is, as a row of the table of the endpoints names it.
-    #[must_use]
-    pub const fn credential(self) -> Credential {
-        match self {
-            Self::Laptop => Credential::Laptop,
-            Self::Pool => Credential::Pool,
-            Self::Automation => Credential::Automation,
-        }
-    }
+/// The ending (of a token): which way a token that has ended came to its end, and when.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TokenEnding {
+    /// It ran out: it lasted as long as it was given to.
+    RanOut(Time),
+    /// It was ended before its time.
+    EndedSooner(Time),
+}
 
-    /// Returns how many seconds a token of the type lasts from when it is made: a laptop's, 30 days, and a pool's and an automation's, 90.
+impl TokenEnding {
+    /// Returns the ending of a token of `type` that was made at `made` and ended at `ends`: it was ended sooner where it lasted less than its type does, and else it ran out. So whoever has a type last longer from some day on says here how the tokens made before that day are told.
     #[must_use]
-    pub const fn lasts(self) -> u32 {
-        match self {
-            Self::Laptop => 30 * 24 * 60 * 60,
-            Self::Pool | Self::Automation => 90 * 24 * 60 * 60,
+    pub fn of(r#type: TokenType, made: Time, ends: Time) -> Self {
+        if ends < made.plus_seconds(lasts(r#type)) {
+            Self::EndedSooner(ends)
+        } else {
+            Self::RanOut(ends)
         }
     }
 }
@@ -104,7 +115,7 @@ impl Token {
     pub fn made(r#type: TokenType, organisation: &OrganisationId, random: &[u8; 32]) -> Self {
         let body = format!(
             "{OPENING}{}_{organisation}_{}",
-            r#type.word(),
+            word(r#type),
             Drawn::made(random).written()
         );
         let text = format!("{body}{}", checksum(&body));
@@ -122,7 +133,7 @@ impl Token {
     /// [`NotAToken`] where `text` is not `fo_`, a type's word, `_`, an organisation's id, `_`, and 49 characters of the URL-safe alphabet, the last 6 of which are the checksum of all that precedes them.
     pub fn read(text: &str) -> Result<Self, NotAToken> {
         let rest = text.strip_prefix(OPENING).ok_or(NotAToken)?;
-        let (word, rest) = rest.split_once('_').ok_or(NotAToken)?;
+        let (written, rest) = rest.split_once('_').ok_or(NotAToken)?;
         let (organisation, characters) = rest.split_once('_').ok_or(NotAToken)?;
         let (drawn, sum) = characters.split_at_checked(CHARACTERS).ok_or(NotAToken)?;
         Drawn::read(drawn).map_err(|_| NotAToken)?;
@@ -131,7 +142,7 @@ impl Token {
         if checksum(body) != sum {
             return Err(NotAToken);
         }
-        let r#type = TokenType::read(word).ok_or(NotAToken)?;
+        let r#type = type_of(written).ok_or(NotAToken)?;
         let organisation = organisation.parse().map_err(|_| NotAToken)?;
         Ok(Self {
             r#type,
@@ -168,7 +179,7 @@ impl Token {
 impl Debug for Token {
     /// Writes its type, and never its organisation or its characters.
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        write!(formatter, "Token({OPENING}{}_…)", self.r#type.word())
+        write!(formatter, "Token({OPENING}{}_…)", word(self.r#type))
     }
 }
 

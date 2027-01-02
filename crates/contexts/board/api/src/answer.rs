@@ -162,10 +162,10 @@ pub fn fix(code: &Open<Code>, method: Method) -> &'static str {
     }
 }
 
-/// Returns what a request to an endpoint of `method` does. No endpoint of the board's writes an object, and one that did would read as one that is sent a thing.
+/// Returns what a request to an endpoint of `method` does. No endpoint of the board's writes an object or ends one, and one that did would read as one that is sent a thing.
 pub(crate) const fn doing(method: Method) -> Doing {
     match method {
-        Method::Post | Method::Put => Doing::Sending,
+        Method::Post | Method::Put | Method::Delete => Doing::Sending,
         Method::Get => Doing::Reading,
     }
 }

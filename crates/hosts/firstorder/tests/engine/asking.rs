@@ -9,8 +9,9 @@ use std::time::Duration;
 use access_domain::{Token, TokenType};
 use axum::Router;
 use firstorder_http::testing::of_http_alone;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::net::TcpListener;
+use wire::Time;
 use wire::access::{KeyId, KnownKeys, Signature, Signatures, Unsigned};
 
 /// The longest that a test waits for what it asked: past it the test fails by its own words, since the runner ends it only a second later.
@@ -75,6 +76,11 @@ pub(crate) async fn served<T: Send + 'static>(
         said = asking => said.unwrap(),
         ended = axum::serve(socket, endpoints) => panic!("the server ended: {ended:?}"),
     }
+}
+
+/// Returns the instant that `text` writes.
+pub(crate) fn time(text: &str) -> Time {
+    serde_json::from_value(json!(text)).unwrap()
 }
 
 /// Returns the token of the type `type`, of the organisation `org`, whose random bytes are each `byte`.

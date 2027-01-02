@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How people sign in from a browser to the program that serves them: by an issuer, as a line of `serve` says of it by its three flags, read before the program listens or connects; by the opening of `up`, which is told of none; or not at all, where `serve` is told of none. With it is the refusal of any flag that names an issuer, of people or of pools. And the addresses of signing in, each so, over the two stores of the organisation that a request names. And beside them the endpoint at which a caller asks who they are, over the same two stores, however people sign in.
+//! How people sign in from a browser to the program that serves them: by an issuer, as a line of `serve` says of it by its three flags, read before the program listens or connects; by the opening of `up`, which is told of none; or not at all, where `serve` is told of none. With it is the refusal of any flag that names an issuer, of people or of pools. And the addresses of signing in, each so, over the two stores of the organisation that a request names. And beside them access's endpoints, that at which a caller asks who they are and those of the organisation's tokens, over the same two stores, however people sign in.
 
 use access_api::{BACK, CallersOwn, SignsIn};
 use access_application::{Client, Expected, IssuerName};
 use access_infrastructure::{OpenIdIssuer, Unbuilt, safe_address};
 use axum::Router;
 use board_api::Stores;
-use board_application::{BrowserParts, PolicyNames};
+use board_application::{BrowserParts, PolicyNames, TokenParts};
 use board_infrastructure::PostgresStore;
 use cli::{IssuerGiven, Refused};
 use firstorder_http::PublicAddress;
@@ -144,14 +144,24 @@ pub(super) fn addresses(
     }
 }
 
-/// Returns the endpoint at which a caller asks who they are, on the two stores that `stores` makes of the organisation that their own credential names: access's, which knows whose it is, and the board's, whose policy in force names the organisation and the person. A browser's sign-in opens it where `public` is the address at which browsers reach the program.
-pub(super) fn caller(
+/// Returns access's endpoints, on the two stores that `stores` makes of the organisation that the caller's own credential names: access's, which knows whose it is and keeps the tokens, and the board's, whose policy in force names the organisation and the person and judges who reads or ends a token of another's, and whose log says each end. A browser's sign-in opens each where `public` is the address at which browsers reach the program.
+pub(super) fn endpoints(
     stores: impl Fn(&OrganisationId) -> Stores<PostgresStore, access_infrastructure::PostgresStore>
+    + Clone
     + Send
     + Sync
     + 'static,
     public: Option<PublicAddress>,
 ) -> Router {
+    let of_tokens = stores.clone();
+    let tokens = move |organisation: &OrganisationId| {
+        let Stores { board, access } = of_tokens(organisation);
+        TokenParts {
+            organisation: organisation.clone(),
+            board,
+            access,
+        }
+    };
     let own = move |organisation: &OrganisationId| {
         let Stores { board, access } = stores(organisation);
         CallersOwn {
@@ -159,5 +169,5 @@ pub(super) fn caller(
             names: PolicyNames { board },
         }
     };
-    access_api::caller(own, public)
+    access_api::caller(own, public.clone()).merge(access_api::tokens(tokens, public))
 }

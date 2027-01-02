@@ -222,7 +222,7 @@ fn unproven(none: NoAttempt) -> Stop {
             "Send the request with the token that the attempt's claim handed, whose text begins with `fo_attempt_`."
         }
         NoBearer::Elsewhere => ELSEWHERE,
-        NoBearer::Ended => {
+        NoBearer::Ended(_) => {
             "End what runs the attempt: the answer to a report gives another token only before the one that it shows has ended."
         }
     };

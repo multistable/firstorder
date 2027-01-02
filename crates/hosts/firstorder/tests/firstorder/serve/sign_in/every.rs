@@ -7,7 +7,7 @@ use wire::endpoints::{Credential, Endpoint, Takes, declared};
 
 use super::acts;
 use super::browsers::{Answered, Browser, Cell, SIGN_IN};
-use crate::calls::table::{Asked, asked_of, making};
+use crate::calls::table::{Asked, asked_of, making, token_held};
 use crate::calls::{BETA, CARD, cards_of, made_up};
 use crate::endpoints::every::unread;
 use crate::organisations::files;
@@ -107,7 +107,7 @@ fn judged(takes: Takes, code: &Value) -> bool {
 
 /// Each endpoint whose row says that a sign-in opens it takes whoever signed in from a browser, held to their organisation and to a sign-in that is still there, and says to whoever shows nothing how a person at a page signs in; and each other, those of a pool's runner and of a turn host, reads a sign-in as nothing, so that no page acts as a machine. A request that shows a sign-in and a token is refused at each of them all, whoever the two are of. One endpoint is opened by no credential, that of the forge's deliveries, and is named here, so that another is seen: it reads neither.
 ///
-/// Scenario: Grace, the first admin of `acme`, which is under the tests' policy, is signed in from a browser, and creates the card 1 from a page. One request that its endpoint reads is made from each row of the table. Her browser sends each at `acme`, and then those that a sign-in opens at `beta`, but the one whose path names no organisation; and one that shows no cookie sends those of a pool's runner and of a turn host, as hers did. Each of the two sends a delivery that nobody signed, and hers sends it beside a token too. She signs out, and her browser sends each that a sign-in opens with the cookies that it has then, and once more with the one that it had. Then the database is removed; and her browser shows that one with each of those at `beta`, and beside a token, which nothing keeps, with every one at `acme` that a credential opens.
+/// Scenario: Grace, the first admin of `acme`, which is under the tests' policy, is signed in from a browser, and creates the card 1 from a page; and a token of a pool is kept. One request that its endpoint reads is made from each row of the table. Her browser sends each at `acme`, and then those that a sign-in opens at `beta`, but the one whose path names no organisation; and one that shows no cookie sends those of a pool's runner and of a turn host, as hers did. Each of the two sends a delivery that nobody signed, and hers sends it beside a token too. She signs out, and her browser sends each that a sign-in opens with the cookies that it has then, and once more with the one that it had. Then the database is removed; and her browser shows that one with each of those at `beta`, and beside a token, which nothing keeps, with every one at `acme` that a credential opens.
 ///
 /// Expected behavior:
 /// - each endpoint that a sign-in opens reads her request, and refuses none for its form, for a permission, or by a failure; what the board gives to an agent or to a connector alone it refuses her then, `not_yours`;
@@ -126,11 +126,11 @@ async fn a_signed_in_person_opens_each_endpoint_that_says_so_and_no_other() {
     cell.is_under(&policy).await;
     let card = acts::card(CARD, "fo", &[]);
     let created = acts::sends(&mut browser, &cell, "create-1", &cards_of("acme"), &card);
+    token_held(cell.test.as_ref().unwrap()).await;
     let (opened, closed): (Vec<&Endpoint>, Vec<&Endpoint>) =
         declared().partition(|row| row.opened_by.contains(&Credential::SignIn));
     let made = |rows: &[&Endpoint], org: &str| -> Vec<Asked> {
-        let each = rows.iter().map(|row| asked_of(org, row).unwrap());
-        each.collect()
+        rows.iter().map(|row| asked_of(org, row).unwrap()).collect()
     };
     let own = made(&opened, "acme");
     let abroad = made(&naming(&opened), BETA);

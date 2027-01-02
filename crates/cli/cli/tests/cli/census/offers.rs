@@ -8,7 +8,7 @@ use client::{Call, Filed, NO_CONNECTION, Response, Stop, Transport, found};
 use firstorder_cli::{COMMANDS, Program, takes};
 use serde::Serialize;
 use serde_json::{Value, json};
-use wire::access::CallerView;
+use wire::access::{CallerView, TokenView};
 use wire::board::{AsksPage, CardView, CardsPage, Committed};
 use wire::flow::{CardWhy, OrganisationState};
 use wire::log::FeedLine;
@@ -26,7 +26,14 @@ fn told(command: &str, result: impl Serialize) -> serde_json::Result<Vec<u8>> {
     serde_json::to_vec(&Envelope::answered(command, result, Vec::new()))
 }
 
-/// The server that answers every call: a read with a card, one of why a card waits with why one does, a list of the cards or of the asks with a page that more follow, a read of the feed with lines of it, the read of the policy with one, that of how the organisation stands with how one does, a list of the repositories with a page that more follow, the read of one with a repository, that of its readiness with its build, that of who the caller is with a caller, and any other with what a command committed, where it holds no code; else each with a refusal of its code, but that of its readiness, which no server refuses and which then fails with that code, as where nothing answers.
+/// Returns the body of an answer to `command` that holds `page`, which more follow after `after`.
+fn cut(command: &str, page: impl Serialize, after: &str) -> serde_json::Result<Vec<u8>> {
+    let mut page = serde_json::to_value(page)?;
+    page["after"] = json!(after);
+    told(command, page)
+}
+
+/// The server that answers every call: a read with a card, one of why a card waits with why one does, a list of the cards, of the asks, of the repositories or of the tokens with a page that more follow, a read of the feed with lines of it, the read of the policy with one, that of how the organisation stands with how one does, the read of a repository with one, the end of a token with one, the read of its readiness with its build, that of who the caller is with a caller, and any other with what a command committed, where it holds no code; else each with a refusal of its code, but that of its readiness, which no server refuses and which then fails with that code, as where nothing answers.
 struct Server(Option<Code>);
 
 /// The server of these tests, as a credentials file holds the one that `up` brings up.
@@ -58,20 +65,12 @@ impl Server {
                 filter: _,
                 after: _,
                 limit: _,
-            } => {
-                let mut page = serde_json::to_value(CardsPage::samples().remove(0)).unwrap();
-                page["after"] = json!("118");
-                told("cards", page)
-            }
+            } => cut("cards", CardsPage::samples().remove(0), "118"),
             Call::Asks {
                 card: _,
                 after: _,
                 limit: _,
-            } => {
-                let mut page = serde_json::to_value(AsksPage::samples().remove(0)).unwrap();
-                page["after"] = json!("118");
-                told("asks", page)
-            }
+            } => cut("asks", AsksPage::samples().remove(0), "118"),
             Call::Feed { after: _, card: _ } => {
                 let lines = FeedLine::samples();
                 let lines: Result<Vec<String>, _> =
@@ -84,13 +83,16 @@ impl Server {
             Call::Caller => told("caller", CallerView::sample()),
             Call::Repositories { after: _, limit: _ } => {
                 let page = Page::<Object<RepositorySpec>>::samples().remove(0);
-                let mut page = serde_json::to_value(page).unwrap();
-                page["after"] = json!("core");
-                told("repositories", page)
+                cut("repositories", page, "core")
             }
             Call::Repository { repository: _ } => {
                 told("repository", Object::<RepositorySpec>::samples().remove(0))
             }
+            Call::Tokens { after: _, limit: _ } => {
+                let last = "00000000-0000-0000-0000-000000000009";
+                cut("tokens", Page::<TokenView>::samples().remove(0), last)
+            }
+            Call::EndToken { token: _ } => told("end", TokenView::samples().remove(0)),
             Call::Create { create: _, key: _ }
             | Call::Send {
                 card: _,

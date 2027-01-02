@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 
-use access_domain::{Bearer, Email, Hash};
+use access_domain::{Bearer, Email, Hash, TokenEnding};
 use wire::access::{GrantGiven, GrantId, Kind, OrganisationId, TokenId};
 use wire::board::ActorId;
 use wire::policy;
@@ -237,8 +237,8 @@ impl<S: Store> Grants<S::Unit> for S {
 pub enum Found {
     /// No token of the hash is kept, or the organisation was removed: its caller is not signed in.
     NotKept,
-    /// The token is kept, and has ended.
-    Ended,
+    /// The token is kept, and has ended so.
+    Ended(TokenEnding),
     /// The token is kept, and has not ended: it is this bearer's.
     Live(Bearer),
 }

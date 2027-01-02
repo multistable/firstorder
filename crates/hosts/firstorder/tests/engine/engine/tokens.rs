@@ -177,12 +177,12 @@ async fn a_token_whose_line_is_not_kept_is_not_ended() {
     assert_eq!(now(&ended.unwrap()).ends, at(20));
 }
 
-/// An end that was judged by a policy that another followed before its unit ends nothing and is busy, so that, asked again, the policy kept last judges it.
+/// An end that was judged by a policy that another followed before its unit ends nothing and is busy, by the word of that and not of a lock, so that, asked again, the policy kept last judges it.
 ///
 /// Scenario: the organisation lists Grace as an owner and Alan as a reporter, under the policy 2, and Alan has the laptop's token 1, kept at 0 s. Grace ends it at the page at 10 s, through the board's store twisted so that a third policy, which lists nobody, is kept right after the policy is read; she ends it again at 11 s, through the store as it is; and Alan ends it by his laptop at 12 s.
 ///
 /// Expected behavior:
-/// - the first end is busy, and the second is refused, since Grace may no longer end it;
+/// - the first end is overtaken, and the second is refused, since Grace may no longer end it;
 /// - Alan's is the one that ends the token, at 12 s, so that neither before it did.
 #[tokio::test]
 async fn an_end_judged_by_a_policy_that_another_followed_ends_nothing_and_is_busy() {
@@ -199,7 +199,7 @@ async fn an_end_judged_by_a_policy_that_another_followed_ends_nothing_and_is_bus
     let ended = both.ends_token(12, alan, &his).await;
     both.remove().await;
 
-    assert_eq!(overtaken, Err(Failure::Busy(Busy::NotGiven)));
+    assert_eq!(overtaken, Err(Failure::Busy(Busy::Overtaken)));
     assert!(
         matches!(refused, Ok(Err(NotEnded::Refused(_)))),
         "{refused:?}"

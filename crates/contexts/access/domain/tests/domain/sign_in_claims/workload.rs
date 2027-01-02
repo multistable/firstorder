@@ -3,11 +3,12 @@
 
 use std::collections::BTreeSet;
 
+use firstorder_access_domain::Token;
 use firstorder_access_domain::sign_in::{Issuer, Subject};
+use firstorder_access_domain::token::TYPES;
 use firstorder_access_domain::workload::{
     NotTheWorkload, Workload, WorkloadClaims, has_signed_form, judge_workload,
 };
-use firstorder_access_domain::{Token, TokenType};
 
 use crate::sign_in_requests::after;
 
@@ -172,7 +173,7 @@ fn a_signed_token_is_three_parts_that_no_token_of_ours_is() {
     assert_eq!(opening.map(has_signed_form), [false, true]);
 
     let organisation = "acme".parse().unwrap();
-    for r#type in TokenType::ALL {
+    for r#type in TYPES {
         let token = Token::made(r#type, &organisation, &[7; 32]);
         assert!(!has_signed_form(token.written()), "{type:?}");
     }

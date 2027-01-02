@@ -16,6 +16,9 @@ use wire::{Code, Envelope, Open, Refusal};
 /// The media type of an answer that is one object of JSON.
 const JSON: &str = "application/json";
 
+/// What the text of each token of ours opens with, whatever its type, an attempt's among them.
+const OPENING: &str = "fo_";
+
 /// What to do about a refusal that is a fault of the program's own, or that the program does not know.
 pub const REPORT: &str = "Report the refusal, with the request that met it.";
 
@@ -212,10 +215,10 @@ pub fn addresses<'a>(rows: impl IntoIterator<Item = &'a Endpoint>) -> String {
     format!("{} and {last}", addresses.join(", "))
 }
 
-/// Returns the answer to a request of `method` to `uri`, whose path an endpoint holds and has a part that is no text once its percent-encoding is read: `bad_request`, before anything else of the request is read. `parts` names the parts of such a path, and `fix` says how each is named and which endpoints take them, by [`addresses`], since both are the context's own. The word by which the answer names what was asked is the method and the path as they were sent.
+/// Returns the answer to a request of `method` to `uri`, whose path an endpoint holds and has a part that is no text once its percent-encoding is read: `bad_request`, before anything else of the request is read. `parts` names the parts of such a path, and `fix` says how each is named and which endpoints take them, by [`addresses`], since both are the context's own. The word by which the answer names what was asked is the method and the path as they were sent, but for a part that is taken for a token's text, which `{token}` stands in the place of.
 #[must_use]
 pub fn unread(method: &Method, uri: &Uri, parts: &str, fix: &str) -> Response {
-    let asked = format!("{method} {}", uri.path());
+    let asked = named(method, uri);
     let message = format!(
         "No endpoint reads `{asked}`: {parts} of its path is no text of UTF-8 once its percent-encoding is read."
     );
@@ -225,9 +228,23 @@ pub fn unread(method: &Method, uri: &Uri, parts: &str, fix: &str) -> Response {
 /// Returns the answer to a request of `method` to `uri`, a path or a method that no endpoint holds: `bad_request`, with `fix`, which says the endpoints that there are. It names what was asked as [`unread`] does.
 #[must_use]
 pub fn nowhere(method: &Method, uri: &Uri, fix: &str) -> Response {
-    let asked = format!("{method} {}", uri.path());
+    let asked = named(method, uri);
     let message = format!("No endpoint answers `{asked}`.");
     stopped(&asked, Stop::new(Code::BadRequest, &message, fix))
+}
+
+/// Returns the word by which an answer names a request of `method` to `uri` that no endpoint read: its method and its path, each part as it was sent, and never the query; but `{token}` in the place of each part that is taken for a token's text, since a token is put into a path by mistake, and an answer is kept where a token should not be. A part is taken for one where it opens as each token of ours does, as it was sent or once its percent-encoding is read, and a part whose encoding gives no text by what it was sent as.
+fn named(method: &Method, uri: &Uri) -> String {
+    let parts = uri.path().split('/').map(|sent| {
+        let read = percent_decode_str(sent).decode_utf8();
+        if read.as_deref().unwrap_or(sent).starts_with(OPENING) {
+            "{token}"
+        } else {
+            sent
+        }
+    });
+    let parts: Vec<&str> = parts.collect();
+    format!("{method} {}", parts.join("/"))
 }
 
 /// Returns the answer of what was `asked`, which gives `result`: 200, and the envelope.

@@ -20,7 +20,7 @@ use crate::running::{Running, line};
 use crate::serve::{LOCAL, fresh, local};
 
 /// The client's code that no type of this crate knows, named so that a change to it owes these tests.
-const _: [&str; 18] = [
+const _: [&str; 19] = [
     include_str!("../../../../../../typescript/firstorder/src/api/asks.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/boards.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/caller.ts"),
@@ -34,6 +34,7 @@ const _: [&str; 18] = [
     include_str!("../../../../../../typescript/firstorder/src/api/settings.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/state.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/tags.ts"),
+    include_str!("../../../../../../typescript/firstorder/src/api/tokens.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/turns-commands-2.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/turns-commands.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/turns.ts"),
@@ -116,7 +117,7 @@ fn requests() -> Vec<(&'static Endpoint, String, Option<Value>)> {
     all
 }
 
-/// Returns the path of `endpoint` at the organisation, the card, the pool, the board, the tag, the repository and the turn that the client's calls name.
+/// Returns the path of `endpoint` at the organisation, the card, the pool, the board, the tag, the repository, the token and the turn that the client's calls name.
 fn path_of(endpoint: &Endpoint) -> String {
     endpoint
         .path()
@@ -126,12 +127,13 @@ fn path_of(endpoint: &Endpoint) -> String {
         .replace("{board}", "fo")
         .replace("{tag}", "paused")
         .replace("{repository}", "core")
+        .replace("{token}", OTHER)
         .replace("{turn}", "1")
 }
 
 /// The client has a call for each endpoint of the table that takes a token, which reaches that endpoint and no other, and brings back what it answers.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, with a pool `main` and a token of its own; for each endpoint that the table declares, and each sample of its command's arguments, the client's call is made under a key of its own, at a card that is not there, or of the board `fo`, or of the tag `paused`, or of the repository `core`, or as the runner of the pool, by the pool's token, or of the turn 1 of that card, by a token of its attempt 1 that the test writes; then the same request of each is written byte by byte, in the same order.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, with a pool `main` and a token of its own; for each endpoint that the table declares, and each sample of its command's arguments, the client's call is made under a key of its own, at a card that is not there, or of the board `fo`, or of the tag `paused`, or of the repository `core`, or of a token that is not there, or as the runner of the pool, by the pool's token, or of the turn 1 of that card, by a token of its attempt 1 that the test writes; then the same request of each is written byte by byte, in the same order.
 ///
 /// Expected behavior:
 /// - every endpoint of the table is called but `deliveries.receive`, which a forge alone calls, by its signature;
@@ -148,9 +150,10 @@ async fn the_typescript_client_calls_each_endpoint_of_the_table() {
     let pools = runners::token(&bound, LOCAL, "main", 1).await;
     let attempts = signed(LOCAL, OTHER, FAR);
     let shown = |endpoint: &Endpoint| match endpoint.asks {
-        Asks::Permissions { first: _, also: _ } | Asks::Connector | Asks::Themselves => {
-            server.token.as_str()
-        }
+        Asks::Permissions { first: _, also: _ }
+        | Asks::OwnOr(_)
+        | Asks::Connector
+        | Asks::Themselves => server.token.as_str(),
         Asks::Pool => pools.as_str(),
         Asks::Attempt => attempts.as_str(),
         Asks::Signature => panic!("`{}` takes no token", endpoint.name()),
@@ -166,7 +169,7 @@ async fn the_typescript_client_calls_each_endpoint_of_the_table() {
                     json!({
                         "collection": endpoint.collection,
                         "act": endpoint.act,
-                        "at": { "org": LOCAL, "card": OTHER, "turnsCard": OTHER, "pool": "main", "board": "fo", "tag": "paused", "repository": "core", "turn": "1", "key": key, "ifNoneMatch": "*" },
+                        "at": { "org": LOCAL, "card": OTHER, "turnsCard": OTHER, "pool": "main", "board": "fo", "tag": "paused", "repository": "core", "token": OTHER, "turn": "1", "key": key, "ifNoneMatch": "*" },
                         "body": body,
                     })
                 })

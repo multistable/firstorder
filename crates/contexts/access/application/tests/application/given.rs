@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests give access's application: an actor's id by its number, an address as access keeps it, and the laptops' tokens of the tests' organisation and of another.
+//! What the tests give access's application: an actor's id by its number, an address as access keeps it, an instant, and the laptops' tokens of the tests' organisation and of another.
 
 use std::str::FromStr;
 
 use access_domain::{Email, Token, TokenType};
+use serde_json::json;
+use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::ActorId;
 use wire::policy;
@@ -16,6 +18,11 @@ pub(crate) fn actor(n: u8) -> ActorId {
 /// Returns the address `text`, as access keeps it.
 pub(crate) fn address(text: &str) -> Email {
     Email::read(&policy::Email::from_str(text).unwrap())
+}
+
+/// Returns the instant that `text` writes.
+pub(crate) fn time(text: &str) -> Time {
+    serde_json::from_value(json!(text)).unwrap()
 }
 
 /// Returns the organisation's id `text`.

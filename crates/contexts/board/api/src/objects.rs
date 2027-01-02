@@ -7,7 +7,7 @@ use axum::Router;
 use axum::extract::Request;
 use axum::response::Response;
 use board_application::{Collected, PageAsked, Store, access, list_objects, read_object};
-use firstorder_http::{Asked, answered};
+use firstorder_http::{Asked, answered, listed};
 use wire::Page;
 use wire::access::OrganisationId;
 use wire::endpoints::{
@@ -19,7 +19,6 @@ use wire::policy::Tag;
 use crate::Stores;
 use crate::answer::Stop;
 use crate::mounted::{Parts, entered, mounted};
-use crate::read::listed;
 
 /// Returns the objects' endpoints alone, with no answer of their own to any other path. `parts` is what each of the board's endpoints answers on.
 pub(crate) fn endpoints<S, A, M>(parts: Parts<M>) -> Router
