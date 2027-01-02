@@ -331,7 +331,8 @@ test("who has no name is said by their part, and never by an id", async () => {
 const HIDDEN = "The margin is nine percent.";
 
 /**
- * Words that are private or held back are on no page, and no mark says so but the server's own sentence.
+ * Words that are private or held back are never told among what happened, not to whoever may read them either, and
+ * no mark says so but the server's own sentence.
  *
  * Scenario: a card has a private comment, a private note, a private question and its private answer, and an agent's
  * comment that is held for the engineer. It is read by somebody who may not read the private words, as the server
@@ -342,7 +343,7 @@ const HIDDEN = "The margin is nine percent.";
  * - both pages have the server's sentence, which says that an ask is open;
  * - neither has the words anywhere, nor an entry for any of them, nor an ask.
  */
-test("private and held words are on no page, and leave no mark", async () => {
+test("private and held words are never told among what happened, and leave no mark", async () => {
   const why = { code: "asked", says: "An ask on the card is open. It waits for an answer." };
   const to = "reporter";
   const mine = { ...comment("m-1", PEOPLE.mira, HIDDEN), to, private: true };
@@ -375,4 +376,34 @@ test("private and held words are on no page, and leave no mark", async () => {
     expect(wordsOf(framed(port, "desk"))).toContain(why.says);
     expect(JSON.stringify(port)).not.toContain(HIDDEN);
   }
+});
+
+/**
+ * A private question stands before whom it asks, with no word that it is private.
+ *
+ * Scenario: a card has an open question, private and put to its reporter, and a private comment of the reporter's
+ * own. The reporter reads it.
+ *
+ * Expected behavior:
+ * - the question is what the piece asks of them, and its words stand on the page once;
+ * - nothing says that it is private, and neither it nor the comment is told among what happened.
+ */
+test("a private question stands before whom it asks, with no word that it is private", async () => {
+  const to = "reporter";
+  const question = { ...ask("k-1", "question", HIDDEN, { to, private: true }), private: true };
+  const own = { ...comment("m-1", PEOPLE.mira, "Ask me first."), to, private: true };
+  const { port } = await read(
+    { ...CARD, comments: [own], asks: [question] },
+    [
+      line(2, PEOPLE.agent, "ask.put", { ask: "k-1" }),
+      line(3, PEOPLE.mira, "comment.added", { comment: "m-1" }),
+    ],
+    { caller: { ...CALLER, actor: PEOPLE.mira, name: "Mira Okafor" } },
+  );
+  const words = wordsOf(framed(port, "desk"));
+
+  expect(port.piece.asks).toMatchObject({ kind: "question", question: HIDDEN });
+  expect(port.piece.activity.filter(({ kind }) => kind !== "unstarted")).toEqual([]);
+  expect(words.split(HIDDEN)).toHaveLength(2);
+  expect(words).not.toMatch(/private|Ask me first/iu);
 });
