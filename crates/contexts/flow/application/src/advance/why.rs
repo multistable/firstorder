@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why a card waits, told to whoever reads the card. What the engine would read as it advanced the card at that moment is read here, with no lock and in a unit that reads one moment, and the flow's own judgement of it is asked: this file adds no rule of its own, and asks the board which ask holds a comment.
+//! Why a card waits, told to whoever reads the card. What the engine would read as it advanced the card at that moment is read here, with no lock and in a unit that reads one moment, and the flow's own judgement of it is asked: this file adds no rule of its own, and asks the board which ask holds a comment, and whether the reader is shown what the card's turn does.
+
+#[cfg(test)]
+mod tests;
 
 use std::future::Future;
 
 use access_application::{NoSignIn, SignInSecret, SignIns};
 use board_application::{
-    Card, Doing, Judging, Opened, Sender, SignedIn, Store, bearer, caller, in_effect, judging, now,
-    opened, person_at_a_page,
+    Card, Doing, Judging, Opened, Sender, SignedIn, Store, Words, bearer, caller, in_effect,
+    judging, now, opened, person_at_a_page, shown_doing,
 };
-use flow_domain::{Detail, Known, Logged, Unlogged, Unsaid};
+use flow_domain::{Attempt, Detail, KeptDoing, Known, Logged, Told, Unlogged, Unsaid};
 use flow_ports::Readers;
-use wire::access::OrganisationId;
+use hidden_text::hides;
+use wire::access::{Caller, OrganisationId};
 use wire::board::AskKind;
-use wire::flow::{CardWhy, PolicyRow};
+use wire::flow::{AttemptIs, AttemptTold, CardWhy, DoingTold, PolicyRow};
 use wire::log::Entry;
 use wire::{Code, Open, Refusal, Time};
 
@@ -42,11 +46,11 @@ pub trait CardCalls: Send + Sync {
         secret: &SignInSecret,
     ) -> impl Future<Output = Result<Result<SignedIn, NoSignIn>, Box<Refusal>>> + Send;
 
-    /// Returns why the card waits that `named` names, by its id or its key, to `reader`, who is judged as whoever reads the card's view is, by the same function of the board's. What is told is the judgement that the engine asks, [`why`](flow_domain::why), on what the engine would read of the card at the same moment under the policy in force. Nothing of the flow's is read of a card before its reader is let in, and nothing is locked or written.
+    /// Returns why the card waits that `named` names, by its id or its key, to `reader`, who is judged as whoever reads the card's view is, by the same function of the board's. What is told is the judgement that the engine asks, [`why`](flow_domain::why), on what the engine would read of the card at the same moment under the policy in force. Beside it stands, of that moment too, what is [told](flow_domain::told) of the attempt of the card's turn, with what the turn does to whom the board says, by [`shown_doing`], and with no word of it to anyone else. Nothing of the flow's is read of a card before its reader is let in, and nothing is locked or written.
     ///
     /// # Errors
     ///
-    /// The failure of a store once the card was opened to its reader: of the flow's, as it says what it alone knows of the card, or of the board's, as it says what the time is. Any other refusal is the answer's own: what the board's [`opened`] refuses, `bad_ref`, `no_card`, of a card that the reader may not read as of one that is not there, `newer_card`, `busy` and `bug`; and, where no sentence says what holds of the card, `newer_card` where a newer program wrote it, and else `bug`, which says what holds and guesses nothing.
+    /// The failure of a store once the card was opened to its reader: of the flow's, as it says what it alone knows of the card; of the board's, as it says what the time is; or of access's, as the board says whether the reader is shown what the turn does. Any other refusal is the answer's own: what the board's [`opened`] refuses, `bad_ref`, `no_card`, of a card that the reader may not read as of one that is not there, `newer_card`, `busy` and `bug`; and, where no sentence says what holds of the card, `newer_card` where a newer program wrote it, and else `bug`, which says what holds and guesses nothing.
     fn why(
         &self,
         reader: SignedIn,
@@ -88,15 +92,26 @@ where
         reader: SignedIn,
         named: &str,
     ) -> Result<Result<CardWhy, Box<Refusal>>, Failure> {
-        let (judging, Opened { unit, card, lines }) = match self.let_in(reader, named).await {
+        let (judging, caller, opened) = match self.let_in(reader, named).await {
             Ok(opened) => opened,
             Err(refusal) => return Ok(Err(refusal)),
         };
+        let Opened { unit, card, lines } = opened;
         let read = self.readers.unlogged(unit, card.id).await;
         let (unit, unlogged) = read.map_err(Failure::Flow)?;
         let (unit, at) = now(&self.board, unit).await.map_err(Failure::Board)?;
-        drop(unit);
-        Ok(told(&card, &lines, &judging, &unlogged, at))
+        let (why, attempt) = match told(&card, &lines, &judging, &unlogged, at) {
+            Ok(told) => told,
+            Err(refusal) => return Ok(Err(refusal)),
+        };
+        let Some(attempt) = attempt else {
+            return Ok(Ok(why));
+        };
+        let words = self.shown(unit, &card, &judging, &caller, &attempt).await?;
+        Ok(Ok(CardWhy {
+            attempt: Some(published(attempt, words)),
+            ..why
+        }))
     }
 }
 
@@ -105,7 +120,7 @@ where
     A: SignIns<Unit = B::Unit>,
     B: Store,
 {
-    /// Opens the card that `named` names to `reader`, as the board's [`opened`] opens one to whoever reads its view, and returns it with the policy in force that it was judged under.
+    /// Opens the card that `named` names to `reader`, as the board's [`opened`] opens one to whoever reads its view, and returns it with the policy in force that it was judged under, and with who the reader is under that policy.
     ///
     /// # Errors
     ///
@@ -114,7 +129,7 @@ where
         &self,
         reader: SignedIn,
         named: &str,
-    ) -> Result<(Judging, Opened<B::Unit>), Box<Refusal>> {
+    ) -> Result<(Judging, Caller, Opened<B::Unit>), Box<Refusal>> {
         let (board, access) = (&self.board, &self.access);
         let judging = judging(board, access, Doing::Reading).await?;
         let caller = caller(reader, &judging);
@@ -123,11 +138,37 @@ where
             caller: &caller,
         };
         let opened = opened(board, access, &judging, &sender, named).await?;
-        Ok((judging, opened))
+        Ok((judging, caller, opened))
+    }
+
+    /// Returns whether `caller`, who reads `card` under `judging`, is shown what the turn does whose attempt is `told`, as the board's [`shown_doing`] says, with the last of `unit`. They are not where no report has said it, and where this program does not know the turn's kind, by which the board judges.
+    ///
+    /// # Errors
+    ///
+    /// The failure of access's store.
+    async fn shown(
+        &self,
+        unit: B::Unit,
+        card: &Card,
+        judging: &Judging,
+        caller: &Caller,
+        told: &Told,
+    ) -> Result<Words, Failure> {
+        let said = (told.reported.as_ref()).is_some_and(|reported| reported.doing.is_some());
+        let Some(kind) = told.kind.filter(|_| said) else {
+            return Ok(Words::Withheld);
+        };
+        let sender = Sender {
+            organisation: &self.organisation,
+            caller,
+        };
+        let shown = shown_doing(&self.access, unit, card, judging, &sender, kind).await;
+        // The unit wrote nothing, and is dropped.
+        shown.map(|(_, words)| words).map_err(Failure::Board)
     }
 }
 
-/// Returns why `card` waits at `now`, as it is published, by `lines`, every line (of the log) of it, by the policy in force, `judging`, and by what the store (of the flow) alone knows of it, `unlogged`.
+/// Returns why `card` waits at `now`, as it is published but for the attempt of its turn, by `lines`, every line (of the log) of it, by the policy in force, `judging`, and by what the store (of the flow) alone knows of it, `unlogged`; and, of the same, what is told of that attempt, where its turn runs.
 ///
 /// # Errors
 ///
@@ -138,7 +179,7 @@ fn told(
     judging: &Judging,
     unlogged: &Unlogged,
     now: Time,
-) -> Result<CardWhy, Box<Refusal>> {
+) -> Result<(CardWhy, Option<Told>), Box<Refusal>> {
     let paused = unlogged.paused_since.and_then(|since| since.line);
     let read = (Logged::of(lines), situation(card, judging, paused));
     // Neither is missing of a card that was opened: it has a line, and its board is stated.
@@ -159,7 +200,7 @@ fn told(
         now,
     };
     let why = flow_domain::why(&known).map_err(|holds| unsaid(card, holds))?;
-    Ok(CardWhy {
+    let published = CardWhy {
         station: why.station.map(Into::into),
         code: why.state.code().into(),
         says: why.state.says(),
@@ -169,7 +210,47 @@ fn told(
             number: judging.policy,
         }),
         since: why.since,
-    })
+        now: Some(now),
+        revision: Some(card.revision),
+        attempt: None,
+    };
+    Ok((published, flow_domain::told(&known)))
+}
+
+/// Returns `told`, what is told of an attempt, as it is published: with what its turn does, and whether that hides something, where `words` says that its reader is shown it, and with nothing of it otherwise.
+fn published(told: Told, words: Words) -> AttemptTold {
+    let Told {
+        attempt,
+        is,
+        kind: _,
+        reported,
+        silent_at,
+    } = told;
+    let (reported_at, doing) = reported
+        .map(|reported| (reported.at, reported.doing))
+        .unzip();
+    let doing = match words {
+        Words::Shown => doing.flatten(),
+        Words::Withheld => None,
+    };
+    let is = match is {
+        Attempt::Offered => AttemptIs::Offered,
+        Attempt::Claimed => AttemptIs::Claimed,
+        Attempt::Started => AttemptIs::Started,
+        Attempt::Leaving => AttemptIs::Leaving,
+    };
+    AttemptTold {
+        turn: attempt.turn,
+        attempt: attempt.attempt,
+        is: is.into(),
+        reported_at,
+        silent_at,
+        doing: doing.map(|KeptDoing { says, since }| DoingTold {
+            says_hides: hides(says.as_str()),
+            says: says.as_str().to_owned(),
+            since,
+        }),
+    }
 }
 
 /// Returns what the board reads of `card` under the policy in force, `judging`, that no step of it reads and that is told of it.

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a door answers of a card: its view under the policy in force, to whoever may read it, as `opened` finds the card and lets its reader in; and the card that a command is sent to. Who is shown private words is decided here, once. In `feed`, what a door answers of the feed, and in `asked`, of a list of the asks that wait, whose private words are each shown by that one rule; in `listed`, of a list of the open cards, which holds no words but a card's title; in `turn`, what a turn is told of its own card, by the same view; in `may`, what the reader of a card may do there; and in `people`, whom a card's view and a page of the feed name.
+//! What a door answers of a card: its view under the policy in force, to whoever may read it, as `opened` finds the card and lets its reader in; and the card that a command is sent to. Who is shown private words is decided here, once. In `doing`, whether a reader is shown what a turn that runs on the card does, by that rule; in `feed`, what a door answers of the feed, and in `asked`, of a list of the asks that wait, whose private words are each shown by that one rule; in `listed`, of a list of the open cards, which holds no words but a card's title; in `turn`, what a turn is told of its own card, by the same view; in `may`, what the reader of a card may do there; and in `people`, whom a card's view and a page of the feed name.
 
 mod asked;
 mod consults;
+mod doing;
 mod feed;
 mod listed;
 mod may;
@@ -30,6 +31,7 @@ use crate::judging::{Judging, gate};
 use crate::lookups;
 
 pub use asked::{AsksAsked, list_asks};
+pub use doing::shown_doing;
 pub use feed::feed;
 pub use listed::{CardsAsked, list_cards};
 pub use opened::{Opened, opened};
@@ -321,7 +323,7 @@ fn words(card: &Card, reader: Reader) -> (Vec<published::CommentView>, Vec<publi
 
 /// Whether a reader is shown words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Words {
+pub enum Words {
     /// They are shown.
     Shown,
     /// They are left out.
@@ -360,8 +362,8 @@ async fn judged_on<S: Store>(store: &S, id: CardId) -> Result<Option<Card>, Fail
 
 /// Words on a card, by who wrote them and for whom.
 struct Said<'a> {
-    /// Who wrote them.
-    author: ActorId,
+    /// Who wrote them. None where nobody knows their actor, and the reader is known not to be them.
+    author: Option<ActorId>,
     /// Whom they are for.
     to: &'a Open<Addressee>,
     /// Whether they are private.
@@ -372,7 +374,7 @@ impl<'a> Said<'a> {
     /// Returns the words of `comment`.
     const fn comment(comment: &'a Comment) -> Self {
         Self {
-            author: comment.author,
+            author: Some(comment.author),
             to: &comment.to,
             private: comment.private,
         }
@@ -381,15 +383,15 @@ impl<'a> Said<'a> {
     /// Returns the words of `ask`: its question and options, its answer, and why it was withdrawn.
     const fn ask(ask: &'a Ask) -> Self {
         Self {
-            author: ask.asker,
+            author: Some(ask.asker),
             to: &ask.put.to,
             private: ask.put.private,
         }
     }
 
-    /// Returns whether `reader`, who reads `card`, is shown the words on it. It is the one place that decides it, for the card's view, for the feed's lines and for a list of asks: words that are not private, to every reader; private words, to their author, to whom they are for, and to whoever holds `private.read` on the card's board; and to no one else, the reporters of the cards closed as duplicates among them, whom the card alone does not name.
+    /// Returns whether `reader`, who reads `card`, is shown the words on it. It is the one place that decides it, for the card's view, for the feed's lines, for a list of asks and for what a turn that runs does: words that are not private, to every reader; private words, to their author, to whom they are for, and to whoever holds `private.read` on the card's board; and to no one else, the reporters of the cards closed as duplicates among them, whom the card alone does not name.
     fn read_by(&self, card: &Card, reader: Reader) -> Words {
-        let theirs = self.author == reader.actor || card.addresses(self.to, reader.actor);
+        let theirs = self.author == Some(reader.actor) || card.addresses(self.to, reader.actor);
         if !self.private || theirs || reader.private {
             Words::Shown
         } else {

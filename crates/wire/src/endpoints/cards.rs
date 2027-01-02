@@ -245,7 +245,7 @@ pub(super) const CARDS: &[Endpoint] = &[
             contract: "card-why.json",
             definition: "Answered",
         }),
-        says: "Says why a card waits: what holds of it, whom it waits on, and since when.",
+        says: "Says why a card waits: what holds of it, whom it waits on, and since when; and, while an agent has the card, when it was last heard to run and what it says that it does.",
         sent_by: None,
     },
 ];

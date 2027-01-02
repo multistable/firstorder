@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's situation: what a step reads of its card besides its run; and, below it, why the card waits, which is told from its judgement and from what the store (of the flow) alone knows. The program fills it from the board's own reading of the card, and from the flow's store whether the card's organisation is paused; where the flow restates a rule of the board's instead, the code that restates it says so.
+//! A card's situation: what a step reads of its card besides its run; and, below it, why the card waits, which is told from its judgement and from what the store (of the flow) alone knows, and what is told (of an attempt) beside it. The program fills it from the board's own reading of the card, and from the flow's store whether the card's organisation is paused; where the flow restates a rule of the board's instead, the code that restates it says so.
 
 mod handed_on;
 mod marks;
@@ -15,8 +15,8 @@ pub use handed_on::HandedOnFor;
 pub use marks::Logged;
 pub use reason::Reason;
 pub use state::{AfterSignoff, AgentState, AskedOf, CardState};
-pub use unlogged::{Detail, PoolHeard, Unlogged};
-pub use why::{Known, Unsaid, Why, why};
+pub use unlogged::{Detail, KeptDoing, PoolHeard, Reported, Unlogged};
+pub use why::{Known, Told, Unsaid, Why, told, why};
 
 /// What a step reads of its card besides its run.
 #[derive(Clone, Debug, PartialEq, Eq)]

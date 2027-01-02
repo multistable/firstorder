@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why a card waits: its state (of a card), its station (of a card), what in the policy decides it, and since when. It is told from the card's judgement, by the functions that the engine asks, on what the engine would read at the same moment, so that no second rule says what the engine does next.
+//! Why a card waits: its state (of a card), its station (of a card), what in the policy decides it, and since when. It is told from the card's judgement, by the functions that the engine asks, on what the engine would read at the same moment, so that no second rule says what the engine does next. What is told (of an attempt) beside it is in `attempt`.
 
+mod attempt;
 mod gate;
 mod since;
 
@@ -24,6 +25,8 @@ use crate::run::Follow;
 use crate::step::{JudgedStep, Judgement, Step, judge, judge_step};
 use crate::turn::{Running, Turn};
 use since::Place;
+
+pub use attempt::{Told, told};
 
 /// What is known of a card at one moment, from which it is told why the card waits.
 #[derive(Clone, Copy, Debug)]

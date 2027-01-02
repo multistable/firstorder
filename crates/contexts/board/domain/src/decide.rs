@@ -33,6 +33,7 @@ pub(crate) use who::{Who, actor, turn};
 
 pub use asks::answerable;
 pub use checks::NEVER_WAIVED;
+pub use held::Keeping;
 pub use moving::{gate, platform_moves_open};
 
 /// An event that a command writes, with the card that it is about: its own card, or a piece that a split makes.
