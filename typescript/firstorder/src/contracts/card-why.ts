@@ -163,7 +163,7 @@ export interface PolicyRow {
   /**
    * The id of the tag, or the name of the type of card, that decides it, as the code says which.
    */
-  rule: string;
+  key: string;
   /**
    * The number of the policy that says so.
    */

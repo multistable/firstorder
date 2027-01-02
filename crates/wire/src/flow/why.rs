@@ -34,7 +34,7 @@ pub struct CardWhy {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PolicyRow {
     /// The id of the tag, or the name of the type of card, that decides it, as the code says which.
-    pub rule: String,
+    pub key: String,
     /// The number of the policy that says so.
     pub number: PolicyNumber,
 }
@@ -167,7 +167,7 @@ impl Sample for CardWhy {
             says,
             waits_on: Some(WaitsOn::Engineer.into()),
             policy: Some(PolicyRow {
-                rule: "paused".to_owned(),
+                key: "paused".to_owned(),
                 number: PolicyNumber::new(NonZeroU32::MIN),
             }),
             since: Since {

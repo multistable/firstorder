@@ -69,7 +69,7 @@ fn a_card_that_has_its_yes_is_never_told_that_it_waits_for_one() {
             for with_its_yes in [&card, &barred] {
                 let why = with_its_yes.why().unwrap();
                 assert_eq!(
-                    (why.state.code(), why.state.waits_on(), why.rule, why.since),
+                    (why.state.code(), why.state.waits_on(), why.key, why.since),
                     (StateCode::NothingNew, Some(WaitsOn::Anyone), None, looked)
                 );
             }

@@ -6,6 +6,7 @@ mod since;
 use wire::access::Kind;
 use wire::board::{Addressee, Role, TagId};
 use wire::flow::{Occasion, Since, Station};
+use wire::policy::PAUSED;
 use wire::{Open, Time};
 
 use super::marks::Marked;
@@ -19,9 +20,6 @@ use crate::pool::lapses_at;
 use crate::run::Follow;
 use crate::step::{JudgedStep, Judgement, Step, judge, judge_step};
 use crate::turn::{Running, Turn};
-
-/// The id of the tag that pauses a card, by which its state (of a card) is told apart from that of another tag that holds turns.
-const PAUSED: &str = "paused";
 
 /// What is known of a card at one moment, from which it is told why the card waits.
 #[derive(Clone, Copy, Debug)]
@@ -46,7 +44,7 @@ pub struct Why {
     /// Which part of a card's way it is in. None of a closed card, and where a newer program wrote the role of its column.
     pub station: Option<Station>,
     /// The id of the policy's tag, or the name of its type of card, that decides it. None where the policy decides nothing of it.
-    pub rule: Option<String>,
+    pub key: Option<String>,
     /// Since when it holds.
     pub since: Since,
 }
@@ -98,7 +96,7 @@ pub fn why(known: &Known<'_>) -> Result<Why, Unsaid> {
     };
     Ok(Why {
         station: known.station(),
-        rule: known.rule(&state),
+        key: known.key(&state),
         state,
         since,
     })
@@ -453,8 +451,8 @@ impl<'a> Known<'a> {
         }
     }
 
-    /// Returns what in the policy decides `state`: the tag that holds the card's turns or bars its yes, or the type that asks a yes, where the policy knows the card's.
-    fn rule(&self, state: &CardState) -> Option<String> {
+    /// Returns the key of what in the policy decides `state`: of the tag that holds the card's turns or bars its yes, or of the type that asks a yes, where the policy knows the card's.
+    fn key(&self, state: &CardState) -> Option<String> {
         match state {
             CardState::Paused => Some(PAUSED.to_owned()),
             CardState::HeldByTag(tag) | CardState::NobodyAccepts(tag) => Some(tag.to_string()),
