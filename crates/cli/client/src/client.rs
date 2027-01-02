@@ -167,7 +167,7 @@ impl<'a> Client<'a> {
     ///
     /// # Errors
     ///
-    /// As [`create`](Self::create); among the server's refusals, `not_permitted` to whoever is no member of the organisation.
+    /// As [`create`](Self::create); among the server's refusals, `not_permitted` to whoever may not read the boards of the whole organisation.
     pub fn state(&self) -> Result<Read<OrganisationState>, Box<Stop>> {
         self.called(&Call::State)
     }

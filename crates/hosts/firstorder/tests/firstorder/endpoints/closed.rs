@@ -172,32 +172,33 @@ impl Doors {
         assert_eq!((closed.0, closed.1.to_string()), unstated);
     }
 
-    /// Holds that Rosa, once she is a member, is refused the whole policy, which states `ops`, for the first permission of its read that she lacks, and that nothing of the refusal says the board's id or its prefix.
-    fn refuses_the_policy(&self) {
-        let (status, refused) = policy_of(LOCAL, self.listen, &self.rosa);
-
-        let said = refused.to_string();
-        assert!(!said.contains("ops") && !said.contains("OPS"), "{said}");
-        let error = &refused["error"];
-        assert_eq!(
-            (status, &error["code"], &error["details"]["permission"]),
-            (403, &json!("not_permitted"), &json!("member.read"))
-        );
-        assert_eq!(refused.get("result"), None, "{refused}");
-    }
-
-    /// Holds that Rosa, once she is a member, is told how the organisation stands, and that nothing of the answer says the id of `ops` or its prefix.
-    fn tells_how_it_stands_without_the_board(&self) {
+    /// Holds that Rosa, once she is a member, is refused the whole policy, which states `ops`, and how the organisation stands, which says whether a turn was ever begun on any board, each for the first permission of its read that she lacks, and that nothing of either refusal says the board's id or its prefix; and that the admin is told the second whole.
+    fn refuses_what_is_of_every_board(&self) {
         let path = format!("/v1/orgs/{LOCAL}/state");
-        let (status, told) = http(self.listen, "GET", &path, &pairs(&by(&self.rosa, None)), "");
+        let [hers, told] = [&self.rosa, &self.admin]
+            .map(|token| http(self.listen, "GET", &path, &pairs(&by(token, None)), ""));
+        let refusals = [
+            (policy_of(LOCAL, self.listen, &self.rosa), "member.read"),
+            (hers, "board.read"),
+        ];
 
-        let expected = json!({
+        for ((status, refused), lacks) in refusals {
+            let said = refused.to_string();
+            assert!(!said.contains("ops") && !said.contains("OPS"), "{said}");
+            let error = &refused["error"];
+            assert_eq!(
+                (status, &error["code"], &error["details"]["permission"]),
+                (403, &json!("not_permitted"), &json!(lacks))
+            );
+            assert_eq!(refused.get("result"), None, "{refused}");
+        }
+        let stands = json!({
             "ok": true,
             "command": "state",
             "result": { "has_repository": false, "had_turn": false },
             "next_actions": [],
         });
-        assert_eq!((status, told), (200, expected));
+        assert_eq!(told, (200, stands));
     }
 
     /// Returns the codes of what the admin is refused as they give the first card to `actor`, as its owner and as its engineer.
@@ -243,9 +244,9 @@ async fn made_member(test: &TestDatabase, member: ActorId) {
     unit.finish().await.unwrap();
 }
 
-/// A board that the policy closes tells a member who holds nothing on it nothing, by any endpoint: its card is as one that is not there, by its id and by its key, for a read, for why it waits and for a command; the feed leaves its lines out; the list of the cards leaves it out, and its count too; the list of the boards leaves it out, and out of their count, and a read of it is as one of a board that is not there; the list of the asks leaves out one that it holds for everyone; a create that names no board does not count it; a create that grows out of its card takes nothing from it; the whole policy, which states the board, is refused; how the organisation stands is told with no word of the board; and the member is named neither the card's owner nor its engineer. An id of its card on an open card says that a card exists, and nothing more.
+/// A board that the policy closes tells a member who holds nothing on it nothing, by any endpoint: its card is as one that is not there, by its id and by its key, for a read, for why it waits and for a command; the feed leaves its lines out; the list of the cards leaves it out, and its count too; the list of the boards leaves it out, and out of their count, and a read of it is as one of a board that is not there; the list of the asks leaves out one that it holds for everyone; a create that names no board does not count it; a create that grows out of its card takes nothing from it; the whole policy, which states the board, is refused, and so is how the organisation stands, which tells of every board; and the member is named neither the card's owner nor its engineer. An id of its card on an open card says that a card exists, and nothing more.
 ///
-/// Scenario: the program serves the organisation `local`, whose policy closes the board `ops` and leaves `fo` open. Its first admin creates a card on `ops`, whose key is `OPS-1`, puts an ask for everyone on it, and creates another on `fo`, which grows out of it. Rosa, whom the policy does not list, creates a card that names no board, and is then given the role `member`. She reads the first card, asks why it waits, and comments on it, by its id and by its key; reads the second; reads the feed, whole and of the first card; is listed the cards, whole, on `ops`, and on `attic`, a board that the policy does not state; is listed the boards, and reads `ops` and `attic`; is listed the asks, whole, of the first card, and of one that is not there; reads the whole policy, and how the organisation stands; creates a card that names no board, one on `ops`, and one that grows out of the first card; and the admin gives her the first card as its owner and as its engineer.
+/// Scenario: the program serves the organisation `local`, whose policy closes the board `ops` and leaves `fo` open. Its first admin creates a card on `ops`, whose key is `OPS-1`, puts an ask for everyone on it, and creates another on `fo`, which grows out of it. Rosa, whom the policy does not list, creates a card that names no board, and is then given the role `member`. She reads the first card, asks why it waits, and comments on it, by its id and by its key; reads the second; reads the feed, whole and of the first card; is listed the cards, whole, on `ops`, and on `attic`, a board that the policy does not state; is listed the boards, and reads `ops` and `attic`; is listed the asks, whole, of the first card, and of one that is not there; reads the whole policy, and how the organisation stands, which the admin reads too; creates a card that names no board, one on `ops`, and one that grows out of the first card; and the admin gives her the first card as its owner and as its engineer.
 ///
 /// Expected behavior:
 /// - each read of the first card, each answer to why it waits, and each comment, is 404 `no_card`, in the words of a card that is not there;
@@ -255,7 +256,7 @@ async fn made_member(test: &TestDatabase, member: ActorId) {
 /// - each list of the asks holds none, of none, on no board; and that of the first card is that of a card that is not there, word for word;
 /// - each create that names no board makes its card on `fo`, before she is a member and after; and the one on `ops` is refused `bad_ref`, in the words of a board that the policy does not state;
 /// - the read of the whole policy is 403 `not_permitted`, whose details name `member.read`, and holds no policy, and neither the id nor the prefix of `ops`;
-/// - how the organisation stands is the two words that this test writes out, that its policy names no repository and that no turn was ever begun, and nothing more;
+/// - the read of how the organisation stands is 403 `not_permitted`, whose details name `board.read`, and says nothing of how it stands, and neither the id nor the prefix of `ops`; and the admin is told that its policy names no repository and that no turn was ever begun, and nothing more;
 /// - the card that grows out of the first holds its id, and is reported by Rosa, not by the first's reporter;
 /// - she is refused as the first's owner, `not_an_owner`, and as its engineer, `not_an_engineer`.
 #[tokio::test]
@@ -297,8 +298,7 @@ async fn a_closed_board_tells_a_member_without_a_grant_nothing_by_any_endpoint()
     doors.lists_the_open_board_alone();
     doors.lists_no_ask_of_the_closed_board();
     doors.refuses_a_create_on_the_closed_board();
-    doors.refuses_the_policy();
-    doors.tells_how_it_stands_without_the_board();
+    doors.refuses_what_is_of_every_board();
     let as_member = doors.rosas(&id(4), &json!({}));
     let grown = doors.rosas(&id(6), &json!({ "board": "fo", "from": CARD }));
     let named = doors.named(rosa);

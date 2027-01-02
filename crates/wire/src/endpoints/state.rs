@@ -12,7 +12,7 @@ pub const STATE_AT: Address = Address {
     path: "/v1/orgs/{org}/state",
 };
 
-/// The rows of the state's endpoints: the read of it. It asks at the organisation what whoever follows its work holds, so that access's check, and no rule beside it, says who is a member.
+/// The rows of the state's endpoints: the read of it. It asks at the organisation what whoever follows its work holds, so that access's check, and no rule beside it, says who is told.
 pub(super) const ROWS: &[Endpoint] = &[Endpoint {
     collection: "state",
     act: "read",

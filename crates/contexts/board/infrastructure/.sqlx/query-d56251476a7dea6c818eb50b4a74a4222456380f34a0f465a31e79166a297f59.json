@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT EXISTS (SELECT FROM events WHERE org = $1 AND kind = 'turn.started') AS \"begun!\"",
+  "query": "SELECT (SELECT seq FROM events WHERE org = $1 AND kind = 'turn.started'\n                ORDER BY seq LIMIT 1) IS NOT NULL AS \"begun!\"",
   "describe": {
     "columns": [
       {
@@ -19,5 +19,5 @@
       null
     ]
   },
-  "hash": "4c3836b8cba74c90f36459e77f64367f021ef1b594f6387a31a0b2ab219046f8"
+  "hash": "d56251476a7dea6c818eb50b4a74a4222456380f34a0f465a31e79166a297f59"
 }

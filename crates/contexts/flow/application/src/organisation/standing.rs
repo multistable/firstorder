@@ -44,7 +44,7 @@ pub trait OrganisationCalls: Send + Sync {
         secret: &SignInSecret,
     ) -> impl Future<Output = Result<Result<SignedIn, NoSignIn>, Box<Refusal>>> + Send;
 
-    /// Returns how the organisation stands, to `reader`, where access's check gives them `board.read` at the organisation: no second rule says who is a member. The pause names whoever paused it as the policy in force does, and nobody where that lists nobody of their actor. Nothing of the flow's or of the log is read before the check, and nothing is locked or written.
+    /// Returns how the organisation stands, to `reader`, where access's check gives them `board.read` at the organisation: no second rule says who is told. The pause names whoever paused it as the policy in force does, and nobody where that lists nobody of their actor. Nothing of the flow's or of the log is read before the check, and nothing is locked or written.
     ///
     /// # Errors
     ///

@@ -389,26 +389,31 @@ async fn of_two_pauses_at_once_the_second_waits_and_is_answered_with_the_first()
     assert_eq!(followed, following(1));
 }
 
-/// How an organisation stands is told to whoever access's check lets read its boards, and to all of them alike: to each person whom the policy lists, at a laptop and at a page, and to a guest who was given a role at the whole organisation. It is told to no other guest, and to no automation.
+/// How an organisation stands is told to whoever access's check lets read its boards, and to all of them alike: to each person whom the policy lists, at a laptop and at a page, and to one whom it does not list and who was given a viewer's role at the organisation. It is told to no other guest, to nobody who was given the role `member` alone, and to no automation.
 ///
-/// Scenario: the policy lists Grace, an owner, Alan, an engineer, and Ada, a reporter. Of two more, whom it does not list, the actor 4 is given the role `member` at the organisation, and the actor 5 nothing. Grace pauses the organisation at 6 s, for a bill. At 7 s how it stands is asked by the laptop of each of the five, from a page by Grace and by the actor 5, and by an automation.
+/// Scenario: the policy lists Grace, an owner, Alan, an engineer, and Ada, a reporter. Of three more, whom it does not list, the actor 4 is given the role `viewer` at the organisation, the actor 5 nothing, and the actor 6 the role `member`. Grace pauses the organisation at 6 s, for a bill. At 7 s how it stands is asked by the laptop of each of the six, from a page by Grace and by the actor 5, and by an automation.
 ///
 /// Expected behavior:
 /// - the three, the actor 4 and Grace at her page are told the same: the pause since 6 s, by Grace, for the bill, with no attempt yet to stop; that the policy names no repository; and that no turn was ever begun;
-/// - the actor 5, at a laptop and at a page, and the automation are refused, `not_permitted`.
+/// - the actor 5, at a laptop and at a page, the actor 6 and the automation are refused, `not_permitted`.
 #[tokio::test]
-async fn every_member_reads_the_state_and_no_guest() {
+async fn whoever_reads_its_boards_is_told_how_an_organisation_stands_and_nobody_else() {
     let both = Both::create().await;
     both.peopled().await;
-    both.gives(4, "member").await;
+    both.gives(4, "viewer").await;
+    both.gives(6, "member").await;
     both.paused(6).await;
 
     let laptops = [1, 2, 3, 4].map(|n| SignedIn::Laptop(actor(n)));
-    let members = laptops.into_iter().chain([SignedIn::Page(actor(1))]);
-    let guest = [SignedIn::Laptop, SignedIn::Page].map(|by| by(actor(5)));
-    let others = guest.into_iter().chain([SignedIn::Automation(actor(6))]);
+    let readers = laptops.into_iter().chain([SignedIn::Page(actor(1))]);
+    let others = [
+        SignedIn::Laptop(actor(5)),
+        SignedIn::Page(actor(5)),
+        SignedIn::Laptop(actor(6)),
+        SignedIn::Automation(actor(7)),
+    ];
     let (mut told, mut refused) = (Vec::new(), Vec::new());
-    for reader in members {
+    for reader in readers {
         told.push(both.state(7, reader).await);
     }
     for reader in others {
@@ -432,7 +437,7 @@ async fn every_member_reads_the_state_and_no_guest() {
     };
     assert_eq!(told, vec![Ok(stands); 5]);
     let unpermitted = Err(Open::Known(Code::NotPermitted));
-    assert_eq!(refused, vec![unpermitted; 3]);
+    assert_eq!(refused, vec![unpermitted; 4]);
 }
 
 /// That a turn was ever begun is read of the log, and so is told for good, of one that ended too and of which the store keeps no attempt any more; and a pause is told with what it has yet to stop, until it is resumed.

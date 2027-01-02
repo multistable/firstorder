@@ -50,19 +50,30 @@ async fn what_no_line_says_of_a_card_is_read_in_its_own_organisation_alone_as_th
     empty.remove().await.unwrap();
 }
 
-/// What an organisation's pause has yet to stop is what a pool claimed of its own attempts, by the row rule and by the store's own statement alike.
+/// What an organisation's pause has yet to stop is what a pool claimed of its own attempts.
 ///
-/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the readers' side run as the callers' database role, which a row rule binds; and on another, with every side run as the migrations', which none does.
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the readers' side run as the callers' database role, and what it reads kept as the platform's.
 ///
 /// Expected behavior:
-/// - each outcome that the clause's doc lists, as either role.
+/// - each outcome that the clause's doc lists.
 #[tokio::test]
 async fn what_has_yet_to_stop_is_what_a_pool_claimed() {
-    for role in [DatabaseRole::Platform, DatabaseRole::Migrations] {
-        let empty = Empty::create_as(role).await.unwrap();
-        suite::what_has_yet_to_stop_is_what_a_pool_claimed(&empty).await;
-        empty.remove().await.unwrap();
-    }
+    let empty = Empty::create().await.unwrap();
+    suite::what_has_yet_to_stop_is_what_a_pool_claimed(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// What an organisation's pause has yet to stop is counted in its own organisation alone by the store's own statement, as the migrations' database role runs it, which no row rule binds, so that the store's own filters are what keeps the organisations apart.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with every side of the store run as the migrations' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn what_has_yet_to_stop_is_what_a_pool_claimed_as_the_migrations_role() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::what_has_yet_to_stop_is_what_a_pool_claimed(&empty).await;
+    empty.remove().await.unwrap();
 }
 
 /// A card's pool says when its active runner was last heard of, and of no other of its runners and of no other pool's; and one whose active runner is none says no time.

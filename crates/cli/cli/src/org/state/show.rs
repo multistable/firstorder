@@ -12,7 +12,7 @@ use crate::words::{Form, Given};
 /// How the caller's organisation stands.
 pub(crate) const ORG_SHOW: Command = Command {
     words: "org show",
-    says: "Show how your organisation stands, the one that your token is of: whether it is paused, since when, by whom and why, and how many turns are still to stop; whether its policy names a repository; and whether a turn was ever begun. Every member reads it, and no guest.",
+    says: "Show how your organisation stands, the one that your token is of: whether it is paused, since when, by whom and why, and how many turns are still to stop; whether its policy names a repository; and whether a turn was ever begun. Each person whom the policy lists reads it, but a guest.",
     effect: Effect::Reads,
     reversible: true,
     external: false,

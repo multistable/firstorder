@@ -127,7 +127,7 @@ pub(crate) const fn of_state(code: &Open<Code>) -> &'static str {
         Open::Known(Code::TokenEnded) => TOKEN_ENDED,
         Open::Known(Code::NoOrganisation) => ELSEWHERE,
         Open::Known(Code::NotPermitted) => {
-            "Leave it to a member: each person whom the policy lists reads it, but a guest."
+            "Leave it to whoever reads every board of the organisation, as each person whom the policy lists does, but a guest."
         }
         Open::Known(Code::Busy) => BUSY,
         Open::Known(no_fix!(NoCard | BadRef | NewerCard)) | Open::Unknown(_) => REPORT,
