@@ -32,7 +32,7 @@ pub struct Situation {
     /// The tags in effect on the card whose hold stops its turns, by their ids, in their order. A hold of turns stands on the card where there is one.
     pub turns_held_by: Vec<TagId>,
     /// The line (of the log) by which the card's organisation is paused, by its number. None where it is not paused.
-    pub paused: Option<Seq>,
+    pub organisation_paused: Option<Seq>,
     /// What was decided of the card.
     pub decided: Decided,
     /// The card's word on the gate.
@@ -86,8 +86,8 @@ impl Situation {
     }
 
     /// Returns that the card's organisation is paused, where it is.
-    pub(crate) fn paused(&self) -> Option<Reason> {
-        self.paused.map(|_| Reason::Paused)
+    pub(crate) fn organisation_paused(&self) -> Option<Reason> {
+        self.organisation_paused.map(|_| Reason::OrganisationPaused)
     }
 }
 

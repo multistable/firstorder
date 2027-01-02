@@ -10,7 +10,7 @@ use crate::fixtures::{declined, lost, sample};
 
 /// Returns `card` in an organisation that was paused since `since`.
 fn paused_since(mut card: Card, since: Since) -> Card {
-    card.situation.paused = since.line;
+    card.situation.organisation_paused = since.line;
     card.unlogged.paused_since = Some(since);
     card
 }

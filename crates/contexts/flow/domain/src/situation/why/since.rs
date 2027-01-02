@@ -61,7 +61,7 @@ impl Known<'_> {
                 return limit.map_or_else(|| last(&[Marked::TurnStarted]).into(), only);
             }
             // No line of the card's own says it.
-            Reason::Paused => {
+            Reason::OrganisationPaused => {
                 let paused = self.unlogged.paused_since;
                 return paused.unwrap_or_else(|| last(&[Marked::TurnStarted]).into());
             }

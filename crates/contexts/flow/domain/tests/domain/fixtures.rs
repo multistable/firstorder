@@ -331,7 +331,7 @@ pub(crate) fn situation(role: Role) -> Situation {
         closed,
         signoff_open: false,
         turns_held_by: Vec::new(),
-        paused: None,
+        organisation_paused: None,
         decided: Decided::Yes,
         gate: Gate::Gated,
         consult: None,
@@ -358,7 +358,7 @@ pub(crate) fn held(card: Situation) -> Situation {
 /// Returns `card`, its situation, in an organisation that the line (of the log) numbered 40 paused.
 pub(crate) fn paused(card: Situation) -> Situation {
     Situation {
-        paused: Some(seq(40)),
+        organisation_paused: Some(seq(40)),
         ..card
     }
 }

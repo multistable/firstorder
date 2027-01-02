@@ -30,7 +30,7 @@ pub(super) fn situation(card: &Card, judging: &Judging, paused: Option<Seq>) -> 
         closed: card.closed.is_some(),
         signoff_open: card.signoff_open(),
         turns_held_by: turns_held_by(&card.tags, &judging.tags),
-        paused,
+        organisation_paused: paused,
         decided,
         gate,
         consult: card.standing_consult(),
