@@ -40,7 +40,7 @@ export interface Answered {
 }
 
 /**
- * Why a card waits, or that it waits for nothing: what holds of it, whom it waits on, and since when. It names no person, no pool and no board, so that whoever may read the card may read all of it.
+ * Why a card waits, or that it waits for nothing: what holds of it, whom it waits on, and since when. It names no person, no pool and no board, so that whoever may read the card may read all of it, but for what its turn does, which is told to whoever is shown that turn's notes.
  */
 export interface CardWhy {
   /**
@@ -67,6 +67,18 @@ export interface CardWhy {
    * Since when it holds.
    */
   since: Since;
+  /**
+   * The time of all that is told here, by the server's clock. Absent from the answer of an earlier program, which did not say.
+   */
+  now?: Time;
+  /**
+   * How many lines of the log are about the card at that time. Absent from the answer of an earlier program, which did not say.
+   */
+  revision?: number;
+  /**
+   * What is told of the attempt that the card's turn runs as. Absent where no turn runs, where its attempt is gone, and from the answer of an earlier program, which did not say.
+   */
+  attempt?: AttemptTold;
 }
 
 /**
@@ -200,6 +212,84 @@ export type Time = string;
  * A line's number in the whole log, from 1 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly. A line with a greater number was written later.
  */
 export type Seq = number;
+
+/**
+ * What is told of the attempt that a card's turn runs as. It names no pool and nothing that runs there, and says nothing of what the attempt spends.
+ */
+export interface AttemptTold {
+  /**
+   * The number of the turn, among the card's.
+   */
+  turn: TurnNumber;
+  /**
+   * The number of the attempt, among the turn's.
+   */
+  attempt: AttemptNumber;
+  /**
+   * Where it is.
+   */
+  is: AttemptIs;
+  /**
+   * When its turn host last reported. Absent until it has, and where the attempt was asked to go before it had.
+   */
+  reported_at?: Time;
+  /**
+   * When it is silent, unless a report comes before then: from that time on, nothing says that it still runs. Absent where `reported_at` is.
+   */
+  silent_at?: Time;
+  /**
+   * What its turn does. Absent where no report has said it, and from the answer to whoever is not shown the turn's notes, which says nothing of that.
+   */
+  doing?: DoingTold;
+}
+
+/**
+ * The number of a turn on its card, from 1. A turn with a greater number began later.
+ */
+export type TurnNumber = number;
+
+/**
+ * The number of an attempt at its turn, from 1. Each attempt after the first has the number after the one before it.
+ */
+export type AttemptNumber = number;
+
+/**
+ * Where an attempt that is not gone is, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `offered`: It is offered to a pool, and none has claimed it. `claimed`: A pool claimed it, and it has not been heard to run. `started`: It was heard to run. `leaving`: It was asked to go, and is not known to be gone.
+ */
+export type AttemptIs = string;
+
+/**
+ * Each value of `AttemptIs` that its contract knows.
+ */
+export const ATTEMPT_IS_VALUES = [
+  "offered",
+  "claimed",
+  "started",
+  "leaving",
+] as const;
+
+/**
+ * A value of `AttemptIs` that its contract knows.
+ */
+export type KnownAttemptIs = (typeof ATTEMPT_IS_VALUES)[number];
+
+/**
+ * What a turn does, as its reports say it.
+ */
+export interface DoingTold {
+  /**
+   * What the last report that says it says: the agent's own words, which nobody has checked.
+   */
+  says: string;
+  /**
+   * Whether those words hold hidden text. Absent where they hold none.
+   */
+  says_hides?: boolean;
+  /**
+   * Since when its reports say it in the same words.
+   */
+  since: Time;
+}
 
 /**
  * A command that can be run next.

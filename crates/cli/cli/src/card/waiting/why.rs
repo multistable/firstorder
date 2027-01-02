@@ -20,7 +20,7 @@ use crate::words::{Form, Given, Place, Places, Unread};
 /// Why a card waits, on the server.
 pub(crate) const CARD_WHY: Command = Command {
     words: "card why",
-    says: "Say why the card named after these words waits, by its id or its key: what holds of it, in one sentence and by its code, whom it waits on by their role, the policy's tag or type of card where one decides it, and since when.",
+    says: "Say why the card named after these words waits, by its id or its key: what holds of it, in one sentence and by its code, whom it waits on by their role, the policy's tag or type of card where one decides it, and since when; and, while an agent has the card, when it was last heard to run and what it says that it does.",
     effect: Effect::Reads,
     reversible: true,
     external: false,

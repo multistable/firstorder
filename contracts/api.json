@@ -2403,7 +2403,7 @@
     "/v1/orgs/{org}/cards/{card}/why": {
       "get": {
         "operationId": "cards.why",
-        "description": "Says why a card waits: what holds of it, whom it waits on, and since when.",
+        "description": "Says why a card waits: what holds of it, whom it waits on, and since when; and, while an agent has the card, when it was last heard to run and what it says that it does.",
         "security": [
           {
             "laptop": [

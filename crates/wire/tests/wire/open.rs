@@ -126,7 +126,7 @@ const OPEN: [(&str, usize); 52] = [
     ("contracts/doctor.json", 1),
     ("contracts/ready.json", 0),
     ("contracts/card-view.json", 20),
-    ("contracts/card-why.json", 3),
+    ("contracts/card-why.json", 4),
     ("contracts/cards-page.json", 2),
     ("contracts/asks-page.json", 3),
     ("contracts/ask-view.json", 4),
