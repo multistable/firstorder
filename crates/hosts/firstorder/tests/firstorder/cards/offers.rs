@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a card command offers once the server refused it, held to the server's own fix of the refusal: the program is the lowest that may read both.
+//! What a card command offers once the server refused it, held to the server's own fix of the refusal: the program is the lowest that may read both. In `why`, what `card why` offers of a card that waits, run against a served program.
+
+#[cfg(test)]
+mod why;
 
 use board_api::fix;
 use cli::testing::{answered, next_lines, program};

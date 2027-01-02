@@ -115,7 +115,7 @@ const NOT_PERMITTED: (&str, &str) = (
 const NEVER_WAIVABLE: &str = "Send nothing: no one waives the check or says that it is not needed, and it settles as its own runs say.";
 
 /// The fix of `not_an_engineer`.
-const NOT_AN_ENGINEER: &str = "Name a person whom the policy in force lists as an `engineer`, and send the command again under a new key.";
+const NOT_AN_ENGINEER: &str = "Name a person whom the policy in force lists as an `engineer` and who has signed in; where none of them has, the first whom it lists as an `owner` and who has; and where no owner has either, the organisation's first admin. Then send the command again under a new key.";
 
 /// The fix of `not_an_owner`.
 const NOT_AN_OWNER: &str = "Name a person whom the policy in force lists as an `owner`, an `engineer` or a `reporter`, or who holds `admin` at the organisation, and send the command again under a new key.";

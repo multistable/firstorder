@@ -40,8 +40,15 @@ pub(crate) const CARD_CLOSE: Command = Command {
 const HOW: Choice = Choice { valid: closings };
 
 /// Returns each way to close a card, by its name.
-pub(crate) fn closings() -> Vec<String> {
+fn closings() -> Vec<String> {
     names(&CLOSINGS)
+}
+
+/// Returns each way to close a card that needs no link of it, by its name: each but as a duplicate, which needs the card's link to the one that stays.
+pub(crate) fn closings_with_no_link() -> Vec<String> {
+    let mut ways = CLOSINGS.to_vec();
+    ways.retain(|how| *how != Closing::Duplicate);
+    names(&ways)
 }
 
 /// Each way to close a card of the published language, in its order. The language gives no list of them, so a test holds this one to the ways that its contract publishes.
