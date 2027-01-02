@@ -4,6 +4,7 @@
 use std::fmt::Display;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Write as _};
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::Path;
 
 use serde_json::Value;
@@ -13,11 +14,11 @@ use wire::flow::{AttemptToken, WorkOrder};
 /// The file of the work order.
 const ORDER: &str = "order";
 /// The file of the attempt token.
-const TOKEN: &str = "token";
+pub(crate) const TOKEN: &str = "token";
 /// The file that says when the attempt's claim was handed out. A launcher leaves none where the claim that it was handed does not say it, as that of a runner that checks its orders does not; nor does one of an older release.
 const CLAIMED: &str = "claimed";
-/// A renewed token, before it is whole.
-const RENEWED: &str = "token.new";
+/// What the name of a token's file ends with while the token in it may not be whole.
+const UNFINISHED: &str = "new";
 
 /// What a scripted turn starts from.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,17 +57,19 @@ impl Given {
     }
 }
 
-/// Puts `token`, an attempt token's text, in the place of the one that `folder` holds, in one step: a reader finds the older one or this one, whole.
+/// Keeps `token`, an attempt token's text, in `file`, which its owner alone reads, in the place of the one that it may hold, in one step: a reader finds the older one or this one, whole.
 ///
 /// # Errors
 ///
-/// Returns why it could not be written: the older one stands there still.
-pub(crate) fn renewed(folder: &Path, token: &str) -> io::Result<()> {
-    let beside = folder.join(RENEWED);
+/// Returns why it could not be written: what stood there stands there still.
+pub(crate) fn kept(file: &Path, token: &str) -> io::Result<()> {
+    let beside = file.with_extension(UNFINISHED);
     // One that was cut short may stand there.
     let _ = fs::remove_file(&beside);
-    File::create_new(&beside)?.write_all(token.as_bytes())?;
-    fs::rename(beside, folder.join(TOKEN))
+    let mut unfinished = File::options();
+    unfinished.write(true).create_new(true).mode(0o600);
+    unfinished.open(&beside)?.write_all(token.as_bytes())?;
+    fs::rename(beside, file)
 }
 
 /// Returns the sentence that says that `file` was not read, for `why`.

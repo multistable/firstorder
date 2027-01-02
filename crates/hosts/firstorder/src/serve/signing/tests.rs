@@ -13,12 +13,15 @@ use base64::engine::general_purpose::STANDARD;
 use ring::rand::SystemRandom;
 use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
 use serde_json::{Value, json};
+use tokio::runtime::Builder;
 use wire::access::{KeyId, KnownKeys as _, Signature, Signatures as _};
+use wire::flow::SignedOrder;
 
-use super::{Keys, PUBLIC_HALF, Signer};
+use super::{Keys, PUBLIC_HALF, Signer, order_key};
 use crate::captured::Captured;
 use crate::logged::logged;
 use crate::logging::{filter, subscriber};
+use crate::machine::runtime;
 
 /// The point of the key of P-256 that RFC 6979 publishes in its appendix A.2.5: its x, then its y.
 pub(super) const PUBLISHED: [&str; 2] = [
@@ -42,11 +45,11 @@ const OF_TEST: [&str; 2] = [
 const PUBLISHED_ID: &str = "DOvxvJiAdIqVWIkFt5hDtCunXLF0BV4-JGv4f-ALSm0";
 
 /// A folder of a test's own under the system's folder of temporary files, which is removed with all that it holds once the test drops it.
-pub(in crate::serve) struct Folder(PathBuf);
+pub(crate) struct Folder(PathBuf);
 
 impl Folder {
     /// Makes the empty folder of the test `test`.
-    pub(in crate::serve) fn new(test: &str) -> Self {
+    pub(crate) fn new(test: &str) -> Self {
         let name = format!("firstorder-signing-{test}-{}", std::process::id());
         let folder = std::env::temp_dir().join(name);
         fs::create_dir(&folder).unwrap();
@@ -54,12 +57,12 @@ impl Folder {
     }
 
     /// Returns the folder's path.
-    pub(in crate::serve) fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         &self.0
     }
 
     /// Writes a key drawn for the test, its private half to `<name>.key`, its owner's alone, and its public half to `<name>.pub`, which everybody reads, and returns the two paths.
-    pub(in crate::serve) fn key(&self, name: &str) -> [PathBuf; 2] {
+    pub(crate) fn key(&self, name: &str) -> [PathBuf; 2] {
         let [private, public] = drawn();
         let [private_file, public_file] = [format!("{name}.key"), format!("{name}.pub")];
         [
@@ -99,6 +102,15 @@ pub(super) fn drawn() -> [Vec<u8>; 2] {
     let pair = EcdsaKeyPair::from_pkcs8(method, private.as_ref(), &random).unwrap();
     let public = [&PUBLIC_HALF[..], pair.public_key().as_ref()].concat();
     [private.as_ref().to_vec(), public]
+}
+
+/// Returns `text` as the engine signs it whose private key the file `private` holds.
+pub(crate) fn signed(private: &Path, text: String) -> SignedOrder {
+    let keys = Keys::read_engines(private).unwrap();
+    let signing = keys.sign(text.as_bytes());
+    let runtime = runtime(Builder::new_current_thread()).unwrap();
+    let signature = runtime.block_on(signing).unwrap();
+    SignedOrder::new(text, keys.signing_key(), &signature)
 }
 
 /// Returns the signature whose r and s are `halves`, in hexadecimal.
@@ -218,4 +230,37 @@ async fn a_key_is_drawn_anew_each_time_and_told_by_one_log_line() {
     });
     assert_eq!(lines, told);
     assert_eq!(held, [true, false, false]);
+}
+
+/// What a runner (of a pool) is given to check its engine's work orders by is the public half of the file that its line names, and what it hands each session is that half alone, whatever else the file holds.
+///
+/// Scenario: one file holds an engine's private half and then its public one; it is read as the key that work orders are checked by.
+///
+/// Expected behavior:
+/// - the key that is read holds what the engine signed, and not what another engine did;
+/// - the text is the public half in PEM, in lines of 64 characters as `openssl` writes them, and holds nothing of the private one.
+#[test]
+fn a_session_is_given_the_public_half_of_the_engines_key_alone() {
+    let folder = Folder::new("orders");
+    let [engine, public] = folder.key("engine");
+    let [another, _] = folder.key("another");
+    let [private, half] = [&engine, &public].map(|path| fs::read_to_string(path).unwrap());
+    let both = folder.path().join("both.pem");
+    fs::write(&both, format!("{private}{half}")).unwrap();
+    fs::set_permissions(&both, Permissions::from_mode(0o644)).unwrap();
+
+    let (known, text) = order_key(&both).unwrap();
+
+    let held = [&engine, &another].map(|key| {
+        let signed = signed(key, "an order".to_owned());
+        let (by, signature) = signed.signed_by().unwrap();
+        known.holds(&by, signed.text.as_bytes(), &signature)
+    });
+    assert_eq!(held, [true, false]);
+    let body = half.lines().nth(1).unwrap();
+    let (first, second) = body.split_at(64);
+    assert_eq!(
+        text,
+        format!("-----BEGIN PUBLIC KEY-----\n{first}\n{second}\n-----END PUBLIC KEY-----\n")
+    );
 }

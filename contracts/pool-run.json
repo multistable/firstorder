@@ -1,0 +1,202 @@
+{
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Answered",
+      "description": "The command did what was asked."
+    },
+    {
+      "$ref": "#/$defs/Refused",
+      "description": "The command did not."
+    }
+  ],
+  "description": "What a command answers.",
+  "title": "Envelope",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Answered": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always true: the command did what was asked.",
+          "const": true
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that ran."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it took none."
+        },
+        "result": {
+          "$ref": "#/$defs/PoolRan",
+          "description": "What it answers."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "result",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did what was asked.",
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "PoolRan": {
+      "type": "object",
+      "properties": {
+        "ended": {
+          "$ref": "#/$defs/RunnerEnd",
+          "description": "How the runner ended."
+        }
+      },
+      "required": [
+        "ended"
+      ],
+      "description": "What `pool run` answers once a signal has had its runner (of a pool) retire."
+    },
+    "RunnerEnd": {
+      "description": "How a runner (of a pool) ended that was asked to, from a set that may grow. What its pool holds runs on either way, for the runner that takes its place to find. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `retired`: The server took its `retire`: the pool has no active runner until another registers. `retired_unheard`: Nothing answered its `retire`, or the server failed at it, and it was made once: the pool may have this one for its active runner still, until another registers.",
+      "type": "string",
+      "examples": [
+        "retired",
+        "retired_unheard"
+      ],
+      "x-known-values": {
+        "retired": "The server took its `retire`: the pool has no active runner until another registers.",
+        "retired_unheard": "Nothing answered its `retire`, or the server failed at it, and it was made once: the pool may have this one for its active runner still, until another registers."
+      }
+    },
+    "NextAction": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "The command line. It runs as written or, with `params`, once each placeholder is filled."
+        },
+        "description": {
+          "type": "string",
+          "description": "What running it does, in one sentence."
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Param"
+          },
+          "description": "What each placeholder of the command takes, by its name."
+        }
+      },
+      "required": [
+        "command",
+        "description"
+      ],
+      "description": "A command that can be run next."
+    },
+    "Param": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/Scalar",
+          "description": "The value to give, known from this answer."
+        },
+        "default": {
+          "$ref": "#/$defs/Scalar",
+          "description": "What leaving it out means."
+        },
+        "enum": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The only values that it takes."
+        },
+        "description": {
+          "type": "string",
+          "description": "What it means in the command."
+        }
+      },
+      "description": "What one placeholder of a command takes."
+    },
+    "Scalar": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "int64",
+          "description": "A whole number."
+        },
+        {
+          "type": "string",
+          "description": "A text."
+        }
+      ],
+      "description": "A value that is written as one word of a command line."
+    },
+    "Refused": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always false: the command did not do what was asked.",
+          "const": false
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that was asked for, as far as it was understood."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it never ran."
+        },
+        "error": {
+          "$ref": "#/$defs/Refusal"
+        },
+        "fix": {
+          "type": "string",
+          "description": "What to do about it. It never says the message again."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "error",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did not do what was asked.",
+      "not": {
+        "required": [
+          "result"
+        ]
+      }
+    },
+    "Refusal": {
+      "$ref": "refusal.json"
+    },
+    "Code": {
+      "$ref": "refusal.json#/$defs/Code"
+    },
+    "Class": {
+      "$ref": "refusal.json#/$defs/Class"
+    }
+  }
+}

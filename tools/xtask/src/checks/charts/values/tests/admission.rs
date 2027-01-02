@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the chart of a pool says twice of its rules of admission: each refusal's sentence, which a trial on a cluster expects as the rule gives it, and the form of an attempt's name, which the rule, the schema of values, the chart's page and the program each write. A test of the runner holds the Job that it makes to the rule itself.
+//! What the chart of a pool says twice of its rules of admission: each refusal's sentence, which a trial on a cluster expects as the rule gives it, and the form of an attempt's name, which the rule, the schema of values, the chart's page and the program each write. A test of the runner holds the Job that it makes to the rule itself, and to the schema of a Job at each version of Kubernetes whose schemas are kept, which is held here to be each of them.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
@@ -125,4 +126,28 @@ fn an_attempts_name_has_the_form_that_the_rule_asks_for() {
     assert_eq!(schema.matches(&said).count(), 1, "{said}");
     assert!(page.contains(&said), "{said}");
     assert!(page.contains(&length), "{length}");
+}
+
+/// The test of the runner that holds its Job to the schema of a Job takes that schema at each version of Kubernetes whose schemas the repository keeps, so that a version that is added, or taken away, is asked there too.
+///
+/// Scenario: the folders under `tools/xtask/kubernetes`, and the source of that test, `admitted.rs`, each as the repository keeps it.
+///
+/// Expected behavior:
+/// - the versions whose schema of a Job the source names are those that have a folder, and there is one at least.
+#[test]
+fn the_runners_job_is_held_to_each_version_whose_schemas_are_kept() {
+    let source =
+        include_str!("../../../../../../../crates/cli/runner/tests/runner/cluster/admitted.rs");
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/kubernetes");
+    let kept: BTreeSet<String> = fs::read_dir(folder)
+        .unwrap()
+        .map(|version| version.unwrap().file_name().into_string().unwrap())
+        .collect();
+
+    let after = source.split("tools/xtask/kubernetes/").skip(1);
+    let named = after.filter_map(|after| after.split_once("/job-batch-v1.json\""));
+    let named: BTreeSet<String> = named.map(|(version, _)| version.to_owned()).collect();
+
+    assert!(!kept.is_empty());
+    assert_eq!(named, kept);
 }

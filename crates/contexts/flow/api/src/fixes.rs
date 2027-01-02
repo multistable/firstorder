@@ -39,6 +39,7 @@ macro_rules! no_fix {
             | Code::KeyReused
             | Code::AddressTaken
             | Code::DatabaseDown
+            | Code::Replaced
             | Code::AlreadyExists
             | Code::AnswerLost
             | Code::NotYours
