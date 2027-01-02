@@ -39,24 +39,27 @@ pub struct Server {
 }
 
 impl Server {
-    /// Returns the server at `url`, called with `token`, both given as values by a caller that had them from `place`, as `the pool's file`, which each refusal names.
+    /// Returns the server at an address, called with a token, each given as a value by a caller that had it from the place beside it, as `the pool's file`, which a refusal of that one names.
     ///
     /// # Errors
     ///
     /// `usage` where the address or the token is not one, as [`found`] says of those that it finds.
-    pub fn given(url: &str, token: String, place: &str) -> Result<Self, Box<Stop>> {
+    pub fn given(
+        (url, names_it): (&str, &str),
+        (token, holds_it): (String, &str),
+    ) -> Result<Self, Box<Stop>> {
         let held = judged(
             Held {
                 value: url,
-                whence: place,
-                fix: &asked_for(place),
+                whence: names_it,
+                fix: &asked_for(names_it),
             },
             Held {
                 value: Ok(token),
-                whence: place,
-                fix: &format!("Give {place} a token of the server's, whole and on one line."),
+                whence: holds_it,
+                fix: &format!("Give {holds_it} a token of the server's, whole and on one line."),
             },
-            Source::Given(place.to_owned()),
+            Source::Given(names_it.to_owned()),
         );
         held.map_err(Box::new)
     }

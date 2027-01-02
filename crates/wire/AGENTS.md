@@ -20,7 +20,7 @@ The row `wire`: this crate, the package `firstorder-wire`.
 <!-- begin generated map -->
 - [`src/log/`](src/log/AGENTS.md): the log as it leaves the program: its entries, and the feed's lines and page.
 - [`src/object/`](src/object/AGENTS.md): the configured objects of the published language: the shape that every object has, whatever its collection, and a client's write of one.
-- [`src/serve/`](src/serve/AGENTS.md): what `serve`, `up`, `smoke`, `doctor` and `/readyz` say, the credentials file, and an attempt's token.
+- [`src/serve/`](src/serve/AGENTS.md): what `serve`, `up`, `smoke`, `pool run`, `doctor` and `/readyz` say, credentials and attempts' tokens.
 <!-- end generated map -->
 - [`src/lib.rs`](src/lib.rs): its modules.
 

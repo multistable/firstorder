@@ -107,6 +107,17 @@ impl ClusterLauncher {
         }
     }
 
+    /// Lists the pool once, for a runner that has yet to register: whoever registers is its pool's active runner from then on, so one that its cluster lets list nothing, or that does not believe it, is to end before it does, and to take nobody's place.
+    ///
+    /// # Errors
+    ///
+    /// Returns why the cluster did not say what it has of the pool, once its log line is written.
+    pub fn list(&self) -> Result<(), ClusterFailure> {
+        let seen = self.runtime.block_on(self.cluster.held());
+        tell_failed("list", &seen);
+        seen.map(drop)
+    }
+
     /// Returns what the cluster has of the pool.
     async fn seen(&self) -> Result<PoolSeen, LauncherFailure> {
         let seen = self.cluster.held().await;

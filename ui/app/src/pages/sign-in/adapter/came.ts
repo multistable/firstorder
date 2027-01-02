@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // How a person came to sign-in: what the page's address says, read once as the page is opened, and the
-// addresses of the page itself, so that what one writes the other reads. An invitation's link holds its
-// code after `#`, which a browser sends to nobody: the code is taken out of the address before anything
-// else is done, and is held here, in memory, alone.
+// addresses of the page itself, so that what one writes the other reads, with what brings the reader of
+// another page there. An invitation's link holds its code after `#`, which a browser sends to nobody: the
+// code is taken out of the address before anything else is done, and is held here, in memory, alone.
 import { addressOf } from "../../../shell/link.ts";
 import type { Refusal } from "../port.ts";
 
@@ -78,6 +78,11 @@ const HERE = addressOf("/sign-in", {});
 /** Returns the address of the page for an organisation, or with none where none is known. */
 export function signInAt(organisation: string | undefined): string {
   return organisation === undefined ? HERE : `${HERE}?org=${organisation}`;
+}
+
+/** Brings whoever is signed in no more here, for the organisation whose page they had open. That page is left behind, and Back does not open it. */
+export function leave(organisation: string | undefined): void {
+  location.replace(signInAt(organisation));
 }
 
 /** Returns the address of the page at which another organisation is chosen than the one given. */

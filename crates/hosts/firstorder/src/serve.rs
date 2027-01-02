@@ -46,7 +46,11 @@ use crate::refusals::{OpenedBy, unasked, unserved};
 use crate::tables;
 
 use looped::{beside, looped};
+pub(crate) use ready::{BUILD, of_a_runner};
 pub(crate) use sign_in::SigningIn;
+pub(crate) use signing::order_key;
+#[cfg(test)]
+pub(crate) use signing::tests::{Folder, signed};
 use signing::{Keys, Signer};
 use socket::{bound, listening, listens};
 

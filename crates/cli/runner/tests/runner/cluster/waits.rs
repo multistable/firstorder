@@ -3,13 +3,15 @@
 
 use std::time::Duration;
 
+use client::Server;
 use firstorder_runner::suite::{End, Fault, PoolUnderTest as _};
 use firstorder_runner::testing::{ClusterInMemory, ClusterPlay, ProgramOfAPool};
-use firstorder_runner::{Held, Launcher, Outcome, Removed, Standing};
+use firstorder_runner::{Held, Launcher, Outcome, ProgramOverHttp, Removed, Standing};
 use serde_json::{Value, json};
 use wire::Time;
 use wire::flow::{AttemptRef, HandedClaim};
 
+use super::admitted::Chart;
 use super::suite::OverACluster;
 use super::{JOBS, PODS, labels, running};
 use crate::logged::written;
@@ -26,6 +28,11 @@ const A_START: u64 = 55;
 const A_REMOVAL: u64 = 35;
 /// The longest that a runner's round does: a list, a minute of beginnings and the removal begun last, and another such minute and the start begun last.
 const A_ROUND: u64 = A_LIST + 60 + A_REMOVAL + 60 + A_START;
+
+/// The longest that a call of the program does.
+const A_CALL: u64 = 45;
+/// The longest way out of a runner that is told to end as a round begins: a list, a minute of beginnings with the return and the removal begun last, a `claim`, another such minute with the start begun last, and the `retire`.
+const A_WAY_OUT: u64 = A_LIST + 60 + A_CALL + A_REMOVAL + A_CALL + 60 + A_START + A_CALL;
 
 /// Returns a runner's clock that goes by the one of `pool`'s launcher, from an hour before the last time of the orders of these tests.
 fn clock_of(pool: &OverACluster) -> impl Fn() -> Time {
@@ -120,6 +127,42 @@ fn a_round_waits_for_its_cluster_four_minutes_at_the_most() {
     assert_eq!(outcome.halted, None);
     let begun = (9..=12).filter(|card| pool.started(attempt(*card)) > 0);
     assert_eq!(begun.collect::<Vec<_>>(), [9, 10]);
+}
+
+/// The chart gives a runner that is told to end longer than its longest way out, so that its cluster never kills it before it retired: until then its pool has an active runner that calls no more.
+///
+/// Scenario: the longest way out is counted from the waits that the tests above hold, and from the longest that a call of the program takes, as what makes it says; and the Deployment of the pool's runner is read in each rendered copy of the chart.
+///
+/// Expected behavior:
+/// - a call of the program is given up after 45 seconds, which the count takes;
+/// - each copy gives the runner's pod longer than the whole count to end.
+#[test]
+fn the_chart_gives_a_runner_longer_to_end_than_its_longest_way_out() {
+    let token = "fo_pool_acme_made-up".to_owned();
+    let server = Server::given(("http://127.0.0.1:1", "a test"), (token, "a test"));
+    let program = ProgramOverHttp::new(server.unwrap(), runner().pool.id);
+    assert_eq!(program.bound(), Some(Duration::from_secs(A_CALL)));
+
+    for (values, chart) in Chart::each() {
+        let pod = &chart.one("Deployment")["spec"]["template"]["spec"];
+        let grace = pod["terminationGracePeriodSeconds"].as_u64();
+        assert!(grace > Some(A_WAY_OUT), "{values}: {grace:?}");
+    }
+}
+
+/// A roll-out of the chart's ends the pool's runner before it starts the next, so that no two of them register for one pool, each in the other's place, and so that one that is to end by the new rule of admission starts nothing beside the one that came by it.
+///
+/// Scenario: the Deployment of the pool's runner is read in each rendered copy of the chart.
+///
+/// Expected behavior:
+/// - each has one runner, and the strategy by which a cluster ends the old pod before it makes the new one, and no other word of how it rolls out.
+#[test]
+fn a_roll_out_ends_the_pools_runner_before_it_starts_the_next() {
+    for (values, chart) in Chart::each() {
+        let runner = &chart.one("Deployment")["spec"];
+        assert_eq!(runner["replicas"], json!(1), "{values}");
+        assert_eq!(runner["strategy"], json!({"type": "Recreate"}), "{values}");
+    }
 }
 
 /// However many attempts are stopped at once, a round waits for them once, so that what lasts of them holds back no claim of another card.

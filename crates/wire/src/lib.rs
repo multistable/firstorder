@@ -136,10 +136,11 @@ mod problem {
     pub use sentence::capital;
 }
 
-/// What `serve`, `up` and `smoke` say before their answer, what each of them and `doctor` answers, what `/readyz` answers of the program, and the credentials file that `up` and `org create` each write a token to, with the organisation that a token names, and the text of an attempt's token. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
+/// What `serve`, `up`, `smoke` and `pool run` say before their answer, what each of them and `doctor` answers, what `/readyz` answers of the program, and the credentials file that `up` and `org create` each write a token to, with the organisation that a token names, and the text of an attempt's token. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
 mod serve {
     mod credentials;
     mod doctor;
+    mod ran;
     mod ready;
     mod saying;
     mod served;
@@ -148,6 +149,7 @@ mod serve {
 
     pub use credentials::{AttemptText, Credentials, CredentialsFile, organisation_of};
     pub use doctor::{Doctor, DoctorCheck, DoctorLine, LineLevel};
+    pub use ran::{PoolRan, RunnerEnd};
     pub use ready::Readiness;
     pub use saying::{OpenAt, Saying, Whom};
     pub use served::Served;
@@ -183,7 +185,8 @@ pub use refusal::{CONSULT_STANDS, Class, Code, Refusal};
 pub use sample::Sample;
 pub use serve::{
     AttemptText, Credentials, CredentialsFile, Doctor, DoctorCheck, DoctorLine, LineLevel, OpenAt,
-    Readiness, Saying, Served, Smoke, Step, Unfinished, Up, Walked, Whom, organisation_of,
+    PoolRan, Readiness, RunnerEnd, Saying, Served, Smoke, Step, Unfinished, Up, Walked, Whom,
+    organisation_of,
 };
 pub use time::Time;
 pub use tree::{

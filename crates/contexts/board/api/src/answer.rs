@@ -214,6 +214,7 @@ macro_rules! unmet {
             | Code::DecisionUnknown
             | Code::BudgetOverCeiling
             | Code::PieceAlreadyCut
+            | Code::Replaced
             | Code::AlreadyExists
             | Code::AnswerLost
             | Code::ManagedElsewhere

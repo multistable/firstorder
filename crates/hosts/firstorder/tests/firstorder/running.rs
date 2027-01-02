@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use nix::pty::openpty;
 use serde_json::Value;
 
-/// The variables of a caller's environment that the program reads, which no program that a test starts inherits: a test sets those that it asks for. They are each variable that the program names, the two that name the region that a database's token is signed for, the folders where it looks for its credentials file, those where `up` keeps a Postgres of its own, the user's name, which `up` reads, the proxies that the client is built to take none of, and the file and the folder of the authorities that it believes in place of the machine's.
-pub(crate) const READ: [&str; 20] = [
+/// The variables of a caller's environment that the program reads, which no program that a test starts inherits: a test sets those that it asks for. They are each variable that the program names, the two that name the region that a database's token is signed for, the folders where it looks for its credentials file, those where `up` keeps a Postgres of its own, the user's name, which `up` reads, the proxies that the client is built to take none of, the file and the folder of the authorities that it believes in place of the machine's, and the two by which a cluster tells a pod where it is, so that no test's program asks the cluster that the tests may run in.
+pub(crate) const READ: [&str; 22] = [
     cli::LOG_VARIABLE,
     cli::DATABASE_VARIABLE,
     cli::PASSWORD_VARIABLE,
@@ -33,6 +33,8 @@ pub(crate) const READ: [&str; 20] = [
     "no_proxy",
     "SSL_CERT_FILE",
     "SSL_CERT_DIR",
+    "KUBERNETES_SERVICE_HOST",
+    "KUBERNETES_SERVICE_PORT",
 ];
 
 /// Returns the built program with `words`, reading none of [`READ`] from the caller, its input closed and its output and its errors kept. Every test of the built program makes it here.
