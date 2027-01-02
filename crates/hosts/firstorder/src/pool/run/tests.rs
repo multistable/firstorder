@@ -249,7 +249,8 @@ fn a_runner_starts_what_its_engine_signed_and_retires_on_a_signal() {
 ///
 /// Expected behavior:
 /// - the first retires well, and the program heard no call but its own `register`, `claim` and `retire`;
-/// - each of the three is refused `usage`: the first in the words of what answered, and the others by the namespace and the status, the second with the command of `kubectl` that says whether its Role is bound.
+/// - each of the three is refused `usage`: the first in the words of what answered, and the others by the namespace and the status, the second with the command of `kubectl` that says whether its Role is bound;
+/// - the second's details name the flag `--namespace`, and the other two have none, since no flag mends either.
 #[test]
 fn a_runner_that_its_cluster_refuses_takes_nobodys_place() {
     let line = Line::new("pool-refused", TOKEN);
@@ -286,13 +287,14 @@ fn a_runner_that_its_cluster_refuses_takes_nobodys_place() {
     let listed =
         "The cluster refused to list the Jobs of the namespace `sessions`, or their pods, with";
     let expected = [
-        ("What answered is not believed to be the cluster, and nothing was sent to it: no authority that the cluster gives its pods vouches for its certificate.".to_owned(), "`KUBERNETES_SERVICE_HOST`"),
-        (format!("{listed} 403."), "`kubectl auth can-i list jobs --namespace sessions --as "),
-        (format!("{listed} 401."), "mounts the token of its own service account"),
+        ("What answered is not believed to be the cluster, and nothing was sent to it: no authority that the cluster gives its pods vouches for its certificate.".to_owned(), "`KUBERNETES_SERVICE_HOST`", Value::Null),
+        (format!("{listed} 403."), "`kubectl auth can-i list jobs --namespace sessions --as ", json!({"argument": "--namespace"})),
+        (format!("{listed} 401."), "mounts the token of its own service account", Value::Null),
     ];
     assert_eq!(refused.len(), expected.len());
-    for ((code, message, fix, _), (words, mends)) in refused.iter().zip(expected) {
+    for ((code, message, fix, details), (words, mends, told)) in refused.iter().zip(expected) {
         assert_eq!((code, message), (&Code::Usage.into(), &words));
+        assert_eq!(details, &told, "{message}");
         assert!(fix.contains(mends), "{fix}");
     }
 }
@@ -368,6 +370,41 @@ fn a_runner_that_is_told_to_end_claims_nothing_more() {
         assert_eq!(program.calls(), ["register", "claim", "retire"]);
         assert_eq!(ended.ok().map(|ran| ran.ended), Some(expected));
     }
+}
+
+/// A signal that comes inside a round ends nothing of it: what the round's `claim` was handed is started, and only then does the runner retire, so that no attempt is left claimed that nobody started.
+///
+/// Scenario: a program hands the first `claim` one attempt, which its engine signed, and a signal comes as it answers: from then on, whenever the runner looks for a signal, it is told of it.
+///
+/// Expected behavior:
+/// - as the runner is first told of the signal, the attempt's session has begun, once, and it begins no second time;
+/// - the program heard `register`, `claim` and `retire`, in that order, and nothing after;
+/// - the runner answers that it `retired`.
+#[test]
+fn a_signal_inside_a_round_leaves_what_its_claim_was_handed_started() {
+    let line = Line::new("pool-inside", TOKEN);
+    let handed = claim(1, &line.engine);
+    let attempt = handed.attempt_ref();
+    let program = StandIn::handing(vec![vec![handed]]);
+    let cluster = ClusterInMemory::controlled();
+    let mut begun = None;
+
+    let ended = ran(
+        (&program.address, line.running("acme")),
+        &cluster,
+        &mut |_| {
+            if !program.calls().iter().any(|call| call == "claim") {
+                return Rested::Whole;
+            }
+            begun.get_or_insert(cluster.begun(attempt).len());
+            Rested::Interrupted
+        },
+        &mut |_| true,
+    );
+
+    assert_eq!((begun, cluster.begun(attempt).len()), (Some(1), 1));
+    assert_eq!(program.calls(), ["register", "claim", "retire"]);
+    assert_eq!(ended.ok().map(|ran| ran.ended), Some(RunnerEnd::Retired));
 }
 
 /// The pool's token is read again before each call, so that one that is written over the other is shown from the next call on; and a file that is gone, or that comes to hold another organisation's, ends the runner before it calls again, with the token that it read before.

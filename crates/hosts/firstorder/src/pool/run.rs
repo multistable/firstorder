@@ -416,18 +416,20 @@ fn unlaunched(failure: &LauncherFailure) -> Box<Refused> {
     }
 }
 
-/// Refuses to run in a cluster that answered `code` to the list of what the pool has in `namespace`: it does not know who asks, at 401, or does not let them, at 403.
+/// Refuses to run in a cluster that answered `code` to the list of what the pool has in `namespace`: it does not know who asks, at 401, which no flag says, or does not let them, at 403, which another `--namespace` may mend.
 fn unlisted(code: u16, namespace: &str) -> Box<Refused> {
     let message = format!(
         "The cluster refused to list the Jobs of the namespace `{namespace}`, or their pods, with {code}."
     );
-    let fix = if code == 401 {
-        "The cluster does not take the token that this process shows it: run it in a pod that mounts the token of its own service account, as the chart `firstorder-pool` does.".to_owned()
-    } else {
-        format!(
-            "Give `--namespace` the namespace in which the chart gives the runner its Role, and see that the Role is bound there to the service account that the runner's pod runs as: `kubectl auth can-i list jobs --namespace {namespace} --as system:serviceaccount:<the runner's namespace>:<its service account>` says so, and the same of `pods`."
-        )
-    };
+    if code == 401 {
+        return Refused::usage(
+            &message,
+            "The cluster does not take the token that this process shows it: run it in a pod that mounts the token of its own service account, as the chart `firstorder-pool` does.",
+        );
+    }
+    let fix = format!(
+        "Give `--namespace` the namespace in which the chart gives the runner its Role, and see that the Role is bound there to the service account that the runner's pod runs as: `kubectl auth can-i list jobs --namespace {namespace} --as system:serviceaccount:<the runner's namespace>:<its service account>` says so, and the same of `pods`."
+    );
     Refused::usage(&message, &fix).told([("argument", Value::from("--namespace"))])
 }
 

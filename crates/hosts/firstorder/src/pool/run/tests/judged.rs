@@ -87,3 +87,22 @@ fn what_a_line_names_is_judged_before_anybody_is_asked() {
         "{message}"
     );
 }
+
+/// Each start of a runner is another runner to its pool, by an id of its own, though its line is the same: the program tells by the id which one is active, so that one which started after another takes its place, and the one before is told so.
+///
+/// Scenario: what one line says is read twice, as two starts of it do.
+///
+/// Expected behavior:
+/// - the two runners have two ids.
+#[test]
+fn two_starts_by_one_line_give_two_ids() {
+    let line = Line::new("pool-ids", TOKEN);
+
+    let [one, other] = [(); 2].map(|()| {
+        let url = Some(OsStr::new("https://cells.example"));
+        let ready = Ready::read(url, line.running("acme"));
+        ready.ok().unwrap().runner.id
+    });
+
+    assert_ne!(one, other);
+}

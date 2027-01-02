@@ -248,6 +248,13 @@ impl Session {
     }
 }
 
+/// Gives the folder of the Secret's files back the right to be written in when the session is dropped, so that whoever removes the folder of the tests' files can remove it too.
+impl Drop for Session {
+    fn drop(&mut self) {
+        let _ = fs::set_permissions(&self.order, Permissions::from_mode(0o755));
+    }
+}
+
 /// Has the launcher over a cluster in memory start `claim`, whose sessions call the program at `address`, and returns the session that its Job says, whose folders are the test's own, named for `name`.
 fn session_of(claim: &HandedClaim, address: &str, name: &str) -> Session {
     let cluster = ClusterInMemory::controlled();
