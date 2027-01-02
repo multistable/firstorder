@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Why a card waits: its state (of a card), its station (of a card), what in the policy decides it, and since when. It is told from the card's judgement, by the functions that the engine asks, on what the engine would read at the same moment, so that no second rule says what the engine does next.
 
+mod gate;
 mod since;
+
+use std::slice;
 
 use wire::access::Kind;
 use wire::board::{Addressee, Role, TagId};
@@ -11,15 +14,16 @@ use wire::{Open, Time};
 
 use super::marks::Marked;
 use super::{
-    AfterSignoff, AgentState, AskedOf, CardState, Decided, Detail, Gate, HandedOnFor, Logged,
-    PoolHeard, Reason, Situation, Unlogged, of_an_open_card,
+    AfterSignoff, AgentState, AskedOf, CardState, Detail, Gate, HandedOnFor, Logged, PoolHeard,
+    Reason, Situation, Unlogged,
 };
 use crate::attempt::{Attempt, KeptAttempt};
 use crate::begin::untold;
-use crate::pool::lapses_at;
+use crate::pool::{lapses_at, silent};
 use crate::run::Follow;
 use crate::step::{JudgedStep, Judgement, Step, judge, judge_step};
 use crate::turn::{Running, Turn};
+use since::Place;
 
 /// What is known of a card at one moment, from which it is told why the card waits.
 #[derive(Clone, Copy, Debug)]
@@ -58,8 +62,6 @@ pub enum Unsaid {
     NoOneHolds,
     /// It is open, in a column whose role closes a card.
     OpenThoughDone,
-    /// Its organisation is paused, which holds back its turn.
-    OrganisationPaused,
     /// Its log says that a turn is going, and the store keeps no such attempt, or keeps it with no pool.
     AtOdds,
 }
@@ -72,7 +74,6 @@ impl Unsaid {
             Self::Newer => "a newer program wrote what holds of it",
             Self::NoOneHolds => "no one holds it",
             Self::OpenThoughDone => "it is open, in a column that closes a card",
-            Self::OrganisationPaused => "its organisation is paused",
             Self::AtOdds => "its log and the store disagree on its attempt",
         }
     }
@@ -137,11 +138,8 @@ impl<'a> Known<'a> {
         let since = self.since(judged);
         let of = |state: AgentState| Ok((CardState::Agent(state), since));
         match judge_step(judged.step, run, &self.unlogged.kept, self.now) {
-            JudgedStep::AttemptStands => {
-                let ended = self.let_go(self.logged.marks.since(&[Marked::TurnEnded]));
-                Ok(self.unless_offline(AgentState::LastNotGone, ended.into()))
-            }
-            JudgedStep::NextUnoffered { until: _ } => match self.pool()? {
+            JudgedStep::AttemptStands => Ok(self.unless_offline(AgentState::LastNotGone, since)),
+            JudgedStep::NextUnoffered { until: _ } => match self.unlogged.pool {
                 Some(_) => of(AgentState::AnotherCalled),
                 None => of(AgentState::NowhereToRun),
             },
@@ -153,13 +151,23 @@ impl<'a> Known<'a> {
             } => self.waits(judged.reason, since),
             JudgedStep::Taken(step) => match step {
                 Step::Retire => Ok((CardState::Closed, since)),
-                Step::Begin(begin) => match self.pool()? {
-                    None => of(AgentState::NowhereToRun),
+                // The pause is asked first, as where the engine begins a turn: no offer (of an
+                // attempt) is made while it stands, whatever pool there is.
+                Step::Begin(begin) => match (self.unlogged.paused_since, self.unlogged.pool) {
+                    (Some(paused), _) => {
+                        let later = if paused.line > since.line {
+                            paused
+                        } else {
+                            since
+                        };
+                        Ok((CardState::OrganisationPaused, later))
+                    }
+                    (None, None) => of(AgentState::NowhereToRun),
                     // No agent is called for it: the program says that the consult goes unanswered.
-                    Some(pool) if begin.finds_no_slot(pool.slots) => {
+                    (None, Some(pool)) if begin.finds_no_slot(pool.slots) => {
                         Ok((CardState::NextStepOwed, since))
                     }
-                    Some(_) => match begin.occasion {
+                    (None, Some(_)) => match begin.occasion {
                         Occasion::Declined => Ok((CardState::DeclineUntold, since)),
                         Occasion::First
                         | Occasion::Reopened
@@ -192,7 +200,7 @@ impl<'a> Known<'a> {
             Reason::NothingNew => return self.settled(since),
             Reason::TurnStopping => return Ok(self.stopping(since)),
             Reason::NewsGathers => CardState::Agent(AgentState::Gathering),
-            Reason::HeldByAPerson => return Ok(self.in_a_persons_hands(since)),
+            Reason::HeldByAPerson => return Ok(self.held_by_a_person(since)),
             Reason::HeldByNobody => {
                 return Err(match &self.situation.holder {
                     Open::Known(_) => Unsaid::NoOneHolds,
@@ -210,13 +218,13 @@ impl<'a> Known<'a> {
                 Some(tag) => CardState::HeldByTag(tag.clone()),
                 None => return Err(Unsaid::AtOdds),
             },
-            Reason::NoYes => CardState::NoYes,
+            Reason::NoYes => return Ok(self.with_no_yes()),
             Reason::NeedsAPerson => CardState::PutToAPerson,
             Reason::AwaitsSignoff => CardState::AwaitsSignoff(AfterSignoff::Move),
             // Each of these comes with a step of its own, which is no wait.
             Reason::LimitReached
             | Reason::Closed
-            | Reason::Paused
+            | Reason::OrganisationPaused
             | Reason::TurnClaimed
             | Reason::NoAnswer
             | Reason::HandOnOwed
@@ -226,13 +234,18 @@ impl<'a> Known<'a> {
         Ok((state, since))
     }
 
-    /// Returns the state (of a card) of one that a person holds: that they took it over, and `since`; or that it awaits its sign-off, where it is open and a last merge still owes it its end, since that merge, or its taking where that came later. Such a card is told here only where the board does not offer the move that the merge owes, and nothing but an open sign-off keeps that move back from a card that a person holds, which needs no yes: flow restates this from board's laws 4 and 5.
-    fn in_a_persons_hands(&self, since: Since) -> (CardState, Since) {
+    /// Returns the state (of a card) of one that a person holds: that they took it over, and `since`; or that it awaits its sign-off, where it is open, the sign-off is too, and a last merge still owes it its end, since that merge, or its taking where that came later. In a role that the program does not know, the board offers no end that the sign-off would bring, so that the card is told as theirs.
+    fn held_by_a_person(&self, since: Since) -> (CardState, Since) {
+        let card = self.situation;
+        let known = match &card.role {
+            Open::Known(_) => true,
+            Open::Unknown(_) => false,
+        };
         let merged = self.logged.run.follows.pulled() == Some(Follow::LastMerged);
-        let open = !self.situation.closed && of_an_open_card(&self.situation.role);
-        if merged && open {
+        if merged && known && card.signoff_open && !card.closed {
             let marks = &self.logged.marks;
             let merge = marks.since(&[Marked::Pulled, Marked::Taken]);
+            let merge = self.so_since(merge, &Place::Person);
             (CardState::AwaitsSignoff(AfterSignoff::Done), merge.into())
         } else {
             (CardState::Taken, since)
@@ -255,8 +268,8 @@ impl<'a> Known<'a> {
             .map(only);
         Ok(match (kept.is, unheard) {
             (Attempt::Offered, _) => {
-                let pool = self.pool()?.ok_or(Unsaid::AtOdds)?;
-                if self.has_room(pool) {
+                let pool = self.unlogged.pool.ok_or(Unsaid::AtOdds)?;
+                if self.has_room(&pool) {
                     self.unless_offline(AgentState::InLine, since)
                 } else {
                     (CardState::Agent(AgentState::NoRoom), since)
@@ -290,10 +303,12 @@ impl<'a> Known<'a> {
         }
     }
 
-    /// Returns `state` and `since`, where the card waits for its attempt to be claimed or to be gone; or, where the attempt's pool is offline, that it is, since it was last heard of: neither comes about until that pool calls again, and an admin has to look at it. Whether the organisation is paused is not asked, since a pause keeps no pool from calling.
+    /// Returns `state` and `since`, where the card waits for its attempt to be claimed or to be gone; or, where the attempt's pool is offline, that it is, since it was last heard of: an admin has to look at it. No pool claims an offer (of an attempt) before it calls again. That an attempt is gone is shown by a call of its pool too, which does not name it, by a return by its runner (of a pool), or by the word of what ran it that it ended, so one that somebody heard of within the time after which a runner is silent is not told so, whoever heard of it. Whether the organisation is paused is not asked, since a pause keeps no pool from calling.
     fn unless_offline(&self, state: AgentState, since: Since) -> (CardState, Since) {
+        let heard = |kept: &KeptAttempt| kept.heard.is_some_and(|heard| !silent(heard, self.now));
+        let just_heard = self.unlogged.kept.iter().any(heard);
         let pool = self.unlogged.pool.as_ref();
-        let (state, since) = match pool.filter(|pool| pool.offline(self.now)) {
+        let (state, since) = match pool.filter(|pool| !just_heard && pool.offline(self.now)) {
             Some(pool) => {
                 let last = pool.heard.or(self.unlogged.offered);
                 (AgentState::Offline, last.map_or(since, only))
@@ -303,7 +318,7 @@ impl<'a> Known<'a> {
         (CardState::Agent(state), since)
     }
 
-    /// Returns the state (of a card) of one that nothing owes a turn: what it asks a person, whom it was handed on to, or what its role waits for, and since when, which `since` says where nothing nearer does. One that carries its yes waits for none, though it stands short of the gate, as one does that was opened again or moved back: the board keeps a yes there.
+    /// Returns the state (of a card) of one that nothing owes a turn: what it asks a person, whom it was handed on to, or what its role waits for, and since when, which `since` says where nothing nearer does.
     fn settled(&self, since: Since) -> Result<(CardState, Since), Unsaid> {
         let marks = &self.logged.marks;
         let first_ask =
@@ -315,25 +330,16 @@ impl<'a> Known<'a> {
                 Open::Known(Addressee::Everyone | Addressee::DuplicateReporters) => AskedOf::Anyone,
                 Open::Unknown(_) => return Err(Unsaid::Newer),
             };
-            let put = self.let_go(marks.since(&[Marked::Asked(*ask)]));
-            return Ok((CardState::Asked(whom), put.into()));
+            let asked = Marked::Asked(*ask);
+            let place = Place::Ask(marks.since(slice::from_ref(&asked)));
+            return Ok((CardState::Asked(whom), self.in_its_column([asked], &place)));
         }
         if let Some(on) = self.handed_on() {
-            let handed = self.let_go(marks.since(&[Marked::HandedOn]));
-            return Ok((CardState::HandedOn(on), handed.into()));
+            let since = self.in_its_column([Marked::HandedOn], &Place::HandedOn);
+            return Ok((CardState::HandedOn(on), since));
         }
         match &self.situation.role {
-            Open::Known(Role::Intake | Role::WaitingForYes) => {
-                match (self.situation.gate, self.situation.decided) {
-                    (Gate::Gated | Gate::Untyped, Decided::Awaited | Decided::No) => {
-                        Ok(self.awaits_yes())
-                    }
-                    (Gate::Gated | Gate::Untyped, Decided::Yes)
-                    | (Gate::Ungated, Decided::Awaited | Decided::Yes | Decided::No) => {
-                        Ok((CardState::NothingNew, since))
-                    }
-                }
-            }
+            Open::Known(Role::Intake | Role::WaitingForYes) => Ok(self.at_the_gate(since)),
             Open::Known(Role::Landing) => Ok((CardState::Landing, self.entered().into())),
             // The last three give their cards a reason of their own, or none is told of them.
             Open::Known(
@@ -348,36 +354,12 @@ impl<'a> Known<'a> {
         }
     }
 
-    /// Returns the state (of a card) of one that waits for a yes, and since when: that it does, since it entered its column, or that a tag says that nobody accepts it, since that tag was put on it.
-    fn awaits_yes(&self) -> (CardState, Since) {
-        match &self.detail.barred_by {
-            Some(tag) => {
-                let tagged = self.logged.marks.since(&[Marked::Tagged(tag.clone())]);
-                let since = self.let_go(tagged).into();
-                (CardState::NobodyAccepts(tag.clone()), since)
-            }
-            None => (CardState::AwaitsYes, self.entered().into()),
-        }
-    }
-
     /// Returns what the card was handed on for, where it was, since its last turn ended.
     fn handed_on(&self) -> Option<HandedOnFor> {
         let run = &self.logged.run;
         match &run.turn {
             Turn::Settled(Some(ended)) if run.handed_on => HandedOnFor::of(&ended.how),
             Turn::Settled(_) | Turn::Running(_) => None,
-        }
-    }
-
-    /// Returns the pool that the card's offer (of an attempt) goes to, or none where the organisation has none.
-    ///
-    /// # Errors
-    ///
-    /// Returns that the organisation is paused, where it is: no offer (of an attempt) is then made or claimed.
-    fn pool(&self) -> Result<Option<&'a PoolHeard>, Unsaid> {
-        match self.unlogged.paused_since {
-            Some(_) => Err(Unsaid::OrganisationPaused),
-            None => Ok(self.unlogged.pool.as_ref()),
         }
     }
 
@@ -462,7 +444,9 @@ impl<'a> Known<'a> {
             },
             CardState::Agent(_)
             | CardState::Taken
+            | CardState::OrganisationPaused
             | CardState::DeclineUntold
+            | CardState::HasItsYes
             | CardState::NoYes
             | CardState::PutToAPerson
             | CardState::Asked(_)

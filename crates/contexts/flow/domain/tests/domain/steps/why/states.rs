@@ -120,6 +120,7 @@ fn held_or_at_the_gate() -> Vec<(Card, StateCode)> {
     let mut barred =
         Card::new(done().person(71, tagged("frozen")), Role::WaitingForYes).undecided();
     barred.detail.barred_by = Some("frozen".parse().unwrap());
+    let accepted = done().person(70, sample("card.accepted"));
     let unasked = into(done(), Role::Intake, Role::WaitingToStart);
     vec![
         (
@@ -128,9 +129,14 @@ fn held_or_at_the_gate() -> Vec<(Card, StateCode)> {
         ),
         (held_by("paused"), StateCode::Paused),
         (held_by("night"), StateCode::HeldByTag),
+        (
+            Card::new(new(), Role::Intake).in_a_paused_organisation(),
+            StateCode::OrganisationPaused,
+        ),
         (told_no, StateCode::DeclineUntold),
         (waits, StateCode::AwaitsYes),
         (barred, StateCode::NobodyAccepts),
+        (Card::new(accepted, Role::Intake), StateCode::HasItsYes),
         (
             Card::new(unasked, Role::WaitingToStart).undecided(),
             StateCode::NoYes,
@@ -189,7 +195,7 @@ fn the_programs() -> Vec<(Card, StateCode)> {
 
 /// Each state (of a card) is told of a card of which it is so, by its own code and its own sentence, with whom the card waits on, its station, the policy's word on it and since when; and every code is one that a card reaches.
 ///
-/// Scenario: each card is asked about an hour after noon. A card was created ten seconds after noon; what its first turn does comes after, and what a person or its agent does, 70 seconds after noon. An agent's work: the card owes its first turn; heard a comment five seconds ago; owes a turn, in an organisation with no pool; heard a comment an hour ago, while the store keeps an attempt of its last turn; its build is offered, to a pool that calls, to one silent for two minutes, and to one with no slot for a build; its build is claimed, and heard of ten seconds ago, or fifteen minutes ago; its attempt was lost; it was paused while claimed. Held, or at the gate: a person took it; the tags `paused` and `night` each hold one; it was declined, and dropped; it was moved to wait for a yes, as a `bug`; the tag `frozen` says that nobody accepts it; it was moved past the gate with no yes. A person's: it was put to a person with no turn; it asks its engineer; its turn failed, and it was handed on; its turn completed; it was moved to await a sign-off, and to land. The program's: the card is paused, and the program fails at it, or no engine has had the lease (of the engine) for 100 seconds; its turn was lost, and it was not handed on yet; and it was closed.
+/// Scenario: each card is asked about an hour after noon. A card was created ten seconds after noon; what its first turn does comes after, and what a person or its agent does, 70 seconds after noon. An agent's work: the card owes its first turn; heard a comment five seconds ago; owes a turn, in an organisation with no pool; heard a comment an hour ago, while the store keeps an attempt of its last turn; its build is offered, to a pool that calls, to one silent for two minutes, and to one with no slot for a build; its build is claimed, and heard of ten seconds ago, or fifteen minutes ago; its attempt was lost; it was paused while claimed. Held, or at the gate: a person took it; the tags `paused` and `night` each hold one; it owes its first turn, and its organisation was paused; it was declined, and dropped; it was moved to wait for a yes, as a `bug`; the tag `frozen` says that nobody accepts it; it was accepted in intake; it was moved past the gate with no yes. A person's: it was put to a person with no turn; it asks its engineer; its turn failed, and it was handed on; its turn completed; it was moved to await a sign-off, and to land. The program's: the card is paused, and the program fails at it, or no engine has had the lease (of the engine) for 100 seconds; its turn was lost, and it was not handed on yet; and it was closed.
 ///
 /// Expected behavior:
 /// - each card is told its code, its sentence, whom it waits on, its station, the tag or the type that decides it, and since when, as the table `TOLD` writes of its code;
@@ -381,11 +387,10 @@ fn a_type_that_the_policy_does_not_know_is_not_named_as_what_asks_the_yes() {
 
 /// What no sentence says is told as such, by name, and never as another state.
 ///
-/// Scenario: a card is held by no one, and by a holder that a newer program wrote; it is in a role that a newer program wrote, with nothing new; it is open in done; its open ask is for someone whom a newer program wrote; its organisation is paused, while it owes a turn; its log says that its turn is claimed, and the store keeps no attempt; and its organisation is paused, while its turn is offered, while its next attempt is, and while it is claimed.
+/// Scenario: a card is held by no one, and by a holder that a newer program wrote; it is in a role that a newer program wrote, with nothing new; it is open in done; its open ask is for someone whom a newer program wrote; and its log says that its turn is claimed, and the store keeps no attempt.
 ///
 /// Expected behavior:
-/// - each but the last three answers no state, and says which of these is so;
-/// - each of the last three has to stop, since the line that paused the organisation, since a pause stops each turn that runs.
+/// - each answers no state, and says which of these is so.
 #[test]
 fn what_no_sentence_says_is_named_and_not_guessed() {
     let done = || Card::new(over(Kind::Build, Ending::Completed), Role::Working);
@@ -397,7 +402,6 @@ fn what_no_sentence_says_is_named_and_not_guessed() {
     let newer = || json!("newer");
     let mut asks = done();
     asks.detail.asks = vec![(AskId::numbered(21), Open::Unknown(newer()))];
-    let lost_one = building().by(Via::Engine, 50, lost(1, 1, Loss::Crashed));
     let at_work = Card::new(building(), Role::Working);
 
     for (card, unsaid) in [
@@ -418,23 +422,8 @@ fn what_no_sentence_says_is_named_and_not_guessed() {
             Unsaid::OpenThoughDone,
         ),
         (asks, Unsaid::Newer),
-        (
-            Card::new(new(), Role::Intake).in_a_paused_organisation(),
-            Unsaid::OrganisationPaused,
-        ),
-        (at_work.clone(), Unsaid::AtOdds),
+        (at_work, Unsaid::AtOdds),
     ] {
         assert_eq!(card.why().unwrap_err(), unsaid);
-    }
-    for card in [
-        waiting(),
-        Card::new(lost_one, Role::Working),
-        at_work.keeping(heard(NOW - 10)),
-    ] {
-        let why = card.in_a_paused_organisation().why().unwrap();
-        assert_eq!(
-            (why.state.code(), why.since),
-            (StateCode::Stopping, line(50, 9))
-        );
     }
 }
