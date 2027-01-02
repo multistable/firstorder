@@ -8,8 +8,8 @@ use wire::landing::{BranchName, FilePath};
 use crate::delivery::EnvironmentName;
 
 use super::{
-    CacheAccess, Checkout, FileFilter, Job, JobEnvironment, JobName, OutsiderStart, Reach,
-    RightName, Secret, Start, TokenRights, Workflow, WorkflowRead, Workflows,
+    CacheAccess, Checkout, CodeStart, FileFilter, Job, JobEnvironment, JobName, OutsiderStart,
+    Reach, RightName, Secret, Start, TokenRights, Workflow, WorkflowRead, Workflows,
 };
 
 /// What a repository's workflows are warned of.
@@ -88,8 +88,8 @@ pub enum Unjudged {
     Whole,
     /// Whether a push to an agent's branch starts it, by the branches that it names, where something is warned of if one does, and the branch sets off no other start that is not narrowed by files.
     Branches,
-    /// Whether an agent's branch is what is deployed, where a deployment starts it, something is warned of if it is, and the branch sets off no other start that is not narrowed by files.
-    Deployed,
+    /// Whether the code that these starts run it with is an agent's, which its file does not say, where something is warned of if it is, and the branch sets off no other start that is not narrowed by files.
+    Code(BTreeSet<CodeStart>),
     /// Which files a branch has to change to start it, where it is warned of for a branch and each start that the branch sets off is narrowed by files: those warnings hold of a branch that changes such a file.
     Files,
     /// Whether what this job checks out is a pull request's code, since it is worked out as the job runs, where people who may not write to the repository can start the workflow, by these starts.
@@ -100,7 +100,7 @@ pub enum Unjudged {
 
 /// Returns what is warned of the workflows of a repository, where an agent's branch is `branch`, a card's as [`BranchName::of_card`] names it, and what of them could not be judged. The answer is the same whatever the order of the workflows, of their starts and of their jobs.
 ///
-/// An agent's branch starts a workflow, with its own code in reach, by a push that its filter lets through, by a pull request, and by being made; whether it does by being deployed is not judged. Nothing here says what a job's script does with what it is given, whether a job's own condition keeps it from running, or what the settings of the repository add or take away.
+/// An agent's branch starts a workflow, with its own code in reach, by a push that its filter lets through, by a pull request, and by being made; whether it does by a start whose code the file does not name, such as a deployment, is not judged. Nothing here says what a job's script does with what it is given, whether a job's own condition keeps it from running, or what the settings of the repository add or take away.
 #[must_use]
 pub fn warnings(workflows: &Workflows, branch: &BranchName) -> Warnings {
     let read = match workflows {
@@ -135,10 +135,7 @@ fn judge(workflow: &Workflow, branch: &BranchName) -> (Vec<Warned>, Vec<NotJudge
     let to_branch = to_branch(workflow);
     let starts = workflow.starts.iter();
     let whatever_files = reach(starts.clone().filter(|start| !narrowed(start)), branch);
-    let open: BTreeSet<Unjudged> = starts
-        .clone()
-        .filter_map(|start| left_open(start, branch))
-        .collect();
+    let open = left_open(starts.clone(), branch);
     let reach = reach(starts, branch);
     let started = !warned.is_empty() || reach != Reach::NotReached;
     // Whether something said of the branch hangs on what could not be judged: nothing does where the branch starts the workflow whatever files it changes.
@@ -164,28 +161,39 @@ fn reach<'a>(starts: impl Iterator<Item = &'a Start>, branch: &BranchName) -> Re
     let each = starts.map(|start| match start {
         Start::Push(filter, _) => filter.reaches(branch),
         Start::Pull(_) | Start::BranchMade => Reach::Reached,
-        Start::Deployed => Reach::NotJudged,
+        Start::OfCode(_) => Reach::NotJudged,
         Start::Outsiders(_) | Start::Other => Reach::NotReached,
     });
     each.max().unwrap_or(Reach::NotReached)
 }
 
-/// Returns what could not be judged of whether the branch `branch` makes `start`, none where it could be.
-fn left_open(start: &Start, branch: &BranchName) -> Option<Unjudged> {
-    match start {
-        Start::Push(filter, _) => {
-            (filter.reaches(branch) == Reach::NotJudged).then_some(Unjudged::Branches)
+/// Returns what could not be judged of whether the branch `branch` makes one of `starts`, each thing once.
+fn left_open<'a>(
+    starts: impl Iterator<Item = &'a Start>,
+    branch: &BranchName,
+) -> BTreeSet<Unjudged> {
+    let (mut open, mut codes) = (BTreeSet::new(), BTreeSet::new());
+    for start in starts {
+        match start {
+            Start::Push(filter, _) => {
+                let unread = filter.reaches(branch) == Reach::NotJudged;
+                open.extend(unread.then_some(Unjudged::Branches));
+            }
+            Start::OfCode(code) => {
+                codes.insert(*code);
+            }
+            Start::Pull(_) | Start::BranchMade | Start::Outsiders(_) | Start::Other => {}
         }
-        Start::Deployed => Some(Unjudged::Deployed),
-        Start::Pull(_) | Start::BranchMade | Start::Outsiders(_) | Start::Other => None,
     }
+    open.extend((!codes.is_empty()).then_some(Unjudged::Code(codes)));
+    open
 }
 
 /// Returns whether the workflow narrows `start` by the files that are changed.
 fn narrowed(start: &Start) -> bool {
     match start {
         Start::Push(_, files) | Start::Pull(files) => *files == FileFilter::Narrowed,
-        Start::BranchMade | Start::Outsiders(_) | Start::Deployed | Start::Other => false,
+        Start::BranchMade | Start::Outsiders(_) | Start::OfCode(_) | Start::Other => false,
     }
 }
 
@@ -199,7 +207,7 @@ fn to_outsiders(workflow: &Workflow) -> (Vec<Warned>, Vec<Unjudged>) {
             Start::Push(_, _)
             | Start::Pull(_)
             | Start::BranchMade
-            | Start::Deployed
+            | Start::OfCode(_)
             | Start::Other => None,
         })
         .collect();

@@ -17,7 +17,7 @@ use crate::on_pull::{QUERY, stands};
 use crate::pull::{MOST_LISTED, listed};
 
 /// A repository, or a pull of it, that GitHub cannot hold.
-const MISSING: Unanswered = Unanswered::Failed(ForgeFailure::Missing);
+pub(crate) const MISSING: Unanswered = Unanswered::Failed(ForgeFailure::Missing);
 
 /// What GitHub gives a person in a repository, of which only the base role is read.
 #[derive(Deserialize)]
@@ -121,7 +121,11 @@ impl GitHub {
     }
 
     /// Asks GitHub's REST API `called` at `address`, once, within the bounds of a pull's own question. GitHub leads a renamed repository's path on to its path today, on the same server.
-    async fn get(&self, called: Called, address: Uri) -> Result<Answer, outward::Unanswered> {
+    pub(crate) async fn get(
+        &self,
+        called: Called,
+        address: Uri,
+    ) -> Result<Answer, outward::Unanswered> {
         let question = Question {
             called,
             address,

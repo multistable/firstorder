@@ -19,6 +19,7 @@ const CLOSED: &[(&str, &[&str])] = &[
         "contracts/dev-read.json",
         &["Envelope", "ForgeAnswer", "PullFound", "Account"],
     ),
+    ("contracts/dev-guards.json", &["Envelope"]),
     ("contracts/policy-check.json", &["Envelope"]),
     ("contracts/receipt.json", &["Receipt"]),
     ("contracts/serve.json", &["Envelope"]),
@@ -107,13 +108,14 @@ fn own(said: &str) -> &str {
 }
 
 /// How many sets that may grow each contract tells, in the order in which the crate writes them.
-const OPEN: [(&str, usize); 52] = [
+const OPEN: [(&str, usize); 53] = [
     ("contracts/describe.json", 4),
     ("contracts/listing.json", 0),
     ("contracts/skill-show.json", 0),
     ("contracts/skill-install.json", 0),
     ("contracts/dev-cases.json", 0),
     ("contracts/dev-read.json", 1),
+    ("contracts/dev-guards.json", 1),
     ("contracts/events.json", 26),
     ("contracts/commands.json", 11),
     ("contracts/policy-check.json", 3),

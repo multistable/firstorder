@@ -21,7 +21,7 @@ mod words;
 const BUILD: &str = ".github/workflows/build.yml";
 
 /// A pull request, whatever files it changes.
-const PULL: Start = Start::Pull(FileFilter::Every);
+pub(crate) const PULL: Start = Start::Pull(FileFilter::Every);
 
 /// Returns a push to the branches that `filter` lets through, whatever files it changes.
 fn push(filter: BranchFilter) -> Start {
@@ -34,7 +34,7 @@ fn branch() -> BranchName {
 }
 
 /// Returns the path `text`.
-fn path(text: &str) -> FilePath {
+pub(crate) fn path(text: &str) -> FilePath {
     text.parse().unwrap()
 }
 
@@ -44,7 +44,7 @@ fn job_name(text: &str) -> JobName {
 }
 
 /// Returns the secrets `names`, each by its name.
-fn secrets(names: &[&str]) -> BTreeSet<Secret> {
+pub(crate) fn secrets(names: &[&str]) -> BTreeSet<Secret> {
     names
         .iter()
         .map(|name| Secret::Named(SecretName::read(name).unwrap()))
@@ -60,7 +60,7 @@ fn rights(names: &[&str]) -> BTreeSet<RightName> {
 }
 
 /// Returns what a token may do that is given the rights to write `names`, and no other.
-fn stated(names: &[&str]) -> TokenRights {
+pub(crate) fn stated(names: &[&str]) -> TokenRights {
     TokenRights::Stated {
         writes: rights(names),
     }
@@ -73,7 +73,7 @@ fn to_main() -> Start {
 }
 
 /// Returns the job `name`, which says nothing, is given no secret, and neither takes a pull request's code nor calls another workflow.
-fn job(name: &str) -> Job {
+pub(crate) fn job(name: &str) -> Job {
     Job {
         name: job_name(name),
         token: TokenRights::NotSaid,
@@ -86,7 +86,7 @@ fn job(name: &str) -> Job {
 }
 
 /// Returns the workflow [`BUILD`], which `starts` start and which holds `jobs`: its token may write nothing, and it says nothing of the cache. By itself it is warned of nothing that an agent's branch reaches.
-fn workflow(starts: &[Start], jobs: &[Job]) -> Workflow {
+pub(crate) fn workflow(starts: &[Start], jobs: &[Job]) -> Workflow {
     Workflow {
         path: path(BUILD),
         starts: starts.to_vec(),

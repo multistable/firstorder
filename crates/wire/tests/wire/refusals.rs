@@ -431,12 +431,11 @@ fn each_contract_refers_to_the_one_refusal() {
         let root = schema(&file.text);
         let held: Vec<Value> = shared
             .iter()
-            .filter_map(|(name, _)| root["$defs"].get(*name).cloned())
-            .map(|mut definition| {
-                if let Some(definition) = definition.as_object_mut() {
-                    definition.retain(|key, _| key != "if" && key != "then");
-                }
-                definition
+            .filter_map(|(name, _)| {
+                let mut definition = root["$defs"].get(*name)?.clone();
+                let fields = definition.as_object_mut()?;
+                fields.retain(|key, _| key != "if" && key != "then");
+                Some(definition)
             })
             .collect();
         if held.is_empty() || file.path == "contracts/refusal.json" {
@@ -456,6 +455,7 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/skill-install.json",
             "contracts/dev-cases.json",
             "contracts/dev-read.json",
+            "contracts/dev-guards.json",
             "contracts/policy-check.json",
             "contracts/receipt.json",
             "contracts/serve.json",

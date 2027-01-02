@@ -18,6 +18,7 @@ use crate::org::operate::Operate;
 use crate::policy::Judgements;
 use crate::pool::run::RunPool;
 use crate::read::DevRead;
+use crate::read::guards::DevGuards;
 use crate::replay::DevReplay;
 use crate::serve::Serve;
 use crate::serving::smoke::Pace;
@@ -57,6 +58,8 @@ pub struct Program<'a> {
     pub pool: &'a dyn RunPool,
     /// What `dev read` asks for the pulls that it names.
     pub dev_read: &'a dyn DevRead,
+    /// What `dev guards` asks what guards the repositories that it names.
+    pub dev_guards: &'a dyn DevGuards,
     /// What `dev replay` replays each organisation's log with.
     pub dev_replay: &'a dyn DevReplay,
     /// What the commands of organisations work on a database with.
@@ -67,7 +70,7 @@ pub struct Program<'a> {
     pub keys: &'a dyn Keys,
     /// What tells `smoke` the time between its calls, and that the program is asked to end.
     pub pace: &'a dyn Pace,
-    /// The clock by which `doctor` says when it looked.
+    /// The clock by which `doctor` and `dev guards` each say when they looked.
     pub now: fn() -> Time,
 }
 
