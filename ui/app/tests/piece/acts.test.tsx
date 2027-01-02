@@ -2,7 +2,7 @@
 // What each press of a piece's page does: one call of its port, or something that opens on the page; and that a
 // page whose port gives no act has no press for one.
 import type { Width } from "firstorder-kit/text";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { Body } from "../../src/pages/piece/body.tsx";
 import { type ActPlace, AT_FIRST, type Held } from "../../src/pages/piece/drawn.ts";
@@ -61,7 +61,6 @@ test("each act is its own call of the port", () => {
     take(paused, "desk", "Resume"),
     take(takenOver, "desk", "Hand back"),
     take(waiting, "desk", "Close", { closing: true, why: "Not needed" }),
-    take(answered, "desk", "Reopen", { words }),
   ].map(({ calls, taken }) => calls.concat(taken));
 
   expect(acts).toEqual([
@@ -92,10 +91,6 @@ test("each act is its own call of the port", () => {
       ["close", "Not needed"],
       ["closing", "close", { closing: false, why: "" }],
     ],
-    [
-      ["reopen", words],
-      ["head", "reopen", { words: "" }],
-    ],
   ]);
 });
 
@@ -112,7 +107,6 @@ const PLACES: readonly (readonly [
   (readonly string[])?,
 ])[] = [
   ["head", question, undefined, ["Pause", "Take over", "More"], [...DAYS, "Close"], ["More"]],
-  ["head", answered, undefined, ["Reopen"], []],
   ["ask refunds-day", question, undefined, DAYS, ["Pause", "Take over", "Close"]],
   ["closing", waiting, undefined, ["Close", "Cancel"], ["Pause", "Take over"]],
   ["comment", question, "comment", ["Send"], []],
@@ -224,16 +218,19 @@ test("a piece that was put aside offers no press that lets it go on", () => {
 });
 
 /**
- * A press whose next step no signed board draws does nothing: Restart, which cannot be undone, and Trace.
+ * A press whose next step no signed board draws does nothing: Restart, which cannot be undone, Reopen, whose reason
+ * is written nowhere, and Trace.
  *
- * Scenario: Restart is taken in an open menu, at a desk and on a phone, from a port that gives it; then
- * each side of the control of Activity and Trace is taken. An act of a phone's menu is taken beside them.
+ * Scenario: Restart is taken in an open menu, at a desk and on a phone, from a port that gives it; then Reopen, of a
+ * closed piece with words in the comment's box, and each side of the control of Activity and Trace. An act of a
+ * phone's menu is taken beside them.
  *
  * Expected behavior:
  * - Restart shuts the menu, as an act of it does, and calls nothing of the port;
- * - neither side of the control changes what the page holds, nor calls anything.
+ * - neither Reopen nor a side of the control changes what the page holds, the words of the box least of all, nor calls
+ *   anything.
  */
-test("Restart and Trace do nothing yet", () => {
+test("Restart, Reopen and Trace do nothing yet", () => {
   const shuts = [[{ menu: false }]];
   expect([
     take(paused, "desk", "Restart", { menu: true }),
@@ -244,10 +241,68 @@ test("Restart and Trace do nothing yet", () => {
     { calls: [], taken: [], changes: shuts },
     { calls: [["takeOver"]], taken: [["head", "take over", undefined]], changes: shuts },
   ]);
-  expect([take(paused, "desk", "Activity"), take(paused, "desk", "Trace")]).toEqual([
-    { calls: [], taken: [], changes: [] },
-    { calls: [], taken: [], changes: [] },
+  const nothing = { calls: [], taken: [], changes: [] };
+  expect([
+    take(answered, "desk", "Reopen", { words: "By the ledger's day" }),
+    take(answered, "phone", "Reopen", { words: "By the ledger's day" }),
+    take(paused, "desk", "Activity"),
+    take(paused, "desk", "Trace"),
+  ]).toEqual([nothing, nothing, nothing, nothing]);
+});
+
+/** What the page of a question says of the server while that is out of reach. */
+const AWAY = { kind: "out-of-reach", read: question.now, tryAgain: vi.fn<() => void>() } as const;
+
+/**
+ * While the server is out of reach no act can be sent, and each says so in its place.
+ *
+ * Scenario: the page of a question is drawn with its menu and the second step of Close open, at a desk and on a phone,
+ * while the server is out of reach and while it is not.
+ *
+ * Expected behavior:
+ * - the acts of the head, the answers, the step's own Close and Send are hatched, each on its own box, in their places;
+ * - what opens or shuts something has its press still, and none of these is hatched: More, Close and Restart in the
+ *   menu, and Cancel; the comment's box can be written in;
+ * - while the server is in reach nothing is hatched, and the page says the same words.
+ */
+test.for(["desk", "phone"] as const)("out of reach, no act can be sent, on a %s", (width) => {
+  const holding = still({ menu: true, closing: true });
+  const [ready, away] = [question, { ...question, inForce: AWAY }].map((port) =>
+    Body({ port, width, holding }),
+  );
+  const out = partsAs(away, "k-out").map((lines) => lines.at(-1));
+
+  expect(out).toEqual([
+    '"Pause"',
+    '"Take over"',
+    ...DAYS.map((day) => `"${day}"`),
+    '"Close"',
+    '"Send"',
   ]);
+  expect(partsAs(ready, "k-out")).toEqual([]);
+  expect(wordsOf(away)).toBe(wordsOf(ready));
+  expect(pressesOf(away)).toEqual(expect.arrayContaining(["More", "Restart", "Close", "Cancel"]));
+  expect(
+    partsAs(away, "k-comment-box")
+      .flat()
+      .filter((line) => / disabled=/u.test(line)),
+  ).toHaveLength(1);
+});
+
+/**
+ * An act of the menu that cannot be sent takes no press.
+ *
+ * Scenario: Pause is taken in the open menu of a phone while the server is out of reach.
+ *
+ * Expected behavior:
+ * - nothing is called, and the menu stands open.
+ */
+test("out of reach, a press of a menu's act sends nothing", () => {
+  expect(take({ ...question, inForce: AWAY }, "phone", "Pause", { menu: true })).toEqual({
+    calls: [],
+    taken: [],
+    changes: [],
+  });
 });
 
 /**

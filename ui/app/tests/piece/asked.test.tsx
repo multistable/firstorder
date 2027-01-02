@@ -2,8 +2,7 @@
 // What a piece's page asks its reader. Once it was opened at the address of one of its asks it shows that ask,
 // with the focus on its words, and does nothing else: the answer is a press there, and the address is none.
 // And what became of an answer stays that ask's, whatever port the page is given next.
-import type { Width } from "firstorder-kit/text";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { Body } from "../../src/pages/piece/body.tsx";
 import { type ActPlace, askOf, type Held, opening } from "../../src/pages/piece/drawn.ts";
@@ -22,7 +21,12 @@ import { told } from "../helpers/page.tsx";
 import { framed, LATE, open, recorded, still } from "../helpers/piece.tsx";
 import { focusedIn, press, pressesOf } from "../helpers/presses.ts";
 
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -48,7 +52,7 @@ const BESIDE = [atWork, question, waiting, brief, paused, takenOver, held];
  * - what is drawn calls nothing of the port: the first call is that of a press.
  */
 test.for(ASKED)("the %s that the page was opened at takes the focus", ([, board, answer]) => {
-  for (const width of ["desk", "phone"] satisfies Width[]) {
+  for (const width of ["desk", "phone"] as const) {
     const asks = partsAs(framed(board, width), "k-items");
     for (const ever of BESIDE) {
       const piece = { ...ever.piece, opened: askOf(board.piece) };
@@ -78,7 +82,7 @@ test.for(ASKED)("the %s that the page was opened at takes the focus", ([, board,
  *   phone holds every act of the head.
  */
 test.for(ASKED)("what the %s offers stands in the ask alone", ([, board]) => {
-  for (const width of ["desk", "phone"] satisfies Width[]) {
+  for (const width of ["desk", "phone"] as const) {
     for (const ever of BESIDE) {
       const port = { ...ever, piece: { ...ever.piece, opened: askOf(board.piece) } };
       const page = Body({ port, width, holding: still({ menu: true }) });
@@ -128,22 +132,19 @@ function fresh(port: typeof question, holding = still()): string[] {
  * - while its ask is there the refusal stands in it;
  * - the other ask is drawn with its own words and its own answers, as on a page that was just opened; while the
  *   answer to the first is on its way its own are off, and say so;
- * - once that was refused on the second page, the refusal stands under the head, by the name of the act.
+ * - on the first page the refusal stands under the head then, by the name of the act, and on the second once the
+ *   answer was refused.
  */
-test("a refusal goes as its ask is gone, and is never said of the next", async () => {
+test("a refusal moves under the head as its ask is gone, and is never said of the next", async () => {
   const [{ port, ends }, slow] = [late(), late()];
   const another = { ...port, piece: { ...brief.piece, key: port.piece.key } };
   const first = await open(port);
-  await does(() => {
-    press(first.now(), "By the day they settled");
-  });
+  await first.takes("By the day they settled");
   await ends();
   expect(askIn(first.now())).toContain(`"${LATE.message}"`);
   await first.give(another);
   const second = await open(slow.port);
-  await does(() => {
-    press(second.now(), "By the day they settled");
-  });
+  await second.takes("By the day they settled");
   await second.give(another);
   const meanwhile = askIn(second.now());
   await slow.ends();
@@ -155,9 +156,11 @@ test("a refusal goes as its ask is gone, and is never said of the next", async (
     '"Another act on this piece is on its way. Once it has ended you can answer."',
   );
   expect(askIn(second.now())).toEqual(fresh(another));
-  expect(partsAs(second.now(), "k-problem").flat()).toEqual(
-    expect.arrayContaining([`"${LATE.message}"`, '"act: answer"']),
-  );
+  for (const { now } of [first, second]) {
+    expect(partsAs(now(), "k-problem").flat()).toEqual(
+      expect.arrayContaining([`"${LATE.message}"`, '"act: answer"']),
+    );
+  }
 });
 
 /**
@@ -176,19 +179,14 @@ test("a refusal goes as its ask is gone, and is never said of the next", async (
  */
 test("a refusal stands as the same ask is read again, until the next press", async () => {
   const { port, ends } = late();
-  const { now, give } = await open(port);
-  const answer = (): Promise<void> =>
-    does(() => {
-      press(now(), "By the day they settled");
-    });
+  const { now, give, takes } = await open(port);
+  const answer = (): Promise<void> => takes("By the day they settled");
   await answer();
   await ends();
   const refused = askIn(now());
   await give({ ...port });
   expect(askIn(now())).toEqual(refused);
-  await does(() => {
-    press(now(), "Read it again");
-  });
+  await takes("Read it again");
   const again = askIn(now());
   await answer();
   const sending = askIn(now());

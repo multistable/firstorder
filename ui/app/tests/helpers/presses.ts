@@ -6,6 +6,10 @@
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { STILL } from "../../src/shell/holding.tsx";
+import { meanwhile } from "./hook.ts";
+import { passes } from "./open.ts";
+
 /** What an element is given. */
 type Given = Readonly<Record<string, unknown>> & { readonly children?: ReactNode };
 
@@ -142,4 +146,18 @@ export function press(part: ReactNode, words: string): void {
   }
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a function, as it was just found, and what takes a press takes its event
   (found.props["onClick"] as (event: typeof EVENT) => void)(EVENT);
+}
+
+/** Takes the press of a page with these words on it once as many milliseconds passed: where none are given, once the page has stood still, whatever moved on it last. */
+export type Takes = (words: string, after?: number) => Promise<void>;
+
+/** Returns what takes the presses of a page that React runs, by the clock of the test's, and waits for what answers at once. */
+export function taking(now: () => ReactNode): Takes {
+  return async (words, after = STILL) => {
+    await passes(after);
+    await meanwhile(async () => {
+      press(now(), words);
+      await passes(0);
+    });
+  };
 }

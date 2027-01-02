@@ -6,6 +6,7 @@
 import { type Browser, open, ORIGIN, type Page, started } from "firstorder-ui-tools/browser";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
+import { STILL } from "../src/shell/holding.tsx";
 import { EVERY } from "../src/shell/server/again.ts";
 import {
   ask,
@@ -32,10 +33,11 @@ afterAll(async () => {
 /** The address of the piece. */
 const AT = "/pieces/PLT-28";
 
-/** Opens the page of the piece for a reader whose server answers so, in a window of this width. */
+/** Opens the page of the piece for a reader whose server answers so, in a window of this width, and waits until it takes presses. */
 async function opens(instead: Server["instead"], width = 1440): Promise<Opened> {
   const piece = await opened(browser, {}, instead, { width, at: AT });
   await piece.page.getByRole("heading", { name: CARD.title }).waitFor();
+  await piece.passes(STILL);
   return piece;
 }
 

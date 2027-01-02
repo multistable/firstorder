@@ -13,13 +13,19 @@ import type { PieceRead } from "./read.ts";
 import { pausedAs } from "./refused.ts";
 import { waitsForYes } from "./standing.ts";
 
-/** The acts that a command is sent for. */
-export type Sent = Exclude<keyof Acts, "restart">;
+/** The acts that a command is sent for: not the two that the page offers and does not call yet. */
+export type Sent = Exclude<keyof Acts, "restart" | "reopen">;
 
-/** Returns the acts that a piece takes as it stands. A closed one is opened again, and takes no other but words; one that waits for a yes ends by a no, which is none of these; and one that a tag holds is not paused beside it. */
+/**
+ * Returns the acts that a piece takes as it stands. A closed one takes words; and it is handed back where the server
+ * tells it as a person's still, as one that was declined while they held it, since no agent tells whoever asked for it
+ * of the no until then. One that waits for a yes ends by a no, which is none of these. Where the server says that a tag
+ * holds the piece it is not paused beside that; where it says something else first, as that a person holds it too, the
+ * tag is not seen here.
+ */
 function takenBy({ card, why }: PieceRead): readonly Sent[] {
   if (card.closed !== undefined) {
-    return ["reopen", "comment"];
+    return why?.code === ("taken" satisfies KnownStateCode) ? ["handBack", "comment"] : ["comment"];
   }
   const acts: Sent[] = ["actor" in card.holder ? "handBack" : "takeOver", "comment"];
   if (card.paused !== undefined) {
@@ -47,18 +53,17 @@ export function actsOf(
   send: Send,
   also: readonly Sent[] = [],
 ): Pick<PiecePort, "acts" | "may"> {
-  const { card, names, reader } = read;
+  const { card, names } = read;
   const { role, holds = [], answers = [] } = card.may ?? {};
   const held = (permission: KnownPermission): boolean => holds.includes(permission);
   const isAsked = ask !== undefined && answers.includes(ask.ask);
   const to = { org, card: card.id, revision: card.revision };
   const { answer, accept, takeOver } = actsOn(credentials, to, send);
-  const comment: Acts["comment"] = (body) => {
-    const same = card.comments.filter((one) => one.author === reader && one.body === body);
-    return send("comment", { ...to, revision: { said: same.length } }, { body }, (at, sent) =>
+  const has = (id: string): boolean => card.comments.some(({ comment: one }) => one === id);
+  const comment: Acts["comment"] = (body) =>
+    send("comment", { org, card: card.id, has }, { body }, (at, sent) =>
       cards.comment(credentials, at, { comment: at.key, ...sent }),
     );
-  };
   const pause: Acts["pause"] = async () =>
     pausedAs(
       await send("pause", to, {}, (at, sent) => cards.pause(credentials, at, sent)),
@@ -88,10 +93,6 @@ export function actsOf(
       () => send("hand back", to, {}, (at, sent) => cards.handBack(credentials, at, sent)),
     ],
     close: [held("card.close"), close],
-    reopen: [
-      held("card.reopen"),
-      (reason) => send("reopen", to, { reason }, (at, sent) => cards.reopen(credentials, at, sent)),
-    ],
     comment: [held("card.comment"), comment],
   };
   const given = [...takenBy(read), ...also];

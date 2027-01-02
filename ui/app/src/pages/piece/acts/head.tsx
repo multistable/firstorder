@@ -7,7 +7,9 @@ import type { ReactElement, ReactNode } from "react";
 import {
   asButtons,
   because,
+  does,
   heldUp,
+  isAway,
   meanwhile,
   Presses,
   takes,
@@ -15,7 +17,7 @@ import {
   unheldAll,
   withReasons,
 } from "../../../shell/holding.tsx";
-import type { Answer, Done } from "../../../shell/port.ts";
+import type { Answer } from "../../../shell/port.ts";
 import { BUTTONS, type Drawn, where } from "../drawn.ts";
 import { unheld } from "../words.ts";
 
@@ -37,25 +39,26 @@ function actsOf({ port, holding }: Drawn): readonly Answer[] {
         look: "quiet",
         press: takes(holding, "head", { named, send }),
         off: unheld(port, act, named) ?? heldUp(holding, named),
+        out: isAway(port),
       };
     }),
   );
 }
 
-/** Opens nothing: a restart cannot be undone, and no signed board draws the second step that it takes first (DS-KIT-006). */
-function restarts(): void {
-  // the port's `restart` is what that step will take
+/** Opens nothing, since no signed board draws the step that the act takes first: of Restart, which cannot be undone (DS-KIT-006), and of Reopen, whose reason is written nowhere yet. */
+function opensNothing(): void {
+  // the port's `restart` and `reopen` are what those steps will take
 }
 
 /** Returns what the menu offers, each with what it does once the menu is shut: the acts that the head does not draw, which on a phone is every one, then Restart, and Close, which opens its second step, each where the port gives it. */
-function offered(drawn: Drawn): readonly Answer[] {
+export function offered(drawn: Drawn): readonly Answer[] {
   const { port, width, holding } = drawn;
   return [
     ...(width === "phone" ? actsOf(drawn) : []),
     ...where(port.acts.restart, () => ({
       word: "Restart",
       look: "quiet",
-      press: restarts,
+      press: opensNothing,
       off: unheld(port, "restart", "restart"),
     })),
     ...where(port.acts.close, () => ({
@@ -67,20 +70,24 @@ function offered(drawn: Drawn): readonly Answer[] {
   ];
 }
 
-/** The press More, and the menu that it opens. */
+/** The press More, and the menu that it opens. That the focus leaves the menu shuts it, and is no press. */
 function More({
   acts,
   width,
   holding,
 }: Omit<Drawn, "port"> & { readonly acts: readonly Answer[] }): ReactElement {
   const { menu } = holding.held;
-  const chosen = (then: () => void) => () => {
+  const shuts = (): void => {
     holding.change({ menu: false });
-    then();
   };
+  const chosen = (then: () => void): (() => void) =>
+    does(holding, () => {
+      shuts();
+      then();
+    });
   const unfolded = menu ? "open" : "shut";
   return (
-    <Floats onShut={menu ? turns(holding, { menu: false }) : undefined}>
+    <Floats onShut={menu ? shuts : undefined}>
       {width === "desk" ? (
         <Button look="quiet" size="small" menu={unfolded} onPress={turns(holding, { menu: !menu })}>
           More
@@ -92,8 +99,8 @@ function More({
       )}
       {menu ? (
         <Menu label="More" wide={width === "desk" && acts.some(({ off }) => off !== undefined)}>
-          {acts.map(({ word, press, off }, at) => (
-            <MenuAct key={word} at={at} off={because(off)} onPress={chosen(press)}>
+          {acts.map(({ word, press, off, out = false }, at) => (
+            <MenuAct key={word} at={at} off={because(off)} out={out} onPress={chosen(press)}>
               {word}
             </MenuAct>
           ))}
@@ -103,18 +110,14 @@ function More({
   );
 }
 
-/** Returns the act of a closed piece, Reopen, where the port gives it: it takes the words of the comment's box for its reason. */
+/** Returns the act of a closed piece, Reopen, where the port gives it. */
 function reopens({ port, holding }: Drawn): readonly Answer[] {
-  const { words } = holding.held;
-  return where(port.acts.reopen, (reopen) => {
-    const send = (): Done => reopen(words);
-    return {
-      word: "Reopen",
-      look: "quiet",
-      press: takes(holding, "head", { named: "reopen", send, spent: { words: "" } }),
-      off: unheld(port, "reopen", "reopen") ?? heldUp(holding, "reopen"),
-    };
-  });
+  return where(port.acts.reopen, () => ({
+    word: "Reopen",
+    look: "quiet",
+    press: opensNothing,
+    off: unheld(port, "reopen", "reopen") ?? heldUp(holding, "reopen"),
+  }));
 }
 
 /** Returns the acts that the head draws as buttons: on a phone Reopen alone. */

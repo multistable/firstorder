@@ -456,7 +456,8 @@ test("an acceptance on a card with no brief names the first revision", async () 
  * sender that the page had from the first, and both are signed off again.
  *
  * Expected behavior:
- * - each is refused in the TypeScript client's words the first time, and done the second;
+ * - each is refused in the TypeScript client's words the first time, with the key that it went under, and done the
+ *   second;
  * - each goes a second time under the key that it had, and the two have not one key.
  */
 test("an act that nothing answered keeps its key when the day is read again", async () => {
@@ -469,11 +470,8 @@ test("an act that nothing answered keeps its key when the day is read again", as
   const { acts } = factsOf(reading);
   const done = [await acts.signOff("3"), await acts.signOff("4")];
 
-  const refused = { message: "Nothing answered the call." };
-  expect([silent, done]).toEqual([
-    [refused, refused],
-    ["done", "done"],
-  ]);
+  const refused = lost.map(({ key }) => ({ message: "Nothing answered the call.", key }));
+  expect([silent, done]).toEqual([refused, ["done", "done"]]);
   expect(asked).toEqual(lost);
   expect(new Set(lost.map(({ key }) => key)).size).toBe(2);
 });

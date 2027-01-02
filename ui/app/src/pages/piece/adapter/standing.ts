@@ -137,8 +137,8 @@ function isOfThis({ why, asks }: PieceRead, drawn: Asking | undefined): boolean 
   }
 }
 
-/** What a piece waits for to which no comment brings an agent: a person's sign-off, and its landing. */
-const QUIET: readonly KnownStateCode[] = ["awaits_signoff", "landing"];
+/** What a piece waits for to which no comment brings an agent: a person's sign-off, its landing, and the person to whom it was put. */
+const QUIET: readonly KnownStateCode[] = ["awaits_signoff", "landing", "put_to_a_person"];
 
 /**
  * Returns where a piece stands: by the server's own code for it, and by no second rule. Seven of the codes have a

@@ -264,17 +264,16 @@ interface At {
  * The card that a command is sent to, as the page read it. A kept key is remembered with the revision,
  * which is not sent: once the card was read at another, the same act is meant anew, as a pause is that
  * somebody undid meanwhile, and the server judges it as the card then stands. A comment's key is its id, and the
- * card's own agent moves the revision: it is remembered with how often its writer has `said` the same there, so that
- * the same words are meant anew once a reading shows them.
+ * card's own agent moves the revision: of a comment it is told whether the card `has` one of an id, and its key is
+ * kept until it has that, since the same words are another comment then.
  */
-export interface To extends At {
-  readonly revision: number | { readonly said: number };
-}
+export type To = At &
+  ({ readonly revision: number } | { readonly has: (comment: string) => boolean });
 
 /**
  * Sends a command to a card, under a key made for it. The command's name, the card, its revision and every
  * argument that is `sent` tell it from another, so `call` makes the client's call with these, but for the
- * revision, and with nothing else but the key.
+ * revision, and with nothing else but the key. A refusal under which the key is kept says the key.
  */
 export type Send = <Sent extends object>(
   command: string,
@@ -316,22 +315,28 @@ function lastOf({ seqs }: Committed): number {
 export function sender(shows?: (line: number) => Promise<void>): Send {
   const kept = new Map<string, string>();
   return async (command, to, sent, call) => {
+    let key: string | undefined;
     try {
-      const { org, card, revision } = to;
+      const { org, card } = to;
+      const revision = "revision" in to ? to.revision : undefined;
       const says = JSON.stringify([command, org, card, revision, sent]);
-      const key = kept.get(says) ?? keyed();
+      const before = kept.get(says);
+      const isOver = before === undefined || ("has" in to && to.has(before));
+      key = isOver ? keyed() : before;
       kept.set(says, key);
       const answer = await call({ org, card, key }, sent);
-      if (answer.ok || !answer.error.retryable) {
-        kept.delete(says);
+      if (!answer.ok && answer.error.retryable) {
+        return { ...written(answer), key };
       }
+      kept.delete(says);
       if (!answer.ok) {
         return written(answer);
       }
       await shows?.(lastOf(answer.result));
       return "done";
     } catch (error) {
-      return { message: error instanceof Error ? error.message : String(error) };
+      const message = error instanceof Error ? error.message : String(error);
+      return key === undefined ? { message } : { message, key };
     }
   };
 }

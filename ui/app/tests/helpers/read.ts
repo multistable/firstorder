@@ -42,7 +42,7 @@ const NOW = "2026-12-10T14:20:00Z";
 /** The card was not drawn, where the test reads its port. */
 class NotDrawn extends Error {}
 
-/** What a test gives a reading beside the card and its lines: what the server says beside them, the page's sender, where it has one, what its reader may do, where that is not all, and the ask that it is opened at. */
+/** What a test gives a reading beside the card and its lines: what the server says beside them, the page's sender, where it has one, what its reader may do, where that is not all, the ask that it is opened at, and the acts that the page is given beside those that the piece takes: the answers of an ask, where it says none. */
 interface Given extends Beside {
   readonly send?: Send;
   readonly may?: {
@@ -51,21 +51,22 @@ interface Given extends Beside {
     readonly answers?: readonly string[];
   };
   readonly ask?: string;
+  readonly also?: readonly Sent[];
 }
 
 /** What answers an ask of a piece, which the app gives the page none of yet. */
 const ANSWERS: readonly Sent[] = ["answer", "accept", "askForChanges"];
 
-/** Reads a card with its lines, as a page does that takes the answers of an ask too, and returns its port and what was asked. */
+/** Reads a card with its lines, as a page does that takes the answers of an ask too, and where it is given none of them as the app's, and returns its port and what was asked. */
 export async function read(
   card: CardView,
   lines: readonly FeedItem[],
-  { send = sender(), may, ask, ...given }: Given = {},
+  { send = sender(), may, ask, also = ANSWERS, ...given }: Given = {},
 ): Promise<{ port: PiecePort; asked: Asked[] }> {
   const { role = "member", holds = EVERYTHING.holds, answers = EVERYTHING.answers } = may ?? {};
   const mays = { may: { role, holds: [...holds], answers: [...answers] } };
   const asked = serve(reading(may === undefined ? card : { ...card, ...mays }, lines, given));
-  const { calls } = opensPiece(ask, send, ANSWERS);
+  const { calls } = opensPiece(ask, send, also);
   await calls.who();
   const piece = await calls.whole();
   if (piece.kind === "refused" || piece.facts.piece === undefined) {

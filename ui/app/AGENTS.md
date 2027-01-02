@@ -19,7 +19,7 @@ The app's web pages, built into a bundle that the program embeds and serves.
 <!-- end generated map -->
 
 - `src/shell/addresses.ts`: the table of addresses. `src/shell/page.ts`: what a page gives it. `src/shell/layout.css`: the layout that the pages share: the kit's, which it imports, then what the signed boards styled round its parts. `src/shell/window.css`: the one rule that the app's document has and the check's has not, the height of a page's ground. The rest of `src/shell/` is what a page is made with, from its frame to how it says an instant.
-- `src/pages/piece/`: the page to copy, by [`a-page-and-its-port.md`](../../.agents/patterns/a-page-and-its-port.md), which says how each of its files is written. The app gives it each act that its piece takes as it stands, but for the answers of an ask.
+- `src/pages/piece/`: the page to copy, by [`a-page-and-its-port.md`](../../.agents/patterns/a-page-and-its-port.md), which says how each of its files is written. The app gives it each act that its piece takes as it stands, but for the answers of an ask, and Reopen.
 - `src/pages/overview/`: what waits for the reader over every project, and how many pieces of each stand where. [`mounted.tsx`](src/pages/overview/adapter/mounted.tsx) keeps it right while it stands open.
 - `src/pages/sign-in/`: where whoever is not signed in begins. It has no bar, and stands on the kit's `Ground`. How it stands is read from its address, once, by [`came.ts`](src/pages/sign-in/adapter/came.ts), which takes an invitation's code out of it before anything else.
 - `src/states/`: the start of `states.html`, which draws one state of one page, for the check alone.

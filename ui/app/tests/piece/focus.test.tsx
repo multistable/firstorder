@@ -3,17 +3,21 @@
 // and each of them once; and that a press keeps the focus while what stands beside it comes to be off. What React
 // gives an element as it comes is given here by hand, and each time the page is drawn every element of it has just
 // come: the page as the built app draws it is held in a browser too.
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { Body } from "../../src/pages/piece/body.tsx";
 import { opening } from "../../src/pages/piece/drawn.ts";
 import { answered, brief, paused, question, waiting } from "../../src/pages/piece/invented.ts";
 import type { Piece, PiecePort } from "../../src/pages/piece/port.ts";
-import { does } from "../helpers/hook.ts";
 import { open, still, without } from "../helpers/piece.tsx";
-import { pathsOf, press, takenIn } from "../helpers/presses.ts";
+import { pathsOf, takenIn } from "../helpers/presses.ts";
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -70,11 +74,9 @@ const BROUGHT = [
  * - with the next port nothing does, so that the focus stands where its reader has it by then.
  */
 test.for(BROUGHT)("%s takes the focus once", async ([, word, port, next, words]) => {
-  const { now, give } = await open(port);
+  const { now, give, takes } = await open(port);
   const taken = [takenIn(now())];
-  await does(() => {
-    press(now(), word);
-  });
+  await takes(word);
   taken.push(takenIn(now()));
   await give(next);
   taken.push(takenIn(now()));

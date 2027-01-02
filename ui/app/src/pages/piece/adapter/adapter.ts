@@ -78,7 +78,8 @@ export function pieceOf(
         const ask = opened ?? waiting[0];
         const piece = pieceFrom(read, { asks: waiting[0], opened });
         const page = { org, zone: frame.zone, ask };
-        const facts = { ...frame, piece, ...actsOf(credentials, page, read, send, also) };
+        const comments = read.card.comments.map(({ comment }) => comment);
+        const facts = { ...frame, piece, comments, ...actsOf(credentials, page, read, send, also) };
         return { kind: "read", facts, place };
       },
       looksAgain: () => {

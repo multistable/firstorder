@@ -301,15 +301,15 @@ test("whoever is not signed in is brought to the sign-in", async () => {
  *
  * Scenario: a laptop makes a piece, and puts a question on it. The person who signed in opens Overview, and there
  * the piece, by its key in the question's row. The program has no place where agents run, so no agent looks at the
- * piece, and that is what it waits for. Meanwhile the agent on the laptop writes a comment on it, and then pauses it
- * for its person.
+ * piece, and that is what it waits for; and nobody has said yes to it. Meanwhile the agent on the laptop writes a
+ * comment on it, and then pauses it for its person.
  *
  * Expected behavior:
  * - the page has the piece's title, what it asks for and its question, and comes to say where it stands in the
  *   sentence that the program said of it last;
  * - the comment, and that the piece is paused and by whom, come to it with no press of the reader's;
  * - it has the acts that the piece takes as it then stands, and no answer to the question, which the page does not
- *   give yet;
+ *   give yet; and no More, since it still waits for its yes, and so ends by a no and by no Close;
  * - all of it is in the document that was opened, and nothing goes wrong in it.
  */
 test("a piece opens from Overview, and its page follows what happens to it", async () => {
@@ -348,7 +348,7 @@ test("a piece opens from Overview, and its page follows what happens to it", asy
   const found = [...wrong];
   await context.close();
 
-  expect(presses).toEqual(["Resume", "Take over", "More", "Send"]);
+  expect(presses).toEqual(["Resume", "Take over", "Send"]);
   expect(kept).toBe("yes");
   expect(found).toEqual([]);
 }, 150_000);
@@ -356,8 +356,9 @@ test("a piece opens from Overview, and its page follows what happens to it", asy
 /** How long a test may take that waits for several acts to be shown, each by a reading. */
 const LONG = { timeout: 150_000 };
 
-/** Takes an act in the head of a piece's page: by its button at a desk, and on a phone, whose head has none, in the menu that More opens. */
+/** Takes an act in the head of a piece's page: by its button at a desk, and on a phone, whose head has none, in the menu that More opens. It waits first, since a press is not taken just after the acts moved. */
 async function takes(page: Page, width: number, act: string): Promise<void> {
+  await page.waitForTimeout(2 * STILL);
   if (width === 390) {
     await page.getByRole("button", { name: "More", exact: true }).click();
     await page.getByRole("menuitem", { name: act, exact: true }).click();
@@ -418,6 +419,7 @@ test.for([
 
     const box = page.getByRole("textbox", { name: `Comment on ${key}` });
     await box.fill("Mind the heavy ones.");
+    await page.waitForTimeout(2 * STILL);
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect.poll(() => box.inputValue(), SHOWN).toBe("");
     const words = await page.getByText("Mind the heavy ones.").count();

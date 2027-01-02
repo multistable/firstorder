@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// The page of a piece in the pinned browser, in the document of the built app, drawn by its adapter from
-// the calls of the TypeScript client: what the client reads of an answer and of a refusal, where the
-// focus goes, and what no board shows, as the ground under a page. Nothing listens: the browser's driver
-// answers each request from here. `pnpm --dir ui run screens` runs it.
+// The page of a piece in the pinned browser, in the document of the built app, drawn by its adapter from the calls of
+// the TypeScript client: what the client reads of an answer and of a refusal, where the focus goes, and what no board
+// shows, as the ground under a page. Nothing listens: the browser's driver answers. `pnpm --dir ui run screens` runs it.
 import { fileURLToPath } from "node:url";
 
 import type { CardView } from "firstorder/contracts/card-view";
@@ -11,6 +10,7 @@ import { type Browser, open, ORIGIN, type Page, started } from "firstorder-ui-to
 import { build } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
+import { STILL } from "../src/shell/holding.tsx";
 import {
   ask,
   type Asked,
@@ -71,7 +71,7 @@ interface Opened {
 /**
  * Opens the built app at an address whose page is not built, and draws in its document the page of a piece as the
  * client reads it, with Restart in its menu, which the app's own page has not. A command to take the piece over is
- * refused, and any other is done. Returns the page, what was asked, and what went wrong.
+ * refused, and any other is done. Returns the page, once it takes presses, what was asked, and what went wrong.
  */
 async function drawn({
   width = 1440,
@@ -93,6 +93,7 @@ async function drawn({
   const page = await open(context, `${ORIGIN}/projects${fragment}`);
   await page.addScriptTag({ type: "module", content: script });
   await page.getByRole("heading", { name: CARD.title }).waitFor();
+  await page.waitForTimeout(STILL);
   return { page, asked, wrong };
 }
 
@@ -136,6 +137,7 @@ test("the page reads an answer and a refusal through the client", async () => {
   await page.getByRole("button", { name: "Send" }).click();
   await expect.poll(() => box.inputValue()).toBe("");
   const alerts = await page.getByRole("alert").count();
+  await page.waitForTimeout(STILL);
   await page.getByRole("button", { name: "Take over" }).click();
   const refused = await page.getByRole("alert").innerText();
   await page.context().close();
@@ -346,8 +348,7 @@ test("a phone's earlier lines take the focus", async () => {
  * Expected behavior:
  * - the menu stands open while the pointer is down: with the focus on its first act where the pointer is
  *   on another, and on More where it is there;
- * - as the pointer comes up the act is taken, whose second step has the focus; or More shuts the menu, and
- *   has it.
+ * - as the pointer comes up the act is taken, whose second step has the focus; or More shuts the menu, and has it.
  */
 test("the menu stands open while a pointer is down on it", async () => {
   const { page, wrong } = await drawn();

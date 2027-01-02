@@ -14,6 +14,8 @@ export interface PiecePort extends FramePort {
   readonly may: May;
   /** What the page may do. An act that is absent has no press on the page, and no empty place where one would stand. */
   readonly acts: Partial<Acts>;
+  /** The ids of the comments on the piece, where they are known. By its own the page tells that a comment was written whose answer was lost. */
+  readonly comments?: readonly string[];
 }
 
 /** The page's port where it has no piece to draw: it was not read yet, or the server refused it, as one that is not there. */
@@ -146,7 +148,7 @@ export type Standing =
       /** Where its agent keeps one. */
       readonly checklist: Checklist | undefined;
     }
-  /** As the server says it, in its own sentence: that of a piece which stands as no signed board draws. In none where the server gives none, and where the sentence is about the very ask that the page draws, whose signed boards have nothing beside it. It is `quiet` where no comment brings an agent to it, as while it waits for a sign-off or to land, and once it is closed. */
+  /** As the server says it, in its own sentence: that of a piece which stands as no signed board draws. In none where the server gives none, and where the sentence is about the very ask that the page draws, whose signed boards have nothing beside it. It is `quiet` where no comment brings an agent to it, as while it waits for a sign-off or to land, once it was put to a person, and once it is closed. */
   | { readonly kind: "said"; readonly says: string | undefined; readonly quiet?: true }
   /** A tag keeps agents off it, as its id says: who put it on last, and when. */
   | { readonly kind: "held"; readonly tag: string; readonly by: Person; readonly at: string }
@@ -227,8 +229,8 @@ export interface Acts {
   readonly restart?: () => Done;
   /** Closes it, saying why where the words are not empty. It is not given of one that waits for a yes, which ends by a no. */
   readonly close: (why: string) => Done;
-  /** Opens it again, for the reason given. */
-  readonly reopen: (why: string) => Done;
+  /** Opens it again, for the reason given, which the server asks for. The page offers it only where it is given, and does not call it yet: no signed board draws where the reason is written. */
+  readonly reopen?: (why: string) => Done;
   /** Writes a comment on it. */
   readonly comment: (words: string) => Done;
 }

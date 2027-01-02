@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // An act that its reader may not take: off, in its place, with the reason beneath it (DS-KIT-002). The signed
 // boards draw the answers of an ask so, the acts of a head, those of a menu, which takes the same part, and a
-// comment's box, which says the reason in the place of its help.
+// comment's box, which says the reason in the place of its help. And the two parts that no board draws as what
+// cannot be sent, since the server is out of reach: an act of a menu, and the Send of a comment (DS-COND-001).
+import type { ReactElement } from "react";
 import { expect, test, vi } from "vitest";
 
 import { ActLine, Button, MenuAct, Off } from "../src/action/index.ts";
@@ -184,4 +186,79 @@ test("a comment that its reader may not write has its field off, and says why", 
       .replace(String(send), String(sendOff)),
   );
   expect(wired(closed, "onClick")).toEqual([undefined]);
+});
+
+/** Returns an act of a menu, while the server is out of reach or not, and off for a reason where one is given. */
+function inMenu(out: boolean, off?: string): ReactElement {
+  return (
+    <MenuAct at={1} out={out} off={off} onPress={press}>
+      Take over
+    </MenuAct>
+  );
+}
+
+/**
+ * An act of a menu that cannot be sent is hatched as a button is, and stays in the menu.
+ *
+ * Scenario: an act of a menu is drawn while the server is out of reach, and while it is not; then the first is
+ * pressed. One is drawn that its reader may not take besides.
+ *
+ * Expected behavior:
+ * - the two are the same but that the first is said to be off, and that its word stands in the box that is hatched,
+ *   as that of a button does, with room round it;
+ * - the press goes nowhere, and the page is not told of it;
+ * - the one that its reader may not take says why, and is not hatched, as a button is not.
+ */
+test("an act of a menu that is out of reach is hatched, and takes no press", () => {
+  const word = '<span class="k-text-s">Take over</span>';
+  const preventDefault = vi.fn<() => void>();
+  const told = pressed(inMenu(true), "onClick", { preventDefault });
+
+  expect(drawn(inMenu(true))).toBe(
+    drawn(inMenu(false))
+      .replace(
+        'role="menuitem"',
+        'role="menuitem" aria-disabled="true" style="padding-block:var(--space-8)"',
+      )
+      .replace(word, `<span class="k-out">${word}</span>`),
+  );
+  expect(told).toEqual([false]);
+  expect(preventDefault).toHaveBeenCalledTimes(1);
+  expect(drawn(inMenu(true, WHY))).toBe(drawn(inMenu(false, WHY)));
+});
+
+/**
+ * While the server is out of reach a comment is written and not sent.
+ *
+ * Scenario: a comment's box is drawn while the server is out of reach, and while it is not.
+ *
+ * Expected behavior:
+ * - the two are the same but for Send, which is the button that is out of reach, as the signed boards draw an answer;
+ * - its field can be written in, and its Send takes no press.
+ */
+test("a comment out of reach is written, and its Send is hatched", () => {
+  const [away, ready] = [true, false].map((out) => (
+    <CommentBox
+      key={String(out)}
+      piece="INS-12"
+      help="Your words reach the agent when it starts."
+      send="primary"
+      out={out}
+      size="small"
+      value=""
+      onChange={changed}
+      onSend={press}
+    />
+  ));
+  const [sendOut, send] = [true, false].map((out) =>
+    drawn(
+      <Button size="small" out={out} onPress={press}>
+        Send
+      </Button>,
+    ),
+  );
+
+  expect(drawn(away)).toBe(drawn(ready).replace(String(send), String(sendOut)));
+  expect(wired(away, "onChange")).toEqual([changed]);
+  expect(wired(away, "onClick")).toEqual([undefined]);
 });

@@ -302,18 +302,19 @@ const SAID: readonly (readonly [string, string, Held, readonly FeedItem[], objec
   ["closed with an answer that the reader may not read", "closed", CLOSED, [], QUIET],
   ["waits for a sign-off", "awaits_signoff", {}, [], QUIET],
   ["waits to land", "landing", {}, [], QUIET],
+  ["was put to a person", "put_to_a_person", { role: "needs_person" }, [], QUIET],
   ["stands as a newer server alone says", "dreaming", {}, []],
 ];
 
 /**
  * Of a piece that stands as no signed board draws, the page has the server's own sentence, and no word of its own.
  *
- * Scenario: a card is read in each of eleven such ways, by ten codes, each with the one sentence that the server
+ * Scenario: a card is read in each of twelve such ways, by eleven codes, each with the one sentence that the server
  * wrote of it: some of the cards hold what a board draws of another standing, as the role of one that waits to start.
  *
  * Expected behavior:
- * - each page has the sentence as it came; and of a piece that is closed, that waits for a sign-off or that waits to
- *   land, that no comment brings an agent to it.
+ * - each page has the sentence as it came; and of a piece that is closed, that waits for a sign-off, that waits to
+ *   land or that was put to a person, that no comment brings an agent to it.
  */
 test.for(SAID)("a piece that %s is said in the server's words", async (given) => {
   const [, code, holds, lines, isQuiet = {}] = given;

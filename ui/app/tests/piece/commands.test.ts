@@ -13,7 +13,6 @@ import {
   BUSY,
   CALLER,
   CARD,
-  CLOSED,
   comment,
   CREATED,
   line,
@@ -78,11 +77,6 @@ const TAKES: readonly (readonly [
       ["hand-back", {}],
     ],
   ],
-  [
-    { ...CARD, ...CLOSED },
-    (acts) => [acts.reopen?.("It came back")],
-    [["reopen", { reason: "It came back" }]],
-  ],
 ];
 
 /**
@@ -120,7 +114,7 @@ test("each act is one command of its own", async () => {
       return [`${COMMANDS}/comment`, { comment: key, body }, key];
     }),
   );
-  expect(new Set([...sent, ...asked].map(({ key }) => key)).size).toBe(11);
+  expect(new Set([...sent, ...asked].map(({ key }) => key)).size).toBe(10);
 });
 
 /**
@@ -132,7 +126,7 @@ test("each act is one command of its own", async () => {
  * Expected behavior:
  * - the refusals have the server's message, code and class, not a word changed, and not its mend, which
  *   speaks to a program;
- * - what was not answered says so, and nothing thrown reaches the page;
+ * - what was not answered says so, and under which key it was sent, and nothing thrown reaches the page;
  * - the act that was not answered is sent again under the same key, and one that was answered is not.
  */
 test("a refusal is the server's own, and a call with no answer keeps its key", async () => {
@@ -154,8 +148,8 @@ test("a refusal is the server's own, and a call with no answer keeps its key", a
     retryable: false,
   };
   const silent = { message: "Nothing answered the call." };
-  expect(ended).toEqual([silent, refused, refused, refused, silent]);
   const [first, second, third] = asked.map(({ key }) => key);
+  expect(ended).toEqual([{ ...silent, key: first }, refused, refused, refused, silent]);
   expect(second).toBe(first);
   expect(third).not.toBe(second);
 });
@@ -210,7 +204,8 @@ test("a refusal's facts are given in one line each", async () => {
  * sent again as that answer asks, and done; then the reader sends the same words once more.
  *
  * Expected behavior:
- * - the second goes under the key and the comment's id of the first, so that it is written once;
+ * - the first says under which key it was sent, which is the comment's id, and the second goes under the same, so
+ *   that it is written once;
  * - the third is a comment of its own, under another key.
  */
 test("a command that may be tried again keeps its key", async () => {
@@ -222,8 +217,9 @@ test("a command that may be tried again keeps its key", async () => {
     await port.acts.comment?.("Mind the lag"),
   ];
 
-  expect(ended).toMatchObject([{ code: "busy", retryable: true }, "done", "done"]);
   const [first, second, third] = asked;
+  const kept = { code: "busy", retryable: true, key: first?.key };
+  expect(ended).toMatchObject([kept, "done", "done"]);
   expect(second).toEqual(first);
   expect(third?.key).not.toBe(first?.key);
   expect(third?.body).toEqual({ comment: third?.key, body: "Mind the lag" });
@@ -247,8 +243,8 @@ test("a comment that nothing answered keeps its key when the piece is read again
   asked.length = 0;
   const done = await port.acts.comment?.("Mind the lag");
 
-  expect([silent, done]).toEqual([{ message: "Nothing answered the call." }, "done"]);
   const key = lost[0]?.key;
+  expect([silent, done]).toEqual([{ message: "Nothing answered the call.", key }, "done"]);
   expect(lost).toEqual([
     { to: `${COMMANDS}/comment`, body: { comment: key, body: "Mind the lag" }, key },
   ]);
@@ -291,7 +287,7 @@ test("a pause that was undone since it was sent goes under a key of its own", as
 /** Every act of a piece's page that is a command, but those that send a comment. */
 const OF_A_PIECE: Readonly<
   Record<
-    Exclude<keyof Acts, "comment" | "askForChanges" | "restart">,
+    Exclude<keyof Acts, "comment" | "askForChanges" | "restart" | "reopen">,
     (acts: Partial<Acts>) => Taken
   >
 > = {
@@ -302,7 +298,6 @@ const OF_A_PIECE: Readonly<
   takeOver: (acts) => acts.takeOver?.(),
   handBack: (acts) => acts.handBack?.(),
   close: (acts) => acts.close?.("Not needed"),
-  reopen: (acts) => acts.reopen?.("It came back"),
 };
 
 /** Every act of Overview that is a command, each on an ask that waits there. */
@@ -356,9 +351,8 @@ async function onOverview(revision: number, send: Send) {
  * A kept key is of the card at one revision, whatever the act, but for a comment.
  *
  * Scenario: on each page every act that is a command is taken, and nothing answers; on a piece that nobody
- * paused or holds, on one that somebody did, and on one that is closed, which together take them all. All is read
- * again with the page's sender, as it was, and they are taken again; then once more, when the cards are two lines
- * further on.
+ * paused or holds, and on one that somebody did, which together take them all. All is read again with the page's
+ * sender, as it was, and they are taken again; then once more, when the cards are two lines further on.
  *
  * Expected behavior:
  * - on the cards as they were, each goes under the key that it had;
@@ -367,7 +361,6 @@ async function onOverview(revision: number, send: Send) {
 test.for([
   ["a piece's page", onAPiece({}), 5],
   ["a piece that is paused, and that a person holds", onAPiece(STOPPED), 5],
-  ["a piece that is closed", onAPiece(CLOSED), 3],
   ["Overview", onOverview, 4],
 ] as const)("no act of %s goes under a kept key once its card moved", async ([, take, many]) => {
   const send = sender();

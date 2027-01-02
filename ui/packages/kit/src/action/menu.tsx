@@ -142,41 +142,52 @@ function taken(onPress: () => void): MouseEventHandler {
   };
 }
 
-/** Goes nowhere, and leaves the menu open: what the reader pressed is off, and says why where it stands. */
+/** Goes nowhere, and leaves the menu open: what the reader pressed is off, and says why where it stands, or cannot be sent. */
 function stays(event: MouseEvent): void {
   event.preventDefault();
 }
 
-/** The room that an act which is off has round its word and its reason, for the ring of the focus. */
+/** The room that an act which cannot be taken has round its word and what stands under that, for the ring of the focus. */
 const ROOM: CSSProperties = { paddingBlock: "var(--space-8)" };
+
+/** Returns the word of a menu's act as it is drawn: over its reason where it is off, and hatched where it cannot be sent. */
+function worded(word: ReactElement, off: string | undefined, out: boolean): ReactElement {
+  if (off !== undefined) {
+    return <Off why={off}>{word}</Off>;
+  }
+  return out ? <span className="k-out">{word}</span> : word;
+}
 
 /**
  * An act of a menu, by its place there from 0. One that its reader may not take is `off` for the reason given,
- * which stands beneath it (DS-KIT-002): the arrow keys go to it still, so that whoever hears the menu hears why.
+ * which stands beneath it (DS-KIT-002). One that cannot be sent, since the server is `out` of reach, is hatched as a
+ * button is then (DS-COND-001). The arrow keys go to either still, so that whoever hears the menu hears it.
  */
 export function MenuAct({
   at,
   off,
+  out = false,
   onPress,
   children,
 }: {
   readonly at: number;
   readonly off?: string | undefined;
+  readonly out?: boolean;
   readonly onPress: () => void;
   readonly children: ReactNode;
 }): ReactElement {
-  const word = <span className={styled("s")}>{children}</span>;
+  const isHeld = out || off !== undefined;
   return (
     <a
       className="k-chooser-option"
       href={`#menu-${String(at)}`}
       role="menuitem"
-      aria-disabled={off === undefined ? undefined : true}
-      style={off === undefined ? undefined : ROOM}
-      onClick={off === undefined ? taken(onPress) : stays}
+      aria-disabled={isHeld ? true : undefined}
+      style={isHeld ? ROOM : undefined}
+      onClick={isHeld ? stays : taken(onPress)}
     >
       <span />
-      {off === undefined ? word : <Off why={off}>{word}</Off>}
+      {worded(<span className={styled("s")}>{children}</span>, off, out)}
     </a>
   );
 }

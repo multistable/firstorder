@@ -2,7 +2,8 @@
 // What a page holds of its own between two ports, and how it takes an act of its port: one at a time of each
 // card. From its press to the server's answer the act is sending, which a mark says in the place of its
 // presses; what follows goes by that answer and never before it, and a refusal stands where the act was taken,
-// in the server's own words. No press is taken for a moment after the rows of the page moved.
+// in the server's own words. An act whose answer was lost is done once the page shows what it wrote. No press is
+// taken for a moment after the rows of the page moved.
 import type { KnownClass } from "firstorder/contracts/refusal";
 import { Button, Off as WhyOff, Sent, type Size } from "firstorder-kit/action";
 import { Refusal, type RefusalDrawn } from "firstorder-kit/refusal";
@@ -16,7 +17,7 @@ import {
   useState,
 } from "react";
 
-import type { Answer, Done, FramePort, Off } from "./port.ts";
+import type { Answer, Done, FramePort, Off, Refused } from "./port.ts";
 
 /** An act as a page takes it. */
 export interface Act<Held> {
@@ -45,8 +46,8 @@ export interface Holding<Held, ActPlace extends string> {
   readonly held: Held;
   /** The act that is sending at each place where one is: from its press until its answer. */
   readonly sending: ReadonlyMap<ActPlace, Taken>;
-  /** The refusal at each place where one stands. It stands until its reader takes another act on its card, or what stood there is gone, whatever port the page is given meanwhile. */
-  readonly refusal: ReadonlyMap<ActPlace, Taken & { readonly refused: RefusalDrawn }>;
+  /** The refusal at each place where one stands. It stands until its reader takes another act on its card, or the page shows that the act was written all the same, whatever port the page is given meanwhile; and where the place itself is gone by then, under the head of a page that draws `Displaced`. */
+  readonly refusal: ReadonlyMap<ActPlace, Taken & { readonly refused: Refused }>;
   /** Does what a press is for; and nothing where the rows of the page moved a moment ago, since the press was meant for what stood there before. What a reader writes is no press. */
   readonly press: (what: () => void) => void;
   /**
@@ -110,16 +111,29 @@ function without<Place, One>(
  * else moves them as it comes and goes, as the line under the bar. A mark and a refusal change how high their
  * row is, and so move those beneath it too. No press is taken for a moment after any of these, since a click is
  * at a point, and another row may stand there by now.
+ *
+ * `written` holds the keys of what the page shows as written, as the ids of its comments are. An act that stands
+ * refused under one of them was written, and its answer lost: it is done then, as by that answer.
  */
 export function useHolding<Held extends object, ActPlace extends string>(
   start: Held,
   rows?: (held: Held) => readonly string[],
+  written: readonly string[] = [],
 ): Holding<Held, ActPlace> {
   const [held, setHeld] = useState(start);
   const [sending, setSending] = useState<Holding<Held, ActPlace>["sending"]>(new Map());
   const [refusal, setRefusal] = useState<Holding<Held, ActPlace>["refusal"]>(new Map());
   /** The place of the act that is sending on each card, which a second press reads before the page is drawn again. */
   const [busy] = useState(() => new Map<Of, ActPlace>());
+  /** What makes the act done that was refused last at each place, though no answer said so. */
+  const [lost] = useState(() => new Map<ActPlace, () => void>());
+  useLayoutEffect(() => {
+    for (const [at, { refused }] of refusal) {
+      if (refused.key !== undefined && written.includes(refused.key)) {
+        lost.get(at)?.();
+      }
+    }
+  });
   const isStill = useStill(
     rows && JSON.stringify([rows(held), [...sending.keys()], [...refusal.keys()]]),
   );
@@ -138,13 +152,20 @@ export function useHolding<Held extends object, ActPlace extends string>(
     setHeld((before) => ({ ...before, ...part }));
   };
   const end = async (at: ActPlace, act: Act<Held>): Promise<void> => {
+    const done = (): void => {
+      const left = act.leaves?.();
+      setHeld((now) => ({ ...used(now, held, act.spent ?? {}), ...left }));
+    };
     try {
       const ended = await act.send();
       if (ended === "done") {
-        const left = act.leaves?.();
-        setHeld((now) => ({ ...used(now, held, act.spent ?? {}), ...left }));
+        done();
       } else {
         const { named, of } = act;
+        lost.set(at, () => {
+          setRefusal((before) => without(before, ({ refused }) => refused === ended));
+          done();
+        });
         setRefusal((before) => new Map([...before, [at, { act: named, of, refused: ended }]]));
       }
     } finally {
@@ -292,19 +313,15 @@ export function meanwhile(acts: readonly Answer[]): string | undefined {
   return because(...acts.map(({ off }) => (off?.passes === true ? off : undefined)));
 }
 
-/** How acts are drawn that stand together: each as large; `out` while the server is out of reach; and `across`, in the line of a head, which says itself why they are off for a time. */
+/** How acts are drawn that stand together: each as large; and `across`, in the line of a head, which says itself why they are off for a time. */
 interface Together {
   readonly size: Size;
-  readonly out?: boolean;
   readonly across?: boolean;
 }
 
-/** Returns acts as buttons, in the order given, each by its word, and off in its place where the reader may not take it. */
-export function asButtons(
-  acts: readonly Answer[],
-  { size, out = false }: Together,
-): readonly ReactElement[] {
-  return acts.map(({ word, look, press, off }) => (
+/** Returns acts as buttons, in the order given, each by its word, and in its place where the reader may not take it, off, or where it cannot be sent, hatched. */
+export function asButtons(acts: readonly Answer[], { size }: Together): readonly ReactElement[] {
+  return acts.map(({ word, look, press, off, out = false }) => (
     <Button key={word} look={look} size={size} out={out} off={off !== undefined} onPress={press}>
       {word}
     </Button>
@@ -347,6 +364,11 @@ export function refusedAt<ActPlace extends string>(
   return refusal.get(at)?.refused;
 }
 
+/** Returns whether the server is out of reach, so that no act can be sent. */
+export function isAway({ inForce }: Pick<FramePort, "inForce">): boolean {
+  return inForce?.kind === "out-of-reach";
+}
+
 /** The classes of a refusal that another reading can help: what was asked does not fit what stands now, or is there no more. */
 const MOVED_ON: readonly KnownClass[] = ["conflict", "not_found"];
 
@@ -364,13 +386,13 @@ export function isOver<ActPlace extends string>(
 function reads<ActPlace extends string>(
   { press, change }: Pick<Holding<unknown, ActPlace>, "press" | "change">,
   at: ActPlace,
-  { readAgain }: Pick<FramePort, "readAgain">,
+  port: Pick<FramePort, "inForce" | "readAgain">,
 ): readonly Answer[] {
   const again = does({ press }, () => {
     change({}, at);
-    readAgain?.(at);
+    port.readAgain?.(at);
   });
-  return [{ word: "Read it again", look: "quiet", press: again }];
+  return [{ word: "Read it again", look: "quiet", press: again, out: isAway(port) }];
 }
 
 /** Returns why an act, by its word, cannot be taken on a card while another is on its way there; or nothing where none is. */
@@ -388,21 +410,22 @@ export function heldUp(
     : undefined;
 }
 
-/** Returns the answers of an ask as they can be given now: off while another act on its card is on its way. */
+/** Returns the answers of an ask as they can be given now: off while another act on its card is on its way, and hatched while the server is out of reach. */
 function givable(
   answers: readonly Answer[],
   holding: Pick<Holding<unknown, string>, "sending">,
-  card: Of,
+  { port, card }: { readonly port: Pick<FramePort, "inForce">; readonly card: Of },
 ): readonly Answer[] {
   const held = heldUp(holding, "answer", card);
-  return held === undefined ? answers : answers.map((one) => ({ ...one, off: one.off ?? held }));
+  const out = isAway(port);
+  return answers.map((one) => ({ ...one, out, off: one.off ?? held }));
 }
 
 /**
  * The answers of an ask, each a button; the mark of one while it is sending; and, once the ask is over, the
  * one press that reads the page again. The place of an ask's answers is its own, by the ask's id. A page whose
  * asks are of several cards says which one's it is, `of`: the answers are off while another act on their card is
- * on its way, and those of the other cards are not.
+ * on its way, and those of the other cards are not. None can be sent while the server is out of reach.
  */
 export function Answers<ActPlace extends string>({
   at,
@@ -422,9 +445,12 @@ export function Answers<ActPlace extends string>({
   return (
     <Presses at={at} sending={holding.sending}>
       <Buttons
-        acts={isOver(holding, at, port) ? reads(holding, at, port) : givable(answers, holding, of)}
+        acts={
+          isOver(holding, at, port)
+            ? reads(holding, at, port)
+            : givable(answers, holding, { port, card: of })
+        }
         size={size}
-        out={port.inForce?.kind === "out-of-reach"}
       />
     </Presses>
   );
