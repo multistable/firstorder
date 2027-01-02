@@ -26,9 +26,11 @@ use crate::words::{Form, Given, Unread, asks_help, reading};
 
 mod listing;
 pub(crate) mod search;
+mod unsent;
 
 pub(crate) use listing::{group_of, holds, program};
 pub(crate) use search::nearest;
+pub(crate) use unsent::Unsent;
 
 /// The program's name, as a caller types it: each command's line opens with it, as [`Command::line`] gives it.
 pub(crate) const PROGRAM: &str = "firstorder";

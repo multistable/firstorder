@@ -92,6 +92,7 @@ fn asks(settled: &[u128], by: ActorId) -> BTreeMap<AskId, Ask> {
 /// Returns the reporter's card in `role`, with `decision`, each ask of [`asks`] open on it, and two comments: 32, the reporter's, and 33, ada's.
 fn asked(role: Role, decision: Decision) -> Card {
     let said = |author| Comment {
+        line: Seq::new(1).unwrap(),
         author,
         via: Open::Known(Via::Page),
         at: now(),
@@ -99,6 +100,7 @@ fn asked(role: Role, decision: Decision) -> Card {
         to: Open::Known(Addressee::Everyone),
         private: false,
         held_for: None,
+        passes: None,
         body: "As you say.".to_owned(),
         revision: revision(1),
         standing: Standing::Stands,

@@ -166,7 +166,7 @@ const PRESSLESS = [
  *
  * Scenario: a sign-off waits, and beside it one thing that the page has no press for: a question that words of
  * the reader's own would answer; a trial, which says what may be answered; an ask of a kind that a newer server
- * may know; and an agent's words that are held, which no command passes on.
+ * may know; and an agent's words that are held, which are passed on elsewhere.
  *
  * Expected behavior:
  * - the page is given both, the second with its words, and with nothing to choose from;

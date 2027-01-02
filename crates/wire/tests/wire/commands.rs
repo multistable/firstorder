@@ -24,6 +24,7 @@ const NAMES: &[&str] = &[
     "comment",
     "edit-comment",
     "withdraw-comment",
+    "pass",
     "note",
     "tag",
     "untag",
@@ -59,6 +60,7 @@ const WRITES: &[(&str, &str)] = &[
     ("comment", "comment.added"),
     ("edit-comment", "comment.edited"),
     ("withdraw-comment", "comment.withdrawn"),
+    ("pass", "comment.added"),
     ("note", "note.added"),
     ("tag", "tag.added"),
     ("untag", "tag.removed"),
@@ -143,7 +145,7 @@ fn the_commands_are_the_briefs_each_with_a_definition() {
 ///
 /// Expected behavior:
 /// - the kind has a field of the same name, of the same definition;
-/// - every command is paired, in the order of the brief, and 22 such arguments are found.
+/// - every command is paired, in the order of the brief, and 24 such arguments are found.
 #[test]
 fn a_command_names_each_thing_as_its_event_does() {
     let commands = schema(COMMANDS);
@@ -175,7 +177,7 @@ fn a_command_names_each_thing_as_its_event_does() {
             named += 1;
         }
     }
-    assert_eq!(named, 22);
+    assert_eq!(named, 24);
 }
 
 /// A command with every argument that it may leave out left out is written with none of them.
@@ -340,7 +342,7 @@ fn refuses_newer(root: &Value, name: &str, field: &str) -> bool {
 ///
 /// Expected behavior:
 /// - the definition of each admits it, and the type refuses each;
-/// - the samples hold 13 such values: `move`'s `to`, `close`'s `how`, `comment`'s `to`, the `kind`, `to` and `need` of each of the two samples of `ask`, `confirm-shown`'s `where`, `check`'s `subject` and `state`, and `waive`'s `subject`;
+/// - the samples hold 14 such values: `move`'s `to`, `close`'s `how`, `comment`'s `to` and `pass`'s, the `kind`, `to` and `need` of each of the two samples of `ask`, `confirm-shown`'s `where`, `check`'s `subject` and `state`, and `waive`'s `subject`;
 /// - the one such value left out, `link`'s `kind`, is a name, and its set says that it takes a kind that the program does not know.
 #[test]
 fn a_command_refuses_a_value_that_it_does_not_know() {
@@ -373,7 +375,7 @@ fn a_command_refuses_a_value_that_it_does_not_know() {
             planted += 1;
         }
     }
-    assert_eq!(planted, 13);
+    assert_eq!(planted, 14);
     assert_eq!(taken, ["link.kind"]);
 }
 
