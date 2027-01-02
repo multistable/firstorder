@@ -338,7 +338,7 @@ const THEIRS = [
  */
 test.for(THEIRS)("a %s that is another person's says whose it is", ([, port, answers]) => {
   const whose = theirs(port, "Mira Okafor");
-  const says = "It is Mira Okafor's to answer.";
+  const says = "Only Mira Okafor answers it.";
 
   for (const one of [whose, without(whose, "answer", "accept", "askForChanges")]) {
     expect(askIn(one)).toEqual({ ...offFor(...answers, says), says: false });

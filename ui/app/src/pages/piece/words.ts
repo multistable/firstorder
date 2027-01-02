@@ -20,11 +20,10 @@ export function unheld({ may }: PiecePort, act: keyof Acts, word: string): Off |
 
 /** Returns why no answer of an ask can be given that is not the reader's: whose it is, in one sentence for them all, and nothing of a role (DS-ATTN-001). */
 export function whoseIs(whose: Whose): Off {
-  const act = "answer";
-  if (whose === "everyone") {
-    return { cause: "It is everyone's to", act };
+  if (whose !== "everyone" && !whose.you) {
+    return { cause: `Only ${whose.name} answers`, act: "it" };
   }
-  return { cause: whose.you ? "It is yours to" : `It is ${whose.name}'s to`, act };
+  return { cause: whose === "everyone" ? "It is everyone's to" : "It is yours to", act: "answer" };
 }
 
 /** Returns what a piece has spent of what it may, as `$6 of $30`. */
