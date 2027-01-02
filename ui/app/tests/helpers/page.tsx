@@ -31,7 +31,11 @@ export interface Last<ActPlace extends string> {
     readonly act: string;
     readonly of?: string | undefined;
   };
-  readonly refusal?: { readonly at: ActPlace; readonly refused: RefusalDrawn };
+  readonly refusal?: {
+    readonly at: ActPlace;
+    readonly act?: string;
+    readonly refused: RefusalDrawn;
+  };
 }
 
 /** Takes a press, as a page whose rows stand still does. */
@@ -52,7 +56,12 @@ export function unchanged<Held, ActPlace extends string>(
     refusal: new Map(
       refusal === undefined
         ? []
-        : [[refusal.at, { act: refusal.at, of: undefined, refused: refusal.refused }]],
+        : [
+            [
+              refusal.at,
+              { act: refusal.act ?? refusal.at, of: undefined, refused: refusal.refused },
+            ],
+          ],
     ),
     press: pressed,
     change: none,

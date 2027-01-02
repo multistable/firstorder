@@ -4,10 +4,10 @@
 // `tests/again.test.ts`.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import type { Facts } from "../../src/pages/piece/adapter/adapter.ts";
-import { readBy } from "../../src/pages/piece/adapter/mounted.tsx";
-import type { Standing } from "../../src/pages/piece/port.ts";
-import { Again, EVERY } from "../../src/shell/server/again.ts";
+import type { Facts } from "../../../src/pages/piece/adapter/adapter.ts";
+import { readBy } from "../../../src/pages/piece/adapter/mounted.tsx";
+import type { Standing } from "../../../src/pages/piece/port.ts";
+import { Again, EVERY } from "../../../src/shell/server/again.ts";
 import {
   type Answers,
   CARD,
@@ -17,11 +17,11 @@ import {
   reading,
   STOPPED,
   type Why,
-} from "../helpers/card.ts";
-import { answerOf } from "../helpers/envelope.ts";
-import { gone, passes, stands } from "../helpers/open.ts";
-import { CREDENTIALS, opensPiece } from "../helpers/read.ts";
-import { serve } from "../helpers/serve.ts";
+} from "../../helpers/card.ts";
+import { answerOf, wrote } from "../../helpers/envelope.ts";
+import { gone, passes, stands } from "../../helpers/open.ts";
+import { CREDENTIALS, opensPiece } from "../../helpers/read.ts";
+import { serve } from "../../helpers/serve.ts";
 
 beforeEach(() => {
   stands();
@@ -121,7 +121,7 @@ interface Log {
 function answersBy(log: () => Log): Answers {
   return (one) => {
     if (one.to.endsWith("/pause")) {
-      return answerOf({ seqs: [42] });
+      return wrote(5, [42]);
     }
     const { place, card, why } = log();
     return one.to === PLACE

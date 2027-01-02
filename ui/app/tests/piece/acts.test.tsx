@@ -35,6 +35,11 @@ function take(port: PiecePort, width: Width, words: string, held: Partial<Held> 
   return { calls, taken, changes };
 }
 
+/** Returns what a press leaves the page to hold of what it brought in, beside that this stands open. */
+function brings(what: string): object {
+  return { brought: { what, follows: expect.any(Function) as unknown } };
+}
+
 /**
  * Each act of the page is one call of its port, its own, taken where the page draws it.
  *
@@ -43,8 +48,9 @@ function take(port: PiecePort, width: Width, words: string, held: Partial<Held> 
  *
  * Expected behavior:
  * - each makes one call, of the act that its word names, with the option or the words that it takes;
- * - each says where it was taken, an answer at its own ask, what its mark is to call it, and what it uses
- *   up once it is done: the words that it sent, or the second step.
+ * - each says where it was taken, an answer at its own ask, what its mark is to call it, which of an answer is its
+ *   own words, and what it uses up once it is done: the words that it sent, or the second step;
+ * - each that an ask takes leaves what gives the focus to what stands next, and no other does.
  */
 test("each act is its own call of the port", () => {
   const words = "By the ledger's day";
@@ -68,11 +74,11 @@ test("each act is its own call of the port", () => {
     [["takeOver"], ["head", "take over", undefined]],
     [
       ["answer", "settled"],
-      ["ask refunds-day", "answer", undefined],
+      ["ask refunds-day", "By the day they settled", brings("next")],
     ],
     [
       ["answer", "made"],
-      ["ask refunds-day", "answer", undefined],
+      ["ask refunds-day", "By the day they were made", brings("next")],
     ],
     [
       ["comment", words],
@@ -80,10 +86,10 @@ test("each act is its own call of the port", () => {
     ],
     [["pause"], ["head", "pause", undefined]],
     [["takeOver"], ["head", "take over", undefined]],
-    [["accept"], ["ask dark-theme-brief", "accept", undefined]],
+    [["accept"], ["ask dark-theme-brief", "accept", brings("next")]],
     [
       ["askForChanges", words],
-      ["ask dark-theme-brief", "ask for changes", { words: "" }],
+      ["ask dark-theme-brief", "ask for changes", { words: "", ...brings("next") }],
     ],
     [["resume"], ["head", "resume", undefined]],
     [["handBack"], ["head", "hand back", undefined]],
@@ -152,11 +158,6 @@ test.for(PLACES)(
     }
   },
 );
-
-/** Returns what a press leaves the page to hold of what it brought in, beside that this stands open. */
-function brings(what: string): object {
-  return { brought: { what, follows: expect.any(Function) as unknown } };
-}
 
 /**
  * A press that opens something on the page calls nothing.

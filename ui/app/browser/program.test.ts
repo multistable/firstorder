@@ -13,6 +13,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { ADDRESSES } from "../src/shell/addresses.ts";
 import { OLDEST } from "../src/shell/server/again.ts";
 import { STILL } from "../src/shell/holding.tsx";
+import { planted } from "./program/planted.ts";
 import { type Running, runs } from "./program/running.ts";
 
 const ROOT = new URL("../../../", import.meta.url);
@@ -106,31 +107,6 @@ function held(headers: Record<string, string>): (string | undefined)[] {
 function owed(path: string): string[] {
   const kept = path.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache";
   return [kept, POLICY, "nosniff"];
-}
-
-/** Puts a style, a script and another host's picture in a page, and returns what of the policy refused each, once three are refused, with the page's title, which the script would change. */
-async function planted(page: Page): Promise<{ refused: string[]; title: string }> {
-  const found = await page.evaluate(async () => {
-    const told: string[] = [];
-    const every = new Promise<void>((resolve) => {
-      document.addEventListener("securitypolicyviolation", ({ effectiveDirective }) => {
-        told.push(effectiveDirective);
-        if (told.length === 3) {
-          resolve();
-        }
-      });
-    });
-    const style = document.createElement("style");
-    style.textContent = "body { display: none }";
-    const script = document.createElement("script");
-    script.textContent = "document.title = 'ran'";
-    const picture = document.createElement("img");
-    picture.src = "https://firstorder.invalid/picture.png";
-    document.body.append(style, script, picture);
-    await every;
-    return { refused: told.toSorted(), title: document.title };
-  });
-  return found;
 }
 
 /** Returns the row of the ask that says this. */
@@ -308,8 +284,9 @@ test("whoever is not signed in is brought to the sign-in", async () => {
  * - the page has the piece's title, what it asks for and its question, and comes to say where it stands in the
  *   sentence that the program said of it last;
  * - the comment, and that the piece is paused and by whom, come to it with no press of the reader's;
- * - it has the acts that the piece takes as it then stands, and no answer to the question, which the page does not
- *   give yet; and no More, since it still waits for its yes, and so ends by a no and by no Close;
+ * - it has the acts that the piece takes as it then stands, and the one answer of the question; no Accept, since
+ *   nobody is asked for that and the question comes first; and no More, since it still waits for its yes, and so ends
+ *   by a no and by no Close;
  * - all of it is in the document that was opened, and nothing goes wrong in it.
  */
 test("a piece opens from Overview, and its page follows what happens to it", async () => {
@@ -348,8 +325,51 @@ test("a piece opens from Overview, and its page follows what happens to it", asy
   const found = [...wrong];
   await context.close();
 
-  expect(presses).toEqual(["Resume", "Take over", "Send"]);
+  expect(presses).toEqual(["Resume", "Take over", "Here", "Send"]);
   expect(kept).toBe("yes");
+  expect(found).toEqual([]);
+}, 150_000);
+
+/**
+ * A piece that waits for its yes is accepted from its page by whoever is signed in, and then says so.
+ *
+ * Scenario: a laptop makes a piece, and asks for the yes to its brief. The person who signed in opens its page, and
+ * accepts. The program has no place where agents run, so what it says of the piece may be the same once it has the
+ * yes, and the piece goes no further than to wait for its start.
+ *
+ * Expected behavior:
+ * - the program has the yes: the piece comes to wait for its start, which a yes alone does;
+ * - the ask goes, with no press of the reader's after that, and no Accept is left on the page;
+ * - the page comes to say where the piece stands in the sentence that the program said of it last;
+ * - nothing goes wrong in the page.
+ */
+test("a piece that waits for its yes is accepted from its page, and then says so", async () => {
+  const wrong: string[] = [];
+  const context = await browser.newContext({ serviceWorkers: "block", storageState: signIn });
+  watched(context, wrong, new Map());
+  const laptop = running.laptop();
+  const piece = await laptop.makes("Sort the stamps", "Say which are left.");
+  await laptop.asks(piece, "acceptance", "Is this brief right?");
+  const page = await open(context, `${origin}/pieces/${await laptop.keyOf(piece)}`);
+  const ask = row(page, "Is this brief right?");
+  await ask.waitFor();
+  await page.waitForTimeout(2 * STILL);
+  await ask.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect.poll(() => laptop.role(piece), SHOWN).toBe("waiting_to_start");
+  await ask.waitFor({ state: "detached", ...SHOWN });
+  const accept = page.getByRole("button", { name: "Accept", exact: true });
+  await expect.poll(() => accept.count(), SHOWN).toBe(0);
+  await expect
+    .poll(async () => {
+      const says = await laptop.standing(piece);
+      const words = await page.locator("main").innerText();
+      return words.includes(says);
+    }, STOOD)
+    .toBe(true);
+  // read before the close, which ends what the page is asking
+  const found = [...wrong];
+  await context.close();
+
   expect(found).toEqual([]);
 }, 150_000);
 

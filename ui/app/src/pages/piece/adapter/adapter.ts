@@ -15,11 +15,11 @@ import {
   written,
 } from "../../../shell/server/calls.ts";
 import { readFor } from "../../../shell/server/reader.ts";
+import { Rows } from "../../../shell/server/rows.ts";
 import type { NoPiece, PiecePort } from "../port.ts";
-import { actsOf, type Sent } from "./acts.ts";
+import { actsOf } from "./acts.ts";
 import { pieceFrom } from "./facts.ts";
 import { readPiece } from "./read.ts";
-import { asksOf, openedAt } from "./standing.ts";
 
 /** The facts of the page: its port, but for what it has of its being read again. */
 export type Facts = Omit<PiecePort, keyof Kept> | Omit<NoPiece, keyof Kept>;
@@ -34,25 +34,27 @@ export interface At {
  * Returns the facts of the page while nothing at all is read, and the calls that keep it right, all of them of
  * one reader. A refusal of the card alone, as of one that is not there, is a fact of the page, and is drawn as the
  * server wrote it; any other ends the reading, and the page keeps what it has. `send`, the page's one sender, sends
- * its acts: those that the piece takes as it stands, and `also` these. Once nobody is signed in `leave` is called,
- * with the organisation whose page it was, where that was ever known. The ask that the address names is looked for
- * until it is found not to wait for the reader: one that comes to wait for them later comes as any.
+ * its acts. Once nobody is signed in `leave` is called, with the organisation whose page it was, where that was ever
+ * known. The ask that the address names is looked for until it is found not to wait for the reader: one that comes to
+ * wait for them later comes as any. A yes is to what stood there as its reader was first shown it, which `Rows` keeps.
  */
 export function pieceOf(
   credentials: Credentials,
   { piece: key, ask: named }: At,
   send: Send,
   leave: (organisation: string | undefined) => void,
-  also: readonly Sent[] = [],
 ): { readonly first: Facts; readonly calls: Omit<Calls<Facts>, "another"> } {
   const { first, reader, calls } = readFor<Facts>(credentials, leave, (_org, frame) => frame);
   let name = named;
+  const rows = new Rows();
+  const acting = rows.telling(send);
   return {
     first,
     calls: {
       ...calls,
       whole: async () => {
         const { org, actor, frame } = reader();
+        const shown = rows.reading();
         // where the log stands is asked first, so that what is written while the rest is read is read again
         const place = await calls.place();
         if (isRefused(place)) {
@@ -72,19 +74,15 @@ export function pieceOf(
         if (isRefused(read)) {
           return { kind: "refused", refused: read };
         }
-        const waiting = asksOf(read);
-        const opened = openedAt(waiting, name);
+        const piece = pieceFrom(read, name);
+        const { asks, opened } = piece;
         name = opened?.ask;
-        const ask = opened ?? waiting[0];
-        const piece = pieceFrom(read, { asks: waiting[0], opened });
-        const page = { org, zone: frame.zone, ask };
+        const page = { org, zone: frame.zone, ask: opened ?? asks, shown };
         const comments = read.card.comments.map(({ comment }) => comment);
-        const facts = { ...frame, piece, comments, ...actsOf(credentials, page, read, send, also) };
+        const facts = { ...frame, piece, comments, ...actsOf(credentials, page, read, acting) };
         return { kind: "read", facts, place };
       },
-      looksAgain: () => {
-        // the page keeps nothing of what it read last
-      },
+      looksAgain: rows.looksAgain,
     },
   };
 }

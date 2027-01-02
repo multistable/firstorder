@@ -9,7 +9,7 @@ import type { ListedCard } from "firstorder/contracts/cards-page";
 import type { FeedItem } from "firstorder/contracts/feed";
 
 import { type Answers, CALLER, CARD, CREATED, IN_LINE, PEOPLE } from "./card.ts";
-import { answerOf, refusalOf } from "./envelope.ts";
+import { answerOf, stale, wrote } from "./envelope.ts";
 
 /** Returns a board as the server lists it, with what its spec says and whether the default board's word hides it. */
 export function boardOf(id: string, spec: BoardSpec, hidden = false): Board {
@@ -145,15 +145,6 @@ function besideOf(path: string, boards: readonly Board[]): object | undefined {
   return read === "why" ? { ...IN_LINE, since: { at: "2026-12-10T09:00:00Z" } } : undefined;
 }
 
-/** Returns the refusal of a command that expects another revision than its card's, as the server writes it. */
-function stale(revision: number, expected: string): object {
-  return refusalOf({
-    code: "stale",
-    class: "conflict",
-    message: `The card is at revision ${String(revision)}, and the command expected ${expected}. Read the card again, and send what is still wanted under a new key.`,
-  });
-}
-
 /** Returns a page of the feed: the lines that stand after the number given, and how the page ended. */
 function feedOf(lines: readonly FeedItem[], most: number, after: number): readonly object[] {
   const held = lines.slice(after, after + most);
@@ -166,7 +157,7 @@ function putAt({ ask, unreadable }: Waiting): number {
   return (ask ?? unreadable)?.line ?? 0;
 }
 
-/** Returns what answers the calls of Overview's adapter for such a reader: who they are; the three lists and the feed; a card by its id, with why it waits, and a board by its; and every command as done, but one that expects another revision than an ask's card is at. */
+/** Returns what answers the calls of Overview's adapter for such a reader: who they are; the three lists and the feed; a card by its id, with why it waits, and a board by its; and every command as done, in one line, but one that expects another revision than an ask's card is at. */
 export function working({
   caller = CALLER,
   boards = BOARDS,
@@ -215,6 +206,8 @@ export function working({
     if (at !== undefined && expected !== null && expected !== String(at)) {
       return stale(at, expected);
     }
-    return answerOf(resultOf(pathname, searchParams, id));
+    return to.startsWith("POST")
+      ? wrote((at ?? 0) + 1, [place], id)
+      : answerOf(resultOf(pathname, searchParams, id));
   };
 }

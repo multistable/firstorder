@@ -16,6 +16,8 @@ export interface PiecePort extends FramePort {
   readonly acts: Partial<Acts>;
   /** The ids of the comments on the piece, where they are known. By its own the page tells that a comment was written whose answer was lost. */
   readonly comments?: readonly string[];
+  /** What the piece is owed still, where that is known, by the places where the page takes it: `head` for the yes of one that is open and has none, and `ask` with the id of each open ask, whether the page draws that now or not. Until then what became of an act that was to give it stays said, where no answer came to that. */
+  readonly owed?: readonly string[];
 }
 
 /** The page's port where it has no piece to draw: it was not read yet, or the server refused it, as one that is not there. */
@@ -115,23 +117,26 @@ export type Turn =
   /** What ran it was lost, and it waits for another try. */
   | { readonly stands: "lost"; readonly at: string };
 
-/** What a piece asks of its reader. Its `ask` is the ask's id. */
+/** Whose an ask is to answer: a person's, or everyone's. */
+export type Whose = Person | "everyone";
+
+/** What the page has of every ask: its id, when it was put, and, of one that its reader may not answer, `whose` it is. The answers of that one are off, and it says so (DS-ATTN-001). Of one that is theirs alone, and that their role does not hold, it says nothing. */
+interface Put {
+  readonly ask: string;
+  readonly asked: string;
+  readonly whose?: Whose;
+}
+
+/** What a piece asks of its reader. */
 export type Asking =
   /** Their answer, which is one of the options. */
-  | {
+  | ({
       readonly kind: "question";
-      readonly ask: string;
-      readonly asked: string;
       readonly question: string;
       readonly options: readonly Option[];
-    }
+    } & Put)
   /** Their yes to its brief, for the reason given. */
-  | {
-      readonly kind: "brief";
-      readonly ask: string;
-      readonly asked: string;
-      readonly why: string;
-    };
+  | ({ readonly kind: "brief"; readonly why: string } & Put);
 
 /** That somebody paused a piece, and when. */
 export interface Pause {
@@ -217,7 +222,7 @@ export interface Check {
 export interface Acts {
   /** Answers the question by one of its options. */
   readonly answer: (option: string) => Done;
-  /** Accepts the brief as it stands. */
+  /** Accepts the brief, as its reader was first shown it: in the ask for that yes, or in the head, where nobody asks for it and the piece has none. */
   readonly accept: () => Done;
   /** Asks for the brief to be changed, in the reader's words. */
   readonly askForChanges: (words: string) => Done;

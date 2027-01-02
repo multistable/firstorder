@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The page of a piece as the built app draws it at its address in the pinned browser, for whoever is signed in: that
-// it is another reader's with nothing of the last, that it takes the focus from nothing as it is read again, and
-// that no word makes it wider than a phone. What its acts do stands in `client-bundle.test.ts`, by answers that are
+// it is another reader's with nothing of the last, that it takes the focus from nothing as it is read again, that
+// the press which names what a brief hides keeps it, and that no word makes it wider than a phone. What its acts do stands in `client-bundle.test.ts`, by answers that are
 // written there, and in `program.test.ts`, by the program's own. `pnpm --dir ui run screens` runs it.
 import { type Browser, open, ORIGIN, type Page, started } from "firstorder-ui-tools/browser";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -114,6 +114,33 @@ test("a brief that was unfolded leaves the focus alone as it is read again", asy
   await shut();
 
   expect([unfolded, after]).toEqual(["Keep the last number.", "Overview"]);
+  expect(wrong).toEqual([]);
+});
+
+/**
+ * The press that names what a brief hides keeps the focus, and the names fit a phone.
+ *
+ * Scenario: a piece asks for a yes to its brief, whose second paragraph hides three characters, and is opened in a
+ * window of 390 pixels. Its reader takes the press of the ask by the keyboard.
+ *
+ * Expected behavior:
+ * - the ask says that there are three, and the brief names them in their place;
+ * - the press has the focus still, and hides them now;
+ * - the page is as wide as its window.
+ */
+test("the press that names what a brief hides keeps the focus", async () => {
+  const card = { ...briefed("Keep\u200B\u2060\u200B the last number."), role: "waiting_for_yes" };
+  const asks = [ask("k-3", "acceptance", "It is small.")];
+  const { page, wrong, shut } = await opens(reading({ ...card, asks }, [CREATED]), 390);
+  await page.getByText("The brief holds 3 characters that do not show.").waitFor();
+  await page.getByRole("button", { name: "Show them", exact: true }).press("Enter");
+  await page.getByText("U+200B U+2060 U+200B", { exact: true }).waitFor();
+  const has = await focus(page);
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+  await shut();
+
+  expect(has).toBe("Hide them");
+  expect(wide).toBe(390);
   expect(wrong).toEqual([]);
 });
 

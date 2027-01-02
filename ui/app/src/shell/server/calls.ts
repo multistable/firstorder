@@ -361,8 +361,8 @@ export function revisionOf({ brief }: Pick<CardView, "brief">): number {
 /** The acts on a card that more than one page takes, each by the one command that they all send. */
 export interface CardActs {
   readonly answer: (ask: string, option: string) => Done;
-  /** Accepts the card's brief at a revision, as `revisionOf` says it. */
-  readonly accept: (brief_revision: number) => Done;
+  /** Accepts the card's brief at a revision, as `revisionOf` says it; and where the page says at which revision of the card its reader was `shown` that, the server refuses it once anything was written since. */
+  readonly accept: (brief_revision: number, shown?: { readonly expect?: number }) => Done;
   readonly takeOver: () => Done;
 }
 
@@ -371,8 +371,10 @@ export function actsOn(credentials: Credentials, to: To, send: Send): CardActs {
   return {
     answer: (ask, option) =>
       send("answer", to, { ask, option }, (at, sent) => cards.answer(credentials, at, sent)),
-    accept: (brief_revision) =>
-      send("accept", to, { brief_revision }, (at, sent) => cards.accept(credentials, at, sent)),
+    accept: (brief_revision, shown = {}) =>
+      send("accept", to, { brief_revision, ...shown }, (at) =>
+        cards.accept(credentials, { ...at, ...shown }, { brief_revision }),
+      ),
     takeOver: () => send("take", to, {}, (at, sent) => cards.take(credentials, at, sent)),
   };
 }

@@ -78,10 +78,11 @@ type About =
  * One that waits: what it is about, what it wants, how long it has waited, its question or its reason, then
  * a `Button` for each answer, or `null` where it takes none here. Where its answer was `refused`, that stands
  * beneath its question, whose answers are to be given still; of one that is `over`, which takes none of them
- * any more, it stands in the question's place (DS-KIT-003). Its wait is hatched where the server is `out` of
- * reach (DS-COND-001). One that a press brings in is `broughtIn`: its words take the focus as it comes, and
- * none of its answers does. One that the page was opened at, or that follows an ask which an answer of the
- * reader's took away, is given what `follows` that, and its words take the focus by it.
+ * any more, it stands in the question's place (DS-KIT-003). What its reader is `also` to know before they answer
+ * is a paragraph after its words. Its wait is hatched where the server is `out` of reach (DS-COND-001). One
+ * that a press brings in is `broughtIn`: its words take the focus as it comes, and none of its answers does.
+ * One that the page was opened at, or that follows an ask which an answer of the reader's took away, is given
+ * what `follows` that, and its words take the focus by it.
  */
 export function Ask({
   thing,
@@ -90,6 +91,7 @@ export function Ask({
   waited,
   out = false,
   says,
+  also,
   refused,
   over = false,
   broughtIn = false,
@@ -99,7 +101,8 @@ export function Ask({
   readonly wants: string;
   readonly waited: string;
   readonly out?: boolean;
-  readonly says: string;
+  readonly says: ReactNode;
+  readonly also?: ReactNode;
   readonly refused?: RefusalDrawn | undefined;
   readonly over?: boolean;
   readonly broughtIn?: boolean;
@@ -131,6 +134,7 @@ export function Ask({
           </Facts>
         </div>
         {over ? null : <Paragraph textStyle="s">{says}</Paragraph>}
+        {also === undefined ? null : <Paragraph textStyle="s">{also}</Paragraph>}
         {refused === undefined ? null : <RefusalLine refused={refused} />}
       </div>
       {children === null ? null : <div className="k-item-acts">{children}</div>}

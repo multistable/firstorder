@@ -187,10 +187,12 @@ test("every link, and every press drawn as one, is drawn as the signed boards dr
         <PieceKey>{piece}</PieceKey>
       </LinkTo>
     )),
-    <LinkPress key="fewer" text="open" onPress={press}>
-      Show fewer
-    </LinkPress>,
-    ...["more", "Checks", "Evidence", "and 3 more"].map((word) => (
+    ...["Show fewer", "Hide them"].map((word) => (
+      <LinkPress key={word} text="open" onPress={press}>
+        {word}
+      </LinkPress>
+    )),
+    ...["more", "Checks", "Evidence", "and 3 more", "Show them"].map((word) => (
       <LinkPress key={word} text="shut" onPress={press}>
         {word}
       </LinkPress>

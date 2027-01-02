@@ -66,11 +66,11 @@ test("each answer is its own call of the port, of its own ask", () => {
     ["postgres-revision-4", "accept"],
     ["workers-budget", "raise"],
     ["workers-budget", "take over"],
-    ["refunds-day", "answer"],
-    ["refunds-day", "answer"],
+    ["refunds-day", "By the day they settled"],
+    ["refunds-day", "By the day they were made"],
     ["currency-reply", "pass on"],
-    ["limits-pull-request", "answer"],
-    ["limits-pull-request", "answer"],
+    ["limits-pull-request", "Link it"],
+    ["limits-pull-request", "Not this piece"],
   ]);
   expect(acts.flatMap(({ changes }) => changes)).toEqual([]);
 });
@@ -241,4 +241,29 @@ test("out of reach, Try again is a press and no answer is", () => {
 
   expect(pressesOf(page)).toEqual(["Search⌘K", "Try again", "Show fewer"]);
   expect(tryAgain).toHaveBeenCalledTimes(1);
+});
+
+/**
+ * An ask that its reader has read again takes the focus, since the press that they took for it is gone.
+ *
+ * Scenario: the second ask of the ordinary day was refused, since its piece moved on, and the press that stands in the
+ * place of its answers is taken.
+ *
+ * Expected behavior:
+ * - the page is read again, for that ask;
+ * - the words of that ask take the focus, and no other's.
+ */
+test("an ask that is read again takes the focus", () => {
+  const refused = { message: "The card moved on.", code: "stale", class: "conflict" };
+  const at = "postgres-revision-4";
+  const refusal = new Map([[at, { act: "accept", of: undefined, refused }]]);
+  const readAgain = vi.fn<(at: string) => void>();
+  const { holding, changes } = told<Held, ActPlace>(AT_FIRST);
+  const port = { ...today, readAgain };
+  press(Body({ port, width: "desk", holding: { ...holding, refusal } }), "Read it again");
+  const [change] = changes;
+
+  expect(readAgain.mock.calls).toEqual([[at]]);
+  expect(change?.[1]).toBe(at);
+  expect(focused({ ...AT_FIRST, ...change?.[0] })).toEqual([false, true, false]);
 });

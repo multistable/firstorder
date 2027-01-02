@@ -7,10 +7,12 @@ import {
   atWork,
   brief,
   commentSent,
+  hiding,
   inLine,
   paused,
   question,
   takenOver,
+  unhidden,
   waiting,
 } from "./invented.ts";
 import { PiecePage } from "./piece.tsx";
@@ -53,6 +55,12 @@ export const states: readonly State[] = [
     draw: () => <PiecePage port={inLine} />,
   },
   { name: "piece/brief", board: "piece-26-brief", draw: () => <PiecePage port={brief} /> },
+  { name: "piece/hidden", board: "piece-46-hidden", draw: () => <PiecePage port={hiding} /> },
+  {
+    name: "piece/hidden-shown",
+    board: "piece-48-hidden-shown",
+    draw: () => <PiecePage port={hiding} holds={unhidden} />,
+  },
   { name: "piece/paused", board: "piece-30-paused", draw: () => <PiecePage port={paused} /> },
   {
     name: "piece/taken-over",

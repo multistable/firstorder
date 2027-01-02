@@ -6,9 +6,9 @@ import type { AlsoPausedView, CardView } from "firstorder/contracts/card-view";
 import type { FeedItem } from "firstorder/contracts/feed";
 import { afterEach, expect, test, vi } from "vitest";
 
-import type { Facts } from "../../src/pages/piece/adapter/adapter.ts";
-import type { Standing } from "../../src/pages/piece/port.ts";
-import type { Read } from "../../src/shell/server/again.ts";
+import type { Facts } from "../../../src/pages/piece/adapter/adapter.ts";
+import type { Standing } from "../../../src/pages/piece/port.ts";
+import type { Read } from "../../../src/shell/server/again.ts";
 import {
   ask,
   CALLER,
@@ -21,10 +21,10 @@ import {
   PEOPLE,
   reading,
   type Why,
-} from "../helpers/card.ts";
-import { refusalOf } from "../helpers/envelope.ts";
-import { opensPiece, read } from "../helpers/read.ts";
-import { serve } from "../helpers/serve.ts";
+} from "../../helpers/card.ts";
+import { refusalOf } from "../../helpers/envelope.ts";
+import { opensPiece, read } from "../../helpers/read.ts";
+import { serve } from "../../helpers/serve.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();

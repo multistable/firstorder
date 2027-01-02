@@ -39,6 +39,12 @@ const ASKED = [
 /** A piece in each state beside which an ask may stand open. */
 const BESIDE = [atWork, question, waiting, brief, paused, takenOver, held];
 
+/** Returns a piece that was opened at the ask of a board's, with what answers that beside its own acts. */
+function asking(ever: typeof question, board: typeof question): typeof question {
+  const piece = { ...ever.piece, opened: askOf(board.piece) };
+  return { ...ever, piece, acts: { ...board.acts, ...ever.acts } };
+}
+
 /**
  * The ask that the page was opened at is drawn as the signed board of its own state draws it, wherever the
  * piece stands, and its words take the focus.
@@ -55,8 +61,7 @@ test.for(ASKED)("the %s that the page was opened at takes the focus", ([, board,
   for (const width of ["desk", "phone"] as const) {
     const asks = partsAs(framed(board, width), "k-items");
     for (const ever of BESIDE) {
-      const piece = { ...ever.piece, opened: askOf(board.piece) };
-      const { port, calls } = recorded({ ...ever, now: board.now, piece });
+      const { port, calls } = recorded({ ...asking(ever, board), now: board.now });
       const page = Body({ port, width, holding: told<Held, ActPlace>(opening()).holding });
 
       expect(partsAs(framed(port, width), "k-items")).toEqual(asks);
@@ -84,7 +89,7 @@ test.for(ASKED)("the %s that the page was opened at takes the focus", ([, board,
 test.for(ASKED)("what the %s offers stands in the ask alone", ([, board]) => {
   for (const width of ["desk", "phone"] as const) {
     for (const ever of BESIDE) {
-      const port = { ...ever, piece: { ...ever.piece, opened: askOf(board.piece) } };
+      const port = asking(ever, board);
       const page = Body({ port, width, holding: still({ menu: true }) });
       const offers = partsAs(page, "k-item-acts")
         .flat()
@@ -132,12 +137,13 @@ function fresh(port: typeof question, holding = still()): string[] {
  * - while its ask is there the refusal stands in it;
  * - the other ask is drawn with its own words and its own answers, as on a page that was just opened; while the
  *   answer to the first is on its way its own are off, and say so;
- * - on the first page the refusal stands under the head then, by the name of the act, and on the second once the
+ * - on the first page the refusal stands under the head then, by the answer's own words, and on the second once the
  *   answer was refused.
  */
 test("a refusal moves under the head as its ask is gone, and is never said of the next", async () => {
   const [{ port, ends }, slow] = [late(), late()];
-  const another = { ...port, piece: { ...brief.piece, key: port.piece.key } };
+  const piece = { ...brief.piece, key: port.piece.key };
+  const another = { ...port, piece, acts: { ...port.acts, ...brief.acts } };
   const first = await open(port);
   await first.takes("By the day they settled");
   await ends();
@@ -148,7 +154,7 @@ test("a refusal moves under the head as its ask is gone, and is never said of th
   await second.give(another);
   const meanwhile = askIn(second.now());
   await slow.ends();
-  const sending = { at: "ask refunds-day", act: "answer" } as const;
+  const sending = { at: "ask refunds-day", act: "By the day they settled" } as const;
 
   expect(askIn(first.now())).toEqual(fresh(another));
   expect(meanwhile).toEqual(fresh(another, still({}, { sending })));
@@ -158,7 +164,7 @@ test("a refusal moves under the head as its ask is gone, and is never said of th
   expect(askIn(second.now())).toEqual(fresh(another));
   for (const { now } of [first, second]) {
     expect(partsAs(now(), "k-problem").flat()).toEqual(
-      expect.arrayContaining([`"${LATE.message}"`, '"act: answer"']),
+      expect.arrayContaining([`"${LATE.message}"`, '"act: By the day they settled"']),
     );
   }
 });
@@ -194,7 +200,7 @@ test("a refusal stands as the same ask is read again, until the next press", asy
 
   expect(refused).toContain(`"${LATE.message}"`);
   expect(again).toEqual(fresh(port));
-  expect(sending).toContain('"answer\u00A0· sending"');
+  expect(sending).toContain('"By the day they settled\u00A0· sending"');
   expect(askIn(now())).toEqual(sending);
   await ends();
   expect(askIn(now())).toEqual(refused);

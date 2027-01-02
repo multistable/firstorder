@@ -468,7 +468,8 @@ test.for(REFUSALS)(
  *
  * Expected behavior:
  * - the port is asked to read again, once, at that ask, and none of its acts is called;
- * - the page is told that the refusal at that ask goes, and nothing else of what it holds changes.
+ * - the page is told that the refusal at that ask goes, and that the ask's words, which come back, take the focus;
+ *   nothing else of what it holds changes.
  */
 test("Read it again reads the page again", () => {
   const reads = vi.fn<(at: string) => void>();
@@ -481,5 +482,6 @@ test("Read it again reads the page again", () => {
 
   expect(reads.mock.calls).toEqual([["ask refunds-day"]]);
   expect([...calls, ...taken]).toEqual([]);
-  expect(changes).toEqual([[{}, "ask refunds-day"]]);
+  const brought = { what: "again", follows: expect.any(Function) as unknown };
+  expect(changes).toEqual([[{ brought }, "ask refunds-day"]]);
 });
