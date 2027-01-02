@@ -16,7 +16,7 @@ use serde_json::json;
 use wire::Time;
 use wire::flow::AttemptToken;
 
-use crate::given::{Given, renewed};
+use crate::given::{Given, TOKEN, kept};
 use crate::play::{play, say};
 use crate::{Moment, Outside, Script, Waited};
 
@@ -33,19 +33,27 @@ pub struct Machine {
     pub server: String,
     /// The folder where the launcher left the attempt's files.
     pub given: PathBuf,
-    /// The folder of the turn's own, where a renewed token is kept. On a machine it is the same one.
-    pub own: PathBuf,
+    /// The file of the turn's own in which it keeps its attempt's token, where its launcher names one, as one does whose folder cannot be written. None where that folder can be, as on a machine: the turn then keeps it in the file that the launcher left.
+    pub own: Option<PathBuf>,
     /// The machine's clock, which can be set.
     pub now: fn() -> Time,
     /// Its clock that cannot be set, and that may stand still as the machine sleeps.
     pub ran: fn() -> Instant,
 }
 
-/// Plays the turn whose files `machine` names, writes what it says to `said`, and returns the status to exit with: 0 once the server was told how the turn ended, however that was; 1 where the turn could not begin; and that of the refusal where the server heard the turn no more, `away`'s where it did not answer.
+/// Plays the turn whose files `machine` names, its token put first in the file of its own where there is one, so that a command that it runs finds it there; writes what it says to `said`; and returns the status to exit with: 0 once the server was told how the turn ended, however that was; 1 where the turn could not begin; and that of the refusal where the server heard the turn no more, `away`'s where it did not answer.
 ///
 /// `words` are those after the role's own: the path of a script's file, or none for the script that the program carries.
 pub fn run(words: &[OsString], machine: &Machine, said: &mut dyn Write) -> ExitCode {
     let begun = Given::read(&machine.given).and_then(|given| {
+        if let Some(own) = &machine.own {
+            kept(own, given.token.as_str()).map_err(|error| {
+                format!(
+                    "The attempt's token could not be kept in `{}`: {error}.",
+                    own.display()
+                )
+            })?;
+        }
         let asked = requests()
             .map_err(|error| format!("The request to end cannot be listened for: {error}."))?;
         Ok((given, asked))
@@ -143,11 +151,13 @@ impl Outside for OnMachine<'_> {
 
     fn calling_with(&self, token: &AttemptToken) -> Http {
         let token = token.as_str().to_owned();
-        let server = Server::given(&self.machine.server, token, "the attempt's launcher");
+        let launcher = "the attempt's launcher";
+        let server = Server::given((&self.machine.server, launcher), (token, launcher));
         Http::new(server, CALL)
     }
 
     fn keep(&self, token: &AttemptToken) -> io::Result<()> {
-        renewed(&self.machine.own, token.as_str())
+        let left = self.machine.given.join(TOKEN);
+        kept(self.machine.own.as_ref().unwrap_or(&left), token.as_str())
     }
 }

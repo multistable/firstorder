@@ -1,0 +1,289 @@
+{
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Answered",
+      "description": "The command did what was asked."
+    },
+    {
+      "$ref": "#/$defs/Refused",
+      "description": "The command did not."
+    }
+  ],
+  "description": "What a command answers.",
+  "title": "Envelope",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Answered": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always true: the command did what was asked.",
+          "const": true
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that ran."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it took none."
+        },
+        "result": {
+          "$ref": "#/$defs/Guards",
+          "description": "What it answers."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "result",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did what was asked.",
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "Guards": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Time",
+          "description": "When it looked, by the clock of the machine that ran it."
+        },
+        "repositories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RepositoryGuards"
+          },
+          "description": "Each repository, in the order asked. One that was not read keeps no other from being told."
+        }
+      },
+      "required": [
+        "at",
+        "repositories"
+      ],
+      "description": "What guards each repository that was asked of: the result where one of them was read at least, and the `details` of the refusal where none was."
+    },
+    "Time": {
+      "type": "string",
+      "description": "An instant, written in RFC 3339 and in UTC.",
+      "format": "date-time"
+    },
+    "RepositoryGuards": {
+      "type": "object",
+      "properties": {
+        "repository": {
+          "$ref": "#/$defs/RepositoryName",
+          "description": "The repository, as it was asked of."
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GuardLine"
+          },
+          "description": "What was found, a line for each thing, one at least: those of its default branch, and then those of its workflows."
+        }
+      },
+      "required": [
+        "repository",
+        "lines"
+      ],
+      "description": "What guards one repository."
+    },
+    "RepositoryName": {
+      "type": "string",
+      "description": "A repository, as `owner/name`: two parts, neither empty, with no space and no other `/`.",
+      "pattern": "^[^/\\u0009\\u000a\\u000b\\u000c\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+/[^/\\u0009\\u000a\\u000b\\u000c\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+$"
+    },
+    "GuardLine": {
+      "type": "object",
+      "properties": {
+        "level": {
+          "$ref": "#/$defs/LineLevel",
+          "description": "How it stands."
+        },
+        "says": {
+          "type": "string",
+          "description": "What was found, in words."
+        },
+        "mend": {
+          "type": "string",
+          "description": "What to change where something is to be changed, or what to look at by hand where it is not known, in words. Absent where there is neither."
+        }
+      },
+      "required": [
+        "level",
+        "says"
+      ],
+      "description": "One thing that was found of a repository's guards."
+    },
+    "LineLevel": {
+      "description": "How a thing that was looked at stands, as `doctor` and `dev guards` each say it, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `ok`: It is as it should be. `warn`: It works, and somebody should look at it. `fail`: It is at fault. `not_known`: What decides it could not be read, or was not judged, which is no sign that all is well.",
+      "type": "string",
+      "examples": [
+        "ok",
+        "warn",
+        "fail",
+        "not_known"
+      ],
+      "x-known-values": {
+        "ok": "It is as it should be.",
+        "warn": "It works, and somebody should look at it.",
+        "fail": "It is at fault.",
+        "not_known": "What decides it could not be read, or was not judged, which is no sign that all is well."
+      }
+    },
+    "NextAction": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "The command line. It runs as written or, with `params`, once each placeholder is filled."
+        },
+        "description": {
+          "type": "string",
+          "description": "What running it does, in one sentence."
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Param"
+          },
+          "description": "What each placeholder of the command takes, by its name."
+        }
+      },
+      "required": [
+        "command",
+        "description"
+      ],
+      "description": "A command that can be run next."
+    },
+    "Param": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/Scalar",
+          "description": "The value to give, known from this answer."
+        },
+        "default": {
+          "$ref": "#/$defs/Scalar",
+          "description": "What leaving it out means."
+        },
+        "enum": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The only values that it takes."
+        },
+        "description": {
+          "type": "string",
+          "description": "What it means in the command."
+        }
+      },
+      "description": "What one placeholder of a command takes."
+    },
+    "Scalar": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "int64",
+          "description": "A whole number."
+        },
+        {
+          "type": "string",
+          "description": "A text."
+        }
+      ],
+      "description": "A value that is written as one word of a command line."
+    },
+    "Refused": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always false: the command did not do what was asked.",
+          "const": false
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that was asked for, as far as it was understood."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it never ran."
+        },
+        "error": {
+          "$ref": "#/$defs/Refusal"
+        },
+        "fix": {
+          "type": "string",
+          "description": "What to do about it. It never says the message again."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "error",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did not do what was asked.",
+      "not": {
+        "required": [
+          "result"
+        ]
+      }
+    },
+    "Refusal": {
+      "$ref": "refusal.json",
+      "if": {
+        "properties": {
+          "details": {
+            "required": [
+              "repositories"
+            ]
+          }
+        },
+        "required": [
+          "details"
+        ]
+      },
+      "then": {
+        "properties": {
+          "details": {
+            "$ref": "#/$defs/Guards"
+          }
+        },
+        "required": [
+          "details"
+        ]
+      }
+    },
+    "Code": {
+      "$ref": "refusal.json#/$defs/Code"
+    },
+    "Class": {
+      "$ref": "refusal.json#/$defs/Class"
+    }
+  }
+}

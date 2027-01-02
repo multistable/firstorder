@@ -212,3 +212,29 @@ test("where a piece stands is drawn as the signed boards draw it", () => {
     onPage(lines.map(({ markup }) => `<nav aria-label="Where it stands">${markup}</nav>`)),
   );
 });
+
+/** What holds the same piece, where its plan alone has an address. */
+const PLAN_LINKED = IN_A_PLAN.map(({ name, href }, at) => (at === 0 ? { name } : { name, href }));
+
+/**
+ * What holds a piece and has no page to lead to stands by its name.
+ *
+ * Scenario: where a piece of a plan stands is drawn with the plan's address alone.
+ *
+ * Expected behavior:
+ * - the line is as it is with both addresses, but that the project's name is no link.
+ */
+test("what holds a piece and has no address is drawn by its name, with no link", () => {
+  const [project, plan] = IN_A_PLAN.map(({ name, href }) => ({
+    name,
+    link: `<a class="k-link" href="${href}">${name}</a>`,
+  }));
+
+  const linked = written(<Where within={IN_A_PLAN} piece="PLT-28" />);
+  const drawn = written(<Where within={PLAN_LINKED} piece="PLT-28" />);
+
+  expect(linked).toContain(plan?.link);
+  expect(drawn).toBe(linked.replace(String(project?.link), String(project?.name)));
+  expect(drawn).toContain(plan?.link);
+  expect([...drawn.matchAll(/<a /gu)]).toHaveLength(1);
+});

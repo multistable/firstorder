@@ -18,6 +18,7 @@ use wire::log::{Entry, Event};
 use wire::policy::PAUSED;
 
 use crate::card::{Ask, Card, Check, Closed, Comment, Decision, Settled, Settling, Standing, Stop};
+use crate::decide::holding;
 use crate::given::MayRead;
 use crate::moves::awaits_yes;
 
@@ -343,6 +344,7 @@ fn fold_check(card: &mut Card, set: &CheckSet, entry: &Entry) {
 /// Returns the comment that `added`, the payload of `entry`, writes, as first written.
 fn comment(added: &CommentAdded, entry: &Entry) -> Comment {
     Comment {
+        line: entry.seq,
         author: entry.actor,
         via: entry.via.clone(),
         at: entry.at,
@@ -350,6 +352,7 @@ fn comment(added: &CommentAdded, entry: &Entry) -> Comment {
         to: added.to.clone(),
         private: added.private,
         held_for: added.held_for.clone(),
+        passes: added.passes,
         body: added.body.clone(),
         revision: NonZeroU32::MIN,
         standing: Standing::Stands,
@@ -377,29 +380,43 @@ fn settle(card: &mut Card, id: AskId, entry: &Entry, how: Settling) {
     }
 }
 
-/// Settles each open ask of `kind` on `card` by the act that `entry` is, which it asked for, whomever it is for: answered, by the line's actor, at its time, with no option and no words. One that is settled already stays as it is. An answer or a withdrawal that a log holds after the act stands in the act's place, since [`settle`] takes a settled ask too.
+/// Returns how an ask is settled by the act that `entry` is, which it asked for: answered, by the line's actor, at its time, with no option and no words.
+fn by_its_act(entry: &Entry) -> Settled {
+    Settled {
+        by: entry.actor,
+        at: entry.at,
+        how: Settling::Answered {
+            option: None,
+            words: None,
+        },
+    }
+}
+
+/// Settles each open ask of `kind` on `card` by the act that `entry` is, whomever it is for. One that is settled already stays as it is. An answer or a withdrawal that a log holds after the act stands in the act's place, since [`settle`] takes a settled ask too.
 fn settle_by_act(card: &mut Card, kind: AskKind, entry: &Entry) {
     let kind = Open::Known(kind);
     for ask in card.asks.values_mut() {
         if ask.settled.is_none() && ask.put.kind == kind {
-            ask.settled = Some(Settled {
-                by: entry.actor,
-                at: entry.at,
-                how: Settling::Answered {
-                    option: None,
-                    words: None,
-                },
-            });
+            ask.settled = Some(by_its_act(entry));
         }
+    }
+}
+
+/// Folds a comment of `card`; and, where it passes a held one on, settles the ask that holds that one, where it still waits, as its act.
+fn fold_comment(card: &mut Card, added: &CommentAdded, entry: &Entry) {
+    card.comments.insert(added.comment, comment(added, entry));
+    if let Some(passed) = added.passes
+        && let Some(ask) = card.asks.get_mut(&holding(passed))
+        && ask.holds_a_comment()
+    {
+        ask.settled = Some(by_its_act(entry));
     }
 }
 
 /// Folds a comment's or an ask's line.
 fn fold_words(card: &mut Card, entry: &Entry) {
     match &entry.event {
-        Event::CommentAdded(added) => {
-            card.comments.insert(added.comment, comment(added, entry));
-        }
+        Event::CommentAdded(added) => fold_comment(card, added, entry),
         Event::CommentEdited(edited) => {
             if let Some(comment) = card.comments.get_mut(&edited.comment) {
                 comment.body.clone_from(&edited.body);

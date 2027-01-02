@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Each set that may grow, as every contract publishes it: open, saying what is done with a value that it does not know, and each set that is published closed named as closed; and a line that `serve`, `up` or `smoke` says, whose contract keeps a case that it does not know.
+//! Each set that may grow, as every contract publishes it: open, saying what is done with a value that it does not know, and each set that is published closed named as closed; and a line that `serve`, `up`, `smoke` or `pool run` says, whose contract keeps a case that it does not know.
 
 use firstorder_wire::board::Role;
 use firstorder_wire::{Code, OpenAt, Sample, Saying, Time, Walked, generated};
@@ -19,11 +19,13 @@ const CLOSED: &[(&str, &[&str])] = &[
         "contracts/dev-read.json",
         &["Envelope", "ForgeAnswer", "PullFound", "Account"],
     ),
+    ("contracts/dev-guards.json", &["Envelope"]),
     ("contracts/policy-check.json", &["Envelope"]),
     ("contracts/receipt.json", &["Receipt"]),
     ("contracts/serve.json", &["Envelope"]),
     ("contracts/up.json", &["Envelope"]),
     ("contracts/smoke.json", &["Envelope"]),
+    ("contracts/pool-run.json", &["Envelope"]),
     ("contracts/doctor.json", &["Envelope"]),
     ("contracts/card-view.json", &["Envelope"]),
     ("contracts/card-why.json", &["Envelope"]),
@@ -107,13 +109,14 @@ fn own(said: &str) -> &str {
 }
 
 /// How many sets that may grow each contract tells, in the order in which the crate writes them.
-const OPEN: [(&str, usize); 52] = [
+const OPEN: [(&str, usize); 54] = [
     ("contracts/describe.json", 4),
     ("contracts/listing.json", 0),
     ("contracts/skill-show.json", 0),
     ("contracts/skill-install.json", 0),
     ("contracts/dev-cases.json", 0),
     ("contracts/dev-read.json", 1),
+    ("contracts/dev-guards.json", 1),
     ("contracts/events.json", 26),
     ("contracts/commands.json", 11),
     ("contracts/policy-check.json", 3),
@@ -122,6 +125,7 @@ const OPEN: [(&str, usize); 52] = [
     ("contracts/serve-sayings.json", 2),
     ("contracts/up.json", 0),
     ("contracts/smoke.json", 1),
+    ("contracts/pool-run.json", 1),
     ("contracts/doctor.json", 1),
     ("contracts/ready.json", 0),
     ("contracts/card-view.json", 20),
@@ -404,6 +408,37 @@ fn a_step_that_smoke_says_names_the_line_that_shows_it() {
     assert!(admits(&case, &fields));
     for name in ["step", "seq", "after_ms"] {
         let mut without = fields.clone();
+        without.as_object_mut().unwrap().remove(name);
+        assert!(!admits(&case, &without), "{name}");
+    }
+}
+
+/// The line by which `pool run` says that it registered names the pool, where its attempts are started and the runner, so that two runners of one pool are told apart by their lines alone.
+///
+/// Scenario: the sample line of a runner that registered is written; the definition that the contract names for the case is then given the line's fields, and those fields with each one left out in turn.
+///
+/// Expected behavior:
+/// - it is written with the organisation `acme`, the pool `default`, the namespace and the runner's id beside `"said":"registered"`, and the contract admits it;
+/// - the definition admits the four fields, and refuses them with any one left out.
+#[test]
+fn a_runner_that_registered_says_for_which_pool_and_by_which_id() {
+    let root = schema(SERVE_SAYINGS);
+    let case = definition(&root, "Saying.registered");
+    let mut line = serde_json::to_value(Saying::samples().last()).unwrap();
+
+    assert!(admits(&root, &line), "{line}");
+    let fields = line.as_object_mut().unwrap();
+    assert_eq!(fields.shift_remove("said"), Some(json!("registered")));
+    let named = json!({
+        "organisation": "acme",
+        "pool": "default",
+        "namespace": "acme-default-sessions",
+        "runner": "7f9c2b1e-4a53-4d0e-9c1b-2f6a8d3e5b70",
+    });
+    assert_eq!(line, named);
+    assert!(admits(&case, &named));
+    for name in ["organisation", "pool", "namespace", "runner"] {
+        let mut without = named.clone();
         without.as_object_mut().unwrap().remove(name);
         assert!(!admits(&case, &without), "{name}");
     }

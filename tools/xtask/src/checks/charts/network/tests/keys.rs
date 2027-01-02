@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The files of the two parts' keys, and of the secret of the forge's app, in the chart's rendered copies, held to what the program reads: the flag that names each, the volume that gives it, its rights, and that no other workload is given one.
+//! The files of the two parts' keys, and of the secret of the forge's app, in the chart's rendered copies, held to what the program reads: the flag that names each, the volume that gives it, its rights, and that no other workload is given one. And the file of a pool's token, in those of the pool's chart.
 
 use serde_json::Value;
 
@@ -15,6 +15,18 @@ const SECRET: &str = "Self::Nothing if owner == ROOT => 0o";
 
 /// What stands there before those that it bars over a file of what is public, such as a public half.
 const PUBLIC: &str = "Self::Read => 0o";
+
+/// The rendered copies of the pool's chart whose values give its runner a pool token, by name.
+const POOLS: [(&str, &str); 2] = [
+    (
+        "example.yaml",
+        include_str!("../../../../../../../charts/firstorder-pool/ci/rendered/example.yaml"),
+    ),
+    (
+        "yaml-words.yaml",
+        include_str!("../../../../../../../charts/firstorder-pool/ci/rendered/yaml-words.yaml"),
+    ),
+];
 
 /// Each flag that names the file of a key, or of a secret: the part that takes it, the flag, which of the two texts above stands before the rights that others may not have, and the rendered copies in which the part is passed it.
 const KEYS: [(&str, &str, &str, &[&str]); 4] = [
@@ -202,4 +214,36 @@ fn each_part_alone_is_given_its_keys_with_rights_that_the_program_takes() {
         }
         assert_eq!(passing, told, "the rendered copies that pass `{flag}`");
     }
+}
+
+/// The runner of a pool is told its pool's token by a file that the chart mounts with rights by which the program reads it, and would read no file with the rights that a cluster gives one by default.
+///
+/// Scenario: the rights that the host's `private.rs` bars others from having over a file of root's that holds a secret, and the one workload of each rendered copy of the pool's chart whose values give a pool token.
+///
+/// Expected behavior:
+/// - what `--pool-token` names is a file that a volume of the pod gives, of one key of a Secret;
+/// - the file has none of the rights that `private.rs` bars, and its group reads it, which the pod names as `fsGroup`;
+/// - a file with the cluster's own default has one of them.
+#[test]
+fn a_pools_runner_is_given_its_token_with_rights_that_the_program_takes() {
+    let barred = barred(SECRET).expect("`private.rs` bars nothing over a file of root's");
+
+    for (name, copy) in POOLS {
+        let pods = pods(copy).unwrap_or_else(|| panic!("`{name}` does not read as YAML"));
+        let [runner] = pods.as_slice() else {
+            panic!("`{name}` holds {} workloads, and not one", pods.len());
+        };
+        let file = passed(runner, "--pool-token").and_then(|path| file(runner, path));
+        let file =
+            file.unwrap_or_else(|| panic!("`{name}`: no volume gives what `--pool-token` names"));
+        let mode = file.mode.unwrap_or_default();
+        assert_eq!(
+            (mode & barred, mode & GROUP_READS),
+            (0, GROUP_READS),
+            "`{name}`: the file of the pool's token has the rights {mode:04o}, and others may not have {barred:04o}"
+        );
+        let group = runner.pointer("/securityContext/fsGroup");
+        assert!(group.is_some(), "`{name}`: the runner names no `fsGroup`");
+    }
+    assert_ne!(DEFAULT_MODE & barred, 0);
 }

@@ -7,7 +7,7 @@ use access_application::ConsentOutcome;
 use access_ports::suite::actor;
 use board_ports::ArrivalKind;
 use flow_application::{EffectKey, EngineParts, Performed, perform};
-use flow_processes::{Calls, HandedOut, Rotation, beat};
+use flow_processes::{HandedOut, Memory};
 use landing_application::testing::{found, pull};
 use landing_application::{AppExchange, Failed, ForgeCode, InstallationId, Unowned};
 use serde_json::json;
@@ -20,7 +20,7 @@ use wire::log::{Entry, Event};
 use super::super::effects::{FAR, linked, scripted};
 use super::super::organisations::Outside;
 use super::super::stalled::Stop;
-use super::super::{Both, at, back, each};
+use super::super::{Both, at, beats_through, each};
 use super::{Stands, exchanging, theirs};
 use crate::by_hand::told;
 use crate::policy::policy;
@@ -291,21 +291,16 @@ async fn a_consent_is_bound_while_the_forge_rests() {
     };
     both.written(6, &[linked(made, 1)]).await;
 
-    let mut calls = Calls::default();
-    let (mine, rotation) = (&mut None, &mut Rotation::default());
+    let mut memory = Memory::default();
     let first = both.engine(10, &outside);
-    let beating = Box::pin(beat(&first, mine, &mut calls, rotation));
-    drop(beating.await.unwrap());
-    back(&mut calls).await;
-    let mut resting = vec![calls.rest()];
+    drop(beats_through(&first, &mut memory).await.0.unwrap());
+    let mut resting = vec![memory.rest()];
     let consent = both.brings(55, 1, 42).await;
     let mut stands = Vec::new();
     for seconds in [60, 110] {
         let engine = both.engine(seconds, &outside);
-        let beating = Box::pin(beat(&engine, mine, &mut calls, rotation));
-        drop(beating.await.unwrap());
-        back(&mut calls).await;
-        resting.push(calls.rest());
+        drop(beats_through(&engine, &mut memory).await.0.unwrap());
+        resting.push(memory.rest());
         stands.push(both.stands(consent, 42).await);
     }
     let bound = Stands::bound(&both.organisation, 110);
@@ -360,13 +355,11 @@ async fn a_binding_that_the_forge_fails_begins_no_rest() {
         both.brings(5, n, n.into()).await;
     }
 
-    let mut calls = Calls::default();
-    let (mine, rotation) = (&mut None, &mut Rotation::default());
+    let mut memory = Memory::default();
     let engine = both.engine(10, &outside);
-    let beating = Box::pin(beat(&engine, mine, &mut calls, rotation));
-    drop(beating.await.unwrap());
-    let bindings = back(&mut calls).await.into_iter();
-    let rests: Vec<_> = bindings.map(|tried| tried.rest).collect();
+    let (beaten, bindings) = beats_through(&engine, &mut memory).await;
+    drop(beaten.unwrap());
+    let rests: Vec<_> = bindings.into_iter().map(|tried| tried.rest).collect();
     let asked = outside.asked();
     both.within("beta");
     both.keep(&policy()).await;
@@ -375,8 +368,7 @@ async fn a_binding_that_the_forge_fails_begins_no_rest() {
     };
     both.written(13, &[linked(made, 1)]).await;
     let engine = both.engine(15, &outside);
-    let beaten = Box::pin(beat(&engine, mine, &mut calls, rotation)).await;
-    back(&mut calls).await;
+    let (beaten, _) = beats_through(&engine, &mut memory).await;
     let beta = both.organisation.clone();
     both.remove().await;
 

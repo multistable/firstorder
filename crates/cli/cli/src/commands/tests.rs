@@ -4,7 +4,7 @@
 use serde_json::{Map, Value, json};
 use wire::{Code, Refusal};
 
-use super::{COMMANDS, Command, DEV_CASES, DEV_READ, DEV_REPLAY, SERVE};
+use super::{COMMANDS, Command, DEV_CASES, DEV_READ, DEV_REPLAY, SERVE, several};
 use crate::card::marks::link::CARD_LINK;
 use crate::card::show::CARD_SHOW;
 use crate::card::{linking, moving, show};
@@ -39,7 +39,7 @@ fn unsaid(command: &Command) -> Vec<&'static str> {
     };
     if !places
         .iter()
-        .all(|place| named(place.what) || named(&format!("{}s", place.what)))
+        .all(|place| named(place.what) || named(&several(place.what)))
     {
         faults.push("it does not name a word by place by what it names");
     }
@@ -121,7 +121,7 @@ fn a_planted_sentence_of_what_a_command_takes_is_refused() {
 fn shared(form: &Form) -> Vec<String> {
     let mut names = match form.places {
         Places::These(places) => places.iter().map(|place| place.name.to_owned()).collect(),
-        Places::OneOrMore(place) => vec![format!("{}s", place.name)],
+        Places::OneOrMore(place) => vec![several(place.name)],
         Places::Command(place, _) => vec![place.name.to_owned()],
     };
     names.extend(form.either.map(|either| either.name.to_owned()));

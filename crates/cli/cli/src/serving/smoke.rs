@@ -18,7 +18,7 @@ use wire::flow::{AttemptNumber, TurnNumber};
 use wire::object::Id;
 use wire::{Code, Effect, Envelope, Level, NextAction, Saying, Smoke, Unfinished};
 
-use crate::answers::{Answer, Program, misread};
+use crate::answers::{Answer, Program};
 use crate::card::close::CARD_CLOSE;
 use crate::card::marks::TAG;
 use crate::card::{Unsent, refusing};
@@ -56,7 +56,7 @@ pub(crate) const SMOKE: Command = Command {
 };
 
 /// A pool's id, as a word of a line, written as a tag's is.
-const POOL: Written = Written {
+pub(crate) const POOL: Written = Written {
     how: TAG.how,
     reads: |word| word.parse::<Id>().is_ok(),
     found: None,
@@ -183,8 +183,7 @@ fn answer(
     let mut args = SMOKE.args(given);
     let ready = match ready(program, given) {
         Ok(ready) => ready,
-        Err(Unsent::Unread(unread)) => return misread(&SMOKE, &unread),
-        Err(Unsent::Refused(refused)) => return refused.envelope(&SMOKE, args, None),
+        Err(unsent) => return unsent.envelope(program, &SMOKE, given),
     };
     let card = ready.commands.create.id;
     let drive = Drive {

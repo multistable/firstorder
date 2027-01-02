@@ -35,6 +35,10 @@ mod org {
 }
 mod permission;
 mod policy;
+/// The command that runs a pool's runner (of a pool), whose leaf's file stands in `src/pool/`.
+mod pool {
+    pub(crate) mod run;
+}
 mod read;
 mod refused;
 mod replay;
@@ -76,6 +80,8 @@ pub use org::operate::{
     Asked, Automating, FirstToken, Granted, Inviting, KeptWith, Operate, Uncreated,
 };
 pub use policy::Judgements;
+pub use pool::run::{POOL_RUN, RunPool, Running};
+pub use read::guards::DevGuards;
 pub use read::{DevRead, FORGE_TOKEN_VARIABLE};
 pub use refused::Refused;
 pub use replay::DevReplay;

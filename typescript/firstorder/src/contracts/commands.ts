@@ -177,7 +177,7 @@ export type FileId = string;
 export type AskId = string;
 
 /**
- * What sort of question an ask is, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked. `held`: Whether to pass on an agent's words, a comment that is held for the card's engineer: its question is that comment's words, and its id the comment's id. The board alone puts one, with the comment, and no answer settles it: the engineer who does not pass the words on withdraws it, with a reason.
+ * What sort of question an ask is, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked. `held`: Whether to pass on an agent's words, a comment that is held for the card's engineer: its question is that comment's words, and its id the comment's id. The board alone puts one, with the comment, and no answer settles it: the first comment that passes the words on does, and so does its withdrawal, with the reason that they are not passed on.
  */
 export type AskKind = string;
 
@@ -633,6 +633,32 @@ export interface WithdrawComment {
    * The comment.
    */
   comment: CommentId;
+}
+
+/**
+ * What `pass` takes: an agent's held words, sent on by a comment of the caller's own.
+ */
+export interface Pass {
+  /**
+   * The new comment's id, which the caller makes.
+   */
+  comment: CommentId;
+  /**
+   * The held comment whose words it passes on.
+   */
+  passes: CommentId;
+  /**
+   * The words that are sent on: those of the held comment, or those that the caller puts in their place.
+   */
+  body: string;
+  /**
+   * Whom the new comment is for. Absent where it is for whom the agent meant the words.
+   */
+  to?: Addressee;
+  /**
+   * Whether the new comment is private. Absent where it is as the agent sent the words: private where they were, but for everyone, for whom no words are.
+   */
+  private?: boolean;
 }
 
 /**

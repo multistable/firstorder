@@ -6,7 +6,7 @@ use wire::board::{BoardId, CardFilter, CardType, CardsPage, Role, Seq, TagId};
 use wire::endpoints::holder;
 use wire::{Effect, Envelope, Level};
 
-use crate::answers::{Answer, Program, ended, misread};
+use crate::answers::{Answer, Program, ended};
 use crate::card::{OWNER, Unsent, id_of, marks, refusing, roles};
 use crate::commands::Command;
 use crate::words::{AFTER, Choice, Flag, Form, Given, LIMIT, Places, Written, after_of, limit_of};
@@ -76,10 +76,7 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<CardsPage>>
         limit,
     } = match asked(given) {
         Ok(asked) => asked,
-        Err(Unsent::Unread(unread)) => return misread(&CARD_LIST, &unread),
-        Err(Unsent::Refused(refused)) => {
-            return refused.envelope(&CARD_LIST, CARD_LIST.args(given), None);
-        }
+        Err(unsent) => return unsent.envelope(program, &CARD_LIST, given),
     };
     let page = Client::new(program.transport).cards(&filter, after, limit);
     ended(&CARD_LIST, given, page, |page| {

@@ -25,7 +25,8 @@ identity:
   workload: {}
 
 # The key that the pool's runner checks each work order's signature against, from a ConfigMap that
-# exists, since it is no secret. None of this name exists until a deployment makes it.
+# exists, since it is no secret: the public half of the key that the control plane's engine signs
+# with, in PEM. None of this name exists until a deployment makes it.
 orderKey:
   configMap: firstorder-order-key
   key: order-key
@@ -40,8 +41,8 @@ runner:
   tolerations: []
   nodeSelector: {}
 
-# The namespace in which the pool's sessions are to run, which the chart makes, and what the Job of
-# one may be: the cluster refuses any other there.
+# The namespace in which the pool's sessions run, which the chart makes, and what the Job of one may
+# be: the cluster refuses any other there.
 sessions:
   # Its name: not that of the release's own namespace, and no other pool's of the cluster. An upgrade
   # under another name removes the old namespace, with every session there.

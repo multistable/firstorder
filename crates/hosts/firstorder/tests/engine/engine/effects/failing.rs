@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use board_ports::Store as _;
 use flow_application::{EffectKey, Failure, KeptEffect};
-use flow_processes::{Calls, FailedTry, Rotation, Tried, beat};
+use flow_processes::{FailedTry, Memory, Tried};
 use landing_application::testing::{found, pull};
 use pg::Timeouts;
 use wire::Open;
@@ -16,7 +16,7 @@ use wire::landing::{ForgeFailure, PullState};
 use wire::log::Event;
 
 use super::super::advance::accepted;
-use super::super::{Both, at, back};
+use super::super::{Both, at, beats_through};
 use super::{Held, again, card_of, linked, scripted};
 
 impl Both {
@@ -71,13 +71,13 @@ async fn eight_effects_that_no_try_can_begin_hold_back_no_other_past_the_second_
         .unwrap();
     let forge = scripted(vec![(9, Ok(found(9, PullState::Open)))]);
 
-    let (mut mine, mut calls, mut rotation) = (Some(lease), Calls::default(), Rotation::default());
+    let mut memory = Memory::holding(lease);
     let mut beats = Vec::new();
     for seconds in [10, 11] {
         let engine = both.engine(seconds, &forge);
-        let beaten = beat(&engine, &mut mine, &mut calls, &mut rotation).await;
+        let (beaten, came) = beats_through(&engine, &mut memory).await;
         beaten.unwrap();
-        beats.push(back(&mut calls).await);
+        beats.push(came);
     }
     let put_off = both.owed(20).await;
     both.remove().await;
@@ -232,10 +232,8 @@ async fn a_head_busy_as_the_line_is_to_be_written_puts_the_effect_off_without_a_
     let unsettled = both.tries(3_700, effect, &failing).await.0;
     let after_the_try = both.owing().await;
     let engine = both.engine(4_800, &answers);
-    let (mut calls, rotation) = (Calls::default(), &mut Rotation::default());
-    let beaten = beat(&engine, &mut None, &mut calls, rotation).await;
+    let (beaten, came) = beats_through(&engine, &mut Memory::default()).await;
     beaten.unwrap();
-    let came = back(&mut calls).await;
     let (after_the_beat, asked) = (both.owing().await, answers.asked().len());
     let untold = both.told(made).await;
     both.board(3_690).finish(held).await.unwrap();

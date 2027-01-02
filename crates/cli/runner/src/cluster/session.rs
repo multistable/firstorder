@@ -31,6 +31,9 @@ const SCRATCH: &str = "scratch";
 /// The folder that the session may write. A cluster makes it open to every user of its pod, so it asks for no group.
 const SCRATCH_FOLDER: &str = "/work";
 
+/// The file of the session's own in which it keeps its token, renewed, and where a command that it runs finds it: the files of its Secret cannot be written.
+const TOKEN_FILE: &str = "/work/token";
+
 /// The folder that holds a folder for each Secret of the session's kind, by the Secret's name.
 const SECRETS_FOLDER: &str = "/run/secrets";
 
@@ -156,6 +159,7 @@ impl JobSession<'_> {
             (client::URL_VARIABLE, self.sessions.program.clone()),
             (ORDER_KEY_VARIABLE, self.sessions.order_key.clone()),
             (ATTEMPT_VARIABLE, named),
+            (client::TOKEN_FILE_VARIABLE, TOKEN_FILE.to_owned()),
         ];
         let limits = [
             ("cpu", &given.cpu),

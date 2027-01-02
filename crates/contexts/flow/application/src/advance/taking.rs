@@ -17,6 +17,7 @@ use wire::flow::{Arrived, AttemptArrival, AttemptClaimed, AttemptRef, AttemptSta
 
 use super::stepping::{moved, told as line_told};
 use super::{Dropped, Locked, consent, delivery, free, judged, locked, situation};
+use crate::engine::fenced;
 use crate::{EngineParts, Failure};
 
 /// What one taking did.
@@ -143,10 +144,8 @@ where
     };
     let locked = attempts.lock_attempts(unit, card).await;
     let (unit, kept) = locked.map_err(Failure::Flow)?;
-    let unit = match flow.fence(unit, lease).await {
-        Ok(unit) => unit,
-        Err(Flow::Superseded) => return Ok(Taking::Superseded),
-        Err(failure) => return Err(Failure::Flow(failure)),
+    let Some(unit) = fenced(flow, unit, lease).await? else {
+        return Ok(Taking::Superseded);
     };
     let (unit, entries) = lines(board, unit, card).await.map_err(Failure::Board)?;
     let run = entries.iter().fold(Run::default(), fold);

@@ -11,6 +11,7 @@ import {
   type Calls,
   EVERY,
   LONGEST,
+  OLDEST,
   type Read,
   useAgain,
   type Who,
@@ -30,7 +31,7 @@ afterEach(() => {
 });
 
 /**
- * A page that is shown asks every ten seconds whether the log moved, and reads everything only where it did.
+ * A page that is shown asks every ten seconds whether the log moved, and reads everything as it did.
  *
  * Scenario: a page is opened. Ten seconds pass, in which nothing is written, and ten more, in which a line is.
  *
@@ -58,6 +59,35 @@ test("a page that is shown asks every ten seconds, and reads everything where th
     [[], { facts: "day 1", now: ten }],
     [["place", "whole"], { facts: "day 2", now: twenty }],
   ]);
+});
+
+/**
+ * A page is read whole once what it shows is a minute old, though the log stands, and not before.
+ *
+ * Scenario: a page is opened, and nothing is written for two minutes. Then its window is hidden for two more.
+ *
+ * Expected behavior:
+ * - every ten seconds one call asks for the place of the log, and nothing else is read before the minute is over;
+ * - at the end of each of the two minutes the page is read whole, once, with no call before it;
+ * - nothing is read while the window is hidden.
+ */
+test("a page is read whole once a minute, though the log stands", async () => {
+  const { asked } = open();
+  await passes(0);
+  asked();
+  const each: string[][] = [];
+  while (each.length < 12) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- each ten seconds follow the ones before them
+    await passes(EVERY);
+    each.push(asked());
+  }
+  page.turns("hidden");
+  await passes(2 * OLDEST);
+  const hidden = asked();
+
+  const minute = [["place"], ["place"], ["place"], ["place"], ["place"], ["whole"]];
+  expect(each).toEqual([...minute, ...minute]);
+  expect(hidden).toEqual([]);
 });
 
 /**

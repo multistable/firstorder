@@ -15,13 +15,13 @@ use crate::organisations::{acme, files};
 use crate::policy::folder;
 
 /// The words that an investigation writes, which nothing else holds.
-const WORDS: &str = "The customer is at Swordfish Lane.";
+pub(super) const WORDS: &str = "The customer is at Swordfish Lane.";
 
 /// The comment that holds them, and the ask that waits on it.
-const COMMENT: &str = "00000000-0000-4000-8000-0000000000c1";
+pub(super) const COMMENT: &str = "00000000-0000-4000-8000-0000000000c1";
 
 /// Puts in force in `cell` the tests' policy, for the test `name`, which lists Grace as an owner, and Alan as `role`, or not at all where that is none.
-async fn lists_alan(cell: &Cell, name: &str, role: Option<&str>) {
+pub(super) async fn lists_alan(cell: &Cell, name: &str, role: Option<&str>) {
     let mut policy = files(&folder(name, "OPS", "grace@example.com"));
     let grace = "[[person]]\nemail = \"grace@example.com\"\nname = \"Grace\"\nrole = \"owner\"\n";
     let alan = role.map(|role| {
@@ -33,7 +33,7 @@ async fn lists_alan(cell: &Cell, name: &str, role: Option<&str>) {
 }
 
 /// Signs Alan in to `cell` from `browser`, once Grace, whose issuer knows him, was signed in.
-async fn signs_alan_in(cell: &Cell, browser: &mut Browser) {
+pub(super) async fn signs_alan_in(cell: &Cell, browser: &mut Browser) {
     cell.test.as_ref().unwrap().kept(ALAN).await.unwrap();
     let sent = browser.asks(cell);
     let mut claims = cell.says_of_grace(&sent).await;
@@ -44,7 +44,7 @@ async fn signs_alan_in(cell: &Cell, browser: &mut Browser) {
 }
 
 /// Writes [`WORDS`] for everyone as the comment [`COMMENT`] of the card 1 of `acme`, as a live turn of its investigation, by the use case that the turns' endpoint calls, on the database that `cell` serves from.
-async fn investigated(cell: &Cell) -> Committed {
+pub(super) async fn investigated(cell: &Cell) -> Committed {
     let store = board_infrastructure::PostgresStore::new(cell.bound());
     let access = access_infrastructure::PostgresStore::new(cell.bound());
     let judging = judging(&store, &access, Doing::Sending).await.unwrap();
@@ -74,7 +74,7 @@ async fn investigated(cell: &Cell) -> Committed {
 }
 
 /// Returns what a page of the program's own, in `browser`, is told of the card 1 of `acme`, and of the asks that wait for its person.
-fn told(cell: &Cell, browser: &mut Browser) -> [Value; 2] {
+pub(super) fn told(cell: &Cell, browser: &mut Browser) -> [Value; 2] {
     let card = format!("{}/{CARD}", cards_of("acme"));
     [card.as_str(), "/v1/orgs/acme/asks"].map(|path| {
         let (status, mut answer) = browser.sends(cell, "GET", path, &[OURS], "").json();

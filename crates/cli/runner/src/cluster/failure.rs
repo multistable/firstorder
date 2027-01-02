@@ -14,6 +14,9 @@ const NOT_FOUND: &str = "NotFound";
 /// What a person is to look at where what answers is not believed to be the cluster: each place that a cluster gives a pod its own address and authority by, and what else a certificate is judged by.
 const LOOK_AT: &str = "See that `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT` in the runner's pod are the address of the cluster's own API, with nothing before it that shows a certificate of its own; that `/var/run/secrets/kubernetes.io/serviceaccount/ca.crt` there holds the authority that signed that API's certificate; that this certificate has not ended, and have it renewed if it has; and that the clock of the pod's machine is right. Then start the runner again.";
 
+/// What a person is to do about a process that has no cluster to ask, or whose token its cluster does not take.
+const IN_A_POD: &str = "Run it in a pod of the cluster that mounts the token of its service account, as the chart of a pool does.";
+
 /// Why a cluster did not do what it was asked, or did not say what it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ClusterFailure {
@@ -68,18 +71,19 @@ impl ClusterFailure {
         }
     }
 
-    /// Returns what a person is to look at, where the failure may last until one mends it.
-    pub(super) const fn fix(&self) -> Option<&'static str> {
+    /// Returns what a person is to do, where the failure ends a runner since it may last until one mends it.
+    #[must_use]
+    pub const fn fix(&self) -> Option<&'static str> {
         match self {
             Self::Unbelieved(_) => Some(LOOK_AT),
+            Self::Outside(_) => Some(IN_A_POD),
             Self::Refused {
                 code: _,
                 reason: _,
                 sentence: _,
             }
             | Self::Away(_)
-            | Self::NotWhole
-            | Self::Outside(_) => None,
+            | Self::NotWhole => None,
         }
     }
 

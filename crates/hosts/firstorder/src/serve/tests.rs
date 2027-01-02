@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, what its router mounts in `mounted`, what its pages answer in `pages`, and what its metrics do in `metrics`. A claim that its calls answer and its keys sign is in `claimed`. How a front logs in to its database by a token is in `login`, how the program ends with its engine's loop in `looped`, an engine that runs alone in `alone`, which database role each part runs as in `roles`, that what `serve` says of its settings is so in `settings`, and what the start check refuses in `unready`.
+//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, what its router mounts in `mounted`, what its pages answer in `pages`, and what its metrics do in `metrics`. A claim that its calls answer and its keys sign is in `claimed`, and a pool's runner that it serves in `pool`. How a front logs in to its database by a token is in `login`, how the program ends with its engine's loop in `looped`, an engine that runs alone in `alone`, which database role each part runs as in `roles`, that what `serve` says of its settings is so in `settings`, and what the start check refuses in `unready`.
 
 mod alone;
 /// What a test puts on the program's database by hand, which these tests, the built program's and the engine's take: one file, which each reaches.
@@ -16,6 +16,7 @@ mod mounted;
 mod mounts;
 mod pages;
 mod paths;
+mod pool;
 mod roles;
 mod settings;
 mod unready;
@@ -147,7 +148,16 @@ fn heard(saying: &Saying) -> SocketAddr {
             assert_eq!(whom, &None, "{saying:?}");
             address.parse().unwrap()
         }
-        Saying::Beating | Saying::StandingBy | Saying::Step(_) | Saying::Opens(_) => {
+        Saying::Beating
+        | Saying::StandingBy
+        | Saying::Step(_)
+        | Saying::Opens(_)
+        | Saying::Registered {
+            organisation: _,
+            pool: _,
+            namespace: _,
+            runner: _,
+        } => {
             panic!("the server said another thing than where it listens: {saying:?}")
         }
     }

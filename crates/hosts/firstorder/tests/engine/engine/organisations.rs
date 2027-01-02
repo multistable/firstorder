@@ -20,7 +20,7 @@ use flow_application::{
 use flow_infrastructure::{
     PostgresAttempts, PostgresCell as FlowCell, PostgresEffects, PostgresStore as FlowStore,
 };
-use flow_processes::{Calls, HandedOut, NotAdvanced, Rotation, Tried, Worked, beat};
+use flow_processes::{HandedOut, Memory, NotAdvanced, Tried, Worked};
 use landing_application::testing::{Scripted, ScriptedExchange, found};
 use landing_application::{AppExchange, Landing};
 use pg::Timeouts;
@@ -34,7 +34,7 @@ use wire::log::Event;
 use super::advance::{Parts, accepted, left_investigation, platform, unheld};
 use super::effects::{again, scripted};
 use super::offers::EngineKey;
-use super::{Both, at, back, card, each, following, line, micros};
+use super::{Both, at, beats_through, card, each, following, line, micros};
 use crate::policy::policy;
 
 /// The people of the tests of how the organisation stands, by their names and roles: one of each role (of a person) but a guest's.
@@ -134,10 +134,7 @@ impl Both {
     /// Beats once at `seconds` for an engine with no lease before, waits for the calls that the beat handed out, and returns what it did in each organisation, in order.
     pub(super) async fn beaten(&self, seconds: u32) -> Vec<(OrganisationId, Worked)> {
         let engine = self.engine(seconds, &Scripted::default());
-        let (mut calls, rotation) = (Calls::default(), &mut Rotation::default());
-        let beaten = beat(&engine, &mut None, &mut calls, rotation).await;
-        back(&mut calls).await;
-        each(beaten)
+        each(beats_through(&engine, &mut Memory::default()).await.0)
     }
 
     /// Keeps the tests' policy with [`PEOPLE`], whom access then knows as the actors from 1.
@@ -263,9 +260,8 @@ async fn an_organisation_that_owes_only_an_effect_has_work_and_the_beat_hands_it
     let engine = both.engine(60, &forge);
     let resting = engine.organisations_with_work(Some(at(61))).await;
     let work = engine.organisations_with_work(Some(at(60))).await;
-    let (mut calls, rotation) = (Calls::default(), &mut Rotation::default());
-    let worked = each(beat(&engine, &mut None, &mut calls, rotation).await);
-    let came = back(&mut calls).await;
+    let (beaten, came) = beats_through(&engine, &mut Memory::default()).await;
+    let worked = each(beaten);
     both.remove().await;
 
     assert_eq!((before, resting), (Ok([].into()), Ok([].into())));

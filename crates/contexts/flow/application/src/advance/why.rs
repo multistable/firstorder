@@ -5,17 +5,18 @@ use std::future::Future;
 
 use access_application::{NoSignIn, SignInSecret, SignIns};
 use board_application::{
-    Acceptance, Card, Doing, Judging, Opened, Sender, SignedIn, Store, bearer, caller, in_effect,
-    judging, now, opened, person_at_a_page,
+    Card, Doing, Judging, Opened, Sender, SignedIn, Store, bearer, caller, in_effect, judging, now,
+    opened, person_at_a_page,
 };
 use flow_domain::{Detail, Known, Logged, Unlogged, Unsaid};
 use flow_ports::Readers;
 use wire::access::OrganisationId;
+use wire::board::AskKind;
 use wire::flow::{CardWhy, PolicyRow};
 use wire::log::Entry;
-use wire::{Code, Refusal, Time};
+use wire::{Code, Open, Refusal, Time};
 
-use super::filling::{situation, turns_stopped_by};
+use super::filling::{barring_the_yes, bars_the_yes, situation, turns_stopped_by};
 use crate::Token;
 use crate::failure::Failure;
 
@@ -173,14 +174,25 @@ fn told(
 
 /// Returns what the board reads of `card` under the policy in force, `judging`, that no step of it reads and that is told of it.
 fn detail(card: &Card, judging: &Judging) -> Detail {
-    // No agent waits for what becomes of a comment that is held, so the ask that holds it is not told.
     let asks = card.asks.values();
-    let open = asks.filter(|ask| ask.settled.is_none() && !ask.holds_a_comment());
-    let barring = in_effect(card.tags.values(), &judging.tags)
-        .find(|(_, declared)| declared.acceptance == Some(Acceptance::Nobody));
+    let (open, settled): (Vec<_>, Vec<_>) = asks.partition(|ask| ask.settled.is_none());
+    // No agent waits for what becomes of a comment that is held, so the ask that holds it is not
+    // told, and nothing is told since it was settled.
+    let open = open.into_iter().filter(|ask| !ask.holds_a_comment());
+    let held = Open::Known(AskKind::Held);
+    let settled: Vec<_> = (settled.into_iter())
+        .filter(|ask| ask.put.kind != held)
+        .collect();
+    let acceptance = Open::Known(AskKind::Acceptance);
+    let for_a_yes = settled.iter().filter(|ask| ask.put.kind == acceptance);
+    let barring =
+        in_effect(card.tags.values(), &judging.tags).find(|(_, declared)| bars_the_yes(declared));
     Detail {
         asks: open.map(|ask| (ask.put.ask, ask.put.to.clone())).collect(),
+        asked_for_a_yes: for_a_yes.map(|ask| ask.put.ask).collect(),
+        settled: settled.iter().map(|ask| ask.put.ask).collect(),
         barred_by: barring.map(|(tag, _)| tag.clone()),
+        bars: barring_the_yes(&judging.tags),
         holds: turns_stopped_by(&judging.tags),
         card_type: card.card_type.clone(),
     }
@@ -190,10 +202,7 @@ fn detail(card: &Card, judging: &Judging) -> Detail {
 fn unsaid(card: &Card, holds: Unsaid) -> Box<Refusal> {
     let code = match holds {
         Unsaid::Newer => Code::NewerCard,
-        Unsaid::NoOneHolds
-        | Unsaid::OpenThoughDone
-        | Unsaid::OrganisationPaused
-        | Unsaid::AtOdds => Code::Bug,
+        Unsaid::NoOneHolds | Unsaid::OpenThoughDone | Unsaid::AtOdds => Code::Bug,
     };
     Box::new(Refusal::new(
         code,

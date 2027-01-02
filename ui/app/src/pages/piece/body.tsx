@@ -31,9 +31,7 @@ export function Body(drawn: Drawn): ReactElement {
           <Brief {...parts} />
           <Work {...parts} />
         </div>
-        <aside className="col">
-          <PieceFacts {...parts} />
-        </aside>
+        <PieceFacts {...parts} />
       </div>
     </>
   ) : (

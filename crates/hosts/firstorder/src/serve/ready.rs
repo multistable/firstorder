@@ -28,13 +28,6 @@ const fn named(version: Option<&'static str>, commit: Option<&'static str>) -> R
 /// # Errors
 ///
 /// `bad_ref` where either is empty, which a build script never lets through.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "no command runs a runner (of a pool) yet, and the first that does names it by this"
-    )
-)]
 pub(crate) fn of_a_runner(build: Readiness) -> Result<(RunnerVersion, RunnerBuild), Box<Refusal>> {
     let version = build.version.parse().map_err(Box::new)?;
     let build = build.build.parse().map_err(Box::new)?;
@@ -103,7 +96,7 @@ mod tests {
         }
     }
 
-    /// A runner (of a pool) registers by the version and the build that `/readyz` of the same program answers. No caller could show it, since no command runs a runner yet.
+    /// A runner (of a pool) registers by the version and the build that `/readyz` of the same program answers. No run of the built program shows the first, since what the tests build is no merge.
     ///
     /// Scenario: a `register` is made of what a runner is given in a program of a made-up merge's build, and in this one, which was told of no merge.
     ///

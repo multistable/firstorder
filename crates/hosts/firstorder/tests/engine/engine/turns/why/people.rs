@@ -8,9 +8,9 @@ use flow_application::{Advanced, Turned};
 use wire::Sample;
 use wire::access::Kind;
 use wire::board::{
-    Addressee, AskPut, CardClosed, CardHandedBack, CardId, CardMoved, CardReopened, CardTaken,
-    CheckSet, CheckState, Closing, CommentAdded, Grounds, HeldFor, PolicyNumber, Role, SIGNOFF,
-    Subject, Via, Why,
+    Addressee, AskPut, AskWithdrawn, CardClosed, CardHandedBack, CardId, CardMoved, CardReopened,
+    CardTaken, CheckSet, CheckState, Closing, CommentAdded, Grounds, HeldFor, PolicyNumber, Role,
+    SIGNOFF, Subject, Via, Why,
 };
 use wire::flow::{
     AttemptRef, CardHandedOn, Ending, Occasion, PolicyRow, PullMerged, PullOpened, StateCode,
@@ -23,10 +23,10 @@ use crate::engine::advance::{accepted, investigation, platform};
 use crate::engine::arrivals::reference;
 use crate::engine::claims::begun;
 use crate::engine::effects::{link, linked};
-use crate::engine::{at, line};
+use crate::engine::line;
 use StateCode::{
-    Asked, AwaitsSignoff, AwaitsYes, Calling, DeclineUntold, HandedOn, HeldByTag, Landing,
-    NextStepOwed, NoYes, NobodyAccepts, NothingNew, Paused, PutToAPerson, Taken,
+    Asked, AwaitsSignoff, AwaitsYes, Calling, DeclineUntold, HandedOn, HasItsYes, HeldByTag,
+    Landing, NextStepOwed, NoYes, NobodyAccepts, NothingNew, Paused, PutToAPerson, Taken,
 };
 
 /// A tag that a team declares for a rule of its own, and that holds turns.
@@ -34,7 +34,7 @@ const THEIR_OWN: &str =
     "\n[tag.quarantined]\nmeans = \"Put aside by our own rule.\"\nhold = { what = \"turns\" }\n";
 
 /// Returns the move of `card` from `from` into `to` that its agent makes, which is no news.
-fn moved(card: CardId, from: Role, to: Role) -> Line {
+pub(super) fn moved(card: CardId, from: Role, to: Role) -> Line {
     let moved = CardMoved {
         from: from.into(),
         to: to.into(),
@@ -48,7 +48,7 @@ fn moved(card: CardId, from: Role, to: Role) -> Line {
 }
 
 /// Returns the lines of a build of `card`, accepted, that did its work, and its agent's move of the card from working into `to` after, where there is one.
-fn built(card: CardId, to: Option<Role>) -> Vec<Line> {
+pub(super) fn built(card: CardId, to: Option<Role>) -> Vec<Line> {
     let done = investigation(card, Ending::Completed).map(|mut line| {
         if let Event::TurnStarted(started) = &mut line.event {
             started.kind = Kind::Build.into();
@@ -191,7 +191,7 @@ const SCENES: [Scene; 15] = [
         None,
     ),
     (
-        NothingNew,
+        HasItsYes,
         |card| {
             let closed = Event::CardClosed(CardClosed {
                 how: Closing::NotPlanned.into(),
@@ -202,17 +202,17 @@ const SCENES: [Scene; 15] = [
             });
             back_with_its_yes(card, [closed, reopened], Occasion::Reopened)
         },
-        WaitsOn::Anyone,
+        WaitsOn::Engineer,
         None,
     ),
     (
-        NothingNew,
+        HasItsYes,
         |card| {
             let begun = moves(Role::WaitingToStart, Role::Working);
             let back = moves(Role::Working, Role::WaitingForYes);
             back_with_its_yes(card, [begun, back], Occasion::News)
         },
-        WaitsOn::Anyone,
+        WaitsOn::Engineer,
         None,
     ),
     (
@@ -276,10 +276,10 @@ fn said_at_work(mut lines: Vec<Line>, card: CardId, said: impl Into<Vec<Event>>)
 
 /// A comment of an agent's that is held waits for its engineer as an open ask, and no agent waits for what becomes of it, so a card is never told to wait for that one: it is told by what is so of it beside. A question whose words are held is one that an agent waits for, and is told as any.
 ///
-/// Scenario: a card is brought to each state of [`SCENES`] that is `awaits_yes`, `handed_on` or `nothing_new`, and its agent comments as it works, in words that are held, with the ask of the kind `held` that waits on them, so that one of these is a card that its agent then put to a person, for its engineer to find the comment there; on one more, which waits for its yes, the agent asks its reporter a question that is held. Grace asks why each waits, and the engine advances it.
+/// Scenario: a card is brought to each state of [`SCENES`] that is `awaits_yes`, `has_its_yes`, `handed_on` or `nothing_new`, and its agent comments as it works, in words that are held, with the ask of the kind `held` that waits on them, so that one of these is a card that its agent then put to a person, for its engineer to find the comment there; on one more, which waits for its yes, the agent asks its reporter a question that is held. Grace asks why each waits, and the engine advances it; the engineer of each of the first then withdraws that ask, since they do not pass the words on, and Grace asks since when the card waits, before and after.
 ///
 /// Expected behavior:
-/// - each of the first is told by the code and the role that stand beside its lines in [`SCENES`], as where nothing is held;
+/// - each of the first is told by the code and the role that stand beside its lines in [`SCENES`], as where nothing is held, and since the same time once its comment waits no more;
 /// - the last is told as asking, and waits on an engineer;
 /// - each then waits, for no time.
 #[tokio::test]
@@ -287,7 +287,12 @@ async fn a_card_is_never_told_to_wait_for_what_becomes_of_a_held_comment() {
     let (both, lease) = begun(2).await;
     let mut program = both.read_by_grace(lease, 1).await;
     let comment = Event::CommentAdded(CommentAdded::samples().swap_remove(2));
-    let held = [comment, Event::AskPut(AskPut::samples().swap_remove(2))];
+    let ask = AskPut::samples().swap_remove(2);
+    let withdrawn = Event::AskWithdrawn(AskWithdrawn {
+        ask: ask.ask,
+        ..AskWithdrawn::samples().swap_remove(0)
+    });
+    let held = [comment, Event::AskPut(ask)];
     let question = AskPut {
         to: Addressee::Engineer.into(),
         private: true,
@@ -297,13 +302,17 @@ async fn a_card_is_never_told_to_wait_for_what_becomes_of_a_held_comment() {
     let waits = Advanced::Waits { until: None };
 
     let (mut seen, mut expected) = (Vec::new(), Vec::new());
+    let (mut before, mut after) = (Vec::new(), Vec::new());
     for (code, lines, whom, _) in SCENES {
-        if [AwaitsYes, HandedOn, NothingNew].contains(&code) {
+        if [AwaitsYes, HasItsYes, HandedOn, NothingNew].contains(&code) {
             let held = held.clone();
             let card = program.card_of(|card| said_at_work(lines(card), card, held));
             let card = card.await;
             seen.push(program.told_then_advanced(card).await);
             expected.push((code, Some(whom), waits.clone()));
+            before.push(program.why(card).await.since);
+            program.writes(withdrawn.clone(), card).await;
+            after.push(program.why(card).await.since);
         }
     }
     let asks = [Event::AskPut(question)];
@@ -314,6 +323,7 @@ async fn a_card_is_never_told_to_wait_for_what_becomes_of_a_held_comment() {
     program.both.remove().await;
 
     assert_eq!(seen, expected);
+    assert_eq!(after, before);
 }
 
 /// The end that a last merge owes a card that a person holds waits for the card's sign-off, also once the person moved the card on, into awaiting sign-off, and the card is told so; once it is signed off, the engine makes the move.
@@ -454,35 +464,5 @@ async fn a_tag_of_a_teams_own_holds_a_cards_turns_and_is_told_as_what_holds_it()
             (HeldByTag, AN_ENGINEER, Advanced::Waits { until: None }),
             (Calling, THE_PROGRAM, begins),
         ]
-    );
-}
-
-/// What is told of a card that a tag of the policy's held is so since that tag was taken off, by the policy's own word on which tags hold turns; the taking off of one that holds none changes nothing of it.
-///
-/// Scenario: a card is built, and Grace asks why it waits; `night`, whose hold stops turns, is put on it and taken off, and she asks again; then `frozen`, which holds no turns, is, and she asks once more.
-///
-/// Expected behavior:
-/// - each time nothing new has come: first since the build ended, and then, both times, since `night` was taken off.
-#[tokio::test]
-async fn a_card_is_told_as_it_stands_since_a_tag_that_held_it_was_taken_off() {
-    let (both, lease) = begun(2).await;
-    let mut program = both.read_by_grace(lease, 1).await;
-    let card = program.card_of(|card| built(card, None)).await;
-    let built = program.seconds;
-
-    let mut seen = vec![program.why(card).await];
-    program.tagged(card, "night").await;
-    program.untagged(card, "night").await;
-    let let_go = program.seconds;
-    seen.push(program.why(card).await);
-    program.tagged(card, "frozen").await;
-    program.untagged(card, "frozen").await;
-    seen.push(program.why(card).await);
-    program.both.remove().await;
-
-    let told = seen.into_iter().map(|why| (known(why.code), why.since.at));
-    assert_eq!(
-        told.collect::<Vec<_>>(),
-        [built, let_go, let_go].map(|seconds| (NothingNew, at(seconds)))
     );
 }

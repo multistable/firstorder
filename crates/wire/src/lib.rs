@@ -36,17 +36,19 @@ mod list {
     pub use page::Page;
 }
 
-/// Landing's shapes: a pull as the forge was read; a pull as found, or the failure (of the forge) that says why it was not found, which `dev read` answers; a delivery (of the forge) as the inbox holds it, and what the forge is answered of one; and the names that they are written in.
+/// Landing's shapes: a pull as the forge was read; a pull as found, or the failure (of the forge) that says why it was not found, which `dev read` answers; what guards a repository, which `dev guards` answers; a delivery (of the forge) as the inbox holds it, and what the forge is answered of one; and the names that they are written in.
 ///
-/// The forge is the service that holds the repositories and their pull requests. What it says of a pull is read into these types where landing reads it, so that nothing further in speaks the forge's own words. Each word is stated on landing's page, `docs/spec/landing.md`. A schema is written of the one that a line of the log carries, the commit that `pull.merged` names, of what `dev read` answers, of a delivery as the inbox holds it, and of what the forge is answered of one. None is written of a pull as read: no line of the log carries one, and the one answer that does is a `dev cases` answer, whose `ok` is the case's own words. Its files stand in `src/landing/`, and it has no file of its own, as the log has none.
+/// The forge is the service that holds the repositories and their pull requests. What it says of a pull is read into these types where landing reads it, so that nothing further in speaks the forge's own words. Each word is stated on landing's page, `docs/spec/landing.md`. A schema is written of the one that a line of the log carries, the commit that `pull.merged` names, of what `dev read` and `dev guards` each answer, of a delivery as the inbox holds it, and of what the forge is answered of one. None is written of a pull as read: no line of the log carries one, and the one answer that does is a `dev cases` answer, whose `ok` is the case's own words. Its files stand in `src/landing/`, and it has no file of its own, as the log has none.
 pub mod landing {
     mod delivery;
     mod found;
+    mod guards;
     mod names;
     mod read;
 
     pub use delivery::{DeliveryAnswer, DeliveryArrival, DeliveryOutcome};
     pub use found::{ForgeAnswer, ForgeAnswers, ForgeFailure, PullFound, PullState};
+    pub use guards::{GuardLine, Guards, RepositoryGuards};
     pub use names::{
         BranchName, Commit, EventName, FilePath, Login, PullNumber, PullRef, RepositoryName,
         RepositoryNumber, StatusBeginning, StatusName,
@@ -138,10 +140,11 @@ mod problem {
     pub use sentence::capital;
 }
 
-/// What `serve`, `up` and `smoke` say before their answer, what each of them and `doctor` answers, what `/readyz` answers of the program, and the credentials file that `up` and `org create` each write a token to, with the organisation that a token names, and the text of an attempt's token. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
+/// What `serve`, `up`, `smoke` and `pool run` say before their answer, what each of them and `doctor` answers, what `/readyz` answers of the program, and the credentials file that `up` and `org create` each write a token to, with the organisation that a token names, and the text of an attempt's token. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
 mod serve {
     mod credentials;
     mod doctor;
+    mod ran;
     mod ready;
     mod saying;
     mod served;
@@ -150,6 +153,7 @@ mod serve {
 
     pub use credentials::{AttemptText, Credentials, CredentialsFile, organisation_of};
     pub use doctor::{Doctor, DoctorCheck, DoctorLine, LineLevel};
+    pub use ran::{PoolRan, RunnerEnd};
     pub use ready::Readiness;
     pub use saying::{OpenAt, Saying, Whom};
     pub use served::Served;
@@ -185,7 +189,8 @@ pub use refusal::{CONSULT_STANDS, Class, Code, Refusal};
 pub use sample::Sample;
 pub use serve::{
     AttemptText, Credentials, CredentialsFile, Doctor, DoctorCheck, DoctorLine, LineLevel, OpenAt,
-    Readiness, Saying, Served, Smoke, Step, Unfinished, Up, Walked, Whom, organisation_of,
+    PoolRan, Readiness, RunnerEnd, Saying, Served, Smoke, Step, Unfinished, Up, Walked, Whom,
+    organisation_of,
 };
 pub use time::Time;
 pub use tree::{

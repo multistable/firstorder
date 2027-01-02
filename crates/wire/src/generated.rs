@@ -16,13 +16,13 @@ use crate::board::{
     AskView, AsksPage, CardView, CardsPage, Command, Committed, Receipt, ReplayFound, Replayed,
 };
 use crate::flow::{CardWhy, OrganisationState};
-use crate::landing::{DeliveryAnswer, DeliveryArrival, ForgeAnswers};
+use crate::landing::{DeliveryAnswer, DeliveryArrival, ForgeAnswers, Guards};
 use crate::log::{Entry, FeedAnswer, FeedPage};
 use crate::open::{FIELD_KEPT, KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::{Checked, PolicyWhole};
 use crate::{
-    CaseAnswers, Description, Doctor, Envelope, Listing, Page, Problems, Readiness, Refused,
-    Saying, Served, SkillInstalled, SkillShown, Smoke, Unfinished, Up,
+    CaseAnswers, Description, Doctor, Envelope, Listing, Page, PoolRan, Problems, Readiness,
+    Refused, Saying, Served, SkillInstalled, SkillShown, Smoke, Unfinished, Up,
 };
 
 mod api;
@@ -78,6 +78,7 @@ pub fn generated() -> Vec<Generated> {
             text: written(said(schema::<Envelope<CaseAnswers>>(), KEPT)),
         },
         Generated::of("contracts/dev-read.json", found()),
+        Generated::of("contracts/dev-guards.json", guarded()),
         Generated::of("contracts/events.json", entries()),
         Generated::of("contracts/commands.json", commands()),
         Generated {
@@ -92,6 +93,7 @@ pub fn generated() -> Vec<Generated> {
         Generated::of("contracts/serve-sayings.json", sayings()),
         Generated::of("contracts/up.json", answered::<Up>()),
         Generated::of("contracts/smoke.json", smoked()),
+        Generated::of("contracts/pool-run.json", answered::<PoolRan>()),
         Generated::of("contracts/doctor.json", looked()),
         Generated::of("contracts/ready.json", schema::<Readiness>()),
         Generated::of("contracts/card-view.json", answered::<CardView>()),
@@ -273,7 +275,7 @@ fn looked() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the schema of a line that `serve`, `up` or `smoke` says before its answer, a sum that may grow published open at the root: its `said` any text, and each case's other fields the definition named for the case, every whole number bounded.
+/// Returns the schema of a line that `serve`, `up`, `smoke` or `pool run` says before its answer, a sum that may grow published open at the root: its `said` any text, and each case's other fields the definition named for the case, every whole number bounded.
 fn sayings() -> Map<String, Value> {
     let mut root = schema::<Saying>();
     let cases = root.shift_remove("oneOf").unwrap_or_default();
@@ -293,6 +295,16 @@ fn sayings() -> Map<String, Value> {
 fn found() -> Map<String, Value> {
     let mut root = schema::<Envelope<ForgeAnswers>>();
     open_inside(&mut root, "ForgeFailure", "why");
+    own_bounded(&mut root);
+    said(root, KEPT)
+}
+
+/// Returns the schema of what `dev guards` answers, with the `details` of its refusal that says that no repository was read, whatever its code, stated as `Guards`, as its result is, and every definition bounded but the envelope's scalar, as [`own_bounded`] says. Any other refusal of the command's names no repository, and its `details` are not stated.
+fn guarded() -> Map<String, Value> {
+    let mut root = schema::<Envelope<Guards>>();
+    let unread =
+        json!({"properties": {"details": {"required": ["repositories"]}}, "required": ["details"]});
+    detailed(&mut root, &unread, "Guards", schema::<Guards>());
     own_bounded(&mut root);
     said(root, KEPT)
 }

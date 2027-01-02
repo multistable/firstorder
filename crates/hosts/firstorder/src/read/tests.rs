@@ -15,10 +15,10 @@ use crate::refused::parts;
 
 /// The one check of an answer against its committed schema, which the built program's tests make: one file, which both reach.
 #[path = "../../tests/shared/schema.rs"]
-mod schema;
+pub(super) mod schema;
 
 /// The address of the stand-in, which answers whatever the address.
-const GITHUB: &str = "http://127.0.0.1";
+pub(super) const GITHUB: &str = "http://127.0.0.1";
 
 /// Returns a stand-in in memory for GitHub, which answers the first question with the pull that it [`held`] and a second 404, with the runtime that it runs on, so that the test has none around it, and what asks it.
 fn stand_in() -> (Runtime, TestServer, Outward) {
@@ -235,7 +235,11 @@ fn a_refusal_that_carries_its_pulls_is_one_that_the_contract_admits() {
         starts: &crate::up::start,
         output: crate::up::Output::Elsewhere,
     };
-    let program = crate::program(&database, &machine, &transport);
+    let pool = crate::pool::run::Pool {
+        url: None,
+        now: || jiff::Timestamp::UNIX_EPOCH.into(),
+    };
+    let program = crate::program(&database, &machine, &pool, &transport);
     let words = ["dev", "read", "multistable/firstorder#1"].map(OsString::from);
     let mut output = Vec::new();
 

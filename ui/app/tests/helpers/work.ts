@@ -8,7 +8,7 @@ import type { CardView } from "firstorder/contracts/card-view";
 import type { ListedCard } from "firstorder/contracts/cards-page";
 import type { FeedItem } from "firstorder/contracts/feed";
 
-import { type Answers, CALLER, CARD, CREATED, PEOPLE } from "./card.ts";
+import { type Answers, CALLER, CARD, CREATED, IN_LINE, PEOPLE } from "./card.ts";
 
 /** Returns a board as the server lists it, with what its spec says and whether the default board's word hides it. */
 export function boardOf(id: string, spec: BoardSpec, hidden = false): Board {
@@ -135,6 +135,15 @@ function readCard(id: string, briefed: boolean, revision = Number(id.slice(2)) +
     : { ...card, id, brief: { ...brief, revision } };
 }
 
+/** Returns what is read beside a card: one of these boards by its id, or why a card waits; or nothing, where the path names neither. */
+function besideOf(path: string, boards: readonly Board[]): object | undefined {
+  const [list, id, read] = path.split("/").slice(4);
+  if (list === "boards") {
+    return boards.find((one) => one.id === id);
+  }
+  return read === "why" ? { ...IN_LINE, since: { at: "2026-12-10T09:00:00Z" } } : undefined;
+}
+
 /** Returns the refusal of a command that expects another revision than its card's, as the server writes it. */
 function stale(revision: number, expected: string): object {
   return {
@@ -163,7 +172,7 @@ function putAt({ ask, unreadable }: Waiting): number {
   return (ask ?? unreadable)?.line ?? 0;
 }
 
-/** Returns what answers the calls of Overview's adapter for such a reader: who they are; the three lists and the feed; a card by its id; and every command as done, but one that expects another revision than an ask's card is at. */
+/** Returns what answers the calls of Overview's adapter for such a reader: who they are; the three lists and the feed; a card by its id, with why it waits, and a board by its; and every command as done, but one that expects another revision than an ask's card is at. */
 export function working({
   caller = CALLER,
   boards = BOARDS,
@@ -198,7 +207,7 @@ export function working({
         return { ...pageOf(all, ({ created }) => created, limit, after), columns: columns(all) };
       }
       default:
-        return readCard(id, id !== unbriefed, brief);
+        return besideOf(path, boards) ?? readCard(id, id !== unbriefed, brief);
     }
   };
   return ({ to }) => {

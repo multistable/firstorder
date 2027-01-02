@@ -38,6 +38,7 @@ pub(crate) const fn makes(command: &Command) -> Makes<'_> {
         | Command::Comment(_)
         | Command::EditComment(_)
         | Command::WithdrawComment(_)
+        | Command::Pass(_)
         | Command::Note(_)
         | Command::Tag(_)
         | Command::Untag(_)

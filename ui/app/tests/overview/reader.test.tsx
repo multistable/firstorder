@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { overviewOf } from "../../src/pages/overview/adapter/adapter.ts";
 import { today, unfolded } from "../../src/pages/overview/invented.ts";
 import { sender } from "../../src/shell/calls.ts";
-import { pageAs, partsAs } from "../helpers/markup.ts";
+import { linksOf, partsAs } from "../helpers/markup.ts";
 import { framed, still } from "../helpers/overview.tsx";
 import { pressesOf } from "../helpers/presses.ts";
 import { CREDENTIALS } from "../helpers/read.ts";
@@ -65,7 +65,7 @@ function rowsOf(page: ReturnType<typeof framed>): [words: string | undefined, an
  * - the presses are those of the sign-off and the acceptance, the two answers of the question, and the one under
  *   the asks;
  * - the held words and the trial, which no command answers, stand with their words and have no press;
- * - the one link is that of Overview.
+ * - the links are that of Overview, and the key of each ask's piece, which leads to its page.
  */
 test("the page of a reader has no press and no link that does nothing", async () => {
   const page = await drawn(answers);
@@ -78,8 +78,13 @@ test("the page of a reader has no press and no link that does nothing", async ()
     ['"This is the held."', false],
     ['"This is the trial."', false],
   ]);
-  expect(pageAs(page).filter((line) => line.startsWith("a "))).toEqual([
-    "a .k-tab aria-current=page",
+  expect(linksOf(page)).toEqual([
+    "/",
+    "/pieces/QUI-1",
+    "/pieces/QUI-2",
+    "/pieces/QUI-3",
+    "/pieces/QUI-4",
+    "/pieces/QUI-5",
   ]);
 });
 

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What starts a workflow, read from its `on`: one word, a list of words, or a map from each word to its filters.
 
-use landing_domain::workflows::{BranchFilter, BranchPattern, FileFilter, OutsiderStart, Start};
+use landing_domain::workflows::{
+    BranchFilter, BranchPattern, CodeStart, FileFilter, OutsiderStart, Start,
+};
 use serde_json::{Map, Value};
 
 use super::{Unreadable, each_of};
@@ -78,24 +80,24 @@ fn start(word: &str, filters: &Value) -> Result<Start, Unreadable> {
         "fork" => Start::Outsiders(OutsiderStart::Fork),
         "watch" => Start::Outsiders(OutsiderStart::Star),
         "gollum" => Start::Outsiders(OutsiderStart::WikiPage),
-        "deployment" | "deployment_status" => Start::Deployed,
+        "deployment" | "deployment_status" => Start::OfCode(CodeStart::Deployment),
+        "registry_package" => Start::OfCode(CodeStart::Package),
+        "release" => Start::OfCode(CodeStart::Release),
+        "workflow_dispatch" => Start::OfCode(CodeStart::ByHand),
+        "merge_group" => Start::OfCode(CodeStart::Queue),
         "branch_protection_rule"
         | "check_run"
         | "check_suite"
         | "delete"
         | "image_version"
         | "label"
-        | "merge_group"
         | "milestone"
         | "page_build"
         | "public"
-        | "registry_package"
-        | "release"
         | "repository_dispatch"
         | "schedule"
         | "status"
-        | "workflow_call"
-        | "workflow_dispatch" => Start::Other,
+        | "workflow_call" => Start::Other,
         _ => return Err(Unreadable::UnknownStart),
     })
 }

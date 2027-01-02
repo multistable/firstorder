@@ -43,13 +43,19 @@ impl PoolHeard {
     }
 }
 
-/// What the board reads of a card that no step of it reads, and that is told of it: its open asks, the tag that bars its yes, the tags that would hold its turns, and what gates it.
+/// What the board reads of a card that no step of it reads, and that is told of it: its asks, the tags that bar its yes or would, the tags that would hold its turns, and what gates it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Detail {
     /// Its asks that are not settled and that an agent waits for, each with whom it is for.
     pub asks: Vec<(AskId, Open<Addressee>)>,
+    /// Its asks that are settled and that an agent waited for.
+    pub settled: Vec<AskId>,
+    /// Those of its settled asks that asked for a yes. A yes settles such an ask with no line (of the log) of the ask's own.
+    pub asked_for_a_yes: Vec<AskId>,
     /// The first of its tags in effect that says that nobody accepts it.
     pub barred_by: Option<TagId>,
+    /// The tags of the policy that say that nobody accepts a card that carries one, whether or not it does.
+    pub bars: Vec<TagId>,
     /// The tags of the policy whose hold stops the turns of a card that carries one, whether or not it does: by the taking off of one of them the card may be let go.
     pub holds: Vec<TagId>,
     /// Its type. None where it has none.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the program answers and takes, read from a list of commands: a command planted in a list is run, taken and told by its entry alone. And the writing of a line that a command says before its answer, which no caller can show: `run` says one only for a `serve` or an `up` that serves, and no test of the command line serves.
+//! What the program answers and takes, read from a list of commands: a command planted in a list is run, taken and told by its entry alone. And the writing of a line that a command says before its answer, which no caller can show: `run` says one only for a `serve` or an `up` that serves, or a `pool run` whose runner registered, and no test of the command line has one that does.
 
 use std::io::{self, ErrorKind, Write};
 

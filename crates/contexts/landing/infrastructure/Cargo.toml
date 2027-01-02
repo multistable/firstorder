@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-landing-infrastructure"
-description = "Landing's adapters: the forge, read on GitHub, its deliveries, told from anyone else's and read into what they say, a repository's workflows, each read from its file, the forge tokens of the program's app, minted and revoked there, and whose an installation of that app is, asked there."
+description = "Landing's adapters: the forge, read on GitHub, its deliveries, told from anyone else's and read into what they say, what guards a repository, asked there, its workflows among it, each read from its file, the forge tokens of the program's app, minted and revoked there, and whose an installation of that app is, asked there."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -34,6 +34,8 @@ landing-ports.workspace = true
 octocrab = { version = "0.55.6", default-features = false }
 # Each call outward to the forge, with its longest wait and its greatest answer.
 outward.workspace = true
+# A branch's name and a file's path, each of which may hold any character, in a question's address.
+percent-encoding = { version = "2.3.2", default-features = false, features = ["alloc"] }
 # GitHub's pull and its token, read into the fields that the adapter reads.
 serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
 # A workflow's file, which is YAML that anyone may have written.

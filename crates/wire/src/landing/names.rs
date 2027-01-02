@@ -10,7 +10,7 @@ use std::str::FromStr;
 use schemars::{JsonSchema, Schema};
 use serde::{Deserialize, Serialize};
 
-use crate::board::{CardKey, GREATEST_EXACT, name};
+use crate::board::{CardKey, GREATEST_EXACT, Prefix, name};
 use crate::{Code, Refusal};
 
 name!(
@@ -24,6 +24,12 @@ impl BranchName {
     #[must_use]
     pub fn of_card(key: &CardKey) -> Self {
         Self::named(&format!("fo/{key}"))
+    }
+
+    /// Returns the branch of one card, `FO-1`, for a question of the branch of any: what a workflow names of branches lets in every card's or none, unless it names one card's alone.
+    #[must_use]
+    pub fn of_a_card() -> Self {
+        Self::of_card(&CardKey::of(&Prefix::named("FO"), NonZeroU32::MIN))
     }
 }
 
