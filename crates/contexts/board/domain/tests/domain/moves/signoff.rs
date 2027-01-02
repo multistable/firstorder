@@ -49,6 +49,34 @@ pub(super) fn by_signoff() -> [Card; 3] {
     [none, open, passed]
 }
 
+/// A card's sign-off is open while its check `signoff` stands in a state that settles none, and never where the card has no such check.
+///
+/// Scenario: the bug, ada its engineer, with no check; with the check `ci` pending; and with the check `signoff` pending, failed, rejected and passed.
+///
+/// Expected behavior:
+/// - it is open pending, failed and rejected, and in no other case.
+#[test]
+fn a_cards_sign_off_is_open_until_it_is_settled() {
+    let card = Card {
+        engineer: Some(ada()),
+        ..bug().0
+    };
+    let signs = |state| checked(card.clone(), SIGNOFF, state).signoff_open();
+
+    assert!(!card.signoff_open());
+    assert!(!checked(card.clone(), "ci", CheckState::Pending).signoff_open());
+    assert_eq!(
+        [
+            CheckState::Pending,
+            CheckState::Failed,
+            CheckState::Rejected,
+            CheckState::Passed,
+        ]
+        .map(signs),
+        [true, true, true, false]
+    );
+}
+
 /// An agent's move from working into landing reads the card's check `signoff`: while it stands pending, failed or rejected the move is refused `person_signoff`, and once it passed, or where the card has none, the move is made. A check of another name holds nothing of it.
 ///
 /// Scenario: the bug in working, gated and accepted, ada its engineer, is moved into landing by a build's turn: with no check; with the check `ci` pending; with the check `signoff` that its engineer set pending, then failed, then rejected; and with it passed.
