@@ -38,7 +38,7 @@ The first five were given before the design system entered this repository, on 2
   - A piece's page: the quiet line says why the piece waits.
   - Three wordings are the author's: the sentence that DS-KIT-002 gains; the reason of DS-KIT-006, which no longer speaks of a guard; and DS-MOTION-001, where a panel alone opens in 120 ms. No board draws the page of a reader who is no admin. The maintainer approved the three on 31 December 2026, after the sitting at which the five additions were shown.
   - What follows, and was not shown apart: board 09 no longer draws the cover, and is 3060 px high, where it was 3600; the row of DS-KIT-001 on board 10; and the sheet without the cover, which moves no other board.
-  - Left open: the new states in dark, which were not drawn; and four boards that were drawn and not shown: the line once every agent has stopped, at 1440 and at 390, and, at 390, an answer on its way and the hidden characters named.
+  - Left open: the new states in dark, which were not drawn; and four boards that were drawn and not shown: the line once every agent has stopped, at 1440 and at 390, and, at 390, an answer on its way and the hidden characters named. The maintainer approved the hidden characters at 390 on 1 January 2027.
 
 ## The boards and their sheet
 

@@ -3,6 +3,7 @@
 // It is invented, and stands behind the page for the check alone.
 import { EVERY_PLACE } from "../../shell/frame.tsx";
 import type { Done } from "../../shell/port.ts";
+import { AT_FIRST, type Held } from "./drawn.ts";
 import type { Acts, Entry, May, Piece, PiecePort } from "./port.ts";
 
 /** Does nothing, and says that it was done. */
@@ -194,6 +195,21 @@ export const brief: PiecePort = port("Priya Lund", "2026-12-10T14:20:00Z", {
   traced: false,
   checks: [],
 });
+
+/** The same brief, which hides three characters after its second sentence. */
+export const hiding: PiecePort = {
+  ...brief,
+  piece: {
+    ...brief.piece,
+    brief: {
+      opens: brief.piece.brief.opens.replace(" Done", " \u200B\u2060\u200B Done"),
+      rest: [],
+    },
+  },
+};
+
+/** What the page holds once its reader has them shown. */
+export const unhidden: Held = { ...AT_FIRST, hidden: true };
 
 /** The billing store's piece, which is drawn as its agent works on it and as it is paused. */
 const BILLING = {

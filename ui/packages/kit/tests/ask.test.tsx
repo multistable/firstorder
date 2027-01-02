@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // The area `ask` of the kit, held to the signed boards by its markup.
-import type { ReactElement, ReactNode } from "react";
+import { Fragment, type ReactElement, type ReactNode } from "react";
 import { expect, test } from "vitest";
 
-import { Button, Sent } from "../src/action/index.ts";
+import { Button, LinkPress, Sent } from "../src/action/index.ts";
 import { Ask, Asks, type Thing } from "../src/ask/index.ts";
 import { type RefusalDrawn, RefusalLine } from "../src/refusal/index.ts";
 import type { Width } from "../src/text/index.ts";
@@ -39,6 +39,43 @@ const ASKS = [
     ],
   ],
 ] as const;
+
+/** The sizes of an answer's button, at a desk and on a phone. */
+const SIZES = ["small", "regular"] as const;
+
+/** Returns one of them in its list, with its buttons at a size, and with what it also says, where it does. */
+function ofAPiece(
+  [wants, waited, says, answers]: (typeof ASKS)[number],
+  size: (typeof SIZES)[number],
+  also?: ReactElement,
+): ReactElement {
+  return (
+    <Asks key={`${wants} ${size} ${String(also?.key)}`}>
+      <Ask wants={wants} waited={waited} says={says} also={also}>
+        {answers.map(([look, word]) => (
+          <Button key={word} look={look} size={size} onPress={press}>
+            {word}
+          </Button>
+        ))}
+      </Ask>
+    </Asks>
+  );
+}
+
+/** What the ask for a yes also says of a brief that hides characters, with its press as they are not shown, and as they are. */
+const HIDES = (
+  [
+    ["shut", "Show them"],
+    ["open", "Hide them"],
+  ] as const
+).map(([text, word]) => (
+  <Fragment key={text}>
+    {"The brief holds 3 characters that do not show. "}
+    <LinkPress text={text} onPress={press}>
+      {word}
+    </LinkPress>
+  </Fragment>
+));
 
 /** Returns a piece of the boards, as an ask of Overview is about it. */
 function piece(key: string, title: string): Thing {
@@ -179,29 +216,18 @@ const OF_AN_ANSWER = [
  * Every item of the signed boards that waits for a person is the kit's.
  *
  * Scenario: the question, the acceptance and the word that a piece's boards ask of their reader are drawn,
- * each with its two answers, small as at a desk and regular as on a phone. Then the asks of Overview's
- * reader are drawn at both widths, each with the thing that it is about: the first three, all six, and
+ * each with its two answers, small as at a desk and regular as on a phone; and the acceptance of a brief that
+ * hides characters, as they are not shown and as they are. Then the asks of Overview's reader are drawn at both widths, each with the thing that it is about: the first three, all six, and
  * the first three where the server is out of reach. Those where an answer is on its way or was refused are
  * the next test's.
  *
  * Expected behavior:
- * - the kit's twelve lists and the boards' are the same, and neither has one that the other lacks.
+ * - the kit's sixteen lists and the boards' are the same, and neither has one that the other lacks.
  */
 test("every ask is drawn as the signed boards draw it", () => {
   const drawn = parts([
-    ...ASKS.flatMap(([wants, waited, says, answers]) =>
-      (["small", "regular"] as const).map((size) => (
-        <Asks key={wants + size}>
-          <Ask wants={wants} waited={waited} says={says}>
-            {answers.map(([look, word]) => (
-              <Button key={word} look={look} size={size} onPress={press}>
-                {word}
-              </Button>
-            ))}
-          </Ask>
-        </Asks>
-      )),
-    ),
+    ...SIZES.flatMap((size) => ASKS.map((ask) => ofAPiece(ask, size))),
+    ...SIZES.flatMap((size) => HIDES.map((also) => ofAPiece(ASKS[1], size, also))),
     ...(["desk", "phone"] as const).flatMap((width) => [
       needsYou(width, 3),
       needsYou(width, 6),
@@ -209,7 +235,7 @@ test("every ask is drawn as the signed boards draw it", () => {
     ]),
   ]);
 
-  expect(drawn).toHaveLength(12);
+  expect(drawn).toHaveLength(16);
   expect(drawn).toEqual(
     boards("k-items", new RegExp(OF_AN_ANSWER.map(([, , signed]) => signed).join("|"), "u")),
   );

@@ -9,7 +9,7 @@ import { Displaced, RefusedAt } from "../../shell/holding.tsx";
 import { withKeys } from "../../shell/keys.ts";
 import { dated, joined, listed } from "../../shell/when.ts";
 import { HeadActs } from "./acts/head.tsx";
-import { type Drawn, placesOf } from "./drawn.ts";
+import { type Drawn, namedIn, placesOf } from "./drawn.ts";
 import { named } from "./words.ts";
 import { AtWork } from "./working/at-work.tsx";
 
@@ -67,7 +67,7 @@ export function Head({ port, width, holding }: Drawn): ReactElement {
     <header className="col">
       <Where within={within} piece={key} />
       <div className="row" style={APART}>
-        <Title width={width}>{title}</Title>
+        <Title width={width}>{namedIn(title)}</Title>
         <HeadActs port={port} width={width} holding={holding} />
       </div>
       <Stands port={port} />

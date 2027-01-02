@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What waits for the reader of a piece's page: the agent's question, or the brief to accept; and the
 // second step of Close.
-import { Off, Preview, PreviewActs } from "firstorder-kit/action";
+import { LinkPress, Off, Preview, PreviewActs } from "firstorder-kit/action";
 import { Ask, Asks } from "firstorder-kit/ask";
 import { LabelledLines } from "firstorder-kit/field";
 import type { ReactNode } from "react";
@@ -29,6 +29,8 @@ import {
   closingOf,
   type Drawn,
   focusOf,
+  hiddenIn,
+  namedIn,
   where,
 } from "./drawn.ts";
 import type { Acts, Whose } from "./port.ts";
@@ -41,10 +43,31 @@ interface Waiting {
   readonly wants: string;
   /** The instant that it has waited since. */
   readonly since: string;
-  readonly says: string;
+  readonly says: ReactNode;
+  /** What its reader is to know of the brief before they say yes to it, where there is something. */
+  readonly also?: ReactNode;
   readonly answers: readonly Answer[];
   /** Whose it is to answer, where its reader may not. */
   readonly whose: Whose | undefined;
+}
+
+/** Returns what the ask says of the characters that do not show in the brief, with the press that names them there, or takes the names away; nothing where it holds none. */
+function unshown({ port, holding }: Omit<Drawn, "width">): ReactNode {
+  const { opens, rest } = port.piece.brief;
+  const { hidden } = holding.held;
+  const many = hiddenIn([opens, ...rest]);
+  const [says, them] =
+    many === 1
+      ? ["1 character that does not show", "it"]
+      : [`${String(many)} characters that do not show`, "them"];
+  return many === 0 ? undefined : (
+    <>
+      {`The brief holds ${says}. `}
+      <LinkPress text={hidden ? "open" : "shut"} onPress={turns(holding, { hidden: !hidden })}>
+        {`${hidden ? "Hide" : "Show"} ${them}`}
+      </LinkPress>
+    </>
+  );
 }
 
 /** Returns what waits for the reader, or nothing. An answer whose act the port does not give is none of its answers. */
@@ -64,7 +87,7 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
         wants: whose === undefined ? "Your answer" : "An answer",
         since,
         whose,
-        says: ask.question,
+        says: namedIn(ask.question),
         answers: ask.options.flatMap(({ option, says, recommended }) =>
           where(acts.answer, (answer) => ({
             word: says,
@@ -80,7 +103,8 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
         wants: whose === undefined ? "Your acceptance" : "An acceptance",
         since,
         whose,
-        says: ask.why,
+        says: namedIn(ask.why),
+        also: unshown({ port, holding }),
         answers: [
           ...where(acts.accept, (send) => ({
             word: "Accept",
@@ -132,6 +156,7 @@ export function Waits(drawn: Drawn): ReactNode {
         wants={waits.wants}
         waited={between(waits.since, port.now)}
         says={waits.says}
+        also={waits.also}
         refused={refusedAt(holding, waits.at)}
         over={isOver(holding, waits.at, port)}
         follows={focusOf(holding.held, "again") ?? opened}

@@ -7,10 +7,14 @@ import { activityOf } from "./activity.ts";
 import type { PieceRead } from "./read.ts";
 import { asksOf, openedAt, standingOf } from "./standing.ts";
 
+/** A text from its first character that is no white space to its last. A byte-order mark is white space to JavaScript, and is kept here: it hides in a text, and the page says so. */
+const WRITTEN = /[\S\uFEFF](?:.*[\S\uFEFF])?/su;
+
 /** Returns a card's brief, or what it asks for while no brief is handed in, by its paragraphs. */
 function briefOf({ body, brief, comments }: CardView): Brief {
   const whole = comments.find(({ comment }) => comment === brief?.comment)?.body ?? body;
-  const [opens = "", ...rest] = whole.trim().split(/\n\s*\n/u);
+  const written = WRITTEN.exec(whole)?.[0] ?? "";
+  const [opens = "", ...rest] = written.split(/\n[^\S\uFEFF]*\n/u);
   return { opens, rest };
 }
 

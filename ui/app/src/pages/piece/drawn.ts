@@ -6,8 +6,9 @@ import type { Holding } from "../../shell/holding.tsx";
 import type { Answer } from "../../shell/port.ts";
 import type { Acts, Asking, NoPiece, Piece, PiecePort } from "./port.ts";
 
-/** A part takes the size of its buttons at each width with the rest of what it is drawn from. */
+/** A part takes the size of its buttons at each width, and how a text that hides characters is drawn, with the rest of what it is drawn from. */
 export { BUTTONS } from "../../shell/fit.ts";
+export { hiddenIn, namedIn, shownOf } from "../../shell/hidden.tsx";
 
 /** What the reader had the page bring in last, by a press or by the address that they opened, and what gives that the focus, once: a page that is read again by itself gives it to nothing. An ask comes `again` by the press that reads it again. */
 interface Brought {
@@ -21,6 +22,8 @@ export interface Held {
   readonly menu: boolean;
   /** The whole of the brief. */
   readonly brief: boolean;
+  /** The names of the characters that the brief hides, which the ask for a yes to it counts. */
+  readonly hidden: boolean;
   /** The lines that it leaves out at first. */
   readonly earlier: boolean;
   /** On a phone, the checks or the evidence. */
@@ -38,6 +41,7 @@ export interface Held {
 export const AT_FIRST: Held = {
   menu: false,
   brief: false,
+  hidden: false,
   earlier: false,
   proof: false,
   closing: false,

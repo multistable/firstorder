@@ -57,10 +57,16 @@ export function useHeld(
   return holding;
 }
 
-/** The page of a piece, or what stands in its place where there is none to draw. */
-export function PiecePage({ port }: { readonly port: PiecePort | NoPiece }): ReactElement {
+/** The page of a piece, or what stands in its place where there is none to draw. It `holds` what a state of the check opens on it before anyone presses. */
+export function PiecePage({
+  port,
+  holds,
+}: {
+  readonly port: PiecePort | NoPiece;
+  readonly holds?: Held;
+}): ReactElement {
   const fit = useFit();
-  const [first] = useState(opening);
+  const [first] = useState(() => holds ?? opening());
   const holding = useHeld(port, fit.width, first);
   return (
     <Frame port={port} fit={fit} at="projects" lit={port.piece !== undefined && waits(port.piece)}>
