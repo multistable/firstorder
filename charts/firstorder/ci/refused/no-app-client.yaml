@@ -3,7 +3,7 @@
 # as it starts.
 # Helm says: at '/engine/appClient': '' does not match pattern
 engine:
-  clientSecret:
+  appSecret:
     secret: firstorder-engine
-    key: client-secret
+    key: app-secret
   appClient: ""

@@ -7,7 +7,7 @@ use std::path::Path;
 
 use access_infrastructure::PostgresRoutes;
 use board_infrastructure::PostgresStore;
-use cli::Refused;
+use cli::{Part, Refused};
 use landing_application::{App, Receiving, ReceivingParts};
 use landing_infrastructure::deliveries::Secret;
 use wire::access::OrganisationId;
@@ -16,7 +16,7 @@ use crate::machine::secret::AppSecret;
 
 /// The secret, as a refusal of its file says it.
 const SECRET: AppSecret = AppSecret {
-    flag: "--delivery-secret",
+    flag: Part::DELIVERY_SECRET,
     name: "secret",
     whole: "the secret that the forge's app signs its deliveries with",
     none: "it is empty or white space alone, holds a NUL character, or is no text of UTF-8",
