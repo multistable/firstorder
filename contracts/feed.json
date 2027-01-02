@@ -168,6 +168,13 @@
         "after": {
           "$ref": "#/$defs/Seq",
           "description": "How far the log was read for this page, as a line's number, after which the next page is asked for: the last line read, whether it was shown or passed over; where no line was read, the `after` that the request named; and, of a page of one card that ended for `closed`, how far the whole log had come, where that is further. It says nothing of what the log holds. Absent where the request named no line and the log holds none."
+        },
+        "people": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NamedActor"
+          },
+          "description": "Whoever did what an item of the page says and has a name, each once, in the order of their actors' ids. Absent where none of them has one, and from the answer of an earlier program, which did not say."
         }
       },
       "required": [
@@ -186,6 +193,24 @@
         "limit": "The page holds as many items as a page may, or as many lines were read for it as may be for one, and lines may stand past them.",
         "closed": "The log held no more for this reader when it was read. It says nothing of a card that is closed, nor of a board that is."
       }
+    },
+    "NamedActor": {
+      "type": "object",
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorId",
+          "description": "Their actor, as the line names them."
+        },
+        "name": {
+          "type": "string",
+          "description": "Their name, as the policy in force gives it."
+        }
+      },
+      "required": [
+        "actor",
+        "name"
+      ],
+      "description": "Whoever acted in a line of the feed, with their name."
     },
     "Refused": {
       "type": "object",

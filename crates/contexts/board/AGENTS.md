@@ -23,7 +23,7 @@ The context `board`, in five crates, `firstorder-board-<folder>`, which the map 
 
 Owns:
 
-- **page (of the feed)**: what one request for the feed is answered, as its reader may see it: items, each one line of the log, and last its end, which says why it ended and `after` which line the next begins.
+- **page (of the feed)**: what one request for the feed is answered, as its reader may see it: items, each one line of the log, and last its end, which says why it ended and `after` which line the next begins, and names the page's people.
 - **paged (of a line)**: a line of the log as the store's `page` reads it, with the board of its card, by which its readers are decided. `Paged`.
 - **readers (of a line)**: who reads it, where not every member does: those who read the board of its card, by the check that a command there is judged by, on an open board and a closed one; or the organisation's administrators; and, of its private words, who wrote them, those who hold `private.read` on that board, and whom they are for, but for the reporters of duplicates. `Readers`.
 

@@ -232,7 +232,7 @@ async fn the_typescript_client_calls_each_endpoint_of_the_table() {
 /// - the cards are created, and the edit answered alike both times;
 /// - the edit at a revision that has passed is refused `stale`;
 /// - the card read is at its revision 2, with the title of the first edit;
-/// - the page of the feed holds the edit's line alone, the log's fifth, and its end: neither the card's own first line nor the other card's;
+/// - the page of the feed holds the edit's line alone, the log's fifth, and its end, which names whoever sent the edit: neither the card's own first line nor the other card's;
 /// - the call of the unknown token is refused `not_signed_in`.
 #[tokio::test]
 async fn a_call_of_the_typescript_client_writes_once_and_brings_back_a_refusal() {
@@ -295,7 +295,11 @@ async fn a_call_of_the_typescript_client_writes_once_and_brings_back_a_refusal()
         (&page[0]["item"]["seq"], &page[1]),
         (
             &json!(5),
-            &json!({ "end": { "why": "closed", "after": 5 } })
+            &json!({ "end": {
+                "why": "closed",
+                "after": 5,
+                "people": [{ "actor": page[0]["item"]["actor"], "name": "Grace" }],
+            } })
         ),
         "{page}"
     );

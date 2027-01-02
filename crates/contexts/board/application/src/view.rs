@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a door answers of a card: its view under the policy in force, to whoever may read it, as `opened` finds the card and lets its reader in; and the card that a command is sent to. Who is shown private words is decided here, once. In `feed`, what a door answers of the feed, and in `asked`, of a list of the asks that wait, whose private words are each shown by that one rule; in `listed`, of a list of the open cards, which holds no words but a card's title; and in `turn`, what a turn is told of its own card, by the same view.
+//! What a door answers of a card: its view under the policy in force, to whoever may read it, as `opened` finds the card and lets its reader in; and the card that a command is sent to. Who is shown private words is decided here, once. In `feed`, what a door answers of the feed, and in `asked`, of a list of the asks that wait, whose private words are each shown by that one rule; in `listed`, of a list of the open cards, which holds no words but a card's title; in `turn`, what a turn is told of its own card, by the same view; in `may`, what the reader of a card may do there; and in `people`, whom a card's view and a page of the feed name.
 
 mod asked;
+mod consults;
 mod feed;
 mod listed;
+mod may;
 mod opened;
 pub(crate) mod page;
+mod people;
 mod turn;
 
 use std::num::NonZeroU16;
 
 use access_application::{Grants, Target};
-use board_domain::{Ask, Card, Comment, Consult, ConsultSettling, Gate, Settling, Standing, Stop};
+use board_domain::{Ask, Card, Comment, Gate, Settling, Standing, Stop};
 use board_ports::{Failure, Read, Store};
 use hidden_text::hides;
 use wire::access::Permission;
-use wire::board::{
-    self as published, ActorId, Addressee, CardId, CardKey, CardView, CommentId, ConsultId,
-};
+use wire::board::{self as published, ActorId, Addressee, CardId, CardKey, CardView, CommentId};
 use wire::{Code, Open, Refusal};
 
 use crate::act::permitted::as_checked;
@@ -132,7 +133,7 @@ const fn asking<'a>(judging: &'a Judging, sender: &Sender<'a>) -> Asking<'a> {
 
 /// Returns the view of the card that `named` names, by its id or its key, as `sender` reads it under `judging`, where the check says that they read it, by the grants that `access` holds, as [`opened`] opens it to them. A card that they may not read is answered in the words of one that is not there, whatever it holds.
 ///
-/// The view is all of the card but what a person decided of it, which it shows as the gate that its board gives it, and but the private words of each comment and ask that `sender` neither wrote nor is whom they are for, where they hold no `private.read` on the card's board. Beside each title, body, comment, consult and ask whose words it shows, those that settled an ask among them, it says whether they hold hidden text.
+/// The view is all of the card but what a person decided of it, which it shows as the gate that its board gives it, and but the private words of each comment and ask that `sender` neither wrote nor is whom they are for, where they hold no `private.read` on the card's board. Beside each title, body, comment, consult and ask whose words it shows, those that settled an ask among them, it says whether they hold hidden text. It says what `sender` may do on the card, each thing as the check would say it of their command, and logs nothing by saying so. Last, it says by what name the policy calls each whom it names by their actor, and never their address.
 ///
 /// # Errors
 ///
@@ -144,14 +145,40 @@ pub async fn view<S: Store, A: Grants<S::Unit>>(
     sender: &Sender<'_>,
     named: &str,
 ) -> Result<CardView, Box<Refusal>> {
+    let (unit, card, reader) = read_for(store, access, judging, sender, named).await?;
+    // The unit wrote nothing, and is dropped.
+    let (_, holding) = asking(judging, sender)
+        .holding(access, unit)
+        .await
+        .map_err(|failure| met(access_failed(failure), Doing::Reading))?;
+    let may = may::of_card(&card, judging, sender, &holding);
+    let view = viewed(card, judging, reader)?;
+    Ok(CardView {
+        may: Some(may),
+        people: people::of_card(&view, judging),
+        ..view
+    })
+}
+
+/// Returns the card that `named` names, opened to `sender`, with the unit that opened it, and `sender` as the reader of its private words.
+///
+/// # Errors
+///
+/// As [`opened`] refuses it; and `busy` or `bug` where the store of the grants failed, as a read is answered.
+async fn read_for<S: Store, A: Grants<S::Unit>>(
+    store: &S,
+    access: &A,
+    judging: &Judging,
+    sender: &Sender<'_>,
+    named: &str,
+) -> Result<(S::Unit, Card, Reader), Box<Refusal>> {
     let opened = opened(store, access, judging, sender, named).await?;
     // The lines are the card's own, which its fold tells of already.
     let Opened {
-        unit,
+        mut unit,
         card,
         lines: _,
     } = opened;
-    let failed = |failure| met(access_failed(failure), Doing::Reading);
     let mut reader = Reader {
         actor: *sender.caller.actor(),
         private: false,
@@ -160,17 +187,17 @@ pub async fn view<S: Store, A: Grants<S::Unit>>(
     // is a line of the program's log.
     if withholds(&card, reader) {
         let board = Target::Board(as_checked(&card.board, judging));
-        // The unit wrote nothing, and is dropped.
-        let (_, judged) = asking(judging, sender)
+        let (asked, judged) = asking(judging, sender)
             .holds(access, unit, Permission::PrivateRead, board)
             .await
-            .map_err(failed)?;
+            .map_err(|failure| met(access_failed(failure), Doing::Reading))?;
+        unit = asked;
         reader.private = judged.is_ok();
     }
-    viewed(card, judging, reader)
+    Ok((unit, card, reader))
 }
 
-/// Returns the view of `card` under `judging`, as `reader`, who may read it, is shown it.
+/// Returns the view of `card` under `judging`, as `reader`, who may read it, is shown it, without what they may do on it and without its people.
 ///
 /// # Errors
 ///
@@ -211,6 +238,8 @@ fn viewed(card: Card, judging: &Judging, reader: Reader) -> Result<CardView, Box
         closed: card.closed.map(|closed| published::ClosedView {
             at: closed.stop.at,
             how: closed.how,
+            by: Some(closed.stop.by),
+            via: Some(closed.stop.via),
         }),
         pieces: card.pieces,
         tags: card.tags.into_values().collect(),
@@ -219,7 +248,11 @@ fn viewed(card: Card, judging: &Judging, reader: Reader) -> Result<CardView, Box
         comments,
         files: card.files.into_values().collect(),
         asks,
-        consults: card.consults.into_iter().map(consult_view).collect(),
+        consults: card
+            .consults
+            .into_iter()
+            .map(consults::consult_view)
+            .collect(),
         checks: card
             .checks
             .into_iter()
@@ -236,6 +269,8 @@ fn viewed(card: Card, judging: &Judging, reader: Reader) -> Result<CardView, Box
         }),
         channel: Some(card.channel),
         owner: Some(card.owner),
+        may: None,
+        people: Vec::new(),
     })
 }
 
@@ -420,32 +455,6 @@ fn ask_view(ask: Ask, words: Words) -> published::AskView {
             settled: Some(published::Settling::Withdrawn.into()),
             settled_hides: shown && hides(&reason),
             reason: shown.then_some(reason),
-            ..view
-        },
-    }
-}
-
-/// Returns the view of `consult`, whose id is `id`: whole, to every reader, since no turn whose words are held may ask one.
-fn consult_view((id, consult): (ConsultId, Consult)) -> published::ConsultView {
-    let view = published::ConsultView {
-        consult: id,
-        asker: consult.asker,
-        at: consult.at,
-        question_hides: hides(&consult.question),
-        question: consult.question,
-        settled: None,
-        settled_at: consult.settled.as_ref().map(|settled| settled.at),
-        why: None,
-    };
-    match consult.settled.map(|settled| settled.how) {
-        None => view,
-        Some(ConsultSettling::Unanswered { why }) => published::ConsultView {
-            settled: Some(published::ConsultSettling::Unanswered.into()),
-            why: Some(why),
-            ..view
-        },
-        Some(ConsultSettling::CardClosed) => published::ConsultView {
-            settled: Some(published::ConsultSettling::CardClosed.into()),
             ..view
         },
     }

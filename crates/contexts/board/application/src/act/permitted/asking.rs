@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What access's check says of a caller beside the permissions that their command asks: whether they read a card, the card that a create grows out of among them, which of a board's cards they read, whether they hold one permission, or each of several, on a board or at the organisation, whether they read a board as it is configured, and which boards they see. A read of a door's is judged here, and so is what a command names beside its card, each on the board that [`as_checked`] makes of the policy's, so that a board closed to a command is closed to a read.
+//! What access's check says of a caller beside the permissions that their command asks: whether they read a card, the card that a create grows out of among them, which of a board's cards they read, whether they hold one permission, or each of several, on a board or at the organisation, whether they read a board as it is configured, which boards they see, and what they hold, to be told of it. A read of a door's is judged here, and so is what a command names beside its card, each on the board that [`as_checked`] makes of the policy's, so that a board closed to a command is closed to a read.
 
 use access_application::{
-    Asker, Board as Judged, Card as Checked, Failure, Grants, Missing, Refused, Relation, Resource,
-    Step, Target,
+    Asker, Board as Judged, Card as Checked, Failure, Grants, Holding, Missing, Refused, Relation,
+    Resource, Step, Target,
 };
 use board_ports::{ListReader, Read};
 use wire::access::Permission;
 use wire::board::{BoardId, CardId};
 use wire::policy::Board;
 
-use super::{as_checked, persons};
+use super::{as_asked, as_checked};
 use crate::commit::Sender;
 use crate::judging::Judging;
 
@@ -53,17 +53,34 @@ impl<'a> Asking<'a> {
         permissions: &[Permission],
         target: Target,
     ) -> Result<(Unit, Result<(), Refused>), Failure> {
-        let asker = Asker {
-            organisation: self.sender.organisation,
-            caller: self.sender.caller,
-            listed: &self.judging.listed,
-            board: self.own.clone(),
-        };
         let resource = Resource {
             organisation: self.sender.organisation.clone(),
             target,
         };
-        access_application::permitted(access, unit, &asker, permissions, &resource).await
+        access_application::permitted(access, unit, &self.asker(), permissions, &resource).await
+    }
+
+    /// Returns what the caller holds, on the grants that `unit` reads by `access`, for whoever tells them of it: nothing is refused by it, and no line of the program's log is written.
+    ///
+    /// # Errors
+    ///
+    /// Access's failure, as its calls say.
+    pub(crate) async fn holding<Unit, G: Grants<Unit>>(
+        &self,
+        access: &G,
+        unit: Unit,
+    ) -> Result<(Unit, Holding), Failure> {
+        access_application::holding(access, unit, &self.asker()).await
+    }
+
+    /// Returns the caller as access is handed them.
+    fn asker(&self) -> Asker<'a> {
+        Asker {
+            organisation: self.sender.organisation,
+            caller: self.sender.caller,
+            listed: &self.judging.listed,
+            board: self.own.clone(),
+        }
     }
 
     /// Asks whether the caller holds `permission` on each of `targets`, in their order, on the grants that `unit` reads by `access`, and returns what each target was given with, beside what the check said of it.
@@ -106,11 +123,7 @@ impl<'a> Asking<'a> {
     /// Returns what a read of the card that the store read as `read`, and that its caller named by the id `named`, where by an id, is asked of: the card, with who each person is to it; and of a card that holds a newer program's line, which says its board alone, what [`Asking::unfolded`] says.
     pub(crate) fn card(&self, read: &Read, named: Option<CardId>) -> Target {
         match read {
-            Read::Card(card) => Target::Card(Checked {
-                board: as_checked(&card.board, self.judging),
-                id: card.id,
-                relations: persons(card),
-            }),
+            Read::Card(card) => as_asked(card, self.judging, None),
             Read::Newer {
                 board,
                 kind: _,

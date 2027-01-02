@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's view, as each caller reads it: private words for their writer, whom they are for, the card's engineer among them, and whoever holds `private.read` on its board; and the card's channel, its owner, its proof and who paused it, for everyone. Who may read a card of a board that the policy closes, and one that a newer program wrote, is in `closed`. Who is told an agent's words that are held, whichever way they read the card, is in `held`. Which of its texts hide something is in `hidden`, the feed's pages, as each caller reads them, in `feed`, the list of the open cards in `listed`, and that of the asks that wait in `asked`. What it tells of a consult is in `consults`, of an ask that is settled in `settled`, and what a turn is told of its own card in `turn`.
+//! A card's view, as each caller reads it: private words for their writer, whom they are for, the card's engineer among them, and whoever holds `private.read` on its board; and the card's channel, its owner, its proof and who paused it, for everyone. Who may read a card of a board that the policy closes, and one that a newer program wrote, is in `closed`. Who is told an agent's words that are held, whichever way they read the card, is in `held`. Which of its texts hide something is in `hidden`, the feed's pages, as each caller reads them, in `feed`, the list of the open cards in `listed`, and that of the asks that wait in `asked`. What it tells of a consult is in `consults`, of an ask that is settled in `settled`, of the card's close in `ended`, what its reader may do on it in `may`, and what a turn is told of its own card in `turn`.
 
 mod asked;
 mod closed;
 mod consults;
+mod ended;
 mod feed;
 mod held;
 mod hidden;
 mod listed;
+mod may;
 mod settled;
 mod turn;
 

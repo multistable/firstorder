@@ -43,7 +43,7 @@ fn why_a_card_waits_leaves_out_what_does_not_hold_of_the_card() {
             "code": "paused",
             "says": "Why this card waits, in one sentence.",
             "waits_on": "engineer",
-            "policy": {"rule": "paused", "number": 1},
+            "policy": {"key": "paused", "number": 1},
             "since": {"at": held["since"]["at"], "line": 12},
         })
     );
