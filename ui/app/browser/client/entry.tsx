@@ -9,8 +9,8 @@ import { type Acting, pieceOf } from "../../src/pages/piece/adapter/adapter.ts";
 import { PiecePage } from "../../src/pages/piece/piece.tsx";
 import type { PiecePort } from "../../src/pages/piece/port.ts";
 import { askIn } from "../../src/shell/addresses.ts";
-import type { Kept } from "../../src/shell/again.ts";
-import { sender } from "../../src/shell/calls.ts";
+import type { Kept } from "../../src/shell/server/again.ts";
+import { sender } from "../../src/shell/server/calls.ts";
 
 /** When the page is read. */
 const now = "2026-12-10T14:20:00Z";

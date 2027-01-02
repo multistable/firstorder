@@ -4,12 +4,12 @@
 // `tests/again.test.ts`.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import { type Facts, pieceOf } from "../../src/pages/piece/adapter/adapter.ts";
+import type { Facts } from "../../src/pages/piece/adapter/adapter.ts";
 import type { Standing } from "../../src/pages/piece/port.ts";
-import { Again, EVERY } from "../../src/shell/again.ts";
+import { Again, EVERY } from "../../src/shell/server/again.ts";
 import { CARD, CREATED, IN_LINE, ORG, reading, type Why } from "../helpers/card.ts";
 import { gone, passes, stands } from "../helpers/open.ts";
-import { CREDENTIALS } from "../helpers/read.ts";
+import { opensPiece } from "../helpers/read.ts";
 import { serve } from "../helpers/serve.ts";
 
 beforeEach(() => {
@@ -50,7 +50,7 @@ async function until(isSo: () => boolean): Promise<void> {
 /** Opens the page of the piece, and has it read once. */
 async function opens(): Promise<Open> {
   const nothing = vi.fn<() => void>();
-  const { first, calls } = pieceOf(CREDENTIALS, { piece: "PLT-28" }, nothing);
+  const { first, calls } = opensPiece();
   const again = new Again<Facts>({ ...calls, another: nothing }, first);
   again.follow(nothing);
   const standing = (): Standing | undefined => again.shown().facts.piece?.standing;

@@ -12,7 +12,7 @@ import type {
 } from "firstorder/contracts/card-view";
 import type { KnownStateCode } from "firstorder/contracts/card-why";
 
-import { optionsOf } from "../../../shell/calls.ts";
+import { optionsOf } from "../../../shell/server/calls.ts";
 import type { Asking, Standing } from "../port.ts";
 import { type PieceRead, textOf } from "./read.ts";
 

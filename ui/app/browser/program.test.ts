@@ -11,7 +11,7 @@ import { type Browser, open, type Page, started } from "firstorder-ui-tools/brow
 import { afterAll, beforeAll, expect, test } from "vitest";
 
 import { ADDRESSES } from "../src/shell/addresses.ts";
-import { OLDEST } from "../src/shell/again.ts";
+import { OLDEST } from "../src/shell/server/again.ts";
 import { STILL } from "../src/shell/holding.tsx";
 import { type Running, runs } from "./program/running.ts";
 

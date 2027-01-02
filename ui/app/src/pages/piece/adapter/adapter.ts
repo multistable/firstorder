@@ -5,9 +5,9 @@
 import * as cards from "firstorder/api/cards";
 import type { Credentials } from "firstorder/send";
 
-import type { Calls, Kept } from "../../../shell/again.ts";
-import { answered, inTime, isOfTheCard, isRefused, written } from "../../../shell/calls.ts";
-import { readFor } from "../../../shell/reader.ts";
+import type { Calls, Kept } from "../../../shell/server/again.ts";
+import { answered, inTime, isOfTheCard, isRefused, written } from "../../../shell/server/calls.ts";
+import { readFor } from "../../../shell/server/reader.ts";
 import type { Acts, Asking, NoPiece, PiecePort } from "../port.ts";
 import { pieceFrom } from "./facts.ts";
 import { mayOf } from "./may.ts";
@@ -55,7 +55,7 @@ export function pieceOf(
         const { org, actor, frame } = reader();
         // where the log stands is asked first, so that what is written while the rest is read is read again
         const place = await calls.place();
-        if (typeof place === "object") {
+        if (isRefused(place)) {
           return { kind: "refused", refused: place };
         }
         const card = await answered(inTime(cards.read(credentials, { org, card: key })));

@@ -15,6 +15,8 @@ import type { CardWhy } from "firstorder/contracts/card-why";
 import type { FeedItem, NamedActor } from "firstorder/contracts/feed";
 import { PERMISSION_VALUES } from "firstorder/contracts/permissions";
 
+import { answerOf, refusalOf } from "./envelope.ts";
+
 /** The card's people and its agent, each by their actor's id. Two of the people have one name. */
 export const PEOPLE = {
   mira: "a-mira",
@@ -168,38 +170,19 @@ export interface Asked {
 export type Answers = (asked: Asked) => object | readonly object[] | "nothing";
 
 /** A refusal as the server writes one: of a card that a hold stops from being taken over. */
-export const REFUSED = {
-  ok: false,
-  command: "take",
-  error: {
-    code: "held",
-    class: "conflict",
-    message: "A hold on the card stops it.",
-    retryable: false,
-  },
-  fix: "Clear the hold first.",
-  next_actions: [],
-};
+export const REFUSED = refusalOf({
+  code: "held",
+  class: "conflict",
+  message: "A hold on the card stops it.",
+});
 
 /** What the server answers where its store went as a command was being kept: nobody knows whether it was. */
-export const BUSY = {
-  ok: false,
-  command: "comment",
-  error: {
-    code: "busy",
-    class: "transient",
-    message: "The connection to the store went. Send the same command again under its key.",
-    retryable: true,
-  },
-  fix: "Send the same request again, under the same key, once the store answers.",
-  next_actions: [],
-};
-
-/** Returns what gives each answer once, in their order, and none after them. */
-export function inTurn(...answers: readonly ReturnType<Answers>[]): Answers {
-  const left = [...answers];
-  return () => left.shift() ?? "nothing";
-}
+export const BUSY = refusalOf({
+  code: "busy",
+  class: "transient",
+  message: "The connection to the store went. Send the same command again under its key.",
+  retryable: true,
+});
 
 /** Where the server answers of the reader's organisation. */
 export const ORG = "GET /v1/orgs/quillmoor";
@@ -266,6 +249,6 @@ export function reading(
       const end = { why: ends, after: after + page.length, people: named };
       return [...page.map((item) => ({ item })), { end }];
     }
-    return { ok: true, command: "read", result: results.get(to) ?? card, next_actions: [] };
+    return answerOf(results.get(to) ?? card);
   };
 }

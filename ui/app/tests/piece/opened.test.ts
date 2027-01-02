@@ -6,10 +6,10 @@ import type { AskView, CardView, KnownPart } from "firstorder/contracts/card-vie
 import type { FeedItem } from "firstorder/contracts/feed";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { type Facts, pieceOf } from "../../src/pages/piece/adapter/adapter.ts";
+import type { Facts } from "../../src/pages/piece/adapter/adapter.ts";
 import { brief, question } from "../../src/pages/piece/invented.ts";
 import type { PiecePort, Standing } from "../../src/pages/piece/port.ts";
-import type { Read } from "../../src/shell/again.ts";
+import type { Read } from "../../src/shell/server/again.ts";
 import {
   ask,
   type Beside,
@@ -21,7 +21,7 @@ import {
   reading,
   type Why,
 } from "../helpers/card.ts";
-import { CREDENTIALS, read } from "../helpers/read.ts";
+import { opensPiece, read } from "../helpers/read.ts";
 import { serve } from "../helpers/serve.ts";
 
 afterEach(() => {
@@ -323,7 +323,7 @@ test("an ask that waits for the reader only later is asked as any", async () => 
   };
   let now = card;
   serve((one) => reading(now, [line(2, PEOPLE.agent, "ask.put", { ask: "k-4" })])(one));
-  const { calls } = pieceOf(CREDENTIALS, { piece: "PLT-28", ask: "k-4" }, vi.fn<() => void>());
+  const { calls } = opensPiece("k-4");
   await calls.who();
   const given = [await calls.whole()];
   now = theirs;

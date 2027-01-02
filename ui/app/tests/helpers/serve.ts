@@ -5,6 +5,12 @@ import { vi } from "vitest";
 
 import type { Answers, Asked } from "./card.ts";
 
+/** Returns what gives each answer once, in their order, and none after them. */
+export function inTurn(...answers: readonly ReturnType<Answers>[]): Answers {
+  const left = [...answers];
+  return () => left.shift() ?? "nothing";
+}
+
 /** Answers every call of the client's by a function, until the test ends, and returns what was asked. */
 export function serve(answers: Answers): Asked[] {
   const all: Asked[] = [];

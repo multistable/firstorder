@@ -6,7 +6,7 @@
 import { type Browser, open, ORIGIN, type Page, started } from "firstorder-ui-tools/browser";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
-import { EVERY } from "../src/shell/again.ts";
+import { EVERY } from "../src/shell/server/again.ts";
 import {
   ask,
   CALLER,

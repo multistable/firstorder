@@ -4,7 +4,7 @@
 import type { RefusalDrawn } from "firstorder-kit/refusal";
 import { vi } from "vitest";
 
-import { Again, type Calls, type Whose } from "../../src/shell/again.ts";
+import { Again, type Calls, type Whose } from "../../src/shell/server/again.ts";
 import { Channel, silence } from "./channel.ts";
 
 /** When each test begins. */

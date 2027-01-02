@@ -3,11 +3,9 @@
 // the acts of Overview's adapter too, that a kept key is of one revision of the card.
 import { afterEach, expect, test, vi } from "vitest";
 
-import { overviewOf } from "../../src/pages/overview/adapter/adapter.ts";
 import type { Acts as OverviewActs } from "../../src/pages/overview/port.ts";
-import { pieceOf } from "../../src/pages/piece/adapter/adapter.ts";
 import type { Acts } from "../../src/pages/piece/port.ts";
-import { type Send, sender } from "../../src/shell/calls.ts";
+import { type Send, sender } from "../../src/shell/server/calls.ts";
 import {
   ask,
   BUSY,
@@ -15,13 +13,13 @@ import {
   CARD,
   comment,
   CREATED,
-  inTurn,
   line,
   PEOPLE,
   REFUSED,
 } from "../helpers/card.ts";
-import { CREDENTIALS, read } from "../helpers/read.ts";
-import { serve } from "../helpers/serve.ts";
+import { answerOf } from "../helpers/envelope.ts";
+import { opensOverview, opensPiece, read } from "../helpers/read.ts";
+import { inTurn, serve } from "../helpers/serve.ts";
 import { askedCard, listed, waiting, working } from "../helpers/work.ts";
 
 afterEach(() => {
@@ -133,7 +131,7 @@ test("Close on a piece that waits for a yes declines it", async () => {
 test("a refusal is the server's own, and a call with no answer keeps its key", async () => {
   const { port } = await read(CARD, [CREATED]);
   const asked = serve(inTurn("nothing", REFUSED, REFUSED, REFUSED, "nothing"));
-  const { calls } = pieceOf(CREDENTIALS, { piece: "PLT-28" }, vi.fn<() => void>());
+  const { calls } = opensPiece();
   const ended = [
     await port.acts.takeOver(),
     await port.acts.takeOver(),
@@ -209,8 +207,7 @@ test("a refusal's facts are given in one line each", async () => {
  */
 test("a command that may be tried again keeps its key", async () => {
   const { port } = await read(CARD, [CREATED]);
-  const done = { ok: true, command: "comment", result: {}, next_actions: [] };
-  const asked = serve(inTurn(BUSY, done, done));
+  const asked = serve(inTurn(BUSY, answerOf({}), answerOf({})));
   const ended = [
     await port.acts.comment("Mind the lag"),
     await port.acts.comment("Mind the lag"),
@@ -342,7 +339,7 @@ async function onOverview(revision: number, send: Send) {
     }),
   );
   serve(working({ cards: [listed(1, "platform", "working")], asks }));
-  const { calls } = overviewOf(CREDENTIALS, send, vi.fn<() => void>());
+  const { calls } = opensOverview(send);
   await calls.who();
   const day = await calls.whole();
   return day.kind === "read" ? unanswered(OF_OVERVIEW, day.facts.acts) : [];

@@ -6,9 +6,9 @@ import type { AlsoPausedView, CardView } from "firstorder/contracts/card-view";
 import type { FeedItem } from "firstorder/contracts/feed";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { type Facts, pieceOf } from "../../src/pages/piece/adapter/adapter.ts";
+import type { Facts } from "../../src/pages/piece/adapter/adapter.ts";
 import type { Standing } from "../../src/pages/piece/port.ts";
-import type { Read } from "../../src/shell/again.ts";
+import type { Read } from "../../src/shell/server/again.ts";
 import {
   ask,
   CALLER,
@@ -22,7 +22,8 @@ import {
   reading,
   type Why,
 } from "../helpers/card.ts";
-import { CREDENTIALS, read } from "../helpers/read.ts";
+import { refusalOf } from "../helpers/envelope.ts";
+import { opensPiece, read } from "../helpers/read.ts";
 import { serve } from "../helpers/serve.ts";
 
 afterEach(() => {
@@ -317,7 +318,7 @@ test.for(SAID)("a piece that %s is said in the server's words", async ([, code, 
 /** Returns a refusal as the server writes one, by its code, and as the page draws it. */
 function refusal(code: string, retryable = false): { envelope: object; drawn: object } {
   const drawn = { code, class: "not_found", message: "No card has this key.", retryable };
-  return { envelope: { ok: false, command: "show", error: drawn, next_actions: [] }, drawn };
+  return { envelope: refusalOf(drawn), drawn };
 }
 
 /** Returns what answers one call with this, and no other. */
@@ -328,7 +329,7 @@ function only(call: string, answer: object): (to: string) => object | undefined 
 /** Reads the page of a piece where the server refuses one call so. */
 async function readWhere(call: string, refused: object): Promise<Read<Facts>> {
   serve(reading(CARD, [CREATED], { instead: only(call, refused) }));
-  const { calls } = pieceOf(CREDENTIALS, { piece: "PLT-28" }, vi.fn<() => void>());
+  const { calls } = opensPiece();
   await calls.who();
   return calls.whole();
 }

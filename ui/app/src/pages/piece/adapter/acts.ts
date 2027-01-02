@@ -5,7 +5,7 @@ import * as cards from "firstorder/api/cards";
 import type { KnownClosing } from "firstorder/contracts/commands";
 import type { Credentials } from "firstorder/send";
 
-import { actsOn, revisionOf, type Send } from "../../../shell/calls.ts";
+import { actsOn, revisionOf, type Send } from "../../../shell/server/calls.ts";
 import type { Done } from "../../../shell/port.ts";
 import type { Acts, Asking, PiecePort } from "../port.ts";
 import type { PieceRead } from "./read.ts";
