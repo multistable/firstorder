@@ -171,7 +171,7 @@ fn put(n: u128, kind: Open<AskKind>, to: Addressee) -> Event {
 }
 
 /// Returns each permission that a command to a card asks, in the order of the published list, with a command that asks it of a person who reported or owns the card 1; of anybody else the last one, a move that drops it, asks another.
-fn commands() -> [(&'static str, Command); 24] {
+fn commands() -> [(&'static str, Command); 25] {
     let sample = |name: &str| {
         let mut samples = Command::samples().into_iter();
         samples
@@ -216,6 +216,7 @@ fn commands() -> [(&'static str, Command); 24] {
         ("card.pause", sample("pause")),
         ("card.tag_guarded", guarded),
         ("card.verdict", verdict),
+        ("card.pass", sample("pass")),
         ("card.signoff", signoff),
         ("card.withdraw", dropped),
     ]
