@@ -25,7 +25,7 @@ use firstorder_wire::object::{
 use firstorder_wire::policy::{self, Checked, PolicyWhole, Tag};
 use firstorder_wire::{
     CaseAnswer, CaseAnswers, Code, Description, Doctor, Envelope, Listing, NextAction, Outcome,
-    Page, Param, Problems, Raised, Readiness, Refusal, Sample, Saying, Scalar, Served,
+    Page, Param, PoolRan, Problems, Raised, Readiness, Refusal, Sample, Saying, Scalar, Served,
     SkillInstalled, SkillShown, Smoke, Unfinished, Up, generated,
 };
 use serde::Serialize;
@@ -317,12 +317,17 @@ fn checked() -> Vec<Value> {
     envelopes(Checked::samples(), refusals)
 }
 
-/// Returns, for each file that the crate generates but the API's document, by its path, what the program writes of the file's root: each sample of the root, or of the result of its envelope, in an answer beside a refusal that holds the details that the contract states.
-fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
-    let found = ReplayFound::samples()
+/// Returns each sample of what a replay of the log answers, beside each refusal of one.
+fn replayed() -> Vec<Value> {
+    let refusals = ReplayFound::samples()
         .iter()
         .filter_map(ReplayFound::refusal)
         .collect();
+    envelopes(Replayed::samples(), refusals)
+}
+
+/// Returns, for each file that the crate generates but the API's document, by its path, what the program writes of the file's root: each sample of the root, or of the result of its envelope, in an answer beside a refusal that holds the details that the contract states.
+fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
     let details = Map::from_iter([("closest".to_owned(), json!(["describe"]))]);
     let organisation: OrganisationId = "organisation".parse().unwrap();
     vec![
@@ -347,6 +352,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/serve-sayings.json", json_of(Saying::samples())),
         plain::<Up>("contracts/up.json"),
         ("contracts/smoke.json", smoked()),
+        plain::<PoolRan>("contracts/pool-run.json"),
         ("contracts/doctor.json", looked()),
         ("contracts/ready.json", json_of(Readiness::samples())),
         plain::<CardView>("contracts/card-view.json"),
@@ -357,10 +363,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         plain::<Committed>("contracts/committed.json"),
         ("contracts/feed.json", feed()),
         plain::<FeedPage>("contracts/feed-page.json"),
-        (
-            "contracts/dev-replay.json",
-            envelopes(Replayed::samples(), found),
-        ),
+        ("contracts/dev-replay.json", replayed()),
         plain::<Migrated>("contracts/migrate.json"),
         plain::<OrgCreated>("contracts/org-create.json"),
         plain::<OrgInvited>("contracts/org-invite.json"),

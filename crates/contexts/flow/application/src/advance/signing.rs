@@ -13,6 +13,7 @@ use wire::flow::{AttemptRef, SignedOrder, WorkOrder};
 use super::Advanced;
 use super::ordering::STARTS_WITHIN_SECONDS;
 use super::stepping::Due;
+use crate::engine::fenced;
 use crate::{EngineParts, Failure};
 
 /// How long before the last time at which an attempt may be started the work order of its offer is written anew, in seconds: an hour, so that whoever claims the attempt has at least so long to start it.
@@ -145,10 +146,8 @@ where
     let unit = begin(board).await.map_err(Failure::Board)?;
     let locked = parts.attempts.lock_attempts(unit, attempt.card).await;
     let (unit, _) = locked.map_err(Failure::Flow)?;
-    let unit = match parts.flow.fence(unit, lease).await {
-        Ok(unit) => unit,
-        Err(Flow::Superseded) => return Ok(Advanced::Superseded),
-        Err(failure) => return Err(Failure::Flow(failure)),
+    let Some(unit) = fenced(&parts.flow, unit, lease).await? else {
+        return Ok(Advanced::Superseded);
     };
     let unit = parts.attempts.keep_signature(unit, attempt, &signed).await;
     let unit = unit.map_err(Failure::Flow)?;

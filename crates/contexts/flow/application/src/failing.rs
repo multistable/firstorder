@@ -3,10 +3,11 @@
 
 use board_application::{Store, begin, finish, now};
 use flow_domain::{EffectId, LeaseNumber, again_at};
-use flow_ports::{Effects, Failure as Flow};
+use flow_ports::Effects;
 use wire::Time;
 use wire::board::CardId;
 
+use crate::engine::fenced;
 use crate::{EngineParts, Failure};
 
 /// What keeping a card's failure answered.
@@ -36,10 +37,8 @@ where
     F: flow_ports::Store<Unit = B::Unit>,
 {
     let unit = begin(board).await.map_err(Failure::Board)?;
-    let unit = match flow.fence(unit, lease).await {
-        Ok(unit) => unit,
-        Err(Flow::Superseded) => return Ok(Failing::Superseded),
-        Err(failure) => return Err(Failure::Flow(failure)),
+    let Some(unit) = fenced(flow, unit, lease).await? else {
+        return Ok(Failing::Superseded);
     };
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
     let (unit, kept) = flow

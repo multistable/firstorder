@@ -16,6 +16,7 @@ use crate::database::Addresses;
 use crate::describe::{self, describe, offered};
 use crate::org::operate::Operate;
 use crate::policy::Judgements;
+use crate::pool::run::RunPool;
 use crate::read::DevRead;
 use crate::read::guards::DevGuards;
 use crate::replay::DevReplay;
@@ -51,6 +52,8 @@ pub struct Program<'a> {
     pub serve: &'a dyn Serve,
     /// What `up` brings up and serves.
     pub up: &'a dyn Start,
+    /// What runs a pool's runner (of a pool), for `pool run`.
+    pub pool: &'a dyn RunPool,
     /// What `dev read` asks for the pulls that it names.
     pub dev_read: &'a dyn DevRead,
     /// What `dev guards` asks what guards the repositories that it names.

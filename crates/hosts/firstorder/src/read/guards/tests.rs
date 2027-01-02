@@ -57,7 +57,11 @@ fn run(words: &[&str], token: &str, outward: &Outward) -> (u8, String) {
         starts: &crate::up::start,
         output: crate::up::Output::Elsewhere,
     };
-    let program = crate::program(&database, &machine, &transport);
+    let pool = crate::pool::run::Pool {
+        url: None,
+        now: || jiff::Timestamp::UNIX_EPOCH.into(),
+    };
+    let program = crate::program(&database, &machine, &pool, &transport);
     let words: Vec<OsString> = words.iter().map(OsString::from).collect();
     let mut output = Vec::new();
     let exit = cli::run(&program, &words, std::io::empty(), &mut output).unwrap();

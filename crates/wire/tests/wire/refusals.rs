@@ -100,6 +100,7 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::DecisionUnknown, "decision_unknown", "invalid"),
     (Code::BudgetOverCeiling, "budget_over_ceiling", "invalid"),
     (Code::PieceAlreadyCut, "piece_already_cut", "conflict"),
+    (Code::Replaced, "replaced", "conflict"),
     (Code::AlreadyExists, "already_exists", "conflict"),
     (Code::AnswerLost, "answer_lost", "conflict"),
     (Code::ManagedElsewhere, "managed_elsewhere", "forbidden"),
@@ -123,6 +124,12 @@ const CLASSES: &[(Class, &str, u8, u16, bool)] = &[
     (Class::Usage, "usage", 2, 400, false),
 ];
 
+/// Returns each value that `root`, the contract of a refusal, knows of the set `of`, in its order.
+fn known<'a>(root: &'a Value, of: &str) -> Vec<&'a str> {
+    let values = root["$defs"][of]["x-known-values"].as_object().unwrap();
+    values.keys().map(String::as_str).collect()
+}
+
 /// Each code is written as the brief writes it, a refusal of it says the class that the brief gives it, and the schema knows each code and no other.
 ///
 /// Scenario: a refusal of each code of the brief's table is written; the codes that the contract of a refusal knows are read.
@@ -133,12 +140,7 @@ const CLASSES: &[(Class, &str, u8, u16, bool)] = &[
 #[test]
 fn each_code_says_the_class_that_the_brief_gives_it() {
     let root = schema(REFUSAL);
-    let mut known: Vec<&str> = root["$defs"]["Code"]["x-known-values"]
-        .as_object()
-        .unwrap()
-        .keys()
-        .map(String::as_str)
-        .collect();
+    let mut known = known(&root, "Code");
     let mut codes: Vec<&str> = CODES.iter().map(|(_, code, _)| *code).collect();
     known.sort_unstable();
     codes.sort_unstable();
@@ -162,12 +164,7 @@ fn each_code_says_the_class_that_the_brief_gives_it() {
 #[test]
 fn the_list_of_codes_names_each_known_code_once() {
     let root = schema(REFUSAL);
-    let mut known: Vec<&str> = root["$defs"]["Code"]["x-known-values"]
-        .as_object()
-        .unwrap()
-        .keys()
-        .map(String::as_str)
-        .collect();
+    let mut known = known(&root, "Code");
     let retired = [
         Code::NotTheReporter,
         Code::NotCitable,
@@ -199,12 +196,7 @@ fn the_list_of_codes_names_each_known_code_once() {
 #[test]
 fn each_class_gives_its_exit_its_status_and_whether_to_retry() {
     let root = schema(REFUSAL);
-    let listed: Vec<&str> = root["$defs"]["Class"]["x-known-values"]
-        .as_object()
-        .unwrap()
-        .keys()
-        .map(String::as_str)
-        .collect();
+    let listed = known(&root, "Class");
 
     for &(class, written, exit, status, retryable) in CLASSES {
         assert_eq!(serde_json::to_value(class).unwrap(), written);
@@ -469,6 +461,7 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/serve.json",
             "contracts/up.json",
             "contracts/smoke.json",
+            "contracts/pool-run.json",
             "contracts/doctor.json",
             "contracts/card-view.json",
             "contracts/card-why.json",

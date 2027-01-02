@@ -160,7 +160,7 @@ pub async fn a_place_made_before_any_line_is_none_until_its_first_move<S: Stores
 }
 
 /// Returns what each call that comes after the fence fails with, each in a unit of its own that `begun` begins: it asks to read the place, to keep the arrival 1 as the last taken, to count a failure of it, to make the card 1 due through the line 1 and through none, to read when the card 1 is due and to keep it due, to read since when it has failed and to keep it so, to keep that it waits for a pool and that it waits for a resume, and to make due the cards that have an attempt and those that a pause kept back.
-async fn asked_of_each<F: Store, B: Future<Output = F::Unit>>(
+pub(super) async fn asked_of_each<F: Store, B: Future<Output = F::Unit>>(
     store: &F,
     begun: impl Fn() -> B,
 ) -> Vec<Option<Failure>> {

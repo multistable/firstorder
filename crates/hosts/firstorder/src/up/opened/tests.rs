@@ -53,7 +53,13 @@ pub(in crate::up) fn opens(saying: &Saying) -> &OpenAt {
         }
         | Saying::Beating
         | Saying::StandingBy
-        | Saying::Step(_) => {
+        | Saying::Step(_)
+        | Saying::Registered {
+            organisation: _,
+            pool: _,
+            namespace: _,
+            runner: _,
+        } => {
             panic!("the line says another thing than where its person signs in: {saying:?}")
         }
     }

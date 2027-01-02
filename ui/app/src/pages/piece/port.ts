@@ -4,14 +4,22 @@
 // fact is a value, and the page finds the words for it, in `words.ts` or in the part that draws it. What a
 // person or an agent wrote is passed as it was written.
 import type { Within } from "firstorder-kit/frame";
+import type { RefusalDrawn } from "firstorder-kit/refusal";
 
 import type { Done, FramePort, Option } from "../../shell/port.ts";
 
-/** The page's port. New facts are a new port. */
+/** The page's port, once its piece was read. New facts are a new port. */
 export interface PiecePort extends FramePort {
   readonly piece: Piece;
   readonly may: May;
-  readonly acts: Acts;
+  /** What the page may do. An act that is absent has no press on the page, and no empty place where one would stand. */
+  readonly acts: Partial<Acts>;
+}
+
+/** The page's port where it has no piece to draw: it was not read yet, or the server refused it, as one that is not there. */
+export interface NoPiece extends FramePort {
+  readonly piece?: never;
+  readonly refused?: RefusalDrawn;
 }
 
 /** What the reader may do on the piece, by their role, and by what is asked of them. An act that they may not take is drawn in its place, off, and says why (DS-KIT-002). */
@@ -32,11 +40,12 @@ export interface Piece {
   /** The names of the two people that answer for it, where it has them. */
   readonly owner: string | undefined;
   readonly engineer: string | undefined;
-  /** What it has spent and what it may spend, in whole dollars. */
-  readonly spend: number;
-  readonly limit: number;
+  /** Its money, where that is known. */
+  readonly money?: Money;
   readonly standing: Standing;
-  /** The ask that the page was opened at, by its address, where it waits for the reader still: it is drawn in the place of any other, wherever the piece stands. */
+  /** What it asks of the reader, where it does, wherever it stands. */
+  readonly asks?: Asking | undefined;
+  /** The ask that the page was opened at, by its address, where it waits for the reader still: it is drawn in the place of any other. */
   readonly opened?: Asking | undefined;
   /** What happened, the oldest first. */
   readonly activity: readonly Entry[];
@@ -51,6 +60,12 @@ export interface Piece {
 export interface Brief {
   readonly opens: string;
   readonly rest: readonly string[];
+}
+
+/** What a piece has spent and what it may spend, in whole dollars. */
+export interface Money {
+  readonly spend: number;
+  readonly limit: number;
 }
 
 /** A person: their name, and whether they are the one who reads the page, which their name does not tell. */
@@ -116,7 +131,13 @@ export type Asking =
       readonly why: string;
     };
 
-/** Where a piece stands, with what the page says of that. Each has a signed board, at work by one way of its turn alone. */
+/** That somebody paused a piece, and when. */
+export interface Pause {
+  readonly by: Person;
+  readonly at: string;
+}
+
+/** Where a piece stands, with what the page says of that. Each has a signed board, at work by one way of its turn alone, but for one that is `said`. */
 export type Standing =
   /** An agent is at work on it, as its turn stands. */
   | {
@@ -125,15 +146,14 @@ export type Standing =
       /** Where its agent keeps one. */
       readonly checklist: Checklist | undefined;
     }
-  /** The reader was asked something, and the piece rests on their word. */
-  | Asking
+  /** As the server says it, in its own sentence: that of a piece which stands as no signed board draws. In none where the server gives none, and where the sentence is about the very ask that the page draws, whose signed boards have nothing beside it. */
+  | { readonly kind: "said"; readonly says: string | undefined }
   /** It waits for its work to begin. */
   | { readonly kind: "waiting" }
-  | { readonly kind: "paused"; readonly by: Person; readonly at: string }
+  /** It was paused, by one person, and by each of the `also` after them while it stood so: a line of the page says each. */
+  | ({ readonly kind: "paused"; readonly also?: readonly Pause[] } & Pause)
   /** The reader took it over. */
   | { readonly kind: "taken-over" }
-  /** It was put aside, until an engineer has looked at it. What lets it go on is a person's act on its tag, by that command, and no act of the page's. */
-  | { readonly kind: "quarantined"; readonly by: Person; readonly at: string }
   /** It closed with an answer, which rests on the evidence. */
   | {
       readonly kind: "answered";
@@ -142,9 +162,9 @@ export type Standing =
       readonly evidence: readonly string[];
     };
 
-/** Who wrote words: a person, by their name, or an agent, which is the piece's own but where it is `of` a person, on whose laptop it ran. */
+/** Who wrote words: a person, by their name, or by their `part` in the piece where nobody gave one; or an agent, which is the piece's own but where it is `of` a person, on whose laptop it ran. */
 export type Author =
-  | { readonly kind: "person"; readonly name: string }
+  | { readonly kind: "person" | "part"; readonly name: string }
   | { readonly kind: "agent"; readonly of?: string };
 
 /** One thing that happened to a piece. An instant is as the server writes one. */
@@ -157,13 +177,12 @@ export type Entry =
       readonly of?: string;
     }
   | { readonly kind: "created"; readonly at: string; readonly by: string }
-  /** No agent has started it yet. */
-  | { readonly kind: "unstarted" }
+  /** No agent works on it yet, and why, in one sentence. */
+  | { readonly kind: "unstarted"; readonly says: string }
   | { readonly kind: "paused"; readonly at: string; readonly by: string }
   | { readonly kind: "taken-over"; readonly at: string; readonly by: string }
   /** Where the agent's last work is saved. */
   | { readonly kind: "saved"; readonly branch: string }
-  | { readonly kind: "quarantined"; readonly at: string; readonly by: string }
   /** Someone asked something, of a person where it was for one alone. */
   | {
       readonly kind: "asked";
@@ -175,12 +194,13 @@ export type Entry =
   | ({ readonly kind: "answered" } & Written)
   | ({ readonly kind: "comment" } & Written);
 
-/** What someone wrote to a piece, and when a person's words reached its agent, where they have. */
+/** What someone wrote to a piece. */
 interface Written {
   readonly at: string;
   readonly by: Author;
   readonly says: string;
-  readonly reached?: string;
+  /** When a person's words reached its agent, or `false` where they have not yet. Absent where that is not known, and the page says nothing of it then. */
+  readonly reached?: string | false;
 }
 
 /** A check that the piece must pass, and the word for where it stands, as `passed`: the server's, from a set that may grow. */

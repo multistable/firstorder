@@ -188,7 +188,8 @@ async fn a_pool_plays_a_scripted_turn_to_its_end() {
     let machine = OnThisMachine::staying("scripted-whole");
     let address = format!("http://{}", server.listen);
     let launcher = scripted(&machine, &address, &[]);
-    let program = Server::given(&address, own, "the pool's file").unwrap();
+    let file = "the pool's file";
+    let program = Server::given((&address, file), (own, file)).unwrap();
     let program = ProgramOverHttp::new(program, POOL.parse().unwrap());
     let runner = Runner {
         id: "runner-1".parse().unwrap(),

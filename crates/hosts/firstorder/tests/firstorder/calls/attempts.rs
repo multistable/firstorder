@@ -9,7 +9,7 @@ use flow_application::{LeaseNumber, hold_lease};
 use flow_infrastructure::{PostgresAttempts, PostgresCell};
 use pg::TestDatabase;
 use ring::rand::SystemRandom;
-use ring::signature::KeyPair;
+use ring::signature::{EcdsaKeyPair, KeyPair};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use wire::access::{KeyId, Signature};
@@ -67,17 +67,21 @@ pub(crate) fn claimed(listen: SocketAddr, org: &str, pool: &str) -> Value {
     answer["result"]["claims"][0].take()
 }
 
-/// Returns the text of a token of the attempt 1 of the turn 1 of `card`, of the organisation `org`, which ends at `ends`: written as a claim writes one, and signed by the key that every test's front signs with, so that a front takes it, whether there is such an attempt or none.
-pub(crate) fn signed(org: &str, card: &str, ends: &str) -> String {
-    let key = signing_key();
+/// Returns the id of `key`, as RFC 7638 has it and as the program gives one: the SHA-256 of its public half, as JSON.
+pub(crate) fn thumbprint(key: &EcdsaKeyPair) -> KeyId {
     let point = key.public_key().as_ref();
     let [x, y] = [&point[1..33], &point[33..]].map(|half| URL_SAFE_NO_PAD.encode(half));
     let named = format!(r#"{{"crv":"P-256","kty":"EC","x":"{x}","y":"{y}"}}"#);
-    let id = URL_SAFE_NO_PAD.encode(Sha256::digest(named));
+    KeyId::read(&URL_SAFE_NO_PAD.encode(Sha256::digest(named))).unwrap()
+}
+
+/// Returns the text of a token of the attempt 1 of the turn 1 of `card`, of the organisation `org`, which ends at `ends`: written as a claim writes one, and signed by the key that every test's front signs with, so that a front takes it, whether there is such an attempt or none.
+pub(crate) fn signed(org: &str, card: &str, ends: &str) -> String {
+    let key = signing_key();
     let says = json!({ "card": card, "turn": 1, "attempt": 1, "kind": "build", "ends": ends });
     let text = AttemptText {
         organisation: org.parse().unwrap(),
-        key: KeyId::read(&id).unwrap(),
+        key: thumbprint(&key),
         says: says.to_string().into_bytes(),
     };
     let signature = key.sign(&SystemRandom::new(), text.covered().as_bytes());

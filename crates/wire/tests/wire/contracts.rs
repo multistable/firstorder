@@ -58,7 +58,7 @@ pub(crate) const RECEIPT: &str = include_str!("../../../../contracts/receipt.jso
 /// The schema of `serve`, as the repository holds it.
 pub(crate) const SERVE: &str = include_str!("../../../../contracts/serve.json");
 
-/// The schema of a line that `serve`, `up` or `smoke` says before its answer, as the repository holds it.
+/// The schema of a line that `serve`, `up`, `smoke` or `pool run` says before its answer, as the repository holds it.
 pub(crate) const SERVE_SAYINGS: &str = include_str!("../../../../contracts/serve-sayings.json");
 
 /// The schema of `up`, as the repository holds it.
@@ -66,6 +66,9 @@ pub(crate) const UP: &str = include_str!("../../../../contracts/up.json");
 
 /// The schema of `smoke`, as the repository holds it.
 pub(crate) const SMOKE: &str = include_str!("../../../../contracts/smoke.json");
+
+/// The schema of `pool run`, as the repository holds it.
+pub(crate) const POOL_RUN: &str = include_str!("../../../../contracts/pool-run.json");
 
 /// The schema of `doctor`, as the repository holds it.
 pub(crate) const DOCTOR: &str = include_str!("../../../../contracts/doctor.json");

@@ -2,9 +2,10 @@
 //! A runner's calls of a cluster over a real connection, against a listener of the test's own: how often one is sent, and to whom. And the session that the launcher over a cluster has it run, started here as its Job says. They start no cluster. They stand here because a test of the runner's row may open no socket and start no program: the runner's own crate holds the calls over a cluster in memory.
 
 use std::collections::BTreeMap;
-use std::fs;
+use std::fs::{self, Permissions};
 use std::net::TcpListener;
 use std::num::NonZeroU32;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::process::Output;
 use std::sync::mpsc;
@@ -25,6 +26,7 @@ use wire::flow::{HandedClaim, WorkOrder};
 use wire::{Code, Sample as _};
 
 use super::scripted::{at, claimed, fronted, goes_on, how, paths};
+use crate::calls::attempts::{FAR, signed};
 use crate::cards::http::{Canned, answer, answered};
 use crate::cards::tls::{breaking, vouched_for};
 use crate::running::{Running, program};
@@ -50,16 +52,24 @@ fn cluster(address: &str) -> Cluster {
     Cluster::at(address, pool()).unwrap()
 }
 
-/// Returns a folder of the test's own that holds `files`, as a cluster shows a pod the files of a Secret.
-fn mounted(files: BTreeMap<String, Vec<u8>>) -> PathBuf {
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("firstorder-mounted-order");
+/// Returns the folder `name` of the test's own, empty.
+fn folder(name: &str) -> PathBuf {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
     if folder.exists() {
+        fs::set_permissions(&folder, Permissions::from_mode(0o755)).unwrap();
         fs::remove_dir_all(&folder).unwrap();
     }
     fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+/// Returns the folder `name` of the test's own, which holds `files` and which nobody may write, as a cluster shows a pod the files of a Secret.
+fn mounted(name: &str, files: BTreeMap<String, Vec<u8>>) -> PathBuf {
+    let folder = folder(name);
     for (name, content) in files {
         fs::write(folder.join(name), content).unwrap();
     }
+    fs::set_permissions(&folder, Permissions::from_mode(0o555)).unwrap();
     folder
 }
 
@@ -211,8 +221,42 @@ fn a_job_that_a_cluster_does_not_have_is_not_there() {
     assert_eq!(seen, Ok(JobSeen::NotThere));
 }
 
-/// Has the launcher over a cluster in memory start `claim`, whose sessions call the program at `address`, and returns what became of the built program, started as the attempt's Job says: by its words and with its variables, in a folder that holds the files of the attempt's Secret.
-fn session_of(claim: &HandedClaim, address: &str) -> Output {
+/// A session of an attempt's, as its Job says it, whose programs a test starts on its own machine.
+struct Session {
+    /// The words that its container is started with.
+    words: Vec<String>,
+    /// The variables of its container, each that names a file of the folder that the session may write naming it in a folder of the test's.
+    variables: Vec<(String, String)>,
+    /// The folder that holds the files of its attempt's Secret, where each of its programs begins.
+    order: PathBuf,
+}
+
+impl Session {
+    /// Starts the built program in the session, by `words`, and returns what became of it.
+    fn runs(&self, words: &[&str]) -> Output {
+        let mut started = program(words);
+        started
+            .envs(self.variables.iter().cloned())
+            .current_dir(&self.order);
+        Running::spawn(&mut started).output()
+    }
+
+    /// Starts what its container runs, and returns what became of it.
+    fn begins(&self) -> Output {
+        let words: Vec<_> = self.words.iter().map(String::as_str).collect();
+        self.runs(&words)
+    }
+}
+
+/// Gives the folder of the Secret's files back the right to be written in when the session is dropped, so that whoever removes the folder of the tests' files can remove it too.
+impl Drop for Session {
+    fn drop(&mut self) {
+        let _ = fs::set_permissions(&self.order, Permissions::from_mode(0o755));
+    }
+}
+
+/// Has the launcher over a cluster in memory start `claim`, whose sessions call the program at `address`, and returns the session that its Job says, whose folders are the test's own, named for `name`.
+fn session_of(claim: &HandedClaim, address: &str, name: &str) -> Session {
     let cluster = ClusterInMemory::controlled();
     let runtime = runtime();
     let asked_by = {
@@ -229,14 +273,24 @@ fn session_of(claim: &HandedClaim, address: &str) -> Output {
     let job = cluster.asked().remove(0).body;
     let session = job.pointer("/spec/template/spec/containers/0").unwrap();
     let words = session["args"].as_array().unwrap().iter();
-    let words: Vec<_> = words.map(|word| word.as_str().unwrap()).collect();
+    let words = words.map(|word| word.as_str().unwrap().to_owned());
+    let mounts = session["volumeMounts"].as_array().unwrap();
+    let scratch = mounts.iter().find(|one| one["name"] == "scratch").unwrap();
+    let scratch = scratch["mountPath"].as_str().unwrap();
+    let own = folder(&format!("firstorder-session-{name}"));
     let variables = session["env"].as_array().unwrap().iter().map(|one| {
         let [name, value] = ["name", "value"].map(|part| one[part].as_str().unwrap());
-        (name, value)
+        let value = match value.strip_prefix(scratch) {
+            Some(file) => format!("{}{file}", own.display()),
+            None => value.to_owned(),
+        };
+        (name.to_owned(), value)
     });
-    let mut started = program(&words);
-    started.envs(variables).current_dir(mounted(files));
-    Running::spawn(&mut started).output()
+    Session {
+        words: words.collect(),
+        variables: variables.collect(),
+        order: mounted(&format!("firstorder-order-{name}"), files),
+    }
 }
 
 /// A session in a cluster works on the order that its Secret holds, in the text that the launcher was handed as signed, whatever a server says of another; and the program finds its Secret's files, its words and its variables by the names that the launcher gives them.
@@ -253,8 +307,10 @@ async fn a_session_starts_from_the_order_that_was_mounted_for_it() {
         ..claimed()
     };
     for (claim, reports, ended) in [(claimed(), 3, "completed"), (long_ago, 1, "over_deadline")] {
-        let (ran, asked) =
-            fronted(goes_on(None), move |address, _| session_of(&claim, address)).await;
+        let (ran, asked) = fronted(goes_on(None), move |address, _| {
+            session_of(&claim, address, "starts").begins()
+        })
+        .await;
 
         let calls = [vec![at("report"); reports], vec![at("end")]].concat();
         assert_eq!(paths(&asked), calls, "{ended}");
@@ -264,5 +320,37 @@ async fn a_session_starts_from_the_order_that_was_mounted_for_it() {
         }
         assert_eq!(how(&asked), ended);
         assert_eq!(ran.status.code(), Some(0), "{ran:?}");
+    }
+}
+
+/// A command that a session in a cluster runs sends the token that its turn shows: that of the claim from the start, and a renewed one from when the turn was given it, though nothing of the attempt's Secret can be written.
+///
+/// Scenario: the launcher over a cluster starts the claim of card 1's first attempt twice, in a cluster of its own each time, and the session of each is run here, as its Job says: its turn to its end, whose first report is answered with no token, and then with one that ends later; and, in the same folders and with the same variables, `card show` of the turn's card.
+///
+/// Expected behavior:
+/// - the turn of each ends, and the program exits with 0;
+/// - the first session's command reads its turn's card by the token of the claim, and the second's by the one that the turn was given.
+#[tokio::test]
+async fn a_command_of_a_session_sends_the_token_that_its_turn_was_given_last() {
+    let card = attempt(1).card.to_string();
+    let [first, second] = ["2099-01-01T00:00:00Z", FAR].map(|ends| signed("acme", &card, ends));
+    for (anew, shown) in [(None, &first), (Some(&*second), &second)] {
+        let claim = HandedClaim {
+            attempt_token: first.clone().try_into().unwrap(),
+            ..claimed()
+        };
+        let card = card.clone();
+        let (ran, asked) = fronted(goes_on(anew), move |address, _| {
+            let session = session_of(&claim, address, "renews");
+            let ran = session.begins();
+            session.runs(&["card", "show", &card]);
+            ran
+        })
+        .await;
+
+        assert_eq!(ran.status.code(), Some(0), "{ran:?}");
+        let (to, by, _) = asked.last().unwrap();
+        assert_eq!(to, &at("card").replacen("POST", "GET", 1));
+        assert_eq!(by, &format!("Bearer {shown}"));
     }
 }

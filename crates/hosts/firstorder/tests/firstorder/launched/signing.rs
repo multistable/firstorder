@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An engine's key, drawn for a test, by the library that the program signs with: it signs a work order as the program's engine does, and is what a runner checks one by.
+//! An engine's key, drawn for a test or read from the file of the tests' own engine, by the library that the program signs with: it signs a work order as the program's engine does, and is what a runner checks one by.
 
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use ring::digest::{SHA256, digest};
 use ring::rand::SystemRandom;
 use ring::signature::{
     ECDSA_P256_SHA256_FIXED, ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair,
@@ -12,7 +9,9 @@ use ring::signature::{
 use wire::access::{KeyId, KnownKeys, Signature};
 use wire::flow::SignedOrder;
 
-/// The key, with its id. A key's id is a text that its reader compares with the one that it holds, so the digest of the point is as good a one here as the thumbprint that the program gives its own.
+use crate::calls::attempts::thumbprint;
+
+/// The key, with its id, which the program gives a key of its own too.
 #[derive(Debug)]
 pub(crate) struct EnginesKey {
     /// The key.
@@ -26,12 +25,13 @@ impl EnginesKey {
     pub(crate) fn drawn() -> Self {
         let (method, random) = (&ECDSA_P256_SHA256_FIXED_SIGNING, SystemRandom::new());
         let der = EcdsaKeyPair::generate_pkcs8(method, &random).unwrap();
-        let pair = EcdsaKeyPair::from_pkcs8(method, der.as_ref(), &random).unwrap();
-        let id = URL_SAFE_NO_PAD.encode(digest(&SHA256, pair.public_key().as_ref()));
-        Self {
-            pair,
-            id: KeyId::read(&id).unwrap(),
-        }
+        Self::of(EcdsaKeyPair::from_pkcs8(method, der.as_ref(), &random).unwrap())
+    }
+
+    /// Returns `pair` as an engine's key.
+    pub(crate) fn of(pair: EcdsaKeyPair) -> Self {
+        let id = thumbprint(&pair);
+        Self { pair, id }
     }
 
     /// Returns `text` as an engine that holds the key signs it.

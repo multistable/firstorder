@@ -2,24 +2,28 @@
 // The brief of a piece, as its page draws it.
 import { LinkPress } from "firstorder-kit/action";
 import { Paragraph } from "firstorder-kit/text";
-import type { ReactElement } from "react";
+import type { ReactNode } from "react";
 
 import { turns } from "../../shell/holding.tsx";
 import { withKeys } from "../../shell/keys.ts";
-import { askOf, type Drawn } from "./drawn.ts";
+import { askOf, brings, type Drawn, focusOf } from "./drawn.ts";
 
-/** The brief: whole, a paragraph each, while it waits to be accepted or once it is unfolded; and otherwise how it opens, with the press that unfolds it. */
-export function Brief({ port, holding }: Drawn): ReactElement {
+/** The brief: whole, a paragraph each, while it waits to be accepted or once it is unfolded; and otherwise how it opens, with the press that unfolds it. Nothing of a card that has no text. The second paragraph has no key of its words, so that it stays the element that has the focus while somebody writes it anew. */
+export function Brief({ port, holding }: Drawn): ReactNode {
   const { brief } = port.piece;
-  const { brief: unfolded } = holding.held;
-  if (brief.rest.length === 0 || askOf(port.piece)?.kind === "brief" || unfolded) {
+  const [second, ...others] = brief.rest;
+  if (brief.opens === "") {
+    return null;
+  }
+  if (second === undefined || askOf(port.piece)?.kind === "brief" || holding.held.brief) {
     return (
       <>
         <Paragraph id="brief">{brief.opens}</Paragraph>
-        {withKeys(brief.rest).map(([key, says], at) => (
-          <Paragraph key={key} broughtIn={unfolded && at === 0}>
-            {says}
-          </Paragraph>
+        {second === undefined ? null : (
+          <Paragraph follows={focusOf(holding.held, "brief")}>{second}</Paragraph>
+        )}
+        {withKeys(others).map(([key, says]) => (
+          <Paragraph key={key}>{says}</Paragraph>
         ))}
       </>
     );
@@ -27,7 +31,7 @@ export function Brief({ port, holding }: Drawn): ReactElement {
   return (
     <Paragraph>
       {brief.opens}{" "}
-      <LinkPress text="shut" onPress={turns(holding, { brief: true })}>
+      <LinkPress text="shut" onPress={turns(holding, { brief: true, ...brings("brief") })}>
         more
       </LinkPress>
     </Paragraph>

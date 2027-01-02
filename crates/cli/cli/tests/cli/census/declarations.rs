@@ -5,17 +5,18 @@ use std::cell::Cell;
 
 use client::{Call, Filed, Response, Stop, Transport, found};
 use firstorder_cli::{
-    COMMANDS, Command, DevGuards, DevRead, Program, Refused, Serve, Serving, Start,
+    COMMANDS, Command, DevGuards, DevRead, Program, Refused, RunPool, Running, Serve, Serving,
+    Start,
 };
 use serde_json::{Value, json};
 use wire::landing::{ForgeFailure, GuardLine, PullFound, PullRef, RepositoryName};
-use wire::{Code, Effect, Saying, Served, Up};
+use wire::{Code, Effect, PoolRan, Saying, Served, Up};
 
 use firstorder_cli::testing::{answered_json, program, shell_words};
 
 use super::command_of;
 
-/// The parts of the program that reach outside its own, the forge that `dev read` and `dev guards` ask and the server, of `serve` and of `up`, whose engine acts on the forge, standing in for each: each notes that a command reached it, and refuses it with `bug`.
+/// The parts of the program that reach outside its own, the forge that `dev read` and `dev guards` ask, the server, of `serve` and of `up`, whose engine acts on the forge, and the cluster that `pool run` starts sessions in, standing in for each: each notes that a command reached it, and refuses it with `bug`.
 #[derive(Default)]
 struct Outside {
     /// Whether a command has reached any of them.
@@ -65,6 +66,12 @@ impl Start for Outside {
     }
 }
 
+impl RunPool for Outside {
+    fn run(&self, _: Running, _: &mut dyn FnMut(&Saying) -> bool) -> Result<PoolRan, Box<Refused>> {
+        Err(self.reached())
+    }
+}
+
 /// The server as the program finds it where nothing names one, no variable set and no credentials file: each call is refused `not_signed_in`, with the client's own fix.
 struct Unnamed;
 
@@ -82,6 +89,7 @@ fn answered(line: &str, outside: &Outside) -> Value {
         dev_guards: outside,
         serve: outside,
         up: outside,
+        pool: outside,
         ..program()
     };
     let words = shell_words(line).unwrap();
@@ -116,7 +124,7 @@ fn misdeclared(command: &Command, said: &Value, outside: &Outside) -> Vec<&'stat
 
 /// Each command of the list needs nothing of a higher level than its own, and reaches outside the program's own only where it declares that it does: no answer names a command of a higher level, to run next or in its fix, and no part outside is reached by a command that declares that it reaches none.
 ///
-/// Scenario: each command is run by its words alone and by each of its examples, with stand-ins for the forge and the server that note whether a command reached them, and a server that nothing names, as where no variable is set and no credentials file is found. The examples of `policy check` name the folder `policy`, which the crate does not hold; of those of `serve`, the one that names a database reaches what serves.
+/// Scenario: each command is run by its words alone and by each of its examples, with stand-ins for the forge, the server and the cluster that note whether a command reached them, and a server that nothing names, as where no variable is set and no credentials file is found. The examples of `policy check` name the folder `policy`, which the crate does not hold; of those of `serve`, the one that names a database reaches what serves.
 ///
 /// Expected behavior:
 /// - no answer of any command has a fault of its declarations.

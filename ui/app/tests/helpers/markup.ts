@@ -110,6 +110,25 @@ export function partsAs(page: ReactNode, part: string): string[][] {
   return parts(elements(parseFragment(renderToStaticMarkup(page))), part);
 }
 
+/** Returns where each link of a page leads, in their order. */
+export function linksOf(page: ReactNode): string[] {
+  return elements(parseFragment(renderToStaticMarkup(page)))
+    .filter(({ tagName }) => tagName === "a")
+    .flatMap(({ attrs }) => attrs.filter(({ name }) => name === "href").map(({ value }) => value));
+}
+
+/** Returns an outline without some of its parts, each taken out at the first place where it stands. */
+export function less(
+  lines: readonly string[],
+  ...without: readonly (readonly string[])[]
+): readonly string[] {
+  let left = lines.join("\n");
+  for (const part of without) {
+    left = left.replace(`\n${part.join("\n")}`, "");
+  }
+  return left.split("\n");
+}
+
 /** Returns the words of a part, in their order. */
 export function wordsOf(part: ReactNode): string {
   return elements(parseFragment(renderToStaticMarkup(part)))

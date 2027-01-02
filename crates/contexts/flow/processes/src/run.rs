@@ -8,19 +8,18 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use flow_application::{
-    Advanced, ArrivalNumber, Dropped, EffectId, EffectKey, EffectKind, Engine, Failed, Failure,
-    Performed, Taking,
+    Advanced, ArrivalNumber, Dropped, EffectId, EffectKey, Engine, Failed, Failure, Performed,
+    Taking,
 };
 use tokio::time::{Instant, timeout_at};
 use wire::access::OrganisationId;
 use wire::board::{CardId, Seq};
 use wire::landing::EventName;
 
-use crate::beat::{Beat, FailedTaking, HandedOut, NotAdvanced, NotWorked, Worked, beat_after};
-use crate::calls::{Back, Calls, FailedTry, Tried};
+use crate::beat::{Beat, FailedTaking, HandedOut, NotAdvanced, NotWorked, Worked, beat};
+use crate::calls::{Back, Calls, FailedTry};
 use crate::holding::Unrenewed;
-use crate::looks::Looks;
-use crate::portion::Rotation;
+use crate::memory::Memory;
 use crate::ticks::{ASKS_EVERY, Every, Next, Ticks};
 
 /// How many seconds what runs as the engine is told to stop has to end, its beat and its calls together, counted from then: less than the program waits for the engine's loop, so that what is left is told, and the lease is given back, before the program ends.
@@ -121,8 +120,10 @@ pub enum Told {
     NotPerformed {
         /// The organisation.
         organisation: OrganisationId,
-        /// The effect, by its key, which names who owes it.
-        effect: EffectKey,
+        /// The effect, by its row's id.
+        effect: EffectId,
+        /// Its key, which says its kind and names who owes it.
+        key: EffectKey,
         /// Why it was not.
         why: NotPerformed,
     },
@@ -132,8 +133,8 @@ pub enum Told {
         organisation: OrganisationId,
         /// The effect, by its row's id.
         effect: EffectId,
-        /// Its kind.
-        kind: EffectKind,
+        /// Its key, which says its kind and names who owes it.
+        key: EffectKey,
     },
     /// The engine's lease was not given back as the loop ended, for the failure given: told once, the last that the loop tells. The loop does not try again, and another engine claims a lease once this one runs out.
     NotGivenBack(Failure),
@@ -147,28 +148,17 @@ pub async fn run<E: Engine<Within: 'static>>(
     mut tell: impl FnMut(Told),
 ) {
     let mut stop = pin!(stop);
-    let mut mine = None;
-    let mut failed_beats = 0;
-    let mut looks = Looks::default();
-    let mut calls = Calls::default();
-    let stopped = calls.stopped();
-    let mut rotation = Rotation::default();
+    let mut memory = Memory::default();
+    let stopped = memory.calls.stopped();
     let mut standing_by = false;
     let mut quiet = BTreeSet::new();
     ticks.tick().await;
     'beats: loop {
-        let beating = Box::pin(beat_after(
-            engine,
-            &mut mine,
-            &mut failed_beats,
-            &mut looks,
-            &mut calls,
-            &mut rotation,
-        ));
+        let beating = Box::pin(beat(engine, &mut memory));
         let Some(beaten) = heeding(stop.as_mut(), &stopped, beating).await else {
             break;
         };
-        failed_beats = counted(failed_beats, &beaten);
+        memory.failed_beats = counted(memory.failed_beats, &beaten);
         let next = Next::after(&beaten, &mut quiet);
         tell_beat(beaten, &mut standing_by, &mut tell);
         if stopped.get().is_some() {
@@ -177,11 +167,11 @@ pub async fn run<E: Engine<Within: 'static>>(
         // The beat that has just ended asked already.
         let mut asks = Every::after(ASKS_EVERY);
         loop {
-            let rest = calls.rest();
+            let rest = memory.rest();
             tokio::select! {
                 biased;
                 () = &mut stop => break 'beats,
-                Some(back) = calls.back() => {
+                Some(back) = memory.back() => {
                     if back.quiets {
                         quiet.insert(back.organisation.clone());
                     }
@@ -191,8 +181,8 @@ pub async fn run<E: Engine<Within: 'static>>(
             }
         }
     }
-    wind_down(calls, ends(&stopped), &mut tell).await;
-    if let Some(number) = mine
+    wind_down(memory.calls, ends(&stopped), &mut tell).await;
+    if let Some(number) = memory.mine
         && let Err(failure) = engine.give_back(number).await
     {
         tell(Told::NotGivenBack(failure));
@@ -232,7 +222,7 @@ async fn wind_down(mut calls: Calls, ends: Instant, tell: &mut impl FnMut(Told))
         tell(Told::Left {
             organisation,
             effect: effect.id,
-            kind: effect.key.kind(),
+            key: effect.key,
         });
     }
 }
@@ -345,21 +335,23 @@ fn tell_work(
 
 /// Tells `tell` what a person reads of the call that came back, `back`: first the failure of the forge that began its rest, where its try met one, and then that its try failed or was late, where it did.
 fn tell_back(back: Back, tell: &mut impl FnMut(Told)) {
-    let Tried {
+    let Back {
+        organisation,
         effect,
-        became,
-        rest,
-    } = back.tried;
-    let not_read = rest.map(|began| NotPerformed::NotRead(began.failed));
-    let failed = match became {
+        tried,
+        quiets: _,
+    } = back;
+    let not_read = tried.rest.map(|began| NotPerformed::NotRead(began.failed));
+    let failed = match tried.became {
         Err(why) => Some(NotPerformed::Failed(why)),
         Ok(Performed::Late) => Some(NotPerformed::Late),
         Ok(Performed::Settled | Performed::Again { at: _ } | Performed::Overtaken) => None,
     };
     for why in not_read.into_iter().chain(failed) {
         tell(Told::NotPerformed {
-            organisation: back.organisation.clone(),
+            organisation: organisation.clone(),
             effect,
+            key: tried.effect,
             why,
         });
     }

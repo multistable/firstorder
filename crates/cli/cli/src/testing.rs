@@ -11,13 +11,13 @@ use wire::access::{CallerView, Migrated, OrgCreated, OrgInvited, OrganisationId,
 use wire::board::{CommandKey, ReplayFound};
 use wire::landing::{ForgeFailure, GuardLine, PullFound, PullRef, RepositoryName};
 use wire::policy::Policy;
-use wire::{Code, Problem, Refusal, Sample, Saying, Served, Step, Up};
+use wire::{Code, PoolRan, Problem, Refusal, Sample, Saying, Served, Step, Up};
 
 use crate::serving::smoke::waits::of;
 use crate::{
     AddressRead, Addresses, Asked, DatabaseGiven, DevGuards, DevRead, DevReplay, Granted, Inviting,
-    Judgements, KeptWith, Keys, Operate, Pace, Program, Refused, Rested, Ruled, Rules, Serve,
-    Serving, Start, Timer, Uncreated, run,
+    Judgements, KeptWith, Keys, Operate, Pace, Program, Refused, Rested, Ruled, Rules, RunPool,
+    Running, Serve, Serving, Start, Timer, Uncreated, run,
 };
 
 /// Rules that know no rule.
@@ -92,6 +92,19 @@ impl Start for NoStart {
             Code::Bug,
             "No test of the command line brings the program up.",
             "Bring it up with a stand-in of the test of `up`.",
+        ))
+    }
+}
+
+/// A cluster that runs no pool. No test of the command line reaches it but those of `pool run`, which give their own, and the census, which runs its example. Reached, it refuses with `bug`.
+pub struct NoPool;
+
+impl RunPool for NoPool {
+    fn run(&self, _: Running, _: &mut dyn FnMut(&Saying) -> bool) -> Result<PoolRan, Box<Refused>> {
+        Err(Refused::new(
+            Code::Bug,
+            "No test of the command line runs a pool.",
+            "Run it with a stand-in of the test of `pool run`.",
         ))
     }
 }
@@ -374,6 +387,7 @@ pub fn program() -> Program<'static> {
         database: &UNNAMED,
         serve: &NoServer,
         up: &NoStart,
+        pool: &NoPool,
         dev_read: &NoDevRead,
         dev_guards: &NoDevRead,
         dev_replay: &NoReplay,

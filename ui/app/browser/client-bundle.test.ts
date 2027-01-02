@@ -17,6 +17,7 @@ import {
   CARD,
   CREATED,
   line,
+  ORG,
   PEOPLE,
   reading,
   REFUSED,
@@ -58,27 +59,25 @@ afterAll(async () => {
   await browser?.close();
 });
 
-/** How the page is opened: its window's width and its reader's theme, a desk's in light where none is given; the card, with its lines; what stands after `?` in its address, by which its reader may only read, and after `#`. */
+/** How the page is opened: its window's width and its reader's theme, a desk's in light where none is given; the card, with its lines; and what stands after `#` in its address. */
 interface Opened {
   readonly width?: number;
   readonly theme?: "light" | "dark";
   readonly card?: CardView;
   readonly lines?: readonly FeedItem[];
-  readonly search?: "" | "?may=read";
   readonly fragment?: string;
 }
 
 /**
- * Opens the built app, and draws in its document the page of a piece as the client reads it. A
- * command to take the piece over is refused, and any other is done. Returns the page, what was asked,
- * and what went wrong.
+ * Opens the built app at an address whose page is not built, and draws in its document the page of a piece with
+ * every act, as the client reads it: the app's own page of a piece is given none yet. A command to take the piece
+ * over is refused, and any other is done. Returns the page, what was asked, and what went wrong.
  */
 async function drawn({
   width = 1440,
   theme = "light",
   card = CARD,
   lines = [CREATED],
-  search = "",
   fragment = "",
 }: Opened = {}): Promise<{
   page: Page;
@@ -91,11 +90,22 @@ async function drawn({
     (one) => (one.to.endsWith("/take") ? REFUSED : reads(one)),
     { viewport: { width, height: 900 }, theme },
   );
-  const page = await open(context, `${ORIGIN}/pieces/PLT-28${search}${fragment}`);
+  const page = await open(context, `${ORIGIN}/projects${fragment}`);
   await page.addScriptTag({ type: "module", content: script });
   await page.getByRole("heading", { name: CARD.title }).waitFor();
   return { page, asked, wrong };
 }
+
+/** The calls by which the page is read, in their order. */
+const READS = [
+  "GET /v1/caller",
+  `${ORG}/asks?limit=1`,
+  `${ORG}/cards/PLT-28`,
+  `${ORG}/cards/c-28/why`,
+  `${ORG}/asks?card=c-28`,
+  `${ORG}/boards/platform`,
+  `${ORG}/feed?card=c-28`,
+];
 
 /** Returns the words of what has the focus, or the name of a step that has it, and how many menus are open. */
 async function focus(page: Page): Promise<string> {
@@ -113,7 +123,7 @@ async function focus(page: Page): Promise<string> {
  * writes a comment and sends it, which is done, then takes the piece over, which is refused.
  *
  * Expected behavior:
- * - the page reads the card, who its reader is and the feed, then sends each command with a key and its
+ * - the page reads who its reader is, the card and what is said of it, then sends each command with a key and its
  *   body, once;
  * - the comment's box is empty once the comment was sent, and no alert stands;
  * - the refusal stands as an alert, whose words are the server's alone;
@@ -131,11 +141,9 @@ test("the page reads an answer and a refusal through the client", async () => {
   await page.context().close();
 
   const card = "/v1/orgs/quillmoor/cards";
-  const key = asked[3]?.key;
+  const key = asked[READS.length]?.key;
   expect(asked.map(({ to, body }) => [to, body])).toEqual([
-    [`GET ${card}/PLT-28`, null],
-    ["GET /v1/caller", null],
-    ["GET /v1/orgs/quillmoor/feed?card=c-28", null],
+    ...READS.map((to) => [to, null]),
     [`POST ${card}/c-28/comment`, { comment: key, body: "Mind the lag" }],
     [`POST ${card}/c-28/take`, {}],
   ]);
@@ -273,22 +281,17 @@ test("what a press opens takes the focus, and a step gives it back", async () =>
 /**
  * The address of an ask opens the page at that ask, and does nothing of it.
  *
- * Scenario: a paused piece has a question for its reader. Its page is opened at the question's address, and
- * then at the address of an ask that the piece has not.
+ * Scenario: a piece has a question for its reader. Its page is opened at the question's address, and then at the
+ * address of an ask that the piece has not.
  *
  * Expected behavior:
  * - at the first the focus is on the words of the question, and on none of its answers;
- * - at the second the page is as ever: it draws no ask, and nothing has the focus;
+ * - at the second the page is as ever: it draws the question, and nothing has the focus;
  * - both only read, by the same calls: no command is sent and no key is taken.
  */
 test("an ask's address opens the page with the focus on its words, and sends nothing", async () => {
-  const tag = { tag: "paused", plain: false };
-  const card = { ...CARD, tags: [tag], asks: [ask("k-2", "question", "When?")] };
-  const lines = [
-    CREATED,
-    line(2, PEOPLE.agent, "ask.put", { ask: "k-2" }),
-    line(3, PEOPLE.mira, "tag.added", tag),
-  ];
+  const card = { ...CARD, asks: [ask("k-2", "question", "When?")] };
+  const lines = [CREATED, line(2, PEOPLE.agent, "ask.put", { ask: "k-2" })];
   const stood = [];
   for (const fragment of ["#k-2", "#k-9"]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- one page at a time
@@ -302,22 +305,18 @@ test("an ask's address opens the page with the focus on its words, and sends not
     stood.push({ at, asks: asks.map((words) => words.includes("When?")), asked, wrong });
   }
 
-  const reads = [
-    "/v1/orgs/quillmoor/cards/PLT-28",
-    "/v1/caller",
-    "/v1/orgs/quillmoor/feed?card=c-28",
-  ].map((path) => ({ to: `GET ${path}`, body: null, key: null }));
+  const reads = READS.map((to) => ({ to, body: null, key: null }));
   expect(stood).toEqual([
     { at: "k-item-body", asks: [true], asked: reads, wrong: [] },
-    { at: "", asks: [], asked: reads, wrong: [] },
+    { at: "", asks: [true], asked: reads, wrong: [] },
   ]);
 });
 
 /**
  * On a phone, the lines that a press brings in take the focus.
  *
- * Scenario: a piece with four lines is drawn on a phone, which draws the last three, and the press that
- * brings in the first is taken by the keyboard.
+ * Scenario: a piece with five lines is drawn on a phone, which draws the last three, and the press that
+ * brings in the first two is taken by the keyboard.
  *
  * Expected behavior:
  * - the press is gone, since no line is left out;
@@ -397,6 +396,9 @@ async function head(page: Page): Promise<{ boxes: number[][]; why: unknown[] }> 
   return stands;
 }
 
+/** The card as it is told to a reader who may only read. */
+const MAY_READ: CardView = { ...CARD, may: { role: "member", holds: [], answers: [] } };
+
 /** The reason of a desk's two acts, for a reader who may only read. */
 const NOT_HELD = ["Your role, member, does not hold pause or take over.", true, true];
 
@@ -416,9 +418,9 @@ test.for([
   [1440, [NOT_HELD]],
 ] as const)("the head keeps its line where its acts are off, at %s px", async ([width, why]) => {
   const stood = [];
-  for (const search of ["", "?may=read"] as const) {
+  for (const card of [CARD, MAY_READ]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- one page at a time
-    const { page, wrong } = await drawn({ width, search });
+    const { page, wrong } = await drawn({ width, card });
     // oxlint-disable-next-line eslint/no-await-in-loop -- as above
     stood.push({ ...(await head(page)), wrong });
     // oxlint-disable-next-line eslint/no-await-in-loop -- as above
@@ -454,7 +456,7 @@ test.for([
   [390, 4],
   [1440, 2],
 ] as const)("an act of the menu that is off holds its reason, at %s px", async ([width, many]) => {
-  const { page, wrong } = await drawn({ width, search: "?may=read" });
+  const { page, wrong } = await drawn({ width, card: MAY_READ });
   await page.getByRole("button", { name: "More", exact: true }).click();
   const stands = await rooms(page);
   await page.context().close();
