@@ -3,7 +3,7 @@
 # form: the forge knows the app by a text, and by no other.
 # Helm says: at '/engine/appClient': got number, want string
 engine:
-  clientSecret:
+  appSecret:
     secret: firstorder-engine
-    key: client-secret
+    key: app-secret
   appClient: 1234567890

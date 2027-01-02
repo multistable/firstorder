@@ -28,7 +28,7 @@ engine:
   orderSigningKey:
     secret: "yes"
     key: "null"
-  clientSecret:
+  appSecret:
     secret: "off"
     key: "2"
   appClient: "1"

@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use cli::{MAKES_ORDER_SIGNING_KEY, MAKES_SIGNING_KEY, Refused};
+use cli::{MAKES_ORDER_SIGNING_KEY, MAKES_SIGNING_KEY, Part, Refused};
 use client::quoted;
 
 use super::super::{ENGINE, FRONT};
@@ -33,8 +33,8 @@ impl Signer {
     /// Returns the flag that names the file of the part's private key.
     const fn flag(self) -> &'static str {
         match self {
-            Self::Front => "--signing-key",
-            Self::Engine => "--order-signing-key",
+            Self::Front => Part::SIGNING_KEY,
+            Self::Engine => Part::ORDER_SIGNING_KEY,
         }
     }
 
@@ -68,7 +68,7 @@ impl Checker {
     /// Returns the flag that names the file of the public half.
     const fn flag(self) -> &'static str {
         match self {
-            Self::Front => "--checking-key",
+            Self::Front => Part::CHECKING_KEY,
             Self::Runner => "--order-key",
         }
     }

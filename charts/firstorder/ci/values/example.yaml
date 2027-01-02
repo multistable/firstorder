@@ -28,7 +28,7 @@ engine:
   orderSigningKey:
     secret: cells-example-engine
     key: orders.pem
-  clientSecret:
+  appSecret:
     secret: cells-example-app
     key: client
   appClient: made-up-client-id

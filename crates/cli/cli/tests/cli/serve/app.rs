@@ -15,7 +15,7 @@ use super::FRONT;
 const ENGINE: &str = "serve --part engine --order-signing-key order.pem";
 
 /// The flag of the client secret, with its file.
-const SECRET: &str = "--client-secret shared.txt";
+const SECRET: &str = "--app-secret shared.txt";
 
 /// The flag of the client id, with one.
 const CLIENT: &str = "--app-client made-up-client";
@@ -76,8 +76,8 @@ fn said(line: &str) -> (u8, Value, Vec<Option<(String, PathBuf)>>) {
 #[test]
 fn a_line_that_gives_one_of_the_apps_two_flags_alone_is_refused() {
     for (given, one, other) in [
-        (SECRET, "--client-secret", "--app-client"),
-        (CLIENT, "--app-client", "--client-secret"),
+        (SECRET, "--app-secret", "--app-client"),
+        (CLIENT, "--app-client", "--app-secret"),
     ] {
         let line = format!("{ENGINE} {given}");
 
@@ -103,7 +103,7 @@ fn a_line_that_gives_one_of_the_apps_two_flags_alone_is_refused() {
 /// Scenario: `serve` is given `--part front` with its key and then the two, in each order.
 ///
 /// Expected behavior:
-/// - each is refused `usage`, exit 2, and no part is run: the answer, whole, names `--client-secret`, which the other stands together with, and `--part`, has no `args`, offers `describe` alone, and holds no value anywhere.
+/// - each is refused `usage`, exit 2, and no part is run: the answer, whole, names `--app-secret`, which the other stands together with, and `--part`, has no `args`, offers `describe` alone, and holds no value anywhere.
 #[test]
 fn the_forges_app_beside_the_front_is_refused() {
     let refused = json!({
@@ -112,11 +112,11 @@ fn the_forges_app_beside_the_front_is_refused() {
         "error": {
             "code": "usage",
             "class": "usage",
-            "message": "This line gives `serve` `--client-secret` beside `--part front`, and it takes no `--client-secret` then.",
+            "message": "This line gives `serve` `--app-secret` beside `--part front`, and it takes no `--app-secret` then.",
             "retryable": false,
-            "details": {"flags": ["--client-secret", "--part"]},
+            "details": {"flags": ["--app-secret", "--part"]},
         },
-        "fix": "Give `serve` `--part front` with no `--client-secret`, or `--client-secret` with no `--part front`.",
+        "fix": "Give `serve` `--part front` with no `--app-secret`, or `--app-secret` with no `--part front`.",
         "next_actions": [describe_action()],
     });
 
@@ -146,10 +146,7 @@ fn the_engine_is_told_of_the_forges_app_and_neither_value_is_said_back() {
     let told: Vec<_> = said.iter().map(|(_, _, told)| told.clone()).collect();
     let app = ("made-up-client".to_owned(), PathBuf::from("shared.txt"));
     assert_eq!(told, [vec![None], vec![Some(app)]]);
-    let again = [
-        "",
-        " --client-secret <client_secret> --app-client <app_client>",
-    ];
+    let again = ["", " --app-secret <app_secret> --app-client <app_client>"];
     for ((exit, answer, _), again) in said.iter().zip(again) {
         assert_eq!((*exit, &answer["error"]["code"]), (7, &json!("away")));
         assert_eq!(answer["args"], json!({"part": "engine"}));

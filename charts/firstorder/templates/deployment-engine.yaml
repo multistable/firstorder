@@ -42,9 +42,9 @@ spec:
             - engine
             - --order-signing-key
             - {{ printf "%s/order-signing-key.pem" (include "firstorder.secrets" .) }}
-            {{- if .Values.engine.clientSecret }}
-            - --client-secret
-            - {{ printf "%s/client-secret" (include "firstorder.secrets" .) }}
+            {{- if .Values.engine.appSecret }}
+            - --app-secret
+            - {{ printf "%s/app-secret" (include "firstorder.secrets" .) }}
             - --app-client
             - {{ .Values.engine.appClient | quote }}
             {{- end }}
@@ -62,5 +62,5 @@ spec:
         # The key and the secret that the engine alone is given, as one volume.
         {{- include "firstorder.secrets.volume" (list
           (dict "ref" .Values.engine.orderSigningKey "name" "order-signing-key.pem")
-          (dict "ref" .Values.engine.clientSecret "name" "client-secret")
+          (dict "ref" .Values.engine.appSecret "name" "app-secret")
         ) | nindent 8 }}
