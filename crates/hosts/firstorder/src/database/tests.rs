@@ -109,14 +109,27 @@ pub(crate) fn by_token(role: &str, port: u16, name: &str, file: &TestAuthority) 
     }
 }
 
-/// Returns a new authority's certificate, in a file of the test's, and a certificate for [`HOST`] that it signed, with its key.
-pub(crate) fn certified() -> (TestAuthority, rcgen::Certificate, KeyPair) {
+/// Returns a new authority, and a certificate for `hosts` that it signed, with its key.
+pub(crate) fn issued(
+    hosts: &[&str],
+) -> (
+    CertifiedIssuer<'static, KeyPair>,
+    rcgen::Certificate,
+    KeyPair,
+) {
     let mut params = CertificateParams::new(Vec::new()).unwrap();
     params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
     let authority = CertifiedIssuer::self_signed(params, KeyPair::generate().unwrap()).unwrap();
     let key = KeyPair::generate().unwrap();
-    let params = CertificateParams::new(vec![HOST.to_owned()]).unwrap();
+    let hosts: Vec<String> = hosts.iter().map(|&host| host.to_owned()).collect();
+    let params = CertificateParams::new(hosts).unwrap();
     let certificate = params.signed_by(&key, &authority).unwrap();
+    (authority, certificate, key)
+}
+
+/// Returns a new authority's certificate, in a file of the test's, and a certificate for [`HOST`] that it signed, with its key.
+pub(crate) fn certified() -> (TestAuthority, rcgen::Certificate, KeyPair) {
+    let (authority, certificate, key) = issued(&[HOST]);
     let file = TestAuthority::write(&authority.pem()).unwrap();
     (file, certificate, key)
 }

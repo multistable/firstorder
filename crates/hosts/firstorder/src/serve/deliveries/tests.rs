@@ -15,7 +15,7 @@ use wire::{Code, Open};
 use super::super::signing::tests::Folder;
 use super::super::tests::fresh;
 use super::super::{binding, stores};
-use super::{barred, receiving, secret};
+use super::{SECRET, receiving, secret};
 use crate::captured::Captured;
 use crate::logged::logged;
 use crate::logging::{filter, subscriber};
@@ -168,7 +168,7 @@ fn a_secrets_file_that_another_user_has_to_mend_is_refused_in_words_that_say_who
     let path = Path::new("/secrets/one");
 
     let [anothers, roots] =
-        [Unfit::Anothers, Unfit::SharedByRoot].map(|why| parts(&barred(path, why)));
+        [Unfit::Anothers, Unfit::SharedByRoot].map(|why| parts(&SECRET.barred(path, why)));
 
     assert_eq!(
         anothers,

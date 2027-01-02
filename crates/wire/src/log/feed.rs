@@ -10,7 +10,7 @@ use serde::ser::Error as _;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value};
 
-use crate::board::{ActorId, Addressee, CardId, PolicyNumber, Seq, Via};
+use crate::board::{ActorId, Addressee, CardId, NamedActor, PolicyNumber, Seq, Via};
 use crate::log::{Entry, Event};
 use crate::sample::Sample;
 use crate::{Grows, Open, Refused, Time};
@@ -108,6 +108,12 @@ impl FeedItem {
             cause: None,
         }
     }
+
+    /// Returns who did what the line says; none where the program does not read the line.
+    #[must_use]
+    pub const fn actor(&self) -> Option<ActorId> {
+        self.actor
+    }
 }
 
 /// An event's payload alone, written as the event writes it.
@@ -129,6 +135,9 @@ pub struct FeedEnd {
     /// How far the log was read for this page, as a line's number, after which the next page is asked for: the last line read, whether it was shown or passed over; where no line was read, the `after` that the request named; and, of a page of one card that ended for `closed`, how far the whole log had come, where that is further. It says nothing of what the log holds. Absent where the request named no line and the log holds none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub after: Option<Seq>,
+    /// Whoever did what an item of the page says and has a name, each once, in the order of their actors' ids. Absent where none of them has one, and from the answer of an earlier program, which did not say.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub people: Vec<NamedActor>,
 }
 
 /// Why a page of the feed ended, from a set that may grow.
@@ -170,7 +179,7 @@ pub enum FeedAnswer {
 }
 
 impl Sample for FeedLine {
-    /// Returns each sample entry whole; a comment without its words, for a known addressee and for none known; a line of a newer program's kind, which names no card; and the end of a page for each reason, with how far the log was read and without.
+    /// Returns each sample entry whole; a comment without its words, for a known addressee and for none known; a line of a newer program's kind, which names no card; and the end of a page for each reason, with how far the log was read and whom it names, and without.
     fn samples() -> Vec<Self> {
         let entries = Entry::samples();
         let comment = entries
@@ -186,10 +195,19 @@ impl Sample for FeedLine {
         let mut lines: Vec<FeedItem> = entries.iter().map(FeedItem::whole).collect();
         lines.extend(withheld);
         lines.extend(newer);
-        let ends = [(FeedWhy::Limit, Seq::new(5)), (FeedWhy::Closed, None)].map(|(why, after)| {
+        let named = entries.first().map(|entry| NamedActor {
+            actor: entry.actor,
+            name: "Grace".to_owned(),
+        });
+        let ends = [
+            (FeedWhy::Limit, Seq::new(5), named),
+            (FeedWhy::Closed, None, None),
+        ]
+        .map(|(why, after, named)| {
             Self::End(FeedEnd {
                 why: Open::Known(why),
                 after,
+                people: named.into_iter().collect(),
             })
         });
         lines
@@ -201,25 +219,16 @@ impl Sample for FeedLine {
 }
 
 impl Sample for FeedPage {
-    /// Returns a page that ended for its limit, of each sample item, and one with no item, of a log that holds none.
+    /// Returns a page that ended for its limit, of each sample item, and one with no item, of a log that holds none, each with the sample end of its reason.
     fn samples() -> Vec<Self> {
-        let items: Vec<FeedItem> = FeedLine::samples()
-            .into_iter()
-            .filter_map(|line| match line {
-                FeedLine::Item(item) => Some(*item),
-                FeedLine::End(_) => None,
-            })
-            .collect();
-        let page = |items: Vec<FeedItem>, why: FeedWhy| Self {
-            end: FeedEnd {
-                why: Open::Known(why),
-                after: items.last().map(|item| item.seq),
-            },
-            items,
-        };
-        vec![
-            page(items, FeedWhy::Limit),
-            page(Vec::new(), FeedWhy::Closed),
-        ]
+        let (mut items, mut ends) = (Vec::new(), Vec::new());
+        for line in FeedLine::samples() {
+            match line {
+                FeedLine::Item(item) => items.push(*item),
+                FeedLine::End(end) => ends.push(end),
+            }
+        }
+        let pages = [items, Vec::new()].into_iter().zip(ends);
+        pages.map(|(items, end)| Self { items, end }).collect()
     }
 }

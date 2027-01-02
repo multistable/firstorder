@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# A client id of the forge's app that is empty, which no forge gives, and which the program refuses
+# as it starts.
+# Helm says: at '/engine/appClient': '' does not match pattern
+engine:
+  clientSecret:
+    secret: firstorder-engine
+    key: client-secret
+  appClient: ""

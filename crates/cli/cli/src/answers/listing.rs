@@ -9,20 +9,12 @@ use wire::{Envelope, Listed, Listing, NextAction};
 
 use crate::answers::{PROGRAM, unread_by};
 use crate::commands::Command;
-use crate::words::{Choice, Flag, Form, Given, Places, asks_help, reading};
-
-/// The one value of `--detail`: every entry of the listing.
-const FULL: &str = "full";
-
-/// The values of `--detail`.
-const DETAIL: Choice = Choice {
-    valid: || vec![FULL.to_owned()],
-};
+use crate::words::{DETAIL, Form, Given, Places, asks_help, in_full, reading};
 
 /// What a listing takes after its group's words: `--detail full`, or nothing.
 const FORM: Form = Form {
     places: Places::These(&[]),
-    flags: &[Flag::one_of("--detail", DETAIL)],
+    flags: &[DETAIL],
     either: None,
 };
 
@@ -75,7 +67,7 @@ pub(crate) fn answer(list: &[Command], asked: &Asked<'_>) -> Envelope<Listing> {
         Err(unread) => return unread_by(&line, named, GIVEN, &FORM, &unread),
     };
     let all = entries(list, &asked.group);
-    let (listed, more) = if given.value("--detail") == Some(FULL) {
+    let (listed, more) = if in_full(&given) {
         (all, 0)
     } else {
         shown(all)
