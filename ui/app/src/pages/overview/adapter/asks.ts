@@ -7,6 +7,7 @@ import type { Check, KnownCheckState, KnownSubject } from "firstorder/contracts/
 import type { Credentials } from "firstorder/send";
 
 import { actsOn, type CardActs, optionsOf, type Send, type To } from "../../../shell/calls.ts";
+import { addressOf } from "../../../shell/link.ts";
 import type { Done } from "../../../shell/port.ts";
 import type { Acts, Asked, Wants } from "../port.ts";
 import type { WaitingRead } from "./read.ts";
@@ -38,7 +39,7 @@ function nameOf({ line }: ListedAsk): string {
   return String(line);
 }
 
-/** Returns what waits for the reader as the page draws it, or nothing where there are no words of it to draw: a private ask that is told without them, one that the server says it cannot read, and whatever else a newer one may say waits. The page of a piece is not built, so its thing has no address. */
+/** Returns what waits for the reader as the page draws it, or nothing where there are no words of it to draw: a private ask that is told without them, one that the server says it cannot read, and whatever else a newer one may say waits. */
 export function askedOf({ ask, brief }: WaitingRead): Asked | undefined {
   if (ask?.question === undefined) {
     return undefined;
@@ -48,7 +49,7 @@ export function askedOf({ ask, brief }: WaitingRead): Asked | undefined {
     ask: nameOf(ask),
     card: id,
     project: board,
-    thing: { kind: "piece", key, title },
+    thing: { kind: "piece", key, title, href: addressOf("/pieces/:piece", { piece: key }) },
     wants: wantsOf(ask, brief),
     asked: ask.asked,
     says: ask.question,

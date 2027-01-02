@@ -5,13 +5,13 @@ import { Fragment, type ReactElement } from "react";
 import { LinkTo } from "../action/index.ts";
 import { Paragraph } from "../text/index.ts";
 
-/** What holds a piece: a project, or a plan of it, by its name and its address. */
+/** What holds a piece: a project, or a plan of it, by its name, with its address where it has a page to lead to. */
 export interface Within {
   readonly name: string;
-  readonly href: string;
+  readonly href?: string | undefined;
 }
 
-/** Where a piece's page stands: a link to each thing that holds it, then its key, which is no link. */
+/** Where a piece's page stands: each thing that holds it, which is a link where it has an address, then the piece's key, which is no link. */
 export function Where({
   within,
   piece,
@@ -23,7 +23,7 @@ export function Where({
     <nav aria-label="Where it stands">
       <Paragraph textStyle="s">
         {within.map(({ name, href }) => (
-          <Fragment key={href}>
+          <Fragment key={href ?? name}>
             <LinkTo href={href}>{name}</LinkTo>
             <span className="note" aria-hidden="true">
               {" › "}

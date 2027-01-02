@@ -4,7 +4,15 @@
 export { Caption, SectionHead } from "./caption.tsx";
 export { ComparedCode } from "./code.tsx";
 export { Fact, Facts } from "./facts.tsx";
-export { brought, focused, following, type Follows, givenFocus, takenUp } from "./focus.ts";
+export {
+  bringing,
+  brought,
+  focused,
+  following,
+  type Follows,
+  givenFocus,
+  takenUp,
+} from "./focus.ts";
 export { Instant } from "./instant.tsx";
 export { PieceKey } from "./key.tsx";
 export { Paragraph } from "./paragraph.tsx";

@@ -5,7 +5,7 @@ import type { KnownCode } from "firstorder/contracts/refusal";
 import type { Done } from "../../../shell/port.ts";
 import { listed } from "../../../shell/when.ts";
 import type { PiecePort } from "../port.ts";
-import type { Lacking } from "./lacking.ts";
+import type { Names } from "./read.ts";
 
 /**
  * Returns how a pause ended. One of a piece that is paused already is refused with since when and by whom, by
@@ -14,7 +14,7 @@ import type { Lacking } from "./lacking.ts";
 export function pausedAs(
   ended: Awaited<Done>,
   { now, zone }: Pick<PiecePort, "now" | "zone">,
-  name: Lacking["name"],
+  name: Names["said"],
 ): Awaited<Done> {
   if (ended === "done" || ended.code !== ("already_paused" satisfies KnownCode)) {
     return ended;
