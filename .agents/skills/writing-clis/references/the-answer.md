@@ -58,11 +58,11 @@ Every log line of the program's own at `warn` and above, by its event. This list
 - **At `error`, what stays so until somebody mends it:**
   - `program.panicked`, a panic, by whichever command met it, with the file and the line where it began and none of its words;
   - `http.request`, a request that `serve` or `up` answered as a `bug`, with its organisation, the address of its endpoint and the failure's code alone, `bug` where the refusal gives none;
-  - `access.sign_in`, where the issuer refuses the program or answers as none does, and `flow.pool_proof`, where a pool's issuer does;
+  - `access.sign_in`, where the issuer refuses the program or answers as none does, or where the program itself failed, as by a row of a store that does not read; and `flow.pool_proof`, where a pool's issuer answers as none does;
   - `flow.binding`, where the forge does not take what was set for its app, or the line of `serve` names no app;
   - `engine.take`, an arrival that the engine set aside, and `engine.follow`, an unread line of the log that it went past: the two by which the engine asks for a person. Each is told once at most: the engine tries the arrival no more until a person has it taken, and never comes back to the line.
 
-Laws 17, 57, 127 and 129 of [flow's page](../../../../docs/spec/flow.md#laws), law 55 of [access's](../../../../docs/spec/access.md#laws), and law 24 of [landing's](../../../../docs/spec/landing.md#laws), say when each is written, and what it names. What a pool's runner and its launcher write, no command runs yet.
+What a line names is said beside it. Of those of the engine, of a pool's call, of an installation, of a person and of a delivery, laws 17, 57, 127 and 129 of [flow's page](../../../../docs/spec/flow.md#laws), law 55 of [access's](../../../../docs/spec/access.md#laws) and law 24 of [landing's](../../../../docs/spec/landing.md#laws) say more, and when each is written. What a pool's runner and its launcher write, no command runs yet.
 
 Held by review, for a line that the list lacks; and by the tests that the laws name, for what a line holds.
 
