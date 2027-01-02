@@ -4,11 +4,12 @@
 use access_application::{Consent, Installations};
 use board_application::{ArrivalNumber, Inbox, begin, finish, now, take_arrival};
 use flow_domain::{EffectKey, LeaseNumber};
-use flow_ports::{Effects, Failure as Flow, Taken};
+use flow_ports::{Effects, Taken};
 use wire::access::ConsentId;
 
 use super::Taking;
 use super::taking::next;
+use crate::engine::fenced;
 use crate::{EngineParts, Failure};
 
 /// Takes what tells of `consent`, which the look found as the arrival numbered `number`, the organisation's next, for the engine whose lease is numbered `lease`, on `parts`, those of the organisation whose inbox holds it and which keeps the consent.
@@ -43,10 +44,8 @@ where
     let key = EffectKey::BindInstallation(consent);
     let locked = effects.lock_effect(unit, key).await;
     let (unit, owed) = locked.map_err(Failure::Flow)?;
-    let unit = match flow.fence(unit, lease).await {
-        Ok(unit) => unit,
-        Err(Flow::Superseded) => return Ok(Taking::Superseded),
-        Err(failure) => return Err(Failure::Flow(failure)),
+    let Some(unit) = fenced(flow, unit, lease).await? else {
+        return Ok(Taking::Superseded);
     };
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
     let waits = match held {

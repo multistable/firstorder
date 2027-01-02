@@ -82,7 +82,7 @@ const fn of(kind: EffectKind) -> (EffectKey, Option<&'static str>) {
 /// Scenario: an effect of each kind of `EffectKind::ALL` has failed for an hour, and its line says what it does, where it owes one; then the acts that the contract of the log's events names are read.
 ///
 /// Expected behavior:
-/// - each kind that a card owes is said as its own act, and the binding of an installation, which no card owes, owes no line;
+/// - each kind that a card owes is said as its own act, whose word is the kind's own, and the binding of an installation, which no card owes, owes no line, and has the word `bind_installation`;
 /// - the acts said are the contract's, each said once. So a kind that is left out of the program's list leaves its act unsaid, and one that is said as another is has that act said twice.
 #[test]
 fn each_act_that_a_line_can_say_is_that_of_one_kind() {
@@ -98,6 +98,7 @@ fn each_act_that_a_line_can_say_is_that_of_one_kind() {
         let written = line.map(|line| serde_json::to_value(line.effect).unwrap());
         let written = written.map(|effect| effect.as_str().unwrap().to_owned());
         assert_eq!(written.as_deref(), act, "{kind:?}");
+        assert_eq!(kind.word(), act.unwrap_or("bind_installation"));
         said.extend(written);
     }
     said.sort_unstable();
