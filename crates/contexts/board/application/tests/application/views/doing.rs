@@ -4,7 +4,7 @@
 use firstorder_board_application::{Card, Judging, MayRead, Sender, Words, shown_doing};
 use tracing::Level;
 use wire::Sample;
-use wire::access::{Caller, Classification, Kind, Role, Surface, Turn};
+use wire::access::{At, Caller, Classification, Kind, Role, Surface, Turn};
 use wire::board::ActorId;
 use wire::flow::TurnNumber;
 use wire::log::Entry;
@@ -34,9 +34,9 @@ fn card(began_under: MayRead) -> Card {
     }
 }
 
-/// Returns the policy of the tests, under which a build may read internal data and an investigation `investigate`.
+/// Returns the policy of the tests, which states the boards `main` and `side`, and under which a build may read internal data and an investigation `investigate`.
 fn policy(investigate: Classification) -> Judging {
-    let mut judging = judging(&["main"]);
+    let mut judging = judging(&["main", "side"]);
     judging.may_read = MayRead {
         build: Classification::Internal,
         investigate,
@@ -71,13 +71,24 @@ fn turn(kind: Kind) -> Caller {
     })
 }
 
-/// Returns whether `caller` is shown what a turn of `kind` on `card` does, under `policy`.
+/// Returns whether `caller` is shown what a turn of `kind` on `card` does, under `policy`, where nobody holds a grant but the one that the policy implies.
 async fn shown(card: &Card, policy: &Judging, caller: &Caller, kind: Kind) -> Words {
+    shown_by(&Granted::default(), card, policy, caller, kind).await
+}
+
+/// Returns what [`shown`] does, where `access` holds the grants.
+async fn shown_by(
+    access: &Granted,
+    card: &Card,
+    policy: &Judging,
+    caller: &Caller,
+    kind: Kind,
+) -> Words {
     let sender = Sender {
         organisation: &ORGANISATION.parse().unwrap(),
         caller,
     };
-    let asked = shown_doing(&Granted::default(), (), card, policy, &sender, kind).await;
+    let asked = shown_doing(access, (), card, policy, &sender, kind).await;
     asked.unwrap().1
 }
 
@@ -133,14 +144,40 @@ async fn what_an_investigation_does_is_shown_to_whoever_is_shown_its_notes_and_t
     assert_eq!(logged.lines(), Vec::<String>::new());
 }
 
-/// What an investigation does is held by what the policy in force lets its kind read, and by what it let any of them read as it began on the card: so a policy that is raised hides it from the next read, and one that is lowered shows it to nobody more.
+/// Whoever holds `private.read` holds it on a board: a role on the card's own board shows what an investigation on it does, and the same role on another board does not.
+///
+/// Scenario: under the same policy, two persons are reporters of the organisation, and one is given the role `engineer` on the board `main` alone, which is the card's, and the other on the board `side` alone. Each asks for what an investigation that runs on the card does.
+///
+/// Expected behavior:
+/// - the first is shown it, and the second is not.
+#[tokio::test]
+async fn what_an_investigation_does_is_shown_by_a_role_on_its_cards_board_and_by_none_on_another() {
+    let (card, mut policy) = (
+        card(MayRead::OF_THE_PROGRAM),
+        policy(Classification::Restricted),
+    );
+    let access = Granted::default();
+    let mut told = Vec::new();
+    for (number, on) in [(0xe005, "main"), (0xe006, "side")] {
+        let person = ActorId::numbered(number);
+        policy.listed.insert(person, Role::Reporter);
+        access.give(person, "engineer", At::Board(board(on)));
+        let caller = on_page(person, Role::Reporter);
+        told.push(shown_by(&access, &card, &policy, &caller, Kind::Investigate).await);
+    }
+
+    assert_eq!(told, [Words::Shown, Words::Withheld]);
+}
+
+/// What an investigation does is held by what the policy in force lets its kind read, and by what it let any of them read as it began on the card: so a policy that is raised hides it from the next read, and one that is lowered shows it to nobody more on a card where one of them began while it might read private data.
 ///
 /// Scenario: what an investigation does is asked for by the card's reporter four times, each under a policy that lets the kind read one class of data, on a card where its turns began under another: restricted data now and internal then, internal now and restricted then, internal now and confidential then, and internal both.
 ///
 /// Expected behavior:
 /// - the reporter is shown it the last time alone.
 #[tokio::test]
-async fn a_policy_that_is_lowered_shows_no_more_of_what_an_investigation_does() {
+async fn what_an_investigation_does_is_held_by_the_policy_in_force_and_by_what_its_turns_began_under()
+ {
     let reporter = on_page(GUEST, Role::Guest);
     let mut told = Vec::new();
     for (now, then) in [

@@ -23,7 +23,7 @@ pub struct AttemptTold {
     /// When it is silent, unless a report comes before then: from that time on, nothing says that it still runs. Absent where `reported_at` is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub silent_at: Option<Time>,
-    /// What its turn does. Absent where no report has said it, and from the answer to whoever is not shown the turn's notes, which says nothing of that.
+    /// What its turn does. Absent where no report has said it, and where the turn's words are held and the reader is not shown them: the answer says nothing of that.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub doing: Option<DoingTold>,
 }

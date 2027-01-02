@@ -40,7 +40,7 @@ export interface Answered {
 }
 
 /**
- * Why a card waits, or that it waits for nothing: what holds of it, whom it waits on, and since when. It names no person, no pool and no board, so that whoever may read the card may read all of it, but for what its turn does, which is told to whoever is shown that turn's notes.
+ * Why a card waits, or that it waits for nothing: what holds of it, whom it waits on, and since when. It names no person, no pool and no board, so that whoever may read the card may read all of it, but for what its turn does, which is left out where the turn's words are held and its reader is not shown them.
  */
 export interface CardWhy {
   /**
@@ -238,7 +238,7 @@ export interface AttemptTold {
    */
   silent_at?: Time;
   /**
-   * What its turn does. Absent where no report has said it, and from the answer to whoever is not shown the turn's notes, which says nothing of that.
+   * What its turn does. Absent where no report has said it, and where the turn's words are held and the reader is not shown them: the answer says nothing of that.
    */
   doing?: DoingTold;
 }

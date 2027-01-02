@@ -103,7 +103,7 @@
         "says",
         "since"
       ],
-      "description": "Why a card waits, or that it waits for nothing: what holds of it, whom it waits on, and since when. It names no person, no pool and no board, so that whoever may read the card may read all of it, but for what its turn does, which is told to whoever is shown that turn's notes."
+      "description": "Why a card waits, or that it waits for nothing: what holds of it, whom it waits on, and since when. It names no person, no pool and no board, so that whoever may read the card may read all of it, but for what its turn does, which is left out where the turn's words are held and its reader is not shown them."
     },
     "Station": {
       "description": "Which part of a card's way it is in, from a set that may grow: the kind of its agent while one has it, else what its column's role says. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `intake`: It came in, and is looked at before its yes. `queue`: It has its yes, and waits for its work to start. `build`: It is being built. `investigate`: It is being investigated. `verify`: Its work is done, and is being verified. `land`: Its work is landing.",
@@ -290,7 +290,7 @@
         },
         "doing": {
           "$ref": "#/$defs/DoingTold",
-          "description": "What its turn does. Absent where no report has said it, and from the answer to whoever is not shown the turn's notes, which says nothing of that."
+          "description": "What its turn does. Absent where no report has said it, and where the turn's words are held and the reader is not shown them: the answer says nothing of that."
         }
       },
       "required": [

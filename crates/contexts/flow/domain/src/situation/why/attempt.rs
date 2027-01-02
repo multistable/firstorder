@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What is told (of an attempt) beside why its card waits: which attempt runs and where it is, what its turn host reported, and when it is silent (of an attempt). It is told from what is known of the card at that same moment, so that the two never disagree.
+//! What is told (of an attempt) beside why its card waits: which attempt runs and where it is, what its turn host reported, and when it is silent (of an attempt). It is told from what is known of the card at that same moment. The sentence goes by when the claim was last heard of, which a call of the pool moves too, and the silence by the turn host's reports alone, so a turn that is told to be at work may be silent.
 
 use wire::Time;
 use wire::access::Kind;

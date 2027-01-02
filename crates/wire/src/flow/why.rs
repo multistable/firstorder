@@ -14,7 +14,7 @@ use crate::{Grows, Open, Time};
 
 pub use told::{AttemptIs, AttemptTold, DoingTold};
 
-/// Why a card waits, or that it waits for nothing: what holds of it, whom it waits on, and since when. It names no person, no pool and no board, so that whoever may read the card may read all of it, but for what its turn does, which is told to whoever is shown that turn's notes.
+/// Why a card waits, or that it waits for nothing: what holds of it, whom it waits on, and since when. It names no person, no pool and no board, so that whoever may read the card may read all of it, but for what its turn does, which is left out where the turn's words are held and its reader is not shown them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CardWhy {
     /// Which part of a card's way it is in. Absent on a closed card, and where a newer program wrote the role of its column.

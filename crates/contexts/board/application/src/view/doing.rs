@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Whether the reader of a card is shown what a turn that runs on it does, as its turn host reports it. It is no line (of the log) and no comment, so it stands nowhere on the card, and a context above keeps it; its reader is whoever would be shown a note that the turn wrote then.
+//! Whether the reader of a card is shown what a turn that runs on it does, as its turn host reports it. It is no line (of the log) and no comment, so it stands nowhere on the card, and a context above keeps it; its reader is whoever would be shown a comment for everyone that the turn wrote then.
 
 use access_application::{Grants, Resource, Target};
 use board_domain::{Card, Keeping};
