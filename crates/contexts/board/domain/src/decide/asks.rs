@@ -5,8 +5,8 @@
 
 use wire::access::Caller;
 use wire::board::{
-    Answer, Ask, AskAnswered, AskKind, AskPut, AskShown, AskWithdrawn, ConfirmShown, OptionKey,
-    WithdrawAsk,
+    Answer, Ask, AskAnswered, AskId, AskKind, AskPut, AskShown, AskWithdrawn, ConfirmShown,
+    OptionKey, WithdrawAsk,
 };
 use wire::log::Event;
 use wire::{Code, Open};
@@ -94,21 +94,7 @@ pub(super) fn answer(
     command: &Answer,
     caller: &Caller,
 ) -> Result<Vec<Event>, Refused> {
-    let put = open(card, command.ask)?;
-    let who = Who::of(caller);
-    may(who, answerers(&put.put.kind), "answer this ask")?;
-    if !who.engineer() && !addressed(card, put, caller) {
-        return Err(refuse(
-            Code::NotYours,
-            "The ask is for another person, and only they or an engineer answer it.",
-        ));
-    }
-    if put.put.kind == Open::Known(AskKind::Held) {
-        return Err(refuse(
-            Code::BadRequest,
-            "The ask holds an agent's words for the card's engineer, and no answer settles it: an engineer passes the words on as themselves, by a comment that names the held one, or the ask is withdrawn, with the reason that they are not passed on.",
-        ));
-    }
+    let put = for_their_answer(card, command.ask, caller)?;
     if let Some(key) = &command.option
         && !put.put.options.iter().any(|option| option.key == *key)
     {
@@ -132,6 +118,32 @@ pub(super) fn answer(
         option: command.option.clone(),
         words: command.words.clone(),
     })])
+}
+
+/// Returns whether the board's own rule lets `caller` answer `ask`, an ask on `card`, whatever they would answer: whether it is open, takes an answer, and is for them, or they are an engineer. Whether the check gives them what such an answer asks is not said here.
+#[must_use]
+pub fn answerable(card: &Card, ask: AskId, caller: &Caller) -> bool {
+    for_their_answer(card, ask, caller).is_ok()
+}
+
+/// Returns the ask of this id on `card`, where `caller` may answer it, or the refusal that they meet whatever they answer.
+fn for_their_answer<'a>(card: &'a Card, ask: AskId, caller: &Caller) -> Result<&'a Put, Refused> {
+    let put = open(card, ask)?;
+    let who = Who::of(caller);
+    may(who, answerers(&put.put.kind), "answer this ask")?;
+    if !who.engineer() && !addressed(card, put, caller) {
+        return Err(refuse(
+            Code::NotYours,
+            "The ask is for another person, and only they or an engineer answer it.",
+        ));
+    }
+    if put.put.kind == Open::Known(AskKind::Held) {
+        return Err(refuse(
+            Code::BadRequest,
+            "The ask holds an agent's words for the card's engineer, and no answer settles it: an engineer passes the words on as themselves, by a comment that names the held one, or the ask is withdrawn, with the reason that they are not passed on.",
+        ));
+    }
+    Ok(put)
 }
 
 /// Returns whether the ask is addressed to `caller`, as [`Card::addresses`] reads its addressee.
@@ -204,7 +216,7 @@ pub(super) fn shown(
 }
 
 /// Returns the ask of this id while it is open.
-fn open(card: &Card, ask: wire::board::AskId) -> Result<&Put, Refused> {
+fn open(card: &Card, ask: AskId) -> Result<&Put, Refused> {
     let Some(put) = card.asks.get(&ask) else {
         return Err(refuse(Code::NoAsk, "The card has no ask of this id."));
     };

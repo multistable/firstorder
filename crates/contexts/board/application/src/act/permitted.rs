@@ -258,11 +258,10 @@ fn resource(checking: &Checking<'_>, card: Option<&Card>) -> Result<Resource, Bo
             Target::Board(as_checked(&named.id, checking.judging))
         }
         (Makes::Nothing | Makes::Pieces(_), None) => return Err(no_card()),
-        (Makes::Nothing | Makes::Pieces(_), Some(card)) => Target::Card(Checked {
-            board: as_checked(&card.board, checking.judging),
-            id: card.id,
-            relations: relations(card, checking.command, *checking.caller.actor()),
-        }),
+        (Makes::Nothing | Makes::Pieces(_), Some(card)) => {
+            let put_to = addressee(card, checking.command, *checking.caller.actor());
+            as_asked(card, checking.judging, put_to)
+        }
     };
     Ok(Resource {
         organisation: checking.organisation.clone(),
@@ -278,19 +277,34 @@ pub(crate) fn as_checked(id: &BoardId, judging: &Judging) -> Board {
     }
 }
 
-/// Returns who each person is to `card`, for `command`, which `actor` sends: what [`persons`] says, and `actor` as an addressee where the board's own rule says that what the command answers was put to them. For an answer that is the ask that it names, by [`Card::addresses`]; for the check `signoff`, the card's engineer; and any other command answers nothing, so that nobody is an addressee for it.
-fn relations(card: &Card, command: &Command, actor: ActorId) -> Vec<(ActorId, Relation)> {
-    let mut put = false;
-    if let Command::Answer(answer) = command {
-        let ask = card.asks.get(&answer.ask);
-        put = ask.is_some_and(|ask| card.addresses(&ask.put.to, actor));
-    }
-    if let Command::Check(check) = command {
-        put = check.check.as_str() == SIGNOFF && card.engineer == Some(actor);
-    }
+/// Returns `card` as the check is asked of it under `judging`: its board, and who each person is to it, as [`persons`] says; with `put_to` as an addressee, where there is one.
+pub(crate) fn as_asked(card: &Card, judging: &Judging, put_to: Option<ActorId>) -> Target {
     let mut relations = persons(card);
-    relations.extend(put.then_some((actor, Relation::Addressee)));
-    relations
+    relations.extend(put_to.map(|actor| (actor, Relation::Addressee)));
+    Target::Card(Checked {
+        board: as_checked(&card.board, judging),
+        id: card.id,
+        relations,
+    })
+}
+
+/// Returns `actor`, who sends `command` to `card`, where the board's own rule says that what the command answers was put to them. For an answer that is the ask that it names, by [`Card::addresses`]; for the check `signoff`, what [`signs_off`] says; and any other command answers nothing, so that nobody is an addressee for it.
+pub(crate) fn addressee(card: &Card, command: &Command, actor: ActorId) -> Option<ActorId> {
+    if let Command::Answer(answer) = command {
+        let ask = card.asks.get(&answer.ask)?;
+        return card.addresses(&ask.put.to, actor).then_some(actor);
+    }
+    if let Command::Check(check) = command
+        && check.check.as_str() == SIGNOFF
+    {
+        return signs_off(card, actor);
+    }
+    None
+}
+
+/// Returns `actor` where the check `signoff` of `card` is put to them, as it is to the card's engineer.
+pub(crate) fn signs_off(card: &Card, actor: ActorId) -> Option<ActorId> {
+    card.engineer.filter(|engineer| *engineer == actor)
 }
 
 /// Returns who each person is to `card`, whatever is asked of it: its reporter, its owner, its engineer and the person who holds it.

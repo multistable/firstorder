@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The feed's pages, as each caller reads them: a test for each line that a reader may not see, and the private words of a line held equal to those of a card's view; in `closed`, the lines of a board that the policy closes; in `organisation`, the organisation's own lines; in `pages`, pages held equal to the log read whole; in `unread`, pages over a line that does not read. That no page holds another organisation's lines is the store's to hold, by its suite.
+//! The feed's pages, as each caller reads them: a test for each line that a reader may not see, and the private words of a line held equal to those of a card's view; in `closed`, the lines of a board that the policy closes; in `organisation`, the organisation's own lines; in `pages`, pages held equal to the log read whole; in `people`, whom a page names; in `unread`, pages over a line that does not read. That no page holds another organisation's lines is the store's to hold, by its suite.
 
 mod closed;
 mod organisation;
 mod pages;
+mod people;
 mod unread;
 
 use std::num::{NonZeroU16, NonZeroU32};

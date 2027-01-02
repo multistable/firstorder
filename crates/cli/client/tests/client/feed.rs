@@ -4,7 +4,7 @@
 use firstorder_client::testing::{Answering, response};
 use firstorder_client::{Client, Stop};
 use serde_json::{Value, json};
-use wire::board::{CardId, CardView, Seq};
+use wire::board::{ActorId, CardId, CardView, Seq};
 use wire::{Code, Envelope, Refusal, Sample};
 
 /// Returns the line of the feed that holds the item of the number `seq`.
@@ -53,6 +53,30 @@ fn a_page_holds_its_limit_and_goes_on_after_its_last_item() {
             .collect();
         assert_eq!(page, json!({"items": items, "end": end}), "{limit}");
     }
+}
+
+/// A page that the client cut names whoever acted in an item that it holds, where the server's end names them, and nobody of an item past the cut.
+///
+/// Scenario: the server gives three items, in which Ada, somebody without a name and Grace acted, and an end that names Ada and Grace; the feed is read with a limit of 2 and of 3, and with a limit of 2 once more from a server whose answer breaks off before its end.
+///
+/// Expected behavior:
+/// - with 2, the page's end names Ada alone; with 3, it is the server's own;
+/// - where no end comes, it names nobody.
+#[test]
+fn a_page_that_was_cut_names_whoever_acted_in_what_it_holds() {
+    let acted = |seq: u64, n: u128| json!({"item": {"seq": seq, "kind": "card.moved", "actor": ActorId::numbered(n)}});
+    let named = |n: u128, name: &str| json!({"actor": ActorId::numbered(n), "name": name});
+    let (ada, grace) = (named(1, "Ada"), named(3, "Grace"));
+    let whole = json!({"why": "closed", "after": 9, "people": [ada, grace]});
+    let lines = [acted(3, 1), acted(5, 2), acted(9, 3), json!({"end": whole})];
+    let end = |lines: &[Value], limit| read(body(lines), limit).unwrap()["end"].clone();
+
+    assert_eq!(
+        end(&lines, 2),
+        json!({"why": "limit", "after": 5, "people": [ada]})
+    );
+    assert_eq!(end(&lines, 3), whole);
+    assert_eq!(end(&lines[..3], 2), json!({"why": "limit", "after": 5}));
 }
 
 /// What a newer server wrote in a page is kept as it came: an item of a kind and with a field that this program does not know, and an end for a reason, and with a field, that it does not know; and a line that is neither an item nor an end leaves the page as it is.

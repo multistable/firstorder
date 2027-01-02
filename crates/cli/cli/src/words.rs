@@ -3,10 +3,12 @@
 
 use std::ffi::OsString;
 
+mod detail;
 mod given;
 mod limit;
 mod unread;
 
+pub(crate) use detail::{DETAIL, in_full};
 pub(crate) use given::{Chosen, Given};
 pub(crate) use limit::{AFTER, LIMIT, after_of, limit_of};
 pub(crate) use unread::{Unread, fields_unread};
