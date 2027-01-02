@@ -3,10 +3,11 @@
 
 use std::collections::BTreeMap;
 
-use landing_domain::{AskedRepository, CoveredRepository, RepositoryId};
+use landing_domain::{AskedRepository, CoveredRepository, ForgeToken, RepositoryId};
 use landing_ports::{Failed, Uncovered};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use wire::Time;
 use wire::landing::{BranchName, Login, RepositoryName};
 
 use super::SELECTED;
@@ -62,10 +63,10 @@ pub(super) fn asked_with(repository: &AskedRepository, account: &Login) -> Optio
     }
 }
 
-/// Returns the text of the token that `answer` holds, or none where none reads there.
-pub(super) fn token(answer: &[u8]) -> Option<String> {
+/// Returns the token that `answer` gives, or none where none reads there, by what [`ForgeToken::read`] refuses of a session's token too. It ends at `at`, the time now, since it is ended as soon as it is read: when GitHub would end it is not looked for, so that an answer that does not say leaves no token behind.
+pub(super) fn token(answer: &[u8], at: Time) -> Option<ForgeToken> {
     let given: Given = serde_json::from_slice(answer).ok()?;
-    Some(given.token)
+    ForgeToken::read(given.token, at)
 }
 
 /// Returns the repository that `answer` says that the token opens, where it is the one that was `asked` for and the token opens nothing beside it.

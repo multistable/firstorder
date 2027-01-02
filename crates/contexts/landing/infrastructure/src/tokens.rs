@@ -228,7 +228,7 @@ impl<K: AppKey> ForgeTokens for GitHubTokens<K> {
         }
     }
 
-    /// Asks GitHub for a token of that repository alone, with the right to read its metadata alone, ends the token, and only then judges what GitHub said that it opens.
+    /// Asks GitHub for a token of that repository alone, with the right to read its metadata alone, ends the token, and only then judges what GitHub said that it opens. Where no token reads in the answer, nothing says what one opens, and nothing of the answer is judged.
     async fn covers(
         &self,
         installation: InstallationId,
@@ -238,10 +238,10 @@ impl<K: AppKey> ForgeTokens for GitHubTokens<K> {
     ) -> Result<CoveredRepository, Uncovered> {
         let body = covered::asked_with(repository, account).ok_or(Uncovered::NotCovered)?;
         let answer = self.given(installation, &body, at).await?;
-        if let Some(token) = covered::token(&answer.body) {
-            // Whatever GitHub answers, it is not asked again: the token ends by itself within the hour, and nobody holds it.
-            let _ = self.end(&token).await;
-        }
+        let token =
+            covered::token(&answer.body, at).ok_or(Uncovered::Failed(Failed::Unreadable))?;
+        // Whatever GitHub answers, it is not asked again: the token ends by itself within the hour, and nobody holds it.
+        let _ = self.end(token.reveal()).await;
         covered::believed(&answer.body, repository)
     }
 }
