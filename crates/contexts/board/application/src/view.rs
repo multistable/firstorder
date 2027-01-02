@@ -2,6 +2,7 @@
 //! What a door answers of a card: its view under the policy in force, to whoever may read it, as `opened` finds the card and lets its reader in; and the card that a command is sent to. Who is shown private words is decided here, once. In `feed`, what a door answers of the feed, and in `asked`, of a list of the asks that wait, whose private words are each shown by that one rule; in `listed`, of a list of the open cards, which holds no words but a card's title; in `turn`, what a turn is told of its own card, by the same view; in `may`, what the reader of a card may do there; and in `people`, whom a card's view and a page of the feed name.
 
 mod asked;
+mod consults;
 mod feed;
 mod listed;
 mod may;
@@ -13,13 +14,11 @@ mod turn;
 use std::num::NonZeroU16;
 
 use access_application::{Grants, Target};
-use board_domain::{Ask, Card, Comment, Consult, ConsultSettling, Gate, Settling, Standing, Stop};
+use board_domain::{Ask, Card, Comment, Gate, Settling, Standing, Stop};
 use board_ports::{Failure, Read, Store};
 use hidden_text::hides;
 use wire::access::Permission;
-use wire::board::{
-    self as published, ActorId, Addressee, CardId, CardKey, CardView, CommentId, ConsultId,
-};
+use wire::board::{self as published, ActorId, Addressee, CardId, CardKey, CardView, CommentId};
 use wire::{Code, Open, Refusal};
 
 use crate::act::permitted::as_checked;
@@ -249,7 +248,11 @@ fn viewed(card: Card, judging: &Judging, reader: Reader) -> Result<CardView, Box
         comments,
         files: card.files.into_values().collect(),
         asks,
-        consults: card.consults.into_iter().map(consult_view).collect(),
+        consults: card
+            .consults
+            .into_iter()
+            .map(consults::consult_view)
+            .collect(),
         checks: card
             .checks
             .into_iter()
@@ -452,32 +455,6 @@ fn ask_view(ask: Ask, words: Words) -> published::AskView {
             settled: Some(published::Settling::Withdrawn.into()),
             settled_hides: shown && hides(&reason),
             reason: shown.then_some(reason),
-            ..view
-        },
-    }
-}
-
-/// Returns the view of `consult`, whose id is `id`: whole, to every reader, since no turn whose words are held may ask one.
-fn consult_view((id, consult): (ConsultId, Consult)) -> published::ConsultView {
-    let view = published::ConsultView {
-        consult: id,
-        asker: consult.asker,
-        at: consult.at,
-        question_hides: hides(&consult.question),
-        question: consult.question,
-        settled: None,
-        settled_at: consult.settled.as_ref().map(|settled| settled.at),
-        why: None,
-    };
-    match consult.settled.map(|settled| settled.how) {
-        None => view,
-        Some(ConsultSettling::Unanswered { why }) => published::ConsultView {
-            settled: Some(published::ConsultSettling::Unanswered.into()),
-            why: Some(why),
-            ..view
-        },
-        Some(ConsultSettling::CardClosed) => published::ConsultView {
-            settled: Some(published::ConsultSettling::CardClosed.into()),
             ..view
         },
     }
