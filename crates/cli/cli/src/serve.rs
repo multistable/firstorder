@@ -74,27 +74,27 @@ pub(crate) const PART: Flag =
     Flag::one_of("--part", PARTS).required_or("run `up`, which runs both parts on one machine");
 
 /// The flag that names the file of the key that the front signs its tokens with, which every line that runs the front gives. This crate never says its value back, since it may be the key's own text, given in its file's place; the host, which opens the file, says the path of one that is there and that it refuses.
-pub(crate) const SIGNING_KEY: Flag = Flag::valued("--signing-key")
+pub(crate) const SIGNING_KEY: Flag = Flag::valued(Part::SIGNING_KEY)
     .withheld()
     .not_with("--part", ENGINE);
 
 /// The flag that names the file of the public half of one more key, whose signatures the front takes and which signs nothing. Its value is said back as [`SIGNING_KEY`]'s is, since the private half may be given to it.
-pub(crate) const CHECKING_KEY: Flag = Flag::valued("--checking-key")
+pub(crate) const CHECKING_KEY: Flag = Flag::valued(Part::CHECKING_KEY)
     .withheld()
     .not_with("--part", ENGINE);
 
 /// The flag that names the file of the secret by which the forge's app signs its deliveries, which the front takes where a line gives it. Its value is said back as [`SIGNING_KEY`]'s is, since the secret itself may be given to it.
-pub(crate) const DELIVERY_SECRET: Flag = Flag::valued("--delivery-secret")
+pub(crate) const DELIVERY_SECRET: Flag = Flag::valued(Part::DELIVERY_SECRET)
     .withheld()
     .not_with("--part", ENGINE);
 
 /// The flag that names the file of the key that the engine signs its work orders with, which every line that runs the engine gives: a key of its own, and never the front's, so that whoever holds the front cannot write an order that a runner (of a pool) takes for the engine's. Its value is never said back, as the front's key's is not.
-pub(crate) const ORDER_SIGNING_KEY: Flag = Flag::valued("--order-signing-key")
+pub(crate) const ORDER_SIGNING_KEY: Flag = Flag::valued(Part::ORDER_SIGNING_KEY)
     .withheld()
     .not_with("--part", FRONT);
 
 /// The flag that names the file of the client secret of the forge's app, which the engine takes where a line gives it, beside the app's client id: a line gives the two or neither. So the bar beside the front stands on this one alone, and holds the other. Its value is never said back, since the secret itself may be given to it.
-pub(crate) const CLIENT_SECRET: Flag = Flag::valued(AppGiven::SECRET)
+pub(crate) const APP_SECRET: Flag = Flag::valued(AppGiven::SECRET)
     .withheld()
     .together_with(AppGiven::CLIENT)
     .not_with("--part", FRONT);
@@ -181,7 +181,7 @@ impl AppGiven {
     pub const CLIENT: &str = "--app-client";
 
     /// The flag that gives [`secret`](Self::secret).
-    pub const SECRET: &str = "--client-secret";
+    pub const SECRET: &str = "--app-secret";
 }
 
 /// Which of the program's two parts `serve` runs, each with what it alone needs: only a part that listens holds an address, or two, each signs by a key of its own, and only the front signs people in. It is never printed, since what names the file of a key, or of a secret, may be its own text.
@@ -211,6 +211,20 @@ pub enum Part {
         /// The forge's app, where the line names it: an engine that is told of none binds no installation (of the forge's app).
         app: Option<AppGiven>,
     },
+}
+
+impl Part {
+    /// The flag that gives the front's `signing_key`, as a caller writes it, so that the host, which opens the file, names it as the line's own reader does.
+    pub const SIGNING_KEY: &str = "--signing-key";
+
+    /// The flag that gives the front's `checking_key`.
+    pub const CHECKING_KEY: &str = "--checking-key";
+
+    /// The flag that gives the front's `delivery_secret`.
+    pub const DELIVERY_SECRET: &str = "--delivery-secret";
+
+    /// The flag that gives the engine's `order_signing_key`.
+    pub const ORDER_SIGNING_KEY: &str = "--order-signing-key";
 }
 
 /// What `serve` is asked to serve, as one value.
@@ -336,15 +350,15 @@ fn issuer(given: &Given<'_>) -> Result<Option<IssuerGiven>, Unread> {
 ///
 /// A line that gives one of the two, which the reader of words refused already.
 fn app(given: &Given<'_>) -> Result<Option<AppGiven>, Unread> {
-    let flags = [CLIENT_SECRET, APP_CLIENT].map(|flag| given.value(flag.name));
+    let flags = [APP_SECRET, APP_CLIENT].map(|flag| given.value(flag.name));
     match flags {
         [Some(secret), Some(client)] => Ok(Some(AppGiven {
             client: client.to_owned(),
             secret: secret.into(),
         })),
         [None, None] => Ok(None),
-        [Some(_), None] => Err(Unread::Apart(CLIENT_SECRET.name, APP_CLIENT.name)),
-        [None, Some(_)] => Err(Unread::Apart(APP_CLIENT.name, CLIENT_SECRET.name)),
+        [Some(_), None] => Err(Unread::Apart(APP_SECRET.name, APP_CLIENT.name)),
+        [None, Some(_)] => Err(Unread::Apart(APP_CLIENT.name, APP_SECRET.name)),
     }
 }
 

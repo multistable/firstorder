@@ -317,8 +317,8 @@ spec:
             - engine
             - --order-signing-key
             - /etc/firstorder/secrets/order-signing-key.pem
-            - --client-secret
-            - /etc/firstorder/secrets/client-secret
+            - --app-secret
+            - /etc/firstorder/secrets/app-secret
             - --app-client
             - "1"
             - --database
@@ -371,7 +371,7 @@ spec:
                   name: "off"
                   items:
                     - key: "2"
-                      path: client-secret
+                      path: app-secret
 
 ---
 # Source: firstorder/templates/deployment-front.yaml

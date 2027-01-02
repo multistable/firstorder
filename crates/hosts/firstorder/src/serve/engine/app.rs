@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The forge's app, as a line of `serve` tells the engine of it: its client id, which the line gives, and its client secret, read from the file that `--client-secret` names. By the two the engine exchanges the code of a consent at the forge. The app's key is none of it: no command takes one.
+//! The forge's app, as a line of `serve` tells the engine of it: its client id, which the line gives, and its client secret, read from the file that `--app-secret` names. By the two the engine exchanges the code of a consent at the forge. The app's key is none of it: no command takes one.
 //!
 //! No refusal says what the secret's file holds, nor what the line gave as the client id, since that may be the secret, given to the wrong flag.
 
