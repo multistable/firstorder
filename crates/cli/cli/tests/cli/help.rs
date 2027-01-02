@@ -234,7 +234,7 @@ fn help_of_a_group_is_read_before_its_form_refuses() {
 
 /// A flag close to `--help` that a command does not take, or a listing, is refused with `--help` among the closest, and with a fix that names it beside the flags that the line does take.
 ///
-/// Scenario: `--hlep` is given to `card show`, which takes no flag; to `policy check`, which takes none and a path; to `card create`, which takes three; to `card`, a group; and to the program, with no word.
+/// Scenario: `--hlep` is given to `repository get`, which takes no flag; to `policy check`, which takes none and a path; to `card create`, which takes three; to `card`, a group; and to the program, with no word.
 ///
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, with `--help` alone under `closest`;
@@ -244,7 +244,10 @@ fn a_misspelt_help_finds_it() {
     let server = Answering::new(Vec::new());
 
     for (line, fix) in [
-        ("card show --hlep", "Give `card show` no flag but `--help`."),
+        (
+            "repository get --hlep",
+            "Give `repository get` no flag but `--help`.",
+        ),
         (
             "policy check --hlep",
             "Give `policy check` no flag but `--help`; give a path that opens with `--` as `./--…`.",
@@ -284,7 +287,7 @@ fn a_misspelt_help_finds_it() {
 ///
 /// Expected behavior:
 /// - each of the first four is refused `usage`, exit 2, with `--help` alone in its details; its message says that `--help` is taken alone, its fix says to give it with no value, and nothing holds `keeper`;
-/// - `--helps` is still refused as no flag of `card show`, with `--help` the closest, which its fix names.
+/// - `--helps` is still refused as no flag of `card show`, with `--help` the closest, which its fix names beside `--detail`.
 #[test]
 fn help_joined_to_a_value_is_to_be_given_alone() {
     let server = Answering::new(Vec::new());
@@ -319,5 +322,8 @@ fn help_joined_to_a_value_is_to_be_given_alone() {
         longer["error"]["details"],
         json!({"flag": "--helps", "closest": ["--help"]})
     );
-    assert_eq!(longer["fix"], "Give `card show` no flag but `--help`.");
+    assert_eq!(
+        longer["fix"],
+        "Give `card show` no flag but `--detail` or `--help`."
+    );
 }

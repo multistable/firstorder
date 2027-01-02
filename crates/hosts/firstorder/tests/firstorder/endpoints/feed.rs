@@ -21,16 +21,18 @@ fn created(org: &str, listen: std::net::SocketAddr, token: &str) -> Vec<u64> {
     serde_json::from_value(answer["result"]["seqs"].clone()).unwrap()
 }
 
-/// Returns the numbers of the lines that `page` holds, which each hold their payload, where it was answered 200, the contract admits each of its lines, and it ends for the reason `closed`, having read the log as far as `last`, the number of its last line.
+/// Returns the numbers of the lines that `page` holds, which each hold their payload, where it was answered 200, the contract admits each of its lines, and it ends for the reason `closed`, having read the log as far as `last`, the number of its last line, and names Grace, who wrote the last line of each page that holds one, and nobody else.
 fn told((status, page): &(u16, Value), last: &[u64]) -> Vec<u64> {
     assert_eq!(*status, 200, "{page}");
     let lines = page.as_array().unwrap();
     assert!(lines.iter().all(|line| admitted(FEED, line)), "{page}");
     let (end, items) = lines.split_last().unwrap();
-    assert_eq!(
-        end,
-        &json!({"end": {"why": "closed", "after": last.last()}})
-    );
+    let mut said = json!({"end": {"why": "closed", "after": last.last()}});
+    if let Some(line) = items.last() {
+        let grace = json!({"actor": line["item"]["actor"], "name": "Grace"});
+        said["end"]["people"] = json!([grace]);
+    }
+    assert_eq!(end, &said);
     items
         .iter()
         .map(|line| {
@@ -48,7 +50,7 @@ fn told((status, page): &(u16, Value), last: &[u64]) -> Vec<u64> {
 /// - the first admin reads the making, the grant and the card's lines; after the second, and of the card, the card's lines alone;
 /// - after the end of the whole page, the first admin reads no line;
 /// - the reporter reads the making and the card's lines, and not the grant;
-/// - each page ends after the last line of its own organisation's log;
+/// - each page ends after the last line of its own organisation's log, and names whoever created the card, Grace, where it holds a line of it, and nobody else: not the platform, which made the organisation and gave the grant;
 /// - `beta`'s caller reads the lines that its own create wrote, the log's first, and no other;
 /// - each read of the other's feed is 404 `no_organisation`, in an envelope that the contract admits.
 #[tokio::test]
