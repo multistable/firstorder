@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The forge tokens (of an installation) of the program's app, against a stand-in in memory for GitHub that answers what GitHub's documentation says it may answer. Every token and every signature here is made up, and no failed assertion writes one.
 
+mod covered;
 mod minted;
 mod proof;
 mod refused;
@@ -71,7 +72,12 @@ struct Heard {
 fn the_one_heard(server: &mut TestServer) -> Heard {
     let questions = server.heard();
     assert_eq!(questions.len(), 1, "questions were heard");
-    let (head, body) = questions[0].split_once("\r\n\r\n").unwrap();
+    question(&questions[0])
+}
+
+/// Returns the question that `text` writes, as the stand-in heard it.
+fn question(text: &str) -> Heard {
+    let (head, body) = text.split_once("\r\n\r\n").unwrap();
     let mut lines = head.lines();
     let line = lines.next().unwrap().to_owned();
     let mut headers: BTreeMap<String, String> = lines

@@ -3,9 +3,13 @@
 
 use std::pin::Pin;
 
-use landing_domain::{CardWrites, ForgeRights, ForgeToken, InstallationId, TokenRepositories};
-use landing_ports::{ForgeTokens, Unminted, Unrevoked};
+use landing_domain::{
+    AskedRepository, CardWrites, CoveredRepository, ForgeRights, ForgeToken, InstallationId,
+    TokenRepositories,
+};
+use landing_ports::{ForgeTokens, Uncovered, Unminted, Unrevoked};
 use wire::access::Kind;
+use wire::landing::Login;
 use wire::{Open, Time};
 
 /// What a call of the port answers, boxed.
@@ -28,6 +32,15 @@ trait HeldTokens: Send + Sync {
         token: &'a ForgeToken,
         at: Time,
     ) -> Answered<'a, Result<(), Unrevoked>>;
+
+    /// Asks whether an installation covers a repository, as [`ForgeTokens::covers`] does.
+    fn covered<'a>(
+        &'a self,
+        installation: InstallationId,
+        account: &'a Login,
+        repository: &'a AskedRepository,
+        at: Time,
+    ) -> Answered<'a, Result<CoveredRepository, Uncovered>>;
 }
 
 impl<T: ForgeTokens> HeldTokens for T {
@@ -48,11 +61,21 @@ impl<T: ForgeTokens> HeldTokens for T {
     ) -> Answered<'a, Result<(), Unrevoked>> {
         Box::pin(self.revoke(token, at))
     }
+
+    fn covered<'a>(
+        &'a self,
+        installation: InstallationId,
+        account: &'a Login,
+        repository: &'a AskedRepository,
+        at: Time,
+    ) -> Answered<'a, Result<CoveredRepository, Uncovered>> {
+        Box::pin(self.covers(installation, account, repository, at))
+    }
 }
 
-/// The forge tokens (of an installation) of the program's app, as a context above asks for them: by the kind of the session that a token is for, and never by its rights.
+/// The forge tokens (of an installation) of the program's app, as a context above asks for them: by the kind of the session that a token is for, and never by its rights. It asks by the same port whether an installation covers a repository.
 pub struct AppTokens {
-    /// The port that mints and revokes them.
+    /// The port that mints and revokes them, and asks by one of its own.
     tokens: Box<dyn HeldTokens>,
 }
 
@@ -91,5 +114,22 @@ impl AppTokens {
     /// The case of [`Unrevoked`] that holds: the token may still open what it opened, and asking again may answer.
     pub async fn revoke(&self, token: &ForgeToken, at: Time) -> Result<(), Unrevoked> {
         self.tokens.revoked(token, at).await
+    }
+
+    /// Asks the forge whether `installation`, which stands on the account named `account`, covers `repository`, and returns that repository as the forge says it now; `at` is the time now. It asks the forge two questions at the most, so its caller holds no unit meanwhile, and no token comes of it.
+    ///
+    /// # Errors
+    ///
+    /// The case of [`Uncovered`] that holds.
+    pub async fn covers(
+        &self,
+        installation: InstallationId,
+        account: &Login,
+        repository: &AskedRepository,
+        at: Time,
+    ) -> Result<CoveredRepository, Uncovered> {
+        self.tokens
+            .covered(installation, account, repository, at)
+            .await
     }
 }

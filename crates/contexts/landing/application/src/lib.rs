@@ -5,7 +5,7 @@
 //!
 //! [`Receiving`] is what takes a delivery in, for the endpoint that the forge sends it to, and [`ReceivingParts`] is the one that the host fills: it tells the forge's delivery from anyone else's, asks access whose it is, and keeps in that organisation's inbox, which is the board's, one that names a pull. It answers what became of the delivery, [`Received`], or which store failed, [`Failure`]. It holds the secret that the forge signs with and no [`Landing`], and so no credential at the forge.
 //!
-//! [`AppTokens`] is another value, which the host builds with the tokens of its forge. [`AppTokens::mint`] has the forge make a token (of an installation) with the rights of the session that it is for, and [`AppTokens::revoke`] has it end one. It keeps none: whoever asked for a token holds it.
+//! [`AppTokens`] is another value, which the host builds with the tokens of its forge. [`AppTokens::mint`] has the forge make a token (of an installation) with the rights of the session that it is for, and [`AppTokens::revoke`] has it end one. It keeps none: whoever asked for a token holds it. [`AppTokens::covers`] asks whether an installation covers a repository, which it is given by name or by number, as [`AskedRepository::of`] says, and answers that repository as the forge says it now, or why it does not say so, [`Uncovered`]; the token by which the forge says it is told to nobody, and nothing calls it yet. Under the feature `testing`, `testing` holds the stand-in that answers it.
 //!
 //! [`AppExchange`] is a third, which the host builds with the exchange (of a code) at its forge. [`AppExchange::owned`] gives the forge the code that a person's browser brought back, and answers what the forge says of an installation whose account that person owns, [`Owned`], or why it does not say so, [`Unowned`], with whether the code is spent. Under the feature `testing`, `testing` holds its stand-in too.
 //!
@@ -28,10 +28,12 @@ pub use guards::guards;
 pub use hearing::Heard;
 pub use landing::Landing;
 pub use landing_domain::{
-    AccountId, AccountSort, Came, CardWrites, Covers, ForgeToken, InstallationAccount,
-    InstallationId, News, NotRepositories, RepositoryId, TokenRepositories, Told, WordKind,
-    WordNumber,
+    AccountId, AccountSort, AskedRepository, Came, CardWrites, CoveredRepository, Covers,
+    ForgeToken, InstallationAccount, InstallationId, News, NotRepositories, RepositoryId,
+    TokenRepositories, Told, WordKind, WordNumber,
 };
-pub use landing_ports::{Failed, ForgeCode, Owned, Unminted, Unowned, Unrevoked, Unverified};
+pub use landing_ports::{
+    Failed, ForgeCode, Owned, Uncovered, Unminted, Unowned, Unrevoked, Unverified,
+};
 pub use receiving::{Failure, Received, Receiving, ReceivingParts};
 pub use tokens::AppTokens;

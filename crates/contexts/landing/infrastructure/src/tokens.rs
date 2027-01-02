@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The forge tokens (of an installation) on GitHub: one question to its REST API that mints one, asked as the program's app, and one that revokes one, asked by the token itself.
+//! The forge tokens (of an installation) on GitHub: one question to its REST API that mints one, asked as the program's app, and one that revokes one, asked by the token itself; and the two together, which say whether an installation covers a repository.
+
+mod covered;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use bytes::Bytes;
 use http::header::{AUTHORIZATION, CONTENT_TYPE};
 use http::{HeaderMap, HeaderValue, StatusCode};
-use landing_domain::{ForgeRights, ForgeToken, InstallationId, RepositoryId, TokenRepositories};
-use landing_ports::{Failed, ForgeTokens, Unminted, Unrevoked};
+use landing_domain::{
+    AskedRepository, CoveredRepository, ForgeRights, ForgeToken, InstallationId, RepositoryId,
+    TokenRepositories,
+};
+use landing_ports::{Failed, ForgeTokens, Uncovered, Unminted, Unrevoked};
 use outward::{Answer, Called, Outward, Question, Redirects, called};
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 use wire::Time;
 use wire::access::Unsigned;
+use wire::landing::Login;
 
 use crate::Unbuilt;
 use crate::failure::succeeded;
@@ -122,6 +128,62 @@ impl<K: AppKey> GitHubTokens<K> {
         };
         self.outward.ask(question).await
     }
+
+    /// Asks GitHub for a token of `installation` with `body`, once, by a proof (of the app) that is made at `at`, and returns the answer that says that it gave one.
+    ///
+    /// # Errors
+    ///
+    /// Why GitHub gave none, and never [`Uncovered::NotAsAsked`], which whoever reads the answer judges.
+    async fn given(
+        &self,
+        installation: InstallationId,
+        body: &Value,
+        at: Time,
+    ) -> Result<Answer, Uncovered> {
+        let app = self.app.as_ref().ok_or(Uncovered::NoKey)?;
+        let proof = app
+            .proof(at)
+            .await
+            .map_err(|Unsigned| Uncovered::Unsigned)?;
+        let mut headers = headers();
+        headers.insert(AUTHORIZATION, bearer(&proof).ok_or(Uncovered::Unsigned)?);
+        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        let answer = self
+            .ask(
+                called!(POST, "/app/installations/{installation_id}/access_tokens"),
+                &format!("/app/installations/{}/access_tokens", installation.get()),
+                headers,
+                body.to_string().into(),
+                GREATEST_MINTED,
+            )
+            .await;
+        if let Ok(answer) = &answer
+            && answer.status == StatusCode::UNPROCESSABLE_ENTITY
+        {
+            // GitHub answers so where the installation does not cover a repository, or the app has not a right.
+            return Err(Uncovered::NotCovered);
+        }
+        succeeded(answer).map_err(|unanswered| {
+            Failed::of(&unanswered.failure())
+                .map_or(Uncovered::InstallationRefused, Uncovered::Failed)
+        })
+    }
+
+    /// Asks GitHub to end the token whose text is `token`, by the token itself, once, and returns what it answered; none where no header may hold the text, so that GitHub is not asked.
+    async fn end(&self, token: &str) -> Option<Result<Answer, outward::Unanswered>> {
+        let mut headers = headers();
+        headers.insert(AUTHORIZATION, bearer(token)?);
+        let answer = self
+            .ask(
+                called!(DELETE, "/installation/token"),
+                "/installation/token",
+                headers,
+                Bytes::new(),
+                GREATEST_REVOKED,
+            )
+            .await;
+        Some(answer)
+    }
 }
 
 impl<K: AppKey> ForgeTokens for GitHubTokens<K> {
@@ -133,33 +195,13 @@ impl<K: AppKey> ForgeTokens for GitHubTokens<K> {
         rights: ForgeRights,
         at: Time,
     ) -> Result<ForgeToken, Unminted> {
-        let app = self.app.as_ref().ok_or(Unminted::NoKey)?;
-        let proof = app.proof(at).await.map_err(|Unsigned| Unminted::Unsigned)?;
         let asked: BTreeSet<u64> = repositories.each().map(RepositoryId::get).collect();
         let rights = named(rights);
-        let mut headers = headers();
-        headers.insert(AUTHORIZATION, bearer(&proof).ok_or(Unminted::Unsigned)?);
-        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        let body = json!({"repository_ids": asked, "permissions": rights});
         let answer = self
-            .ask(
-                called!(POST, "/app/installations/{installation_id}/access_tokens"),
-                &format!("/app/installations/{}/access_tokens", installation.get()),
-                headers,
-                json!({"repository_ids": asked, "permissions": rights})
-                    .to_string()
-                    .into(),
-                GREATEST_MINTED,
-            )
-            .await;
-        if let Ok(answer) = &answer
-            && answer.status == StatusCode::UNPROCESSABLE_ENTITY
-        {
-            // GitHub answers so where the installation does not cover a repository, or the app has not a right.
-            return Err(Unminted::NotGiven);
-        }
-        let answer = succeeded(answer).map_err(|unanswered| {
-            Failed::of(&unanswered.failure()).map_or(Unminted::NotGiven, Unminted::Failed)
-        })?;
+            .given(installation, &body, at)
+            .await
+            .map_err(unminted)?;
         let unreadable = Unminted::Failed(Failed::Unreadable);
         let minted: Minted = serde_json::from_slice(&answer.body).map_err(|_| unreadable)?;
         if !minted.opens(&asked, &rights) {
@@ -171,18 +213,7 @@ impl<K: AppKey> ForgeTokens for GitHubTokens<K> {
     /// Asks GitHub to end the token, by the token itself. GitHub refuses a token that it takes no more as it refuses any credentials, with 401, which is what was asked for; and it refuses so a token that it does not know yet, which only the token's age tells from the other.
     async fn revoke(&self, token: &ForgeToken, at: Time) -> Result<(), Unrevoked> {
         let unreadable = Unrevoked::Failed(Failed::Unreadable);
-        let mut headers = headers();
-        let bearer = bearer(token.reveal()).ok_or(unreadable)?;
-        headers.insert(AUTHORIZATION, bearer);
-        let answer = self
-            .ask(
-                called!(DELETE, "/installation/token"),
-                "/installation/token",
-                headers,
-                Bytes::new(),
-                GREATEST_REVOKED,
-            )
-            .await;
+        let answer = self.end(token.reveal()).await.ok_or(unreadable)?;
         let Err(unanswered) = succeeded(answer) else {
             return Ok(());
         };
@@ -195,6 +226,34 @@ impl<K: AppKey> ForgeTokens for GitHubTokens<K> {
             // It says nothing of whether the token still opens anything.
             None => Err(unreadable),
         }
+    }
+
+    /// Asks GitHub for a token of that repository alone, with the right to read its metadata alone, ends the token, and only then judges what GitHub said that it opens. Where no token reads in the answer, nothing says what one opens, and nothing of the answer is judged.
+    async fn covers(
+        &self,
+        installation: InstallationId,
+        account: &Login,
+        repository: &AskedRepository,
+        at: Time,
+    ) -> Result<CoveredRepository, Uncovered> {
+        let body = covered::asked_with(repository, account).ok_or(Uncovered::NotCovered)?;
+        let answer = self.given(installation, &body, at).await?;
+        let token =
+            covered::token(&answer.body, at).ok_or(Uncovered::Failed(Failed::Unreadable))?;
+        // Whatever GitHub answers, it is not asked again: the token ends by itself within the hour, and nobody holds it.
+        let _ = self.end(token.reveal()).await;
+        covered::believed(&answer.body, repository)
+    }
+}
+
+/// Returns why there is no token to mint where GitHub gave none for the reason `uncovered`. For a token that somebody is given, a repository that is not covered and an installation that the app may not use are one reason, that GitHub gives no such token.
+const fn unminted(uncovered: Uncovered) -> Unminted {
+    match uncovered {
+        Uncovered::NoKey => Unminted::NoKey,
+        Uncovered::Unsigned => Unminted::Unsigned,
+        Uncovered::NotCovered | Uncovered::InstallationRefused => Unminted::NotGiven,
+        Uncovered::NotAsAsked => Unminted::NotAsAsked,
+        Uncovered::Failed(failed) => Unminted::Failed(failed),
     }
 }
 

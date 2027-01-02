@@ -3,7 +3,7 @@
 //!
 //! Nothing here reads a clock, the network, a file or randomness: a pull's text, its files as the forge lists them, the pulls as read or as found, what one card's log and the forge give of a pull, the state that the log's last line of a pull holds, what stands on a pull, what was told of it and who may write to its repository, the policy, the program's own login, the checks that the board gives, a repository's workflows, the rules of its default branch and the time come as values. Each rule is a law of `docs/spec/landing.md`.
 //!
-//! Beside the rules stand the values of a delivery (of the forge), its heading, its envelope and what it says, of which [`Said::pull`] names the pull; those of a forge token (of an installation), whose rights [`ForgeRights::of`] gives by the kind of a session; and the account (of an installation), which says itself whether a person is its owner (of an account).
+//! Beside the rules stand the values of a delivery (of the forge), its heading, its envelope and what it says, of which [`Said::pull`] names the pull; those of a forge token (of an installation), whose rights [`ForgeRights::of`] gives by the kind of a session; the account (of an installation), which says itself whether a person is its owner (of an account); and a repository as the forge is asked whether an installation covers it, which says itself whether one that the forge answers with is the one that was asked for, [`AskedRepository::is`].
 
 mod account;
 mod cards;
@@ -67,12 +67,14 @@ mod forge_token {
     pub use token::ForgeToken;
 }
 
-/// The account (of an installation), and whether a person is its owner (of an account). Its files stand in `src/installation/`, and it has no file of its own, as `forge_token` has none.
+/// The account (of an installation), whether a person is its owner (of an account), and whether the installation covers a repository. Its files stand in `src/installation/`, and it has no file of its own, as `forge_token` has none.
 mod installation {
     mod account;
+    mod covered;
     mod owner;
 
     pub use account::{AccountId, AccountSort, Covers, InstallationAccount};
+    pub use covered::{AskedRepository, CoveredRepository};
     pub use owner::{Membership, MembershipRole, MembershipState};
 }
 
@@ -86,8 +88,8 @@ pub use forge_token::{
     CardWrites, ForgeRights, ForgeToken, NotRepositories, RepositoryId, TokenRepositories,
 };
 pub use installation::{
-    AccountId, AccountSort, Covers, InstallationAccount, Membership, MembershipRole,
-    MembershipState,
+    AccountId, AccountSort, AskedRepository, CoveredRepository, Covers, InstallationAccount,
+    Membership, MembershipRole, MembershipState,
 };
 pub use order::Apply;
 pub use owed::owed;

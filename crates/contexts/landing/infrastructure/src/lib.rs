@@ -3,7 +3,7 @@
 //!
 //! [`GitHub`] meets the port `Forge` of `firstorder-landing-ports`: it asks GitHub's REST API for each pull, and reads its answer into a pull as found, or into the failure (of the forge) that says why the pull was not found; and it asks, a question each, for the pulls of a branch, for what stands on a pull, by GitHub's GraphQL API, and for whether a person may write. GitHub's words stop here: its body becomes a pull's text, and its statuses and headers a failure (of the forge).
 //!
-//! [`GitHubTokens`] meets the port `ForgeTokens`: it asks as the program's app, an [`App`], by a proof (of the app) that the app's key signs, an [`AppKey`] that whoever puts the program together gives.
+//! [`GitHubTokens`] meets the port `ForgeTokens`: it asks as the program's app, an [`App`], by a proof (of the app) that the app's key signs, an [`AppKey`] that whoever puts the program together gives. Whether an installation covers a repository it asks by a token of its own, which it ends at once.
 //!
 //! [`GitHubExchange`] meets the port `Exchange`: it exchanges a code (of the forge) by the app's client id and its [`ClientSecret`], which whoever puts the program together gives, and asks the rest as the person whose token it gets.
 //!
