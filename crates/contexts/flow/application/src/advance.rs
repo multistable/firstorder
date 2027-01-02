@@ -47,7 +47,7 @@ pub enum Advanced {
         /// The platform's code for the move.
         why: Why,
     },
-    /// The card waits until `until`, when it is next due, or for a line (of the log) where none; or, where its turn goes on and its organisation has no pool, for its first pool before.
+    /// The card waits until `until`, when it is next due, or for a line (of the log) where none; or, where its turn goes on and its next attempt found no pool, for its organisation's first one before. Where a pause came as that attempt was to be offered, `until` is the unit's own time, and the card is due at once.
     Waits {
         /// When it is next due.
         until: Option<Time>,
@@ -56,7 +56,7 @@ pub enum Advanced {
     Retired,
     /// The step was one of the card's turn, and was taken, as this says: the card is due at no time, since the step's own line makes it due again; but once the next attempt of a turn is offered, or its claim lapsed, which write no line, it is due as a wait is.
     Turned(Turned),
-    /// Something holds the step back: it wrote no line and changed nothing of the card, which is due at no time, but once its organisation has a pool where it had none.
+    /// Something holds the step back: it wrote no line and changed nothing of the card, which is due at no time, but once its organisation has a pool where it had none, or is resumed where it was paused.
     Left {
         /// The step.
         step: Step,
@@ -102,7 +102,7 @@ pub enum Turned {
 /// What holds back the beginning of a turn, or of the next attempt of one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unable {
-    /// The organisation is paused.
+    /// The organisation is paused. The card is due again once it is resumed.
     Paused,
     /// The organisation has no pool. The card is due again once it has one.
     NoPool,
@@ -110,7 +110,7 @@ pub enum Unable {
     AttemptStands,
 }
 
-/// Advances `card` for the engine whose lease is numbered `lease`, on `parts`, those of the card's organisation, as its platform's actor, under the policy in force: the last that the board's store kept, which it reads first, as a door reads it for each request, with each person by the actor that access keeps for them, so that a policy kept since the engine started judges the advance. Then, in one unit that reads that policy as the last kept, the policy and the unit read once more where another was kept between the two, and fenced for that lease, it locks the card, the effect that reads its pulls and the card's attempts, folds every line of it into its run, fills its situation from the board's reading of the card, the board's offer of the platform's moves among it, and takes the step that the flow decides at the unit's time, where nothing holds it back. A move of the platform's is sent as the platform's command, in the unit; a wait is due at its own time; and a retired run, as any other step, taken or held back, is due at no time, but for what an offer that stands asks, as below. It asks the forge nothing: where a link of the card is due a read, as [`due_a_read`](flow_domain::due_a_read) says, and its run is not retired, the unit leaves the card owing the reading of its pulls, an effect that [`perform`](crate::perform) performs, due at once where the card owed none before or where the log holds no state yet of a link's pull; and else it leaves it owing none. One step a unit: a move's own line makes the card due again, and the next advance takes the next step. Where a policy was kept again between the second read and its unit, it acts by none, keeps nothing, and answers [`Advanced::Overtaken`]: the card stays due for the next beat. Where another unit holds the card's lock, it waits for none, keeps nothing, and answers [`Advanced::PassedOver`].
+/// Advances `card` for the engine whose lease is numbered `lease`, on `parts`, those of the card's organisation, as its platform's actor, under the policy in force: the last that the board's store kept, which it reads first, as a door reads it for each request, with each person by the actor that access keeps for them, so that a policy kept since the engine started judges the advance. Then, in one unit that reads that policy as the last kept, the policy and the unit read once more where another was kept between the two, and fenced for that lease, it locks the card, the effect that reads its pulls and the card's attempts, folds every line of it into its run, fills its situation from the board's reading of the card, the board's offer of the platform's moves among it, and from whether the organisation is paused, and takes the step that the flow decides at the unit's time, where nothing holds it back. A move of the platform's is sent as the platform's command, in the unit; a wait is due at its own time; and a retired run, as any other step, taken or held back, is due at no time, but for what an offer that stands asks, as below. It asks the forge nothing: where a link of the card is due a read, as [`due_a_read`](flow_domain::due_a_read) says, and its run is not retired, the unit leaves the card owing the reading of its pulls, an effect that [`perform`](crate::perform) performs, due at once where the card owed none before or where the log holds no state yet of a link's pull; and else it leaves it owing none. One step a unit: a move's own line makes the card due again, and the next advance takes the next step. Where a policy was kept again between the second read and its unit, it acts by none, keeps nothing, and answers [`Advanced::Overtaken`]: the card stays due for the next beat. Where another unit holds the card's lock, it waits for none, keeps nothing, and answers [`Advanced::PassedOver`].
 ///
 /// A turn begins with the offer of its first attempt, and goes on with that of its next once the one before is known to be gone, each with its work order, to the pool that [`Attempts::offer_to`] says. A claim that was not heard of for fifteen minutes lapses, which no line says: a card whose attempt a pool holds is due when that claim would lapse, and the look there marks it, or waits on where the claim was heard of since. A stop withdraws an offer that no pool claimed, which ends the turn, and asks a claimed attempt to go; the turn's limit ends it whatever became of its attempts; where the last turn's end owes its card's hand-on, as [`judge`] alone decides, the card is handed on; and where the turn that a consult began ended and the consult stands still, or the pool that it would be offered to has no slot for one, the consult goes unanswered. What holds the beginning of a turn back leaves it, and is answered so: [`Unable`] says which.
 ///
@@ -118,7 +118,7 @@ pub enum Unable {
 ///
 /// A card moves into working for `begun` as its turn's first claim is taken, in the unit of that claim, as [`take_once`] says; where it did not then, as where the board did not offer the move, it does here once the board does.
 ///
-/// An offer that finds no pool is told to the store, at the unit's time, and the card is then due once its organisation has one, as [`Store::await_pool`](flow_ports::Store::await_pool) says, whatever time it is due at.
+/// An offer that finds no pool is told to the store, at the unit's time, and the card is then due once its organisation has one, as [`Store::await_pool`](flow_ports::Store::await_pool) says, whatever time it is due at. A turn's beginning that a pause of the organisation keeps back is told so too, and the card is then due once the engine follows the line that resumes it, as [`Store::await_resume`](flow_ports::Store::await_resume) says. A pause stops the card's turn that goes, as a hold of turns on the card does, and the line that says so names the pause's own line as its cause, as it names the line that put such a hold on the card; any other stop names none. Where a pause comes only as that turn's next attempt is to be offered, the attempt is kept back and the card is due at once: the next advance stops the turn, or offers the attempt where the organisation was resumed by then.
 ///
 /// # Errors
 ///
@@ -159,7 +159,9 @@ where
     };
     let (unit, entries) = lines(board, unit, card).await.map_err(Failure::Board)?;
     let run = entries.iter().fold(Run::default(), fold);
-    let Some(situation) = situation(&held, &judging) else {
+    let paused = parts.attempts.pause_line(unit).await;
+    let (unit, paused) = paused.map_err(Failure::Flow)?;
+    let Some(situation) = situation(&held, &judging, paused) else {
         return left_alone(parts, unit, card, reading, Advanced::Unjudged).await;
     };
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;

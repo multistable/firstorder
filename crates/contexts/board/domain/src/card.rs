@@ -8,9 +8,9 @@ use std::num::NonZeroU32;
 
 use wire::access::Caller;
 use wire::board::{
-    ActorId, Addressee, AskId, AskPut, BoardId, CardId, CardType, ChannelId, CheckSet, Closing,
-    CommentId, ConsultId, FileAttached, FileId, HeldFor, Holder, LinkAdded, LinkId, OptionKey,
-    Priority, ProofGiven, Role, Seq, TagAdded, TagId, UnansweredWhy, Via,
+    ActorId, Addressee, AskId, AskKind, AskPut, BoardId, CardId, CardType, ChannelId, CheckSet,
+    Closing, CommentId, ConsultId, FileAttached, FileId, HeldFor, Holder, LinkAdded, LinkId,
+    OptionKey, Priority, ProofGiven, Role, Seq, TagAdded, TagId, UnansweredWhy, Via,
 };
 use wire::flow::TurnNumber;
 use wire::{Open, Time};
@@ -209,6 +209,14 @@ pub struct Ask {
     pub shown: Option<Time>,
     /// How it was settled, by whom and when. Absent while it is open.
     pub settled: Option<Settled>,
+}
+
+impl Ask {
+    /// Returns whether the ask is one by which a comment is held, and still waits for the card's engineer.
+    #[must_use]
+    pub fn holds_a_comment(&self) -> bool {
+        self.settled.is_none() && self.put.kind == Open::Known(AskKind::Held)
+    }
 }
 
 /// How an ask was settled, by whom and when.

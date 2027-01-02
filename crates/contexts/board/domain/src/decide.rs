@@ -27,7 +27,7 @@ use crate::card::Card;
 use crate::given::Given;
 use who::Refused;
 
-pub(crate) use held::{holding, still_holds};
+pub(crate) use held::holding;
 pub(crate) use marks::{judged_as, may_set_by, names, new_tags};
 pub(crate) use who::{Who, actor, turn};
 

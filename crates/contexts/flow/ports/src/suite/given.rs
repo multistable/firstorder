@@ -198,12 +198,13 @@ pub fn runner(id: &str, build: &str) -> Runner {
     }
 }
 
-/// Returns a pause, since 1 s and 7 µs, by the actor 5, with its reason.
+/// Returns a pause, since 1 s and 7 µs, by the actor 5, with its reason, whose line (of the log) is numbered 41.
 pub(super) fn a_pause() -> Pause {
     Pause {
         since: at(1, 7),
         by: ActorId::numbered(5),
-        why: "The bill is being read.".to_owned(),
+        why: Some("The bill is being read.".to_owned()),
+        line: seq(41),
     }
 }
 

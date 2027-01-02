@@ -18,7 +18,7 @@ use wire::log::{Entry, Event};
 use wire::policy::PAUSED;
 
 use crate::card::{Ask, Card, Check, Closed, Comment, Decision, Settled, Settling, Standing, Stop};
-use crate::decide::{holding, still_holds};
+use crate::decide::holding;
 use crate::given::MayRead;
 use crate::moves::awaits_yes;
 
@@ -110,7 +110,9 @@ fn fold(card: &mut Card, entry: &Entry) {
         | Event::IdentityBound(_)
         | Event::IdentityUnbound(_)
         | Event::TokenEnded(_)
-        | Event::InstallationBound(_) => {}
+        | Event::InstallationBound(_)
+        | Event::OrgPaused(_)
+        | Event::OrgResumed(_) => {}
         Event::TurnStarted(started) => fold_start(card, started, entry),
         Event::CardEdited(edited) => fold_edit(card, edited),
         Event::CardMoved(moved) => fold_move(card, moved, entry),
@@ -405,7 +407,7 @@ fn fold_comment(card: &mut Card, added: &CommentAdded, entry: &Entry) {
     card.comments.insert(added.comment, comment(added, entry));
     if let Some(passed) = added.passes
         && let Some(ask) = card.asks.get_mut(&holding(passed))
-        && still_holds(ask)
+        && ask.holds_a_comment()
     {
         ask.settled = Some(by_its_act(entry));
     }
@@ -486,6 +488,8 @@ fn fold_words(card: &mut Card, entry: &Entry) {
         | Event::IdentityBound(_)
         | Event::IdentityUnbound(_)
         | Event::TokenEnded(_)
-        | Event::InstallationBound(_) => {}
+        | Event::InstallationBound(_)
+        | Event::OrgPaused(_)
+        | Event::OrgResumed(_) => {}
     }
 }

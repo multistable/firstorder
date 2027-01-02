@@ -46,6 +46,23 @@ pub(crate) fn kept(n: u32, a: u32, is: Attempt) -> KeptAttempt {
     }
 }
 
+/// Returns the attempt `a` of turn `n` as the store keeps it once it reported that it had spent `usd_micros` millionths of a US dollar: started, and stopped at no time.
+pub(crate) fn reported(n: u32, a: u32, usd_micros: u64) -> KeptAttempt {
+    KeptAttempt {
+        spent: Some(UsdMicros::new(usd_micros).unwrap()),
+        ..kept(n, a, Attempt::Started)
+    }
+}
+
+/// Returns `kept`, an attempt of a pool's, as a report leaves it that the organisation's pause answers to stop: leaving, stopped a minute after noon.
+pub(crate) fn marked(kept: KeptAttempt) -> KeptAttempt {
+    KeptAttempt {
+        is: Attempt::Leaving,
+        stopped: Some(at(60)),
+        ..kept
+    }
+}
+
 /// Returns the session numbered `n`.
 pub(crate) fn session(n: u32) -> SessionNumber {
     SessionNumber::new(NonZeroU32::new(n).unwrap())
@@ -296,7 +313,7 @@ pub(crate) const fn into(to: Role, why: Why) -> PlatformCommand {
     PlatformCommand::Move { to, why }
 }
 
-/// Returns the situation of a card in `role`: the program holds it, it is closed where `role` is done or dropped, as the board closes a card, no hold stands, it carries a yes, its type is gated, no consult stands, and the board offers no move of the platform's on it.
+/// Returns the situation of a card in `role`: the program holds it, it is closed where `role` is done or dropped, as the board closes a card, no hold stands and its organisation is not paused, it carries a yes, its type is gated, no consult stands, and the board offers no move of the platform's on it.
 pub(crate) fn situation(role: Role) -> Situation {
     let closed = match &role {
         Role::Done | Role::Dropped => true,
@@ -313,6 +330,7 @@ pub(crate) fn situation(role: Role) -> Situation {
         holder: Open::Known(Holder::Program),
         closed,
         turns_held_by: Vec::new(),
+        paused: None,
         decided: Decided::Yes,
         gate: Gate::Gated,
         consult: None,
@@ -332,6 +350,14 @@ pub(crate) fn declined(role: Role) -> Situation {
 pub(crate) fn held(card: Situation) -> Situation {
     Situation {
         turns_held_by: vec!["paused".parse().unwrap()],
+        ..card
+    }
+}
+
+/// Returns `card`, its situation, in an organisation that the line (of the log) numbered 40 paused.
+pub(crate) fn paused(card: Situation) -> Situation {
+    Situation {
+        paused: Some(seq(40)),
         ..card
     }
 }

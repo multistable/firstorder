@@ -3,7 +3,10 @@
 
 use std::collections::BTreeSet;
 
-use firstorder_flow_domain::{Attempt, Gate, KeptAttempt, PoolHeard, Situation, Slots, Unsaid};
+use firstorder_flow_domain::{
+    AgentState, Attempt, CardState, GATHERS_AT_MOST_SECONDS, Gate, KeptAttempt,
+    LAPSES_AFTER_MINUTES, PoolHeard, Situation, Slots, Unsaid,
+};
 use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
@@ -211,22 +214,51 @@ fn each_state_is_told_by_its_own_sentence_of_a_card_that_is_in_it() {
             says.as_str(),
             why.state.waits_on(),
             why.station,
-            why.rule.as_deref(),
+            why.key.as_deref(),
             why.since,
         );
-        let (_, said, waits_on, station, rule, (s, seq)) =
+        let (_, said, waits_on, station, key, (s, seq)) =
             TOLD.into_iter().find(|told| told.0 == code).unwrap();
         let since = Since {
             at: at(s),
             line: seq.and_then(Seq::new),
         };
-        assert_eq!(read, (code, said, waits_on, station, rule, since));
+        assert_eq!(read, (code, said, waits_on, station, key, since));
         reached.insert(number(code));
         sentences.insert(says);
     }
 
     assert_eq!(reached, (0..CODES).collect());
     assert_eq!(sentences.len(), CODES);
+}
+
+/// A sentence that says how long the program waits says the time that it waits: half a minute at most for news that gathers, and fifteen minutes before an agent is told to have gone quiet.
+///
+/// Scenario: the sentence of a card whose news gathers, and that of one whose agent has gone quiet, are each read beside the time that the program keeps to, how long news gathers at most and how long after it was last heard of a claim lapses.
+///
+/// Expected behavior:
+/// - the first says `half a minute at most`, and its time is 30 seconds;
+/// - the second says `for fifteen minutes`, and its time is 15 minutes.
+#[test]
+fn a_sentence_that_says_a_time_says_the_programs_own() {
+    for (state, says, kept, time) in [
+        (
+            AgentState::Gathering,
+            "half a minute at most",
+            GATHERS_AT_MOST_SECONDS,
+            30,
+        ),
+        (
+            AgentState::GoneQuiet,
+            "for fifteen minutes",
+            LAPSES_AFTER_MINUTES,
+            15,
+        ),
+    ] {
+        let sentence = CardState::Agent(state).says();
+
+        assert_eq!((sentence.contains(says), kept), (true, time), "{sentence}");
+    }
 }
 
 /// The sentence of an ask names whom it waits for by their role, and that of a hand-on says what ended the turn, in words of its own for each end.
@@ -339,7 +371,7 @@ fn a_type_that_the_policy_does_not_know_is_not_named_as_what_asks_the_yes() {
         card.detail.card_type = Some(CardType::try_from("bug".to_owned()).unwrap());
         card.situation.gate = gate;
         let why = card.why().unwrap();
-        (why.state.code(), why.rule)
+        (why.state.code(), why.key)
     };
 
     let known = (StateCode::AwaitsYes, Some("bug".to_owned()));
@@ -349,11 +381,11 @@ fn a_type_that_the_policy_does_not_know_is_not_named_as_what_asks_the_yes() {
 
 /// What no sentence says is told as such, by name, and never as another state.
 ///
-/// Scenario: a card is held by no one, and by a holder that a newer program wrote; it is in a role that a newer program wrote, with nothing new; it is open in done; its open ask is for someone whom a newer program wrote; its organisation is paused, while it owes a turn, while its turn is offered, and while its next attempt is; its log says that its turn is claimed, and the store keeps no attempt; and it is claimed in a paused organisation.
+/// Scenario: a card is held by no one, and by a holder that a newer program wrote; it is in a role that a newer program wrote, with nothing new; it is open in done; its open ask is for someone whom a newer program wrote; its organisation is paused, while it owes a turn; its log says that its turn is claimed, and the store keeps no attempt; and its organisation is paused, while its turn is offered, while its next attempt is, and while it is claimed.
 ///
 /// Expected behavior:
-/// - each but the last answers no state, and says which of these is so;
-/// - the claimed one is at work, since a pause stops no turn that runs.
+/// - each but the last three answers no state, and says which of these is so;
+/// - each of the last three has to stop, since the line that paused the organisation, since a pause stops each turn that runs.
 #[test]
 fn what_no_sentence_says_is_named_and_not_guessed() {
     let done = || Card::new(over(Kind::Build, Ending::Completed), Role::Working);
@@ -365,10 +397,6 @@ fn what_no_sentence_says_is_named_and_not_guessed() {
     let newer = || json!("newer");
     let mut asks = done();
     asks.detail.asks = vec![(AskId::numbered(21), Open::Unknown(newer()))];
-    let paused = |mut card: Card| {
-        card.unlogged.paused_since = Some(at(50));
-        card
-    };
     let lost_one = building().by(Via::Engine, 50, lost(1, 1, Loss::Crashed));
     let at_work = Card::new(building(), Role::Working);
 
@@ -391,18 +419,22 @@ fn what_no_sentence_says_is_named_and_not_guessed() {
         ),
         (asks, Unsaid::Newer),
         (
-            paused(Card::new(new(), Role::Intake)),
-            Unsaid::OrganisationPaused,
-        ),
-        (paused(waiting()), Unsaid::OrganisationPaused),
-        (
-            paused(Card::new(lost_one, Role::Working)),
+            Card::new(new(), Role::Intake).in_a_paused_organisation(),
             Unsaid::OrganisationPaused,
         ),
         (at_work.clone(), Unsaid::AtOdds),
     ] {
         assert_eq!(card.why().unwrap_err(), unsaid);
     }
-    let claimed = paused(at_work.keeping(heard(NOW - 10))).why().unwrap();
-    assert_eq!(claimed.state.code(), StateCode::AtWork);
+    for card in [
+        waiting(),
+        Card::new(lost_one, Role::Working),
+        at_work.keeping(heard(NOW - 10)),
+    ] {
+        let why = card.in_a_paused_organisation().why().unwrap();
+        assert_eq!(
+            (why.state.code(), why.since),
+            (StateCode::Stopping, line(50, 9))
+        );
+    }
 }

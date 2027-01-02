@@ -58,9 +58,9 @@ fn of_several_holds_the_one_whose_sentence_stays_true_is_told() {
         let mut card = card(log, Role::Intake);
         card.situation.turns_held_by = ids.iter().map(|id| id.parse().unwrap()).collect();
         let why = card.why().unwrap();
-        (why.state.code(), why.rule.unwrap(), why.since)
+        (why.state.code(), why.key.unwrap(), why.since)
     };
-    let expected = |code, rule: &str, since: Since| (code, rule.to_owned(), since);
+    let expected = |code, key: &str, since: Since| (code, key.to_owned(), since);
 
     assert_eq!(
         told(&["night", "paused"]),

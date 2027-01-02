@@ -113,7 +113,7 @@ pub enum Gate {
 
 impl Grows for Gate {}
 
-/// When and how a card was closed.
+/// When and how a card was closed, by whom, and through which door.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ClosedView {
     /// When it entered done or dropped.
@@ -121,6 +121,12 @@ pub struct ClosedView {
     /// How it was closed. Absent where a move closed it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub how: Option<Open<Closing>>,
+    /// Who closed it: the person, where an agent on their laptop did. An agent on an engineer's laptop opens the card again where this is that engineer, and is refused otherwise; an engineer opens it, whoever closed it. Absent from the answer of an earlier program, which did not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<ActorId>,
+    /// The door that they came through: `engine` where the program closed the card by itself. Absent from the answer of an earlier program, which did not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub via: Option<Open<Via>>,
 }
 
 /// A comment on a card, as last written: with its words, unless they are private and the reader neither wrote them, nor is whom they are for, nor holds `private.read` on the card's board.
@@ -297,6 +303,8 @@ impl Sample for CardView {
             closed: Some(ClosedView {
                 at: Time::sample(),
                 how: Some(Closing::Merged.into()),
+                by: Some(ActorId::numbered(5)),
+                via: Some(Via::Page.into()),
             }),
             pieces: vec![CardId::numbered(11)],
             tags: TagAdded::samples(),

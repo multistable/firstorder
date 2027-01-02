@@ -79,6 +79,14 @@ impl Card {
         self
     }
 
+    /// Returns it in an organisation that was paused 50 seconds after noon, by the line (of the log) numbered 9.
+    fn in_a_paused_organisation(mut self) -> Self {
+        let since = line(50, 9);
+        self.situation.paused = since.line;
+        self.unlogged.paused_since = Some(since);
+        self
+    }
+
     /// Returns it with `attempt` as the one that the store keeps.
     fn keeping(mut self, attempt: KeptAttempt) -> Self {
         self.unlogged.kept = vec![attempt];
