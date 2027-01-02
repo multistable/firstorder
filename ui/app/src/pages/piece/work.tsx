@@ -4,9 +4,9 @@ import { Side, Two } from "firstorder-kit/action";
 import { CommentBox } from "firstorder-kit/comment";
 import type { CSSProperties, ReactNode } from "react";
 
-import { because, RefusedAt, takes, writes } from "../../shell/holding.tsx";
+import { because, isAway, RefusedAt, takes, writes } from "../../shell/holding.tsx";
 import { Activity } from "./activity.tsx";
-import { BUTTONS, type Drawn, waits } from "./drawn.ts";
+import { BUTTONS, closingOf, type Drawn, waits } from "./drawn.ts";
 import { help, unheld } from "./words.ts";
 import { withNow } from "./working/now.ts";
 
@@ -36,20 +36,23 @@ function Writes({ port, width, holding }: Drawn): ReactNode {
   const { piece, acts } = port;
   const { comment: write } = acts;
   const { held, sending } = holding;
-  const { words, closing } = held;
+  const { words } = held;
+  const isHeldElsewhere = waits(piece) || closingOf({ port, holding }) !== undefined;
   return write === undefined ? null : (
     <>
       <CommentBox
         piece={piece.key}
         help={help(piece)}
-        send={waits(piece) || closing ? "quiet" : "primary"}
+        send={isHeldElsewhere ? "quiet" : "primary"}
         sending={sending.get("comment")?.act}
         off={because(unheld(port, "comment", "comment"))}
+        out={isAway(port)}
         size={BUTTONS[width]}
         value={words}
         onChange={writes(holding, (written) => ({ words: written }))}
         onSend={takes(holding, "comment", {
           named: "comment",
+          of: "comment",
           send: () => write(words),
           spent: { words: "" },
         })}

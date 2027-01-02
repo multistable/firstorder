@@ -9,6 +9,8 @@ import type { ReactNode } from "react";
 import {
   Answers,
   Buttons,
+  heldUp,
+  isAway,
   isOver,
   Presses,
   RefusedAt,
@@ -19,7 +21,7 @@ import {
 } from "../../shell/holding.tsx";
 import type { Answer, Done } from "../../shell/port.ts";
 import { between } from "../../shell/when.ts";
-import { type ActPlace, askOf, BUTTONS, type Drawn, focusOf, where } from "./drawn.ts";
+import { type ActPlace, askOf, BUTTONS, closingOf, type Drawn, focusOf, where } from "./drawn.ts";
 import type { Acts } from "./port.ts";
 import { unheld } from "./words.ts";
 
@@ -129,7 +131,8 @@ function closes({ port, holding }: Drawn, close: Acts["close"]): readonly Answer
       word: "Close",
       look: "stop",
       press: takes(holding, "closing", closing),
-      off: unheld(port, "close", "close"),
+      off: unheld(port, "close", "close") ?? heldUp(holding, "close"),
+      out: isAway(port),
     },
     { word: "Cancel", look: "quiet", press: turns(holding, { closing: false }, "closing") },
   ];
@@ -137,15 +140,14 @@ function closes({ port, holding }: Drawn, close: Acts["close"]): readonly Answer
 
 /** The second step of Close, where the reader took the first. */
 export function Closing(drawn: Drawn): ReactNode {
-  const { port, width, holding } = drawn;
-  const { closing, why } = holding.held;
-  const { close } = port.acts;
-  return closing && close !== undefined ? (
+  const { width, holding } = drawn;
+  const close = closingOf(drawn);
+  return close === undefined ? null : (
     <Preview act="Close" says="Closing ends its agent's work; Reopen brings it back.">
       <LabelledLines
         id="close-why"
         label="Why, if you wish to say"
-        value={why}
+        value={holding.held.why}
         onChange={writes(holding, (words) => ({ why: words }))}
       />
       <RefusedAt at="closing" refusal={holding.refusal} />
@@ -155,5 +157,5 @@ export function Closing(drawn: Drawn): ReactNode {
         </Presses>
       </PreviewActs>
     </Preview>
-  ) : null;
+  );
 }

@@ -16,7 +16,8 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import type { FramePort } from "./port.ts";
+import type { FramePort } from "../port.ts";
+import { isRefused } from "./calls.ts";
 
 /** A second, by which the gaps are told. */
 const SECOND = 1000;
@@ -250,7 +251,7 @@ export class Again<Facts> {
   async #answer(whole: boolean): Promise<Ended<Facts>> {
     if (!whole) {
       const place = await this.#calls.place();
-      if (typeof place === "object") {
+      if (isRefused(place)) {
         if (place.code !== "no_organisation") {
           return { kind: "refused", refused: place };
         }
@@ -259,7 +260,7 @@ export class Again<Facts> {
       }
     }
     const who = await this.#calls.who();
-    if ("message" in who) {
+    if (isRefused(who)) {
       return { kind: "refused", refused: who };
     }
     if (this.#isAnother(who.whose)) {

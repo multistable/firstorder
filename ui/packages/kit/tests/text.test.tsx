@@ -10,6 +10,7 @@ import {
   Instant,
   LoneTitle,
   Paragraph,
+  PieceKey,
   SectionHead,
   Title,
 } from "../src/text/index.ts";
@@ -122,13 +123,14 @@ test("a paragraph is drawn as the signed boards draw it", () => {
 /**
  * Every run of facts of the signed boards is the kit's, each fact with its separator before it.
  *
- * Scenario: the run under the paused piece's title is drawn, and that at the head of each of the three
- * asks of a piece's page, whose first fact is bold and whose second is muted. The asks of Overview are
- * drawn whole in the test of an ask, and their runs with them.
+ * Scenario: the run under the paused piece's title is drawn, and under that of a piece which a tag holds, with the
+ * tag's id in the mono face; and that at the head of each of the three asks of a piece's page, whose first fact is
+ * bold and whose second is muted. The asks of Overview are drawn whole in the test of an ask, and their runs with
+ * them.
  *
  * Expected behavior:
  * - the kit's runs, in the element that holds each, are among what the boards draw;
- * - the boards draw no run beside those four, but for those of Overview's asks.
+ * - the boards draw no run beside those five, but for those of Overview's asks.
  */
 test("every run of facts is drawn as the signed boards draw it", () => {
   const signed = boards("k-text-m", /class="note">your /u).filter((markup) =>
@@ -139,6 +141,16 @@ test("every run of facts is drawn as the signed boards draw it", () => {
       <Facts>
         <Fact>Paused by you</Fact>
         <Fact>11:34</Fact>
+      </Facts>
+    </Paragraph>,
+    <Paragraph key="held">
+      <Facts>
+        <Fact>
+          {"Held by the tag "}
+          <PieceKey>legal</PieceKey>
+        </Fact>
+        <Fact>Mira Okafor</Fact>
+        <Fact>14:02</Fact>
       </Facts>
     </Paragraph>,
     ...[

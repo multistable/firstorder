@@ -8,8 +8,14 @@ import type { KnownAskKind, Waiting } from "firstorder/contracts/asks-page";
 import type { Credentials } from "firstorder/send";
 import type { RefusalDrawn } from "firstorder-kit/refusal";
 
-import { inTime, isOfTheCard, isRefused, revisionOf, written } from "../../../shell/calls.ts";
-import { waitingOf } from "../../../shell/reader.ts";
+import {
+  inTime,
+  isOfTheCard,
+  isRefused,
+  revisionOf,
+  written,
+} from "../../../shell/server/calls.ts";
+import { waitingOf } from "../../../shell/server/reader.ts";
 import { type BoardRead, counted, isAnyAtWork, isAnyOpen, shownBoards } from "./boards.ts";
 
 /** What waits for the reader, as the list says it. */
@@ -103,9 +109,9 @@ export async function readDay(
     return day;
   }
   const isAtWork = await isAnyAtWork(credentials, org);
-  if (typeof isAtWork === "object") {
+  if (isRefused(isAtWork)) {
     return isAtWork;
   }
   const isFirst = !isAtWork && (await isNew(org));
-  return typeof isFirst === "object" ? isFirst : { ...day, isNew: isFirst };
+  return isRefused(isFirst) ? isFirst : { ...day, isNew: isFirst };
 }

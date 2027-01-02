@@ -9,6 +9,7 @@ import type { ListedCard } from "firstorder/contracts/cards-page";
 import type { FeedItem } from "firstorder/contracts/feed";
 
 import { type Answers, CALLER, CARD, CREATED, IN_LINE, PEOPLE } from "./card.ts";
+import { answerOf, refusalOf } from "./envelope.ts";
 
 /** Returns a board as the server lists it, with what its spec says and whether the default board's word hides it. */
 export function boardOf(id: string, spec: BoardSpec, hidden = false): Board {
@@ -146,18 +147,11 @@ function besideOf(path: string, boards: readonly Board[]): object | undefined {
 
 /** Returns the refusal of a command that expects another revision than its card's, as the server writes it. */
 function stale(revision: number, expected: string): object {
-  return {
-    ok: false,
-    command: "check",
-    error: {
-      code: "stale",
-      class: "conflict",
-      message: `The card is at revision ${String(revision)}, and the command expected ${expected}. Read the card again, and send what is still wanted under a new key.`,
-      retryable: false,
-    },
-    fix: "Read the card again and decide on it as it stands; send what is still wanted under a new key, expecting the revision that its card view now shows.",
-    next_actions: [],
-  };
+  return refusalOf({
+    code: "stale",
+    class: "conflict",
+    message: `The card is at revision ${String(revision)}, and the command expected ${expected}. Read the card again, and send what is still wanted under a new key.`,
+  });
 }
 
 /** Returns a page of the feed: the lines that stand after the number given, and how the page ended. */
@@ -221,7 +215,6 @@ export function working({
     if (at !== undefined && expected !== null && expected !== String(at)) {
       return stale(at, expected);
     }
-    const result = resultOf(pathname, searchParams, id);
-    return { ok: true, command: "read", result, next_actions: [] };
+    return answerOf(resultOf(pathname, searchParams, id));
   };
 }
