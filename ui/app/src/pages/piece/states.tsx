@@ -6,6 +6,7 @@ import {
   atWork,
   brief,
   commentSent,
+  inLine,
   paused,
   question,
   takenOver,
@@ -16,7 +17,8 @@ import { PiecePage } from "./piece.tsx";
 /**
  * Every state of the page, each with its board. One signed board is none of them, `piece-34-quarantined`: it
  * asks the reader to clear a piece that was put aside, which is an act on the piece's tag and none of the
- * page's. The page says who put it aside, and asks for nothing; its tests hold the rest of it to that board.
+ * page's. The page says in the server's words that the tag keeps agents off, and asks for nothing; its tests
+ * hold the rest of it to that board.
  */
 export const states: readonly State[] = [
   {
@@ -38,6 +40,11 @@ export const states: readonly State[] = [
     name: "piece/waiting",
     board: "piece-24-waiting",
     draw: () => <PiecePage port={waiting} />,
+  },
+  {
+    name: "piece/why",
+    board: "piece-50-why",
+    draw: () => <PiecePage port={inLine} />,
   },
   { name: "piece/brief", board: "piece-26-brief", draw: () => <PiecePage port={brief} /> },
   { name: "piece/paused", board: "piece-30-paused", draw: () => <PiecePage port={paused} /> },

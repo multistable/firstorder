@@ -6,7 +6,7 @@ import type { Width } from "firstorder-kit/text";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { Body } from "../../src/pages/piece/body.tsx";
-import { type ActPlace, askOf, AT_FIRST, type Held } from "../../src/pages/piece/drawn.ts";
+import { type ActPlace, askOf, type Held, opening } from "../../src/pages/piece/drawn.ts";
 import {
   atWork,
   brief,
@@ -53,7 +53,7 @@ test.for(ASKED)("the %s that the page was opened at takes the focus", ([, board,
     for (const ever of BESIDE) {
       const piece = { ...ever.piece, opened: askOf(board.piece) };
       const { port, calls } = recorded({ ...ever, now: board.now, piece });
-      const page = Body({ port, width, holding: told<Held, ActPlace>(AT_FIRST).holding });
+      const page = Body({ port, width, holding: told<Held, ActPlace>(opening()).holding });
 
       expect(partsAs(framed(port, width), "k-items")).toEqual(asks);
       expect(partsAs(framed(port, width), "k-board")[0]?.[0]).toContain("data-lit=yes");
@@ -62,9 +62,8 @@ test.for(ASKED)("the %s that the page was opened at takes the focus", ([, board,
       press(page, answer);
       expect(calls).toHaveLength(1);
     }
-    expect(focusedIn(Body({ port: board, width, holding: still() }), "k-item-body")).toEqual([
-      false,
-    ]);
+    const asEver = Body({ port: board, width, holding: still(opening()) });
+    expect(focusedIn(asEver, "k-item-body")).toEqual([false]);
   }
 });
 
