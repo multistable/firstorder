@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Which acts a piece takes as it stands, which of them answer what it asks, what it is owed still, and what a yes to
 // it is to.
+import type { KnownAskKind } from "firstorder/contracts/asks-page";
 import type { KnownRole } from "firstorder/contracts/card-view";
 import type { KnownStateCode } from "firstorder/contracts/card-why";
 import type { FeedItem } from "firstorder/contracts/feed";
@@ -81,11 +82,18 @@ export function owedTo({ card, asks, lines }: PieceRead): readonly string[] {
   return [...yes, ...asks.map(({ ask }) => `ask ${ask}`)];
 }
 
+/** Returns the places at which a piece's yes is given, as its page names them: the head, and each open ask for it. */
+function placesOfYes({ asks }: PieceRead): readonly string[] {
+  const forIt = asks.filter(({ kind }) => kind === ("acceptance" satisfies KnownAskKind));
+  return ["head", ...forIt.map(({ ask }) => `ask ${ask}`)];
+}
+
 /**
  * Returns what the page's yes is to: what its reader was first `shown`, or nothing where the page takes no yes. What
- * they are shown begins as the page first offers the yes at a place, the ask for it or the head, and stays while that
- * is owed there. The server's code says for a while that a piece waits for something else, as its news gathers or it
- * is paused, and that is when its brief may be written anew.
+ * they are shown begins as the page first offers the yes, at every place where it is given by then, since the ask for
+ * it may go with no answer and leave it to the head; and it stays at each while it is owed there. An ask that is put
+ * later begins anew: it asks of the brief as it stands. The server's code says for a while that a piece waits for
+ * something else, as its news gathers or it is paused, and that is when its brief may be written anew.
  */
 export function yesOf(
   read: PieceRead,
@@ -97,5 +105,5 @@ export function yesOf(
   const now = { card: card.id, revision: card.revision, brief: revisionOf(card) };
   const isOffered = ask?.whose === undefined && answersOf(read, ask).includes("accept");
   const as = (places: readonly string[]): AskedIn => new Map(places.map((one) => [one, now]));
-  return shown(as(isOffered ? [at] : []), as(owedTo(read))).get(at);
+  return shown(as(isOffered ? placesOfYes(read) : []), as(owedTo(read))).get(at);
 }

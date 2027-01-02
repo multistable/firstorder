@@ -135,13 +135,20 @@ const ASKED: Told = {
   why: { code: "asked", says: "An ask on the card is open." },
 };
 
-/** Each way in which a yes to the brief is given: what is told of the card that has it there, and of it meanwhile, until that is told again. */
-const WAYS: readonly (readonly [string, Told, readonly Told[]])[] = [
-  ["the ask for it", { card: { ...WANTED, asks: [RIGHT] }, why: AWAITS }, []],
+/** What is told of it while its yes is asked for, and while it is asked for twice. */
+const ONCE: Told = { card: { ...WANTED, asks: [RIGHT] }, why: AWAITS };
+const TWICE = ask("k-4", "acceptance", "It is urgent.");
+
+/** Each way in which a yes to the brief is given: what is told of the card that has it there, and of it meanwhile, until that is told again, or what is told last in its place. */
+const WAYS: readonly (readonly [string, Told, readonly Told[], Told?])[] = [
+  ["the ask for it", ONCE, []],
+  ["the ask for it, in whose place a question stood", ONCE, [ASKED]],
+  ["the head, once the ask for it was withdrawn", ONCE, [WORKS], FIRST],
   [
-    "the ask for it, in whose place a question stood",
-    { card: { ...WANTED, asks: [RIGHT] }, why: AWAITS },
-    [ASKED],
+    "a second ask for it, once the first was withdrawn",
+    { ...ONCE, card: { ...WANTED, asks: [RIGHT, TWICE] } },
+    [],
+    { ...ONCE, card: { ...WANTED, asks: [TWICE] } },
   ],
   ["the head, of a piece whose brief an agent wrote anew", FIRST, [GATHERS, WORKS]],
   ["the head, of a piece that was paused and let go on", FIRST, [PAUSED]],
@@ -161,14 +168,16 @@ const ANEW = { comment: "m-brief", revision: 5, at: "2026-12-10T09:20:00Z" };
  *
  * Scenario: a piece is opened whose card is at revision 4, and its brief at 3, and the page is read again by itself as
  * the piece waits for something else. Somebody writes the brief anew, so that they are at 6 and 5, and the piece waits
- * for its yes as it did. The reader accepts; reads it again, by the press that the page then has; and accepts.
+ * for its yes as it did, or with the ask for it withdrawn. The reader accepts; reads it again, by the press that the
+ * page then has; and accepts.
  *
  * Expected behavior:
  * - the page has Accept as it is opened, and none while the piece waits for something else;
  * - the first yes names 4 and 3, and is refused in the server's words;
  * - the second names 6 and 5, which they looked at.
  */
-test.for(WAYS)("a yes is to what its reader was first shown, by %s", async ([, first, others]) => {
+test.for(WAYS)("a yes is to what its reader was first shown, by %s", async (way) => {
+  const [, first, others, last = first] = way;
   const page = await follows(first);
   const offers = [takesYes(page)];
   for (const told of others) {
@@ -176,7 +185,7 @@ test.for(WAYS)("a yes is to what its reader was first shown, by %s", async ([, f
     await page.next(told);
     offers.push(takesYes(page));
   }
-  await page.next({ ...first, card: { ...first.card, revision: 6, brief: ANEW } });
+  await page.next({ ...last, card: { ...last.card, revision: 6, brief: ANEW } });
   await page.takes("Accept");
 
   expect(offers).toEqual([true, ...others.map(() => false)]);
