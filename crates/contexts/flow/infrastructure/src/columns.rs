@@ -4,12 +4,12 @@
 use std::num::NonZeroU64;
 use std::str::FromStr;
 
-use flow_domain::LeaseNumber;
+use flow_domain::{LeaseNumber, Queued};
 use flow_ports::{Failure, Taken};
 use jiff::Timestamp;
 use wire::Time;
 use wire::access::OrganisationId;
-use wire::board::Seq;
+use wire::board::{Priority, Seq};
 
 /// The least time that the store keeps, 24 November 4714 BC, 00:00:00 UTC, Postgres's least, in microseconds since the Unix epoch. The greatest that it keeps is past every time that a time holds.
 const LEAST: i64 = -210_866_803_200_000_000;
@@ -57,6 +57,24 @@ pub(crate) fn time(micros: i64) -> Result<Time, Failure> {
                 "A time that the store keeps, {micros} µs since 1970, is past what a time holds."
             ))
         })
+}
+
+/// Returns what an offer (of an attempt) is ordered by, as its row holds it: its card's priority, `priority`, and when its turn asked, `asked`, in microseconds since the Unix epoch.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where `priority` is none, from 0 to 4, or `asked` is past the times that a time holds.
+pub(crate) fn queued(priority: i16, asked: i64) -> Result<Queued, Failure> {
+    let read = u8::try_from(priority).ok();
+    let read = read.and_then(|number| Priority::try_from(number).ok());
+    Ok(Queued {
+        priority: read.ok_or_else(|| {
+            Failure::Corrupt(format!(
+                "An offer keeps its card's priority as {priority}, which is no priority."
+            ))
+        })?,
+        asked: time(asked)?,
+    })
 }
 
 /// Returns the engine's place that an organisation's row of the places holds: none where it is 0.

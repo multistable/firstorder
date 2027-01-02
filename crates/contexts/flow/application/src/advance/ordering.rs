@@ -17,7 +17,7 @@ use wire::{Open, Time};
 /// How long, in seconds, an attempt may be started from its work order once the order is written: a day.
 pub(super) const STARTS_WITHIN_SECONDS: u32 = 86_400;
 
-/// An attempt to offer, as its work order says it.
+/// An attempt to offer, as its work order says it, and since when its turn has asked.
 pub(super) struct Offered {
     /// The attempt.
     pub(super) attempt: AttemptRef,
@@ -29,17 +29,20 @@ pub(super) struct Offered {
     pub(super) occasion: Open<Occasion>,
     /// What is left of its turn's limit, in whole minutes, and one at least.
     pub(super) minutes: NonZeroU32,
+    /// When its turn asked, which its offer is ordered by and its work order does not say.
+    pub(super) asked: Time,
 }
 
 impl Offered {
-    /// Returns `attempt`, the first of the turn `begin`, which has its whole limit left.
-    pub(super) fn first(attempt: AttemptRef, begin: &Begin) -> Self {
+    /// Returns `attempt`, the first of the turn `begin`, which asked at `asked` and has its whole limit left.
+    pub(super) fn first(attempt: AttemptRef, begin: &Begin, asked: Time) -> Self {
         Self {
             attempt,
             session: begin.session,
             kind: begin.kind.into(),
             occasion: begin.occasion.into(),
             minutes: whole_minutes(i64::from(TURN_MINUTES)),
+            asked,
         }
     }
 
@@ -54,6 +57,7 @@ impl Offered {
             kind,
             occasion: running.occasion.clone(),
             minutes: whole_minutes(left),
+            asked: running.asked,
         }
     }
 }
@@ -79,6 +83,7 @@ pub(super) fn work_order(
         kind,
         occasion,
         minutes,
+        asked: _,
     } = offered;
     WorkOrder {
         v: OrderVersion::WRITTEN,

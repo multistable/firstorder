@@ -4,6 +4,7 @@
 mod claims;
 mod live;
 mod pools;
+mod queue;
 
 use std::collections::BTreeSet;
 

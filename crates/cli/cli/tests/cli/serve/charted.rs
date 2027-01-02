@@ -23,9 +23,6 @@ const BY_SECRETS: [&str; 2] = [
 /// The three flags that tell the front of an issuer.
 const ISSUER: [&str; 3] = ["--issuer", "--client", "--public-address"];
 
-/// Each flag that the chart passes and the program does not take yet, after the place of the line that gives it: that of the client secret of the forge's app. One that the program comes to take is dropped from here, and from what the chart's page says is not built.
-const UNTAKEN: [(usize, &str); 1] = [(0, "--client-secret")];
-
 /// Returns the words of each list of `args` that `rendered` gives a container, in their order, and each word with no quotes around it.
 fn passed(rendered: &str) -> Vec<Vec<OsString>> {
     let word = |line: &str| Some(line.trim().strip_prefix("- ")?.trim_matches('"').into());
@@ -122,26 +119,40 @@ fn the_program_takes_the_line_that_gives_its_front_the_secret_of_the_forges_app(
     assert!(!takes(&renamed[*front]), "{renamed:?}");
 }
 
-/// Of all that the chart passes the program, what the program does not take yet is the flag of the client secret of the forge's app, and nothing else.
+/// The program takes each line of a cell that gives both secrets of the forge's app, whose engine is told of the app by its client id and by the file of its client secret; and a chart that told an engine one of the two alone, or either by a flag that the program does not take, would be told.
 ///
-/// Scenario: the `args` of each container are read from what the chart renders for two cells that give both secrets, of which the second alone names an issuer, and the program's own reader is asked whether it takes them; then the same, where the line that gives that flag is read without it and the word after it.
+/// Scenario: the `args` of each container are read from what the chart renders for two cells that give both secrets, of which the second alone names an issuer, and the program's own reader is asked whether it takes them; then the same, where the engine's line is read without one of the two flags and the word after it, and where each is renamed.
 ///
 /// Expected behavior:
-/// - the program takes the front's line and that of the job that migrates, and not the engine's;
-/// - the engine's line alone gives `--client-secret`, and without it the program takes all three lines;
+/// - the program takes all three lines of each;
+/// - the engine's line, and no other, gives `--client-secret` with the file that the chart mounts, `/etc/firstorder/secrets/client-secret`, and `--app-client` with the client id of the cell's values: `made-up-client-id` of the first, and `1` of the second, which YAML would read as a number;
+/// - the program takes no engine's line that lacks either flag, or that gives either by another name;
 /// - no line of the first gives one of the issuer's three flags, and of the second the front's alone gives each.
 #[test]
-fn what_the_program_does_not_take_yet_of_its_charts_lines_is_listed() {
+fn the_program_takes_each_line_of_a_cell_that_tells_its_engine_of_the_forges_app() {
     let copies = BY_SECRETS.map(passed);
+    let file = "/etc/firstorder/secrets/client-secret";
+    let clients = ["made-up-client-id", "1"];
 
-    for lines in &copies {
-        assert_eq!(taken(lines), [false, true, true], "{lines:?}");
-        let mut known = lines.clone();
-        for (part, flag) in UNTAKEN {
-            assert_eq!(holding(lines, flag), [part], "{flag}");
-            known[part] = without(&known[part], flag);
+    for (lines, client) in copies.iter().zip(clients) {
+        assert_eq!(taken(lines), [true; 3], "{lines:?}");
+        let engine = &lines[0];
+        for given in [["--client-secret", file], ["--app-client", client]] {
+            let [flag, _] = given;
+            assert_eq!(holding(lines, flag), [0], "{flag}");
+            let pairs = engine.windows(2);
+            assert_eq!(pairs.filter(|pair| *pair == given).count(), 1, "{engine:?}");
+            assert!(!takes(&without(engine, flag)), "{engine:?} less {flag}");
+            let word = |word: &OsString| {
+                if word == flag {
+                    "--app".into()
+                } else {
+                    word.clone()
+                }
+            };
+            let renamed: Vec<OsString> = engine.iter().map(word).collect();
+            assert!(!takes(&renamed), "{renamed:?}");
         }
-        assert_eq!(taken(&known), [true; 3], "{known:?}");
     }
     for flag in ISSUER {
         let told = copies.each_ref().map(|lines| holding(lines, flag));

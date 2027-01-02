@@ -3,9 +3,9 @@
 
 use std::future::Future;
 
-use flow_domain::{KeptAttempt, Slots};
+use flow_domain::{KeptAttempt, Queued, Slots};
 use wire::Time;
-use wire::board::{CardId, Seq};
+use wire::board::{CardId, Priority, Seq};
 use wire::flow::{AttemptRef, SignedOrder, TurnNumber, WorkOrder};
 use wire::object::Id;
 
@@ -39,6 +39,8 @@ pub struct KeptOffer {
     pub text: String,
     /// When it was offered.
     pub offered: Time,
+    /// What it is ordered by in the queue (of offers) of its pool. One that a release left which kept no such thing asked when it was offered, and its card's priority reads as the one of a card of which nobody said any.
+    pub queued: Queued,
     /// Whether the store keeps a signature of that text. No claim finds an offer that has none.
     pub is_signed: bool,
 }
@@ -85,17 +87,30 @@ pub trait Attempts: Send + Sync {
         unit: Self::Unit,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Seq>), Failure>> + Send;
 
-    /// Keeps the attempt that `order` names as offered (of an attempt) at `at`, with `order` as it is, to the pool that it names, and with no signature: no claim finds it until [`Attempts::keep_signature`] keeps one. The unit, or none where the store keeps an attempt of that turn already, wherever that attempt is, which stays as it was: the unit is then dropped, and keeps nothing.
+    /// Keeps the attempt that `order` names as offered (of an attempt) at `at`, with `order` as it is, to the pool that it names, `queued` as what it is ordered by there, and with no signature: no claim finds it until [`Attempts::keep_signature`] keeps one. The unit, or none where the store keeps an attempt of that turn already, wherever that attempt is, which stays as it was: the unit is then dropped, and keeps nothing.
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] where `order` is another organisation's than the store's, where the unit has not locked the card's attempts or is not fenced, or where `at` is before the least time that the store keeps; [`Failure::Corrupt`] where `order` does not write; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] where `order` is another organisation's than the store's, where the unit has not locked the card's attempts or is not fenced, or where `at` or when the turn asked is before the least time that the store keeps; [`Failure::Corrupt`] where `order` does not write; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn keep_offer(
         &self,
         unit: Self::Unit,
         order: &WorkOrder,
         at: Time,
+        queued: Queued,
     ) -> impl Future<Output = Result<Option<Self::Unit>, Failure>> + Send;
+
+    /// Keeps `priority` as the priority of the card of `attempt`, which no pool claimed, whatever stood before: the next claim orders its offer by it. When its turn asked, its work order and its signature stay as they are.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where the unit has not locked the card's attempts or is not fenced, or where the store keeps no attempt of that turn and that number that no pool claimed; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn keep_priority(
+        &self,
+        unit: Self::Unit,
+        attempt: AttemptRef,
+        priority: Priority,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
     /// Returns the offer (of an attempt) of `card` that no pool claimed, that of its last turn where there are more, as the unit left it; none where there is none.
     ///
