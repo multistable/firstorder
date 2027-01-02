@@ -1,0 +1,118 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (extract(epoch FROM last.offered_at) * 1000000)::bigint AS offered,\n                (extract(epoch FROM last.lapsed_at) * 1000000)::bigint AS lapsed,\n                (extract(epoch FROM last.reported_at) * 1000000)::bigint AS reported, last.doing,\n                (extract(epoch FROM last.doing_at) * 1000000)::bigint AS doing_since,\n                pool.slots IS NOT NULL AS \"has_pool!\",\n                coalesce((pool.slots ->> 'build')::int, 0) AS \"build!\",\n                coalesce((pool.slots ->> 'investigate')::int, 0) AS \"investigate!\",\n                (extract(epoch FROM runners.heard_at) * 1000000)::bigint AS heard,\n                (extract(epoch FROM organisation_flow.paused_since) * 1000000)::bigint AS paused,\n                organisation_flow.paused_line,\n                (extract(epoch FROM runs.failing_since) * 1000000)::bigint AS failing,\n                CASE WHEN fleet.until <> '-infinity'\n                    THEN (extract(epoch FROM fleet.until) * 1000000)::bigint END AS leased\n            FROM fleet\n            LEFT JOIN LATERAL (\n                SELECT pool, offered_at, lapsed_at, reported_at, doing, doing_at FROM attempts\n                WHERE org = $1 AND card = $2 ORDER BY turn DESC LIMIT 1\n            ) AS last ON true\n            LEFT JOIN LATERAL (\n                SELECT id, slots, active FROM pools\n                WHERE org = $1 AND id = coalesce(last.pool, id) ORDER BY made LIMIT 1\n            ) AS pool ON true\n            LEFT JOIN runners\n                ON runners.org = $1 AND runners.pool = pool.id AND runners.runner = pool.active\n            LEFT JOIN organisation_flow ON organisation_flow.org = $1\n            LEFT JOIN runs ON runs.org = $1 AND runs.card = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "offered",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "lapsed",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "reported",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "doing",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "attempts",
+            "name": "doing"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "doing_since",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "has_pool!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "build!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "investigate!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "heard",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "paused",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "paused_line",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "organisation_flow",
+            "name": "paused_line"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "failing",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "leased",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      true,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "2a5fb5bc031c4b7e6c1c3d6603e246c608eebeb9ea9581f6752f89b638111068"
+}

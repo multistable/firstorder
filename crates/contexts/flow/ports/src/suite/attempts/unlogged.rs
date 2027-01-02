@@ -168,6 +168,7 @@ pub async fn what_no_line_says_of_a_card_is_read_in_its_own_organisation_alone<S
         kept: vec![kept(&order, Attempt::Offered, None)],
         offered: Some(at(1, 0)),
         lapsed: None,
+        reported: None,
         pool: Some(unheard(2)),
         paused_since: Some(paused()),
         failing_since: None,

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why a card waits, as it is told: the station that the card is at, the code and the one sentence of its state (of a card), whom it waits on, what in the policy decides it where the policy does, and since when.
+//! Why a card waits, as it is told: the station that the card is at, the code and the one sentence of its state (of a card), whom it waits on, what in the policy decides it where the policy does, and since when; and, of the same moment, its time, the card's revision, and what is told of the attempt of its turn, in `told`.
+
+mod told;
 
 use std::num::NonZeroU32;
 
@@ -10,7 +12,9 @@ use crate::board::{PolicyNumber, Seq};
 use crate::sample::Sample;
 use crate::{Grows, Open, Time};
 
-/// Why a card waits, or that it waits for nothing: what holds of it, whom it waits on, and since when. It names no person, no pool and no board, so that whoever may read the card may read all of it.
+pub use told::{AttemptIs, AttemptTold, DoingTold};
+
+/// Why a card waits, or that it waits for nothing: what holds of it, whom it waits on, and since when. It names no person, no pool and no board, so that whoever may read the card may read all of it, but for what its turn does, which is left out where the turn's words are held and its reader is not shown them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CardWhy {
     /// Which part of a card's way it is in. Absent on a closed card, and where a newer program wrote the role of its column.
@@ -28,6 +32,15 @@ pub struct CardWhy {
     pub policy: Option<PolicyRow>,
     /// Since when it holds.
     pub since: Since,
+    /// The time of all that is told here, by the server's clock. Absent from the answer of an earlier program, which did not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub now: Option<Time>,
+    /// How many lines of the log are about the card at that time. Absent from the answer of an earlier program, which did not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub revision: Option<NonZeroU32>,
+    /// What is told of the attempt that the card's turn runs as. Absent where no turn runs, where its attempt is gone, and from the answer of an earlier program, which did not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attempt: Option<AttemptTold>,
 }
 
 /// What in the policy in force decides why a card waits.
@@ -161,7 +174,7 @@ pub enum StateCode {
 impl Grows for StateCode {}
 
 impl Sample for CardWhy {
-    /// Returns why a card waits that a tag of the policy holds, one that the program is late with, whose time no line (of the log) says, and one that is closed.
+    /// Returns why a card waits that a tag of the policy holds, one that the program is late with while its turn runs, whose time no line (of the log) says, and one that is closed.
     fn samples() -> Vec<Self> {
         let at = Time::sample();
         let says = "Why this card waits, in one sentence.".to_owned();
@@ -178,12 +191,16 @@ impl Sample for CardWhy {
                 at,
                 line: Seq::new(12),
             },
+            now: Some(at),
+            revision: Some(NonZeroU32::MIN.saturating_add(6)),
+            attempt: None,
         };
         let late = Self {
             code: StateCode::Late.into(),
             waits_on: Some(WaitsOn::Program.into()),
             policy: None,
             since: Since { at, line: None },
+            attempt: Some(AttemptTold::samples().remove(0)),
             ..held.clone()
         };
         let closed = Self {
