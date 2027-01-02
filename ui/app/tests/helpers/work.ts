@@ -166,7 +166,7 @@ function putAt({ ask, unreadable }: Waiting): number {
   return (ask ?? unreadable)?.line ?? 0;
 }
 
-/** Returns what answers the calls of Overview's adapter for such a reader: who they are; the three lists and the feed; a card by its id, with why it waits, and a board by its; and every command as done, but one that expects another revision than an ask's card is at. */
+/** Returns what answers the calls of Overview's adapter for such a reader: who they are; the three lists and the feed; a card by its id, with why it waits, and a board by its; and every command as done, in one line, but one that expects another revision than an ask's card is at. */
 export function working({
   caller = CALLER,
   boards = BOARDS,
@@ -215,6 +215,10 @@ export function working({
     if (at !== undefined && expected !== null && expected !== String(at)) {
       return stale(at, expected);
     }
-    return answerOf(resultOf(pathname, searchParams, id));
+    return answerOf(
+      to.startsWith("POST")
+        ? { card: id, revision: (at ?? 0) + 1, seqs: [place] }
+        : resultOf(pathname, searchParams, id),
+    );
   };
 }

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What a yes is to, on each page that asks for one: what stood there when its reader was asked.
+import type { Committed } from "firstorder/contracts/committed";
+
 import type { Send } from "./calls.ts";
 
 /** What the reader was asked about as a row of theirs came: the revision of its card, and that of the card's brief where one was read. */
@@ -17,8 +19,9 @@ export type AskedIn = ReadonlyMap<string, AskedAt>;
  * what stood there as they were asked. A page that is read again by itself draws the same row, whatever was
  * written about its card meanwhile, so a yes that took up the revision of the last reading would be to what they
  * never saw. The row takes another in two cases alone. Where the reader asked to read it again, it takes what the
- * reading after that gives. Where an act of their own on its card was written, it takes the revision that this
- * left the card at, and no later one.
+ * reading after that gives. Where an act of their own on its card was written, it moves over the lines that this
+ * wrote, and over no other: one before which somebody else wrote stays where its reader was shown it, and the server
+ * refuses a yes that is sent from there.
  */
 export class Rows {
   #rows: AskedIn = new Map();
@@ -30,24 +33,25 @@ export class Rows {
     this.#again.add(name);
   };
 
-  /** Returns what sends a page's acts, and moves each row to the revision that an act on its card leaves that at. */
+  /** Returns what sends a page's acts, and moves each row over the lines that an act on its card wrote. */
   readonly telling =
     (send: Send): Send =>
     (command, to, sent, call) =>
       send(command, to, sent, async (at, held) => {
         const answer = await call(at, held);
         if (answer.ok) {
-          this.#wrote(to.card, answer.result.revision);
+          this.#wrote(to.card, answer.result);
         }
         return answer;
       });
 
-  /** Moves the rows of a card on to the revision that an act of the reader's own left it at. */
-  #wrote(card: string, revision: number): void {
+  /** Moves the rows of a card over the lines that an act of the reader's own wrote, where these follow the last that the row's reader was shown. A revision counts the card's lines, so the act's own, taken from the revision that it left the card at, say where the card stood before it. */
+  #wrote(card: string, { revision, seqs }: Committed): void {
+    const before = revision - seqs.length;
     this.#rows = new Map(
       [...this.#rows].map(([name, at]) => [
         name,
-        at.card === card ? { ...at, revision: Math.max(at.revision, revision) } : at,
+        at.card === card && at.revision === before ? { ...at, revision } : at,
       ]),
     );
   }

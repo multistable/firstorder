@@ -124,16 +124,16 @@ test("an acceptance names the brief that stood there as its row first came", asy
   ]);
 });
 
-/** A question on the card of that sign-off, and what the server says once it is answered: that the card is at 51. */
+/** A question on the card of that sign-off. */
 const QUESTION = waiting(5, "question", {
   card: askedCard(9),
   options: [{ key: "night", text: "At night" }],
 });
-const ANSWERED = answerOf({ card: "c-9", revision: 51, seqs: [60, 61] });
 
-/** Answers the answer of a question so, and nothing else. */
-function answered({ to }: Asked): typeof ANSWERED | undefined {
-  return to.endsWith("/answer") ? ANSWERED : undefined;
+/** Returns what answers the answer of that question, which two lines wrote, as it leaves the card at a revision; and nothing else. */
+function leavesAt(revision: number): Page["server"]["instead"] {
+  return ({ to }) =>
+    to.endsWith("/answer") ? answerOf({ card: "c-9", revision, seqs: [60, 61] }) : undefined;
 }
 
 /**
@@ -155,7 +155,7 @@ test.for([
 ] as const)("an own act moves a yes to what it wrote, on a card at %i", async ([by, ended]) => {
   const { ticks, server, sent } = await opened();
   const before = await ticks({ asks: [signOff(3, 43), QUESTION, signOff(9, 49)] });
-  server.instead = answered;
+  server.instead = leavesAt(51);
   await before.acts.answer("5", "night");
   const { acts } = await ticks({ asks: [signOff(3, 44), signOff(9, by)] });
   sent();
@@ -166,6 +166,34 @@ test.for([
     expecting(51),
     "POST /v1/orgs/quillmoor/cards/c-3/check?expect=43",
   ]);
+});
+
+/**
+ * An act of the reader's own moves no other yes of theirs over a line that somebody else wrote before it.
+ *
+ * Scenario: a question and a sign-off wait on one card, which is at revision 49. Somebody writes about it, so that it
+ * is at 50, and the page was not read since. The reader answers the question, in two lines, which leaves the card at
+ * 52. The page is read again, and they sign off. Then they read it again, and sign off.
+ *
+ * Expected behavior:
+ * - the first sign-off names 49 still, and is refused in the server's words;
+ * - the second names 52, which they looked at, and is done.
+ */
+test("an own act moves no yes over what somebody else wrote before it", async () => {
+  const { ticks, looksAgain, server, sent } = await opened();
+  const before = await ticks({ asks: [QUESTION, signOff(9, 49)] });
+  server.instead = leavesAt(52);
+  await before.acts.answer("5", "night");
+  const { acts } = await ticks(at(52));
+  sent();
+  const refused = await acts.signOff("9");
+  looksAgain("9");
+  const again = await ticks(at(52));
+  const done = await again.acts.signOff("9");
+
+  expect(refused).toMatchObject(STALE);
+  expect(done).toBe("done");
+  expect(sent().map(([to]) => to)).toEqual([expecting(49), expecting(52)]);
 });
 
 /**
