@@ -14,7 +14,7 @@ use crate::flow::{AttemptNumber, SessionNumber, Spend, TurnNumber, UsdMicros};
 use crate::sample::Sample;
 use crate::{Grows, Open};
 
-/// Why a turn began, from a set that may grow. A turn begun again after a stop keeps the occasion of the turn that the stop ended.
+/// Why a turn began, from a set that may grow. A turn begun again after a stop keeps the occasion of the turn that the stop ended; a build that had asked an investigation a question goes on for what became of that.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
@@ -27,10 +27,12 @@ pub enum Occasion {
     Reopened,
     /// News woke its session.
     News,
-    /// A build of the card asked an investigation a question, by a consult that stands.
+    /// A build of the card asked an investigation a question, by a consult that stood as the turn began.
     Consulted,
-    /// The question that the card's last build asked went unanswered, and the build goes on without an answer.
+    /// A question that a build of the card asked went unanswered, and a build goes on without an answer.
     Unanswered,
+    /// An investigation answered a question that a build of the card asked, by a hand-over, and a build goes on.
+    Answered,
 }
 
 impl Grows for Occasion {}

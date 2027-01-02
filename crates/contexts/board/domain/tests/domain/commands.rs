@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a command writes, or why it is refused: creating, closing, the guards of a turn, ids already on the card, a card's owner, its comments, its consults, its proof, and a declared tag's group, cap and setters.
+//! What a command writes, or why it is refused: creating, closing, the guards of a turn, ids already on the card, a card's owner, its comments, its consults, the hand-overs that answer them, its proof, and a declared tag's group, cap and setters.
 
 #[cfg(test)]
 mod consult;
 #[cfg(test)]
 mod guards;
+#[cfg(test)]
+mod handover;
 #[cfg(test)]
 mod ids;
 #[cfg(test)]

@@ -37,12 +37,13 @@ mod proof {
     };
 }
 
-/// A consult: a build's question to an investigation of its own card, and what becomes of it. Its file stands in `src/board/consult/`, for the reason that the views' do.
+/// A consult: a build's question to an investigation of its own card, the hand-over that answers it, and what becomes of it. Its file stands in `src/board/consult/`, for the reason that the views' do.
 mod consult {
     mod asked;
 
     pub use asked::{
-        Consult, ConsultAsked, ConsultSettling, ConsultUnanswered, ConsultView, UnansweredWhy,
+        Consult, ConsultAsked, ConsultSettling, ConsultUnanswered, ConsultView, Handover,
+        HandoverGiven, UnansweredWhy,
     };
 }
 
@@ -98,7 +99,8 @@ pub use comment::{
     NoteAdded, Pass, WithdrawComment,
 };
 pub use consult::{
-    Consult, ConsultAsked, ConsultSettling, ConsultUnanswered, ConsultView, UnansweredWhy,
+    Consult, ConsultAsked, ConsultSettling, ConsultUnanswered, ConsultView, Handover,
+    HandoverGiven, UnansweredWhy,
 };
 pub use file::{Attach, Bytes, FileAttached};
 pub use holder::{

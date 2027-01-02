@@ -39,6 +39,8 @@ pub struct Situation {
     pub gate: Gate,
     /// The consult that stands on the card, if one does: the board settles it with the card's close, so that none stands on a closed card.
     pub consult: Option<ConsultId>,
+    /// The card's consults whose answer is held, in the order of their ids: a hand-over answered each, and the ask that holds its comment is open.
+    pub held_answers: Vec<ConsultId>,
     /// The platform's moves that the board would make of the card now, each whole, its target and its code, as the board offers them: its table opens each from the card's role under its holder, the card carries what each follows, and none carries the card past a yes that it lacks, its acceptance or its sign-off.
     pub offered: Vec<PlatformCommand>,
 }

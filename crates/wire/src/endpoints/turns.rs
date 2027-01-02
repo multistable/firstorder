@@ -47,10 +47,18 @@ const NEVER_A_TURNS: &str =
 const A_BUILDS_ALONE: &str =
     "A build's turn alone sends it: an investigation's is refused it each time, `not_yours`.";
 
-/// Returns what the row of the command `act`, whose row among the cards' asks `asks`, says of who sends it: that a turn is always refused it, where no kind (of session) declares it; that a build's turn alone sends it, of a consult; and else nothing, since the permission says it.
+/// What the row of `handover` says of who sends it. Both kinds (of session) declare the permission that it asks, by which each comments, so the permission does not say it.
+const AN_INVESTIGATIONS_ALONE: &str =
+    "An investigation's turn alone sends it: a build's is refused it each time, `not_yours`.";
+
+/// Returns what the row of the command `act`, whose row among the cards' asks `asks`, says of who sends it: that a turn is always refused it, where no kind (of session) declares it; that a build's turn alone sends it, of a consult; that an investigation's alone does, of a hand-over; and else nothing, since the permission says it.
 fn who_sends(act: &str, asks: Asks) -> Option<&'static str> {
     if ever_a_turns(asks) {
-        (act == "consult").then_some(A_BUILDS_ALONE)
+        match act {
+            "consult" => Some(A_BUILDS_ALONE),
+            "handover" => Some(AN_INVESTIGATIONS_ALONE),
+            _ => None,
+        }
     } else {
         Some(NEVER_A_TURNS)
     }

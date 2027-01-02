@@ -38,3 +38,19 @@ export function consult(
     body,
   });
 }
+
+/** Answers the consult that stands on a card, by a comment. A build of the card goes on once the turn has ended and nothing holds the comment. The attempt's turn host alone calls it, and the turn sends the command: on its own card, which the path names, or, where the command makes a card, on that card's board. It is judged as the same command to a card is, by the permission that one asks and by who may act on the card. An investigation's turn alone sends it: a build's is refused it each time, `not_yours`. */
+export function handover(
+  credentials: Credentials,
+  at: parameters.Org & parameters.TurnsCard & parameters.Turn & parameters.Key & parameters.Expect,
+  body: commands.Handover,
+): Promise<committed.Answered | committed.Refused> {
+  return send(credentials, {
+    method: "POST",
+    path: "/v1/orgs/{org}/turns/{card}/{turn}/commands/handover",
+    parts: { org: at.org, card: at.turnsCard, turn: at.turn },
+    headers: { "idempotency-key": at.key },
+    query: { expect: at.expect },
+    body,
+  });
+}

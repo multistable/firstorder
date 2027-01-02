@@ -9,7 +9,7 @@ use wire::policy::PAUSED;
 use super::super::Reason;
 use super::super::marks::{Mark, Marked};
 use super::{Known, only};
-use crate::begin::{Begin, unread};
+use crate::begin::unread;
 use crate::run::Follow;
 use crate::step::{Judgement, Step};
 use crate::turn::Running;
@@ -73,6 +73,8 @@ impl Known<'_> {
             ),
             Reason::TurnStopping => (last(&[Marked::TurnStopping]), Place::First),
             Reason::HandOnOwed | Reason::NoAnswer => (last(&[Marked::TurnEnded]), Place::Step),
+            // Its build waits since the line that it would be owed since, were the answer not held.
+            Reason::AnswerHeld => (self.owed_by(Kind::Build, Occasion::Answered), Place::Due),
             // The board offers some moves of a card that a person holds, and the others of one
             // that the program does, so that the change of hands may be what makes one owed.
             Reason::MoveOwed => {
@@ -109,7 +111,7 @@ impl Known<'_> {
             .fold(needs, Ord::max)
     }
 
-    /// Returns the lines (of the log) that end a state (of a card), each with the place of the state that it ends. An ask ends by its own line, or, where it has none, by the yes that it asked for; one that another act settled with no line of the ask's own ends by none that is read. What stands at [`Place::Due`] and after an ask has none of its own here: it ends by a turn, whose end is the last of it; by a move, which each state that the column lets be told needs, and a turn that the column lets be owed too; or by a yes or a tag that bars one, which what is told by the card's yes needs.
+    /// Returns the lines (of the log) that end a state (of a card), each with the place of the state that it ends. An ask ends by its own line, or, where it has none, by the yes that it asked for; one that another act settled with no line of the ask's own, as a no or a sign-off, ends by none that is read. What stands at [`Place::Due`] and after an ask has none of its own here: it ends by a turn, whose end is the last of it; by a move, which each state that the column lets be told needs, and a turn that the column lets be owed too; by a yes or a tag that bars one, which what is told by the card's yes needs; or, that an answer is held, by what settles its ask, which the build that the answer then owes needs.
     fn ended(&self) -> Vec<(Place, Marked)> {
         let holds = self.detail.holds.iter();
         let untagged = holds.map(|tag| (Place::of(tag), Marked::Untagged(tag.clone())));
@@ -117,8 +119,11 @@ impl Known<'_> {
         let settled = self.detail.settled.iter().filter_map(|ask| {
             let put = self.logged.marks.last(&Marked::Asked(*ask))?;
             let own = Marked::AskSettled(*ask);
-            let by_a_yes =
-                self.detail.asked_for_a_yes.contains(ask) && self.logged.marks.last(&own).is_none();
+            // A no settles it too, and its card then closes: what is told after that is so since
+            // the card was opened again, and a later yes is not what ended the ask.
+            let by_a_yes = self.detail.asked_for_a_yes.contains(ask)
+                && self.logged.marks.last(&own).is_none()
+                && self.logged.marks.last(&Marked::Declined) < Some(put);
             let by = if by_a_yes { Marked::Accepted } else { own };
             Some((Place::Ask(put), by))
         });
@@ -180,7 +185,7 @@ impl Known<'_> {
     /// Returns the line (of the log) that owes the card the turn that `step` begins, as [`owed_by`](Self::owed_by) says, or that its news gathers since, where it begins none yet.
     fn owed_since(&self, step: Step) -> Mark {
         match step {
-            Step::Begin(begin) => self.owed_by(&begin),
+            Step::Begin(begin) => self.owed_by(begin.kind, begin.occasion),
             Step::Stop {
                 turn: _,
                 attempt: _,
@@ -200,28 +205,35 @@ impl Known<'_> {
 
     /// Returns since when the card's news owes it a turn, or gathers: since the first line (of the log) of news that its session has not read, or, of a turn that a stop ended and that is owed again, since the end of its last turn, which no news after it moves; and no earlier than the card entered the column that lets it be owed.
     fn news(&self) -> Mark {
-        let unread = unread(&self.logged.run, self.situation).map_or_else(
-            || self.logged.marks.since(&[Marked::TurnEnded]),
-            |wake| Mark {
-                seq: wake.seq,
-                at: wake.at,
-            },
-        );
-        self.entered().max(unread)
+        let ended = || self.logged.marks.since(&[Marked::TurnEnded]);
+        self.entered().max(self.unread().unwrap_or_else(ended))
     }
 
-    /// Returns the line (of the log) that owes the card the turn `begin`: the no or the consult that calls for it, whatever column the card stands in; or the later of its entry into its column, which lets any other turn be owed, and of the consult's going unanswered, or of its news, as [`news`](Self::news) says. A build is owed by no line before the card's yes, which is given where the card stands and moves it nowhere; an investigation waits for none.
-    fn owed_by(&self, begin: &Begin) -> Mark {
+    /// Returns the first line (of the log) of news that the card's session has not read, where there is one and the card owes it a turn.
+    fn unread(&self) -> Option<Mark> {
+        unread(&self.logged.run, self.situation).map(|wake| Mark {
+            seq: wake.seq,
+            at: wake.at,
+        })
+    }
+
+    /// Returns the line (of the log) that owes the card a turn of `kind` for `occasion`: the no or the consult that calls for it, whatever column the card stands in; or the later of its entry into its column, which lets any other turn be owed, and of the consult's going unanswered, of its answer, as [`Marks::answered`](super::super::marks::Marks::answered) says, or of its news, as [`news`](Self::news) says. One build pays an answer and the news that its session has not read, and is owed since the first of the two. A build is owed by no line before the card's yes, which is given where the card stands and moves it nowhere; an investigation waits for none.
+    fn owed_by(&self, kind: Kind, occasion: Occasion) -> Mark {
         let marks = &self.logged.marks;
-        let yes = match begin.kind {
+        let yes = match kind {
             Kind::Build => marks.last(&Marked::Accepted),
             Kind::Investigate => None,
         };
-        let called = match begin.occasion {
+        let called = match occasion {
             Occasion::Declined => marks.since(&[Marked::Declined]),
             Occasion::Consulted => marks.since(&[Marked::Consulted]),
             Occasion::First | Occasion::Reopened => self.entered(),
             Occasion::Unanswered => self.entered().max(marks.since(&[Marked::Unanswered])),
+            Occasion::Answered => {
+                let answered = marks.answered();
+                let first = self.unread().map_or(answered, |news| news.min(answered));
+                self.entered().max(first)
+            }
             Occasion::News => self.news(),
         };
         yes.map_or(called, |yes| called.max(yes))

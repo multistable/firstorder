@@ -16,8 +16,8 @@ use crate::board::{
     AskAnswered, AskPut, AskShown, AskWithdrawn, CardAccepted, CardAssigned, CardClosed,
     CardCreated, CardDeclined, CardEdited, CardHandedBack, CardMoved, CardOwnerSet, CardReopened,
     CardSplit, CardTaken, CheckSet, CheckWaived, CommentAdded, CommentEdited, CommentWithdrawn,
-    ConsultAsked, ConsultUnanswered, FileAttached, LinkAdded, LinkRemoved, NoteAdded, ProofGiven,
-    TagAdded, TagRemoved,
+    ConsultAsked, ConsultUnanswered, FileAttached, HandoverGiven, LinkAdded, LinkRemoved,
+    NoteAdded, ProofGiven, TagAdded, TagRemoved,
 };
 use crate::flow::{
     AttemptClaimed, AttemptLost, AttemptStarted, CardHandedOn, EffectFailed, OrgPaused, OrgResumed,
@@ -183,6 +183,9 @@ pub enum Event {
     /// A person resumed an organisation that was paused.
     #[serde(rename = "org.resumed")]
     OrgResumed(OrgResumed),
+    /// An investigation's turn answered the consult that stood on its own card, by a comment.
+    #[serde(rename = "handover.given")]
+    HandoverGiven(HandoverGiven),
 }
 
 impl Event {
@@ -239,6 +242,7 @@ impl Event {
         ("installation.bound", NonZeroU16::MIN),
         ("org.paused", NonZeroU16::MIN),
         ("org.resumed", NonZeroU16::MIN),
+        ("handover.given", NonZeroU16::MIN),
     ];
 
     /// Returns the event's kind, as it is written.
@@ -307,6 +311,7 @@ impl Event {
             Self::InstallationBound(_) => Self::at::<48>(),
             Self::OrgPaused(_) => Self::at::<49>(),
             Self::OrgResumed(_) => Self::at::<50>(),
+            Self::HandoverGiven(_) => Self::at::<51>(),
         }
     }
 
@@ -421,6 +426,11 @@ impl Sample for Event {
                 .map(Self::InstallationBound),
         );
         all.extend(samples_of_a_pause());
+        all.extend(
+            HandoverGiven::samples()
+                .into_iter()
+                .map(Self::HandoverGiven),
+        );
         all
     }
 }

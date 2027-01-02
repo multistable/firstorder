@@ -46,7 +46,16 @@ impl Keeping {
     }
 }
 
-/// Returns what a held comment writes: `added`, kept private for the card's engineer, with whom it was meant for; the engineer, by the round robin, where the card has none; and the ask of the kind `held` that waits for them. The ask holds the comment's words, and takes its id, since the command brings no other.
+/// What a held comment was sent as, which says whether its card waits on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SentAs {
+    /// As a comment, which holds up nothing but itself.
+    AComment,
+    /// As the answer to the card's consult, which the build that asked it waits for.
+    AnAnswer,
+}
+
+/// Returns what a held comment that was sent as `sent` writes: `added`, kept private for the card's engineer, with whom it was meant for; the engineer, by the round robin, where the card has none; and the ask of the kind `held` that waits for them. The ask holds the comment's words, and takes its id, since the command brings no other.
 ///
 /// # Errors
 ///
@@ -54,6 +63,7 @@ impl Keeping {
 pub(super) fn comment(
     card: &Card,
     added: CommentAdded,
+    sent: SentAs,
     given: &Given,
 ) -> Result<Vec<Event>, Refused> {
     let ask = holding(added.comment);
@@ -78,7 +88,10 @@ pub(super) fn comment(
         recommend: None,
         default: None,
         reversible: false,
-        blocking: false,
+        blocking: match sent {
+            SentAs::AComment => false,
+            SentAs::AnAnswer => true,
+        },
         need: Open::Known(Need::Governance),
     };
     let added = Event::CommentAdded(CommentAdded {
@@ -181,6 +194,7 @@ pub(super) fn formed(
 fn formless(card: Option<&Card>, command: &Command, given: &Given) -> Option<&'static str> {
     match command {
         Command::Comment(_)
+        | Command::Handover(_)
         | Command::Ask(_)
         | Command::Note(_)
         | Command::WithdrawComment(_)

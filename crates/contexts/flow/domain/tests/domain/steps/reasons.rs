@@ -241,6 +241,26 @@ fn cards_owe() -> Vec<Case> {
     ]
 }
 
+/// Returns the case where the card's build waits for an answer that is held: the eleventh row.
+fn answers_are_held() -> Vec<Case> {
+    let answered = Log::default()
+        .program(started(1, 1, Kind::Build))
+        .program(ended(1, 1, Ending::Completed))
+        .program(begun(2, 2, Kind::Investigate, Occasion::Consulted))
+        .program(sample("handover.given"))
+        .program(ended(2, 1, Ending::Completed));
+    vec![(
+        "a card whose build's question was answered, and the answer is held",
+        answered,
+        Situation {
+            held_answers: vec![ConsultId::numbered(70)],
+            ..situation(Role::Working)
+        },
+        WAIT,
+        Reason::AnswerHeld,
+    )]
+}
+
 /// Returns the cases where the card owes no turn: the eleventh row.
 fn cards_wait() -> Vec<Case> {
     let built = Log::default()
@@ -322,7 +342,7 @@ fn cards_wait() -> Vec<Case> {
 }
 
 /// How many reasons there are: one for each arm of [`number`]. A reason that is added owes this count, a number there, and a case above that reaches it, since the build stops for the number alone.
-const REASONS: usize = 19;
+const REASONS: usize = 20;
 
 /// Returns the number of `reason`, from 0. It names each, so that one that is added stops the build here until it has a number, and a case that reaches it.
 const fn number(reason: Reason) -> usize {
@@ -346,12 +366,13 @@ const fn number(reason: Reason) -> usize {
         Reason::NothingNew => 16,
         Reason::NoAnswer => 17,
         Reason::OrganisationPaused => 18,
+        Reason::AnswerHeld => 19,
     }
 }
 
 /// Each step comes with its reason, the first that holds where its row holds in several ways, and each reason is one that a card reaches.
 ///
-/// Scenario: each card is judged at four in the afternoon. A build's turn runs: claimed at noon, four hours before; going, on a done card that a person took and a tag holds, on an open one so taken and held, on one that no one holds and on one that a tag holds; in a paused organisation, claimed a minute after noon on a card that waits to start and is offered `begun`, and going on one that a tag holds; claimed a minute after noon, on a card that waits to start and is offered `begun`; going, and stopping, on a card in working. No turn runs: the last was lost, one that a consult began, which stands, and a build's; a card short of the gate was accepted, and is offered `accepted`; a card in intake is taken and held, is of a holder that a newer program wrote, or is held; a held card was declined, and nobody told its reporter; a card is done; a card in intake was worked by no turn; an investigated card that waits for a yes heard a comment five seconds ago, or nothing; a gated card waits to start with no yes; a card needs a person, and no turn ran on it, or a build did and it has no yes; a card awaits its sign-off; the board reads a card in done as open; and a card's role is one that a newer program wrote.
+/// Scenario: each card is judged at four in the afternoon. A build's turn runs: claimed at noon, four hours before; going, on a done card that a person took and a tag holds, on an open one so taken and held, on one that no one holds and on one that a tag holds; in a paused organisation, claimed a minute after noon on a card that waits to start and is offered `begun`, and going on one that a tag holds; claimed a minute after noon, on a card that waits to start and is offered `begun`; going, and stopping, on a card in working. No turn runs: the last was lost, one that a consult began, which stands, and a build's; a card short of the gate was accepted, and is offered `accepted`; a card in intake is taken and held, is of a holder that a newer program wrote, or is held; a held card was declined, and nobody told its reporter; a card is done; a card in intake was worked by no turn; an investigated card that waits for a yes heard a comment five seconds ago, or nothing; a gated card waits to start with no yes; a card needs a person, and no turn ran on it, or a build did and it has no yes; an investigation answered what a card's build asked, and the answer is held; a card awaits its sign-off; the board reads a card in done as open; and a card's role is one that a newer program wrote.
 ///
 /// Expected behavior:
 /// - each case is judged to take its step, for its reason;
@@ -366,6 +387,7 @@ fn each_step_comes_with_its_reason_and_every_reason_is_reached() {
         .chain(turns_run_while_paused())
         .chain(consults_go_unanswered())
         .chain(cards_owe())
+        .chain(answers_are_held())
         .chain(cards_wait())
     {
         assert_eq!(

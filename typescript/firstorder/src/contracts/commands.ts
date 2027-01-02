@@ -918,6 +918,20 @@ export interface Consult {
 }
 
 /**
+ * What `handover` takes: the answer, and the id of the comment that holds it. It names no consult, since it answers the one that stands on the card.
+ */
+export interface Handover {
+  /**
+   * The new comment's id, which the caller makes.
+   */
+  comment: CommentId;
+  /**
+   * The answer, which is the comment's words. It is refused empty.
+   */
+  text: string;
+}
+
+/**
  * A card's id.
  */
 export type TargetCard = string;

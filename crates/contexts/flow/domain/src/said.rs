@@ -2,7 +2,9 @@
 //! What a line (of the log) says to a card's run, besides whether it is news, and to its marks. Every kind of the log is named here, so that a kind added to it stops the build until the run and the marks say what that kind does.
 
 use wire::Open;
-use wire::board::{ActorId, AskId, CardMoved, Grounds, LinkId, LinkKind, Role, TagId};
+use wire::board::{
+    ActorId, AskId, CardMoved, CommentId, Grounds, HandoverGiven, LinkId, LinkKind, Role, TagId,
+};
 use wire::landing::Commit;
 use wire::log::Event;
 
@@ -55,12 +57,14 @@ pub(crate) enum Said<'a> {
     Untagged(&'a TagId),
     /// This ask was put on the card: the marks alone keep it, since the board says which asks are open.
     Asked(&'a AskId),
-    /// This ask of the card was answered or withdrawn: the marks alone keep it, as they keep its putting. One that the act which it asks for settled, as a yes or a sign-off, has no such line: a yes is counted as the end of the ask for it, and a sign-off is said by no line that is read.
-    AskSettled(&'a AskId),
+    /// This ask of the card was answered or withdrawn, or, where it holds a comment, the comment's words were passed on: the marks alone keep it, as they keep its putting. One that the act which it asks for settled, as a yes or a sign-off, has no such line: a yes is counted as the end of the ask for it, and a sign-off is said by no line that is read.
+    AskSettled(AskId),
     /// A build of the card asked an investigation a question: the marks alone keep it, since the board says which consult stands.
     Consulted,
     /// A consult went unanswered: the card owes a build, which goes on without an answer.
     Unanswered,
+    /// A hand-over answered a consult: the card owes a build, which goes on with the answer.
+    Answered(&'a HandoverGiven),
     /// Nothing of the run, nor of the marks.
     Nothing,
 }
@@ -96,14 +100,17 @@ impl<'a> Said<'a> {
             Event::TagAdded(added) if !added.plain => Self::Tagged(&added.tag),
             Event::TagRemoved(removed) => Self::Untagged(&removed.tag),
             Event::AskPut(put) => Self::Asked(&put.ask),
-            Event::AskAnswered(answered) => Self::AskSettled(&answered.ask),
-            Event::AskWithdrawn(withdrawn) => Self::AskSettled(&withdrawn.ask),
+            Event::AskAnswered(answered) => Self::AskSettled(answered.ask),
+            Event::AskWithdrawn(withdrawn) => Self::AskSettled(withdrawn.ask),
             Event::ConsultAsked(_) => Self::Consulted,
             Event::ConsultUnanswered(_) => Self::Unanswered,
+            Event::HandoverGiven(given) => Self::Answered(given),
+            Event::CommentAdded(added) => added
+                .passes
+                .map_or(Self::Nothing, |held| Self::AskSettled(holding(held))),
             Event::CardEdited(_)
             | Event::CardSplit(_)
             | Event::CardAssigned(_)
-            | Event::CommentAdded(_)
             | Event::CommentEdited(_)
             | Event::CommentWithdrawn(_)
             | Event::NoteAdded(_)
@@ -127,6 +134,11 @@ impl<'a> Said<'a> {
             | Event::OrgResumed(_) => Self::Nothing,
         }
     }
+}
+
+/// Returns the ask by which the comment `id` is held, where it is: one of the comment's own id. Flow restates this from the board's law 87.
+pub(crate) const fn holding(id: CommentId) -> AskId {
+    AskId::from_uuid(id.as_uuid())
 }
 
 /// Returns whether `role` is one that closes its card: done or dropped, as the board closes one. Flow restates this from the board's page, to read of a move whether it closed its card or opened it again; whether the card is closed now, its situation says.

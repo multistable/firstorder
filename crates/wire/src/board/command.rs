@@ -9,8 +9,9 @@ use serde_json::Value;
 
 use crate::board::{
     Accept, Answer, Ask, Assign, Attach, Check, Close, Comment, ConfirmShown, Consult, Create,
-    Decline, Edit, EditComment, HandBack, Link, Move, Note, Pass, Pause, Proof, Reopen, Resume,
-    Role, SetOwner, Split, Tag, Take, Unlink, Untag, Waive, Why, WithdrawAsk, WithdrawComment,
+    Decline, Edit, EditComment, HandBack, Handover, Link, Move, Note, Pass, Pause, Proof, Reopen,
+    Resume, Role, SetOwner, Split, Tag, Take, Unlink, Untag, Waive, Why, WithdrawAsk,
+    WithdrawComment,
 };
 use crate::open::Grows;
 use crate::sample::Sample;
@@ -83,6 +84,8 @@ pub enum Command {
     Proof(Proof),
     /// Puts a build's question to an investigation of its own card.
     Consult(Consult),
+    /// Answers the consult that stands on a card, by a comment.
+    Handover(Handover),
 }
 
 impl Command {
@@ -120,6 +123,7 @@ impl Command {
         "waive",
         "proof",
         "consult",
+        "handover",
     ];
 }
 
@@ -182,6 +186,7 @@ impl Sample for Command {
         all.extend(Waive::samples().into_iter().map(Self::Waive));
         all.extend(Proof::samples().into_iter().map(Self::Proof));
         all.extend(Consult::samples().into_iter().map(Self::Consult));
+        all.extend(Handover::samples().into_iter().map(Self::Handover));
         all
     }
 }

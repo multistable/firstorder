@@ -50,7 +50,7 @@ fn why_a_card_waits_is_printed_as_the_server_wrote_it() {
 }
 
 /// The codes of the states, in the order of the contract, each with the lines that `card why` offers for it, after `firstorder`: none where the card waits on the program alone or on an admin, whose acts no command does yet, and else one or two.
-const OFFERS: [(&str, &[&str]); 30] = [
+const OFFERS: [(&str, &[&str]); 31] = [
     ("calling", &[]),
     ("gathering", &[]),
     ("nowhere_to_run", &[]),
@@ -72,6 +72,7 @@ const OFFERS: [(&str, &[&str]); 30] = [
     ("has_its_yes", &["card move ABC-1 working"]),
     ("no_yes", &["card show ABC-1"]),
     ("put_to_a_person", &["card show ABC-1"]),
+    ("answer_held", &["ask list --card ABC-1"]),
     ("asked", &["ask list --card ABC-1"]),
     (
         "handed_on",

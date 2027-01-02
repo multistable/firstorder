@@ -12,7 +12,7 @@ use firstorder_board_domain::{
 use serde_json::json;
 use wire::access::{Caller, Classification, Kind, Role as PersonRole, Surface, Turn};
 use wire::board::{
-    Accept, ActorId, Addressee, Bytes, CardId, Command, Comment, Create, Move, Pause,
+    Accept, ActorId, Addressee, Bytes, CardId, Command, Comment, Consult, Create, Move, Pause,
     PlatformCommand, PolicyNumber, Reopen, Seq, Why,
 };
 use wire::log::{Entry, Event};
@@ -340,6 +340,18 @@ pub(crate) fn holding(card: &Card) -> Card {
     let by = turn(Kind::Investigate, Attempt::Live);
     let written = decide(Some(card), &comment, &by, &private_too, now()).unwrap();
     folded(card, &by, written).1
+}
+
+/// Returns `card` once a build's turn asked the consult numbered `n` on it.
+pub(crate) fn consulted(card: Card, n: u128) -> Card {
+    let consult = Command::Consult(Consult {
+        consult: id(n),
+        question: "Does any export of this year hold a policy with no end date?".to_owned(),
+    });
+    let build = turn(Kind::Build, Attempt::Live);
+    apply(Some(card), &consult, &build, now(), &mut 30)
+        .0
+        .unwrap()
 }
 
 /// Returns what `command` by `caller` writes on `card`, and the card that it folds into; or the code of its refusal.

@@ -33,6 +33,8 @@ pub enum CardState {
     NoYes,
     /// It needs a person, and its last turn gives its next no kind.
     PutToAPerson,
+    /// It owes a build for the answer to its consult, whose ask is open, and nothing else is due.
+    AnswerHeld,
     /// An ask on it is open, and nothing else is due.
     Asked(AskedOf),
     /// The program handed it on for this, and nothing new was said since.
@@ -116,6 +118,7 @@ impl CardState {
             Self::HasItsYes => StateCode::HasItsYes,
             Self::NoYes => StateCode::NoYes,
             Self::PutToAPerson => StateCode::PutToAPerson,
+            Self::AnswerHeld => StateCode::AnswerHeld,
             Self::Asked(_) => StateCode::Asked,
             Self::HandedOn(_) => StateCode::HandedOn,
             Self::NothingNew => StateCode::NothingNew,
@@ -145,6 +148,7 @@ impl CardState {
             | Self::HasItsYes
             | Self::NoYes
             | Self::PutToAPerson
+            | Self::AnswerHeld
             | Self::AwaitsSignoff(_)
             | Self::Landing => Some(WaitsOn::Engineer),
             Self::Asked(whom) => Some(whom.waits_on()),
@@ -201,6 +205,9 @@ impl CardState {
             }
             Self::PutToAPerson => {
                 "The card waits for a person, and no comment brings an agent. An engineer moves it on once it has its yes, where it needs one."
+            }
+            Self::AnswerHeld => {
+                "An agent has answered what the card's build asked, and the answer is held for the card's engineer. The engineer passes it on, as it is or changed, or withdraws the ask that holds it: the build goes on from there."
             }
             Self::NothingNew => {
                 "The agent has done what it could, and nothing new has come since. A comment calls an agent again."

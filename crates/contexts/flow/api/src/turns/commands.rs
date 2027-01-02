@@ -10,11 +10,10 @@ use firstorder_http::{
     Asked, CommandSent, PublicAddress, Stop, answered, command, endpoint, whole,
 };
 use flow_application::{Acting, TurnCalls, Untold};
-use wire::CONSULT_STANDS;
 use wire::access::{OrganisationId, Signatures};
 use wire::endpoints::TURN_COMMAND_AT;
 
-use super::fixes::{ONE_CONSULT_STANDS, turns_fix};
+use super::fixes::{reasons_fix, turns_fix};
 use super::{IS_LIVE, entered, unread, untold};
 use crate::http::unlooked;
 
@@ -64,17 +63,11 @@ async fn sent<C: TurnCalls>(
     answered(&asked, committed.map_err(refused)?)
 }
 
-/// The refusal of a command that a turn sent, for the reason `why`, as [`untold`] gives it, with what a turn does about the refusal's code; and, of a consult while another stands, whose code many a command is refused by, with what the turn does about that one.
+/// The refusal of a command that a turn sent, for the reason `why`, as [`untold`] gives it, with what a turn does about the refusal's finer cause, where it gives one that has a fix of its own, and else about its code.
 fn refused(why: Untold) -> Stop {
-    let stands = match &why {
-        Untold::Refused(refusal) => refusal.reason() == Some(CONSULT_STANDS),
-        Untold::NotLive(_) => false,
+    let finer = match &why {
+        Untold::Refused(refusal) => refusal.reason().and_then(reasons_fix),
+        Untold::NotLive(_) => None,
     };
-    untold(why, |code| {
-        if stands {
-            ONE_CONSULT_STANDS
-        } else {
-            turns_fix(code)
-        }
-    })
+    untold(why, |code| finer.unwrap_or_else(|| turns_fix(code)))
 }

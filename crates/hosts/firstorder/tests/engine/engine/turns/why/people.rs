@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The states (of a card) that wait for people: each is asked for on a card that its lines bring there, and then the engine advances the card, and waits.
+//! The states (of a card) that wait for people: each is asked for on a card that its lines bring there, and then the engine advances the card, and waits. Those of a card whose build waits for an answer that is held are in `answered`.
+
+mod answered;
 
 use std::num::NonZeroU32;
 
@@ -274,7 +276,7 @@ fn said_at_work(mut lines: Vec<Line>, card: CardId, said: impl Into<Vec<Event>>)
     lines
 }
 
-/// A comment of an agent's that is held waits for its engineer as an open ask, and no agent waits for what becomes of it, so a card is never told to wait for that one: it is told by what is so of it beside. A question whose words are held is one that an agent waits for, and is told as any.
+/// A comment of an agent's that is held waits for its engineer as an open ask, and no agent waits for what becomes of it, so a card is never told to wait for that one: it is told by what is so of it beside. The one that answers a build's question is no such comment, since a build waits for it. A question whose words are held is one that an agent waits for, and is told as any.
 ///
 /// Scenario: a card is brought to each state of [`SCENES`] that is `awaits_yes`, `has_its_yes`, `handed_on` or `nothing_new`, and its agent comments as it works, in words that are held, with the ask of the kind `held` that waits on them, so that one of these is a card that its agent then put to a person, for its engineer to find the comment there; on one more, which waits for its yes, the agent asks its reporter a question that is held. Grace asks why each waits, and the engine advances it; the engineer of each of the first then withdraws that ask, since they do not pass the words on, and Grace asks since when the card waits, before and after.
 ///

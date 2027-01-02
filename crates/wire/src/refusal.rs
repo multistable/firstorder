@@ -21,6 +21,9 @@ pub use code::Code;
 /// The reason (of a refusal) of a `duplicate` by which a consult is refused while another stands on its card: nothing that the command says mends it, and it may be asked once that one is settled.
 pub const CONSULT_STANDS: &str = "consult_stands";
 
+/// The reason (of a refusal) of an `already_settled` by which a hand-over is refused where no consult stands on its card: nothing that the command says mends it, and what its turn found is told by a comment.
+pub const NO_CONSULT_STANDS: &str = "no_consult_stands";
+
 /// One failure. Its class and whether to retry follow from its code, and are never said apart from it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Refusal {

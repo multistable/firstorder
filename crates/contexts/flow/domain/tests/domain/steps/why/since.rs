@@ -5,12 +5,18 @@ use firstorder_flow_domain::{Attempt, Gate, KeptAttempt};
 use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
-use wire::board::{ConsultId, Grounds, PlatformCommand, Role, Via, Why as Code};
+use wire::board::{Grounds, PlatformCommand, Role, Via, Why as Code};
 use wire::flow::{Ending, Loss, Occasion, Since, StateCode, Station, WaitsOn};
+use wire::log::Event;
 
-use super::{Card, NOW, building, going, heard, line, new, offered, over, time, took};
+use super::asks::withdrawn;
+use super::{
+    CONSULT, Card, NOW, answer_held, answering, asked, building, going, heard, line, new, offered,
+    over, time, took,
+};
 use crate::fixtures::{
-    Log, at, begun, declined, ended, into, kept, lost, moved, platform, pull, sample, stopping,
+    Log, at, begun, declined, ended, into, kept, lost, moved, passed, platform, pull, sample,
+    stopping,
 };
 
 /// Returns a card in `role` with the log `log`, on which the board offers `offer`.
@@ -111,7 +117,7 @@ fn consulted() -> Vec<(Card, (StateCode, Since))> {
         .by(Via::Engine, 51, sample("consult.unanswered"));
     let standing = |log| {
         let mut card = Card::new(log, Role::Working);
-        card.situation.consult = Some(ConsultId::numbered(70));
+        card.situation.consult = Some(CONSULT);
         card
     };
     let mut no_slot = standing(asked.clone());
@@ -124,6 +130,42 @@ fn consulted() -> Vec<(Card, (StateCode, Since))> {
             Card::new(settled, Role::Working),
             (StateCode::Calling, line(51, 7)),
         ),
+    ]
+}
+
+/// Returns the cards whose answering turn handed its answer over 45 seconds after noon, each with what it is told an hour after noon: the answer is held by the ask 28, of its comment's id, or was never held.
+fn answered() -> Vec<(Card, (StateCode, Since))> {
+    let answers = answering(Ending::Completed);
+    let held = answers.clone().by(Via::Turn, 45, asked(28));
+    let over = |log: Log, then: Option<(u32, Event)>| {
+        let log = log.by(Via::Turn, 45, sample("handover.given"));
+        let log = then
+            .into_iter()
+            .fold(log, |log, (s, event)| log.person(s, event));
+        log.by(Via::Engine, 50, ended(2, 1, Ending::Completed))
+    };
+    let comments = || sample("comment.added");
+    let ended = || answer_held(Ending::Completed).log;
+    let mut by_a_comment = answer_held(Ending::Stopped);
+    by_a_comment.log = by_a_comment.log.person(60, comments());
+    let goes_on = |log, s, seq| {
+        let card = Card::new(log, Role::Working);
+        (card, (StateCode::Calling, line(s, seq)))
+    };
+    let waits = (StateCode::AnswerHeld, line(50, 7));
+    let stopped = answer_held(Ending::Stopped);
+    vec![
+        (answer_held(Ending::Completed), waits),
+        (stopped.clone(), waits),
+        (by_a_comment, (StateCode::Calling, line(60, 8))),
+        goes_on(stopped.log.person(60, passed()), 60, 8),
+        goes_on(ended().person(60, comments()).person(65, passed()), 60, 8),
+        goes_on(ended().person(60, passed()), 60, 8),
+        goes_on(ended().person(60, passed()).person(65, passed()), 60, 8),
+        goes_on(ended().person(60, withdrawn(28)), 60, 8),
+        goes_on(ended().person(60, withdrawn(21)), 50, 7),
+        goes_on(over(held.clone(), Some((47, passed()))), 50, 8),
+        goes_on(over(answers, None).person(60, withdrawn(28)), 50, 6),
     ]
 }
 
@@ -204,19 +246,20 @@ fn waiting() -> Vec<(Card, (StateCode, Since))> {
 
 /// Since when a card waits is the line (of the log) that makes it so, the nearest one, or a time that the program alone keeps where no line says it.
 ///
-/// Scenario: an hour after noon, but for the first. Steps owed: a build claimed at 40 seconds past its limit, asked about as it reaches it; an accepted card; one accepted before its pull opened; a claimed card that waits to start; an investigation that a stop ended; a card opened again; a card with two comments; and, accepted where it stands in working, with no move after, a card that was moved there with no yes, one that was opened again there, and one whose type asks no yes. A build that asked an investigation a question: its consult stands, where the pool has a slot for one and where it has none; the turn that answers it ended; and it went unanswered. Turns that run: one asked to stop, one that the store alone knows to be stopped, one whose claim lapsed and is known to have; one that ended at its limit, whose attempt was heard of no more; one offered on a card that was closed, and one claimed on a card that a person took; one offered to a pool with no runner (of a pool); a claim that the log does not have yet, of a first attempt and of a second after the first was claimed and lost. Persons': a card asked about where no engine ever had the lease (of the engine); one that was looked at, carries no yes and never moved; and one that its creator took as they created it.
+/// Scenario: an hour after noon, but for the first. Steps owed: a build claimed at 40 seconds past its limit, asked about as it reaches it; an accepted card; one accepted before its pull opened; a claimed card that waits to start; an investigation that a stop ended; a card opened again; a card with two comments; and, accepted where it stands in working, with no move after, a card that was moved there with no yes, one that was opened again there, and one whose type asks no yes. A build that asked an investigation a question: its consult stands, where the pool has a slot for one and where it has none; the turn that answers it ended; and it went unanswered. One whose question was answered: the answer is held, where the build did its work, where a stop ended it, and where a person then commented on the card of the stopped one; was passed on, after a stopped build, after a person's comment, once and a second time after; was let go as its ask was withdrawn, and was not as another was; was passed on before its turn ended; and was never held, though an ask of its comment's id is said to be withdrawn. Turns that run: one asked to stop, one that the store alone knows to be stopped, one whose claim lapsed and is known to have; one that ended at its limit, whose attempt was heard of no more; one offered on a card that was closed, and one claimed on a card that a person took; one offered to a pool with no runner (of a pool); a claim that the log does not have yet, of a first attempt and of a second after the first was claimed and lost. Persons': a card asked about where no engine ever had the lease (of the engine); one that was looked at, carries no yes and never moved; and one that its creator took as they created it.
 ///
 /// Expected behavior:
 /// - each is told since the line, or the time, that is written beside it;
 /// - a time that no line says comes with no line;
 /// - what came with the card's creation is since its first line;
-/// - the turn of a card that was accepted where it stands is owed since that yes, and where its type asks none, since the move before it.
+/// - the turn of a card that was accepted where it stands is owed since that yes, and where its type asks none, since the move before it;
+/// - an answer that is held is told since its turn ended, and the build that it owes since the first line that settled its ask, or since the person's comment before that, which owes the same build.
 #[test]
 fn since_when_is_the_nearest_line_that_makes_it_so() {
     for (card, now, expected) in owed() {
         assert_eq!(told(&card, now), expected);
     }
-    for (card, expected) in waiting().into_iter().chain(consulted()) {
+    for (card, expected) in waiting().into_iter().chain(consulted()).chain(answered()) {
         assert_eq!(told(&card, NOW), expected);
     }
 }
