@@ -163,12 +163,11 @@ test("an act is done once a reading holds the line that it wrote", async () => {
   await until(() => standing() !== undefined);
   const ended = pauses(again, standing);
   await passes(2000);
-  const before = [ended(), standing()];
+  expect([ended(), standing()]).toEqual([undefined, "waiting"]);
   log = { place: 42, card: { ...CARD, ...STOPPED }, why: paused };
   await passes(1000);
   await until(() => standing() === "paused");
   await passes(0);
 
-  expect(before).toEqual([undefined, "waiting"]);
   expect(ended()).toEqual(["done", "paused"]);
 });
