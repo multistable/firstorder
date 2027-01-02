@@ -11,6 +11,7 @@ import { type Browser, open, type Page, started } from "firstorder-ui-tools/brow
 import { afterAll, beforeAll, expect, test } from "vitest";
 
 import { ADDRESSES } from "../src/shell/addresses.ts";
+import { OLDEST } from "../src/shell/again.ts";
 import { STILL } from "../src/shell/holding.tsx";
 import { type Running, runs } from "./program/running.ts";
 
@@ -139,6 +140,9 @@ function row(page: Page, says: string): ReturnType<Page["locator"]> {
 
 /** How long a test waits for an open page to show what was written: ten seconds, and the calls of a reading. */
 const SHOWN = { timeout: 20_000 };
+
+/** How long a test waits for an open page to say where a piece stands, which changes with no line of the log: as old as what a page shows may be, and the calls of a reading. */
+const STOOD = { timeout: OLDEST + SHOWN.timeout };
 
 /**
  * Whoever signs in sees what waits for them in their organisation, and the page keeps to it while it is open.
@@ -296,12 +300,13 @@ test("whoever is not signed in is brought to the sign-in", async () => {
  * A piece opens from Overview, and its page keeps to it while it stands open.
  *
  * Scenario: a laptop makes a piece, and puts a question on it. The person who signed in opens Overview, and there
- * the piece, by its key in the question's row. Meanwhile the agent on the laptop writes a comment on it, and then
- * pauses it for its person.
+ * the piece, by its key in the question's row. The program has no place where agents run, so no agent looks at the
+ * piece, and that is what it waits for. Meanwhile the agent on the laptop writes a comment on it, and then pauses it
+ * for its person.
  *
  * Expected behavior:
- * - the page has the piece's title, what it asks for and its question, and says where it stands in a sentence that
- *   the program says of it;
+ * - the page has the piece's title, what it asks for and its question, and comes to say where it stands in the
+ *   sentence that the program said of it last;
  * - the comment, and that the piece is paused and by whom, come to it with no press of the reader's;
  * - it has no press that acts on the piece;
  * - all of it is in the document that was opened, and nothing goes wrong in it.
@@ -314,7 +319,6 @@ test("a piece opens from Overview, and its page follows what happens to it", asy
   const piece = await laptop.makes("Count the exports", "Say how many were made this week.");
   await laptop.asks(piece, "question", "Which week is it?");
   const key = await laptop.keyOf(piece);
-  const said = [await laptop.standing(piece)];
 
   const page = await open(context, `${origin}/`);
   await row(page, "Which week is it?").getByRole("link", { name: key }).click();
@@ -327,10 +331,10 @@ test("a piece opens from Overview, and its page follows what happens to it", asy
   await row(page, "Which week is it?").waitFor();
   await expect
     .poll(async () => {
-      said.push(await laptop.standing(piece));
+      const says = await laptop.standing(piece);
       const words = await page.locator("main").innerText();
-      return said.some((says) => words.includes(says));
-    }, SHOWN)
+      return words.includes(says);
+    }, STOOD)
     .toBe(true);
 
   await laptop.comments(piece, "The week begins on a Monday.");
@@ -346,7 +350,7 @@ test("a piece opens from Overview, and its page follows what happens to it", asy
   expect(presses).toEqual([]);
   expect(kept).toBe("yes");
   expect(found).toEqual([]);
-}, 90_000);
+}, 150_000);
 
 /**
  * A piece that is not there is told so in the program's words.
