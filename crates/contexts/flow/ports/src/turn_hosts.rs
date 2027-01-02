@@ -42,7 +42,7 @@ pub trait TurnHosts: Send + Sync {
         attempt: AttemptRef,
     ) -> impl Future<Output = Result<(Self::Unit, Option<KeptAttempt>), Failure>> + Send;
 
-    /// Keeps `report` of `attempt`, which the unit locked alone, as made at `at`: what the turn does now, where the report says it, with that time; what the attempt has spent, in the place of what an earlier report said; that its claim was heard of then; and, of its first report, when that was. What the caller holds the report to is the caller's own.
+    /// Keeps `report` of `attempt`, which the unit locked alone, as made at `at`: what the attempt has spent, in the place of what an earlier report said; that its claim was heard of then; and, of its first report, when that was. It keeps too that the attempt reported then, and what the turn does now, where the report says it, with that time where its words are others than those that stand, as far as the report counts as heard: until the attempt's claim lapsed, and, of one that was stopped, where a report of its counted before the stop. Of any other report it keeps neither, so that nobody is told that an attempt runs which was asked to go before it was heard. What the caller holds the report to is the caller's own.
     ///
     /// # Errors
     ///

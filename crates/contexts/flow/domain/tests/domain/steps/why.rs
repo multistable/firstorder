@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why a card waits: the state (of a card) that is told of it, with its sentence, whom it waits on, its station, what in the policy decides it and since when.
+//! Why a card waits: the state (of a card) that is told of it, with its sentence, whom it waits on, its station, what in the policy decides it and since when; and, in `attempt`, what is told beside it of the attempt of its turn.
 
 mod agree;
 mod asks;
+mod attempt;
 mod barred;
 mod ended;
 mod gone;
@@ -15,8 +16,8 @@ mod told;
 mod yes;
 
 use firstorder_flow_domain::{
-    Attempt, Decided, Detail, KeptAttempt, Known, PoolHeard, Situation, Slots, Unlogged, Unsaid,
-    Why, why,
+    Attempt, Decided, Detail, KeptAttempt, Known, Logged, PoolHeard, Situation, Slots, Told,
+    Unlogged, Unsaid, Why, why,
 };
 use serde_json::json;
 use wire::Open;
@@ -105,14 +106,23 @@ impl Card {
 
     /// Returns why it waits, `now` seconds after noon.
     fn why_at(&self, now: u32) -> Result<Why, Unsaid> {
-        let logged = self.log.logged().unwrap();
-        why(&Known {
-            logged: &logged,
+        why(&self.known(&self.log.logged().unwrap(), now))
+    }
+
+    /// Returns what is told (of an attempt) of the turn that runs on it, an hour after noon.
+    fn attempt(&self) -> Option<Told> {
+        firstorder_flow_domain::told(&self.known(&self.log.logged().unwrap(), NOW))
+    }
+
+    /// Returns what is known of it `now` seconds after noon, where its log says `logged`.
+    fn known<'a>(&'a self, logged: &'a Logged, now: u32) -> Known<'a> {
+        Known {
+            logged,
             situation: &self.situation,
             detail: &self.detail,
             unlogged: &self.unlogged,
             now: at(now),
-        })
+        }
     }
 }
 

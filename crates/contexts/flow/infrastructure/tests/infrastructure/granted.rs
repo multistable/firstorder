@@ -4,13 +4,13 @@
 use pg::TestDatabase;
 
 /// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, the front's read of the fleet's row, and its read of what no line says of a card, and nothing else.
-pub(crate) const GRANTED: [(&str, &str, &str); 67] = [
+pub(crate) const GRANTED: [(&str, &str, &str); 68] = [
     // `lock_claims`, `queue` and `lock_offers`, which read what a pool claimed and what waits
     // for it;
     // `keep_claim`, which reads the work order, and what signed it; `keep_listed`, which finds
     // each attempt; and `share_attempt`, `lock_attempt`, `keep_report` and `mark_stopped`, which read one.
     (TestDatabase::ROLES.callers, "attempts", "SELECT"),
-    // `keep_report`, which keeps what a turn does now, and when it said so.
+    // `keep_report`, which keeps what a turn does now, and since when it says so.
     (TestDatabase::ROLES.callers, "attempts.doing", "UPDATE"),
     (TestDatabase::ROLES.callers, "attempts.doing_at", "UPDATE"),
     // `keep_claim`, `keep_listed` and `keep_report`, which keep when a claim was last heard
@@ -18,9 +18,15 @@ pub(crate) const GRANTED: [(&str, &str, &str); 67] = [
     (TestDatabase::ROLES.callers, "attempts.heard_at", "UPDATE"),
     // `keep_listed`, which keeps that a call listed an attempt.
     (TestDatabase::ROLES.callers, "attempts.listed", "UPDATE"),
+    // `keep_report`, which keeps when an attempt last reported, as far as that counts as heard.
+    (
+        TestDatabase::ROLES.callers,
+        "attempts.reported_at",
+        "UPDATE",
+    ),
     // `keep_claim`, which names the runner that claimed an attempt; and the locks of
     // `lock_claims`, `lock_offers`, `share_attempt` and `lock_attempt`, which ask one of the
-    // eight.
+    // nine.
     (TestDatabase::ROLES.callers, "attempts.runner", "UPDATE"),
     // `keep_report`, which keeps what an attempt has spent, and when it reported first.
     (TestDatabase::ROLES.callers, "attempts.spend", "UPDATE"),

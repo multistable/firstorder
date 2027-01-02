@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The readers' side of the store on Postgres: what no line (of the log) says of a card, read as it stands, with no lock.
 
-use flow_domain::{PoolHeard, Slots, Unlogged};
+use flow_domain::{KeptDoing, PoolHeard, Reported, Slots, Unlogged};
 use flow_ports::{Failure, Readers};
 use pg::Transaction;
 use wire::board::CardId;
-use wire::flow::Since;
+use wire::flow::{Doing, Since};
 
 use super::{PostgresAttempts, of_card};
 use crate::columns::{pause_line, slots, time};
@@ -26,6 +26,8 @@ impl Readers for PostgresAttempts {
         let row = sqlx::query!(
             r#"SELECT (extract(epoch FROM last.offered_at) * 1000000)::bigint AS offered,
                 (extract(epoch FROM last.lapsed_at) * 1000000)::bigint AS lapsed,
+                (extract(epoch FROM last.reported_at) * 1000000)::bigint AS reported, last.doing,
+                (extract(epoch FROM last.doing_at) * 1000000)::bigint AS doing_since,
                 pool.slots IS NOT NULL AS "has_pool!",
                 coalesce((pool.slots ->> 'build')::int, 0) AS "build!",
                 coalesce((pool.slots ->> 'investigate')::int, 0) AS "investigate!",
@@ -37,7 +39,7 @@ impl Readers for PostgresAttempts {
                     THEN (extract(epoch FROM fleet.until) * 1000000)::bigint END AS leased
             FROM fleet
             LEFT JOIN LATERAL (
-                SELECT pool, offered_at, lapsed_at FROM attempts
+                SELECT pool, offered_at, lapsed_at, reported_at, doing, doing_at FROM attempts
                 WHERE org = $1 AND card = $2 ORDER BY turn DESC LIMIT 1
             ) AS last ON true
             LEFT JOIN LATERAL (
@@ -72,6 +74,7 @@ impl Readers for PostgresAttempts {
             kept,
             offered: row.offered.map(time).transpose()?,
             lapsed: row.lapsed.map(time).transpose()?,
+            reported: reported(card, row.reported, row.doing, row.doing_since)?,
             pool,
             paused_since: paused.map(|at| Since { at, line }),
             failing_since: row.failing.map(time).transpose()?,
@@ -79,4 +82,34 @@ impl Readers for PostgresAttempts {
         };
         Ok((unit, unlogged))
     }
+}
+
+/// Returns what the turn host of the last attempt of `card` reported, as its row keeps it: that its last report that counts as heard came `at`, and that the turn does `doing`, which the reports say in the same words `since` then. None where none that counts came, even where the row says what the turn does, as one does that the release before this one kept.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where a time is past what a time holds, or where what the turn does is no text that a report says: the sentence names the card, and never the text.
+fn reported(
+    card: CardId,
+    at: Option<i64>,
+    doing: Option<String>,
+    since: Option<i64>,
+) -> Result<Option<Reported>, Failure> {
+    let Some(at) = at else {
+        return Ok(None);
+    };
+    let doing = doing
+        .zip(since)
+        .map(|(says, since)| {
+            let says = Doing::try_from(says).map_err(|_| {
+                Failure::Corrupt(format!(
+                    "An attempt of the card `{card}` keeps of what its turn does a text that no report says."
+                ))
+            })?;
+            let since = time(since)?;
+            Ok(KeptDoing { says, since })
+        })
+        .transpose()?;
+    let at = time(at)?;
+    Ok(Some(Reported { at, doing }))
 }
