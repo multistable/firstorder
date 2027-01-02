@@ -16,7 +16,7 @@ use wire::board::{
 use wire::flow::TurnNumber;
 use wire::{Open, Time};
 
-use crate::decide::turn;
+use crate::decide::{holding, turn};
 use crate::given::MayRead;
 use crate::moves::settled;
 use crate::withdrawers::Withdrawers;
@@ -281,6 +281,11 @@ pub enum ConsultSettling {
     },
     /// The card was closed while it stood.
     CardClosed,
+    /// An investigation's turn answered it.
+    Answered {
+        /// The comment that holds the answer.
+        comment: CommentId,
+    },
 }
 
 /// A check on a card: its latest state, and its setter.
@@ -341,6 +346,22 @@ impl Card {
             on.set.check.as_str() == SIGNOFF && on.set.subject == Open::Known(Subject::Card)
         });
         signoff.map(|on| &on.set.state)
+    }
+
+    /// Returns the consults of the card whose answer is held: each that a hand-over answered, and whose comment an ask still holds. They come in the order of their ids.
+    #[must_use]
+    pub fn held_answers(&self) -> Vec<ConsultId> {
+        let held = |consult: &Consult| match consult.settled.as_ref().map(|settled| &settled.how) {
+            Some(ConsultSettling::Answered { comment }) => {
+                let ask = self.asks.get(&holding(*comment));
+                ask.is_some_and(Ask::holds_a_comment)
+            }
+            Some(ConsultSettling::Unanswered { why: _ } | ConsultSettling::CardClosed) | None => {
+                false
+            }
+        };
+        let answers = self.consults.iter().filter(|(_, consult)| held(consult));
+        answers.map(|(id, _)| *id).collect()
     }
 
     /// Returns whether a person holds the card.

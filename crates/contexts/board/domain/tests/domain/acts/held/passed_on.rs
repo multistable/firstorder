@@ -85,13 +85,13 @@ fn by_act(by: ActorId) -> Settled {
 
 /// Words that are passed on are for whom the agent meant them, and private where it sent them so, unless the engineer says otherwise of either; for everyone on the card they are never private.
 ///
-/// Scenario: ada passes on the comment 63, which was meant for everyone, and 65, which was meant for the reporter alone, with words of her own: first saying nothing of whom they are for; then for the reporter, with no word on private; then 65 for the engineer privately, and for everyone with no word on private; and last 65 as no private words, naming nobody and then the reporter.
+/// Scenario: ada passes on the comment 63, which was meant for everyone, and 65, which was meant for the reporter alone, with words of her own: first saying nothing of whom they are for; then for the reporter, with no word on private; then 65 for the engineer, with no word on private and then privately, and for everyone with no word on private; and last 65 as no private words, naming nobody and then the reporter.
 ///
 /// Expected behavior:
 /// - each writes one line, `comment.added`, which names the held comment and holds ada's words, and nothing says that they were held, nor that they were changed;
 /// - the first two are for everyone, and for the reporter and private;
 /// - the next two are for the reporter, 63 not private and 65 private, as the agent sent each;
-/// - the fifth is for the engineer and private, and the sixth for everyone and not private;
+/// - the fifth, for somebody other than whom the agent meant, is private still, as the agent sent the words, and so is the sixth, which says so; the seventh is for everyone and not private;
 /// - the last two are for the reporter and not private.
 #[test]
 fn words_are_passed_on_to_whom_the_agent_meant_them_unless_the_engineer_says() {
@@ -108,6 +108,7 @@ fn words_are_passed_on_to_whom_the_agent_meant_them_unless_the_engineer_says() {
         (pass(65, None, None), passed(65, (theirs, true))),
         (pass(63, Some(theirs), None), passed(63, (theirs, false))),
         (pass(65, Some(theirs), None), passed(65, (theirs, true))),
+        (pass(65, Some(ours), None), passed(65, (ours, true))),
         (pass(65, Some(ours), Some(true)), passed(65, (ours, true))),
         (pass(65, Some(all), None), passed(65, (all, false))),
         (pass(65, None, Some(false)), passed(65, (theirs, false))),

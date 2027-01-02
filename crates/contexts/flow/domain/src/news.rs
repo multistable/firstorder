@@ -69,6 +69,7 @@ pub fn news(entry: &Entry) -> Option<News> {
         | Event::ProofGiven(_)
         | Event::ConsultAsked(_)
         | Event::ConsultUnanswered(_)
+        | Event::HandoverGiven(_)
         | Event::TurnStarted(_)
         | Event::AttemptLost(_)
         | Event::TurnStopping(_)

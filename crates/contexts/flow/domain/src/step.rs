@@ -205,7 +205,7 @@ fn unanswered(run: &Run, situation: &Situation) -> Option<Judgement> {
     }
 }
 
-/// The sixth row: the last turn ended in a way that owes a hand-on, as [`HandedOnFor::of`] lists them, and the card was not handed on since. Of an end that the program does not know nothing is guessed: nothing of the turn runs, and nothing else that the program does would make the card due for it, so a person looks at it. An answering turn owes none, however it ended: its consult goes unanswered, and the build that asked goes on.
+/// The sixth row: the last turn ended in a way that owes a hand-on, as [`HandedOnFor::of`] lists them, and the card was not handed on since. Of an end that the program does not know nothing is guessed: nothing of the turn runs, and nothing else that the program does would make the card due for it, so a person looks at it. An answering turn owes none, however it ended: its consult was answered, or goes unanswered, and the build that asked goes on.
 fn hand_on(run: &Run) -> Option<Judgement> {
     match &run.turn {
         Turn::Settled(Some(ended)) => HandedOnFor::of(&ended.how)

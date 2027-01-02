@@ -82,5 +82,6 @@ const fn placed(event: &Event) -> usize {
         Event::InstallationBound(_) => 48,
         Event::OrgPaused(_) => 49,
         Event::OrgResumed(_) => 50,
+        Event::HandoverGiven(_) => 51,
     }
 }

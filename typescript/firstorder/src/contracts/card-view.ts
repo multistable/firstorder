@@ -867,6 +867,10 @@ export interface ConsultView {
    * Why nothing answers it. Absent where it did not go unanswered.
    */
   why?: UnansweredWhy;
+  /**
+   * The comment that answers it, which shows its words to whoever may read them. Absent where nothing answered it, and from the answer of an earlier program, which did not say.
+   */
+  comment?: CommentId;
 }
 
 /**
@@ -875,7 +879,7 @@ export interface ConsultView {
 export type ConsultId = string;
 
 /**
- * How a consult was settled, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `unanswered`: It went unanswered, as the program says, and why. `card_closed`: Its card was closed while it stood. Nothing asks it again, though the card is opened again.
+ * How a consult was settled, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `unanswered`: It went unanswered, as the program says, and why. `card_closed`: Its card was closed while it stood. Nothing asks it again, though the card is opened again. `answered`: An investigation's turn answered it, by the comment that `comment` names. It stays answered, though that comment is withdrawn.
  */
 export type ConsultSettling = string;
 
@@ -885,6 +889,7 @@ export type ConsultSettling = string;
 export const CONSULT_SETTLING_VALUES = [
   "unanswered",
   "card_closed",
+  "answered",
 ] as const;
 
 /**

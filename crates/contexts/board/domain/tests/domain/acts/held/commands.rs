@@ -26,7 +26,7 @@ fn linking(kind: &str, target: Target) -> Command {
     })
 }
 
-/// Returns the card that the table of commands marks, worked on, with what an investigation wrote on it while its kind read internal data alone: the comment 60, for everyone; the asks 61, which everyone reads, 62, private for the engineer, and 66, private for the reporter; and 67, private for everyone, which an older release took.
+/// Returns the card that the table of commands marks, worked on, with a build's consult, which stands, and with what an investigation wrote on it while its kind read internal data alone: the comment 60, for everyone; the asks 61, which everyone reads, 62, private for the engineer, and 66, private for the reporter; and 67, private for everyone, which an older release took.
 pub(super) fn worked() -> Card {
     let mut seq = 40;
     let private = |n, to| {
@@ -42,8 +42,10 @@ pub(super) fn worked() -> Card {
         private(62, Addressee::Engineer),
         private(66, Addressee::Reporter),
     ];
+    let (build, consult) = (turn(Kind::Build, Attempt::Live), command_for("consult"));
     let start = in_role(&marked(), Role::Working);
-    let card = written.iter().try_fold(start, |card, command| {
+    let start = apply(Some(start), &consult, &build, now(), &mut seq).0;
+    let card = written.iter().try_fold(start.unwrap(), |card, command| {
         apply(Some(card), command, &investigation(), now(), &mut seq).0
     });
     let card = card.unwrap();
@@ -92,6 +94,11 @@ pub(super) fn rows() -> Vec<(Command, &'static str, &'static str)> {
             comment(63, None, None),
             "comment.added",
             "comment.added privately, card.assigned, ask.put privately",
+        ),
+        (
+            command_for("handover"),
+            "comment.added, handover.given",
+            "comment.added privately, card.assigned, ask.put privately, handover.given",
         ),
         (
             ask(64, AskKind::Question),
@@ -143,9 +150,9 @@ pub(super) fn facts(command: &Command, may_read: MayRead) -> Given {
     }
 }
 
-/// Each command of an investigation keeps its words as the page's table says: where its kind may read private data, a comment, an ask and a note are kept private, what holds words of its own and has no private form is refused, and what holds none is taken as ever; and of a build, whose kind reads internal data at the most, nothing changes.
+/// Each command of an investigation keeps its words as the page's table says: where its kind may read private data, a comment, a hand-over's answer, an ask and a note are kept private, what holds words of its own and has no private form is refused, and what holds none is taken as ever; and of a build, whose kind reads internal data at the most, nothing changes.
 ///
-/// Scenario: on a card that is worked on and has no engineer stand a comment and four asks of an investigation: one that everyone reads, and one private for each of the card's engineer, its reporter and everyone. An investigation sends each command that it may, in each way that it may hold words, and then every other command of the board; and a build sends them all: first where the policy lets an investigation read internal data alone, and then where it may read private data too.
+/// Scenario: on a card that is worked on and has no engineer stand a build's consult, and a comment and four asks of an investigation: one that everyone reads, and one private for each of the card's engineer, its reporter and everyone. An investigation sends each command that it may, in each way that it may hold words, and then every other command of the board; and a build sends them all: first where the policy lets an investigation read internal data alone, and then where it may read private data too.
 ///
 /// Expected behavior:
 /// - of an investigation, each writes what its row says, in both;

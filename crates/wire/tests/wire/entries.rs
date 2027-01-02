@@ -88,6 +88,7 @@ const KINDS: &[&str] = &[
     "installation.bound",
     "org.paused",
     "org.resumed",
+    "handover.given",
 ];
 
 /// Returns each sample entry as it is written.
@@ -296,7 +297,7 @@ fn a_line_has_a_whole_spot_or_none() {
 /// Expected behavior:
 /// - the schema, or the definition of its kind for a value in a payload, admits each `newer`, and the type reads each and writes it back as it came;
 /// - the schema, or that definition, and the type each refuse each 5, which is no text;
-/// - the samples hold 135 such values: the 84 lines' `via`, and 51 in their payloads.
+/// - the samples hold 136 such values: the 85 lines' `via`, and 51 in their payloads.
 #[test]
 fn a_reader_keeps_each_value_that_it_does_not_know() {
     let root = schema(EVENTS);
@@ -344,7 +345,7 @@ fn a_reader_keeps_each_value_that_it_does_not_know() {
             planted += 1;
         }
     }
-    assert_eq!(planted, 135);
+    assert_eq!(planted, 136);
 }
 
 /// A link's target is a card, by its id, or a thing outside the board, by its address; a reader keeps a target of another form, and refuses a malformed one.

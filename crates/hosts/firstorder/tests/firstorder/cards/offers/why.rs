@@ -71,7 +71,12 @@ fn brought(code: StateCode) -> Vec<(&'static str, Value)> {
             vec![("tag", json!({ "tag": "barred" })), into("waiting_for_yes")]
         }
         StateCode::HasItsYes => vec![("accept", json!({ "brief_revision": 1 }))],
-        StateCode::AtWork | StateCode::NoYes | StateCode::HandedOn | StateCode::NothingNew => {
+        // No person's command makes an agent's answer: its card waits in working.
+        StateCode::AtWork
+        | StateCode::NoYes
+        | StateCode::AnswerHeld
+        | StateCode::HandedOn
+        | StateCode::NothingNew => {
             vec![into("working")]
         }
         StateCode::PutToAPerson => vec![into("needs_person")],

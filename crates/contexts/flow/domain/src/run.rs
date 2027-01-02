@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use wire::access::Kind;
-use wire::board::{ActorId, CardMoved, LinkId, Role, Seq, TagId, Why};
+use wire::board::{ActorId, CardMoved, ConsultId, LinkId, Role, Seq, TagId, Why};
 use wire::flow::{Occasion, SessionNumber, UsdMicros};
 use wire::landing::PullState;
 use wire::log::Entry;
@@ -36,8 +36,8 @@ pub struct Run {
     pub tagged: BTreeMap<TagId, Seq>,
     /// The turn that a line (of the log) owes the card with no news: the telling of a decline, or a reopen's, until a turn begins for it.
     pub owed: Option<Owed>,
-    /// Whether a consult of the card's went unanswered, and the build that goes on without the answer is still owed: until a build begins, for whatever occasion, or the card closes. It stands apart from `owed`, so that neither takes the other's place, whichever line (of the log) comes first.
-    pub unanswered: bool,
+    /// The build that the card's last consult owes it, once that went unanswered or a hand-over answered it: until a build begins, for whatever occasion, or the card closes. It stands apart from `owed`, so that neither takes the other's place, whichever line (of the log) comes first.
+    pub after_consult: Option<AfterConsult>,
     /// Whether the card was handed on since its last turn ended.
     pub handed_on: bool,
     /// The card's reporter, as the line (of the log) that created the card names them.
@@ -52,7 +52,7 @@ impl Run {
     pub fn asked(&self, session: SessionNumber, occasion: &Open<Occasion>, at: Time) -> Time {
         let owed = [
             self.owed.map(Owed::occasion),
-            self.unanswered.then_some(Occasion::Unanswered),
+            self.after_consult.map(AfterConsult::occasion),
         ];
         if (owed.into_iter().flatten()).any(|owed| *occasion == Open::Known(owed)) {
             return at;
@@ -162,7 +162,7 @@ impl Follows {
     }
 }
 
-/// A turn owed to a card with no news, as the run's definition on the flow's page says: by a line (of the log) that says a no, or by the card's opening again. The later takes the other's place, since a decline is told of a closed card alone, and an opening again is worked on an open one. The build that a consult owes once it went unanswered is none of these: the run keeps it apart.
+/// A turn owed to a card with no news, as the run's definition on the flow's page says: by a line (of the log) that says a no, or by the card's opening again. The later takes the other's place, since a decline is told of a closed card alone, and an opening again is worked on an open one. The build that a consult owes once it was settled is none of these: the run keeps it apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Owed {
     /// A no, by `card.declined` or by a move that declines: the card owes its reporter the telling of the decline.
@@ -178,6 +178,26 @@ impl Owed {
         match self {
             Self::Declined => Occasion::Declined,
             Self::Reopened => Occasion::Reopened,
+        }
+    }
+}
+
+/// The build that a consult owes its card once it was settled, by how it was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AfterConsult {
+    /// The consult went unanswered: the build goes on without an answer.
+    Unanswered,
+    /// A hand-over answered this consult: the build goes on with the answer, once nothing holds it.
+    Answered(ConsultId),
+}
+
+impl AfterConsult {
+    /// Returns the occasion of the build that it owes.
+    #[must_use]
+    pub const fn occasion(self) -> Occasion {
+        match self {
+            Self::Unanswered => Occasion::Unanswered,
+            Self::Answered(_) => Occasion::Answered,
         }
     }
 }
@@ -221,7 +241,7 @@ pub fn fold(run: Run, entry: &Entry) -> Run {
         Said::Moved(moved) => after_a_move(run, moved, &entry.actor),
         Said::Closed => Run {
             follows: Follows::default(),
-            unanswered: false,
+            after_consult: None,
             ..run
         },
         Said::Reopened => Run {
@@ -230,7 +250,11 @@ pub fn fold(run: Run, entry: &Entry) -> Run {
             ..run
         },
         Said::Unanswered => Run {
-            unanswered: true,
+            after_consult: Some(AfterConsult::Unanswered),
+            ..run
+        },
+        Said::Answered(given) => Run {
+            after_consult: Some(AfterConsult::Answered(given.consult)),
             ..run
         },
         Said::HandedOn => Run {
@@ -312,7 +336,7 @@ fn after_a_move(run: Run, moved: &CardMoved, actor: &ActorId) -> Run {
     Run {
         follows,
         owed,
-        unanswered: run.unanswered && !closes(&moved.to),
+        after_consult: run.after_consult.filter(|_| !closes(&moved.to)),
         ..run
     }
 }
@@ -373,7 +397,9 @@ fn turned(run: Run, event: TurnEvent<'_>, entry: &Entry) -> Run {
             owed: run
                 .owed
                 .filter(|owed| started.occasion != Open::Known(owed.occasion())),
-            unanswered: run.unanswered && started.kind != Open::Known(Kind::Build),
+            after_consult: run
+                .after_consult
+                .filter(|_| started.kind != Open::Known(Kind::Build)),
             ..run
         },
         Moved::Settled {

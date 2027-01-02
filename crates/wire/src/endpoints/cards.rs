@@ -217,6 +217,16 @@ pub(super) const CARDS: &[Endpoint] = &[
         )
     },
     Endpoint {
+        sent_by: Some(
+            "An investigation's turn sends it, of its own card and while a consult stands there, and nobody else.",
+        ),
+        ..asking(
+            "handover",
+            Permission::CardComment,
+            "Answers the consult that stands on a card, by a comment. A build of the card goes on once the turn has ended and nothing holds the comment.",
+        )
+    },
+    Endpoint {
         collection: "cards",
         act: "read",
         address: CARD_AT,

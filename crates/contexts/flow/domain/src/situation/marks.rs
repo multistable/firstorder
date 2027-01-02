@@ -9,7 +9,7 @@ use wire::flow::Since;
 use wire::log::Entry;
 
 use crate::run::{Run, fold};
-use crate::said::{Said, closes, declines};
+use crate::said::{Said, closes, declines, holding};
 use crate::turn::TurnEvent;
 
 /// A line (of the log), by its number and its time.
@@ -47,12 +47,14 @@ pub(crate) enum Marked {
     Untagged(TagId),
     /// This ask was put on it.
     Asked(AskId),
-    /// This ask of its was answered or withdrawn.
+    /// This ask of its was answered or withdrawn, or the comment that it holds was passed on, for the first time.
     AskSettled(AskId),
     /// A build of its asked an investigation a question.
     Consulted,
     /// A consult on it went unanswered.
     Unanswered,
+    /// A hand-over answered a consult on it.
+    Answered,
     /// A yes, a no or a duplicate link, which the platform's move follows.
     Decided,
     /// A yes, by `card.accepted`.
@@ -86,6 +88,8 @@ pub(crate) struct Marks {
     first: Mark,
     /// The last line (of the log) that says each thing, where one does.
     last: BTreeMap<Marked, Mark>,
+    /// The ask by which the answer of the card's last hand-over was held, be it settled since or not. None where that answer was never held.
+    answer_held_by: Option<AskId>,
 }
 
 impl Marks {
@@ -100,6 +104,13 @@ impl Marks {
             .filter_map(|what| self.last(what))
             .max()
             .unwrap_or(self.first)
+    }
+
+    /// Returns the line (of the log) since which a build may go on with the answer of the card's last hand-over: the one that settled the ask that held it, or that hand-over, where the answer was never held or is held still.
+    pub(crate) fn answered(&self) -> Mark {
+        self.answer_held_by
+            .and_then(|ask| self.last(&Marked::AskSettled(ask)))
+            .unwrap_or_else(|| self.since(&[Marked::Answered]))
     }
 
     /// Marks `entry`, a line (of the log) after which the run stood as `before`.
@@ -123,9 +134,19 @@ impl Marks {
             Said::Untagged(tag) if !before.tagged.contains_key(tag) => (None, None),
             Said::Untagged(tag) => (Some(Marked::Untagged(tag.clone())), None),
             Said::Asked(ask) => (Some(Marked::Asked(*ask)), None),
-            Said::AskSettled(ask) => (Some(Marked::AskSettled(*ask)), None),
+            // A comment may be passed on again: the first pass settled its ask.
+            Said::AskSettled(ask) if self.last(&Marked::AskSettled(ask)).is_some() => (None, None),
+            Said::AskSettled(ask) => (Some(Marked::AskSettled(ask)), None),
             Said::Consulted => (Some(Marked::Consulted), None),
             Said::Unanswered => (Some(Marked::Unanswered), None),
+            Said::Answered(given) => {
+                // The ask of a comment that is held is put before its hand-over's line, in one
+                // unit with it.
+                let ask = holding(given.comment);
+                let put = self.last(&Marked::Asked(ask));
+                self.answer_held_by = put.map(|_| ask);
+                (Some(Marked::Answered), None)
+            }
             Said::Closed => (Some(Marked::Closed), None),
             Said::Reopened => (Some(Marked::Reopened), None),
             Said::HandedOn => (Some(Marked::HandedOn), None),
@@ -192,6 +213,7 @@ impl Logged {
                 at: first.at,
             },
             last: BTreeMap::new(),
+            answer_held_by: None,
         };
         let run = lines.iter().fold(Run::default(), |run, entry| {
             marks.mark(&run, entry);

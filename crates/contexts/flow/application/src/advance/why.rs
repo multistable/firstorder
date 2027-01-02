@@ -257,8 +257,9 @@ fn published(told: Told, words: Words) -> AttemptTold {
 fn detail(card: &Card, judging: &Judging) -> Detail {
     let asks = card.asks.values();
     let (open, settled): (Vec<_>, Vec<_>) = asks.partition(|ask| ask.settled.is_none());
-    // No agent waits for what becomes of a comment that is held, so the ask that holds it is not
-    // told, and nothing is told since it was settled.
+    // An ask that holds a comment is not told, and its settling is not named here: a build that
+    // waits for what becomes of one, its consult's answer, has a state of its own, and no agent
+    // waits for any other.
     let open = open.into_iter().filter(|ask| !ask.holds_a_comment());
     let held = Open::Known(AskKind::Held);
     let settled: Vec<_> = (settled.into_iter())

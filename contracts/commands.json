@@ -1052,6 +1052,24 @@
       ],
       "description": "What `consult` takes: the consult's id, which the caller makes, and the question."
     },
+    "handover": {
+      "type": "object",
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/CommentId",
+          "description": "The new comment's id, which the caller makes."
+        },
+        "text": {
+          "type": "string",
+          "description": "The answer, which is the comment's words. It is refused empty."
+        }
+      },
+      "required": [
+        "comment",
+        "text"
+      ],
+      "description": "What `handover` takes: the answer, and the id of the comment that holds it. It names no consult, since it answers the one that stands on the card."
+    },
     "Target.card": {
       "$ref": "#/$defs/CardId"
     },

@@ -14,7 +14,7 @@ use crate::words::{Flag, Form, Given, Place, Places, Unread};
 /// A build's question to an investigation of its card, on the server. No command takes it back: it stands until it is settled.
 pub(crate) const CARD_CONSULT: Command = Command {
     words: "card consult",
-    says: "Consult an investigation on the card named after these words, by its id or the card's key: put the question of `--question`, which everyone who reads the card is shown, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the consult wrote. A build's turn sends it, on its own card and one question at a time. Nothing comes back to this turn, so finish it: an investigation begins once this turn has ended, and a build after that.",
+    says: "Consult an investigation on the card named after these words, by its id or the card's key: put the question of `--question`, which everyone who reads the card is shown, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the consult wrote. A build's turn sends it, on its own card and one question at a time. Nothing comes back to this turn, so finish it: an investigation begins once this turn has ended, and may answer by `card handover`. A build begins after that, once nothing holds the answer; or with no answer, where the investigation gave none or the pool has no slot for one.",
     effect: Effect::Writes,
     reversible: false,
     external: false,

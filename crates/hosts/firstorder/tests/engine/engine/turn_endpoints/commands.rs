@@ -150,6 +150,7 @@ fn arguments(name: &str) -> Value {
             json!({ "entries": [{ "repository": "acme/app", "said": { "ran": ran } }] })
         }
         "consult" => json!({ "consult": id(6), "question": "Which table holds the old rows?" }),
+        "handover" => json!({ "comment": id(8), "text": "The second table holds them." }),
         other => panic!(
             "`{other}`: write here what a turn sends of it, and in `sent.txt` what a turn of each kind is answered to it"
         ),

@@ -10,12 +10,16 @@ use firstorder_flow_domain::{
 use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
-use wire::board::{Addressee, AskId, CardType, Grounds, Holder, Role, Seq, Via, Why as Code};
-use wire::flow::{Ending, Loss, Since, StateCode, WaitsOn};
+use wire::board::{
+    Addressee, AskId, CardType, ConsultId, Grounds, Holder, Role, Seq, Via, Why as Code,
+};
+use wire::flow::{Ending, Loss, Occasion, Since, StateCode, WaitsOn};
 
 use super::told::{CODES, TOLD, number};
 use super::{Card, NOW, asked, building, going, heard, line, new, offered, over, tagged, took};
-use crate::fixtures::{Log, at, declined, kept, lost, moved, newer_end, platform, sample};
+use crate::fixtures::{
+    Log, at, begun, declined, ended, kept, lost, moved, newer_end, platform, sample,
+};
 
 /// Returns `log` with a move of the card from `from` into `to` that its agent makes, 70 seconds after noon.
 fn into(log: Log, from: Role, to: Role) -> Log {
@@ -150,6 +154,13 @@ fn a_persons() -> Vec<(Card, StateCode)> {
     let mut asks = Card::new(done().by(Via::Turn, 70, asked(21)), Role::Working);
     asks.detail.asks = vec![(AskId::numbered(21), Addressee::Engineer.into())];
     let failed = over(Kind::Build, Ending::Failed).by(Via::Engine, 70, sample("card.handed_on"));
+    let consulted = begun(2, 2, Kind::Investigate, Occasion::Consulted);
+    let answered = done()
+        .by(Via::Engine, 40, consulted)
+        .by(Via::Turn, 50, sample("handover.given"))
+        .by(Via::Engine, 70, ended(2, 1, Ending::Completed));
+    let mut held = Card::new(answered, Role::Working);
+    held.situation.held_answers = vec![ConsultId::numbered(70)];
     vec![
         (
             Card::new(
@@ -158,6 +169,7 @@ fn a_persons() -> Vec<(Card, StateCode)> {
             ),
             StateCode::PutToAPerson,
         ),
+        (held, StateCode::AnswerHeld),
         (asks, StateCode::Asked),
         (Card::new(failed, Role::Working), StateCode::HandedOn),
         (Card::new(done(), Role::Working), StateCode::NothingNew),
@@ -195,7 +207,7 @@ fn the_programs() -> Vec<(Card, StateCode)> {
 
 /// Each state (of a card) is told of a card of which it is so, by its own code and its own sentence, with whom the card waits on, its station, the policy's word on it and since when; and every code is one that a card reaches.
 ///
-/// Scenario: each card is asked about an hour after noon. A card was created ten seconds after noon; what its first turn does comes after, and what a person or its agent does, 70 seconds after noon. An agent's work: the card owes its first turn; heard a comment five seconds ago; owes a turn, in an organisation with no pool; heard a comment an hour ago, while the store keeps an attempt of its last turn; its build is offered, to a pool that calls, to one silent for two minutes, and to one with no slot for a build; its build is claimed, and heard of ten seconds ago, or fifteen minutes ago; its attempt was lost; it was paused while claimed. Held, or at the gate: a person took it; the tags `paused` and `night` each hold one; it owes its first turn, and its organisation was paused; it was declined, and dropped; it was moved to wait for a yes, as a `bug`; the tag `frozen` says that nobody accepts it; it was accepted in intake; it was moved past the gate with no yes. A person's: it was put to a person with no turn; it asks its engineer; its turn failed, and it was handed on; its turn completed; it was moved to await a sign-off, and to land. The program's: the card is paused, and the program fails at it, or no engine has had the lease (of the engine) for 100 seconds; its turn was lost, and it was not handed on yet; and it was closed.
+/// Scenario: each card is asked about an hour after noon. A card was created ten seconds after noon; what its first turn does comes after, and what a person or its agent does, 70 seconds after noon. An agent's work: the card owes its first turn; heard a comment five seconds ago; owes a turn, in an organisation with no pool; heard a comment an hour ago, while the store keeps an attempt of its last turn; its build is offered, to a pool that calls, to one silent for two minutes, and to one with no slot for a build; its build is claimed, and heard of ten seconds ago, or fifteen minutes ago; its attempt was lost; it was paused while claimed. Held, or at the gate: a person took it; the tags `paused` and `night` each hold one; it owes its first turn, and its organisation was paused; it was declined, and dropped; it was moved to wait for a yes, as a `bug`; the tag `frozen` says that nobody accepts it; it was accepted in intake; it was moved past the gate with no yes. A person's: it was put to a person with no turn; an investigation answered what its build asked, and the answer is held; it asks its engineer; its turn failed, and it was handed on; its turn completed; it was moved to await a sign-off, and to land. The program's: the card is paused, and the program fails at it, or no engine has had the lease (of the engine) for 100 seconds; its turn was lost, and it was not handed on yet; and it was closed.
 ///
 /// Expected behavior:
 /// - each card is told its code, its sentence, whom it waits on, its station, the tag or the type that decides it, and since when, as the table `TOLD` writes of its code;

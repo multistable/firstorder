@@ -22,16 +22,19 @@ use firstorder_flow_domain::{
 use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
-use wire::board::{AskId, Role, Seq, Via};
-use wire::flow::{Ending, Since};
+use wire::board::{AskId, ConsultId, Role, Seq, Via};
+use wire::flow::{Ending, Occasion, Since};
 use wire::log::Event;
 
 use crate::fixtures::{
-    Log, actor, at, claimed, created, ended, held, kept, person, sample, situation, started,
+    Log, actor, at, begun, claimed, created, ended, held, kept, person, sample, situation, started,
 };
 
 /// The moment at which the tests ask, in seconds after noon.
 const NOW: u32 = 3_600;
+
+/// The consult that a build of these tests asked, which the sample hand-over answers.
+const CONSULT: ConsultId = ConsultId::numbered(70);
 
 /// A card, as the store and the board tell it.
 #[derive(Clone, Debug)]
@@ -144,6 +147,22 @@ fn over(kind: Kind, how: Ending) -> Log {
 /// Returns the log of a card whose first turn, a build, a pool claimed 40 seconds after noon, on its third line (of the log).
 fn building() -> Log {
     going(Kind::Build).by(Via::Engine, 40, claimed(1, 1))
+}
+
+/// Returns the log of a card whose build ended as `how` says, and whose consult an investigation, its second turn, is to answer: that one began 40 seconds after noon, on its fourth line (of the log).
+fn answering(how: Ending) -> Log {
+    let consulted = begun(2, 2, Kind::Investigate, Occasion::Consulted);
+    over(Kind::Build, how).by(Via::Engine, 40, consulted)
+}
+
+/// Returns a card in working whose build ended as `how` says, and whose answering turn handed its answer over 45 seconds after noon and ended five seconds later, on its seventh line (of the log): the answer is held, by the ask 28, of its comment's id.
+fn answer_held(how: Ending) -> Card {
+    let log = (answering(how).by(Via::Turn, 45, asked(28)))
+        .by(Via::Turn, 45, sample("handover.given"))
+        .by(Via::Engine, 50, ended(2, 1, Ending::Completed));
+    let mut card = Card::new(log, Role::Working);
+    card.situation.held_answers = vec![CONSULT];
+    card
 }
 
 /// Returns the first attempt of the first turn, claimed and last heard of `s` seconds after noon.

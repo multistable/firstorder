@@ -168,15 +168,15 @@ fn stopped(occasion: Occasion, between: &[Event]) -> Log {
 
 /// A turn that is begun again in the place of one that a stop ended before any pool claimed it asked when that one did, and each later attempt of it too; one in the place of a turn that a pool claimed, one for another occasion, and one that a later line owes anew ask as they begin.
 ///
-/// Scenario: a card's build begins at noon and is stopped a minute later; ten minutes after noon the card's next build begins in the same session. It is so after a stop that came before any claim; after two such stops, one after the other; with an investigation that answered a question between the two builds; after a claim; for another occasion, an opening again; for an opening again where the stopped build was for an earlier one; and for a question that went unanswered where the stopped build was for an earlier one. The one of the first case then loses an attempt.
+/// Scenario: a card's build begins at noon and is stopped a minute later; ten minutes after noon the card's next build begins in the same session. It is so after a stop that came before any claim; after two such stops, one after the other; with an investigation that answered a question between the two builds; after a claim; for another occasion, an opening again; for an opening again where the stopped build was for an earlier one; and for a question that went unanswered, and for one that was answered, where the stopped build was for an earlier one. The one of the first case then loses an attempt.
 ///
 /// Expected behavior:
 /// - in the first three the second build asked at noon, and still did once an attempt of it was lost;
-/// - in the other four it asked ten minutes after noon;
+/// - in the other five it asked ten minutes after noon;
 /// - each is the same as the engine reads it before the start is written.
 #[test]
 fn a_turn_begun_again_after_a_stop_before_any_claim_asked_when_the_first_did() {
-    use Occasion::{Consulted, First, Reopened, Unanswered};
+    use Occasion::{Answered, Consulted, First, Reopened, Unanswered};
     let stops = |occasion| stopped(occasion, &[]);
     let twice = stops(First)
         .by(Via::Engine, 120, begun(2, 1, Kind::Build, First))
@@ -187,6 +187,7 @@ fn a_turn_begun_again_after_a_stop_before_any_claim_asked_when_the_first_did() {
     let after_a_claim = stopped(First, &[claimed(1, 1), stopping(1, 1)]);
     let opened = stops(Reopened).person(90, sample("card.reopened"));
     let unanswered = stops(Unanswered).by(Via::Engine, 90, sample("consult.unanswered"));
+    let another = stops(Answered).by(Via::Turn, 90, sample("handover.given"));
     let cases = [
         ("a stop before any claim", stops(First), 2, First),
         ("two such stops", twice, 3, First),
@@ -195,6 +196,7 @@ fn a_turn_begun_again_after_a_stop_before_any_claim_asked_when_the_first_did() {
         ("another occasion", stops(First), 2, Reopened),
         ("an opening again, again", opened, 2, Reopened),
         ("another question unanswered", unanswered, 2, Unanswered),
+        ("another question answered", another, 2, Answered),
     ];
 
     let mut asked = Vec::new();
@@ -211,5 +213,5 @@ fn a_turn_begun_again_after_a_stop_before_any_claim_asked_when_the_first_did() {
         asked.push(read);
     }
 
-    assert_eq!(asked, [0, 0, 0, 600, 600, 600, 600].map(at));
+    assert_eq!(asked, [0, 0, 0, 600, 600, 600, 600, 600].map(at));
 }

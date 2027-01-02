@@ -85,9 +85,10 @@ pub fn asked(
         Command::Split(_) => Permission::CardSplit,
         Command::Take(_) | Command::HandBack(_) => Permission::CardTake,
         Command::Assign(_) | Command::SetOwner(_) => Permission::CardAssign,
-        Command::Comment(_) | Command::EditComment(_) | Command::WithdrawComment(_) => {
-            Permission::CardComment
-        }
+        Command::Comment(_)
+        | Command::EditComment(_)
+        | Command::WithdrawComment(_)
+        | Command::Handover(_) => Permission::CardComment,
         Command::Pass(_) => Permission::CardPass,
         Command::Note(_) => Permission::CardNote,
         Command::Link(_) | Command::Unlink(_) => Permission::CardLink,

@@ -159,6 +159,7 @@ fn fold(card: &mut Card, entry: &Entry) {
         Event::ProofGiven(given) => card.proof = Some(given.clone()),
         Event::ConsultAsked(asked) => consults::asked(card, asked, entry),
         Event::ConsultUnanswered(unanswered) => consults::unanswered(card, unanswered, entry),
+        Event::HandoverGiven(given) => consults::answered(card, given, entry),
         Event::CommentAdded(_)
         | Event::CommentEdited(_)
         | Event::CommentWithdrawn(_)
@@ -470,6 +471,7 @@ fn fold_words(card: &mut Card, entry: &Entry) {
         | Event::ProofGiven(_)
         | Event::ConsultAsked(_)
         | Event::ConsultUnanswered(_)
+        | Event::HandoverGiven(_)
         | Event::TurnStarted(_)
         | Event::AttemptLost(_)
         | Event::TurnStopping(_)
