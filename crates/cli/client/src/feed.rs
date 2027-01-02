@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The read of the feed: a page's lines, one JSON object each, put together as one page that holds as many items as its caller asks for, or the refusal whole.
 //!
-//! The client reads of an item its number alone, which is all that it needs to say where a page that it cut goes on, and of the end what the end says. It keeps each as the server wrote it, so an item of a kind, or with a field, that this program does not know is handed on whole.
+//! The client reads of an item its number, which says where a page that it cut goes on, and who acted in it, which says whom of the server's end such a page still names; and of the end what the end says. It keeps each as the server wrote it, so an item of a kind, or with a field, that this program does not know is handed on whole.
+
+use std::collections::BTreeSet;
 
 use serde::Deserialize;
 use serde_json::{Map, Value};
-use wire::board::{CardId, Seq};
+use wire::board::{CardId, NamedActor, Seq};
 use wire::log::{FeedEnd, FeedPage, FeedWhy};
 use wire::{Envelope, Open};
 
@@ -15,7 +17,7 @@ use crate::client::{Client, Read};
 impl Client<'_> {
     /// Returns a page of the feed as the caller may read it, `limit` items at the most: the lines after `after`, or from the log's first where it is absent, of `card` alone where it is given.
     ///
-    /// Where the server gives more items than `limit` before its end, the page holds the first `limit` of them, and its end is the client's own: for `limit`, after the last item that it holds. Where the server's end comes first, the page has that end, as it came, whatever its reason.
+    /// Where the server gives more items than `limit` before its end, the page holds the first `limit` of them, and its end is the client's own: for `limit`, after the last item that it holds, and with whom the server's end names of those who acted in these items. Where the server's end comes first, the page has that end, as it came, whatever its reason.
     ///
     /// # Errors
     ///
@@ -55,8 +57,9 @@ enum Line {
 /// Returns the page that the lines of `body` make, `limit` items at the most; none where they break off, or one does not read, before the page's end and before `limit` items.
 fn page(body: &[u8], limit: usize) -> Option<FeedPage<Read<Seq>, Read<FeedEnd>>> {
     let mut items = Vec::new();
-    for line in body.split(|byte| *byte == b'\n') {
-        match read(line) {
+    let mut lines = body.split(|byte| *byte == b'\n').map(read);
+    for line in lines.by_ref() {
+        match line {
             Some(Line::Item(item)) if items.len() < limit => items.push(item),
             Some(Line::End(end)) => return Some(FeedPage { items, end }),
             Some(Line::Newer) => {}
@@ -69,10 +72,27 @@ fn page(body: &[u8], limit: usize) -> Option<FeedPage<Read<Seq>, Read<FeedEnd>>>
     let value = FeedEnd {
         why: Open::Known(FeedWhy::Limit),
         after: items.last().map(|item| item.value),
+        people: named(lines, &items),
     };
     let written = serde_json::to_value(&value).ok()?;
     let end = Read { value, written };
     Some(FeedPage { items, end })
+}
+
+/// Returns whom the server's end, one of the `lines` past a page's limit, names of those who acted in `items`; nobody where the lines break off before it.
+fn named(mut lines: impl Iterator<Item = Option<Line>>, items: &[Read<Seq>]) -> Vec<NamedActor> {
+    let acted: BTreeSet<&str> = items
+        .iter()
+        .filter_map(|item| item.written.get("actor")?.as_str())
+        .collect();
+    let end = lines.find_map(|line| match line {
+        Some(Line::End(end)) => Some(end.value),
+        Some(Line::Item(_) | Line::Newer) | None => None,
+    });
+    end.into_iter()
+        .flat_map(|end| end.people)
+        .filter(|person| acted.contains(person.actor.to_string().as_str()))
+        .collect()
 }
 
 /// Returns what `line` holds, one object of one field named for its case; none where it is no such object, or its item gives no number or its end no reason.
