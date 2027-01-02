@@ -180,12 +180,17 @@ fn detail(card: &Card, judging: &Judging) -> Detail {
     // told, and nothing is told since it was settled.
     let open = open.into_iter().filter(|ask| !ask.holds_a_comment());
     let held = Open::Known(AskKind::Held);
-    let settled = settled.into_iter().filter(|ask| ask.put.kind != held);
+    let settled: Vec<_> = (settled.into_iter())
+        .filter(|ask| ask.put.kind != held)
+        .collect();
+    let acceptance = Open::Known(AskKind::Acceptance);
+    let for_a_yes = settled.iter().filter(|ask| ask.put.kind == acceptance);
     let barring =
         in_effect(card.tags.values(), &judging.tags).find(|(_, declared)| bars_the_yes(declared));
     Detail {
         asks: open.map(|ask| (ask.put.ask, ask.put.to.clone())).collect(),
-        settled: settled.map(|ask| ask.put.ask).collect(),
+        asked_for_a_yes: for_a_yes.map(|ask| ask.put.ask).collect(),
+        settled: settled.iter().map(|ask| ask.put.ask).collect(),
         barred_by: barring.map(|(tag, _)| tag.clone()),
         bars: barring_the_yes(&judging.tags),
         holds: turns_stopped_by(&judging.tags),

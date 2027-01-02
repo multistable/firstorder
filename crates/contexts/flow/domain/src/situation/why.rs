@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Why a card waits: its state (of a card), its station (of a card), what in the policy decides it, and since when. It is told from the card's judgement, by the functions that the engine asks, on what the engine would read at the same moment, so that no second rule says what the engine does next.
 
+mod gate;
 mod since;
 
 use std::slice;
@@ -13,8 +14,8 @@ use wire::{Open, Time};
 
 use super::marks::Marked;
 use super::{
-    AfterSignoff, AgentState, AskedOf, CardState, Decided, Detail, Gate, HandedOnFor, Logged,
-    PoolHeard, Reason, Situation, Unlogged,
+    AfterSignoff, AgentState, AskedOf, CardState, Detail, Gate, HandedOnFor, Logged, PoolHeard,
+    Reason, Situation, Unlogged,
 };
 use crate::attempt::{Attempt, KeptAttempt};
 use crate::begin::untold;
@@ -351,35 +352,6 @@ impl<'a> Known<'a> {
             ) => Ok((CardState::NothingNew, since)),
             Open::Unknown(_) => Err(Unsaid::Newer),
         }
-    }
-
-    /// Returns the state (of a card) of one that stands short of the gate and has nothing new, and since when: that it waits for its yes, since it entered its column, or that a tag says that nobody gives it one; or, where it has its yes, as one that was opened again or moved back keeps it, that it does. Where a tag says then that nobody accepts it, or its type asks no yes, nothing new has come to it, and no more is told.
-    fn at_the_gate(&self, since: Since) -> (CardState, Since) {
-        let barred_by = self.detail.barred_by.as_ref();
-        let (state, what) = match (self.situation.gate, self.situation.decided, barred_by) {
-            (Gate::Ungated, Decided::Awaited | Decided::Yes | Decided::No, _) => {
-                return (CardState::NothingNew, since);
-            }
-            (Gate::Gated | Gate::Untyped, Decided::Awaited | Decided::No, None) => {
-                return (CardState::AwaitsYes, self.entered().into());
-            }
-            (Gate::Gated | Gate::Untyped, Decided::Awaited | Decided::No, Some(tag)) => (
-                CardState::NobodyAccepts(tag.clone()),
-                Marked::Tagged(tag.clone()),
-            ),
-            (Gate::Gated | Gate::Untyped, Decided::Yes, Some(tag)) => {
-                (CardState::NothingNew, Marked::Tagged(tag.clone()))
-            }
-            (Gate::Gated | Gate::Untyped, Decided::Yes, None) => {
-                (CardState::HasItsYes, Marked::Accepted)
-            }
-        };
-        // Of several tags that say that nobody accepts the card, the first by its id is told, so
-        // that one before it kept this from being told until it was taken off.
-        let bars = self.detail.bars.iter();
-        let before = bars.filter(|bar| barred_by.is_none_or(|tag| *bar < tag));
-        let needs = before.cloned().map(Marked::Untagged).chain([what]);
-        (state, self.in_its_column(needs, &Place::Settled))
     }
 
     /// Returns what the card was handed on for, where it was, since its last turn ended.

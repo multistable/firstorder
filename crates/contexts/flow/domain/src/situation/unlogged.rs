@@ -50,6 +50,8 @@ pub struct Detail {
     pub asks: Vec<(AskId, Open<Addressee>)>,
     /// Its asks that are settled and that an agent waited for.
     pub settled: Vec<AskId>,
+    /// Those of its settled asks that asked for a yes. A yes settles such an ask with no line (of the log) of the ask's own.
+    pub asked_for_a_yes: Vec<AskId>,
     /// The first of its tags in effect that says that nobody accepts it.
     pub barred_by: Option<TagId>,
     /// The tags of the policy that say that nobody accepts a card that carries one, whether or not it does.

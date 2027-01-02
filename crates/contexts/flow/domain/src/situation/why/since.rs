@@ -109,14 +109,18 @@ impl Known<'_> {
             .fold(needs, Ord::max)
     }
 
-    /// Returns the lines (of the log) that end a state (of a card), each with the place of the state that it ends. What stands at [`Place::Due`] and after an ask has none of its own here: it ends by a turn, whose end is the last of it, or by a move, which each state that the column lets be told needs.
+    /// Returns the lines (of the log) that end a state (of a card), each with the place of the state that it ends. An ask ends by its own line, or, where it has none, by the yes that it asked for; one that another act settled with no line of the ask's own ends by none that is read. What stands at [`Place::Due`] and after an ask has none of its own here: it ends by a turn, whose end is the last of it; by a move, which each state that the column lets be told needs, and a turn that the column lets be owed too; or by a yes or a tag that bars one, which what is told by the card's yes needs.
     fn ended(&self) -> Vec<(Place, Marked)> {
         let holds = self.detail.holds.iter();
         let untagged = holds.map(|tag| (Place::of(tag), Marked::Untagged(tag.clone())));
         // An ask that the card was not told to wait for, since no line put it, ends nothing.
         let settled = self.detail.settled.iter().filter_map(|ask| {
             let put = self.logged.marks.last(&Marked::Asked(*ask))?;
-            Some((Place::Ask(put), Marked::AskSettled(*ask)))
+            let own = Marked::AskSettled(*ask);
+            let by_a_yes =
+                self.detail.asked_for_a_yes.contains(ask) && self.logged.marks.last(&own).is_none();
+            let by = if by_a_yes { Marked::Accepted } else { own };
+            Some((Place::Ask(put), by))
         });
         [
             (Place::First, Marked::Reopened),
@@ -194,18 +198,19 @@ impl Known<'_> {
         }
     }
 
-    /// Returns the first line (of the log) of news that the card's session has not read, else the end of its last turn.
+    /// Returns since when the card's news owes it a turn, or gathers: since the first line (of the log) of news that its session has not read, or, of a turn that a stop ended and that is owed again, since the end of its last turn, which no news after it moves; and no earlier than the card entered the column that lets it be owed.
     fn news(&self) -> Mark {
-        unread(&self.logged.run, self.situation).map_or_else(
+        let unread = unread(&self.logged.run, self.situation).map_or_else(
             || self.logged.marks.since(&[Marked::TurnEnded]),
             |wake| Mark {
                 seq: wake.seq,
                 at: wake.at,
             },
-        )
+        );
+        self.entered().max(unread)
     }
 
-    /// Returns the line (of the log) that owes the card the turn `begin`: the no, the move, the opening again, the consult or its going unanswered that calls for it, or the first news that its session has not read. A build is owed by no line before the card's yes, which is given where the card stands and moves it nowhere; an investigation waits for none.
+    /// Returns the line (of the log) that owes the card the turn `begin`: the no or the consult that calls for it, whatever column the card stands in; or the later of its entry into its column, which lets any other turn be owed, and of the consult's going unanswered, or of its news, as [`news`](Self::news) says. A build is owed by no line before the card's yes, which is given where the card stands and moves it nowhere; an investigation waits for none.
     fn owed_by(&self, begin: &Begin) -> Mark {
         let marks = &self.logged.marks;
         let yes = match begin.kind {
@@ -214,10 +219,9 @@ impl Known<'_> {
         };
         let called = match begin.occasion {
             Occasion::Declined => marks.since(&[Marked::Declined]),
-            Occasion::First => marks.since(&[Marked::Moved]),
-            Occasion::Reopened => marks.since(&[Marked::Reopened]),
             Occasion::Consulted => marks.since(&[Marked::Consulted]),
-            Occasion::Unanswered => marks.since(&[Marked::Unanswered]),
+            Occasion::First | Occasion::Reopened => self.entered(),
+            Occasion::Unanswered => self.entered().max(marks.since(&[Marked::Unanswered])),
             Occasion::News => self.news(),
         };
         yes.map_or(called, |yes| called.max(yes))

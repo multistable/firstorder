@@ -55,7 +55,7 @@ pub(crate) enum Said<'a> {
     Untagged(&'a TagId),
     /// This ask was put on the card: the marks alone keep it, since the board says which asks are open.
     Asked(&'a AskId),
-    /// This ask of the card was answered or withdrawn: the marks alone keep it, as they keep its putting. One that the act which it asks for settled, as a yes or a sign-off, has no such line.
+    /// This ask of the card was answered or withdrawn: the marks alone keep it, as they keep its putting. One that the act which it asks for settled, as a yes or a sign-off, has no such line: a yes is counted as the end of the ask for it, and a sign-off is said by no line that is read.
     AskSettled(&'a AskId),
     /// A build of the card asked an investigation a question: the marks alone keep it, since the board says which consult stands.
     Consulted,
