@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE attempts\n            SET spend = $6,\n                started_at = coalesce(started_at, report.at),\n                heard_at = report.at,\n                (reported_at, doing, doing_at) = (\n                    SELECT CASE WHEN heard THEN report.at ELSE reported_at END,\n                        CASE WHEN heard THEN coalesce($5, doing) ELSE doing END,\n                        CASE WHEN heard AND $5::text IS NOT NULL AND $5 IS DISTINCT FROM doing\n                            THEN report.at ELSE doing_at END\n                    FROM (\n                        SELECT lapsed_at IS NULL AND (stopped_at IS NULL OR started_at <= stopped_at) AS heard\n                    ) AS counted\n                )\n            FROM (\n                SELECT timestamptz 'epoch' + $7::bigint * interval '1 second' + $8::bigint * interval '1 microsecond' AS at\n            ) AS report\n            WHERE org = $1 AND card = $2 AND turn = $3 AND attempt = $4 AND runner IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Int8",
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "32e7f95f8f5a947b77fdb65d718b0878cac4e9a6e80676952acce3eb79548132"
+}

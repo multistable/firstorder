@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The turn hosts' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the callers' database role, as which a turn host's request is judged; and to what only Postgres shows: the columns that a report keeps, the migration that grants the write of when an attempt last reported, and the rows that do not read.
+//! The turn hosts' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the callers' database role, as which a turn host's request is judged; and to what only Postgres shows: the columns that a report keeps, what is told of an attempt that reported to the release before, the migration that grants the write of when an attempt last reported, and the rows that do not read.
 
 use std::num::NonZeroU32;
 
 use firstorder_flow_infrastructure::{HISTORY, migrate};
+use flow_domain::{KeptDoing, Reported};
 use flow_ports::suite::{self, ORGANISATION, Stores, at, card};
-use flow_ports::{Failure, TurnHosts};
+use flow_ports::{Failure, Readers, TurnHosts};
 use pg::{Failure as Postgres, TestDatabase, Unmigrated};
 use wire::flow::{AttemptNumber, AttemptRef, Doing, ReportCall, Spend, TurnNumber, UsdMicros};
 
@@ -322,6 +323,65 @@ async fn an_attempts_row_says_what_its_reports_said() {
             "02.000000 | 12 | 05.000000 | 05.000000 | 03.000007 | Reading the order.",
         ]
     );
+}
+
+/// An attempt that reported to the release before this one, and was then stopped, is told as heard by its next report, since its row keeps when it reported first, though not when it last did; and one that was stopped before its first report is not.
+///
+/// Scenario: as the migrations' database role, the claimed attempts of the cards 1, 2 and 3 are made by hand as that release leaves one that reported at 3 s that it reads the order: with the time of its first report, and none of its last. The first is stopped at 4 s, the second at 3 s, and the third at 2 s. Each then reports once more, at 5 s, that it runs the tests, and what is unlogged of its card is read.
+///
+/// Expected behavior:
+/// - the first and the second are told as having reported at 5 s, and as running the tests since then;
+/// - nothing is told as reported of the third.
+#[tokio::test]
+async fn an_attempt_that_reported_to_the_release_before_and_was_then_stopped_is_told_as_heard() {
+    let empty = Empty::create().await.unwrap();
+    empty
+        .kept(
+            "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, runner, heard_at, spend, started_at, doing_at, doing)
+            SELECT 'acme', ('00000000-0000-0000-0000-00000000000' || card)::uuid, 1, 1, 'build', 'main', '{}', now(), 'one', now(), 0, first, first, 'Reading the order.'
+            FROM generate_series(1, 3) AS card, (SELECT timestamptz '2026-12-20 10:00:03+00' AS first) AS reported",
+        )
+        .await
+        .unwrap();
+    let acme = ORGANISATION.parse().unwrap();
+    let hosts = empty.hosts_of(&acme);
+    let says = Doing::try_from("Running the tests.".to_owned()).unwrap();
+    let report = ReportCall {
+        doing: Some(says.clone()),
+        spend: Spend {
+            usd_micros: UsdMicros::new(5).unwrap(),
+        },
+    };
+
+    let mut told = Vec::new();
+    for (number, stopped) in [(1, at(4, 0)), (2, at(3, 0)), (3, at(2, 0))] {
+        let attempt = AttemptRef {
+            card: card(number),
+            turn: TurnNumber::FIRST,
+            attempt: AttemptNumber::FIRST,
+        };
+        let unit = empty.begin_for_a_host(&acme).await;
+        let (unit, _) = hosts.lock_attempt(unit, attempt).await.unwrap();
+        let unit = hosts.mark_stopped(unit, attempt, stopped).await;
+        empty.finish(unit.unwrap()).await;
+        let unit = empty.begin_for_a_host(&acme).await;
+        let (unit, _) = hosts.lock_attempt(unit, attempt).await.unwrap();
+        let unit = hosts.keep_report(unit, attempt, &report, at(5, 0)).await;
+        empty.finish(unit.unwrap()).await;
+        let unit = empty.begin_for_a_host(&acme).await;
+        let read = empty.readers_of(&acme).unlogged(unit, card(number)).await;
+        told.push(read.unwrap().1.reported);
+    }
+    empty.remove().await.unwrap();
+
+    let heard = Some(Reported {
+        at: at(5, 0),
+        doing: Some(KeptDoing {
+            says,
+            since: at(5, 0),
+        }),
+    });
+    assert_eq!(told, [heard.clone(), heard, None]);
 }
 
 /// An attempt whose row holds a spend that is no amount is `Corrupt`, as it is shared and as it is locked alone.
