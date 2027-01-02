@@ -4,7 +4,7 @@
 // comment's box, which says the reason in the place of its help.
 import { expect, test, vi } from "vitest";
 
-import { Button, MenuAct, Off } from "../src/action/index.ts";
+import { ActLine, Button, MenuAct, Off } from "../src/action/index.ts";
 import { CommentBox } from "../src/comment/index.ts";
 import { boards, changed, onPage, parts, press, pressed, wired } from "./helpers/page.ts";
 import { drawn, signed } from "./helpers/signed.ts";
@@ -65,6 +65,42 @@ test("acts that are off in one line have a row of their own", () => {
   );
 
   expect(boards("k-off")).toEqual(expect.arrayContaining(parts([head])));
+});
+
+/**
+ * The acts of a head stand in one line, and each stays in its element while they are off for a time.
+ *
+ * Scenario: a head's two acts are drawn with More after them: as they can be taken, and with what keeps them waiting.
+ *
+ * Expected behavior:
+ * - the first is what a signed board draws;
+ * - the second is the first but for the class and the style of the one element that holds the three, and the reason,
+ *   which comes after them in it.
+ */
+test("the acts of a head stay in their element while they are off for a time", () => {
+  const why = "Another act is on its way.";
+  const [ready, meanwhile] = [undefined, why].map((one) => (
+    <ActLine key={String(one)} many={3} why={one}>
+      {["Pause", "Take over"].map((word) => (
+        <Button key={word} look="quiet" size="small" onPress={press}>
+          {word}
+        </Button>
+      ))}
+      <Button look="quiet" size="small" menu="shut" onPress={press}>
+        More
+      </Button>
+    </ActLine>
+  ));
+  const columns = "grid-template-columns:repeat(3, max-content)";
+  const over = `flex:none;display:grid;${columns};gap:var(--space-8) var(--space-12)`;
+  const reason = `<span class="k-off-why" style="grid-column:1 / -1;contain:inline-size">${why}</span>`;
+
+  expect(boards("row")).toEqual(expect.arrayContaining(parts([ready])));
+  expect(drawn(meanwhile)).toBe(
+    drawn(ready)
+      .replace('class="row" style="flex:none;flex-wrap:nowrap"', `class="k-off" style="${over}"`)
+      .replace("</button></div>", `</button>${reason}</div>`),
+  );
 });
 
 /**

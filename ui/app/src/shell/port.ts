@@ -57,6 +57,8 @@ export interface Option {
 export interface Off {
   readonly cause: string;
   readonly act: string;
+  /** Said of a cause that goes by itself, as another act that is on its way. */
+  readonly passes?: true;
 }
 
 /** An answer as a page draws it, or another act: the word on its press, its look and what the press does. The recommended answer is drawn as the person's own. */

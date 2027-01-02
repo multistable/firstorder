@@ -1,24 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // The acts at the head of a piece's page: a button each at a desk, and the menu that More opens, which on
 // a phone holds them all.
-import { Button, Floats, LinkPress, Menu, MenuAct } from "firstorder-kit/action";
-import type { CSSProperties, ReactElement, ReactNode } from "react";
+import { ActLine, Button, Floats, LinkPress, Menu, MenuAct, Off } from "firstorder-kit/action";
+import type { ReactElement, ReactNode } from "react";
 
 import {
-  areOff,
+  asButtons,
   because,
-  Buttons,
   heldUp,
+  meanwhile,
   Presses,
   takes,
   turns,
+  unheldAll,
+  withReasons,
 } from "../../../shell/holding.tsx";
 import type { Answer, Done } from "../../../shell/port.ts";
 import { BUTTONS, type Drawn, where } from "../drawn.ts";
 import { unheld } from "../words.ts";
-
-/** The acts, which give no room to a long title. */
-const WHOLE: CSSProperties = { flex: "none", flexWrap: "nowrap" };
 
 /** The acts that say who works on a piece and whether anybody does, in their order, each with its word. */
 const STEERS = [
@@ -123,26 +122,35 @@ function buttonsOf(drawn: Drawn): readonly Answer[] {
   return [...(drawn.width === "desk" ? actsOf(drawn) : []), ...reopens(drawn)];
 }
 
-/** The acts of the head, or the mark of one while it is sending; nothing where it offers none. Where its buttons are all off for one cause they are one part, with the reason of them all, that holds More too. */
+/**
+ * The acts of the head, or the mark of one while it is sending; nothing where it offers none. Each press is one element
+ * while an act goes out elsewhere on the page and as it ends, so that More is there to be given the focus back. Where
+ * the reader may take none of its buttons they are one part with their reason and More, as the signed board has them,
+ * which holds them one element deeper: they are others then than where the reader may take one.
+ */
 export function HeadActs(drawn: Drawn): ReactNode {
   const { width, holding } = drawn;
   const buttons = buttonsOf(drawn);
   const under = offered(drawn);
-  if (buttons.length + under.length === 0) {
-    return null;
+  const size = BUTTONS[width];
+  const more =
+    under.length === 0 ? [] : [<More key="More" acts={under} width={width} holding={holding} />];
+  const isSending = holding.sending.has("head");
+  const unheldWhy = unheldAll(buttons);
+  if (unheldWhy !== undefined && !isSending) {
+    return (
+      <Off why={unheldWhy} across>
+        {asButtons(buttons, { size })}
+        {more}
+      </Off>
+    );
   }
-  const acts = (
-    <Presses at="head" sending={holding.sending}>
-      <Buttons acts={buttons} size={BUTTONS[width]} across>
-        {under.length === 0 ? null : <More acts={under} width={width} holding={holding} />}
-      </Buttons>
-    </Presses>
-  );
-  return areOff(buttons) && !holding.sending.has("head") ? (
-    acts
-  ) : (
-    <div className="row" style={WHOLE}>
-      {acts}
-    </div>
+  const line = [...withReasons(buttons, { size, across: true }), ...more];
+  return line.length === 0 ? null : (
+    <ActLine many={line.length} why={isSending ? undefined : meanwhile(buttons)}>
+      <Presses at="head" sending={holding.sending}>
+        {line}
+      </Presses>
+    </ActLine>
   );
 }

@@ -7,7 +7,14 @@ import type { KnownClass } from "firstorder/contracts/refusal";
 import { Button, Off as WhyOff, Sent, type Size } from "firstorder-kit/action";
 import { Refusal, type RefusalDrawn } from "firstorder-kit/refusal";
 import { takenUp } from "firstorder-kit/text";
-import { type ChangeEventHandler, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ChangeEventHandler,
+  type ReactElement,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import type { Answer, Done, FramePort, Off } from "./port.ts";
 
@@ -273,48 +280,63 @@ function together(acts: readonly Answer[]): readonly (readonly Answer[])[] {
   return all;
 }
 
-/** Returns whether acts are all off for one cause, so that they are one part of the page with the reason of them all. */
-export function areOff(acts: readonly Answer[]): boolean {
-  return acts[0]?.off !== undefined && together(acts).length === 1;
+/** Returns why the reader may take none of these acts, where that is one cause, and one that does not go by itself: they are then one part of the page, with the reason of them all. */
+export function unheldAll(acts: readonly Answer[]): string | undefined {
+  const offs = acts.map(({ off }) => off);
+  const isOne = offs.every((off) => off?.cause === offs[0]?.cause && off?.passes !== true);
+  return isOne ? because(...offs) : undefined;
 }
 
-/** Acts that stand together, each a button, in the order given, and after them what is none of them, as More. One that the reader may not take is off, in its place, and those side by side that are off for one cause have one reason beneath them: in a head, where they stand `across`, it wraps there and moves none of them, nor what stands after them. */
+/** Returns why some of these acts cannot be taken now, for a cause that goes by itself; nothing where none has one. */
+export function meanwhile(acts: readonly Answer[]): string | undefined {
+  return because(...acts.map(({ off }) => (off?.passes === true ? off : undefined)));
+}
+
+/** How acts are drawn that stand together: each as large; `out` while the server is out of reach; and `across`, in the line of a head, which says itself why they are off for a time. */
+interface Together {
+  readonly size: Size;
+  readonly out?: boolean;
+  readonly across?: boolean;
+}
+
+/** Returns acts as buttons, in the order given, each by its word, and off in its place where the reader may not take it. */
+export function asButtons(
+  acts: readonly Answer[],
+  { size, out = false }: Together,
+): readonly ReactElement[] {
+  return acts.map(({ word, look, press, off }) => (
+    <Button key={word} look={look} size={size} out={out} off={off !== undefined} onPress={press}>
+      {word}
+    </Button>
+  ));
+}
+
+/**
+ * Returns acts that stand together as a page draws them, in the order given: a button each, and beneath those side by
+ * side that are off for one cause the one reason of them all. They are one list, so that an act which can be taken is
+ * the same element whichever of the others comes to be off, and keeps the focus.
+ */
+export function withReasons(acts: readonly Answer[], how: Together): readonly ReactElement[] {
+  const { across = false } = how;
+  return together(acts).flatMap((beside) => {
+    const why = because(...beside.map(({ off }) => (across && off?.passes ? undefined : off)));
+    const buttons = asButtons(beside, how);
+    return why === undefined
+      ? buttons
+      : [
+          <WhyOff key={beside[0]?.word} why={why} across={across}>
+            {buttons}
+          </WhyOff>,
+        ];
+  });
+}
+
+/** Acts that stand together, each a button, with the reasons of those that the reader may not take. */
 export function Buttons({
   acts,
-  size,
-  across = false,
-  out = false,
-  children,
-}: {
-  readonly acts: readonly Answer[];
-  readonly size: Size;
-  readonly across?: boolean;
-  readonly out?: boolean;
-  readonly children?: ReactNode;
-}): ReactNode {
-  const last = acts.at(-1);
-  const all = together(acts).map((beside) => {
-    const why = because(...beside.map(({ off }) => off));
-    const buttons = beside.map(({ word, look, press }) => (
-      <Button key={word} look={look} size={size} out={out} off={why !== undefined} onPress={press}>
-        {word}
-      </Button>
-    ));
-    return why === undefined ? (
-      buttons
-    ) : (
-      <WhyOff key={beside[0]?.word} why={why} across={across}>
-        {buttons}
-        {beside.at(-1) === last ? children : null}
-      </WhyOff>
-    );
-  });
-  return (
-    <>
-      {all}
-      {last?.off === undefined ? children : null}
-    </>
-  );
+  ...how
+}: Omit<Together, "across"> & { readonly acts: readonly Answer[] }): ReactNode {
+  return withReasons(acts, how);
 }
 
 /** Returns what refused the act that was taken at a place, where it was refused. */
@@ -358,7 +380,11 @@ export function heldUp(
   card?: string,
 ): Off | undefined {
   return [...sending.values()].some(({ of }) => of === card)
-    ? { cause: "Another act on this piece is on its way. Once it has ended you can", act }
+    ? {
+        cause: "Another act on this piece is on its way. Once it has ended you can",
+        act,
+        passes: true,
+      }
     : undefined;
 }
 

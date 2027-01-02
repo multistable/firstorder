@@ -98,6 +98,52 @@ export function Off({
   );
 }
 
+/** How the acts of a head stand in one line, which gives no room to a long title. */
+const IN_LINE: CSSProperties = { flex: "none", flexWrap: "nowrap" };
+
+/** How as many acts stand over their reason: as far from each other as in their line. */
+function over(many: number): CSSProperties {
+  return {
+    flex: "none",
+    display: "grid",
+    gridTemplateColumns: `repeat(${String(many)}, max-content)`,
+    gap: "var(--space-8) var(--space-12)",
+  };
+}
+
+/** How the reason stands under them all, which asks for no room of its own here either. */
+const UNDER: CSSProperties = { gridColumn: "1 / -1", contain: "inline-size" };
+
+/**
+ * The acts of a head, in one line. It holds as `many` elements as it says: each `Button`, and what opens a menu. While
+ * acts of it are off for a time alone, as another is on its way, it says `why` beneath them, and looks as `Off` does
+ * that stands `across`. But each act stays in the element where it stands at any other time, and is the same element
+ * itself: one that has the focus keeps it, and one that opened a step is there to be given it back.
+ */
+export function ActLine({
+  many,
+  why,
+  children,
+}: {
+  readonly many: number;
+  readonly why: string | undefined;
+  readonly children: ReactNode;
+}): ReactElement {
+  return (
+    <div
+      className={why === undefined ? "row" : "k-off"}
+      style={why === undefined ? IN_LINE : over(many)}
+    >
+      {children}
+      {why === undefined ? null : (
+        <span className="k-off-why" style={UNDER}>
+          {why}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** A link drawn as the filled button: a page's one act, which is taken on the page that it leads to. */
 export function ButtonLink({
   href,

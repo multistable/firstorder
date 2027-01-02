@@ -5,7 +5,7 @@ import type { ReactElement } from "react";
 
 import { Body } from "../../src/pages/piece/body.tsx";
 import { type ActPlace, AT_FIRST, type Held, waits } from "../../src/pages/piece/drawn.ts";
-import type { PiecePort } from "../../src/pages/piece/port.ts";
+import type { Acts, PiecePort } from "../../src/pages/piece/port.ts";
 import { Frame } from "../../src/shell/frame.tsx";
 import { type Holding, useHolding } from "../../src/shell/holding.tsx";
 import { type Running, running } from "./hook.ts";
@@ -17,6 +17,12 @@ export function still(
   last: Last<ActPlace> = {},
 ): Holding<Held, ActPlace> {
   return unchanged({ ...AT_FIRST, ...held }, last);
+}
+
+/** Returns a port whose reader may not take these acts. */
+export function without(port: PiecePort, ...acts: readonly (keyof Acts)[]): PiecePort {
+  const off = Object.fromEntries(acts.map((act) => [act, false]));
+  return { ...port, may: { role: "member", holds: { ...port.may.holds, ...off } } };
 }
 
 /** Returns the page in its frame, in the light theme where none is given. */

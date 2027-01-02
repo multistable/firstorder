@@ -384,12 +384,12 @@ async function head(page: Page): Promise<{ boxes: number[][]; why: unknown[] }> 
       .map((box) => [box.left, box.top, box.width].map((one) => Math.round(one)));
     const why = [...(top?.querySelectorAll(".k-off") ?? [])].map((off) => {
       const says = off.querySelector(".k-off-why");
-      const [acts, reason] = [off.querySelector(".row"), says].map((one) =>
-        one?.getBoundingClientRect(),
-      );
-      const beneath = (reason?.top ?? 0) >= (acts?.bottom ?? Infinity);
-      const within = (reason?.width ?? Infinity) <= (acts?.width ?? 0) + 1;
-      return [says?.textContent, beneath, within];
+      const reason = says?.getBoundingClientRect();
+      const acts = [...off.querySelectorAll("button")].map((one) => one.getBoundingClientRect());
+      const wide =
+        Math.max(...acts.map(({ right }) => right)) - Math.min(...acts.map(({ left }) => left));
+      const beneath = (reason?.top ?? 0) >= Math.max(...acts.map(({ bottom }) => bottom));
+      return [says?.textContent, beneath, (reason?.width ?? Infinity) <= wide + 1];
     });
     return { boxes, why };
   });
@@ -429,6 +429,39 @@ test.for([
 
   expect(stood[1]).toEqual({ ...stood[0], why });
   expect(stood[0]?.wrong).toEqual([]);
+});
+
+/**
+ * The head keeps its line, and More the focus, while another act is on its way.
+ *
+ * Scenario: Close is taken in its second step, and its reader goes to More before the server answers.
+ *
+ * Expected behavior:
+ * - until then the title and each press stand where they stood, over one reason of the two acts that are off;
+ * - the focus is on More, and is there still once the piece is closed.
+ */
+test("the head keeps its line and the focus while another act is on its way", async () => {
+  const { page, wrong } = await drawn();
+  const answers = Promise.withResolvers<void>();
+  await page.route("**/close", (route) => answers.promise.then(() => route.fallback()));
+  const more = page.getByRole("button", { name: "More", exact: true });
+  const before = await head(page);
+  await more.press("Enter");
+  await page.getByRole("menuitem", { name: "Close" }).press("Enter");
+  const step = page.getByRole("group", { name: "Close" });
+  await step.getByRole("button", { name: "Close" }).press("Enter");
+  await more.focus();
+  const meanwhile = await head(page);
+  answers.resolve();
+  await step.waitFor({ state: "detached" });
+  const stands = await focus(page);
+  await page.context().close();
+
+  const why =
+    "Another act on this piece is on its way. Once it has ended you can pause or take over.";
+  expect(meanwhile).toEqual({ ...before, why: [[why, true, true]] });
+  expect(stands).toBe("More, 0");
+  expect(wrong).toEqual([]);
 });
 
 /** The least room over and under the words of each act of an open menu, in pixels, within the act. */

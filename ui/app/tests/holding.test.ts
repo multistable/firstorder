@@ -374,7 +374,7 @@ test("what became of an act is told where its place is gone", async () => {
  *
  * Expected behavior:
  * - while the words alone are on their way every act on the card can be taken;
- * - then an act on it cannot, for a cause that names what is on its way, and by its own word.
+ * - then an act on it cannot, for a cause that names what is on its way and goes by itself, and by its own word.
  */
 test("an act is held up by another on its card, and not by words", async () => {
   const { now, take } = await opened();
@@ -385,7 +385,11 @@ test("an act is held up by another on its card, and not by words", async () => {
 
   expect(held).toEqual([
     undefined,
-    { cause: "Another act on this piece is on its way. Once it has ended you can", act: "pause" },
+    {
+      cause: "Another act on this piece is on its way. Once it has ended you can",
+      act: "pause",
+      passes: true,
+    },
   ]);
 });
 

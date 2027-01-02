@@ -12,10 +12,10 @@ import {
   takenOver,
   waiting,
 } from "../../src/pages/piece/invented.ts";
-import type { Acts, PiecePort } from "../../src/pages/piece/port.ts";
+import type { PiecePort } from "../../src/pages/piece/port.ts";
 import { ask, CARD, CREATED, line, PEOPLE } from "../helpers/card.ts";
 import { partsAs, wordsOf } from "../helpers/markup.ts";
-import { still } from "../helpers/piece.tsx";
+import { still, without } from "../helpers/piece.tsx";
 import { pressesOf } from "../helpers/presses.ts";
 import { read } from "../helpers/read.ts";
 
@@ -25,12 +25,6 @@ afterEach(() => {
 
 /** Whether a line of a part is a word of it, but for More, which is no act and stands beside those that are off. */
 const SAYS = /^"(?!More"$)/u;
-
-/** Returns a port whose reader's role does not hold some acts. */
-function without(port: PiecePort, ...acts: readonly (keyof Acts)[]): PiecePort {
-  const off = Object.fromEntries(acts.map((act) => [act, false]));
-  return { ...port, may: { role: "member", holds: { ...port.may.holds, ...off } } };
-}
 
 /** Each act, on a piece that offers it, at a width and with what is open: the presses of the act, and what the page calls it. */
 const ACTS = [
@@ -119,6 +113,24 @@ test("acts that are off for one cause say it once", () => {
     ["Pause", `${cause} pause.`],
     ["Take over", `${cause} take over.`],
   ]);
+});
+
+/**
+ * An act that is on its way says so until it ends, though its reader may take it no more by then.
+ *
+ * Scenario: a piece is paused from its head, and while that is on its way a reading says that its reader may neither
+ * pause nor take over.
+ *
+ * Expected behavior:
+ * - the mark of the pause stands in the head, and no act there that is off.
+ */
+test("an act that is on its way says so, though its reader may take it no more", () => {
+  const port = without(waiting, "pause", "takeOver");
+  const sending = { at: "head", act: "pause", of: undefined } as const;
+  const page = Body({ port, width: "desk", holding: still({}, { sending }) });
+
+  expect(partsAs(page, "k-sent")).toHaveLength(1);
+  expect(partsAs(page, "k-off")).toEqual([]);
 });
 
 /** Returns whether a comment's field and its Send are off, and the words of its box, of the box's lines. */
