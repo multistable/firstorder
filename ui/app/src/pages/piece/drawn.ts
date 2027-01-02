@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // What each part of a piece's page is drawn from: the port, the page's width and what the page holds.
-import { bringing, type Follows, type Width } from "firstorder-kit/text";
+import { bringing, type Follows, following, type Width } from "firstorder-kit/text";
 
 import type { Holding } from "../../shell/holding.tsx";
 import type { Answer } from "../../shell/port.ts";
@@ -10,9 +10,9 @@ import type { Acts, Asking, NoPiece, Piece, PiecePort } from "./port.ts";
 export { BUTTONS } from "../../shell/fit.ts";
 export { hiddenIn, namedIn, shownOf } from "../../shell/hidden.tsx";
 
-/** What the reader had the page bring in last, by a press or by the address that they opened, and what gives that the focus, once: a page that is read again by itself gives it to nothing. An ask comes `again` by the press that reads it again. */
+/** What the reader had the page bring in last, by a press or by the address that they opened, and what gives that the focus, once: a page that is read again by itself gives it to nothing. An ask comes `again` by the press that reads it again; and what stands `next` follows an answer that took its ask away. */
 interface Brought {
-  readonly what: "ask" | "again" | "brief" | "earlier";
+  readonly what: "ask" | "again" | "next" | "brief" | "earlier";
   readonly follows: Follows;
 }
 
@@ -52,6 +52,11 @@ export const AT_FIRST: Held = {
 /** Returns what the page is to hold as the reader has it bring in something, which then takes the focus. */
 export function brings(what: Brought["what"]): Pick<Held, "brought"> {
   return { brought: { what, follows: bringing() } };
+}
+
+/** Returns what the page is to hold once an act of an ask's is done: what stands next takes the focus, where the ask went with what had it. */
+export function leaves(): Pick<Held, "brought"> {
+  return { brought: { what: "next", follows: following() } };
 }
 
 /** Returns what the page holds as it is opened, at the ask that its address names, where it names one that waits. */

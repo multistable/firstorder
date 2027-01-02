@@ -30,6 +30,7 @@ import {
   type Drawn,
   focusOf,
   hiddenIn,
+  leaves,
   namedIn,
   where,
 } from "./drawn.ts";
@@ -92,7 +93,7 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
           where(acts.answer, (answer) => ({
             word: says,
             look: recommended ? "person" : "quiet",
-            press: takes(holding, at, { named: says, send: () => answer(option) }),
+            press: takes(holding, at, { named: says, send: () => answer(option), leaves }),
             off: unheld(port, "answer", "answer"),
           })),
         ),
@@ -109,7 +110,7 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
           ...where(acts.accept, (send) => ({
             word: "Accept",
             look: "person",
-            press: takes(holding, at, { named: "accept", send }),
+            press: takes(holding, at, { named: "accept", send, leaves }),
             off: unheld(port, "accept", "accept"),
           })),
           ...where(acts.askForChanges, (change) => ({
@@ -119,6 +120,7 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
               named: "ask for changes",
               send: () => change(words),
               spent: { words: "" },
+              leaves,
             }),
             off: unheld(port, "askForChanges", "ask for changes"),
           })),
@@ -144,11 +146,12 @@ function endOf({ at, answers, whose }: Waiting, { port, width, holding }: Drawn)
   );
 }
 
-/** What waits for the reader, where something does. Its words take the focus once, as the page is opened at it, and as its reader has it read again. Nothing else is done of an ask that an address names. */
+/** What waits for the reader, where something does. Its words take the focus once, as the page is opened at it, as its reader has it read again, and as it follows one that they answered. Nothing else is done of an ask that an address names. */
 export function Waits(drawn: Drawn): ReactNode {
   const { port, holding } = drawn;
   const waits = waiting(drawn);
-  const opened = port.piece.opened === undefined ? undefined : focusOf(holding.held, "ask");
+  const { held } = holding;
+  const opened = port.piece.opened === undefined ? undefined : focusOf(held, "ask");
   return waits === undefined ? null : (
     <Asks>
       <Ask
@@ -159,7 +162,7 @@ export function Waits(drawn: Drawn): ReactNode {
         also={waits.also}
         refused={refusedAt(holding, waits.at)}
         over={isOver(holding, waits.at, port)}
-        follows={focusOf(holding.held, "again") ?? opened}
+        follows={focusOf(held, "again") ?? focusOf(held, "next") ?? opened}
       >
         {endOf(waits, drawn)}
       </Ask>

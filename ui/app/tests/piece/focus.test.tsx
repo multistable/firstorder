@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// What takes the focus on a piece's page: what a press of its reader's opened, or the ask that its address names,
-// and each of them once; and that a press keeps the focus while what stands beside it comes to be off. What React
-// gives an element as it comes is given here by hand, and each time the page is drawn every element of it has just
-// come: the page as the built app draws it is held in a browser too.
+// What takes the focus on a piece's page: what a press of its reader's opened, the ask that its address names, or what
+// stands next once they answered one, and each of them once; and that a press keeps the focus while what stands beside
+// it comes to be off. What React gives an element as it comes is given here by hand, and each time the page is drawn
+// every element of it has just come: the page as the built app draws it is held in a browser too.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { Body } from "../../src/pages/piece/body.tsx";
 import { opening } from "../../src/pages/piece/drawn.ts";
 import { answered, brief, paused, question, waiting } from "../../src/pages/piece/invented.ts";
 import type { Piece, PiecePort } from "../../src/pages/piece/port.ts";
+import { does } from "../helpers/hook.ts";
 import { LATE, open, still, without } from "../helpers/piece.tsx";
 import { pathsOf, takenIn } from "../helpers/presses.ts";
 
@@ -137,6 +138,54 @@ test("an ask that is read again takes the focus once", async () => {
   taken.push(takenIn(now()));
 
   expect(taken.map((all) => all.map((one) => one.endsWith(ASKS)))).toEqual([[], [true], []]);
+});
+
+/** How the page of the brief ends its reason to say yes to it. */
+const WHY = "already carry a dark theme.";
+
+/** An answer that takes its ask away: its act and its press, the port that has it, the port that stands once it is written, and the words that are next there. */
+const LEAVES = [
+  ["an answer, and then the next ask", "answer", "By the day they settled", question, brief, WHY],
+  [
+    "a wish for changes, and then the next ask",
+    "askForChanges",
+    "Ask for changes",
+    brief,
+    question,
+    ASKS,
+  ],
+  ["a yes, and then where the piece stands", "accept", "Accept", brief, waiting, "Waiting"],
+] as const;
+
+/**
+ * What stands next once an answer took its ask away takes the focus, once.
+ *
+ * Scenario: the reader answers a question, wishes for changes to a brief, or accepts one. While that is on its way the
+ * page is given the port that has what it wrote, in which that ask is gone, and another has come, or none. Then the act
+ * is done, and the page is read once more.
+ *
+ * Expected behavior:
+ * - until the act is done nothing takes the focus;
+ * - then the words of the next ask do, or where nothing is asked those that say where the piece stands;
+ * - with the next port nothing does.
+ */
+test.for(LEAVES)("%s takes the focus", async ([, act, word, port, next, words]) => {
+  const { promise, resolve } = Promise.withResolvers<"done">();
+  const { now, give, takes } = await open({
+    ...port,
+    acts: { ...port.acts, [act]: () => promise },
+  });
+  await takes(word);
+  await give(next);
+  const taken = [takenIn(now())];
+  await does(() => {
+    resolve("done");
+  });
+  taken.push(takenIn(now()));
+  await give({ ...next });
+  taken.push(takenIn(now()));
+
+  expect(taken.map((all) => all.map((one) => one.endsWith(words)))).toEqual([[], [true], []]);
 });
 
 /**
