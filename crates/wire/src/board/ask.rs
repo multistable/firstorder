@@ -23,7 +23,7 @@ pub enum AskKind {
     Signoff,
     /// Whether what a person tried out does what they asked.
     Trial,
-    /// Whether to pass on an agent's words, a comment that is held for the card's engineer: its question is that comment's words, and its id the comment's id. The board alone puts one, with the comment, and no answer settles it: the engineer who does not pass the words on withdraws it, with a reason.
+    /// Whether to pass on an agent's words, a comment that is held for the card's engineer: its question is that comment's words, and its id the comment's id. The board alone puts one, with the comment, and no answer settles it: the first comment that passes the words on does, and so does its withdrawal, with the reason that they are not passed on.
     Held,
 }
 

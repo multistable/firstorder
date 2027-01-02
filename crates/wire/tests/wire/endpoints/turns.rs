@@ -81,7 +81,7 @@ fn the_contract_holds_the_read_of_a_turns_card_under_its_own_scheme() {
 }
 
 /// The commands that no kind of session declares, in the commands' order: a turn is always refused each.
-const NEVER_A_TURNS: [&str; 14] = [
+const NEVER_A_TURNS: [&str; 15] = [
     "edit",
     "accept",
     "decline",
@@ -91,6 +91,7 @@ const NEVER_A_TURNS: [&str; 14] = [
     "hand-back",
     "assign",
     "set-owner",
+    "pass",
     "pause",
     "resume",
     "answer",
@@ -106,7 +107,7 @@ const NEVER_A_TURNS: [&str; 14] = [
 /// - each is under the attempt's scheme, with no permission, and takes the turn, and the turn's card by its id, beside what the other takes; `create` takes that card too;
 /// - each takes the other's body, and answers what the other does;
 /// - each says what the other does, and nothing of who sends that one, and then that the attempt's turn host alone calls it, and that it is judged as the same command to a card is;
-/// - the fourteen that no kind of session declares say last that a turn is always refused them, and no other says so; and `consult` says last that a build's turn alone sends it: a build may split, check and prove, and consult, an investigation may create, and both may send the rest.
+/// - the fifteen that no kind of session declares say last that a turn is always refused them, and no other says so; and `consult` says last that a build's turn alone sends it: a build may split, check and prove, and consult, an investigation may create, and both may send the rest.
 #[test]
 fn the_contract_holds_each_command_of_a_turn_as_the_cards_own() {
     let api = schema(API);

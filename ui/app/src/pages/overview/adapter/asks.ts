@@ -145,7 +145,7 @@ function untaken(): Done {
   return Promise.resolve({ message: "No ask of this page takes that act, so nothing was sent." });
 }
 
-/** Returns the acts on what waits as it was read, each sent by the page's one sender to the card of its ask, which is found by the page's name for the ask. No command raises a budget or passes on an agent's words, so there is no act that does. */
+/** Returns the acts on what waits as it was read, each sent by the page's one sender to the card of its ask, which is found by the page's name for the ask. No command raises a budget, and this page has no press yet that passes an agent's held words on, so there is no act that does either. */
 export function actsOf(
   credentials: Credentials,
   org: string,

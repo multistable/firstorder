@@ -2,8 +2,13 @@
 //! Why a card waits: the state (of a card) that is told of it, with its sentence, whom it waits on, its station, what in the policy decides it and since when.
 
 mod agree;
+mod asks;
+mod barred;
+mod ended;
 mod gone;
 mod holds;
+mod line_by_line;
+mod paused;
 mod since;
 mod states;
 mod told;
@@ -82,7 +87,7 @@ impl Card {
     /// Returns it in an organisation that was paused 50 seconds after noon, by the line (of the log) numbered 9.
     fn in_a_paused_organisation(mut self) -> Self {
         let since = line(50, 9);
-        self.situation.paused = since.line;
+        self.situation.organisation_paused = since.line;
         self.unlogged.paused_since = Some(since);
         self
     }

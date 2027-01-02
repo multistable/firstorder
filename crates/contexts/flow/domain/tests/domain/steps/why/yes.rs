@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What is told of a card that carries its yes and stands short of the gate again, since the board keeps a yes there: that nothing new has come, and never that it waits for one.
+//! What is told of a card that carries its yes and stands short of the gate again, since the board keeps a yes there: that it has its yes, and never that it waits for one.
 
 use firstorder_flow_domain::Gate;
 use wire::access::Kind;
@@ -52,10 +52,11 @@ fn back_with_their_yes() -> [(Card, Since); 4] {
 
 /// A card that carries its yes is never told that it waits for one, or that nobody accepts it, wherever it stands: an engineer who then accepted it would be refused, since it is accepted already.
 ///
-/// Scenario: a card was looked at, accepted, and moved on to wait for its start. It was closed and opened again, into intake, and in a second case moved from there to wait for a yes; or it was moved on into working, and back into intake, and in a last case back to wait for a yes. Each time an agent looked at it once more, and nothing new came. Its type asks a yes, or the policy does not know the type. Each is asked about as it stands, with the tag `frozen` on it, which says that nobody accepts it, and as if it carried no yes.
+/// Scenario: a card was looked at, accepted, and moved on to wait for its start. It was closed and opened again, into intake, and in a second case moved from there to wait for a yes; or it was moved on into working, and back into intake, and in a last case back to wait for a yes. Each time an agent looked at it once more, and nothing new came. Its type asks a yes, or the policy does not know the type. Each is asked about as it stands, with the tag `frozen` on it, which says that nobody accepts it, and as if it carried no yes; and as it stands once more, where its type asks none.
 ///
 /// Expected behavior:
-/// - with its yes, each is told that nothing new has come, since that last look ended, waiting on anyone, with nothing of the policy's, the tag `frozen` or not;
+/// - with its yes, each is told that it has it and stands before the work, since that last look ended, waiting on an engineer, with nothing of the policy's;
+/// - with the tag `frozen`, or where its type asks no yes, each is told that nothing new has come, since then too, waiting on anyone;
 /// - with no yes, each waits for one, and with the tag it is told that nobody accepts it.
 #[test]
 fn a_card_that_has_its_yes_is_never_told_that_it_waits_for_one() {
@@ -66,13 +67,16 @@ fn a_card_that_has_its_yes_is_never_told_that_it_waits_for_one() {
             let mut barred = card.clone();
             barred.detail.barred_by = Some("frozen".parse().unwrap());
 
-            for with_its_yes in [&card, &barred] {
-                let why = with_its_yes.why().unwrap();
-                assert_eq!(
-                    (why.state.code(), why.state.waits_on(), why.key, why.since),
-                    (StateCode::NothingNew, Some(WaitsOn::Anyone), None, looked)
-                );
-            }
+            let mut ungated = card.clone();
+            ungated.situation.gate = Gate::Ungated;
+
+            let told = [&card, &barred, &ungated].map(|card| {
+                let why = card.why().unwrap();
+                (why.state.code(), why.state.waits_on(), why.key, why.since)
+            });
+            let has = (StateCode::HasItsYes, Some(WaitsOn::Engineer), None, looked);
+            let new = || (StateCode::NothingNew, Some(WaitsOn::Anyone), None, looked);
+            assert_eq!(told, [has, new(), new()]);
             assert_eq!(code(&card.clone().undecided()), StateCode::AwaitsYes);
             assert_eq!(code(&barred.undecided()), StateCode::NobodyAccepts);
         }

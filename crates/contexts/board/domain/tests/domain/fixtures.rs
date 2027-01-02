@@ -12,8 +12,8 @@ use firstorder_board_domain::{
 use serde_json::json;
 use wire::access::{Caller, Classification, Kind, Role as PersonRole, Surface, Turn};
 use wire::board::{
-    Accept, ActorId, Bytes, CardId, Command, Create, Move, Pause, PlatformCommand, PolicyNumber,
-    Reopen, Seq, Why,
+    Accept, ActorId, Addressee, Bytes, CardId, Command, Comment, Create, Move, Pause,
+    PlatformCommand, PolicyNumber, Reopen, Seq, Why,
 };
 use wire::log::{Entry, Event};
 use wire::policy::{Hold, Stops};
@@ -319,6 +319,27 @@ pub(crate) fn paused(card: Card) -> Card {
     written.iter().fold(card, |card, line| {
         evolve(Some(card), &entry(99, &engineer(), now(), &line.event)).unwrap()
     })
+}
+
+/// Returns `card` once an investigation that may read private data commented on it for the reporter, as comment 25: it is held for the card's engineer, and an ask waits on it.
+pub(crate) fn holding(card: &Card) -> Card {
+    let comment = Command::Comment(Comment {
+        comment: id(25),
+        body: "The customer has no policy.".to_owned(),
+        to: Some(Addressee::Reporter),
+        private: None,
+        reply_to: None,
+    });
+    let private_too = Given {
+        may_read: MayRead {
+            investigate: Classification::Restricted,
+            ..INTERNAL_ALONE
+        },
+        ..given()
+    };
+    let by = turn(Kind::Investigate, Attempt::Live);
+    let written = decide(Some(card), &comment, &by, &private_too, now()).unwrap();
+    folded(card, &by, written).1
 }
 
 /// Returns what `command` by `caller` writes on `card`, and the card that it folds into; or the code of its refusal.

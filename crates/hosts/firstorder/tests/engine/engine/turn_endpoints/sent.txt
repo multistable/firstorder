@@ -21,6 +21,7 @@ set-owner | not_permitted | not_permitted
 comment | ok | ok
 edit-comment | ok | bad_request
 withdraw-comment | ok | ok
+pass | person_only | person_only
 note | ok | ok
 tag | ok | bad_request
 untag | ok | no_tag

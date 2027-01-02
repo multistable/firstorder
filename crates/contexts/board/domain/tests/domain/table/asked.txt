@@ -590,6 +590,12 @@ engineer owner reporter engineers_laptop reporters_laptop build investigation ex
 guest | card.comment | ok | no_card | the check refuses, the board allows
 platform | card.comment | not_yours | not_permitted | another code
 
+[pass] on=card owner=reporter addressed=nobody cited=nobody
+engineer owner connector | card.pass | ok | ok | -
+reporter extension platform | card.pass | not_yours | not_permitted | another code
+guest | card.pass | not_yours | no_card | another code
+engineers_laptop reporters_laptop build investigation | card.pass | person_only | person_only | -
+
 [note] on=card owner=reporter addressed=nobody cited=nobody
 engineer owner connector | card.note | not_yours | ok | the check allows, the board refuses
 reporter reporters_laptop extension platform | card.note | not_yours | not_permitted | another code

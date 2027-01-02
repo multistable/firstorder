@@ -140,7 +140,7 @@ fn for_their_answer<'a>(card: &'a Card, ask: AskId, caller: &Caller) -> Result<&
     if put.put.kind == Open::Known(AskKind::Held) {
         return Err(refuse(
             Code::BadRequest,
-            "The ask holds an agent's words for the card's engineer, and no answer settles it: withdraw it, with the reason that they are not passed on.",
+            "The ask holds an agent's words for the card's engineer, and no answer settles it: an engineer passes the words on as themselves, by a comment that names the held one, or the ask is withdrawn, with the reason that they are not passed on.",
         ));
     }
     Ok(put)
