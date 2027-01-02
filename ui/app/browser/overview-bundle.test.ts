@@ -44,7 +44,7 @@ const SIGNED_OUT = refusal("not_signed_in", "not_permitted", "Nobody is signed i
  * - the page is no wider than its window, and nothing goes wrong.
  */
 test.for([1440, 390])("the first day is drawn at %s px, and leads nowhere", async (width) => {
-  const { page, wrong, shut } = await opened(browser, { lines: [LINES.made] }, held, width);
+  const { page, wrong, shut } = await opened(browser, { lines: [LINES.made] }, held, { width });
   await page.getByText("Nothing is at work yet.").waitFor();
   const stands = {
     main: await page.getByRole("main").innerText(),

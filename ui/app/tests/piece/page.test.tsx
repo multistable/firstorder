@@ -10,16 +10,18 @@ import {
   atWork,
   brief,
   commentSent,
+  inLine,
   paused,
   quarantined,
   question,
   takenOver,
   waiting,
 } from "../../src/pages/piece/invented.ts";
-import type { Piece, PiecePort } from "../../src/pages/piece/port.ts";
-import { boardAt, pageAs, partsAs, partsAt, wordsOf } from "../helpers/markup.ts";
+import { Without } from "../../src/pages/piece/piece.tsx";
+import type { NoPiece, Piece, PiecePort } from "../../src/pages/piece/port.ts";
+import { boardAt, less, pageAs, partsAs, partsAt, wordsOf } from "../helpers/markup.ts";
 import { DARK, told } from "../helpers/page.tsx";
-import { framed, LATE, recorded, still } from "../helpers/piece.tsx";
+import { framed, headActs, LATE, recorded, still } from "../helpers/piece.tsx";
 import { keysIn, press } from "../helpers/presses.ts";
 
 /**
@@ -39,6 +41,7 @@ const STATES = [
   ["piece-22-comment-sent", commentSent],
   ["piece-16-question", question],
   ["piece-24-waiting", waiting],
+  ["piece-50-why", inLine],
   ["piece-26-brief", brief],
   ["piece-30-paused", paused],
   ["piece-36-answered", answered],
@@ -47,9 +50,8 @@ const STATES = [
 /**
  * Each state of a piece's page is drawn as its signed board draws it, at both widths.
  *
- * Scenario: each of the seven states that were signed at a desk and on a phone, but for that of a piece
- * that was put aside, is drawn from the data of
- * its board, at both widths, in light.
+ * Scenario: each of the eight states that were signed at a desk and on a phone, but for that of a piece
+ * that was put aside, is drawn from the data of its board, at both widths, in light.
  *
  * Expected behavior:
  * - the page has every element and every text of the board, in its order, and no other.
@@ -91,49 +93,76 @@ test("a piece taken over is drawn as its signed board draws it", () => {
   expect(pageAs(framed(takenOver, "desk"))).toEqual(boardAt("piece-32-taken-over", 1440));
 });
 
-/** What the head says of a piece that Dara Quinn put aside, as the board of a paused piece draws who paused it. */
-const PUT_ASIDE = ["Put aside by Dara Quinn", "09:45"].flatMap((says) => [
-  "span",
-  "span aria-hidden=true data-sep=",
-  '"·"',
-  "span",
-  `"${says}"`,
-]);
-
-/** Returns the board of a piece that was put aside without what asks for its reader's word: no ask, so that nothing is lit and Send is the page's first press; and with who put it aside. */
-function unasked(columns: 390 | 1440): string {
+/** Returns the board of a piece that was put aside without what a page that is only read has not: its acts, the ask for its reader's word, so that nothing is lit, and the comment's box; and without its last line, which says that the platform stopped it. */
+function unacted(columns: 390 | 1440): string[] {
   const board = "piece-34-quarantined";
-  const ask = partsAt(board, columns, "k-items").flat();
-  return boardAt(board, columns)
-    .join("\n")
-    .replace(`${ask.join("\n")}\n`, "")
-    .replace("data-lit=yes", "data-lit=no")
-    .replace(/ \.k-button--quiet(?=[^\n]*\n"Send")/u, "")
-    .replace('"The platform stopped it"', '"Dara Quinn put it aside"');
+  return less(
+    boardAt(board, columns),
+    headActs(partsAt(board, columns, "row")),
+    ...partsAt(board, columns, "k-event").slice(-1),
+    ...["k-items", "k-comment-box"].flatMap((part) => partsAt(board, columns, part)),
+  ).map((line) => line.replace("data-lit=yes", "data-lit=no"));
 }
 
 /**
- * A piece that was put aside says so and by whom, and is drawn as its signed board for the rest.
+ * A piece that was put aside says so in the server's words, and is drawn as its signed board for the rest.
  *
- * Scenario: the piece is drawn at both widths. Its board has the platform stop it, and asks its reader to
- * clear it or to close it.
+ * Scenario: the piece is drawn at both widths, from a port that gives no act, with as many lines as its board has
+ * there. Its board has the platform stop it, and asks its reader to clear it or to close it.
  *
  * Expected behavior:
- * - the head says, right after the acts, who put it aside and when, in the markup that says who paused one;
- * - the rest of the page has every element and every text of the board, in its order, and no other, but that
- *   it asks for nothing, and that the last line says who did it.
+ * - under the title stands the server's own sentence, whole;
+ * - the rest of the page has every element and every text of the board, in its order, and no other, but for the
+ *   acts, what the board asks, and the line that the platform stopped it, which nothing says.
  */
 test.for([
-  ["desk", 1440],
-  ["phone", 390],
-] as const)("a piece that was put aside says by whom, and asks nothing, on a %s", (given) => {
-  const [width, columns] = given;
-  const page = pageAs(framed(quarantined, width));
-  const says = ["p .k-text-m .now", "span data-facts=", "span", ...PUT_ASIDE];
-  const at = page.indexOf('"Put aside by Dara Quinn"') - 7;
+  ["desk", 1440, 3],
+  ["phone", 390, 2],
+] as const)("a piece that was put aside says so in the server's words, on a %s", (given) => {
+  const [width, columns, many] = given;
+  const { piece } = quarantined;
+  const activity = piece.activity.slice(-many);
+  const page = pageAs(framed({ ...quarantined, acts: {}, piece: { ...piece, activity } }, width));
+  const says =
+    'The tag "quarantined" keeps agents off the card. One can work on it again once the tag is taken off.';
+  const at = page.indexOf(`"${says}"`) - 1;
 
-  expect(page.slice(at - 1, at + says.length)).toEqual(['"More"', ...says]);
-  expect(page.toSpliced(at, says.length).join("\n")).toBe(unasked(columns));
+  expect(page.slice(at - 1, at + 2)).toEqual([
+    '"Import the old orders"',
+    "p .k-text-m .now",
+    `"${says}"`,
+  ]);
+  expect(page.toSpliced(at, 2)).toEqual(unacted(columns));
+});
+
+/** That the server is out of reach, and was from the first. */
+const AWAY = { kind: "out-of-reach", read: undefined, tryAgain: vi.fn<() => void>() } as const;
+
+/** What a page says that has no piece to draw, by what its port has of that. */
+const NONE: readonly (readonly [string, Partial<NoPiece>, string])[] = [
+  ["is read", {}, "Reading"],
+  [
+    "the server refused",
+    { refused: { message: "No card has this key.", code: "no_card", class: "not_found" } },
+    "No card has this key. not_found · no_card",
+  ],
+  ["could not be read, since the server is away", { inForce: AWAY }, ""],
+];
+
+/**
+ * A page with no piece says why, and draws nothing of one.
+ *
+ * Scenario: the page is drawn of a piece that is being read, of one that the server refused, and of one that was
+ * never read since the server is out of reach.
+ *
+ * Expected behavior:
+ * - the first says that it is read, the second what the server wrote alone, and the third nothing, since the
+ *   bar's own line says that the server is away.
+ */
+test.for(NONE)("a piece that %s has a page that says so", ([, has, says]) => {
+  const { piece: _piece, may: _may, acts: _acts, ...frame } = waiting;
+
+  expect(wordsOf(Without({ port: { ...frame, ...has } }))).toBe(says);
 });
 
 /**
@@ -199,7 +228,7 @@ test("a whole brief is drawn a paragraph each", () => {
   const whole = { opens: "Move the writes.", rest: ["Keep the last number.", "Write the undo."] };
   const pages = [
     framed(pausedWith({ brief: whole }), "desk", still({ brief: true })),
-    framed(pausedWith({ brief: whole, standing: brief.piece.standing }), "desk"),
+    framed(pausedWith({ brief: whole, asks: brief.piece.asks }), "desk"),
   ].map((page) => pageAs(page));
 
   const paragraphs = [whole.opens, ...whole.rest].flatMap((says) => [
@@ -230,13 +259,14 @@ test("two equal lines have a key each", () => {
 /**
  * What someone wrote is drawn as a person's words or as an agent's.
  *
- * Scenario: the paused piece is drawn with a person's comment that has not reached the agent, one that
- * has, their question for one person, and a comment and a question for everyone from the piece's agent
- * and from the agent on Jun Hale's laptop.
+ * Scenario: the paused piece is drawn with a person's comment that has not reached the agent, one that has, and
+ * one of which that is not known; their question for one person; a comment of a person whom nobody named; and a
+ * comment of the piece's agent, and a question for everyone of the agent on Jun Hale's laptop.
  *
  * Expected behavior:
  * - a person's words stand under their initials and their name, and their comment says whether it
- *   reached the agent, and their question whom it asks;
+ *   reached the agent, where that is known, and their question whom it asks;
+ * - those of a person whom nobody named stand under their part, and no initials;
  * - an agent's stand under no initials, are said to be the agent's or a person's agent's, and say
  *   nothing of reaching the agent.
  */
@@ -248,21 +278,26 @@ test("what someone wrote is drawn as theirs", () => {
   const juns = { kind: "agent", of: "Jun Hale" } as const;
   const port = pausedWith({
     activity: [
-      { kind: "comment", at, by: tomas, says },
+      { kind: "comment", at, by: tomas, says, reached: false },
       { kind: "comment", at, by: tomas, says, reached: "2026-12-11T12:30:00Z" },
+      { kind: "comment", at, by: tomas, says },
       { kind: "asked", at, by: tomas, to: "Mira Okafor", says },
+      { kind: "comment", at, by: { kind: "part", name: "The reporter" }, says },
       { kind: "comment", at, by: agent, says },
       { kind: "asked", at, by: juns, to: undefined, says },
     ],
   });
-  const words = partsAs(framed(port, "desk"), "k-comment").map((lines) =>
+  const page = framed(port, "desk", still({ earlier: true }));
+  const words = partsAs(page, "k-comment").map((lines) =>
     lines.filter((one) => one.startsWith('"')).map((one) => one.slice(1, -1)),
   );
 
   expect(words).toEqual([
     ["TR", "Tomás Reyes", "12:00", says, "not yet reached"],
     ["TR", "Tomás Reyes", "12:00", says, "reached the agent at 12:30"],
+    ["TR", "Tomás Reyes", "12:00", says],
     ["TR", "Tomás Reyes asked Mira Okafor", "12:00", says],
+    ["The reporter", "12:00", says],
     ["The agent", "12:00", says],
     ["Jun Hale's agent asked", "12:00", says],
   ]);
@@ -287,6 +322,27 @@ test("another person of the reader's name is not you", () => {
     "Paused by you",
     "Paused by Jun Hale",
   ]);
+});
+
+/**
+ * Everybody who paused a piece is said, the first first, each in a line of their own.
+ *
+ * Scenario: the paused piece is drawn as its board has it, paused by its reader, and by Mira Okafor after them.
+ *
+ * Expected behavior:
+ * - the head has the line of its board, and after it one of the same form for Mira, with her own instant.
+ */
+test("the others who paused a piece are said too", () => {
+  const also = [{ by: { name: "Mira Okafor", you: false }, at: "2026-12-11T12:05:00Z" }];
+  const standing = { kind: "paused", by: { name: "Jun Hale", you: true }, also } as const;
+  const port = pausedWith({ standing: { ...standing, at: "2026-12-11T11:34:00Z" } });
+  const [board] = partsAs(framed(paused, "desk"), "k-text-m");
+  const [first, second] = partsAs(framed(port, "desk"), "k-text-m");
+
+  expect(first).toEqual(board);
+  expect(second).toEqual(
+    board?.map((one) => one.replace("by you", "by Mira Okafor").replace("11:34", "12:05")),
+  );
 });
 
 /**

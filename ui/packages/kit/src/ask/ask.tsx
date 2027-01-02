@@ -79,9 +79,9 @@ type About =
  * a `Button` for each answer, or `null` where it takes none here. Where its answer was `refused`, that stands
  * beneath its question, whose answers are to be given still; of one that is `over`, which takes none of them
  * any more, it stands in the question's place (DS-KIT-003). Its wait is hatched where the server is `out` of
- * reach (DS-COND-001). One that a press brings in, or that the page was opened at, is `broughtIn`: its words
- * take the focus as it comes, and none of its answers does. One that follows an ask which an answer of the
- * reader's took away is given what `follows` that answer, and takes the focus where that ask had it.
+ * reach (DS-COND-001). One that a press brings in is `broughtIn`: its words take the focus as it comes, and
+ * none of its answers does. One that the page was opened at, or that follows an ask which an answer of the
+ * reader's took away, is given what `follows` that, and its words take the focus by it.
  */
 export function Ask({
   thing,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Overview as the built app draws it at its address in the pinned browser, for whoever is signed in: how a test
-// opens it, and the day that its server holds. Nothing listens: the browser's driver answers each request from
-// here, and the page's clock is the test's.
+// A page of the built app at its address in the pinned browser, for whoever is signed in: how a test opens it, and
+// of Overview the day that its server holds. Nothing listens: the browser's driver answers each request from here,
+// and the page's clock is the test's.
 import { type Browser, open, ORIGIN, type Page } from "firstorder-ui-tools/browser";
 import { expect } from "vitest";
 
@@ -24,7 +24,7 @@ export interface Server {
   instead: (asked: Asked) => ReturnType<Answers> | undefined;
 }
 
-/** Overview as it was opened: its page, its server, what it asked since this was last read, and what went wrong. */
+/** A page of the app as it was opened: the browser's page, its server, what it asked since this was last read, and what went wrong. */
 export interface Opened {
   readonly page: Page;
   readonly server: Server;
@@ -42,12 +42,18 @@ export function held(): undefined {
   // every call is answered by what the server holds
 }
 
+/** Where a page is opened: its address, which is Overview's where none is given, and how wide its window is, a desk's where that is not given. */
+interface Where {
+  readonly at?: string;
+  readonly width?: number;
+}
+
 /** Opens the built app, after another page of it, for a reader whose server holds this, and has it ask for the first time. Its clock stands still, but as the test moves it. */
 export async function opened(
   browser: Browser,
   work: Work,
   instead: Server["instead"] = held,
-  width = 1440,
+  { at = "/", width = 1440 }: Where = {},
 ): Promise<Opened> {
   const server: Server = { work, instead };
   const answers: Answers = (one) => server.instead(one) ?? working(server.work)(one);
@@ -56,7 +62,7 @@ export async function opened(
   await context.clock.install({ time: new Date(START.getTime() - 1000) });
   await context.clock.pauseAt(START);
   const page = await open(context, `${ORIGIN}/projects`);
-  await page.goto(`${ORIGIN}/`);
+  await page.goto(`${ORIGIN}${at}`);
   const passes = async (milliseconds: number): Promise<void> => {
     await page.clock.runFor(milliseconds);
   };
