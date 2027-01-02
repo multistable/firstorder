@@ -118,7 +118,7 @@ async fn the_programs_front_takes_a_runner_from_its_register_to_its_retire() {
             front(&test, &folder),
             &opener(),
             QUICK,
-            || Ok(nowhere()),
+            |_| Ok((nowhere(), None)),
             || {
                 Ok(async {
                     // The runner's thread ended, or nothing will tell of its end any more.
