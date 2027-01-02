@@ -103,6 +103,10 @@ impl Store for Lossy {
         self.store.lines(unit, card).await
     }
 
+    async fn turn_begun(&self, unit: Self::Unit) -> Result<(Self::Unit, bool), Failure> {
+        self.store.turn_begun(unit).await
+    }
+
     async fn now(&self, unit: Self::Unit) -> Result<(Self::Unit, Time), Failure> {
         self.store.now(unit).await
     }

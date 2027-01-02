@@ -70,6 +70,8 @@ pub enum Call<'a> {
     },
     /// Reads the policy in force, whole.
     Policy,
+    /// Reads how the organisation stands.
+    State,
     /// Asks whether the server is ready, which is no endpoint of an organisation's.
     Ready,
     /// Asks whom the server takes the caller for, by the token alone.
@@ -156,6 +158,9 @@ impl Call<'_> {
                 "Read the feed again once the server answers.".to_owned()
             }
             Self::Policy => "Read the policy again once the server answers.".to_owned(),
+            Self::State => {
+                "Ask again how the organisation stands once the server answers.".to_owned()
+            }
             Self::Ready => "Ask again once the server answers.".to_owned(),
             Self::Caller => "Ask again who you are once the server answers.".to_owned(),
             Self::Repositories { after: _, limit: _ } => {

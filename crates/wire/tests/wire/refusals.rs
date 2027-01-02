@@ -487,6 +487,7 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/caller.json",
             "contracts/permission-list.json",
             "contracts/policy.json",
+            "contracts/organisation-state.json",
             "contracts/boards.json",
             "contracts/settings.json",
             "contracts/tags.json",

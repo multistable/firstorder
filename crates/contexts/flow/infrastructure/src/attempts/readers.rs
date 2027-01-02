@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The readers' side of the store on Postgres: what no line (of the log) says of a card, read as it stands, with no lock.
+//! The readers' side of the store on Postgres: what no line (of the log) says of a card, and the organisation's pause with what it has yet to stop, each read as it stands, with no lock.
 
-use flow_domain::{PoolHeard, Slots, Unlogged};
+use flow_domain::{Pause, PoolHeard, Slots, Unlogged};
 use flow_ports::{Failure, Readers};
 use pg::Transaction;
-use wire::board::CardId;
+use wire::board::{ActorId, CardId};
 use wire::flow::Since;
 
 use super::{PostgresAttempts, of_card};
 use crate::columns::{pause_line, slots, time};
 use crate::failures::of;
 use crate::fleet::missing;
+use crate::pools::paused;
 
 impl Readers for PostgresAttempts {
     type Unit = Transaction;
@@ -78,5 +79,32 @@ impl Readers for PostgresAttempts {
             leased_until: row.leased.map(time).transpose()?,
         };
         Ok((unit, unlogged))
+    }
+
+    async fn standing(
+        &self,
+        mut unit: Transaction,
+    ) -> Result<(Transaction, Option<(Pause, u64)>), Failure> {
+        let org = self.ours(&unit)?;
+        // One statement, so one snapshot: the pause, and what is kept while it stands.
+        let row = sqlx::query!(
+            r#"SELECT (extract(epoch FROM paused_since) * 1000000)::bigint AS since,
+                paused_by, paused_why, paused_line,
+                (SELECT count(*) FROM attempts WHERE org = $1 AND runner IS NOT NULL) AS "stopping!"
+            FROM organisation_flow WHERE org = $1"#,
+            org
+        )
+        .fetch_optional(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        // An organisation that never had a pool nor a pause has no row.
+        let Some(row) = row else {
+            return Ok((unit, None));
+        };
+        let by = row.paused_by.map(ActorId::from_uuid);
+        let pause = paused(row.since, by, row.paused_why, row.paused_line)?;
+        // A count is never below 0.
+        let stopping = u64::try_from(row.stopping).unwrap_or(0);
+        Ok((unit, pause.map(|pause| (pause, stopping))))
     }
 }

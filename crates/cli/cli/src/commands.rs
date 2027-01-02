@@ -14,7 +14,9 @@ use crate::asked::{list::ASK_LIST, show::ASK_SHOW};
 use crate::automation::create::AUTOMATION_CREATE;
 use crate::database::DATABASE_LOGIN;
 use crate::feed::page::FEED;
-use crate::org::{create::ORG_CREATE, invite::ORG_INVITE, list::ORG_LIST, migrate::MIGRATE};
+use crate::org::{
+    create::ORG_CREATE, invite::ORG_INVITE, list::ORG_LIST, migrate::MIGRATE, state::show::ORG_SHOW,
+};
 use crate::permission::PERMISSION_LIST;
 use crate::policy::show::POLICY_SHOW;
 use crate::repository::{get::REPOSITORY_GET, list::REPOSITORY_LIST};
@@ -189,6 +191,7 @@ pub const COMMANDS: &[Command] = &[
     ORG_CREATE,
     ORG_INVITE,
     ORG_LIST,
+    ORG_SHOW,
     AUTOMATION_CREATE,
     PERMISSION_LIST,
     POLICY_CHECK,

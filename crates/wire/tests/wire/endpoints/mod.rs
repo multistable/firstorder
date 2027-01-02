@@ -10,6 +10,7 @@ mod listed;
 mod opened;
 mod parameters;
 mod repositories;
+mod state;
 mod turns;
 mod why;
 
@@ -26,7 +27,7 @@ use crate::contracts::{API, schema};
 /// Each endpoint but those of a turn's commands and the forge's, by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, but for `caller.read`, whose path names no organisation; and each permission that it asks, in the order in which it asks them.
 ///
 /// It repeats by hand what the rows say, on purpose: whoever opens an endpoint and whoever publishes it read the row, so that this list, and the credentials of each in the test that holds them, are what a wrong row is caught by.
-const ROWS: [(&str, &str, &str, &[&str]); 53] = [
+const ROWS: [(&str, &str, &str, &[&str]); 54] = [
     ("caller.read", "GET", "", &[]),
     ("cards.list", "GET", "", &["card.read"]),
     ("cards.create", "POST", "", &["card.create"]),
@@ -122,6 +123,7 @@ const ROWS: [(&str, &str, &str, &[&str]); 53] = [
             "settings.read",
         ],
     ),
+    ("state.read", "GET", "", &["board.read"]),
     ("pools.make", "PUT", "/{pool}", &["pool.manage"]),
     (
         "pools.runner-register",

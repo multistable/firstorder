@@ -9,7 +9,7 @@ use super::caller::{self, CALLER_AT};
 use super::cards::{CARDS, listed};
 use super::deliveries::{self, DELIVERY_AT};
 use super::pools::{self, runners};
-use super::{asked, boards, feed, policy, repositories, settings, tags, turns};
+use super::{asked, boards, feed, policy, repositories, settings, state, tags, turns};
 use crate::access::Permission;
 
 /// The rows of the table that stand written, by the collection that they are of; those of a turn's commands, which are worked out from the cards' own, come after them, as [`declared`] gives them. Who the caller is stands first, since a caller may ask it before they know anything else. The list of the cards stands before the rest of theirs, beside the create, the first of them, since the two share one path.
@@ -24,6 +24,7 @@ const TABLE: &[&[Endpoint]] = &[
     tags::ROWS,
     repositories::ROWS,
     policy::ROWS,
+    state::ROWS,
     pools::ROWS,
     runners::ROWS,
     turns::ROWS,
@@ -38,7 +39,7 @@ pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
 /// One endpoint, as the table declares it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Endpoint {
-    /// The collection that it is of, as its path says it: `caller`, `cards`, `asks`, `feed`, `settings`, `boards`, `tags`, `repositories`, `policy`, `pools`, `turns` or `deliveries`.
+    /// The collection that it is of, as its path says it: `caller`, `cards`, `asks`, `feed`, `settings`, `boards`, `tags`, `repositories`, `policy`, `state`, `pools`, `turns` or `deliveries`.
     pub collection: &'static str,
     /// What it does there: a command's name, `read`, `why`, `list`, `make`, `runner-` and the name of a call that a pool's runner (of a pool) makes, or, of a turn host's, `card`, `report`, `end` or the name of a command that its turn sends, or `receive`. No two rows of a collection have one act.
     pub act: &'static str,

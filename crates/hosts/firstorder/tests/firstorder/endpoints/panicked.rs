@@ -215,7 +215,8 @@ pub(super) fn endpoints_over(made: impl Fn() -> ! + Clone + Send + Sync + 'stati
         .merge(flow_api::making(parts.clone(), None))
         .merge(flow_api::endpoints(parts, None))
         .merge(flow_api::turn_endpoints(Credulous, hosts, None))
-        .merge(flow_api::card_endpoints(cards, None))
+        .merge(flow_api::card_endpoints(cards.clone(), None))
+        .merge(flow_api::state_endpoint(cards, None))
         .merge(landing_api::endpoint(Some(unreceived)))
 }
 

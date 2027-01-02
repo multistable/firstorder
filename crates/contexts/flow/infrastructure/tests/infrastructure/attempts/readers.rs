@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The readers' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the callers' database role, as which whoever asks why a card waits is answered; and to what only Postgres shows: the runner (of a pool) that is active and when it was heard of, a row that does not read, and the migration that grants the read of since when a card fails, in whichever order it runs beside those before it.
+//! The readers' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the callers' database role, as which whoever asks why a card waits, or how the organisation stands, is answered; and to what only Postgres shows: the runner (of a pool) that is active and when it was heard of, a row that does not read, and the migration that grants the read of since when a card fails, in whichever order it runs beside those before it.
 
 use firstorder_flow_infrastructure::{HISTORY, migrate};
 use flow_domain::{PoolHeard, Slots};
@@ -48,6 +48,21 @@ async fn what_no_line_says_of_a_card_is_read_in_its_own_organisation_alone_as_th
     let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
     suite::what_no_line_says_of_a_card_is_read_in_its_own_organisation_alone(&empty).await;
     empty.remove().await.unwrap();
+}
+
+/// What an organisation's pause has yet to stop is what a pool claimed of its own attempts, by the row rule and by the store's own statement alike.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the readers' side run as the callers' database role, which a row rule binds; and on another, with every side run as the migrations', which none does.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists, as either role.
+#[tokio::test]
+async fn what_has_yet_to_stop_is_what_a_pool_claimed() {
+    for role in [DatabaseRole::Platform, DatabaseRole::Migrations] {
+        let empty = Empty::create_as(role).await.unwrap();
+        suite::what_has_yet_to_stop_is_what_a_pool_claimed(&empty).await;
+        empty.remove().await.unwrap();
+    }
 }
 
 /// A card's pool says when its active runner was last heard of, and of no other of its runners and of no other pool's; and one whose active runner is none says no time.

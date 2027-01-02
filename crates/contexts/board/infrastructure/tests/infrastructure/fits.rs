@@ -26,7 +26,7 @@ async fn an_empty_database_is_behind_each_of_the_boards_migrations_and_nothing_i
         fit,
         Ok(Fit::Unkept {
             versions: vec![
-                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 22, 23, 24, 25
+                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 22, 23, 24, 25, 26
             ]
         })
     );

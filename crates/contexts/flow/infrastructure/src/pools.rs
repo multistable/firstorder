@@ -435,12 +435,12 @@ async fn lock_row(unit: &mut Transaction, org: &str) -> Result<Option<Pause>, Fa
     paused(row.since, by, row.paused_why, row.paused_line)
 }
 
-/// Returns the pause that the organisation's row holds, by its four columns: none where it holds none. A pause may lack its reason, and nothing else.
+/// Returns the pause that the organisation's row holds, by its four columns: none where it holds none. A pause may lack its reason, and nothing else. The readers' side reads it here too, so that neither takes for a pause what the other refuses.
 ///
 /// # Errors
 ///
 /// [`Failure::Corrupt`] where it holds a part of one, a time past what a time holds, or what is no line's number.
-fn paused(
+pub(crate) fn paused(
     since: Option<i64>,
     by: Option<ActorId>,
     why: Option<String>,
