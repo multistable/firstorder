@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The endpoints of an organisation's tokens: where a router mounts the list of them and the end of one, and their rows of the table.
 
-use super::pages::LISTED;
-use super::table::{
+use crate::access::Permission;
+use crate::endpoints::pages::LISTED;
+use crate::endpoints::table::{
     Address, Answers, Asks, Endpoint, Method, PEOPLE_AND_AUTOMATIONS, Shape, Takes,
 };
-use crate::access::Permission;
 
 /// The collection that the two are of.
 const COLLECTION: &str = "tokens";
@@ -26,7 +26,7 @@ pub const TOKEN_AT: Address = Address {
 };
 
 /// The rows of the tokens' endpoints: the list of them, and the end of one.
-pub(super) const ROWS: &[Endpoint] = &[
+pub(in crate::endpoints) const ROWS: &[Endpoint] = &[
     Endpoint {
         collection: COLLECTION,
         act: "list",
