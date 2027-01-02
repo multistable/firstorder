@@ -11,7 +11,7 @@ use flow_application::{
     register, retire,
 };
 use flow_infrastructure::PostgresPools;
-use flow_ports::{ClaimedOrder, Failure};
+use flow_ports::{ClaimedOrder, Failure, Queue};
 use wire::Time;
 use wire::board::{ActorId, Seq};
 use wire::flow::{AttemptRef, RunnerId};
@@ -108,13 +108,18 @@ impl Pools for Noted {
         self.real.lock_claims(unit, id).await
     }
 
+    async fn queue(&self, unit: Unit, id: &Id) -> Result<(Unit, Queue), Failure> {
+        self.real.queue(unit, id).await
+    }
+
     async fn lock_offers(
         &self,
         unit: Unit,
         id: &Id,
         free: Slots,
+        order: &[AttemptRef],
     ) -> Result<(Unit, Vec<AttemptRef>), Failure> {
-        self.real.lock_offers(unit, id, free).await
+        self.real.lock_offers(unit, id, free, order).await
     }
 
     async fn keep_claim(

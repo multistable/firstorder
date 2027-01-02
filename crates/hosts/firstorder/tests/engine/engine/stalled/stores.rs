@@ -17,11 +17,12 @@ use board_ports::{
     PolicyAndObject, PolicyAndObjects, Replay, Wanted, WithLines,
 };
 use flow_application::{KeptAttempt, OfferTo};
+use flow_domain::Queued;
 use flow_ports::{Failure as Flow, KeptOffer};
 use tokio::sync::Notify;
 use wire::Time;
 use wire::board::{
-    ActorId, BoardId, CardFilter, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq,
+    ActorId, BoardId, CardFilter, CardId, Command, CommandKey, PolicyNumber, Priority, Receipt, Seq,
 };
 use wire::flow::{AttemptRef, SignedOrder, TurnNumber, WorkOrder};
 use wire::log::Entry;
@@ -372,9 +373,20 @@ impl<S: flow_ports::Attempts> flow_ports::Attempts for Stalled<S> {
         unit: S::Unit,
         order: &WorkOrder,
         at: Time,
+        queued: Queued,
     ) -> Result<Option<S::Unit>, Flow> {
-        let acting = self.store.keep_offer(unit, order, at);
+        let acting = self.store.keep_offer(unit, order, at, queued);
         self.stall.through("keep_offer", acting).await
+    }
+
+    async fn keep_priority(
+        &self,
+        unit: S::Unit,
+        attempt: AttemptRef,
+        priority: Priority,
+    ) -> Result<S::Unit, Flow> {
+        let acting = self.store.keep_priority(unit, attempt, priority);
+        self.stall.through("keep_priority", acting).await
     }
 
     async fn offer_of(

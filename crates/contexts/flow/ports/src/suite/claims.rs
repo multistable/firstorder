@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the attempts that a pool claims: the offers (of an attempt) that wait for it are found by their kind and the time of their offer, a claim is kept with whether it was listed, whether a pool could claim one is read outside any unit, two organisations' are apart, every kind of session has its slots, a call out of the unit's order is misused, and units that share the organisation's row, where it stands, wait for none but a unit that takes it alone.
+//! The clauses of the attempts that a pool claims: the offers (of an attempt) that wait for it are found by their kind, in the order that it is given, a claim is kept with whether it was listed, whether a pool could claim one is read outside any unit, two organisations' are apart, every kind of session has its slots, a call out of the unit's order is misused, and units that share the organisation's row, where it stands, wait for none but a unit that takes it alone.
 
 use std::iter::successors;
 
@@ -10,8 +10,8 @@ use wire::{Open, Time};
 
 use crate::suite::Stores;
 use crate::suite::given::{
-    ORGANISATION, OTHER, a_pause, active, at, by_token, case, keep, order, organisation, paused,
-    pool_id, runner, signed, sure,
+    ORGANISATION, OTHER, a_pause, active, at, by_token, case, found, keep, order, organisation,
+    paused, pool_id, runner, signed, sure,
 };
 use crate::{Attempts, Pools, Store};
 
@@ -53,13 +53,12 @@ async fn locking_offers<S: Stores>(
 ) -> <S::Store as Store>::Unit {
     let (pools, pool) = (stores.pools_of(id), by_token(POOL, 9));
     let (unit, _) = locking_claims(stores, id, at).await;
-    let found = pools.lock_offers(unit, &pool.id, pool.slots).await;
-    sure(found, "lock_offers").0
+    found(&pools, unit, &pool.id, pool.slots).await.0
 }
 
-/// The offers (of an attempt) that wait for a pool are found by their kind, those that were offered first before the rest, and no more than there are free slots; and each that is claimed is held from then on, unlisted until it is listed, with its work order as it was offered. A unit dropped claims none.
+/// The offers (of an attempt) that wait for a pool are found by their kind, in the order that the unit gives, whenever each was offered, and no more than there are free slots; and each that is claimed is held from then on, unlisted until it is listed, with its work order as it was offered. A unit dropped claims none.
 ///
-/// Scenario: the pool `default` is kept, with the runner `one` as its active one. The attempts 1 of the first turns of seven cards are offered, for that pool but where said: builds of the card 1 at 3 s, of the card 2 at 1 s, of the cards 3 and 4 both at 2 s, and of the card 5, for the pool `spare`, at 1 s; an investigation of the card 6 at 9 s; and of the card 7, a session of a kind that this program does not know, at 1 s. A unit asks for the offers of no slot, then of 2 of a build and 4 of an investigation, claims each, and is dropped; another asks and claims the same, and is kept. A third reads what the pool claimed, lists the card 3's, hands the card 2's again, and asks for the offers of 9 slots of each; a last one reads what the pool claimed.
+/// Scenario: the pool `default` is kept, with the runner `one` as its active one. The attempts 1 of the first turns of seven cards are offered, for that pool but where said: builds of the card 1 at 1 s, of the card 2 at 3 s, of the cards 3 and 4 both at 2 s, and of the card 5, for the pool `spare`, at 1 s; an investigation of the card 6 at 9 s; and of the card 7, a session of a kind that this program does not know, at 1 s. Each unit gives the order of the cards 7, 5, 6, 2, 3, 4 and 1, and a card 8 first, which has no offer. A unit asks for the offers of no slot, then of 2 of a build and 4 of an investigation, claims each, and is dropped; another asks and claims the same, and is kept. A third reads what the pool claimed, lists the card 3's, hands the card 2's again, and asks for the offers of 9 slots of each; a last one reads what the pool claimed.
 ///
 /// Expected behavior:
 /// - no slot finds none; the two units that ask for the same find the same: the cards 2's and 3's, and the card 6's;
@@ -70,7 +69,9 @@ async fn locking_offers<S: Stores>(
 /// # Panics
 ///
 /// Where the store does not do what the clause states, as an assertion does.
-pub async fn a_pool_claims_the_offers_first_made_of_each_kind<S: Stores>(stores: &S) {
+pub async fn a_pool_claims_the_offers_of_each_kind_in_the_order_that_it_is_given<S: Stores>(
+    stores: &S,
+) {
     let (ours, id, one) = (
         organisation(ORGANISATION),
         pool_id(POOL),
@@ -84,8 +85,8 @@ pub async fn a_pool_claims_the_offers_first_made_of_each_kind<S: Stores>(stores:
     look.kind = Open::Known(Kind::Investigate);
     newer.kind = Open::Unknown("a-newer-kind".into());
     for (order, seconds) in [
-        (&last, 3),
-        (&first, 1),
+        (&last, 1),
+        (&first, 3),
         (&second, 2),
         (&third, 2),
         (&spare, 1),
@@ -96,14 +97,17 @@ pub async fn a_pool_claims_the_offers_first_made_of_each_kind<S: Stores>(stores:
     }
     let pools = stores.pools();
     let slots = |build, investigate| Slots { build, investigate };
+    let gone = order(ORGANISATION, 8, 1, 1);
+    let given = [&gone, &newer, &spare, &look, &first, &second, &third, &last];
+    let given = given.map(WorkOrder::attempt_ref);
 
     let mut found = Vec::new();
     let mut handed = Vec::new();
     for dropped in [true, false] {
         let (unit, _) = locking_claims(stores, &ours, at(10, 0)).await;
-        let none = pools.lock_offers(unit, &id, slots(0, 0)).await;
+        let none = pools.lock_offers(unit, &id, slots(0, 0), &given).await;
         let (unit, none) = sure(none, "lock_offers");
-        let offers = pools.lock_offers(unit, &id, slots(2, 4)).await;
+        let offers = pools.lock_offers(unit, &id, slots(2, 4), &given).await;
         let (mut unit, offers) = sure(offers, "lock_offers");
         for attempt in &offers {
             let claim = pools.keep_claim(unit, &id, *attempt, &one.id, at(10, 0));
@@ -123,7 +127,7 @@ pub async fn a_pool_claims_the_offers_first_made_of_each_kind<S: Stores>(stores:
     let again = pools.keep_claim(unit, &id, first.attempt_ref(), &one.id, at(11, 0));
     let (unit, again) = sure(again.await, "keep_claim");
     handed.push(again);
-    let rest = pools.lock_offers(unit, &id, slots(9, 9)).await;
+    let rest = pools.lock_offers(unit, &id, slots(9, 9), &given).await;
     let (unit, rest) = sure(rest, "lock_offers");
     stores.finish(unit).await;
     let (_, after) = locking_claims(stores, &ours, at(12, 0)).await;
@@ -262,7 +266,7 @@ pub async fn one_turns_attempt_is_claimed_in_each_of_two_organisations_apart<S: 
     let (ours, theirs) = (stores.pools_of(&acme), stores.pools_of(&beta));
 
     let (unit, _) = locking_claims(stores, &acme, at(2, 0)).await;
-    let (unit, in_acme) = sure(ours.lock_offers(unit, &id, slots).await, "lock_offers");
+    let (unit, in_acme) = found(&ours, unit, &id, slots).await;
     let claim = ours.keep_claim(unit, &id, orders[0].attempt_ref(), &one.id, at(2, 0));
     let (unit, handed) = sure(claim.await, "keep_claim");
     let our_own = [orders[0].attempt_ref()];
@@ -271,7 +275,7 @@ pub async fn one_turns_attempt_is_claimed_in_each_of_two_organisations_apart<S: 
     let heard = ours.keep_heard(unit, &id, &one, at(2, 0)).await;
     stores.finish(sure(heard, "keep_heard")).await;
     let (unit, none) = locking_claims(stores, &beta, at(3, 0)).await;
-    let (_, in_beta) = sure(theirs.lock_offers(unit, &id, slots).await, "lock_offers");
+    let (_, in_beta) = found(&theirs, unit, &id, slots).await;
     let (_, claimed) = locking_claims(stores, &acme, at(3, 0)).await;
 
     assert_eq!(in_acme, [orders[0].attempt_ref()]);
@@ -327,23 +331,22 @@ pub async fn every_kind_of_session_has_its_slots_and_its_offers<S: Stores>(store
         let unit = stores.begin(at(2, 0)).await;
         let (unit, read) = sure(pools.lock_pool(unit, &pool.id).await, "lock_pool");
         let (mut unit, _) = sure(pools.lock_claims(unit, &pool.id).await, "lock_claims");
-        let mut found = Vec::new();
+        let mut met = Vec::new();
         for of in &kinds {
             let offers;
-            let offered = pools.lock_offers(unit, &pool.id, one_slot(*of)).await;
-            (unit, offers) = sure(offered, "lock_offers");
-            found.extend(offers.into_iter().map(|attempt| (*of, attempt)));
+            (unit, offers) = found(&pools, unit, &pool.id, one_slot(*of)).await;
+            met.extend(offers.into_iter().map(|attempt| (*of, attempt)));
         }
 
         assert!(could, "{kind:?}");
         assert_eq!(read.map(|read| read.pool.slots), Some(pool.slots));
-        assert_eq!(found, [(*kind, order.attempt_ref())]);
+        assert_eq!(met, [(*kind, order.attempt_ref())]);
     }
 }
 
 /// A call that reads or claims a pool's attempts out of the unit's order, or of what the store does not keep so, is `Misused`, and the order that the port states is not.
 ///
-/// Scenario: the pools `default` and `spare` are kept, the first with the runner `one` as its active one, and the attempts of the cards 1 and 2 are offered to it, of which a unit finds both and claims the card 2's. Fresh units then each make one call out of order: the pool's claims locked with no pool locked, with `spare` alone, and after the organisation's row; the offers found after the organisation's row, and after a card's attempts, each by a unit that locked the pool's claims first; the offers found, one claimed, and one listed, each with the pool locked and not its claims; the runner (of a pool) heard with `spare` alone locked, and one heard that never registered; the claim of an attempt of the card 3, which has none; of the attempt 2 of the card 1's turn, by a unit that found the offer of its attempt 1; and of the card 1's offer for `spare`, by a unit that locked `spare`'s claims; the claim of the card 1's offer by a unit that locked the pool's claims, found no offer and shares the organisation's row; the card 1's offer listed, the card 2's attempt listed twice in one call, the attempt 2 of the card 2's turn, whose attempt 1 is claimed, listed, and the card 2's attempt listed for `spare`, by a unit that locked `spare`'s claims; and, by a unit that shares the organisation's row, a pause kept, and the row locked alone. Last, one unit makes each call in the order that the port states.
+/// Scenario: the pools `default` and `spare` are kept, the first with the runner `one` as its active one, and the attempts of the cards 1 and 2 are offered to it, of which a unit finds both and claims the card 2's. Fresh units then each make one call out of order: the pool's claims locked with no pool locked, with `spare` alone, and after the organisation's row; the offers found after the organisation's row, and after a card's attempts, each by a unit that locked the pool's claims first; the offers read, and found, one claimed, and one listed, each with the pool locked and not its claims; the runner (of a pool) heard with `spare` alone locked, and one heard that never registered; the claim of an attempt of the card 3, which has none; of the attempt 2 of the card 1's turn, by a unit that found the offer of its attempt 1; and of the card 1's offer for `spare`, by a unit that locked `spare`'s claims; the claim of the card 1's offer by a unit that locked the pool's claims, found no offer and shares the organisation's row; the card 1's offer listed, the card 2's attempt listed twice in one call, the attempt 2 of the card 2's turn, whose attempt 1 is claimed, listed, and the card 2's attempt listed for `spare`, by a unit that locked `spare`'s claims; and, by a unit that shares the organisation's row, a pause kept, and the row locked alone. Last, one unit makes each call in the order that the port states.
 ///
 /// Expected behavior:
 /// - each call out of order is `Misused`;
@@ -364,7 +367,7 @@ pub async fn a_call_of_the_claims_out_of_order_is_misused<S: Stores>(stores: &S)
     for order in [&first, &second] {
         stores.make_offer(order, at(1, 0)).await;
     }
-    let slots = by_token(POOL, 9).slots;
+    let (slots, all) = (by_token(POOL, 9).slots, [first.attempt_ref()]);
     let unit = locking_offers(stores, &ours, time).await;
     let claimed = pools.keep_claim(unit, &id, second.attempt_ref(), &one.id, time);
     stores.finish(sure(claimed.await, "keep_claim").0).await;
@@ -392,15 +395,16 @@ pub async fn a_call_of_the_claims_out_of_order_is_misused<S: Stores>(stores: &S)
     let after = sharing(locked(&id).await).await;
     met.push(pools.lock_claims(after, &id).await.err());
     let after = sharing(holding(&id).await).await;
-    met.push(pools.lock_offers(after, &id, slots).await.err());
+    met.push(pools.lock_offers(after, &id, slots, &all).await.err());
     let (attempts, unit) = (stores.attempts(), holding(&id).await);
     let after = attempts.lock_attempts(unit, none.card).await;
     let after = sure(after, "lock_attempts").0;
-    met.push(pools.lock_offers(after, &id, slots).await.err());
-    met.push(pools.lock_offers(locked(&id).await, &id, slots).await.err());
-    met.push(claim(locked(&id).await, &id, first.attempt_ref()).await);
+    met.push(pools.lock_offers(after, &id, slots, &all).await.err());
+    met.push(pools.queue(locked(&id).await, &id).await.err());
     let unit = locked(&id).await;
-    let taken = [second.attempt_ref()];
+    met.push(pools.lock_offers(unit, &id, slots, &all).await.err());
+    met.push(claim(locked(&id).await, &id, first.attempt_ref()).await);
+    let (taken, unit) = ([second.attempt_ref()], locked(&id).await);
     met.push(pools.keep_listed(unit, &id, &taken, time).await.err());
     let unit = locked(&spare).await;
     met.push(pools.keep_heard(unit, &id, &one, time).await.err());
@@ -408,13 +412,13 @@ pub async fn a_call_of_the_claims_out_of_order_is_misused<S: Stores>(stores: &S)
     met.push(pools.keep_heard(unit, &id, &two, time).await.err());
     let next = [1, 2].map(|n| order(ORGANISATION, n, 1, 2).attempt_ref());
     met.push(claim(holding(&id).await, &id, none.attempt_ref()).await);
-    let found = locking_offers(stores, &ours, time).await;
-    met.push(claim(found, &id, next[0]).await);
+    let unit = locking_offers(stores, &ours, time).await;
+    met.push(claim(unit, &id, next[0]).await);
     met.push(claim(holding(&spare).await, &spare, first.attempt_ref()).await);
     let after = sharing(holding(&id).await).await;
     met.push(claim(after, &id, first.attempt_ref()).await);
-    let (offered, twice) = ([first.attempt_ref()], [second.attempt_ref(); 2]);
-    let lists = [&offered[..], &twice, &next[1..], &taken];
+    let twice = [second.attempt_ref(); 2];
+    let lists = [&all[..], &twice, &next[1..], &taken];
     for (pool, attempts) in [&id, &id, &id, &spare].into_iter().zip(lists) {
         let unit = holding(pool).await;
         met.push(pools.keep_listed(unit, pool, attempts, time).await.err());
@@ -432,7 +436,7 @@ pub async fn a_call_of_the_claims_out_of_order_is_misused<S: Stores>(stores: &S)
     stores.finish(sure(claim.await, "keep_claim").0).await;
 
     let cases: Vec<_> = met.iter().map(|met| case(met.as_ref())).collect();
-    assert_eq!(cases, [Some("Misused"); 20], "{met:?}");
+    assert_eq!(cases, [Some("Misused"); 21], "{met:?}");
 }
 
 /// Where the organisation's row stands, as it does once the organisation has a pool, units that share it wait for none of each other, and read the pause that stands; where two units make it at once, the second waits for the first; and one that takes it alone waits for those that share it, and they for it.

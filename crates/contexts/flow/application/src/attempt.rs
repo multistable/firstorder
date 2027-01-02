@@ -11,7 +11,7 @@ mod report;
 mod unhidden;
 
 use board_application::{Store, now};
-use flow_domain::{Afterwards, KeptAttempt};
+use flow_domain::{Afterwards, KeptAttempt, Queued};
 use flow_ports::Attempts;
 use wire::Time;
 use wire::flow::WorkOrder;
@@ -41,7 +41,7 @@ pub enum AfterStop<U> {
     Leaving(U, Time),
 }
 
-/// Offers the attempt that `order` names, with `order` as what its claim is to hand, in `unit`, at the unit's time. It writes no line of the log.
+/// Offers the attempt that `order` names, with `order` as what its claim is to hand and `queued` as what it is ordered by until then, in `unit`, at the unit's time. It writes no line of the log.
 ///
 /// # Errors
 ///
@@ -51,10 +51,11 @@ pub async fn offer<B: Store, A: Attempts<Unit = B::Unit>>(
     attempts: &A,
     unit: B::Unit,
     order: &WorkOrder,
+    queued: Queued,
 ) -> Result<Offering<B::Unit>, Failure> {
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
     let offered = attempts
-        .keep_offer(unit, order, at)
+        .keep_offer(unit, order, at, queued)
         .await
         .map_err(Failure::Flow)?;
     Ok(offered.map_or(Offering::Stands, Offering::Offered))

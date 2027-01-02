@@ -4,7 +4,7 @@
 mod proof;
 
 use flow_domain::{ClaimedAttempt, KeptPool, Pause, Pool, Proof, Runner, Slots};
-use flow_ports::{ClaimedOrder, Failure, NOT_THE_POOLS_ORGANISATIONS, Pools};
+use flow_ports::{ClaimedOrder, Failure, NOT_THE_POOLS_ORGANISATIONS, Pools, Queue};
 use pg::{Bound, Transaction};
 use wire::Time;
 use wire::board::ActorId;
@@ -276,14 +276,21 @@ impl Pools for PostgresPools {
         Ok((unit, claimed))
     }
 
+    async fn queue(&self, mut unit: Transaction, id: &Id) -> Result<(Transaction, Queue), Failure> {
+        let org = self.ours(&unit)?;
+        let queue = claims::queue(&mut unit, org, id).await?;
+        Ok((unit, queue))
+    }
+
     async fn lock_offers(
         &self,
         mut unit: Transaction,
         id: &Id,
         free: Slots,
+        order: &[AttemptRef],
     ) -> Result<(Transaction, Vec<AttemptRef>), Failure> {
         let org = self.ours(&unit)?;
-        let offered = claims::lock_offers(&mut unit, org, id, free).await?;
+        let offered = claims::lock_offers(&mut unit, org, id, free, order).await?;
         Ok((unit, offered))
     }
 
