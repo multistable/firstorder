@@ -101,6 +101,37 @@ async fn whoever_passes_held_words_on_is_answered_what_still_waits() {
     assert_eq!(met[4], met[3]);
 }
 
+/// An ask of the card's that holds no comment is another that waits too: whoever passes held words on while one is open is told that another ask still waits.
+///
+/// Scenario: an engineer creates the card 1, a build asks its reporter a question, and an investigation that may read private data comments on it. The engineer passes the comment on, and the question is open still.
+///
+/// Expected behavior:
+/// - the engineer is answered that another ask on the card still waits, in the sentence that this test writes out, as `passed`.
+#[tokio::test]
+async fn an_open_question_is_another_ask_that_waits_once_held_words_are_passed_on() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    sent(&store, card(1), &untaken(1), "create-1")
+        .await
+        .unwrap();
+    let private = reading(Classification::Restricted);
+
+    let mut met = Vec::new();
+    for (by, command, under) in [
+        (turn(Kind::Build), ask(), "asks"),
+        (turn(Kind::Investigate), comment(1, "Theirs."), "comments"),
+        (caller(), pass(11, 1, "Theirs."), "passes"),
+    ] {
+        let key = key(under);
+        let answer = commit(&store, &private, card(1), &command, &by, &key, None).await;
+        met.push(answer.unwrap().passed);
+    }
+    empty.remove().await.unwrap();
+
+    let beside = "The ask to pass these words on is settled. Another ask on the card still waits, and the card stays where it is until it is moved.";
+    assert_eq!(met, [None, None, Some(beside.to_owned())]);
+}
+
 /// A turn whose comment or ask is held is answered that it is kept and held, in one sentence that names nobody and that says it is no refusal; the same is answered when its key is sent again; and nobody else is answered it.
 ///
 /// Scenario: an engineer creates the card 1. An investigation that may read private data comments on it, sends the same comment again under its key, asks its reporter something and writes a note; a build and the engineer each comment; and an investigation that reads internal data alone comments and asks.

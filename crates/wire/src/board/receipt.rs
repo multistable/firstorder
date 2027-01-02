@@ -22,7 +22,7 @@ pub struct Committed {
     /// That the words of the command are held, in a sentence for the agent that sent them: they are kept private, for the card's engineer, and the command is done. Absent where they are kept as they were sent, and of a note, which is held too and waits for nobody.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub held: Option<String>,
-    /// What stands of the card's asks once the command passed held words on, in a sentence for whoever sent it: that the ask to pass them on is settled, and whether another ask on the card still waits. Absent of any other command.
+    /// What stands of the card's asks once the command passed held words on, in a sentence for whoever sent it: that the ask to pass them on is settled, and whether another ask on the card still waits, or that the card is closed. Absent of any other command.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub passed: Option<String>,
 }

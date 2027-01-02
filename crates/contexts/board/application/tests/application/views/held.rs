@@ -349,6 +349,51 @@ async fn a_held_comment_that_is_passed_on_tells_nobody_how_it_was_held() {
     }
 }
 
+/// A private comment that passes held words on tells every reader of the card which comment it passes on, and keeps its own words from a reader whom they are not for.
+///
+/// Scenario: on the card of the tests above an engineer passes the investigation's comment on privately, for the card's reporter, in other words. The guest, who is that reporter, and a third, whom it is not for, each read the card's view.
+///
+/// Expected behavior:
+/// - each is told that the comment is private, for the reporter, and passes the first on;
+/// - the guest is told its words, and the third is told them nowhere in the view.
+#[tokio::test]
+async fn a_private_comment_that_passes_held_words_on_tells_which_and_not_its_words() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    worked(&store).await;
+    let by = (&Granted::default(), &policy());
+    let words = "A customer has none.";
+    let passing = json!({
+        "comment": comment_id(2),
+        "passes": comment_id(1),
+        "body": words,
+        "to": "reporter",
+        "private": true,
+    });
+    let (passing, engineer) = (sent("pass", &passing), on_page(HOLDER, Role::Engineer));
+    let key = key("passes");
+    let passed = commit(&store, by.1, card(1), &passing, &engineer, &key, None).await;
+    passed.unwrap();
+
+    let mut told = Vec::new();
+    for caller in [on_page(GUEST, Role::Guest), on_page(THIRD, Role::Reporter)] {
+        let view = given::viewed(&store, by, &card(1).to_string(), &caller).await;
+        told.push(json!(view.unwrap()));
+    }
+    empty.remove().await.unwrap();
+
+    for (view, body) in told.iter().zip([Some(&json!(words)), None]) {
+        let comment = &view["comments"][1];
+        assert_eq!(comment["passes"], json!(comment_id(1)), "{view}");
+        assert_eq!(
+            (&comment["to"], &comment["private"]),
+            (&json!("reporter"), &json!(true))
+        );
+        assert_eq!(comment.get("body"), body, "{view}");
+        assert_eq!(view.to_string().contains(words), body.is_some(), "{view}");
+    }
+}
+
 /// A turn is told the words that are held of its own kind's turns, as whoever wrote words is; and a turn of another kind is told none, nor whom they were meant for.
 ///
 /// Scenario: on the card of the test above, an investigation's turn and a build's each read their card.

@@ -54,7 +54,7 @@ const WORDS: Either = Either {
     other: "--pass",
 };
 
-/// Answers `card comment` with what its form read of the words after its own, the card and one of `--body` and `--pass`, then `--file`, `--to`, `--private`, `--reply-to`, `--expect` and `--key` where they are given: what the comment wrote, or the refusal whole. The comment's id is made from the run's key, and held words change no more, so the same line sent again under the key that it printed is the same command.
+/// Answers `card comment` with what its form read of the words after its own, the card and one of `--body` and `--pass`, then `--file`, `--to`, `--private`, `--reply-to`, `--expect` and `--key` where they are given: what the comment wrote, or the refusal whole. The comment's id is made from the run's key, and held words change no more but where the policy was lowered, so the same line sent again under the key that it printed is the same command.
 fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>> {
     let Some(words) = given.either(WORDS) else {
         return misread(&CARD_COMMENT, &Unread::Neither(WORDS));

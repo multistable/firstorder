@@ -60,7 +60,7 @@ export interface Committed {
    */
   held?: string;
   /**
-   * What stands of the card's asks once the command passed held words on, in a sentence for whoever sent it: that the ask to pass them on is settled, and whether another ask on the card still waits. Absent of any other command.
+   * What stands of the card's asks once the command passed held words on, in a sentence for whoever sent it: that the ask to pass them on is settled, and whether another ask on the card still waits, or that the card is closed. Absent of any other command.
    */
   passed?: string;
 }
